@@ -51,3 +51,18 @@ export function listed(devices: Record<string, unknown>[], newest = ''): Record<
     ),
   ];
 }
+
+/** devices.update_all's answer: update each device, a refusal kept with its name and reason. */
+export function updateEach(devices: { id: string; name: string }[], update: (id: string) => unknown) {
+  const updated: unknown[] = [];
+  const refused: unknown[] = [];
+  for (const d of devices) {
+    try {
+      update(d.id);
+      updated.push({ device: d.id, name: d.name });
+    } catch (e) {
+      refused.push({ device: d.id, name: d.name, reason: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { updated, refused };
+}

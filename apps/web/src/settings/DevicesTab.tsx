@@ -20,7 +20,8 @@ import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { joinWithLink } from '#src/connection/join.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { shell } from '#src/shell.ts';
-import { MASTER, markSetAsideSeen, useDevices, useSetAside, type DeviceRow } from '#src/settings/data/devices.ts';
+import { toast } from '#src/ui/toast.tsx';
+import { MASTER, markSetAsideSeen, updateSaid, useDevices, useSetAside, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Expert } from '#src/ui/Expert.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -120,6 +121,11 @@ export function DevicesTab({ open: start }: { open?: string }) {
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
   const old = q.rows.filter((r) => r.stale);
+  const updateAll = () =>
+    all.mutate(
+      {},
+      { onSuccess: (r) => updateSaid(r).forEach((s) => toast(s.text, { tone: s.tone })), onError: (e) => toastFailed('Update failed', e) },
+    );
   const behind = q.rows.some((r) => r.load?.online && r.load.updateTo && r.load.updateTo !== r.load.version);
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">
@@ -145,12 +151,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
           Connect a device
         </Button>
         {q.newest || behind ? (
-          <Button
-            variant="primary"
-            icon={<Download />}
-            busy={all.isPending}
-            onClick={() => all.mutate({}, { onError: (e) => toastFailed('Update failed', e) })}
-          >
+          <Button variant="primary" icon={<Download />} busy={all.isPending} onClick={updateAll}>
             {q.newest ? `Update to ${q.newest.split('+')[0]}` : 'Update all'}
           </Button>
         ) : (

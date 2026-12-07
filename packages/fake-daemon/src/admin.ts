@@ -1,6 +1,6 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
-import { listed, newestOf } from '#src/deviceload.ts';
+import { listed, newestOf, updateEach } from '#src/deviceload.ts';
 import { lacksOn, MASTER_VERSION } from '#src/nodelacks.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
@@ -198,6 +198,11 @@ export class FakeAdmin {
         return this.overrides.read(this.settings(), p.agent);
       case 'lease.get':
         return this.leases();
+      case 'devices.update_all': // each lent machine on another build
+        return updateEach(
+          this.devices.filter((d) => (this.lent.get(d.id)?.row.version ?? MASTER_VERSION) !== MASTER_VERSION),
+          (id) => this.deviceCall('device.update', { device: id }, accepted),
+        );
       case 'run.list':
         return { runs: this.runs, presets: ['@build-test', '@simulator', '@browser'] };
       case 'run.set': {

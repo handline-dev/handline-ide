@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Node } from '@handline/client';
-import { canUpdate, deviceRows, isStale } from '#src/settings/data/devices.ts';
+import { canUpdate, deviceRows, isStale, updateSaid } from '#src/settings/data/devices.ts';
+import { failedLine } from '#src/ui/toastFailed.ts';
 import { pairingFrom } from '#src/settings/data/pair.ts';
 
 const now = Date.parse('2026-11-06T00:00:00Z');
@@ -174,5 +175,23 @@ describe('deviceRows load', () => {
     expect(rows[0].load).toMatchObject({ device: 'dm', cpu: 44, mem: 58, agents: { working: 5, total: 12 }, version: '0.43.0' });
     expect(rows.find((r) => r.id === 'd1')?.load).toMatchObject({ device: 'd1', online: false, updateTo: '0.43.0' });
     expect(rows.find((r) => r.id === 'phone')?.load).toMatchObject({ version: null, cpu: null });
+  });
+});
+
+describe('updateSaid', () => {
+  it('says the machines updating, each refusal with its reason, or that none had an update', () => {
+    expect(updateSaid({ updated: [{ name: 'Mac mini' }], refused: [{ name: 'Air', reason: 'it is offline' }] })).toEqual([
+      { text: 'Updating Mac mini.', tone: 'info' },
+      { text: 'Air was not updated: it is offline', tone: 'warning' },
+    ]);
+    expect(updateSaid({ updated: [{ name: 'A' }, { name: 'B' }] })[0]?.text).toBe('Updating A, B.');
+    expect(updateSaid({ updated: [], refused: [] })).toEqual([{ text: 'Nothing to update now.', tone: 'info' }]);
+  });
+});
+
+describe('failedLine', () => {
+  it("keeps a keyed write's refusal, which comes as a sentence, and says no answer only for an empty one", () => {
+    expect(failedLine('Did not change', 'the update is preparing now')).toBe('Did not change: the update is preparing now');
+    expect(failedLine('Did not change', '')).toBe('Did not change: no answer from Handline');
   });
 });

@@ -372,8 +372,9 @@ if (!app.requestSingleInstanceLock({ background })) {
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
     void clusters.start();
     // The shell's own calls (an agent's worktree, the badge).
-    let lookNow: () => void = () => undefined; // the release check, once it started below
-    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, look: () => lookNow() });
+    // The release channel's updater starts later; a look before then finds nothing.
+    let lookRelease = async (): Promise<UpdateLooked | null> => null;
+    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, look: () => lookRelease() });
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: () => win, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
@@ -397,8 +398,6 @@ if (!app.requestSingleInstanceLock({ background })) {
       update: () => trayUpdate(flow),
       follow: f && (() => trayFollow(f)),
     });
-    // The release channel's updater starts later; a look before then finds nothing.
-    let lookRelease = async (): Promise<UpdateLooked | null> => null;
     handleConnection(origin, own, { f, release: () => lookRelease() });
     handleCli(origin, own);
     ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
@@ -455,7 +454,6 @@ if (!app.requestSingleInstanceLock({ background })) {
     app.on('quit', () => clearInterval(checking));
     const ahead = { get: () => current.downloadAhead === true, set: saveDownloadAhead(settings, current) };
     const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), channel, ahead: ahead.get });
-    lookNow = pkg.look;
     lookRelease = pkg.check;
     handleUpdateChannel({ origin, pkg, channel, ahead });
 
