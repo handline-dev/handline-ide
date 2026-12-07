@@ -1,5 +1,5 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
-import { byWorkspace, dotOf, pressChevron, pressMark, queuedBehind, previewText, type Directory, type GroupView } from '@handline/app-core';
+import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView } from '@handline/app-core';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
@@ -15,7 +15,6 @@ import { BesideCount, BesideList, ScreenMark, useWithSeats, type Merged } from '
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
-import { ago, useNow } from '#src/format/time.ts';
 import { ChevronLeft, ChevronRight, ListChecks, Pin, Plus, PanelLeft } from 'lucide-react';
 import { InCluster, spaceOf, splitSpace, useJoined, type Joined } from '#src/connection/clusters.tsx';
 import { ClusterWord } from '#src/connection/ClusterWord.tsx';
@@ -60,30 +59,34 @@ export function SidebarControls({ onToggle }: { onToggle: () => void }) {
 
 export const sidebarWidth = { min: 180, max: 480, initial: 240 };
 
-/** The newest message to the founder they have not read: one line of it, or nothing when all is read. */
-function unreadNote(dir: Directory, a: AgentView): string | undefined {
-  if (!a.founder_unread || !a.last_to_founder) return undefined;
-  return previewText(dir, a.last_to_founder.text);
-}
+/** A failed start, or an agent that cannot go on until someone acts: the row keeps its words. */
+const needsYou = (a: AgentView) => ['error', 'you'].includes(activityOf(a));
 
-/** A row's second line: what it waits on, else why it is held, else the unread message. */
-function noteOf(dir: Directory, agent: AgentView): ReactNode {
+/** Why the agent waits or is held, in one line: the row leaves it out. */
+function RowWhy({ agent }: { agent: Merged }) {
   const waits = waitsOf(agent);
-  if (waits) return <WaitsLine w={waits} short />;
   const hold = holdLine(agent);
-  return hold ? <Linked text={hold} /> : unreadNote(dir, agent);
+  if (!waits && !hold) return null;
+  return <div className="px-1 py-0.5 text-xs text-muted">{waits ? <WaitsLine w={waits} short /> : <Linked text={hold!} />}</div>;
 }
 
-/** Resting on an agent's row shows its device (when there are several) and what runs behind its prompt; with neither, no card. */
+/** Resting on an agent's row shows what the row leaves out, its tasks, its device (when there are several) and what runs behind it. */
 function AgentRowCard({ agent, children }: { agent: Merged; children: ReactNode }) {
   const device = useAgentDevice(agent.key);
   const jobs = agent.background ?? [];
   const tasks = !!agent.task || !!agent.beside?.length;
+  const why = !!waitsOf(agent) || !!holdLine(agent);
+  const rule = '-mx-1 mt-1 border-t border-border px-1 pt-1';
   return (
-    <HoverCard side="right" off={jobs.length === 0 && !device && !tasks} trigger={<div>{children}</div>}>
-      {tasks && <BesideList agent={agent} />}
+    <HoverCard side="right" off={!why && !tasks && !device && jobs.length === 0} trigger={<div>{children}</div>}>
+      <RowWhy agent={agent} />
+      {tasks && (
+        <div className={why ? rule : undefined}>
+          <BesideList agent={agent} />
+        </div>
+      )}
       {(device || jobs.length > 0) && (
-        <div className={tasks ? '-mx-1 mt-1 border-t border-border px-1 pt-1' : undefined}>
+        <div className={why || tasks ? rule : undefined}>
           {device && <DeviceLine device={device} />}
           {jobs.length > 0 && <JobList jobs={jobs} />}
         </div>
@@ -102,10 +105,8 @@ type Pick = {
 
 /** The rows of one section. `onMove(names)` hears the section's new order after a drag within it. */
 function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pick; onMove: (names: string[]) => void; here?: string }) {
-  const now = useNow();
   // A workspace's section (`here`) names its agents as that workspace does; Pinned, which mixes workspaces, as from outside.
   const nameOf = useNameOf(here);
-  const directory = useDirectory();
   const names = agents.map((a) => a.key);
   const group = names.join('|');
   const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
@@ -159,7 +160,7 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                 selected={markOf(pick.shown, pick.here, agent.key)}
                 onShow={() => pick.onSelect(agent.key)}
                 icon={waitsOf(agent) ? <WaitsMark /> : <ActivityIcon act={activityOf(agent)} />}
-                // Its queued tasks, and when it last worked: now while running, else since it stopped (state_since).
+                // One line with its task counts: why it waits is in the hover card, but for a problem that needs the person.
                 trail={
                   <span className="flex items-center gap-1.5">
                     {(queuedBehind(agent) ?? 0) > 0 && (
@@ -170,11 +171,9 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                     )}
                     {!!agent.beside?.length && <BesideCount n={agent.beside.length} />}
                     <ScreenMark agent={agent} />
-                    {dotOf(agent) === 'running' ? 'now' : ago(agent.state_since, now)}
                   </span>
                 }
-                // A mark that is not plain says why first; else the unread message.
-                note={noteOf(directory, agent)}
+                note={needsYou(agent) ? holdLine(agent) : undefined}
                 unread={agent.founder_unread ?? 0}
               />
             </AgentRowCard>
@@ -239,8 +238,11 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
               word={word || (workspace && <WorkspaceMachine machine={workspace.machine} />)}
               folded={folded}
               shows={!!filter}
+              // Open, its rows show each mark already: the marks stand only for a folded or filtered list.
               marks={
-                <FoldMarks agents={agents} filter={filter} folded={folded} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />
+                (folded || !!filter) && (
+                  <FoldMarks agents={agents} filter={filter} folded={folded} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />
+                )
               }
               onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
               opens={workspace ? workspaceOf(workspace.key) : undefined}

@@ -22,7 +22,7 @@ describe('the hand is for the founder alone', () => {
     block_reason: block,
     hold_reason: null,
   });
-  it('a task waiting on the founder shows the hand', () => expect(look(open('doing', { on: 'founder' })).word).toBe('Waiting'));
+  it('a task waiting on the founder shows the hand', () => expect(look(open('doing', { on: 'founder' })).word).toBe('Your turn'));
   it('a queued task waiting on an agent or a task reads as queued', () => {
     expect(look(open('queued', { on: 'agent' })).word).toBe('Up next');
     expect(look(open('queued', { on: 'task' })).word).toBe('Up next');
@@ -34,12 +34,13 @@ describe('the hand is for the founder alone', () => {
 });
 
 it("a task on the founder's turn shows the hand", () =>
-  expect(look({ state: 'doing', block_reason: null, hold_reason: null, turns: [{}], acting: 'human' }).word).toBe('Waiting'));
+  expect(look({ state: 'doing', block_reason: null, hold_reason: null, turns: [{}], acting: 'human' }).word).toBe('Your turn'));
 const doing = { state: 'doing', block_reason: null, hold_reason: null };
 
-it("a person's turn on top reads as Waiting, never Doing", () => {
-  expect(look({ ...doing, turns: [{}], acting: 'p1' }).word).toBe('Waiting');
-  expect(look({ ...doing, turns: [{}], acting: 'human' }).word).toBe('Waiting');
+it("a person's turn on top reads as Your turn, never Doing; a draft stays a Draft", () => {
+  expect(look({ state: 'draft', block_reason: null, hold_reason: null, turns: [{}], acting: 'human' }).word).toBe('Draft');
+  expect(look({ ...doing, turns: [{}], acting: 'p1' }).word).toBe('Your turn');
+  expect(look({ ...doing, turns: [{}], acting: 'human' }).word).toBe('Your turn');
 });
 
 it("an agent's turn on top still reads as Doing", () => {

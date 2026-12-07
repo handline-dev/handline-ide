@@ -52,7 +52,7 @@ export function UsageBar({
     read.kind === 'ended'
       ? 'Not current: this window ended, reading it again'
       : read.kind === 'pct' && read.ago
-        ? `Not current: read ${read.ago}`
+        ? `Not current · ${read.ago}`
         : null;
   const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / span) * 100));
   return (

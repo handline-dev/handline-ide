@@ -19,6 +19,6 @@ export function windowRead(w: Window | null, ageS: number | null | undefined, no
   if (!w) return ageS == null ? { kind: 'none' } : { kind: 'not-open' };
   if (w.resets_at && Date.parse(w.resets_at) <= now) return { kind: 'ended' };
   const m = ageS != null && ageS > STALE_S ? Math.floor(ageS / 60) : null;
-  const ago = m === null ? null : m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ${m % 60}m ago`;
+  const ago = m === null ? null : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
   return { kind: 'pct', pct: Math.round(w.used_pct), ago };
 }

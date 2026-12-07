@@ -36,7 +36,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
         </span>
       );
     const last = d.last_agent
-      ? `last ${d.last_agent === 'founder' ? 'you' : nameOf(d.last_agent)}, ${ago(new Date(d.last_used * 1000).toISOString())} ago`
+      ? `last ${d.last_agent === 'founder' ? 'you' : nameOf(d.last_agent)}, ${ago(new Date(d.last_used * 1000).toISOString())}`
       : null;
     return <span className="text-muted">Free{last && ` · ${last}`}</span>;
   };

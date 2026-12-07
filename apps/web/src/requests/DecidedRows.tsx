@@ -67,7 +67,7 @@ export function DecidedLine({
 }) {
   const open = useOpenable(taskOf(t.id));
   const preview = usePreview();
-  const after = t.state === 'done' ? 'done' : t.state === 'discarded' ? 'discarded' : `${who} is on it`;
+  const after = t.state === 'done' ? 'done' : t.state === 'discarded' ? 'discarded' : 'on it';
   return (
     <button
       type="button"
@@ -80,7 +80,6 @@ export function DecidedLine({
           <span className="grid h-lh w-4 shrink-0 self-start place-items-center text-muted">
             <ListChecks size={16} />
           </span>
-          <span className="shrink-0 text-muted tabular-nums">T{t.id}</span>
           <span className="truncate font-medium text-fg">{t.title}</span>
           <span className="shrink-0 text-muted">{who}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 self-center pl-3 text-xs text-muted tabular-nums">
