@@ -300,12 +300,10 @@ func noteStopBackground(tx *sql.Tx, agent string, tasks any, at int64) error {
 	if n == 0 {
 		return nil
 	}
-	if _, err := tx.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, 1, ?) ON CONFLICT(name) DO NOTHING", "bgwork:"+agent, at); err != nil {
+	if err := db.SetCursorIfNone(tx, "bgwork:"+agent, 1, at); err != nil {
 		return err
 	}
-	_, err := tx.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, ?, ?) ON CONFLICT(name) DO UPDATE SET row_id = excluded.row_id, "+
-		"updated = excluded.updated", "bgcount:"+agent, n, at)
-	return err
+	return db.SetCursorAt(tx, "bgcount:"+agent, int64(n), at)
 }
 
 const bindWindow = 600 * time.Second
