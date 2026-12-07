@@ -156,6 +156,10 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
     client.call('task.redo', { task: 9411, ready: shown + 1, note: 'x', request_id: 'redo-old' }),
     /a newer result came: look again/,
   );
+  await assert.rejects(
+    client.call('task.comment.add', { task: 9411, text: 'Land it.', owner: 'handline.architect', request_id: 'give-land' }), // local-ref-ok
+    /Approve hands it to/,
+  );
   const sent = await client.call('task.redo', { task: 9411, ready: shown, note: 'Make the badge round.', request_id: 'redo-9411' });
   assert.match(sent.said, /^T9411 sent back to \S+ \(1×\)$/);
   const back = await client.call('task.get', { task: 9411 });

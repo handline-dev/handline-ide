@@ -31,9 +31,14 @@ export class TaskReviews extends TaskPlans {
   redo(p: Record<string, unknown>, person: string): { said: string; comment: number } {
     if (typeof p.note !== 'string' || !p.note.trim()) throw invalidParams('a redo says what to change in note', 'note');
     const t = this.readyTask(p);
+    const pick = typeof p.to === 'string' && p.to && p.to !== t.to ? p.to : undefined;
+    if (pick === t.review.land_by) throw new TaskFailure('refused', `T${t.id}: Approve hands it to ${pick}`);
+    if (pick && !this.isAgent(pick)) throw new TaskFailure('bad_request', `no agent ${pick}`);
     const redo = t.review.redo + 1;
     this.change(t, { review: { ...t.review, ready: false, redo } });
     const comment = this.comment({ p: { task: t.id, text: p.note }, op: 'add', person }); // no longer Ready, the founder's comment passes their turn back
-    return { said: `T${t.id} sent back to ${t.to} (${redo}×)`, comment };
+    if (!pick) return { said: `T${t.id} sent back to ${t.to} (${redo}×)`, comment };
+    this.change(this.find(t.id), { to: pick, acting: pick });
+    return { said: `T${t.id} sent back (${redo}×) and given to ${pick}`, comment };
   }
 }
