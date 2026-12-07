@@ -137,3 +137,19 @@ test('a note is news, never put off: it stays in requests.pending while a later 
   agent.close();
   s.client.close();
 });
+
+test('an agent’s note on a draft waits on the draft: no note row until it is queued', async () => {
+  const s = setup({ client: 'boss' });
+  s.daemon.tasks.verbs = true;
+  await s.client.start();
+  const agent = second(s.daemon, s.net, { role: 'agent', client: ARCH });
+  await agent.start();
+  const task = (await agent.call('task.new', { owner: ARCH, title: 'later', body: 'b', draft: true, request_id: 'd1' })).task;
+  await agent.call('task.comment.add', { task, text: '<@human> heads up', request_id: 'd2' });
+  const noted = async () => (await s.client.call('requests.pending', {})).answer.some((r) => r.kind === 'note' && r.task === task);
+  assert.equal(await noted(), false);
+  s.daemon.tasks.move({ tasks: [task] }, ['draft'], 'queued');
+  assert.equal(await noted(), true);
+  agent.close();
+  s.client.close();
+});

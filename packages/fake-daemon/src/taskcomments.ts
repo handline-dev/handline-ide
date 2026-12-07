@@ -145,7 +145,7 @@ export class TaskComments extends TaskStore {
     const answer = new Map<string, Pending>();
     for (const i of this.host.inbox.list({ unread: true, limit: 500 }).items) {
       const kind = i.kind === 'ask' ? 'ask' : i.kind === 'decision' ? 'decide' : i.kind === 'prompt' ? 'allow' : null;
-      if (!kind) continue;
+      if (!kind || this.isDraft(i.task)) continue;
       const key = i.task === null ? `item:${i.id}` : `task:${i.task}`;
       const row = answer.get(key);
       if (row) {
@@ -235,11 +235,16 @@ export class TaskComments extends TaskStore {
       if (ha !== hb) return ha ? -1 : 1;
       return ha ? a.last_at.localeCompare(b.last_at) : newest(a, b);
     };
-    const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!));
+    const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
     return {
       answer: [...answer.values(), ...shown, ...notes].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(holdsFirst),
       comments: comments.sort(newest),
     };
+  }
+
+  /** A draft's items wait on the draft, as the daemon leaves them out. */
+  private isDraft(task: number | null | undefined): boolean {
+    return task != null && this.rows.some((r) => r.id === task && r.state === 'draft');
   }
 
   /** As the daemon: the newest comment to the founder by anyone but the founder, unread on its task and in its author's chat, on a task no row
@@ -247,7 +252,7 @@ export class TaskComments extends TaskStore {
   private notes(answer: Map<string, Pending>): Pending[] {
     const notes: Pending[] = [];
     for (const t of this.rows) {
-      if (answer.has(`task:${t.id}`) || t.state === 'discarded') continue;
+      if (answer.has(`task:${t.id}`) || t.state === 'discarded' || t.state === 'draft') continue;
       const v = this.view(t);
       const m = (t.comments ?? [])
         .filter(
