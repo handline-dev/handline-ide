@@ -7,12 +7,13 @@ import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { FaceName } from '#src/ui/Face.tsx';
 import { PanZoom } from '#src/ui/PanZoom.tsx';
+import { Covers } from '#src/tools/coversWord.tsx';
 
 const BOX = { w: 200, h: 96 };
 /** The graph's height at 100%, past which it opens fitted. */
 const MAX_H = 360;
 
-export function PlanGraph({ parent }: { parent: number }) {
+export function PlanGraph({ parent, coversOf }: { parent: number; coversOf: (id: number) => number[] | undefined }) {
   const me = useMe();
   const kids = [...(useTasks({ parent, all: true }).data?.items ?? [])].sort((a, b) => a.id - b.id);
   const g = taskGraph(kids, { me, closed: true, size: BOX });
@@ -42,13 +43,13 @@ export function PlanGraph({ parent }: { parent: number }) {
         ))}
       </svg>
       {g.nodes.map((n) => (
-        <Node key={n.id} n={n} t={byId.get(n.id)!} />
+        <Node key={n.id} n={n} t={byId.get(n.id)!} covers={coversOf(n.id)} />
       ))}
     </PanZoom>
   );
 }
 
-function Node({ n, t }: { n: GraphNode; t: Task }) {
+function Node({ n, t, covers }: { n: GraphNode; t: Task; covers?: number[] }) {
   return (
     <button
       type="button"
@@ -59,7 +60,10 @@ function Node({ n, t }: { n: GraphNode; t: Task }) {
       <span className="line-clamp-2 shrink-0 text-sm text-fg">
         <span className="text-muted">T{n.id}</span> {n.title}
       </span>
-      <FaceName who={t.to} className="mt-auto text-xs text-muted" />
+      <span className="mt-auto flex items-center justify-between gap-2">
+        <FaceName who={t.to} className="min-w-0 truncate text-xs text-muted" />
+        <Covers covers={covers} />
+      </span>
     </button>
   );
 }

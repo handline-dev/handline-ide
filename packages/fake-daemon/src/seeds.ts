@@ -10,6 +10,7 @@ import { PROPOSAL_SEEDS } from '#src/seeds-proposals.ts';
 import { REQUEST_SEEDS } from '#src/seeds-requests.ts';
 import { SCHEDULE_SEEDS } from '#src/seeds-schedules.ts';
 import { STORY_SEEDS } from '#src/seeds-story.ts';
+import { LINE_SEEDS } from '#src/seeds-lines.ts';
 import { TURN_SEEDS } from '#src/seeds-turns.ts';
 import { TOWN_SEEDS } from '#src/seeds-town.ts';
 import { PULL_SEEDS } from '#src/seeds-pulls.ts';
@@ -374,6 +375,7 @@ export const SEEDS: Record<string, Seed> = {
   ...PROPOSAL_SEEDS,
   ...REQUEST_SEEDS,
   ...STORY_SEEDS,
+  ...LINE_SEEDS,
   ...CHAT_SEEDS,
   ...DEVICE_SEEDS,
   ...CLUSTER_SEEDS,

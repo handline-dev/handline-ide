@@ -3,7 +3,19 @@ import type { FakeInbox } from '#src/inbox.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import { planFields, planState, type PlanRow } from '#src/planview.ts';
 import { TASK_STATE_GROUPS } from '@handline/contract';
-import type { HistoryRow, Lesson, Comment, Proposal, Task, TaskClock, TaskDetail, TaskLook, TaskPR, TimeSegment } from '@handline/contract';
+import type {
+  HistoryRow,
+  LineAnswer,
+  Lesson,
+  Comment,
+  Proposal,
+  Task,
+  TaskClock,
+  TaskDetail,
+  TaskLook,
+  TaskPR,
+  TimeSegment,
+} from '@handline/contract';
 import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
 import type { SeedCommit } from '#src/taskchanges.ts';
@@ -62,6 +74,8 @@ export type Row = Task &
     /** Its done lines, and the lines of its parent it covers; a seed sets them. */
     lines?: { n: number; text: string }[];
     covers?: number[];
+    /** The parent's lines its newest finish answered (TaskDetail.answers); a seed sets them. */
+    answers?: LineAnswer[];
   };
 
 export class TaskStore {

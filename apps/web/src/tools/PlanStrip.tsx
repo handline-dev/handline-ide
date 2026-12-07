@@ -3,7 +3,7 @@ import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Task, TaskDetail } from '@handline/client';
-import { Check, ChevronRight, GripVertical, Network, Play } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, GripVertical, Network, Play } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -11,6 +11,8 @@ import { useTabState } from '#src/persist/tabState.ts';
 import { countIn, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
 import { useRun } from '#src/tools/RunPlan.tsx';
 import { PlanGraph } from '#src/tools/PlanGraph.tsx';
+import { DoneLines, openLines } from '#src/tools/DoneLines.tsx';
+import { Covers } from '#src/tools/coversWord.tsx';
 import { wordOf, type Word } from '#src/tools/storyWords.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Face, FaceName } from '#src/ui/Face.tsx';
@@ -45,6 +47,8 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
   const drafts = live.filter((x) => x.state === 'draft');
   const count = (g: string) => rows.reduce((n, r) => n + countIn(r, g), 0);
+  const unshown = openLines(t);
+  const coversOf = (id: number) => subOf.get(id)?.covers;
   const toggleGraph = () => {
     setGraph(!graph);
     setShown(true);
@@ -70,6 +74,12 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
           <span className="shrink-0 text-muted tabular-nums">
             {head.merged}/{head.total}
           </span>
+          {unshown > 0 && (
+            <span className="flex shrink-0 items-center gap-1 text-warning">
+              <CircleAlert size={14} />
+              {unshown} open
+            </span>
+          )}
           {!isOpen && head.now && (
             <span className="min-w-0 truncate text-muted">
               · <span className="text-fg">T{head.now.task.id}</span> {head.now.task.title}
@@ -82,14 +92,15 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
           Graph
         </Button>
         {drafts.length > 0 && (
-          <Button size="sm" variant="primary" icon={<Play />} onClick={() => run(drafts, open)}>
+          <Button size="sm" variant="primary" icon={<Play />} onClick={() => run(drafts, open, t)}>
             Run
           </Button>
         )}
       </div>
       <div className="grid" style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', transition: 'grid-template-rows 200ms ease' }}>
         <div className="min-h-0 overflow-hidden" inert={!isOpen}>
-          {graph ? <PlanGraph parent={t.id} /> : <Rows rows={rows} />}
+          {t.lines && <DoneLines lines={t.lines} titles={new Map(t.subtasks.map((x) => [x.id, x.title]))} />}
+          {graph ? <PlanGraph parent={t.id} coversOf={coversOf} /> : <Rows rows={rows} coversOf={coversOf} />}
         </div>
       </div>
     </section>
@@ -107,7 +118,9 @@ function step(e: KeyboardEvent<HTMLDivElement>) {
   next.focus();
 }
 
-function Rows({ rows }: { rows: PlanRow[] }) {
+type CoversOf = (id: number) => number[] | undefined;
+
+function Rows({ rows, coversOf }: { rows: PlanRow[]; coversOf: CoversOf }) {
   return (
     <div role="list" onKeyDown={step} className="max-h-150 overflow-y-auto">
       {rows.map((r) =>
@@ -117,14 +130,14 @@ function Rows({ rows }: { rows: PlanRow[] }) {
             {r.n} merged
           </div>
         ) : (
-          <Row key={r.task.id} t={r.task} word={r.word} tone={TONE[r.group]} />
+          <Row key={r.task.id} t={r.task} word={r.word} tone={TONE[r.group]} covers={coversOf(r.task.id)} />
         ),
       )}
     </div>
   );
 }
 
-function Row({ t, word, tone }: { t: Task; word: Word; tone: string }) {
+function Row({ t, word, tone, covers }: { t: Task; word: Word; tone: string; covers?: number[] }) {
   const narrow = useNarrow();
   const s = look(t);
   const mark = t.state === 'done' ? <Check size={14} /> : <s.icon size={14} />;
@@ -148,6 +161,7 @@ function Row({ t, word, tone }: { t: Task; word: Word; tone: string }) {
         <span className="min-w-0 flex-1 truncate text-sm">
           <span className="text-muted">T{t.id}</span> {t.title}
         </span>
+        <Covers covers={covers} />
         {narrow ? <Face who={t.to} /> : <FaceName who={t.to} className="shrink-0 text-sm text-muted" />}
       </span>
     </button>

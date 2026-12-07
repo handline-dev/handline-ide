@@ -5,9 +5,10 @@ import { count } from '#src/format/count.ts';
 // A task's code: All changes or one commit, every file in one view (DiffView), each diff read as it nears the screen; in its own tab
 // (CodeTab) and a story sub-task's Code tab. Line and file comments wait as the task's drafts and go out once (CommentBar).
 import { useRead } from '@handline/app-data';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { DiffView, type ViewFile } from '#src/changes/DiffView.tsx';
+import { DiffView, REVEAL, type ViewFile } from '#src/changes/DiffView.tsx';
+import { useFocused } from '#src/layout/focus.ts';
 import type { Commenting } from '#src/changes/DiffRows.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -168,6 +169,13 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
   // The commit the diff says it is of, not the one picked: while a pick loads, the diff before it is still the one on screen.
   const commenting = { drafts, view: changes.commit ?? 'all', commit: changes.commit ?? undefined };
   const [shut, setShut] = useTabState<string[]>(`shut:${task}:${commenting.view}`, []);
+  // A file asked for from elsewhere (a story's done line shown by a test in it) comes to the top, opened.
+  const box = useRef<HTMLDivElement>(null);
+  const show = (file: string) => {
+    setShut((s) => s.filter((p) => p !== file));
+    box.current?.querySelector('[data-diff-view]')?.dispatchEvent(new CustomEvent(REVEAL, { detail: file }));
+  };
+  useFocused({ kind: 'code', scope: String(task), ready: changes.files.length > 0, show });
   // The diff of the files a draft is on, which the check for moved drafts reads.
   const drafted = new Set(drafts.list.filter((c) => c.view === commenting.view).map((c) => c.path));
   const asked = changes.files.filter((f) => drafted.has(f.path)).map(({ repo, path }) => ({ repo, path }));
@@ -183,7 +191,7 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
     comments: drafts.list.filter((c) => c.path === f.path && c.view === commenting.view).length,
   }));
   return (
-    <>
+    <div ref={box} className="contents">
       <Elsewhere commenting={commenting} paths={changes.files.map((f) => f.path)} />
       <DiffView
         files={files}
@@ -201,7 +209,7 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
           );
         }}
       />
-    </>
+    </div>
   );
 }
 

@@ -27,6 +27,7 @@ import { showHistory, type Version } from '#src/tools/TaskDiff.tsx';
 import { CommentBox, type Reply } from '#src/tools/TaskComment.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
+import { CoversOfParent } from '#src/tools/coversWord.tsx';
 import { QuoteTo, TaskQuotable, useTaskQuote } from '#src/tools/taskQuote.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
 import { Verdict } from '#src/tools/Verdict.tsx';
@@ -151,6 +152,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
                         <>
                           {' '}
                           · under <TaskLink id={t.parent} title={t.parent_title ?? undefined} />
+                          <CoversOfParent task={t.id} parent={t.parent} />
                         </>
                       )}
                     </p>
