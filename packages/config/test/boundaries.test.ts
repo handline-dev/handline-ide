@@ -45,6 +45,8 @@ const bad: [string, string, string][] = [
   ['a town file past its entry from the layout', 'apps/web/src/layout/zz.ts', "void import('#src/town/Town.tsx');\n"],
   ['an unlisted file by import() from town', 'apps/web/src/town/zz.ts', "void import('#src/tools/RunPlan.tsx');\n"],
   ['the entry in other letters', 'apps/web/src/zz.ts', "import '#src/town/Mode.tsx';\n"],
+  ['hooks inside an array', 'apps/web/src/zz.tsx', 'const [a, b] = [useRef(null), useRef(null)!];\nvoid [a, b];\n'],
+  ['a hook in a JSX attribute', 'apps/web/src/zz.tsx', 'export const A = () => <div ref={useRef(null)} />;\n'],
 ];
 for (const [what, file, code] of bad) {
   test(`${what} is refused`, async () => {
@@ -65,6 +67,7 @@ const allowed: [string, string, string][] = [
     "import '#src/ui/Button.tsx';\nimport '#src/Workspace.tsx';\nimport '#src/town/room.ts';\n",
   ],
   ['town files in a test', 'apps/web/test/zz.ts', "import '#src/town/room.ts';\n"],
+  ['a hook on its own line', 'apps/web/src/zz.tsx', 'const a = useRef(null);\nconst b = useRef(null);\nvoid [a, b];\n'],
   ['the entry by import()', 'apps/web/src/zz.ts', "void import('#src/town/mode.tsx');\n"],
   [
     'its own and listed files by import() from town',

@@ -42,10 +42,10 @@ export const brokenView =
       <p className="text-base text-fg">{what} stopped working.</p>
       <div className="flex gap-3">
         <Button size="lg" variant="primary" icon={<RotateCw />} onClick={retry}>
-          <RotateCw /> Retry
+          Retry
         </Button>
-        <Button size="lg" onClick={() => location.reload()}>
-          <RefreshCw /> Reload page
+        <Button size="lg" icon={<RefreshCw />} onClick={() => location.reload()}>
+          Reload page
         </Button>
       </div>
     </div>

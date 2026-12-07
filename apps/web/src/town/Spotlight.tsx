@@ -30,7 +30,8 @@ export function useSpot({
 /** The picture dimmed all over but round what `spot` lights, and the lawn past it (its svg draws past its edge), where the office's newest
  *  drawing has it. */
 export function Spotlight({ spot, w, h }: { spot: string; w: number; h: number }) {
-  const [hole, ring] = [useRef<SVGPathElement>(null), useRef<SVGRectElement>(null)];
+  const hole = useRef<SVGPathElement>(null);
+  const ring = useRef<SVGRectElement>(null);
   const office = useOfficeNow();
   useNewest(office, (d) => {
     const box = litOf(d.cast, spot)?.box;
