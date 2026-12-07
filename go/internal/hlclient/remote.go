@@ -74,6 +74,11 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 			return lost(err)
 		}
 	}
+	if _, ok := joined.BoardOf(home); !ok { // a home that joins again keeps the record of the board it set aside first
+		if err := joined.KeepBoard(home, joined.OwnBoard); err != nil {
+			return lost(err)
+		}
+	}
 	m := joined.Master{Addr: addr, Fingerprint: fp, Token: reply.Result.Token, Device: reply.Result.Device, At: time.Now().Unix()}
 	if err := joined.Keep(home, m); err != nil {
 		return lost(err)

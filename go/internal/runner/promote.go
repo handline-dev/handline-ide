@@ -220,6 +220,9 @@ func (r *Runner) takeOver() (map[string]any, error) {
 
 // lead makes this home the master: the copy restored as its board, p kept for its first start, and its join token its own device.
 func (r *Runner) lead(dir string, m joined.Master, p joined.Promotion) error {
+	if err := joined.ForgetBoard(r.cfg.Home); err != nil { // first: a start cut off after the restore sets aside no cluster board as its own
+		return err
+	}
 	if err := restore(dir, r.cfg.DBFile, time.Now()); err != nil {
 		return fmt.Errorf("the copy did not restore: %w", err)
 	}
@@ -244,11 +247,36 @@ func restore(dir, dest string, now time.Time) error {
 	if err := boardcopy.Restore(dir, tmp); err != nil {
 		return err
 	}
-	aside := filepath.Join(filepath.Dir(dest), "db.set-aside-"+strconv.FormatInt(now.Unix(), 10)+".sqlite")
+	aside := freeAside(filepath.Dir(dest), now)
 	for _, s := range []string{"", "-wal", "-shm"} {
 		if err := os.Rename(dest+s, aside+s); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
 	return os.Rename(tmp, dest)
+}
+
+// freeAside is a set-aside board's name in dir for now that no file has yet, with its -wal and -shm: a board set aside in the same
+// second keeps its own.
+func freeAside(dir string, now time.Time) string {
+	base := filepath.Join(dir, "db.set-aside-"+strconv.FormatInt(now.Unix(), 10))
+	for n := 0; ; n++ {
+		name := base + ".sqlite"
+		if n > 0 {
+			name = base + "-" + strconv.Itoa(n) + ".sqlite"
+		}
+		if !anyOf(name, "", "-wal", "-shm") {
+			return name
+		}
+	}
+}
+
+// anyOf is whether a file is at name with any of the suffixes.
+func anyOf(name string, suffixes ...string) bool {
+	for _, s := range suffixes {
+		if _, err := os.Lstat(name + s); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
