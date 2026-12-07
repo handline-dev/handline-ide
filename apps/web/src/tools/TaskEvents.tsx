@@ -19,6 +19,7 @@ import { showComment } from '#src/tools/TaskTurn.ts';
 import { clock } from '#src/format/time.ts';
 import { showHistory } from '#src/tools/TaskDiff.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { TaskQuotable } from '#src/tools/taskQuote.tsx';
 
 export type Turn = NonNullable<TaskDetail['turns']>[number];
 
@@ -78,6 +79,7 @@ export const ReadyTurn = createContext(false);
  * as it now is, with its older texts behind "edited"; answered, it stays as a plain row. */
 export function EventRow({ i, fresh, turn, verdict }: { i: ActivityItem; fresh: string; turn?: Turn; verdict?: ReactNode }) {
   const ready = useContext(ReadyTurn);
+  const me = useMe();
   const word = ready ? 'Ready for you' : 'Waiting for you';
   const note = turn?.ask || i.note;
   const earlier = turn?.earlier ?? [];
@@ -98,7 +100,9 @@ export function EventRow({ i, fresh, turn, verdict }: { i: ActivityItem; fresh: 
           )}
           {note && (
             <div className="mt-1 border-l-2 border-border pl-3 text-sm text-fg">
-              <Markdown text={note} />
+              <TaskQuotable on={!isPerson(i.who, me)}>
+                <Markdown text={note} />
+              </TaskQuotable>
             </div>
           )}
           {verdict && <div className="mt-2 text-sm text-fg">{verdict}</div>}
@@ -233,23 +237,25 @@ export function CommentRow({
             <EditBox text={i.note} onSave={save} onCancel={() => setEditing(false)} />
           ) : (
             <div className="min-w-0">
-              <Markdown
-                text={
-                  i.to
-                    ? addressText(i.note, [i.to])
-                    : told.length
-                      ? addressText(
-                          i.note,
-                          told.flatMap((a) => [a, nameOf(a)]),
-                        )
-                      : i.note
-                }
-                lead={to.map((a) => (
-                  <span key={a} className="mr-1.5 rounded bg-accent/10 px-1 text-accent">
-                    @{a === 'you' ? 'You' : nameOf(a)}
-                  </span>
-                ))}
-              />
+              <TaskQuotable on={!mine}>
+                <Markdown
+                  text={
+                    i.to
+                      ? addressText(i.note, [i.to])
+                      : told.length
+                        ? addressText(
+                            i.note,
+                            told.flatMap((a) => [a, nameOf(a)]),
+                          )
+                        : i.note
+                  }
+                  lead={to.map((a) => (
+                    <span key={a} className="mr-1.5 rounded bg-accent/10 px-1 text-accent">
+                      @{a === 'you' ? 'You' : nameOf(a)}
+                    </span>
+                  ))}
+                />
+              </TaskQuotable>
             </div>
           )}
           {i.images && i.images.length > 0 && (

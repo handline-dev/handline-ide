@@ -27,6 +27,7 @@ import { showHistory } from '#src/tools/TaskDiff.tsx';
 import { CommentBox, type Reply } from '#src/tools/TaskComment.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
+import { QuoteTo, TaskQuotable, useTaskQuote } from '#src/tools/taskQuote.tsx';
 import { storyChat } from '#src/tools/Story.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
 import { Verdict } from '#src/tools/Verdict.tsx';
@@ -35,6 +36,7 @@ import { ReadyCard } from '#src/tools/ReadyCard.tsx';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
+import { TaskLoading } from '#src/tools/TaskLoading.tsx';
 import { Clamped } from '#src/ui/Clamped.tsx';
 import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -57,6 +59,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
   // Files dropped anywhere on the task go with the next comment, as in the chat.
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);
+  const { quote, quoted } = useTaskQuote(setDraft);
   // Opens at the top; only a reference that names the turn (a request-list click's mark) goes there, and a GO_TURN to an open tab again.
   const loaded = !!q.data;
   const typing = useTurnJumps(loaded, id);
@@ -99,6 +102,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
       t={t}
       reply={replyTo}
       typing={typing}
+      quoted={quoted}
       onDrop={() => setReplyTo(null)}
       attach={attach}
       draft={draft}
@@ -109,160 +113,177 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
   return (
     <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to comment' }}>
-        {/* The title line above the scroll area, the comment box below it: the page scrolls between them. */}
-        <Page className="flex shrink-0 items-start gap-3 pt-4 pb-2 text-base text-fg">
-          <h1 className="min-w-0 flex-1 text-lg font-semibold">
-            {/* The state said once, in the title's first line: its mark and its word on its colour; the title wraps after it. */}
-            <span
-              className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium text-accent-fg ${s.tone}`}
-            >
-              <s.icon size={12} strokeWidth={3} />
-              {s.word}
-            </span>
-            <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
-            <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
-          </h1>
-          {t.state === 'draft' && <DraftRun t={t} />}
-          <Verbs id={t.id} open={open} state={t.state} />
-        </Page>
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className={`min-h-0 flex-1 ${SHARP_TOP}`}>
-            <Page className="flex flex-col gap-6 pt-2 pb-4 text-base text-fg">
-              <header className="flex flex-col gap-3">
-                <ChangeSize task={t.id} />
-                {request?.ask && <Markdown text={request.ask} />}
-                {!request && (
-                  <p className="text-xs text-muted">
-                    Reports to {isPerson(t.asker, me) ? 'you' : nameOf(t.asker)} · <span title={t.created}>created {ago(t.created)}</span>
-                    {open && chain && <> · {chain}</>}
-                    {t.done && (
-                      <>
-                        {' '}
-                        · <span title={t.done}>closed {ago(t.done)}</span>
-                      </>
-                    )}
-                    {t.parent && (
-                      <>
-                        {' '}
-                        · under <TaskLink id={t.parent} title={t.parent_title ?? undefined} />
-                      </>
-                    )}
-                  </p>
-                )}
-                <TaskAlongside task={t.id} holder={t.to ?? undefined} open={open} />
-                {!request && <Fields t={t} open={open} />}
-                <TaskPull t={t} />
-                {/* The founder's turn is its row in Activity; up here only why the task waits on someone else. */}
-                {/* A draft only the founder can run says so, as a turn of his would. */}
-                {t.state === 'draft' && t.status?.text && (
-                  <p className="flex items-start gap-2 text-sm text-accent">
-                    <Play size={14} className="mt-0.5 shrink-0" />
-                    <Linked text={t.status.text} />
-                  </p>
-                )}
-                {open && !mine && lease && (
-                  <p className="text-sm text-muted">
-                    <LeaseChip wait={lease} task={t.id} />
-                  </p>
-                )}
-                {open && !mine && why && (
-                  <p className="flex items-start gap-2 text-sm text-muted">
-                    <Hourglass size={14} className="mt-0.5 shrink-0" />
-                    <Linked text={why} />
-                  </p>
-                )}
-                {open &&
-                  blockers.map((b, i) => (
-                    <p key={b.task} className={`flex min-w-0 items-center gap-2 text-sm ${i > 0 ? 'pl-6' : ''}`}>
-                      {i === 0 && <Hourglass size={14} className="shrink-0 text-muted" />}
-                      <span className="shrink-0 whitespace-nowrap text-muted">Waiting on</span>
-                      <TaskLink id={b.task} title={b.title} state={b} />
-                    </p>
-                  ))}
-              </header>
-              {t.body && (
-                <Flash text={t.body}>
-                  <Clamped>
-                    <Markdown text={t.body} />
-                  </Clamped>
-                </Flash>
-              )}
-              {t.state === 'draft' && t.plan && (
-                <Section title="Plan">
-                  <Clamped>
-                    <Markdown text={t.plan.text} />
-                  </Clamped>
-                </Section>
-              )}
-              {t.subtasks.length > 0 && <PlanStrip t={t} />}
-              {t.review
-                ? !askRow && (
-                    <Section title="Result">
-                      <Result t={t} review={t.review} />
-                      <Verdict t={t} />
-                    </Section>
-                  )
-                : t.evidence && (
-                    <Section title="Result">
-                      <ResultCommit task={t.id} evidence={t.evidence} title={t.title} />
-                      {taskOutcome(t.evidence, t.title).sha !== t.evidence.trim() && (
-                        <Flash text={t.evidence}>
-                          <Markdown text={t.evidence} />
-                        </Flash>
+        <QuoteTo.Provider value={quote}>
+          {/* The title line above the scroll area, the comment box below it: the page scrolls between them. */}
+          <Page className="flex shrink-0 items-start gap-3 pt-4 pb-2 text-base text-fg">
+            <h1 className="min-w-0 flex-1 text-lg font-semibold">
+              {/* The state said once, in the title's first line: its mark and its word on its colour; the title wraps after it. */}
+              <span
+                className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium text-accent-fg ${s.tone}`}
+              >
+                <s.icon size={12} strokeWidth={3} />
+                {s.word}
+              </span>
+              <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
+              <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
+            </h1>
+            {t.state === 'draft' && <DraftRun t={t} />}
+            <Verbs id={t.id} open={open} state={t.state} />
+          </Page>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className={`min-h-0 flex-1 ${SHARP_TOP}`}>
+              <Page className="flex flex-col gap-6 pt-2 pb-4 text-base text-fg">
+                <header className="flex flex-col gap-3">
+                  <ChangeSize task={t.id} />
+                  {request?.ask && <Markdown text={request.ask} />}
+                  {!request && (
+                    <p className="text-xs text-muted">
+                      Reports to {isPerson(t.asker, me) ? 'you' : nameOf(t.asker)} · <span title={t.created}>created {ago(t.created)}</span>
+                      {open && chain && <> · {chain}</>}
+                      {t.done && (
+                        <>
+                          {' '}
+                          · <span title={t.done}>closed {ago(t.done)}</span>
+                        </>
                       )}
-                    </Section>
+                      {t.parent && (
+                        <>
+                          {' '}
+                          · under <TaskLink id={t.parent} title={t.parent_title ?? undefined} />
+                        </>
+                      )}
+                    </p>
                   )}
-              {activity()}
-            </Page>
-          </ScrollFade>
-          <JumpDown box={scroller} />
-        </div>
-        {box}
+                  <TaskAlongside task={t.id} holder={t.to ?? undefined} open={open} />
+                  {!request && <Fields t={t} open={open} />}
+                  <TaskPull t={t} />
+                  {/* The founder's turn is its row in Activity; up here only why the task waits on someone else. */}
+                  {/* A draft only the founder can run says so, as a turn of his would. */}
+                  {t.state === 'draft' && t.status?.text && (
+                    <p className="flex items-start gap-2 text-sm text-accent">
+                      <Play size={14} className="mt-0.5 shrink-0" />
+                      <Linked text={t.status.text} />
+                    </p>
+                  )}
+                  {open && !mine && lease && (
+                    <p className="text-sm text-muted">
+                      <LeaseChip wait={lease} task={t.id} />
+                    </p>
+                  )}
+                  {open && !mine && why && (
+                    <p className="flex items-start gap-2 text-sm text-muted">
+                      <Hourglass size={14} className="mt-0.5 shrink-0" />
+                      <Linked text={why} />
+                    </p>
+                  )}
+                  {open &&
+                    blockers.map((b, i) => (
+                      <p key={b.task} className={`flex min-w-0 items-center gap-2 text-sm ${i > 0 ? 'pl-6' : ''}`}>
+                        {i === 0 && <Hourglass size={14} className="shrink-0 text-muted" />}
+                        <span className="shrink-0 whitespace-nowrap text-muted">Waiting on</span>
+                        <TaskLink id={b.task} title={b.title} state={b} />
+                      </p>
+                    ))}
+                </header>
+                {t.body && (
+                  <Flash text={t.body}>
+                    <Clamped>
+                      <TaskQuotable>
+                        <Markdown text={t.body} />
+                      </TaskQuotable>
+                    </Clamped>
+                  </Flash>
+                )}
+                {t.state === 'draft' && t.plan && (
+                  <Section title="Plan">
+                    <Clamped>
+                      <TaskQuotable>
+                        <Markdown text={t.plan.text} />
+                      </TaskQuotable>
+                    </Clamped>
+                  </Section>
+                )}
+                {t.subtasks.length > 0 && <PlanStrip t={t} />}
+                {t.review
+                  ? !askRow && (
+                      <Section title="Result">
+                        <Result t={t} review={t.review} />
+                        <Verdict t={t} />
+                      </Section>
+                    )
+                  : t.evidence && (
+                      <Section title="Result">
+                        <ResultCommit task={t.id} evidence={t.evidence} title={t.title} />
+                        {taskOutcome(t.evidence, t.title).sha !== t.evidence.trim() && (
+                          <Flash text={t.evidence}>
+                            <Markdown text={t.evidence} />
+                          </Flash>
+                        )}
+                      </Section>
+                    )}
+                {activity()}
+              </Page>
+            </ScrollFade>
+            <JumpDown box={scroller} />
+          </div>
+          {box}
+        </QuoteTo.Provider>
       </MarkReply.Provider>
     </FileDropArea>
   );
 }
 
-/** A sub-task's comments as a chat, beside it in the Plan tab. */
-export function TaskChat({ id }: { id: number }) {
+/** A sub-task's comments as a chat, beside it in the Plan tab; `over`, when given, stands over its box in place of the comments. */
+export function TaskChat({ id, over }: { id: number; over?: ReactNode }) {
   const t = useRead('task.get', { task: id }).data;
   const me = useMe();
   const nameOf = useNameOf();
   const [replyTo, setReplyTo] = useTabState<Reply | null>(`reply:${id}`, null);
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);
+  const { quote, quoted } = useTaskQuote(setDraft);
   if (!t) return <TaskLoading id={id} />;
   const items = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
   const mine = !CLOSED.includes(t.state) && foundersTurn(t, me);
+  const activity = !items.length ? (
+    <p className="text-sm text-muted">No comments yet.</p>
+  ) : (
+    <Activity
+      bare
+      task={t.id}
+      open={mine ? openTurnRow(t, me) : undefined}
+      turn={t.turns?.at(-1)}
+      onReply={(m) => setReplyTo(t.comments.find((x) => x.id === m) ?? null)}
+      items={items}
+      okFrom={t.review?.ok_from}
+    />
+  );
+  const box = (
+    <CommentBox
+      t={t}
+      reply={replyTo}
+      quoted={quoted}
+      onDrop={() => setReplyTo(null)}
+      attach={attach}
+      draft={draft}
+      setDraft={setDraft}
+      onSent={() => toBottom(id)}
+    />
+  );
   return (
     <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ReadyTurn.Provider value={!!t.review?.ready}>
         <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to comment' }}>
-          {storyChat(
-            !items.length ? (
-              <p className="text-sm text-muted">No comments yet.</p>
+          <QuoteTo.Provider value={quote}>
+            {over ? (
+              <>
+                {over}
+                {box}
+              </>
             ) : (
-              <Activity
-                bare
-                task={t.id}
-                open={mine ? openTurnRow(t, me) : undefined}
-                turn={t.turns?.at(-1)}
-                onReply={(m) => setReplyTo(t.comments.find((x) => x.id === m) ?? null)}
-                items={items}
-                okFrom={t.review?.ok_from}
-              />
-            ),
-            <CommentBox
-              t={t}
-              reply={replyTo}
-              onDrop={() => setReplyTo(null)}
-              attach={attach}
-              draft={draft}
-              setDraft={setDraft}
-              onSent={() => toBottom(id)}
-            />,
-            id,
-          )}
+              storyChat(activity, box, id)
+            )}
+          </QuoteTo.Provider>
         </MarkReply.Provider>
       </ReadyTurn.Provider>
     </FileDropArea>
@@ -375,40 +396,5 @@ function Activity({
         )}
       </div>
     </Section>
-  );
-}
-
-/** The task page drawn empty while it loads, in its own layout: the state and title, the line under it, the field rows, the body and the
- * comment box. */
-function TaskLoading({ id }: { id: number }) {
-  const bar = 'rounded-sm bg-border';
-  return (
-    <div aria-busy="true" aria-label={`Loading T${id}`} className="flex min-h-0 flex-1 animate-pulse flex-col motion-reduce:animate-none">
-      <Page className="flex flex-1 flex-col gap-6 py-4">
-        <header className="flex flex-col gap-3">
-          <div className="flex h-7 items-center gap-2">
-            <span className="h-6 w-16 rounded-md bg-border" />
-            <span className="text-lg text-muted">T{id}</span>
-            <span className={`h-5 w-1/3 ${bar}`} />
-          </div>
-          <span className={`h-3 w-44 ${bar}`} />
-          {[28, 12, 8].map((w) => (
-            <div key={w} className="flex h-6 items-center gap-2.5">
-              <span className="size-4 rounded-sm bg-border" />
-              <span className={`h-3 w-20 ${bar}`} />
-              <span className={`ml-8 h-3 ${bar}`} style={{ width: `${w * 4}px` }} />
-            </div>
-          ))}
-        </header>
-        <div className="flex flex-col gap-2.5">
-          {[90, 80, 45].map((w) => (
-            <span key={w} className={`h-3 ${bar}`} style={{ width: `${w}%` }} />
-          ))}
-        </div>
-      </Page>
-      <Page className="pb-4">
-        <div className="h-18 rounded-lg border border-border" />
-      </Page>
-    </div>
   );
 }
