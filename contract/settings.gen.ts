@@ -21,7 +21,6 @@ export const SETTINGS = {
   "context_k": { label: "Context limit", group: "Cost", scopes: ["agent"], kind: "int", min: 1, default: 300 },
   "default_model_codex": { label: "Codex model", group: "Cost", scopes: ["cluster"], kind: "text", default: "" },
   "default_effort_codex": { label: "Codex effort", group: "Cost", scopes: ["cluster"], kind: "choice", choices: ["low","medium","high","xhigh","max"], default: "medium" },
-  "review_flow": { label: "Founder reviews finished work", group: "Review", scopes: ["cluster"], kind: "bool", default: false, widens: "off" },
   "review_required": { label: "Review needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off" },
   "summary_required": { label: "Summary needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off" },
   "screen_fix_lines": { label: "Lines a screen fix may change", group: "Review", scopes: ["cluster","agent"], kind: "int", min: 0, default: 150 },

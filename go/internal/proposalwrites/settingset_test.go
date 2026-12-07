@@ -183,8 +183,7 @@ func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
 		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, `"key":"review_required","value":false`,
 		`"key":"review_required","reset":true`, `"key":"mode","agent":"bob","value":"acceptEdits"`, `"key":"mode_max","value":"auto"`,
 		`"key":"mode_max","reset":true`, `"key":"tools_deny","value":[]`, `"key":"browser","agent":"bob","value":"chrome"`,
-		`"key":"chat_refs_need_grant","value":false`, `"key":"review_flow","value":false`, `"key":"push_sound","value":false`}
-	accepted(t, r.settingSet("", `"key":"review_flow","value":true`, "f0"))
+		`"key":"chat_refs_need_grant","value":false`, `"key":"push_sound","value":false`}
 	for i, p := range widen {
 		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
 			t.Errorf("%s: an agent widened an agent's power: %v", p, d)

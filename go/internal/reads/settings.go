@@ -128,7 +128,6 @@ func (e *Env) settingsValues() map[string]any {
 		settings.BlockerAlarmKey:       s.Flag(settings.BlockerAlarmKey, false),
 		settings.BlockerAlarmHoldKey:   s.ConfigSeconds(settings.BlockerAlarmHoldKey, settings.BlockerAlarmHoldS),
 		settings.BlockerAlarmOpenerKey: s.ConfigSeconds(settings.BlockerAlarmOpenerKey, settings.BlockerAlarmOpenerS),
-		settings.ReviewFlowKey:         s.ReviewFlow(),
 		team.LandedDeadlineKey:         team.LandedDeadline(e.Home),
 		team.ScreenFixLinesKey:         team.ScreenFixLinesOf(e.Home, nil),
 		handoff.PromptKey:              handoffPrompt(s.TextSetting("", handoff.PromptKey)),

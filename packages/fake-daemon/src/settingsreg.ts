@@ -49,7 +49,6 @@ const seed = (): Item[] => [
   row('model', 'opus'),
   row('effort', 'high'),
   row('context_k'),
-  row('review_flow'),
   row('review_required', needed),
   row('block_screen_capture'),
   row('mode', 'default'),

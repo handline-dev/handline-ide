@@ -2583,11 +2583,6 @@
       "default": "auto",
       "description": "Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold."
      },
-     "review_flow": {
-      "type": "boolean",
-      "description": "With it on, a task that serves the founder (in a founder request's tree, or the founder's own) is Ready for the founder when its assignee finishes it to its land_by agent, as a story's sub-task is; the founder's Approve lands it and Send back returns it. Off by default.",
-      "default": false
-     },
      "screen_fix_lines": {
       "type": "integer",
       "minimum": 0,
@@ -3210,10 +3205,6 @@
        }
       ],
       "description": "Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold. null removes the key (back to the default)."
-     },
-     "review_flow": {
-      "type": "boolean",
-      "description": "With it on, a task that serves the founder (in a founder request's tree, or the founder's own) is Ready for the founder when its assignee finishes it to its land_by agent, as a story's sub-task is; the founder's Approve lands it and Send back returns it. Off by default."
      },
      "screen_fix_lines": {
       "oneOf": [

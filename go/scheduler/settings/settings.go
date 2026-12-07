@@ -93,12 +93,6 @@ const (
 	BlockerAlarmOpenerS   = 4 * 3600
 )
 
-// ReviewFlowKey is team.ReviewFlowKey, kept here beside the other settings.
-const ReviewFlowKey = team.ReviewFlowKey
-
-// ReviewFlow is whether the review flow is on (team.ReviewFlow).
-func (s *Settings) ReviewFlow() bool { return team.ReviewFlow(s.Home) }
-
 // BlockerAlarm is whether the blocker alarm is on and its two thresholds.
 func (s *Settings) BlockerAlarm() (on bool, holderS, openerS int64) {
 	return s.Flag(BlockerAlarmKey, false), s.ConfigSeconds(BlockerAlarmHoldKey, BlockerAlarmHoldS), s.ConfigSeconds(BlockerAlarmOpenerKey, BlockerAlarmOpenerS)

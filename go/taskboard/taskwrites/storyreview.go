@@ -21,7 +21,7 @@ import (
 // finishes it so. An agent's handoff of a task that is Ready now is refused: only the founder's verdict moves it on, save the Ready's
 // maker finishing it again to the land_by agent with another change, which replaces the Ready (replace); so is its handoff to the
 // land_by agent while the founder has a turn open on it. s is the task's change as read before (readScreen).
-func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool, s screenRead) (landBy string, replace bool, err error) {
+func readyFor(tx *sql.Tx, tid int64, by, to string, s screenRead) (landBy string, replace bool, err error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil || actor.IsPerson(by) {
 		return "", false, err // no task: handOff refuses it
@@ -31,7 +31,7 @@ func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool, s screenRea
 	} else if r != nil && r.Ready {
 		return replaceReady(tx, t, r, by, to, s)
 	}
-	landBy, err = readyForNew(tx, t, by, to, reviewFlow, s)
+	landBy, err = readyForNew(tx, t, by, to, s)
 	return landBy, false, err
 }
 
@@ -74,7 +74,7 @@ func replaceReady(tx *sql.Tx, t *task, r *db.Review, by, to string, s screenRead
 }
 
 // readyForNew is readyFor of a task not Ready now.
-func readyForNew(tx *sql.Tx, t *task, by, to string, reviewFlow bool, s screenRead) (string, error) {
+func readyForNew(tx *sql.Tx, t *task, by, to string, s screenRead) (string, error) {
 	tid := t.ID
 	if actor.IsPerson(to) {
 		return "", nil
@@ -100,7 +100,7 @@ func readyForNew(tx *sql.Tx, t *task, by, to string, reviewFlow bool, s screenRe
 		}
 	}
 	if !s.unread {
-		if due, err := db.ReadyDue(tx, tid, reviewFlow, s.screen, s.change.ID); err != nil || !due {
+		if due, err := db.ReadyDue(tx, tid, s.screen, s.change.ID); err != nil || !due {
 			return "", err
 		}
 	}
