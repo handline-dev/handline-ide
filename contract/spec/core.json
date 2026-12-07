@@ -2491,31 +2491,6 @@
       "default": true,
       "description": "Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice)."
      },
-     "push_prompt_asked": {
-      "type": "boolean",
-      "default": true,
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
-     },
-     "push_task_done": {
-      "type": "boolean",
-      "default": true,
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
-     },
-     "push_stall": {
-      "type": "boolean",
-      "default": true,
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
-     },
-     "push_account_out": {
-      "type": "boolean",
-      "default": true,
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
-     },
-     "push_only_away": {
-      "type": "boolean",
-      "default": false,
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this."
-     },
      "push_sound": {
       "type": "boolean",
       "default": true,
@@ -3035,61 +3010,6 @@
        }
       ],
       "description": "Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
-     },
-     "push_prompt_asked": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
-     },
-     "push_task_done": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
-     },
-     "push_stall": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
-     },
-     "push_account_out": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
-     },
-     "push_only_away": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. null removes the key (back to the default)."
      },
      "push_sound": {
       "oneOf": [
