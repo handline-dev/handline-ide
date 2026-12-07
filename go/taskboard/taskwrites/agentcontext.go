@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -26,6 +27,14 @@ func RegisterAgentContext(s *rpc.Server, home string) {
 	s.Register("agent.context.set", rpc.Method{Handler: contextSet})
 	s.Register("agent.memory", rpc.Method{Handler: memoryGet(home), Read: true})
 	s.Register("agent.memory.remove", rpc.Method{Handler: memoryRemove(home)})
+}
+
+func agentParam(p map[string]any) (string, error) {
+	a, _ := p["agent"].(string)
+	if actor.KindOf(a) != actor.Agent {
+		return "", badParam("agent names an agent", "agent")
+	}
+	return a, nil
 }
 
 // knownAgent is the agent a call names, refused as not_found when there is no such agent.

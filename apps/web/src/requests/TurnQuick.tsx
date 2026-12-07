@@ -1,4 +1,4 @@
-// A Requests row's answers: a proposal's Allow or Deny, a step-down offer's Yes or Not now, a warning's dismiss, or Later.
+// A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
 import { classify, sentence, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core/requests';
@@ -13,7 +13,7 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
-/** A proposal's Allow (Run for a command) or Deny; a step-down offer's Yes or Not now; a daemon warning's dismiss, kept by the daemon while its cause
+/** A proposal's Allow (Run for a command) or Deny; a daemon warning's dismiss, kept by the daemon while its cause
  *  lasts; else a dismiss until tomorrow 09:00 (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
  *  changed since stays off on this row, so a changed proposal is opened and read before it is allowed. */
 export function TurnQuick({ p }: { p: PendingRequest }) {
@@ -22,7 +22,6 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   const cluster = useCluster();
   const { hide, show } = useGoneAlerts();
   if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
-  if (p.warning?.kind === 'review' && p.id) return <ReviewOffer id={p.id} warning={p.warning} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
     const w = p.warning;
@@ -60,26 +59,6 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
     >
       <X size={14} />
     </IconButton>
-  );
-}
-
-/** A step-down offer's answer in place: Yes sets the offered level for its kind of work, Not now puts it off until 10 more looks. */
-function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<PendingRequest['warning']> }) {
-  const set = useWrite('setting.set');
-  const dismiss = useWrite('warning.dismiss');
-  const busy = set.isPending || dismiss.isPending;
-  const fail = (what: string) => (e: unknown) => toastFailed(`Did not ${what}`, e);
-  if (!w.agent || !w.work || !w.level) return null;
-  const answer = { agent: w.agent, key: `review.${w.work}` as const, value: w.level };
-  return (
-    <>
-      <Button disabled={busy} busy={dismiss.isPending} onClick={() => dismiss.mutate({ id }, { onError: fail('put it off') })}>
-        Not now
-      </Button>
-      <Button icon={<Check />} disabled={busy} busy={set.isPending} onClick={() => set.mutate(answer, { onError: fail('change it') })}>
-        Yes
-      </Button>
-    </>
   );
 }
 

@@ -137,13 +137,9 @@ a stall, a settled proposal, a sub-task's done, or a finish that lands on its ow
 
 ## Review
 
-How often an agent's finished tasks come to the founder is set per agent and kind of work (`review.<work>`, an agent's setting: `hl settings set review.screen one_in_two --agent <name>`): every (the default), 1 in 2, 1 in 3,
-1 in 5, or never. The kind is read from the files a task's commits change: contract (the contract, migrations, a store's
-schema), screen (a view, style, image, shader or 3D file, or script in a UI package: one whose `package.json` lists a UI framework such as React, Vue or Electron, or that a UI package lists among its dependencies; never under `docs/`), docs (`docs/`, `*.md`, or only deletions) and daemon (the rest). Contract work
-always stays at every. After 10 first-look OKs in a row at a level the founder is offered the next level down; only the
-founder lowers a level, and a Send back puts every kind of that task back to every.
+With `review_flow` on, a finished task that serves the founder is Ready for their look.
 
-Screen work is not judged by levels. A finish handed to the land_by agent whose change has screen work waits for an OK,
+A finish handed to the land_by agent whose change has screen work waits for an OK,
 whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and
 keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most `screen_fix_lines`
 lines, goes on with an automatic approval when the finish carries its fresh-eyes record: the before and after pictures as

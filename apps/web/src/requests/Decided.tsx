@@ -8,7 +8,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { showMoreDecided } from '#src/requests/data.ts';
-import { DecidedLine, DecidedProposal, DecidedWarningLine, type DecidedWarning } from '#src/requests/DecidedRows.tsx';
+import { DecidedLine, DecidedProposal, DecidedWarningLine } from '#src/requests/DecidedRows.tsx';
 import { Rows, Section } from '#src/requests/Sections.tsx';
 
 /** What the founder decided, newest first, as requests.view lays it out: a task's question, their answer and what came of it, a
@@ -20,8 +20,6 @@ export function Decided({
   onPick,
   onPickProposal,
   paintedProposal,
-  onPickWarning,
-  paintedWarning,
   word,
 }: {
   items: RequestsDecision[];
@@ -30,8 +28,6 @@ export function Decided({
   onPick?: (task: number) => void;
   onPickProposal?: (id: number) => void;
   paintedProposal: (id: number) => boolean;
-  onPickWarning?: (w: DecidedWarning) => void;
-  paintedWarning: (w: DecidedWarning) => boolean;
   word?: ReactNode;
 }) {
   const nameOf = useNameOf();
@@ -73,12 +69,7 @@ export function Decided({
                 onPick={onPickProposal && (() => onPickProposal(d.proposal!.id))}
               />
             ) : d.warning ? (
-              <DecidedWarningLine
-                key={`wa:${d.warning.id}@${d.at}`}
-                w={d.warning}
-                chosen={paintedWarning(d.warning)}
-                onPick={onPickWarning && (() => onPickWarning(d.warning!))}
-              />
+              <DecidedWarningLine key={`wa:${d.warning.id}@${d.at}`} w={d.warning} />
             ) : null,
           )}
         </Rows>

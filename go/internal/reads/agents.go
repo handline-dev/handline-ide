@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -127,7 +126,7 @@ func (e *Env) agentsList(c *rpc.Conn, params map[string]any) (any, error) {
 	return map[string]any{"agents": agents}, nil
 }
 
-// listRow is an agent's row as agents.list sends it: its view with the fields read beside it, its review level, folder and node, and
+// listRow is an agent's row as agents.list sends it: its view with the fields read beside it, its folder and node, and
 // with status what hl team draws of it too.
 func (e *Env) listRow(n string, stored map[string]json.RawMessage, x *viewCtx, status bool) (map[string]any, error) {
 	v, err := e.viewMap(n, stored, x)
@@ -138,14 +137,6 @@ func (e *Env) listRow(n string, stored map[string]json.RawMessage, x *viewCtx, s
 		if err := e.addStatusLine(x, n, v); err != nil {
 			return nil, err
 		}
-	}
-	l, err := e.leastLooked(x, n)
-	if err != nil {
-		return nil, err
-	}
-	v["review_level"], v["review_work"] = l.Level, nil
-	if l.Level != db.LevelEvery {
-		v["review_work"] = l.Work
 	}
 	v["folder"] = nil // the folder of its workspace it works in, as RepoOf
 	if cfg, _ := x.roster.Read(n); cfg["repo"] != nil {
@@ -577,27 +568,4 @@ func setText(v any) string {
 	}
 	b, _ := json.Marshal(v)
 	return string(b)
-}
-
-// leastLooked is agent's least looked-at review level among its kinds of work (db.AgentWorks): every when it has none.
-func (e *Env) leastLooked(x *viewCtx, agent string) (db.LevelAt, error) {
-	least := db.LevelAt{Level: db.LevelEvery}
-	if x.review == nil {
-		var err error
-		if x.review, err = db.ReadReviewFacts(e.DB); err != nil {
-			return least, err
-		}
-	}
-	agent = x.review.LevelAgent(agent)
-	model, err := x.roster.Model(agent)
-	if err != nil {
-		return least, err
-	}
-	for _, w := range x.review.Works(agent) {
-		l := x.review.Level(agent, w, model)
-		if slices.Index(db.Levels, l.Level) > slices.Index(db.Levels, least.Level) {
-			least = l
-		}
-	}
-	return least, nil
 }
