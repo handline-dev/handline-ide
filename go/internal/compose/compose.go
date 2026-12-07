@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/proposalwrites"
+	"github.com/handline/handline/go/internal/wsmove"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -92,6 +93,8 @@ type Parts struct {
 	polls    []*usagepoll.Poller  // each tick's usage read, which runs off it
 	acts     *tick.Acts           // agents the tick loop supervises at once between ticks (ActNow)
 	held     atomic.Pointer[proposalwrites.HeldPorts] // the tick's session calls for a held roster change, once Tick has built them
+	movers   sync.Once
+	mover    *wsmove.Mover // workspace.move's (wsMover)
 }
 
 // HeldPorts are the session calls that carry a held roster change (proposalwrites.Env.Held); false before the tick is built.

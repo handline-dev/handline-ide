@@ -239,3 +239,26 @@ func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 		t.Fatalf("no codex: %q", held)
 	}
 }
+
+func TestAHoldOnTheWorkspaceHoldsItsStartsAndTheWorkOfASessionItHas(t *testing.T) {
+	p, _, _ := rig(t)
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'hl:%1')")
+	if p.Held("a1") != "" {
+		t.Fatal("held before the hold")
+	}
+	p.Hold("w1", "shop is moving to MacBook Air")
+	want := pause.MachineHeld("shop is moving to MacBook Air")
+	if got := p.Held("a1"); got != want || !pause.HoldsAll(got) {
+		t.Fatalf("held %q", got)
+	}
+	if node, held := p.Where("a1"); node != "" || held != want {
+		t.Fatalf("where %q %q", node, held)
+	}
+	p.Unhold("w1")
+	if p.Held("a1") != "" {
+		t.Fatal("still held")
+	}
+	if _, held := p.Where("a1"); held != "" {
+		t.Fatalf("start held %q", held)
+	}
+}
