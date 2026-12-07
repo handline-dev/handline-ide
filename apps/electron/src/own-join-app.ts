@@ -1,0 +1,86 @@
+// OwnJoin in Electron terms: the shell's connection for the calls, the own daemon's restart, a connection of its own for Leave's revoke,
+// and the own cluster as the page lists it.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { app } from 'electron';
+import type { ShellCluster } from '@handline/app-core/shared';
+import { DaemonClient, masterOf } from '@handline/client';
+import { joinedOf, masterTransport } from '#src/joined.ts';
+import { masterUrl } from '#src/mode.ts';
+import type { Own } from '#src/own.ts';
+import { OwnJoin } from '#src/own-join.ts';
+import { protectedDir } from '#src/pair.ts';
+
+/** This Mac's own daemon as a join of its home uses it: the shell's connection (its daemon as founder, or once joined the master it
+ * obeys), the daemon itself, and the page's going to the new board. Read at the join: they are made after the clusters. */
+export interface OwnAround {
+  client(): Pick<DaemonClient, 'call' | 'hello'>;
+  daemon(): Pick<Own, 'restartDaemon' | 'note'>;
+  follow(): void;
+}
+
+/** How long a call made for a join or a Leave waits for its daemon. */
+const ANSWER_MS = 15_000;
+
+function inTime<T>(p: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error(`${what} does not answer`)), ANSWER_MS)));
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+export function ownJoinApp(o: { home: string; join: (link: string, home: string) => Promise<void>; own: OwnAround }) {
+  const joined = () => joinedOf(os.homedir(), o.home);
+  const ask = (method: string, params: Record<string, unknown>) =>
+    o.own.client().call(method as never, params as never) as Promise<unknown>;
+  const join = new OwnJoin({
+    home: o.home,
+    pending: path.join(app.getPath('userData'), 'join-workspaces.json'),
+    joined,
+    workspaces: async () => {
+      const r = await inTime(o.own.client().call('workspaces.list', {}), "This Mac's daemon");
+      return r.workspaces.filter((w) => w.folder).map((w) => ({ name: w.name, folder: w.folder }));
+    },
+    leadsOthers: async () => {
+      const r = await inTime(o.own.client().call('node.status', {}), "This Mac's daemon");
+      return r.nodes.some((n) => n.id !== r.master.id);
+    },
+    join: o.join,
+    restart: () => o.own.daemon().restartDaemon(),
+    call: ask,
+    once: async (j, calls) => {
+      const c = new DaemonClient({ client: 'electron', connect: masterTransport(j), token: j.master.token, reconnect: false });
+      try {
+        await inTime(c.start(), 'The master');
+        await inTime(
+          calls((method, params) => c.call(method as never, params as never) as Promise<unknown>),
+          'The master',
+        );
+      } finally {
+        c.close();
+      }
+    },
+    forget: () => {
+      const store = protectedDir(os.homedir(), o.home);
+      fs.rmSync(path.join(store, 'master', 'credential'), { force: true });
+    },
+    changed: () => o.own.follow(),
+    log: (line) => o.own.daemon().note(line),
+  });
+  return {
+    join,
+    joined,
+    /** The master the own home obeys, by whatever it is known yet: the address it joined, the node its home kept, the shell's hello. */
+    obeys: (host: string, node: string): boolean => {
+      const j = joined();
+      if (!j) return false;
+      const said = masterOf(o.own.client().hello)?.node;
+      return j.master.host === host || (!!node && (j.floor?.node === node || said === node));
+    },
+    /** The cluster the own home joined, as the page lists it ('' for its own board); none while it joined none. */
+    listed: (): ShellCluster[] => {
+      const j = joined();
+      return j ? [{ id: '', name: j.master.host, daemon: masterUrl(j.master), token: j.master.token, reachable: true, master: false }] : [];
+    },
+  };
+}

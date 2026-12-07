@@ -4,9 +4,9 @@ import { useAgents, useRead, useSettings } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { useCallback, useSyncExternalStore } from 'react';
-import { realCluster, useCluster, useJoined } from '#src/connection/clusters.tsx';
+import { useCluster, useJoined } from '#src/connection/clusters.tsx';
 
-/** Where a tab's agent runs: the cluster's real id, the machine's node id and name, the master's name, and what is down. */
+/** Where a tab's agent runs: the cluster's id, the machine's node id and name, the master's name, and what is down. */
 export type Machine = {
   cluster: string;
   node: string;
@@ -56,5 +56,5 @@ export function useMachine(agent: string | null): Machine | null {
   const unreachable = useSyncExternalStore(subscribe, () => store.unreachable || store.conn === 'reconnecting');
   const m = agent ? machineOf(view, nodes) : null;
   if (!m) return null;
-  return { ...m, cluster: realCluster(cluster), clusterName: several ? clusterName : '', unreachable };
+  return { ...m, cluster, clusterName: several ? clusterName : '', unreachable };
 }

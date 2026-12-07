@@ -1,6 +1,6 @@
-// The clusters this Mac joined (docs/several-machines.md): per cluster the shell runs an engine, a handlined in its own home joined
-// to that cluster's master, so it runs that cluster's agents once set to Run. The page reaches each master itself (pinned certificate,
-// the engine's device token). "Make this Mac the master" promotes the engine in its own home; this Mac's own daemon stays as it is.
+// The clusters this Mac joined past the one its own home joined (own-join.ts; docs/several-machines.md): per cluster an engine, a
+// handlined in its own home joined to that master, runs its agents. The page reaches each master itself (pinned certificate, the
+// engine's device token). "Make this Mac the master" promotes the engine in its own home.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import { masterOf, type DaemonClient } from '@handline/client';
 import { joinLink, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import { nodeIdOf, type Joined } from '#src/joined.ts';
 import type { Cmd } from '#src/owner.ts';
+import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
@@ -46,6 +47,8 @@ export interface ClusterDeps {
   promote(home: string): Promise<{ number: number; handed_over: boolean }>;
   /** The list changed: a join, a leave, a master that answers or stops answering, a name learned. */
   changed(): void;
+  /** This Mac's own home: a first join joins it, not a new engine; its cluster is the page's own ('' here). */
+  own?: { join: OwnJoin; joined(): Joined | null; obeys(host: string, node: string): boolean };
 }
 
 /** Where the engine of cluster `id` keeps its home: beside this Mac's own (~/.handline-clusters/<id>). */
@@ -76,6 +79,7 @@ export interface AppState {
 export class Clusters {
   private live = new Map<string, Live>();
   private app: AppState | null = null;
+  private joining: Promise<unknown> = Promise.resolve();
   private d: ClusterDeps;
   constructor(d: ClusterDeps) {
     this.d = d;
@@ -122,19 +126,34 @@ export class Clusters {
 
   /** The doors the page may open, each with the certificate it pins: every cluster's master and the owner's machines it named. */
   doors(): Door[] {
-    return [...this.live.values()].flatMap((l) => [
-      { addr: l.joined.master.host, fp: l.joined.master.fingerprint ?? '' },
-      ...l.joined.doors,
+    const own = this.d.own?.joined();
+    return [...(own ? [own] : []), ...[...this.live.values()].map((l) => l.joined)].flatMap((j) => [
+      { addr: j.master.host, fp: j.master.fingerprint ?? '' },
+      ...j.doors,
     ]);
   }
 
-  /** Joins the cluster whose Connect a device made the link: a new engine home joins its master, then its engine starts. A master one
-   * of this Mac's engines obeys already is refused before anything is made, whatever address or certificate the link names it by. */
-  async join(i: OfferInput): Promise<ShellCluster> {
+  /** Joins the link's cluster: the first join takes this Mac's own home (OwnJoin), a later one (or one on a master of others' machines)
+   * a new engine home. A master this Mac obeys already is refused before anything is made, whatever address or certificate the link
+   * names it by. */
+  join(i: OfferInput): Promise<ShellCluster> {
+    const run = this.joining.then(() => this.joinNow(i)); // one at a time: two at once could both take the own home
+    this.joining = run.catch(() => undefined);
+    return run;
+  }
+
+  private async joinNow(i: OfferInput): Promise<ShellCluster> {
     const link = joinLink(i); // a bad link throws before anything is made
     const node = await this.d.masterNode(link);
+    const own = this.d.own?.joined();
+    if (own && this.d.own?.obeys(new URL(link).searchParams.get('host') ?? '', node))
+      throw new Error(`This Mac is already in ${own.master.host}`);
     const twin = node ? [...this.live.values()].find((l) => masterNodeOf(l) === node) : undefined;
     if (twin) throw new Error(`This Mac is already in ${this.list().find((c) => c.id === twin.id)?.name ?? twin.joined.master.host}`);
+    if (this.d.own && (await this.d.own.join.takes())) {
+      const j = await this.d.own.join.join(link);
+      return { id: '', name: j.master.host, daemon: masterUrl(j.master), token: j.master.token, reachable: false, master: false };
+    }
     const id = crypto.randomBytes(4).toString('hex');
     const port = await this.d.port();
     const home = engineHome(this.d.home, id);
@@ -156,6 +175,7 @@ export class Clusters {
   /** Leaves a cluster: Off there, so its agents here hand over, then this Mac's device revoked, the engine stopped and its home
    * removed. A master that does not answer, or refuses, is no reason to stay: the device stays listed there until its owner revokes it. */
   async leave(id: string): Promise<void> {
+    if (id === '' && this.d.own) return this.d.own.join.leave();
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that cluster');
     if (l.joined.led) throw new Error("this Mac is that cluster's master: make another of its machines the master first");
@@ -182,6 +202,11 @@ export class Clusters {
     l.engine.close();
     this.keep(this.kept().filter((k) => k.id !== id));
     this.remove(l.home);
+  }
+
+  /** The shell's connection came up or changed: the own home's board and its workspaces still to add follow it. */
+  ownConnected(): void {
+    this.d.own?.join.connected();
   }
 
   /** Makes this Mac that cluster's master: its engine takes the board over, handed by the master or, when it is gone, from its copy, and

@@ -295,6 +295,16 @@ type OwnOptions = {
   buildDaemon?: () => Promise<void>;
 };
 
+/** The page's device token: on a home that joined a cluster the one the join kept, as the page's board is the master's (page-board.ts). */
+const pageToken = (home: string, own: string | null) => joinedOf(os.homedir(), home)?.master.token ?? own;
+
+/** Own.freshToken: `now` for a page that read another (marked given), '' when neither has one, null when there is nothing to tell. */
+function freshOf(given: string | null | undefined, now: string | null, give: (t: string) => string): string | null {
+  if (given === undefined) return null;
+  if (given === now) return now ? null : '';
+  return now ? give(now) : null;
+}
+
 export function ownDaemon(o: OwnOptions): Own {
   const log = fs.openSync(daemonLogPath(), 'a');
   const userHome = os.homedir();
@@ -350,23 +360,19 @@ export function ownDaemon(o: OwnOptions): Own {
   const late = new LatePair(
     owner,
     () => settled && !!o.listen,
-    () => pair(false).then(() => token !== null),
+    () => (joinedOf(userHome, o.home) ? Promise.resolve(true) : pair(false).then(() => token !== null)),
   );
   late.on(() => link.set('connected', { address: o.listen ?? null }));
   let given: string | null | undefined; // the token the page last read; it reads once per load
   ipcMain.on(CHANNELS.token, (e) => {
     if (!fromWindow(e, o.origin)) return void (e.returnValue = null);
-    given = token;
-    e.returnValue = grant({ token, ownHost, owner, pending: !settled || late.pairing, pairFailure: failure });
+    given = pageToken(o.home, token);
+    e.returnValue = grant({ token: given, ownHost, owner, pending: !settled || late.pairing, pairFailure: failure });
   });
   const pairing = localPairing(o.home, o.socket);
   return {
     // '' when neither the page nor the shell has one: the page stops waiting and shows pairing.
-    freshToken: () => {
-      if (given === undefined) return null;
-      if (given === token) return token ? null : '';
-      return token ? (given = token) : null;
-    },
+    freshToken: () => freshOf(given, pageToken(o.home, token), (t) => (given = t)),
     pairFailure: () => failure,
     async pairAgain() {
       await pair(true);
@@ -403,7 +409,7 @@ export function ownDaemon(o: OwnOptions): Own {
     await owner.start();
     ownHost = onTailnet(o.listen) ? o.listen.split(':')[0] : null; // named even when nothing started: the page shows the reason (grant)
     if (owner.state !== 'running') return o.listen;
-    await pair(false);
+    if (!joinedOf(userHome, o.home)) await pair(false); // a joined home's page uses the join's token (pageToken)
     late.paired = true;
     link.set('connected', { address: o.listen });
     return o.listen;
