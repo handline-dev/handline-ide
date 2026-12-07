@@ -1,7 +1,7 @@
 // The fake daemon's settings registry over a fixed set of rows, as the live one answers: settings.list at the cluster, an agent, a
 // workspace or a device, setting.set at each (Accepted), and spend.week; enough for the settings screens and Cmd-K.
 import { LOOKS, type Methods } from '@handline/contract';
-import { badRequest, invalidParams, refused } from '#src/errors.ts';
+import { badRequest, invalidParams, refused, unknownSetting } from '#src/errors.ts';
 import { lookOf } from '#src/looks.ts';
 import type { Session } from '#src/session.ts';
 
@@ -137,7 +137,7 @@ function kindOK(r: Item, v: unknown): boolean {
 
 function set(k: Kept, p: Record<string, unknown>): string {
   const r = k.rows.find((x) => x.key === p.key);
-  if (!r) throw badRequest(`"${String(p.key)}" is not a setting: settings.list names them`, 'key');
+  if (!r) throw unknownSetting(p.key);
   const { scope, target } = scopeOf(p);
   if (!r.scopes.includes(scope)) throw badRequest(`${r.key} is kept at ${r.scopes.join(' and ')}, not at ${scope}`, scope);
   const reset = p.reset === true;

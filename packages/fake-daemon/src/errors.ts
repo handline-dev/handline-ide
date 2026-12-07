@@ -16,6 +16,12 @@ export const refused = ({ gate, reason, hint, data }: { gate: string; reason: st
   new Failure('refused', reason, { reason, gate, hint, ...data });
 /** A param of the wrong type or missing: bad_request with the JSON-RPC code for invalid params. */
 export const invalidParams = (message: string, field: string) => Object.assign(badRequest(message, field), { rpc: -32602 });
+/** setting.set of a key no setting has, with `unknown: "setting"` as the daemon says it. */
+export const unknownSetting = (key: unknown) => {
+  const f = invalidParams(`"${String(key)}" is not a setting: settings.list names them`, 'key');
+  f.data.unknown = 'setting';
+  return f;
+};
 export const badRequest = (message: string, field?: string) => new Failure('bad_request', message, { field });
 
 /** The daemon's error for a refusal of one of the fake stores (chat, tasks): they say `code` and, for a refusal, the `gate`. */
