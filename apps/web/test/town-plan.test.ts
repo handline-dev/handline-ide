@@ -9,7 +9,7 @@ import { seatOf } from '#src/town/moves.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import { onSquares } from '#src/town/ground.ts';
 import { squareAt, squaresFrom } from '#src/town/squares.ts';
-import { squaresOf, tilePath, type Floor } from '#src/town/walk.ts';
+import { squaresOf, tilePath, type Floor, type Spot } from '#src/town/walk.ts';
 
 const person = (key: string, activity: Activity, { cached = false } = {}): Person => ({
   key,
@@ -36,9 +36,8 @@ function walkable(plain: Room, label: string) {
   const standing = room.places.filter((p) => p.how === 'door').map((p) => squareAt(floor, [p.x, p.z]));
   expect(seen.size, `door, ${label}`).toBe([...free(empty)].filter((i) => !standing.includes(i)).length);
   for (const p of room.places) {
-    const up = seatOf(p, floor).stand;
-    const near = Math.hypot(up[0] - p.x, up[1] - p.z) < 0.6;
-    expect(near && seen.has(squareAt(floor, up)), `${p.person.key} (${p.how}), ${label}`).toBe(true);
+    const near = (up: Spot) => Math.hypot(up[0] - p.x, up[1] - p.z) < 0.6 && seen.has(squareAt(floor, up));
+    expect(seatOf(p, floor).sides.some(near), `${p.person.key} (${p.how}), ${label}`).toBe(true);
   }
 }
 

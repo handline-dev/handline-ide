@@ -58,7 +58,7 @@ export type Place = {
   turned?: boolean;
   down?: boolean;
 };
-/** How far behind a table's far chair its sitter stands up to, in metres. */
+/** How far behind a table's far chair one stands to talk to its sitter, in metres. */
 export const TABLE_UP = 0.45;
 /** A place's name, different once the desk or sofa stands elsewhere. */
 export const seatName = (p: Place) => `${p.how}:${p.x.toFixed(2)},${p.z.toFixed(2)}`;

@@ -45,6 +45,10 @@ export function standOf(f: Floor, at: Spot): Spot | null {
   return i === undefined ? null : middleOf(f, i);
 }
 
+/** The free squares one on square `i`, free or not, steps onto: beside it and not across a wall. */
+export const stepsOff = (f: Floor, i: number): number[] =>
+  SIDES.filter(([dc, dr]) => opens({ f, c: i % f.cols, r: Math.floor(i / f.cols), dc, dr })).map(([dc, dr]) => i + dr * f.cols + dc);
+
 /** Whether one on square `i` can step off it onto a square of `to`. */
 export const stepsInto = (f: Floor, i: number, to: ReadonlySet<number>) =>
   SIDES.some(([dc, dr]) => opens({ f, c: i % f.cols, r: Math.floor(i / f.cols), dc, dr }) && to.has(i + dr * f.cols + dc));

@@ -5,7 +5,9 @@ import type { House, Person } from '#src/town/model.ts';
 import { changesOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
 import { planOf } from '#src/town/plan.ts';
 import { freeAt, squaresOf, type Spot } from '#src/town/walk.ts';
-import { SQUARE } from '#src/town/room.ts';
+import { onSquare, SQUARE } from '#src/town/room.ts';
+import { fittedRoom } from '#src/town/fit.ts';
+import { withHelpers } from '#src/town/helpers.ts';
 import { footprints } from '#src/town/scene3d.ts';
 
 const person = (key: string, activity: Activity, { cached = false } = {}): Person => ({
@@ -61,7 +63,7 @@ describe('a person whose place changes', () => {
     expect(route[0]).toEqual(a.from!.at);
     expect(route.at(-1)).toEqual(a.to!.at);
     // Up by one side of the old chair, down by one side of the new, and every step between on free floor.
-    const side = (seat: Seat, p: Spot) => (seat.sides ?? [seat.stand]).some((q) => q[0] === p[0] && q[1] === p[1]);
+    const side = (seat: Seat, p: Spot) => seat.sides.some((q) => q[0] === p[0] && q[1] === p[1]);
     expect(side(a.from!, route[1])).toBe(true);
     expect(side(a.to!, route.at(-2)!)).toBe(true);
     expect(steps(route.slice(1, -1)).every((p) => freeAt(now.floor, p))).toBe(true);
@@ -78,23 +80,56 @@ describe('a person whose place changes', () => {
   });
 
   it('gets into a desk chair by the side nearer where it comes from', () => {
-    const desk = [...now.seats.values()].find((s) => s.sides)!;
-    const [left, right] = desk.sides!;
-    const fromRight = { id: 'x', at: [right[0] + 2, right[1]] as Spot, stand: [right[0] + 2, right[1]] as Spot };
-    const fromLeft = { id: 'y', at: [left[0] - 2, left[1]] as Spot, stand: [left[0] - 2, left[1]] as Spot };
-    expect(routeOf({ floor: now.floor, door: now.door, from: fromRight, to: desk }).at(-2)).toEqual(right);
-    expect(routeOf({ floor: now.floor, door: now.door, from: fromLeft, to: desk }).at(-2)).toEqual(left);
+    const desk = [...now.seats.values()].find((s) => s.sides.length > 1)!;
+    const lefts = desk.sides.filter((p) => p[0] < desk.at[0]);
+    const rights = desk.sides.filter((p) => p[0] > desk.at[0]);
+    const far = (dx: number): Seat => ({
+      id: 'x',
+      at: [desk.at[0] + dx, desk.at[1] + SQUARE],
+      sides: [[desk.at[0] + dx, desk.at[1] + SQUARE]],
+    });
+    expect([far(3 * SQUARE), far(-3 * SQUARE)].every((f) => freeAt(now.floor, f.at))).toBe(true);
+    expect(rights).toContainEqual(routeOf({ floor: now.floor, door: now.door, from: far(3 * SQUARE), to: desk }).at(-2));
+    expect(lefts).toContainEqual(routeOf({ floor: now.floor, door: now.door, from: far(-3 * SQUARE), to: desk }).at(-2));
   });
 
-  it('gets up out of a desk chair backwards, onto either square behind the two it stands across', () => {
+  it('gets up out of a desk chair onto a free square beside the two it stands across, behind it or alongside', () => {
     for (const seat of now.seats.values()) {
-      if (!seat.sides) continue;
-      expect(seat.sides[0][0]).toBeCloseTo(seat.at[0] - SQUARE / 2);
-      expect(seat.sides[1][0]).toBeCloseTo(seat.at[0] + SQUARE / 2);
-      for (const p of seat.sides) expect(freeAt(now.floor, p) && p[1] > seat.at[1] + SQUARE / 2).toBe(true);
+      if (seat.sides.length < 2) continue;
+      const under: Spot[] = [-1, 1].map((k) => [seat.at[0] + (k * SQUARE) / 2, onSquare(seat.at[1])]);
+      const step = (p: Spot) => under.some((q) => Math.abs(Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) - SQUARE) < 1e-9);
+      for (const p of seat.sides) expect(freeAt(now.floor, p) && step(p)).toBe(true);
       expect(freeAt(now.floor, seat.at)).toBe(false);
     }
-    expect([...now.seats.values()].filter((s) => Math.abs(s.stand[1] - s.at[1]) <= 0.1)).not.toHaveLength(0);
+  });
+
+  it('never walks past a chair facing the camera to sit down in it, or past it once up', () => {
+    const people = 'abcdefghij'.split('').map((k) => person(k, 'working'));
+    people[0] = { ...people[0], helpers: ['t1', 't2'].map((k) => person(k, 'working')) };
+    const room = withHelpers(fittedRoom({ house: house(people) }));
+    const floor = squaresOf({ w: room.w, d: room.d, solid: footprints(room.blocks), tile: SQUARE });
+    const seats = seatsOf(room, floor);
+    const facing = room.places.filter((p) => p.down || p.how === 'table');
+    expect(facing.filter((p) => p.how === 'desk').length && facing.filter((p) => p.how === 'table').length).toBeTruthy();
+    for (const p of facing) {
+      const seat = seats.get(p.person.key)!;
+      // The squares under the chair: a desk chair's two, a table chair's one.
+      const under: Spot[] = (p.how === 'desk' ? [-1, 1] : [0]).map((k) => [onSquare(p.x + (k * SQUARE) / 2), onSquare(p.z)]);
+      const by = (q: Spot) => under.some((u) => Math.abs(Math.abs(q[0] - u[0]) + Math.abs(q[1] - u[1]) - SQUARE) < 1e-9);
+      // Only the last square before the chair, and the first after it, is beside it.
+      expect(
+        routeOf({ floor, door: doorOf(room), from: null, to: seat })
+          .slice(0, -2)
+          .some(by),
+        p.person.key,
+      ).toBe(false);
+      expect(
+        routeOf({ floor, door: doorOf(room), from: seat, to: null })
+          .slice(2)
+          .some(by),
+        p.person.key,
+      ).toBe(false);
+    }
   });
 
   it('comes in and goes away through the door', () => {

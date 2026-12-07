@@ -1,13 +1,13 @@
-// How the people of an office get from one place to another: each has a seat (where it is drawn: a desk chair, a sofa, by the door) and a
-// free spot on the floor it gets up to, beside a desk chair; when its seat changes it walks up from the old one, along the floor and down into the new one.
+// How the people of an office get from one place to another: each has a seat (where it is drawn: a desk chair, a sofa, by the door) and the
+// free squares beside it it gets up to; when its seat changes it walks up from the old one, along the floor and down into the new one.
 // One coming in or going away walks through the door. Nobody ever gets from one place to another by a jump.
-import { onSquare, seatName, SQUARE, TABLE_UP, type Place, type Room } from '#src/town/room.ts';
-import { standOf } from '#src/town/squares.ts';
+import { onSquare, seatName, SQUARE, type Place, type Room } from '#src/town/room.ts';
+import { middleOf, squareAt, standOf, stepsOff } from '#src/town/squares.ts';
 import { tilePath, type Floor, type Spot } from '#src/town/walk.ts';
 
-/** Where a person is: `id` names the place (room.ts seatName); `at` is where its figure is on the floor, `stand`
- *  the free floor it gets up to and sits down from. */
-export type Seat = { id: string; at: Spot; stand: Spot; sides?: Spot[] };
+/** Where a person is: `id` names the place (room.ts seatName); `at` is where its figure is on the floor, `sides` the free floor it gets
+ *  up to and sits down from, any one of them. */
+export type Seat = { id: string; at: Spot; sides: Spot[] };
 /** The door from inside: `inside` the floor just within it, `out` the doorway, where one coming or going is behind the door. */
 export type Door = { inside: Spot; out: Spot };
 /** A person whose seat changed: from where to where, null for out of the door. */
@@ -16,25 +16,34 @@ export type Change = { key: string; from: Seat | null; to: Seat | null };
 /** How far in front of a sofa one stands up, clear of its front. */
 const SOFA_UP = 0.45;
 
-/** A seat and where one gets up to from it: a desk chair stands across two squares, onto either square behind it (`sides`, the nearer
- *  one taken on the way); off a sofa forwards. */
+/** The free squares one steps onto off the squares under a chair, never across a wall: behind it, or beside it in its own row (its
+ *  desk's are taken). */
+function offChair(floor: Floor, under: Spot[]): Spot[] {
+  const own = [...new Set(under.map((p) => squareAt(floor, p)))];
+  return [...new Set(own.flatMap((i) => stepsOff(floor, i)))].map((j) => middleOf(floor, j));
+}
+
+/** A seat and where one gets up to from it: a desk chair stands across two squares, and one gets out of it onto any free square beside
+ *  them, behind or alongside, the one on the way taken. */
 export function seatOf(place: Place, floor: Floor): Seat {
   const at: Spot = [place.x, place.z];
+  const id = seatName(place);
   // The middle of the free square nearest, on the same side of any wall, as everyone stands on one.
   const free = (p: Spot) => standOf(floor, p) ?? p;
   if (place.how === 'desk') {
-    // Up from the side away from the desk: behind one facing the camera, before one facing its screen.
-    const z = onSquare(place.z) + (place.down ? -SQUARE : SQUARE);
-    const sides = [free([place.x - SQUARE / 2, z]), free([place.x + SQUARE / 2, z])];
-    return { id: seatName(place), at, stand: sides[0], sides };
+    const row = onSquare(place.z);
+    const sides = offChair(floor, [
+      [place.x - SQUARE / 2, row],
+      [place.x + SQUARE / 2, row],
+    ]);
+    // Shut in, it gets up behind the chair: behind one facing the camera, before one facing its screen.
+    const z = row + (place.down ? -SQUARE : SQUARE);
+    return { id, at, sides: sides.length ? sides : [free([place.x - SQUARE / 2, z]), free([place.x + SQUARE / 2, z])] };
   }
-  // Off a sofa forwards; from a table's far chair backwards, away from the table.
-  const up: Spot = place.how === 'door' ? at : place.how === 'table' ? [place.x, place.z - TABLE_UP] : [place.x, place.z + SOFA_UP];
-  return { id: seatName(place), at, stand: free(up) };
+  // From a table's far chair backwards onto the square just behind it, away from the table; off a sofa forwards.
+  const up: Spot = place.how === 'door' ? at : place.how === 'table' ? [place.x, onSquare(place.z) - SQUARE] : [place.x, place.z + SOFA_UP];
+  return { id, at, sides: [free(up)] };
 }
-
-const nearer = (seat: Pick<Seat, 'stand' | 'sides'>, to: Spot): Spot =>
-  (seat.sides ?? [seat.stand]).reduce((a, b) => (Math.hypot(b[0] - to[0], b[1] - to[1]) < Math.hypot(a[0] - to[0], a[1] - to[1]) ? b : a));
 
 /** Each placed person's seat, by key. */
 export const seatsOf = (room: Room, floor: Floor) => new Map(room.places.map((p) => [p.person.key, seatOf(p, floor)]));
@@ -47,18 +56,29 @@ export function changesOf(was: ReadonlyMap<string, Seat>, now: ReadonlyMap<strin
   return [...keys].map((key) => ({ key, from: was.get(key) ?? null, to: now.get(key) ?? null })).filter((c) => c.from?.id !== c.to?.id);
 }
 
+const gap = (p: Spot, q: Spot) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+
 /** The turns of the walk from seat `from` to seat `to` (null: the door), starting where `from` is: up to standing, the floor's shortest
- *  way, down into the seat. A way the floor does not have is walked straight. */
+ *  way, down into the seat. Of the sides it may get up to and sit down from, the pair with the shortest walk, so it never walks past
+ *  a seat to come back to it. With no way on the floor, the nearest pair is walked straight. */
 export function routeOf({ floor, door, from, to }: { floor: Floor; door: Door; from: Seat | null; to: Seat | null }): Spot[] {
-  const [a, b] = [from ?? { at: door.out, stand: door.inside }, to ?? { at: door.out, stand: door.inside }];
-  // Out of and into a desk chair by its side nearer the other end.
-  const up = nearer(a, b.at);
-  const down = nearer(b, up);
-  // Square by square, as the founder walks, between the squares' middles it gets up to and down from.
-  const way = [...(tilePath({ floor: floor, tile: floor.cell, from: up, to: down })?.slice(1, -1) ?? []), down];
-  const turns = [a.at, up, ...way, b.at];
+  const [a, b] = [from ?? { at: door.out, sides: [door.inside] }, to ?? { at: door.out, sides: [door.inside] }];
+  // By how far each pair is as the crow flies, which no walk beats: once that is no shorter than the best walk found, nothing after is.
+  const pairs = a.sides.flatMap((up) => b.sides.map((down) => ({ up, down, least: gap(a.at, up) + gap(up, down) + gap(down, b.at) })));
+  pairs.sort((p, q) => p.least - q.least);
+  let best = { far: Infinity, turns: [a.at, pairs[0].up, pairs[0].down, b.at] };
+  for (const { up, down, least } of pairs) {
+    if (least >= best.far) break;
+    // Square by square, as the founder walks, between the squares' middles it gets up to and down from.
+    const path = tilePath({ floor, tile: floor.cell, from: up, to: down });
+    if (!path) continue;
+    const turns = [a.at, up, ...path.slice(1, -1), down, b.at];
+    const far = turns.slice(1).reduce((n, p, i) => n + gap(turns[i], p), 0);
+    if (far < best.far) best = { far, turns };
+  }
+  const turns = best.turns;
   return turns.filter((p, i) => i === 0 || p[0] !== turns[i - 1][0] || p[1] !== turns[i - 1][1]);
 }
 
 /** A seat to walk on from for one stopped mid-walk at `at`: where it is, and the free square nearest it. */
-export const standingAt = (floor: Floor, at: Spot): Seat => ({ id: '', at, stand: standOf(floor, at) ?? at });
+export const standingAt = (floor: Floor, at: Spot): Seat => ({ id: '', at, sides: [standOf(floor, at) ?? at] });
