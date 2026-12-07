@@ -1,0 +1,105 @@
+package taskwrites
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/taskboard/landok"
+)
+
+// foldOn is fold_required set on.
+const foldOn = true
+
+func (e *screenEnv) rule(key string, v any) {
+	e.t.Helper()
+	gp, _, _ := team.WorkspaceID(e.d, "gp")
+	if err := team.SetRule(e.d, gp, key, v, "p1", 1); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// Where fold_required is kept, a finish to the lander whose later commit rewrites or deletes lines an earlier commit of the task added is
+// refused with how to fold; other lines of one file, another task's lines, or the rule off pass.
+func TestAFinishWhoseCommitsRedoEachOtherIsRefusedWhereFoldRequired(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("go/a.go", 0, 2, "first")
+	e.commit(1)
+	e.edit("go/a.go", 1, 2, "again")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, "T1 handed to") {
+		t.Fatalf("rule off: %q", got)
+	}
+	e.rule(team.RuleFoldRequired, foldOn)
+
+	e.task(2)
+	e.edit("go/a.go", 0, 2, "first")
+	e.commit(2)
+	earlier := e.git("rev-parse", "HEAD")
+	e.edit("go/a.go", 1, 2, "again")
+	e.commit(2)
+	later := e.git("rev-parse", "HEAD")
+	got := e.finish(2, noRecord)
+	if !strings.Contains(got, "T2's commits redo each other") || !strings.Contains(got, shortID(later)+" rewrites 1 lines "+shortID(earlier)+" added in go/a.go") ||
+		!strings.Contains(got, "git reset --soft") {
+		t.Fatalf("a rewrite: %q", got)
+	}
+
+	e.task(3)
+	e.write("go/b.go", 3)
+	e.commit(3)
+	e.git("rm", "-q", "go/b.go")
+	e.edit("go/a.go", 3, 4, "instead")
+	e.commit(3)
+	if got := e.finish(3, noRecord); !strings.Contains(got, "rewrites 3 lines") || !strings.Contains(got, "added in go/b.go") {
+		t.Fatalf("a delete: %q", got)
+	}
+
+	e.task(4)
+	e.edit("go/a.go", 0, 1, "top")
+	e.commit(4)
+	e.edit("go/a.go", 4, 5, "bottom")
+	e.commit(4)
+	if got := e.finish(4, noRecord); !strings.HasPrefix(got, "T4 handed to") {
+		t.Fatalf("other lines of one file: %q", got)
+	}
+
+	e.task(5)
+	e.task(6)
+	e.edit("go/a.go", 0, 1, "five")
+	e.git("commit", "-q", "-m", "part (T5)")
+	e.edit("go/a.go", 0, 1, "six")
+	e.commit(6)
+	if got := e.finish(6, noRecord); !strings.HasPrefix(got, "T6 handed to") {
+		t.Fatalf("another task's lines: %q", got)
+	}
+}
+
+// The founder's OK is kept by the change's content, so folding an OK'd two-commit change into one commit of the same content keeps it: the
+// handoff says the OK holds and the push passes the land check, fold_required and the land gate both kept.
+func TestAFoldKeepsTheFoundersOK(t *testing.T) {
+	e := newScreenEnv(t)
+	e.rule(team.RuleFoldRequired, foldOn)
+	e.rule(team.RuleLandCheck, landok.Command)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.commit(1)
+	e.edit("apps/web/src/a.tsx", 50, 52, "label")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for the founder") {
+		t.Fatalf("%q", got)
+	}
+	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {
+		t.Fatal(got)
+	}
+	e.back(1)
+	e.git("reset", "-q", "--soft", "main")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, "T1's change already has the founder's OK") {
+		t.Fatalf("the folded change: %q", got)
+	}
+	if ok, why, err := landok.Check(e.d, e.home, e.worker, e.git("rev-parse", "HEAD")); err != nil || !ok || why != "" {
+		t.Fatalf("land check of the fold: %v %q, %v", ok, why, err)
+	}
+}

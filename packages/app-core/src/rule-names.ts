@@ -4,6 +4,7 @@
 export const RULE_NAMES: Record<string, string> = {
   accounts: 'Accounts',
   agent_cap: 'Agents at once',
+  fold_required: 'Fold redone commits',
   land_by: 'Land by',
   land_check: 'Land check',
   mode_max: 'Highest permission mode',
