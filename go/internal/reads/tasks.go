@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"fmt"
@@ -60,8 +61,53 @@ type board struct {
 	paused   bool       // the founder's pause of new work is in force
 	team     *team.Team // read on first use, once per board
 	teamRead bool
-	graph    *waitGraph // read on first use, once per board
-	owner    *bool      // personIsOwner, read on first use
+	graph    *waitGraph        // read on first use, once per board
+	owner    *bool             // personIsOwner, read on first use
+	names    map[int64]string  // each agent's name by its id, read on first use
+	away     map[string]string // Env.AgentAway by agent, asked once per board
+}
+
+// agentAway is Env.AgentAway of agent, asked once per board.
+func (b *board) agentAway(e *Env, agent string) string {
+	if e.AgentAway == nil {
+		return ""
+	}
+	why, asked := b.away[agent]
+	if !asked {
+		if b.away == nil {
+			b.away = map[string]string{}
+		}
+		why = e.AgentAway(agent)
+		b.away[agent] = why
+	}
+	return why
+}
+
+// agentName is the name of the agent whose key is key, as a person reads it, the agents read once per board; key itself for one no agent
+// has, or anyone else.
+func (b *board) agentName(e *Env, key string) string {
+	_, id, ok := actor.Parse(key)
+	if !ok || actor.KindOf(key) != actor.Agent {
+		return key
+	}
+	if b.names == nil {
+		b.names = map[int64]string{}
+		rows, err := e.DB.QueryContext(context.Background(), "SELECT id, name FROM agents")
+		if err == nil {
+			for rows.Next() {
+				var n int64
+				var name string
+				if rows.Scan(&n, &name) == nil {
+					b.names[n] = name
+				}
+			}
+			rows.Close()
+		}
+	}
+	if name := b.names[id]; name != "" {
+		return name
+	}
+	return key
 }
 
 // personIsOwner is Env.personIsOwner, read once per board.

@@ -302,3 +302,23 @@ func TestAClosedAgentWithAMessageWaitingShowsEachStepOfItsWake(t *testing.T) {
 	db.AddEvent(r.env.Q, "town", "launching")
 	check("starting", "starting", "Starting")
 }
+
+// While its session's machine is offline, a running agent is waiting on it, paused since it went offline: what it last did and what ran
+// behind its prompt there are not shown, as nothing of them is known now.
+func TestAnAgentWhoseMachineIsOfflineWaitsOnItAndShowsNothingItRanThere(t *testing.T) {
+	r := newRig(t, "run")
+	r.state(t, "run", states.Running, "")
+	r.sess.alive["run"], r.sess.busy["run"] = true, true
+	r.env.Doing = func(string) (string, int64, bool) { return "Bash: make", 10, true }
+	r.env.Jobs = func(string, int64) []Job { return []Job{{Kind: "shell", Label: "make", Since: 10}} }
+	r.env.Away = func(string) (string, int64) { return "MacBook Air", 3240 }
+	r.env.RefreshOne("run")
+	v := r.stored(t, "run")
+	s, _ := v["status"].(map[string]any)
+	if s["state"] != "waiting" || s["reason"] != "paused" || s["text"] != "MacBook Air is offline since "+timefmt.Stamp(3240, timefmt.Clock) {
+		t.Fatalf("status %v", s)
+	}
+	if bg, _ := v["background"].([]any); v["doing"] != nil || len(bg) != 0 {
+		t.Fatalf("doing %v background %v", v["doing"], v["background"])
+	}
+}

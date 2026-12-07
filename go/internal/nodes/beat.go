@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/procload"
 )
 
@@ -429,7 +430,7 @@ func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) {
 		if r.local != nil {
 			key = r.local().AgentCaller(a).Key
 		}
-		rec := Reclaimed{Agent: key, Node: node, Comment: reclaimComment(r.nodeName(node), why, last[a])}
+		rec := Reclaimed{Agent: key, Node: node, Comment: reclaimComment(r.nodeName(node), why, r.startsOn(key, node), last[a])}
 		if err := r.takeBack(a, node, &rec); err != nil {
 			return out, fmt.Errorf("reclaim %s from %s: %w", a, node, err)
 		}
@@ -472,8 +473,21 @@ func (r *Registry) nodeName(node string) string {
 	return name
 }
 
-// reclaimComment is the comment a reclaimed session's task is given.
-func reclaimComment(machine, why string, s runner.BeatSession) string {
+// startsOn is where agent's next session starts once taken back from node: "" when on node again (its workspace's machine), else that
+// machine's name; the master's for a workspace kept on none.
+func (r *Registry) startsOn(agent, node string) string {
+	machine, err := r.machineOf(agent)
+	switch {
+	case err == nil && machine == node:
+		return ""
+	case machine == "":
+		return r.nodeName(r.Self)
+	}
+	return r.nodeName(machine)
+}
+
+// reclaimComment is the comment a reclaimed session's task is given: where it starts again (on, "" for the machine it was taken from).
+func reclaimComment(machine, why, on string, s runner.BeatSession) string {
 	var at string
 	switch {
 	case s.Branch == "":
@@ -483,7 +497,11 @@ func reclaimComment(machine, why string, s runner.BeatSession) string {
 	default:
 		at = fmt.Sprintf("The last commit pushed from there is %s on %s; the work goes on from it.", short(s.Pushed), s.Branch)
 	}
-	return strings.Join([]string{fmt.Sprintf("Taken back from %s (%s), to start on another machine.", machine, why), at}, " ")
+	again := fmt.Sprintf("it starts again there when %s is back.", machine)
+	if on != "" {
+		again = fmt.Sprintf("it starts again on %s when that machine can take it.", on)
+	}
+	return strings.Join([]string{fmt.Sprintf("Taken back from %s (%s); %s", machine, why, again), at}, " ")
 }
 
 // accountHere is the board's account for account, an account folder on node, as node's newest heartbeat names it, "" when it has none
@@ -565,6 +583,37 @@ func (r *Registry) WaitFor(agent, node string) string {
 		return why
 	}
 	return r.Takes(node)
+}
+
+// Away is the machine agent's session is on while that machine is offline, and since when (its last heartbeat and OfflineAfter, or this
+// master's start and OfflineAfter when it has heard none since, as Sweep counts); "" while the session is on this machine, on one online,
+// or nowhere.
+func (r *Registry) Away(agent string) (machine string, since time.Time) {
+	var node string
+	err := r.DB.QueryRowContext(context.Background(), "SELECT node FROM node_sessions WHERE agent = ?", agent).Scan(&node)
+	if err != nil || node == r.Self || r.Online(node) {
+		return "", time.Time{}
+	}
+	_, at, ok := r.Heard(node)
+	if !ok {
+		at = r.started
+	}
+	if r.Now().Before(at.Add(OfflineAfter)) { // a master that just started has not heard its runners yet
+		return "", time.Time{}
+	}
+	return r.nodeName(node), at.Add(OfflineAfter)
+}
+
+// AwayWords is why agent's work cannot go on while a machine cannot run it, in that machine's words: its session's machine offline
+// ("MacBook Air is offline since 00:54", Away), or its next session's machine that cannot take it (Placer.Held); "" when neither.
+func (r *Registry) AwayWords(agent string) string {
+	if machine, since := r.Away(agent); machine != "" {
+		return machine + " is offline since " + since.Local().Format("15:04")
+	}
+	if r.Placer != nil {
+		return pause.MachineWhy(r.Placer.Held(agent))
+	}
+	return ""
 }
 
 // Silent is whether node has been silent, not online or not linked, for SilentAfter at least, and since when (its last heartbeat, or this

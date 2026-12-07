@@ -73,3 +73,35 @@ func TestEachTaskIsServedWithItsStateAndReason(t *testing.T) {
 		}
 	}
 }
+
+// A task says its agent by name, and while that agent's machine cannot run it, that it waits on that machine.
+func TestATaskNamesItsAgentAndSaysItWaitsOnItsMachine(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(5, 'shop', '/shop', 0)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(7, 5, 'lead', 'p1', 0)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, delivered_at, sent_at) VALUES"+
+		"(1, 'doing', 'a7', 'amy', 1, 'amy', 2, 2), (2, 'queued', 'a7', 'amy', 1, 'amy', NULL, NULL)")
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a7', 'IDLE', 1, 1)")
+	text := func(id int64) string {
+		task, _ := clockOf(t, e, id)
+		return fmt.Sprint(task["status"].(map[string]any)["state"], ": ", task["status"].(map[string]any)["text"])
+	}
+	if got := text(1); got != "running: lead has it" {
+		t.Fatalf("T1: %s", got)
+	}
+	if got := text(2); got != "preparing: lead gets it at the next tick" {
+		t.Fatalf("T2: %s", got)
+	}
+	e.AgentAway = func(agent string) string {
+		if agent == "a7" {
+			return "MacBook Air is offline since 00:54"
+		}
+		return ""
+	}
+	for _, id := range []int64{1, 2} {
+		if got := text(id); got != "waiting: lead waits: MacBook Air is offline since 00:54" {
+			t.Fatalf("T%d away: %s", id, got)
+		}
+	}
+}
