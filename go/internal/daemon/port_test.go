@@ -1,0 +1,338 @@
+package daemon
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/handline/handline/go/scheduler/procload"
+	"github.com/handline/handline/go/scheduler/sysres"
+)
+
+// machine is the process table and sockets a test daemon's tracker reads.
+type machine struct {
+	mu     sync.Mutex
+	rows   []procload.Raw
+	listen []procload.Listener
+	env    map[int]procload.ProcEnv
+}
+
+// serve has pid, of env, listen on ln's port with its shell gone (reparented to init).
+func (m *machine) serve(pid int, env procload.ProcEnv, ln net.Listener) int {
+	port := ln.Addr().(*net.TCPAddr).Port
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rows = append(m.rows, procload.Raw{PID: pid, PPID: 1, Start: 1, Cmd: "node dev-server.js"})
+	m.listen = append(m.listen, procload.Listener{PID: pid, Addr: "0.0.0.0", Port: port})
+	m.env[pid] = env
+	return port
+}
+
+// startPort is a network daemon whose tracker reads m, sampled every few milliseconds.
+func startPort(t *testing.T) (*Daemon, *machine) {
+	t.Helper()
+	cfg := tlsConfig(t, t.TempDir())
+	m := &machine{env: map[int]procload.ProcEnv{}}
+	cfg.Load = &procload.Tracker{
+		Table: func() ([]procload.Raw, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			return append([]procload.Raw(nil), m.rows...), nil
+		},
+		Listen: func() ([]procload.Listener, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			return append([]procload.Listener(nil), m.listen...), nil
+		},
+		EnvOf: func(pid int) (procload.ProcEnv, bool) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			e, ok := m.env[pid]
+			return e, ok
+		},
+		Machine: func() (sysres.Machine, error) { return sysres.Machine{}, nil },
+		Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
+		Home:    cfg.Home,
+	}
+	d, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) })
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(20 * time.Millisecond):
+				_ = d.load.Sample(time.Now().Unix())
+			}
+		}
+	}()
+	return d, m
+}
+
+// openPort dials /port: the WebSocket, or nil with the refusal's status and line.
+func openPort(d *Daemon, token, node string, port int, origin string) (ws *websocket.Conn, status int, says string) {
+	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	h := http.Header{}
+	if token != "" {
+		h.Set("Authorization", "Bearer "+token)
+	}
+	if origin != "" {
+		h.Set("Origin", origin)
+	}
+	ws, resp, err := dialer.Dial(fmt.Sprintf("wss://%s/port?node=%s&port=%d", d.NetworkAddr(), node, port), h)
+	if resp != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil {
+		if resp == nil {
+			return nil, 0, err.Error()
+		}
+		b, _ := io.ReadAll(resp.Body)
+		return nil, resp.StatusCode, strings.TrimSpace(string(b))
+	}
+	return ws, resp.StatusCode, ""
+}
+
+// mustOpen is openPort that opened.
+func mustOpen(t *testing.T, d *Daemon, token string, port int) *websocket.Conn {
+	t.Helper()
+	ws, status, says := openPort(d, token, d.nodes.Self, port, "")
+	if ws == nil {
+		t.Fatalf("refused: %d %s", status, says)
+	}
+	t.Cleanup(func() { ws.Close() })
+	return ws
+}
+
+// wsConn is a net.Conn over the binary frames of ws, as the app's forwarder carries one.
+type wsConn struct {
+	*websocket.Conn
+	r io.Reader
+}
+
+func (c *wsConn) Read(p []byte) (int, error) {
+	for {
+		if c.r != nil {
+			n, err := c.r.Read(p)
+			if !errors.Is(err, io.EOF) {
+				return n, err
+			}
+			c.r = nil
+			if n > 0 {
+				return n, nil
+			}
+		}
+		_, r, err := c.NextReader()
+		if err != nil {
+			return 0, err
+		}
+		c.r = r
+	}
+}
+
+func (c *wsConn) Write(p []byte) (int, error) {
+	if err := c.WriteMessage(websocket.BinaryMessage, p); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func (c *wsConn) SetDeadline(t time.Time) error {
+	if err := c.SetReadDeadline(t); err != nil {
+		return err
+	}
+	return c.SetWriteDeadline(t)
+}
+
+func listen(t *testing.T) net.Listener {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	return ln
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+// A paired device opens an agent's server through /port: a 30 MB body and a WebSocket echo pass, from a server whose shell has exited.
+func TestPortCarriesABigBodyAndAWebSocket(t *testing.T) {
+	d, m := startPort(t)
+	token, _ := pair(t, d, "air")
+	const size = 30 << 20
+	body := http.NewServeMux()
+	body.HandleFunc("/big", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(size))
+		_, _ = io.CopyN(w, zeros{}, size)
+	})
+	body.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
+		ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer ws.Close()
+		for {
+			k, b, err := ws.ReadMessage()
+			if err != nil || ws.WriteMessage(k, b) != nil {
+				return
+			}
+		}
+	})
+	ln := listen(t)
+	go func() { _ = http.Serve(ln, body) }()
+	port := m.serve(4242, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, ln)
+
+	c := &wsConn{Conn: mustOpen(t, d, token, port)}
+	if _, err := fmt.Fprintf(c, "GET /big HTTP/1.1\r\nHost: localhost\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if n, err := io.Copy(io.Discard, res.Body); n != size || err != nil {
+		t.Fatalf("%d bytes, %v", n, err)
+	}
+
+	carried := &wsConn{Conn: mustOpen(t, d, token, port)}
+	dialer := websocket.Dialer{NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return carried, nil }}
+	inner, resp, err := dialer.Dial("ws://localhost/echo", nil)
+	if resp != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inner.Close()
+	if err := inner.WriteMessage(websocket.TextMessage, []byte("hot reload")); err != nil {
+		t.Fatal(err)
+	}
+	if _, b, err := inner.ReadMessage(); err != nil || string(b) != "hot reload" {
+		t.Fatalf("%q %v", b, err)
+	}
+}
+
+// Each refusal is a status and its reason before the upgrade: no proof, a page of another origin, another machine, a port no agent of
+// this home serves (none at all, or another home's agent of the same name), nothing answering, and a revoked device.
+func TestPortRefusesWithAStatusAndAReason(t *testing.T) {
+	d, m := startPort(t)
+	token, id := pair(t, d, "air")
+	stranger := m.serve(5000, procload.ProcEnv{Agent: "alice", Home: t.TempDir()}, listen(t))
+	mine := m.serve(5001, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, listen(t))
+	free := listen(t).Addr().(*net.TCPAddr).Port
+	gone := listen(t)
+	dead := m.serve(5002, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, gone)
+	gone.Close()
+	self := d.nodes.Self
+	for _, c := range []struct {
+		token, node, origin string
+		port, status        int
+		says                string
+	}{
+		{"", self, "", mine, 401, "no live paired device's token"},
+		{"nope", self, "", mine, 401, "no live paired device's token"},
+		{token, self, "https://evil.example", mine, 403, "another origin"},
+		{token, "elsewhere", "", mine, 501, "runner relay"},
+		{token, self, "", 0, 400, "port must be"},
+		{token, self, "", free, 404, fmt.Sprintf("no agent's server listens on port %d", free)},
+		{token, self, "", stranger, 404, fmt.Sprintf("no agent's server listens on port %d", stranger)},
+		{token, self, "", dead, 502, fmt.Sprintf("nothing answers at port %d", dead)},
+	} {
+		ws, status, says := openPort(d, c.token, c.node, c.port, c.origin)
+		if ws != nil {
+			ws.Close()
+		}
+		if status != c.status || !strings.Contains(says, c.says) {
+			t.Errorf("%+v: %d %q", c, status, says)
+		}
+	}
+	ws := mustOpen(t, d, token, mine)
+	if _, err := d.dev.Revoke(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ws.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+		t.Fatalf("a revoked device's splice stayed open: %v", err)
+	}
+	if _, status, _ := openPort(d, token, self, mine, ""); status != 401 {
+		t.Fatalf("a revoked device: %d", status)
+	}
+}
+
+// A server started after the last read of the sockets opens: the miss reads them again.
+func TestPortReadsTheSocketsAgainOnAMiss(t *testing.T) {
+	d, m := startPort(t)
+	token, _ := pair(t, d, "air")
+	time.Sleep(100 * time.Millisecond) // the first reads are in, without it
+	ln := listen(t)
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			_, _ = c.Write([]byte("hi"))
+			c.Close()
+		}
+	}()
+	port := m.serve(4243, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, ln)
+	ws := mustOpen(t, d, token, port)
+	if _, b, err := ws.ReadMessage(); err != nil || string(b) != "hi" {
+		t.Fatalf("%q %v", b, err)
+	}
+}
+
+// Either end closing closes the other: the server's close ends the viewer's WebSocket, and the viewer's ends the server's connection.
+func TestPortClosesBothEnds(t *testing.T) {
+	d, m := startPort(t)
+	token, _ := pair(t, d, "air")
+	ln := listen(t)
+	conns := make(chan net.Conn, 2)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns <- c
+		}
+	}()
+	port := m.serve(4244, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, ln)
+
+	ws := mustOpen(t, d, token, port)
+	(<-conns).Close()
+	if err := ws.SetReadDeadline(time.Now().Add(hangWait)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ws.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+		t.Fatalf("the server closed, the viewer got %v", err)
+	}
+
+	ws = mustOpen(t, d, token, port)
+	server := <-conns
+	ws.Close()
+	if err := server.SetReadDeadline(time.Now().Add(hangWait)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("the viewer closed, the server got %v", err)
+	}
+}

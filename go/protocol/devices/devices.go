@@ -104,6 +104,7 @@ type Manager struct {
 	wrongs     map[string][]time.Time
 	lockedTill map[string]time.Time
 	conns      map[string]map[int]func() // by device id: what closes each open connection, by the order they logged in
+	ports      map[string]map[int]func() // by device id: what closes each open /port connection, by the order they opened
 	next       int
 	maxConns   int
 	// Log, when set, hears of each connection closed to make room: a client that leaks connections shows up by its device's name.
@@ -140,7 +141,7 @@ const MaxConnsPerDevice = 16
 
 func New(store Store) *Manager {
 	return &Manager{store: store, now: time.Now, codes: map[string]*code{}, wrongs: map[string][]time.Time{},
-		lockedTill: map[string]time.Time{}, conns: map[string]map[int]func(){}, maxConns: MaxConnsPerDevice}
+		lockedTill: map[string]time.Time{}, conns: map[string]map[int]func(){}, ports: map[string]map[int]func(){}, maxConns: MaxConnsPerDevice}
 }
 
 func hashOf(s string) string {
@@ -300,10 +301,9 @@ func (m *Manager) RedeemReplacing(r Redeeming) (token string, d Device, pairing 
 	m.mu.Lock()
 	var closers []func()
 	for _, id := range gone {
-		for _, f := range m.conns[id] {
-			closers = append(closers, f)
-		}
+		closers = append(closers, m.openLocked(id)...)
 		delete(m.conns, id)
+		delete(m.ports, id)
 	}
 	m.mu.Unlock()
 	for _, f := range closers {
@@ -401,11 +401,9 @@ func (m *Manager) Revoke(id string) (bool, error) {
 	}
 	m.mu.Lock()
 	found, err := m.store.Delete(id)
-	var closers []func()
-	for _, f := range m.conns[id] {
-		closers = append(closers, f)
-	}
+	closers := m.openLocked(id)
 	delete(m.conns, id)
+	delete(m.ports, id)
 	m.mu.Unlock()
 	for _, f := range closers {
 		f()
@@ -457,9 +455,7 @@ func (m *Manager) CloseAllOf(person string) {
 	m.mu.Lock()
 	for _, d := range ds {
 		if d.Person == person {
-			for _, f := range m.conns[d.ID] {
-				closers = append(closers, f)
-			}
+			closers = append(closers, m.openLocked(d.ID)...)
 		}
 	}
 	m.mu.Unlock()
@@ -692,6 +688,43 @@ func (m *Manager) Login(token, client string, closeConn func()) (id, name, perso
 		}
 		m.store.Touch(d.ID, m.now().Unix())
 	}, true
+}
+
+// Port binds a connection of the door's /port to the paired device token belongs to: revoking the device calls closeConn, and release
+// unbinds it. It is not one of the device's connections (Login): a page opens many, and none is a client of the daemon.
+func (m *Manager) Port(token string, closeConn func()) (release func(), ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, found, err := m.store.ByTokenHash(hashOf(token))
+	if !found || err != nil {
+		return nil, false
+	}
+	m.next++
+	n := m.next
+	if m.ports[d.ID] == nil {
+		m.ports[d.ID] = map[int]func(){}
+	}
+	m.ports[d.ID][n] = closeConn
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.ports[d.ID], n)
+		if len(m.ports[d.ID]) == 0 {
+			delete(m.ports, d.ID)
+		}
+	}, true
+}
+
+// openLocked is what closes each open connection of device id, its /port ones included. The caller holds m.mu.
+func (m *Manager) openLocked(id string) []func() {
+	var out []func()
+	for _, f := range m.conns[id] {
+		out = append(out, f)
+	}
+	for _, f := range m.ports[id] {
+		out = append(out, f)
+	}
+	return out
 }
 
 func (m *Manager) Live(id string) bool {

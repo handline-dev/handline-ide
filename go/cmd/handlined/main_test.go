@@ -104,7 +104,7 @@ func TestTheViewsAndTheDaemonShareOneLoadTracker(t *testing.T) {
 	cfg.Load.Table = func() ([]procload.Raw, error) {
 		return []procload.Raw{{PID: 7, PPID: 1, Start: 1, Cmd: "node a.js"}}, nil
 	}
-	cfg.Load.AgentOf = func(int) (string, bool) { return "alice", true }
+	cfg.Load.EnvOf = func(int) (procload.ProcEnv, bool) { return procload.ProcEnv{Agent: "alice", Home: ccfg.Home}, true }
 	cfg.Load.Listen = func() ([]procload.Listener, error) {
 		return []procload.Listener{{PID: 7, Addr: "127.0.0.1", Port: 80}}, nil
 	}

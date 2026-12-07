@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -22,6 +23,7 @@ import (
 
 const (
 	agentEnv = "HANDLINE_AGENT"
+	homeEnv  = "HANDLINE_HOME"
 	// Every is how often the processes are sampled.
 	Every = 5 * time.Second
 	// Keep is how long the samples, and a process's last row once it ends, stay in memory.
@@ -51,6 +53,21 @@ type Proc struct {
 	RSS       int64   // resident bytes
 	At        int64   // the sample this row is from
 	Gone      bool    // it ended after At: this is its last row
+	// Mine is whether the process is proven this home's: under one of its panes, its HANDLINE_HOME is the home, or it descends from a
+	// session the home recorded. A HANDLINE_AGENT alone is not proof: another daemon on this machine may have an agent of that name.
+	Mine bool
+}
+
+// ProcEnv is what a process's environment says of whose it is.
+type ProcEnv struct {
+	Agent string // HANDLINE_AGENT
+	Home  string // HANDLINE_HOME
+}
+
+// owner is whose a process is and whether that is proven (Proc.Mine).
+type owner struct {
+	agent, via string
+	mine       bool
 }
 
 // Use is a sum over processes.
@@ -93,8 +110,8 @@ type Tracker struct {
 	Panes func() map[string]int
 	// Table is the process table; nil runs ps.
 	Table func() ([]Raw, error)
-	// AgentOf is the HANDLINE_AGENT in a process's environment (ok false when it cannot be read); nil reads it from the system.
-	AgentOf func(pid int) (agent string, ok bool)
+	// EnvOf is a process's environment (ok false when it cannot be read); nil reads it from the system.
+	EnvOf func(pid int) (ProcEnv, bool)
 	// Machine reads the machine's memory and load; nil reads this one.
 	Machine func() (sysres.Machine, error)
 	// SimulatorOf is whose a simulator that began at start is, asked once per process, "" for none: it holds no agent in its
@@ -115,16 +132,17 @@ type Tracker struct {
 
 	mu        sync.Mutex
 	marks     map[key]cpuMark
-	owners    map[key]string // the environment's answer, kept per process: "" is read and has none
-	sticky    map[key]string // an owner found once by the tree, kept: a child whose parent ended and was reparented stays its agent's
-	simAsked  map[key]bool   // the simulators SimulatorOf was asked of
-	terms     map[key]bool   // the terminal servers found above a pane, kept while they live
-	exeApp    string         // the app bundle this executable is in, read once
+	owners    map[key]owner // the environment's answer, kept per process: "" is read and has none
+	sticky    map[key]owner // an owner found once by the tree, kept: a child whose parent ended and was reparented stays its agent's
+	simAsked  map[key]bool  // the simulators SimulatorOf was asked of
+	terms     map[key]bool  // the terminal servers found above a pane, kept while they live
+	exeApp    string        // the app bundle this executable is in, read once
 	exeRead   bool
 	cur       []Proc
 	listeners []Listener
 	listenAt  int64
 	servers   map[string][]Server
+	relisten  chan struct{} // closed when a read begun after it is taken in, made by Relisten
 	ended     map[key]Proc
 	ring      []sample
 	hour      Hour // the whole machine's busy share, for BusyHour
@@ -137,26 +155,36 @@ type Tracker struct {
 	lastPrun  int64
 }
 
-// agentOf is the key of the agent a process's HANDLINE_AGENT names (its name, or a key).
-func (t *Tracker) agentOf(pid int) (string, bool) {
-	read := agentOf
-	if t.AgentOf != nil {
-		read = t.AgentOf
+// agentOf is the key of the agent a process's HANDLINE_AGENT names (its name, or a key), with whether it is proven this home's
+// (Proc.Mine). A process whose HANDLINE_HOME is another home is no agent's by its environment; only a pane of this home above it makes
+// it one.
+func (t *Tracker) agentOf(pid int) (owner, bool) {
+	read := envOf
+	if t.EnvOf != nil {
+		read = t.EnvOf
 	}
-	agent, ok := read(pid)
-	if agent != "" {
-		k := paths.AgentKey(t.Home, agent)
-		if k == "" || !t.descends(k, pid) {
-			if s := t.sessionOf(pid); s != "" {
-				k = s // a session started under a name a rename has taken since, or given to another: the agent it descends from
-			}
-		}
-		if k != "" {
-			agent = k
-		}
+	env, ok := read(pid)
+	if env.Agent == "" {
+		return owner{}, ok
 	}
-	return agent, ok
+	if env.Home != "" && t.Home != "" && !sameDir(env.Home, t.Home) {
+		return owner{}, ok
+	}
+	o := owner{agent: env.Agent, via: ViaEnv, mine: env.Home != "" && t.Home != ""}
+	k := paths.AgentKey(t.Home, env.Agent)
+	if k != "" && t.descends(k, pid) {
+		o.mine = true
+	} else if s := t.sessionOf(pid); s != "" {
+		k, o.mine = s, true // a session started under a name a rename has taken since, or given to another: the agent it descends from
+	}
+	if k != "" {
+		o.agent = k
+	}
+	return o, ok
 }
+
+// sameDir is whether a and b name one directory. Only the path is compared: it runs under the lock, so it touches no disk.
+func sameDir(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) }
 
 // sessionOf is the agent whose recorded session process pid descends from, "" for none or with no home to read them in.
 func (t *Tracker) sessionOf(pid int) string {
@@ -178,9 +206,18 @@ func (t *Tracker) Sample(now int64) error {
 	if table == nil {
 		table = psTable
 	}
+	// Asked before the table, so a read a Relisten waits for has a table read after its request too.
+	read, woken := t.listenDue(now)
 	rows, err := table()
 	if err != nil {
+		if woken != nil {
+			close(woken)
+		}
 		return err
+	}
+	var listeners []Listener // read before the lock, like the table: lsof can take seconds
+	if read {
+		listeners = t.readListeners()
 	}
 	var panes map[string]int
 	if t.Panes != nil {
@@ -200,16 +237,11 @@ func (t *Tracker) Sample(now int64) error {
 		disk = sysres.StatfsFree
 	}
 	m.DiskFree, m.DiskTotal, _ = disk(t.Home)
-	var listeners []Listener // read before the lock, like the table: lsof can take seconds
-	read := t.listenDue(now)
-	if read {
-		listeners = t.readListeners()
-	}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.marks == nil {
-		t.marks, t.owners, t.sticky, t.ended, t.acc = map[key]cpuMark{}, map[key]string{}, map[key]string{}, map[key]Proc{}, map[string]*minuteAcc{}
+		t.marks, t.owners, t.sticky, t.ended, t.acc = map[key]cpuMark{}, map[key]owner{}, map[key]owner{}, map[key]Proc{}, map[string]*minuteAcc{}
 		t.simAsked = map[key]bool{}
 	}
 	procs := t.attribute(rows, panes, now)
@@ -237,12 +269,17 @@ func (t *Tracker) Sample(now int64) error {
 	}
 	t.cur, t.machine, t.at = procs, m, now
 	if read { // a failed read (nil) keeps the last one, and the next waits ListenEvery too
-		t.listenAt = now
+		if t.relisten == nil { // a Relisten since this read began wants another
+			t.listenAt = now
+		}
 		if listeners != nil {
 			t.listeners = listeners
 		}
 	}
 	t.servers = serversOf(t.listeners, t.cur, panes, os.Getpid())
+	if woken != nil {
+		close(woken)
+	}
 	by := map[string]Use{}
 	for _, p := range procs {
 		u := by[p.Agent]
@@ -277,27 +314,26 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 	for agent, pid := range panes {
 		paneAgent[pid] = agent
 	}
-	type owner struct{ agent, via string }
 	known := map[int]owner{}
 	// The environment decides first; it is read once per process, since a process's environment does not change.
 	for i := range rows {
 		r := &rows[i]
 		k := key{r.PID, r.Start}
-		agent, ok := t.owners[k]
+		o, ok := t.owners[k]
 		if !ok {
 			var read bool
-			if agent, read = t.agentOf(r.PID); read {
-				t.owners[k] = agent
+			if o, read = t.agentOf(r.PID); read {
+				t.owners[k] = o
 			}
 		}
-		if agent != "" {
-			known[r.PID] = owner{agent, ViaEnv}
-		} else if a := t.sticky[k]; a != "" {
-			known[r.PID] = owner{a, ViaTree}
+		if o.agent != "" {
+			known[r.PID] = o
+		} else if s := t.sticky[k]; s.agent != "" {
+			known[r.PID] = s
 		} else if t.SimulatorOf != nil && !t.simAsked[k] && simulator(r.Cmd) {
 			t.simAsked[k] = true
 			if a := t.SimulatorOf(r.Start); a != "" {
-				known[r.PID] = owner{a, ViaTree}
+				known[r.PID] = owner{a, ViaTree, true}
 			}
 		}
 	}
@@ -308,10 +344,10 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		}
 		o := owner{}
 		if a, ok := paneAgent[pid]; ok {
-			o = owner{a, ViaTree}
+			o = owner{a, ViaTree, true}
 		} else if r := byPID[pid]; r != nil && depth < 64 && r.PPID > 1 && r.PPID != pid {
 			if up := resolve(r.PPID, depth+1); up.agent != "" {
-				o = owner{up.agent, ViaTree}
+				o = owner{up.agent, ViaTree, up.mine}
 			}
 		}
 		known[pid] = o
@@ -325,9 +361,9 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		live[k] = true
 		o := resolve(r.PID, 0)
 		if o.agent != "" {
-			t.sticky[k] = o.agent
+			t.sticky[k] = owner{o.agent, ViaTree, o.mine}
 		}
-		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Cmd: r.Cmd, Start: r.Start, RSS: r.RSS, At: now})
+		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Mine: o.mine, Cmd: r.Cmd, Start: r.Start, RSS: r.RSS, At: now})
 	}
 	t.cpu(rows, out, live, now)
 	for k := range t.owners {

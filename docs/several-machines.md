@@ -128,3 +128,19 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
 - An agent's own tools (MCP servers, build tools) are never checked per device: a session gets the shared MCP config as
   it is, and a server whose program is missing there does not start. `hl browser` and `hl sim` ship with Handline, and
   Handline installs its own skills into the shared skills folder every account sees, which runners receive.
+
+## 8. An agent's servers (`/port`)
+
+- **What it carries:** every door of the master, loopback included, serves `/port?node=<id>&port=<n>`: one WebSocket of
+  binary frames carrying one TCP connection to a server an agent listens on, so a page an agent serves on `localhost`
+  opens on any device of the cluster. Bytes are copied both ways as they come, with no buffer past each write, and either
+  end closing closes both.
+- **Who may open what:** any live paired device of the cluster, its token in `Authorization: Bearer <token>` (the master's
+  own Mac uses the device token its app paired for itself); a browser page of another origin is refused, as on `/rpc`.
+  Only a port an agent's process of the master's home listens on opens: one under its terminal, one whose `HANDLINE_HOME`
+  is that home, or one that descends from a session it recorded. An agent's name alone proves nothing, so a machine lent
+  to a cluster opens only that cluster's agents' servers, never another cluster's, its own person's or any other port. A
+  server started since the last read of the sockets (every 15 s) opens: a miss reads them again first.
+- **Refusals** are an HTTP status and a one-line reason before the upgrade: 401 no live device token, 403 another
+  origin, 404 no agent's server on that port, 501 a machine other than the master's own (a runner's servers do not open
+  through `/port`), 502 nothing answers at the port.

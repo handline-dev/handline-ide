@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestParseLsof(t *testing.T) {
@@ -67,7 +68,7 @@ func TestListenersReadEvery15s(t *testing.T) {
 }
 
 func TestServersLeavesOutTheDaemon(t *testing.T) {
-	procs := []Proc{{PID: 5, Agent: "alice", Cmd: "daemon", Start: 1}, {PID: 6, Agent: "alice", Cmd: "node", Start: 1}}
+	procs := []Proc{{PID: 5, Agent: "alice", Cmd: "daemon", Start: 1, Mine: true}, {PID: 6, Agent: "alice", Cmd: "node", Start: 1, Mine: true}}
 	got := serversOf([]Listener{{5, "127.0.0.1", 1}, {6, "127.0.0.1", 2}}, procs, nil, 5)
 	if len(got["alice"]) != 1 || got["alice"][0].Port != 2 {
 		t.Fatalf("%+v", got)
@@ -93,7 +94,7 @@ func TestFailedReadKeepsTheLastServers(t *testing.T) {
 }
 
 func TestAnEndedProcessIsNotAServerWhateverTheCachedSocketsSay(t *testing.T) {
-	procs := []Proc{{PID: 6, Agent: "alice", Cmd: "node", Start: 1, Gone: true}}
+	procs := []Proc{{PID: 6, Agent: "alice", Cmd: "node", Start: 1, Gone: true, Mine: true}}
 	if got := serversOf([]Listener{{6, "127.0.0.1", 2}, {7, "127.0.0.1", 3}}, procs, nil, 1); len(got) != 0 {
 		t.Fatalf("a gone process and one out of the table serve: %+v", got)
 	}
@@ -111,10 +112,10 @@ func TestAnEndedProcessIsNotAServerWhateverTheCachedSocketsSay(t *testing.T) {
 
 func TestTheSessionRuleIsPerAgentAndLeavesShellsAlone(t *testing.T) {
 	procs := []Proc{
-		{PID: 1, Agent: "alice", Cmd: "/bin/claude", Start: 1},
-		{PID: 2, PPID: 1, Agent: "bob", Cmd: "node bob-server", Start: 1}, // bob's, though its parent is alice's claude
-		{PID: 3, PPID: 1, Agent: "alice", Cmd: "/bin/zsh -c eval", Start: 1},
-		{PID: 4, PPID: 1, Agent: "alice", Cmd: "node mcp", Start: 1},
+		{PID: 1, Agent: "alice", Cmd: "/bin/claude", Start: 1, Mine: true},
+		{PID: 2, PPID: 1, Agent: "bob", Cmd: "node bob-server", Start: 1, Mine: true}, // bob's, though its parent is alice's claude
+		{PID: 3, PPID: 1, Agent: "alice", Cmd: "/bin/zsh -c eval", Start: 1, Mine: true},
+		{PID: 4, PPID: 1, Agent: "alice", Cmd: "node mcp", Start: 1, Mine: true},
 		{PID: 5, Agent: "", Cmd: "stranger", Start: 1},
 	}
 	ls := []Listener{{2, "127.0.0.1", 12}, {3, "127.0.0.1", 13}, {4, "127.0.0.1", 14}, {5, "127.0.0.1", 15}}
@@ -125,7 +126,7 @@ func TestTheSessionRuleIsPerAgentAndLeavesShellsAlone(t *testing.T) {
 }
 
 func TestOneAddressPerPortAndNoPortZero(t *testing.T) {
-	procs := []Proc{{PID: 6, Agent: "alice", Cmd: "node", Start: 1}}
+	procs := []Proc{{PID: 6, Agent: "alice", Cmd: "node", Start: 1, Mine: true}}
 	got := serversOf([]Listener{{6, "10.0.0.2", 2}, {6, "10.0.0.1", 2}, {6, "::", 3}, {6, "0.0.0.0", 3}}, procs, nil, 0)["alice"]
 	if len(got) != 2 || got[0].Addr != "10.0.0.1" || got[1].Addr != "0.0.0.0" {
 		t.Fatalf("%+v", got)
@@ -175,5 +176,78 @@ func TestAnEmptyReadClearsAndAFailedReadWaitsToo(t *testing.T) {
 	}
 	if reads != 3 {
 		t.Fatalf("a failed read ran again before ListenEvery: %d reads", reads)
+	}
+}
+
+// A server counts only when its process is proven this home's: a HANDLINE_AGENT of this home's name under another home's HANDLINE_HOME
+// is another daemon's agent, and a bare HANDLINE_AGENT proves nothing; one whose shell exited (reparented) still counts by its home.
+func TestOnlyThisHomesProcessesServe(t *testing.T) {
+	home := t.TempDir()
+	rows := []Raw{
+		{PID: 10, PPID: 1, Start: 1, Cmd: "node mine.js"},  // reparented, this home
+		{PID: 11, PPID: 1, Start: 1, Cmd: "node other.js"}, // another home's alice
+		{PID: 12, PPID: 1, Start: 1, Cmd: "node bare.js"},  // a name alone
+	}
+	env := map[int]ProcEnv{10: {"alice", home + "/"}, 11: {"alice", t.TempDir()}, 12: {"alice", ""}}
+	tr := tracker(&rows, nil, nil)
+	tr.Home = home
+	tr.EnvOf = func(pid int) (ProcEnv, bool) { e, ok := env[pid]; return e, ok }
+	tr.Listen = func() ([]Listener, error) {
+		return []Listener{{10, "127.0.0.1", 3000}, {11, "127.0.0.1", 3001}, {12, "127.0.0.1", 3002}}, nil
+	}
+	if err := tr.Sample(1000); err != nil {
+		t.Fatal(err)
+	}
+	if got := tr.ServersOf("alice"); len(got) != 1 || got[0].Port != 3000 {
+		t.Fatalf("%+v", got)
+	}
+	if a, s, ok := tr.ServerOn(3000); !ok || a != "alice" || s.PID != 10 {
+		t.Fatalf("%q %+v %v", a, s, ok)
+	}
+	if _, _, ok := tr.ServerOn(3001); ok {
+		t.Fatal("another home's server is on")
+	}
+	v, _ := tr.View()
+	if p := find(v, 11); p.Agent != "" {
+		t.Fatalf("another home's process is ours: %+v", p)
+	}
+	if p := find(v, 12); p.Agent != "alice" || p.Mine {
+		t.Fatalf("a bare name still counts its load, unproven: %+v", p)
+	}
+}
+
+// Relisten has the next sample read the sockets, before ListenEvery, and returns once that read is in.
+func TestRelistenReadsAtTheNextSample(t *testing.T) {
+	rows := []Raw{{PID: 100, PPID: 1, Start: 1, Cmd: "-zsh"}}
+	tr := tracker(&rows, map[int]string{}, map[string]int{"alice": 100})
+	var listen []Listener
+	tr.Listen = func() ([]Listener, error) { return listen, nil }
+	_ = tr.Sample(1000)
+	rows = append(rows, Raw{PID: 104, PPID: 100, Start: 5, Cmd: "node a.js"})
+	listen = []Listener{{104, "127.0.0.1", 5173}}
+	_ = tr.Sample(1005) // not due: the new server is not read
+	if _, _, ok := tr.ServerOn(5173); ok {
+		t.Fatal("read before ListenEvery")
+	}
+	done := make(chan bool)
+	go func() { done <- tr.Relisten(5 * time.Second) }()
+	for i := 0; ; i++ { // until Relisten has asked
+		tr.mu.Lock()
+		asked := tr.relisten != nil
+		tr.mu.Unlock()
+		if asked {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	_ = tr.Sample(1006)
+	if !<-done {
+		t.Fatal("the read did not wake it")
+	}
+	if a, _, ok := tr.ServerOn(5173); !ok || a != "alice" {
+		t.Fatalf("%q %v", a, ok)
+	}
+	if tr.Relisten(10 * time.Millisecond) {
+		t.Fatal("no sample ran, yet it was read")
 	}
 }

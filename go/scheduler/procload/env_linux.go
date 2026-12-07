@@ -5,11 +5,11 @@ import (
 	"os"
 )
 
-// agentOf is the HANDLINE_AGENT in a process's environment, read from /proc/<pid>/environ.
-func agentOf(pid int) (agent string, ok bool) {
+// envOf is the HANDLINE_AGENT and HANDLINE_HOME in a process's environment, read from /proc/<pid>/environ.
+func envOf(pid int) (ProcEnv, bool) {
 	buf, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
 	if err != nil {
-		return "", false
+		return ProcEnv{}, false
 	}
-	return envFrom(buf, agentEnv), true
+	return ProcEnv{Agent: envFrom(buf, agentEnv), Home: envFrom(buf, homeEnv)}, true
 }

@@ -15,14 +15,14 @@ import (
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-func fakeEnv(m map[int]string) func(int) (string, bool) {
-	return func(pid int) (string, bool) { a, ok := m[pid]; return a, ok }
+func fakeEnv(m map[int]string) func(int) (ProcEnv, bool) {
+	return func(pid int) (ProcEnv, bool) { a, ok := m[pid]; return ProcEnv{Agent: a}, ok }
 }
 
 func tracker(rows *[]Raw, env map[int]string, panes map[string]int) *Tracker {
 	return &Tracker{
 		Table:   func() ([]Raw, error) { return *rows, nil },
-		AgentOf: fakeEnv(env),
+		EnvOf:   fakeEnv(env),
 		Panes:   func() map[string]int { return panes },
 		Machine: func() (sysres.Machine, error) { return sysres.Machine{}, nil },
 		Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
@@ -306,12 +306,12 @@ func TestAProcessUnderARenamedSessionIsItsAgent(t *testing.T) {
 		t.Fatal("not recorded")
 	}
 	for _, name := range []string{"mart/lead", "bob/lead"} {
-		tr := &Tracker{Home: home, AgentOf: fakeEnv(map[int]string{os.Getpid(): name, 1: "bob/lead"})}
-		if got, _ := tr.agentOf(os.Getpid()); got != lead {
-			t.Errorf("%s under the session: %q, want %q", name, got, lead)
+		tr := &Tracker{Home: home, EnvOf: fakeEnv(map[int]string{os.Getpid(): name, 1: "bob/lead"})}
+		if got, _ := tr.agentOf(os.Getpid()); got.agent != lead || !got.mine {
+			t.Errorf("%s under the session: %+v, want %q", name, got, lead)
 		}
-		if got, _ := tr.agentOf(1); got != bob {
-			t.Errorf("no session's: %q, want the name's %q", got, bob)
+		if got, _ := tr.agentOf(1); got.agent != bob || got.mine {
+			t.Errorf("no session's: %+v, want the name's %q, not proven", got, bob)
 		}
 	}
 }

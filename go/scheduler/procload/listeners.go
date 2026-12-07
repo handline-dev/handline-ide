@@ -108,7 +108,7 @@ func addrRank(a string) int {
 }
 
 // serversOf splits the listeners by the agent that owns their process, leaving out those of the session itself, of the daemon and of the
-// panes, and those whose process is not in the table.
+// panes, and those whose process is not in the table or not proven this home's (Proc.Mine).
 func serversOf(listeners []Listener, procs []Proc, panes map[string]int, self int) map[string][]Server {
 	byPID := make(map[int]Proc, len(procs))
 	for _, p := range procs {
@@ -128,7 +128,7 @@ func serversOf(listeners []Listener, procs []Proc, panes map[string]int, self in
 	best := map[[2]int]Listener{}
 	for _, l := range listeners {
 		p, ok := byPID[l.PID]
-		if !ok || p.Agent == "" || p.Gone || l.PID == self || paneRoot[l.PID] || sessionOf(p) {
+		if !ok || p.Agent == "" || !p.Mine || p.Gone || l.PID == self || paneRoot[l.PID] || sessionOf(p) {
 			continue
 		}
 		k := [2]int{l.PID, l.Port}
@@ -160,11 +160,50 @@ func (t *Tracker) ServersOf(agent string) []Server {
 	return append([]Server(nil), t.servers[agent]...)
 }
 
-// listenDue is whether ListenEvery has passed since the last read of the sockets.
-func (t *Tracker) listenDue(now int64) bool {
+// ServerOn is the server an agent's process listens on at port as of the last read of the sockets, and whose it is.
+func (t *Tracker) ServerOn(port int) (agent string, s Server, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.listenAt == 0 || now-t.listenAt >= ListenEvery
+	for a, ss := range t.servers {
+		for _, s := range ss {
+			if s.Port == port {
+				return a, s, true
+			}
+		}
+	}
+	return "", Server{}, false
+}
+
+// Relisten has the next sample read the sockets and waits for it, up to wait: a server started since the last read is then known. false
+// when it did not come in time.
+func (t *Tracker) Relisten(wait time.Duration) bool {
+	t.mu.Lock()
+	t.listenAt = 0
+	if t.relisten == nil {
+		t.relisten = make(chan struct{})
+	}
+	done := t.relisten
+	t.mu.Unlock()
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// listenDue is whether ListenEvery has passed since the last read of the sockets, or a Relisten asks for one; when due, woken is what
+// to close once this read is taken in.
+func (t *Tracker) listenDue(now int64) (due bool, woken chan struct{}) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.listenAt != 0 && now-t.listenAt < ListenEvery {
+		return false, nil
+	}
+	woken, t.relisten = t.relisten, nil
+	return true, woken
 }
 
 // readListeners reads the sockets; nil when it failed, which keeps the last read.

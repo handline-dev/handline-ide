@@ -35,7 +35,7 @@ func TestAnAgentThatBootedASimulatorReadsItsMemory(t *testing.T) {
 	}
 	tr := &procload.Tracker{
 		Table:       func() ([]procload.Raw, error) { return rows, nil },
-		AgentOf:     func(int) (string, bool) { return "", true },
+		EnvOf:       func(int) (procload.ProcEnv, bool) { return procload.ProcEnv{}, true },
 		Panes:       func() map[string]int { return map[string]int{"taro": 10} },
 		Machine:     func() (sysres.Machine, error) { return sysres.Machine{}, nil },
 		Disk:        func(string) (int64, int64, error) { return 0, 0, nil },

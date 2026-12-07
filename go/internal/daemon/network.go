@@ -24,7 +24,7 @@ import (
 )
 
 // networkListener is one network door: the same JSON-RPC over a WebSocket on one IP, TLS or plain (a Tailscale address), closed to
-// every caller a device token has not opened (see rpc.NetGate).
+// every caller a device token has not opened (see rpc.NetGate), and /port to the agents' servers (port.go).
 type networkListener struct {
 	ln   net.Listener
 	srv  *http.Server
@@ -436,6 +436,7 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 		defer l.drop(c)
 		n.rs.ServeNet(rpc.NewWSTransport(ws), remoteHost(r.RemoteAddr), ip, func() { ws.Close() })
 	})
+	mux.HandleFunc("/port", func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) })
 	if n.ui != nil && spec.web {
 		mux.Handle("/", n.ui)
 	}
