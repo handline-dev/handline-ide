@@ -3,6 +3,7 @@
 # move with every frame: what is worn on the head as a layer moved with the head; the shirt's own pixels onto the base
 # torso; the sleeves', trousers' and shoes' colours onto the limbs. Skin is a palette swap of the base skin.
 import os
+from collections import Counter
 from functools import lru_cache
 import numpy as np
 from PIL import Image
@@ -159,10 +160,14 @@ def person(n):
     tone = {c: tuple(int(v) for v in np.clip(np.round(np.array(c) * r), 0, 255)) for c in SKIN_BASE}
     face = place_('front', 'head')[FACE]
     skin = SKIN_BASE[:4] + [tuple(int(v) for v in p[:3]) for p in face[(face[..., 3] > 0) & ~is_dark(face)]]
+    # the clothes' colours, counted over all three views' bodies
+    body_n = Counter(tuple(int(v) for v in p[:3]) for v in VIEWS for b in [place_(v, 'body')[HEAD_ROWS + 2:]]
+                     for p in b[b[..., 3] > 0])
     for view in VIEWS:
         B = base_cell(view)
         Bd = place_(view, 'body')
-        out[view] = dict(hair=head_layer(place_(view, 'head'), B, skin, tone), torso=torso_layer(Bd, B, skin), body=Bd)
+        out[view] = dict(hair=head_layer(place_(view, 'head'), B, skin, tone, body_n), torso=torso_layer(Bd, B, skin),
+                         body=Bd)
     Bf, Cf = base_cell('front'), out['front']['body']
     arm = np.zeros((H_, W_), bool)
     arm[50:57, 12:15] = arm[50:57, 32:35] = True  # the base's upper arms under the sleeves, front
@@ -183,7 +188,7 @@ def person(n):
     return out
 
 
-def head_layer(C, B, skin, tone):
+def head_layer(C, B, skin, tone, body_n):
     """The picture's whole head (face, ears, hair and what is worn on it) as one piece over the base head, its skin in
     the person's tone. Taken whole, not as a difference from the base head, so its lines and its face stay its own."""
     yy = np.arange(H_)[:, None] + np.zeros((1, W_), int)
@@ -198,6 +203,14 @@ def head_layer(C, B, skin, tone):
     for comp in components(m):  # what only shares a colour with the hair (boots, a belt)
         if not comp[:HEAD_ROWS].any():
             m &= ~comp
+    # the head's outline is one pixel round its colours: line outside that (the model kept the reference's ears'
+    # outline beside a hijab) goes, from the outside in
+    for _ in range(3):
+        colour = m & ~is_dark(C)
+        extra = m & is_dark(C) & ~neighbours(colour) & neighbours(~m)
+        if not extra.any():
+            break
+        m &= ~extra
     out = np.zeros((H_, W_, 4), np.uint8)
     out[m] = C[m]
     bare = m & near(C, skin, 30)
@@ -208,29 +221,20 @@ def head_layer(C, B, skin, tone):
         out[y, x, :3] = tone[SKIN_BASE[k]]
     for y, x in zip(*np.nonzero(ears)):
         out[y, x, :3] = tone[g.EAR if np.abs(C[y, x, :3].astype(int) - g.EAR).sum() < 10 else g.EAR_D]
-    # a stray colour, one or two pixels of it in the whole head (a speck the snapping left): its neighbours' colour
-    # and the shirt's colour in the face, under the hairline (snapping mixed the two)
-    px = [tuple(int(v) for v in p[:3]) for p in out[m]]
-    hat = {tuple(int(v) for v in p[:3]) for p in C[on & (yy < 28)]}
-    cloth = {tuple(int(v) for v in p[:3]) for p in C[on & (yy >= HEAD_ROWS + 4) & (yy < HEAD_ROWS + 12)]} - hat
-    for y, x in zip(*np.nonzero(m & ~is_dark(out))):
-        c0 = tuple(int(v) for v in out[y, x, :3])
-        if px.count(c0) <= 2 or (y >= 28 and c0 in cloth):
+    # a few pixels of the clothes' colours in the head: snapping put a mouth, a braid's sheen or the scalp between
+    # braids on the nearest colour of the shirt or trousers. Such a colour, rare in the head and common in the body
+    # (or one or two pixels of any colour), takes its neighbours' colour
+    count = lambda mask: Counter(tuple(int(v) for v in p[:3]) for p in C[mask])
+    head_n = count(m)
+    stray = lambda c: head_n[c] <= 2 or (head_n[c] < 30 and 4 * head_n[c] < body_n[c])
+    for y, x in zip(*np.nonzero(m & ~is_dark(C))):
+        if stray(tuple(int(v) for v in C[y, x, :3])):
             win = out[max(0, y - 1):y + 2, max(0, x - 1):x + 2].copy()
-            win[min(y, 1), min(x, 1), 3] = 0
-            c = mode(win, (win[..., 3] > 0) & ~is_dark(win))
+            src = C[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
+            ok = (win[..., 3] > 0) & ~is_dark(win) & ~np.array([[stray(tuple(int(v) for v in q[:3])) for q in r] for r in src])
+            c = mode(win, ok)
             if c:
                 out[y, x] = (*c, 255)
-    # the base head under it is covered all over: where the picture's head is a pixel smaller, its nearest pixel
-    head = (B[..., 3] > 0) & (yy < HEAD_ROWS)
-    for _ in range(3):
-        miss = head & (out[..., 3] == 0)
-        if not miss.any():
-            break
-        for y, x in zip(*np.nonzero(miss & neighbours(out[..., 3] > 0))):
-            win = out[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
-            c = mode(win, win[..., 3] > 0)
-            out[y, x] = (*c, 255)
     return out
 
 

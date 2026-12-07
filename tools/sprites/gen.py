@@ -511,10 +511,12 @@ class View:
         gone = {p.name for p in parts if p.mask is not None and p.layer == 'body' and seen.get(p.name, 0) < 3}
         parts = [p for p in parts if p.name.split(':')[0] not in gone]  # its hand and shoe go with it
         head = next(p for p in parts if p.name == 'head')
-        layers = {l: composite(parts, l) for l in ('body', 'over')}
-        # what is drawn in front of the head (a hand, the mug) also hides what is worn on it; face on, only over the
-        # head itself: an arm swinging by a hijab's drape stays under it, or the drape would flicker with the swing
-        who = layers['body'][1].astype(str)
+        # the sheets are drawn without the head: each person's own head is a layer over them (looks.py), and the
+        # base head under it would show wherever theirs is smaller (an ear beside a hijab)
+        layers = {l: composite([p for p in parts if p is not head], l) for l in ('body', 'over')}
+        # what is drawn in front of the head (a hand, the mug) also hides the head layer; face on, only over the
+        # base head's place: an arm swinging by a hijab's drape stays under it, or the drape would flicker
+        who = composite(parts, 'body')[1].astype(str)
         near = [p.name for p in parts if p.layer == 'body' and p.depth < head.depth]
         hidden = np.isin(who, near + ['line:' + n for n in near]) | np.char.endswith(who, ':hand') & np.isin(
             np.char.partition(who, ':')[..., 0], near)

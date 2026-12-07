@@ -5,12 +5,14 @@ back) from the base sheet's pieces and the joint motion of 3D clips. The back mo
 
     uv run -q --with pillow --with numpy python tools/sprites/gen.py OUTDIR [POSE ...]
 
-It writes `OUTDIR/<pose>-<view>.png`: one 48x80 cell a frame, left to right. `type-front-over.png` is a layer
-drawn over the desk top (the typing hands): draw the body, then the desk, then this layer.
+It writes `OUTDIR/<pose>-<view>.png`: one 48x80 cell a frame, left to right, the figure without its head (each
+person's head is their `hair-` layer). `type-front-over.png` is a layer drawn over the desk top (the typing hands):
+draw the body, then the desk, then this layer.
 
 The people (`looks.py`, `LOOKS`: 13, numbered from 0) are layers over those sheets, the same 48x80 cells and frames.
 Each person's look comes from `apps/web/public/town/source/people/<n>.png`: the base figure's stand cells (front, back, side) dressed by an image
-model and snapped to its own pixel grid (Pixel Snapper). `looks.py` aligns each view on the base head and body and
+model and snapped to its own pixel grid (Pixel Snapper, with its own 64 colours plus every colour of `base.png`, so a
+small feature such as a mouth keeps a colour of its own). `looks.py` aligns each view on the base head and body and
 takes from it:
 
 - `hair-<n>-<pose>-<view>.png`: the person's whole head from the picture (face, ears, hair and what is worn on it),
