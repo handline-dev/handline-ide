@@ -60,6 +60,13 @@ master.
    MCP servers, Xcode and simulators) and its Handline version. A runner on another version takes no
    work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
+   **One build per cluster, and never back:** the cluster goes up to its newest release (the master's build, what the
+   master's channel has, what each Mac's app runs). The master goes there first, on Auto by itself once no window is open
+   on it; the Mac app of a lent Mac then installs the master's release, never its own channel's newest and never an older
+   one, as its engine does; only the master's Mac picks an update channel. Any Update a person presses on any Mac (the
+   status bar's, the tray's, Settings', Devices') starts one cluster update (`devices.update_all`): the master keeps it
+   through its own restart (`node.status` update) and every Mac shows it under way until it runs that version, or for
+   15 minutes, when the ones that did not get there are named.
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
    made on the master's own. Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and
    pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote. The master

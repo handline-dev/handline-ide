@@ -70,6 +70,10 @@ type Env struct {
 	NodeBusy func(node string) (pct float64, ok bool)
 	// NodeMem is an online machine's memory in use now, in percent; nil when offline or not measured, and nil shows none.
 	NodeMem func(node string) *int
+	// NodeUpdating is whether a cluster update under way waits for a machine; nil says none does.
+	NodeUpdating func(node string) bool
+	// ClusterUpdate is node.status's update: the cluster update under way or the last that gave up, nil for none; nil shows none.
+	ClusterUpdate func() any
 	// NodeApp is the Mac app around a runner (a cluster engine's), as its newest heartbeat says (version, and ready when a newer one is
 	// downloaded), nil for none; nil shows none.
 	NodeApp func(node string) any

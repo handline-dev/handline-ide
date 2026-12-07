@@ -132,6 +132,8 @@ type Config struct {
 	Watch bool
 	// HealthEvery is how often DaemonStatus.health is looked at for a change to tell; 0 is healthEvery.
 	HealthEvery time.Duration
+	// UpdateEvery is how often the cluster update is stepped (and the master's Auto update looked at); 0 is clusterUpdateEvery.
+	UpdateEvery time.Duration
 	// Load, when set, is the process tracker shared with the agent views (its servers) and the load gate (its machine), run whether or
 	// not Watch is; the daemon gives it the database and the panes. Nil makes one for Watch.
 	Load *procload.Tracker
@@ -211,6 +213,7 @@ type Daemon struct {
 	dev       *devices.Manager // nil unless the network listener is on
 	backs     portBacks        // the /port relays waiting for their runner's back-dial
 	app       appShell         // the Mac app around this daemon, as its shell tells it
+	upd       updates          // the cluster update
 	nodes     *nodes.Registry  // the runners linked to this master
 	unplace   func()           // stops git reads going to a runner's project folders
 	master    *mastership      // whether this master holds its writes, and must start again
@@ -307,7 +310,6 @@ func Start(cfg Config) (*Daemon, error) {
 	}
 	d.nodes = nodes.New(db, cfg.Home)
 	d.nodes.Log = cfg.Log
-	d.app.log = cfg.Log
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.nodes.Gate = &d.master.writes
 	if err := d.readNumber(); err != nil {
@@ -318,6 +320,8 @@ func Start(cfg Config) (*Daemon, error) {
 	d.nodes.BatterySwitch = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BatteryKey, false) }
 	d.nodes.BatterySwitched = d.pauseChanged // On lets what no device On held go at once; either way the status says it
 	d.nodes.BuildAuto = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BuildAutoKey, true) }
+	d.nodes.AppNewer = d.newestVersion
+	d.nodes.Updating = d.updatingTo
 	if exe, err := os.Executable(); err == nil { // a runner of this platform on another version is handed this build
 		if d.nodes.Build, err = nodes.OpenBuild(paths.Resolved(exe)); err != nil {
 			cfg.Log("the build this master runs is not handed to its runners: %v", err)
@@ -514,7 +518,7 @@ func Start(cfg Config) (*Daemon, error) {
 				}
 			}
 		}
-		d.dev.Update, d.dev.Machine = d.updateDevice, d.machineView
+		d.dev.Update, d.dev.Machine, d.dev.Press = d.updateDevice, d.machineView, d.pressUpdate
 		d.dev.Switched = func(node string) {
 			d.personSwitched(node)
 			d.pauseChanged(true) // a machine switched On lets what no device On held go at once
@@ -629,6 +633,10 @@ func Start(cfg Config) (*Daemon, error) {
 	go d.tallyLoop()
 	d.wg.Add(1)
 	go d.devicesLoop()
+	if d.dev != nil {
+		d.wg.Add(1)
+		go d.clusterUpdateLoop()
+	}
 	d.wg.Add(1)
 	go func() { // the runners' copy of the shared skills, commands and subagents
 		defer d.wg.Done()
@@ -955,6 +963,7 @@ func (d *Daemon) readsEnv() reads.Env {
 			return d.nodes.BusyHour(node, d.nodes.Now())
 		}
 		renv.NodeNewest = d.newestVersion
+		renv.NodeUpdating, renv.ClusterUpdate = d.nodeUpdating, d.updateView
 		renv.NodeBlockers = func(node string, clis []string) any { return d.nodes.Blockers(node, clis) }
 		renv.NodeApp = func(node string) any {
 			if b, _, ok := d.nodes.Heard(node); ok && b.App != nil {

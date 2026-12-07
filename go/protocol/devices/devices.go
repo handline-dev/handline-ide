@@ -132,6 +132,9 @@ type Manager struct {
 	Switched func(node string)
 	// Machine, when set, is the load and version of the machine a device lends (its node id), nil when it has no node row.
 	Machine func(node string) *Machine
+	// Press, when set, starts the cluster update an Update asks for (every machine to the cluster's newest version); undo drops it when
+	// the Update updated nothing, and present takes it to the master's present release when the master refused its own.
+	Press func() (undo, present func())
 }
 
 // MaxConnsPerDevice is how many connections one paired device may hold open at once. A client that leaks sockets fills the daemon's

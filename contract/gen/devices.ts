@@ -87,6 +87,8 @@ export type Node = {
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
   cpu_limit_pct?: (25 | 50 | 75) | null;
+  /** A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release. */
+  updating?: boolean;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
   /** The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured. */
@@ -183,6 +185,8 @@ export interface DevicesMethods {
     updated: {
       device: string;
       name: string;
+      /** The master's own machine: its app was asked to install the cluster's newest. */
+      master: boolean;
     }[];
     /** The machines that did not take it, and why, as device.update refuses. */
     refused: {
@@ -219,8 +223,21 @@ export interface DevicesMethods {
     };
     nodes: Node[];
     cluster: Cluster;
-    /** The newest Handline version known anywhere in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app has ready (app.state) and each one the app of a lent Mac online on the same update channel runs or has ready (its node's app). The master's own row's Update installs it. */
+    /** The newest Handline release in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and on Auto (node_build_auto) the master's app installs it by itself once no window is open there. */
     newest: string;
+    /** The cluster update an Update started (device.update, devices.update_all, from any machine): kept by the master, through its own restart, until every machine online at the press runs to, or for 15 minutes, when the ones that did not are failed; the last that gave up stays until the next press. null for none. nodes.changed is told at each change. */
+    update: {
+      /** The release it takes every machine to: the cluster's newest at the press. */
+      to: string;
+      started: string;
+      /** It gave up: failed names the machines that did not get there. An update every machine got through is gone. */
+      ended: boolean;
+      failed: {
+        node: string;
+        name: string;
+        reason: string;
+      }[];
+    } | null;
   } };
   "node.forward": { params: {
   /** The agent whose session made the call, as the runner proved it. */
@@ -280,10 +297,8 @@ export interface DevicesMethods {
     doors?: { [key: string]: unknown }[];
     /** When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's with node_build_auto on, or its row's Update was asked (device.update). version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart. */
     build?: { [key: string]: unknown };
-    /** When its Mac app is to install the version it has ready: version, and auto (Auto on the owner's Mac with node_build_auto on, installed once no Handline window is open there) or not (its row's Update, device.update, installed at once). The app starts again on it; sessions there go on. */
+    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it); install, when the app runs an older one: now (its row's Update, device.update, or a cluster update on that release), idle (Auto on the owner's Mac with node_build_auto on, once no Handline window is open there), or none (it waits for an Update); newer, the version the master's own Update installs, which a person's Update on that Mac asks of the master (devices.update_all); updating, the version a cluster update under way takes every machine to, '' for none: the app shows its update under way until it runs it. The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
-    /** While setting.set of the machine's update_channel waits: pick, the channel its Mac app is to use ('' for its build's own). The runner keeps it in app-channel.json for the shell until an answer names none; the ask ends once a heartbeat's app shows that channel. */
-    app_channel?: { [key: string]: unknown };
   } };
   "node.tokens": { params: {
   /** The account's name on that runner. */

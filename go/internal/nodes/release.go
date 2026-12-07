@@ -46,19 +46,26 @@ func release(v string) ([]int, bool) {
 	return out, len(out) > 1
 }
 
-// AppVersions is every version the apps of the lent Macs online run or have ready, as their newest heartbeats say; with channel, only
-// those of apps on that update channel (or not saying theirs), since another channel's numbers are never offered on this one.
-func (r *Registry) AppVersions(channel string) []string {
+// Release is version's release without its build stamp (0.1.517 of 0.1.517+1a2b3c4), the Mac app's version of that build; "" for a
+// version that is not a release, as a checkout's is not.
+func Release(version string) string {
+	if _, ok := release(version); !ok {
+		return ""
+	}
+	v, _, _ := strings.Cut(version, "+")
+	return v
+}
+
+// AppVersions is the version the app of each lent Mac online runs, as its newest heartbeat says.
+func (r *Registry) AppVersions() []string {
 	now := r.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []string
 	for _, h := range r.beats {
-		a := h.beat.App
-		if a == nil || now.Sub(h.at) > OfflineAfter || channel != "" && a.Channel != "" && a.Channel != channel {
-			continue
+		if a := h.beat.App; a != nil && a.Version != "" && now.Sub(h.at) <= OfflineAfter {
+			out = append(out, a.Version)
 		}
-		out = append(out, a.Version, a.Ready)
 	}
 	return out
 }

@@ -306,7 +306,8 @@ const (
 	UndoMax = 30
 )
 
-// UpdateChannelKey is the release channel a Mac app updates from, as that app keeps and reports it; its default is the build's own.
+// UpdateChannelKey is the release channel the master's Mac app updates from, as that app keeps and reports it; its default is the
+// build's own. Every other Mac's app runs the master's release, so has none.
 const UpdateChannelKey = "update_channel"
 
 // UpdateChannels are the Mac app's release channels.

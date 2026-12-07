@@ -345,6 +345,10 @@
       ],
       "description": "The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit."
      },
+     "updating": {
+      "type": "boolean",
+      "description": "A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release."
+     },
      "cpu_hour_pct": {
       "oneOf": [
        {
@@ -872,11 +876,11 @@
     "build",
     "app"
    ],
-   "description": "The row's Update. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as node_build_auto on does by itself, and a Mac app with a newer version ready (node.status app.ready) installs it too (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. A person updates their own devices, the owner and an agent the owner's, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build with no app version ready, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls."
+   "description": "The row's Update. While the master's own machine has an update (its row's update_to), any device's Update updates the master instead, when the caller may update it: every other Mac follows the master's version. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as node_build_auto on does by itself, and a Mac app that runs another version than the master's release installs that release (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. A person updates their own devices, the owner and an agent the owner's, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build and release, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls."
   },
   {
    "name": "devices.update_all",
-   "summary": "Update every machine of the cluster that has an update: the page's Update all.",
+   "summary": "Update every machine of the cluster that has an update: the page's Update all, and a person's Update on a Mac lent to a master. While the master's own machine has an update, it alone is updated and the others follow its version.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -902,11 +906,16 @@
          },
          "name": {
           "type": "string"
+         },
+         "master": {
+          "type": "boolean",
+          "description": "The master's own machine: its app was asked to install the cluster's newest."
          }
         },
         "required": [
          "device",
-         "name"
+         "name",
+         "master"
         ],
         "additionalProperties": false
        },
@@ -1019,7 +1028,7 @@
    "x-gates": [
     "app"
    ],
-   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: its ready counts toward the cluster's newest (node.status newest), and the master's own row's device.update calls app.update {version: that newest} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or, when it has not got that version ready, with {checking: true} once it began to check its channel: the daemon then calls app.update again when an app.state on the same channel says that version (or a newer one) is ready. It refuses when its update is not ready to install or it reads no updates. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again."
+   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: ready is the newer version its channel has, found whether or not a window is open, and is the cluster's newest (node.status newest) and what every lent Mac is told (node.heartbeat's app_update newer); the master's own row's device.update calls app.update {version: ready} on that connection, which the app answers once it starts installing exactly that release (a failed install is its own update notice). It refuses when that release cannot be read or it reads no updates. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again."
   },
   {
    "name": "device.make_master",
@@ -1176,14 +1185,70 @@
       },
       "newest": {
        "type": "string",
-       "description": "The newest Handline version known anywhere in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app has ready (app.state) and each one the app of a lent Mac online on the same update channel runs or has ready (its node's app). The master's own row's Update installs it."
+       "description": "The newest Handline release in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and on Auto (node_build_auto) the master's app installs it by itself once no window is open there."
+      },
+      "update": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "to": {
+           "type": "string",
+           "description": "The release it takes every machine to: the cluster's newest at the press."
+          },
+          "started": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "ended": {
+           "type": "boolean",
+           "description": "It gave up: failed names the machines that did not get there. An update every machine got through is gone."
+          },
+          "failed": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "node": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "reason": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "node",
+             "name",
+             "reason"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "to",
+          "started",
+          "ended",
+          "failed"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The cluster update an Update started (device.update, devices.update_all, from any machine): kept by the master, through its own restart, until every machine online at the press runs to, or for 15 minutes, when the ones that did not are failed; the last that gave up stays until the next press. null for none. nodes.changed is told at each change."
       }
      },
      "required": [
       "master",
       "nodes",
       "cluster",
-      "newest"
+      "newest",
+      "update"
      ]
     }
    },
@@ -1507,11 +1572,7 @@
       },
       "app_update": {
        "type": "object",
-       "description": "When its Mac app is to install the version it has ready: version, and auto (Auto on the owner's Mac with node_build_auto on, installed once no Handline window is open there) or not (its row's Update, device.update, installed at once). The app starts again on it; sessions there go on."
-      },
-      "app_channel": {
-       "type": "object",
-       "description": "While setting.set of the machine's update_channel waits: pick, the channel its Mac app is to use ('' for its build's own). The runner keeps it in app-channel.json for the shell until an answer names none; the ask ends once a heartbeat's app shows that channel."
+       "description": "To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it); install, when the app runs an older one: now (its row's Update, device.update, or a cluster update on that release), idle (Auto on the owner's Mac with node_build_auto on, once no Handline window is open there), or none (it waits for an Update); newer, the version the master's own Update installs, which a person's Update on that Mac asks of the master (devices.update_all); updating, the version a cluster update under way takes every machine to, '' for none: the app shows its update under way until it runs it. The app starts again on it; sessions there go on."
       }
      },
      "required": [

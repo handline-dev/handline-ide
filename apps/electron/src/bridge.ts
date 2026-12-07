@@ -330,6 +330,8 @@ export interface UpdateChannelDeps {
   setAhead(on: boolean): void;
   /** The running app's version; null for a checkout, whose version is Electron's. */
   version(): string | null;
+  /** This Mac runs its master's version (pkg-follow.ts): its own channel is not picked. */
+  following(): boolean;
   /** The address updates are read from now, on the channel in use; null for a build that reads none. */
   source(): string | null;
 }
@@ -344,14 +346,18 @@ export class UpdateChannelCalls {
   }
   get(
     e: Sender,
-  ): { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null; ahead: boolean } | Fail<'bad_request'> {
+  ):
+    | { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null; ahead: boolean; following: boolean }
+    | Fail<'bad_request'> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    return { ok: true, channel: this.d.get(), version: this.d.version(), source: this.d.source(), ahead: this.d.ahead() };
+    const d = this.d;
+    return { ok: true, channel: d.get(), version: d.version(), source: d.source(), ahead: d.ahead(), following: d.following() };
   }
   set(e: Sender, arg: unknown): Reply {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     if (!isChannel(arg) || this.d.get() === null)
       return bad('setUpdateChannel takes stable, nightly or canary, on a build that reads updates');
+    if (this.d.following()) return bad("this Mac runs its master's version: the master's channel is the cluster's");
     this.d.set(arg);
     return { ok: true };
   }

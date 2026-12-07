@@ -157,6 +157,7 @@ export function coreCall({
         nodes,
         cluster: d.admin.cluster(at),
         newest: newestOf(nodes),
+        update: null,
       };
     }
     case 'agent.get': {

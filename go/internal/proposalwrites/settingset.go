@@ -75,7 +75,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if d.Store() == "app" && cur.Value == nil {
-		return nil, rpc.Refused("no Mac app that reads updates is open on this machine", "app", "")
+		return nil, rpc.Refused("no Mac app that picks its updates is open on this machine: only the master's picks a channel, the others run its version", "app", "")
 	}
 	if reset {
 		value = nil
@@ -220,7 +220,7 @@ func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (
 	if e.SetAppChannel == nil {
 		return nil, rpc.Refused("this daemon reaches no Mac app", "app", "")
 	}
-	if err := e.SetAppChannel(node, pick, c.Done()); err != nil {
+	if err := e.SetAppChannel(node, pick); err != nil {
 		return nil, err
 	}
 	said := fmt.Sprintf("%s set to %s on %s", d.Key, pick, node)
