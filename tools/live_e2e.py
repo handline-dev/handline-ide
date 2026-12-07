@@ -816,11 +816,11 @@ def seed(d: Daemon, home: Path, account: dict, work: Path) -> str:
     con = sqlite3.connect(home / "db.sqlite", timeout=10)
     owner = con.execute("SELECT 'p' || id FROM people WHERE role = 'owner' ORDER BY id LIMIT 1").fetchone()[0]
     ws = con.execute("INSERT INTO workspaces(name, folder, created_at) VALUES(?, ?, 0)", (workspace, str(work))).lastrowid
-    lead = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, weight, mode, created_at) "
-                       "VALUES(?, 'lead', ?, 'haiku', 'medium', 'light', 'default', 0)", (ws, owner)).lastrowid
+    lead = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, mode, created_at) "
+                       "VALUES(?, 'lead', ?, 'haiku', 'medium', 'default', 0)", (ws, owner)).lastrowid
     con.execute("UPDATE workspaces SET lead = ? WHERE id = ?", (lead, ws))
-    agent_id = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, weight, mode, created_at) "
-                      "VALUES(?, ?, ?, 'haiku', 'medium', 'light', 'default', 0)", (ws, name, owner)).lastrowid
+    agent_id = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, mode, created_at) "
+                      "VALUES(?, ?, ?, 'haiku', 'medium', 'default', 0)", (ws, name, owner)).lastrowid
     con.execute("INSERT OR REPLACE INTO agent_state(agent, state, updated, worktree) VALUES(?, 'IDLE', 0, ?)", (f"a{agent_id}", str(work)))
     con.commit()
     con.close()
@@ -834,8 +834,8 @@ def pool_agents(home: Path, agent: str) -> str:
     returns the second one's key."""
     con = sqlite3.connect(home / "db.sqlite", timeout=10)
     ws, owner = con.execute("SELECT workspace, owner FROM agents WHERE id = ?", (int(agent[1:]),)).fetchone()
-    other = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, weight, mode, created_at) "
-                        "VALUES(?, 'other', ?, 'haiku', 'medium', 'light', 'default', 0)", (ws, owner)).lastrowid
+    other = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, mode, created_at) "
+                        "VALUES(?, 'other', ?, 'haiku', 'medium', 'default', 0)", (ws, owner)).lastrowid
     con.execute("UPDATE agent_state SET worktree = NULL WHERE agent = ?", (agent,))
     con.commit()
     con.close()

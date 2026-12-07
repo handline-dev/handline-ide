@@ -84,7 +84,7 @@ func TestRegisterMakesTheWorkspaceAndItsLeadAndReadsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{"name": "shop/ui", "repo": repo, "model": DefaultModel, "effort": "high", "weight": "light", "enabled": true, "sandbox": false}
+	want := Config{"name": "shop/ui", "repo": repo, "model": DefaultModel, "effort": "high", "enabled": true, "sandbox": false}
 	if len(cfg) != len(want) {
 		t.Fatalf("%v, want %v", cfg, want)
 	}

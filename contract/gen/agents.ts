@@ -262,7 +262,6 @@ export type OperationStarted = Accepted & {
 export type AgentSettingValues = {
   model?: string;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
-  weight?: "light" | "heavy";
   repo?: string;
   /** custom is read-only: set in a terminal. */
   browser?: "off" | "chrome" | "custom";

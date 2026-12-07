@@ -18,7 +18,7 @@ import (
 // by name, and the idle-close switch (which belongs to the daemon's own settings), are passed in.
 
 var (
-	Editable = []string{"model", "effort", "weight", "repo", "browser",
+	Editable = []string{"model", "effort", "repo", "browser",
 		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "session_mode", "look"}
 	// Optional fields are not on every form: the settings tab does not draw them yet, so a form without them leaves them be.
 	Optional = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "session_mode": true, "look": true}
@@ -26,7 +26,6 @@ var (
 	SessionModes  = []string{"terminal", "chat"}
 	BrowserModes  = []string{"off", "chrome"}
 	BrowserCustom = "custom"
-	Weights       = []string{"light", "heavy"}
 	HandoffNotes  = []string{"default", "on", "off"}
 )
 
@@ -72,7 +71,7 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 	}
 	return Settings{"model_id": modelID, "session_account": account,
 		"vendor": vendor, "enabled": strconv.FormatBool(enabled), "model": model, "effort": effort,
-		"weight": orDefault(cfg, "weight", "light"), "repo": orDefault(cfg, "repo", ""),
+		"repo":    orDefault(cfg, "repo", ""),
 		"sandbox": onOff(r.SandboxOn(agent, cfg)), "sandbox_allow": SandboxAllowText(SandboxEntries(cfg)),
 		"session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
 		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle, "look": lookText(cfg)}, nil
@@ -100,8 +99,6 @@ func SettingsProblem(form map[string]string) string {
 		return fmt.Sprintf("model %s would not be read back as text", quote(model))
 	case !contains(ValidEffort, form["effort"]):
 		return "effort must be one of " + strings.Join(ValidEffort, ", ")
-	case !contains(Weights, form["weight"]):
-		return "weight must be one of " + strings.Join(Weights, ", ")
 	}
 	if v, has := form["sandbox"]; has && v != "on" && v != "off" {
 		return "sandbox must be on or off"
@@ -224,7 +221,7 @@ func (r *Roster) SaveSettings(agent string, changes []Change, idle IdleClose) (b
 		}
 	}
 	if len(next) > 0 {
-		o := RegisterOpts{Weight: next["weight"], Repo: next["repo"]}
+		o := RegisterOpts{Repo: next["repo"]}
 		if v, ok := next["model"]; ok {
 			o.Model = strp(v)
 		}

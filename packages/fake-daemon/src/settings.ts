@@ -11,7 +11,6 @@ import { regDefault } from '#src/settingsreg.ts';
 export const defaultSettings = (model: string, effort: string): Record<string, string> => ({
   model,
   effort,
-  weight: 'heavy',
   repo: '',
   browser: 'off',
   context_k: '300',
@@ -28,7 +27,6 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
 export const OWN_KEYS = new Set(['model', 'effort', 'context_k', 'handoff_note', 'look']);
 const ONE_OF: Record<string, string[]> = {
   effort: ['low', 'medium', 'high', 'xhigh', 'max'],
-  weight: ['light', 'heavy'],
   sandbox: ['on', 'off'],
   browser: ['off', 'chrome'],
   handoff_note: ['default', 'on', 'off'],
