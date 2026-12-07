@@ -25,7 +25,7 @@
   "internal/compose/needsyou.go": {"reads": 3, "writes": 0},
   "internal/daemon/appshell.go": {"reads": 3, "writes": 0},
   "internal/daemon/clusterupdate.go": {"reads": 2, "writes": 0},
-  "internal/daemon/daemon.go": {"reads": 5, "writes": 1},
+  "internal/daemon/daemon.go": {"reads": 4, "writes": 1},
   "internal/daemon/devices.go": {"reads": 2, "writes": 0},
   "internal/daemon/master.go": {"reads": 5, "writes": 6},
   "internal/daemon/pause.go": {"reads": 1, "writes": 0},
