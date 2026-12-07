@@ -308,7 +308,8 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	return r.forwardOn(l, c, name, params)
 }
 
-// keepLinked keeps the link to the master open, dialling again after a wait that grows to a minute while it cannot.
+// keepLinked keeps the link to the master open, dialling again after a wait that grows to a minute while it cannot, until the master
+// refuses the device token.
 func (r *Runner) keepLinked() {
 	defer r.wg.Done()
 	wait := time.Second
@@ -321,6 +322,9 @@ func (r *Runner) keepLinked() {
 		}
 		if up {
 			wait = time.Second
+		} else if unpaired(err) && !r.rejoined() {
+			r.retire(r.master().Addr)
+			return
 		} else {
 			r.lookForMaster() // it may have moved
 		}
@@ -331,6 +335,52 @@ func (r *Runner) keepLinked() {
 		case <-time.After(wait):
 		}
 		wait = min(2*wait, time.Minute)
+	}
+}
+
+// unpaired is whether err is the master's refusal of this machine's device token: the device was revoked, or a second join of this
+// machine took its place.
+func unpaired(err error) bool {
+	var e *rpc.Error
+	return errors.As(err, &e) && e.Data["gate"] == "unpaired"
+}
+
+// rejoined is whether the home keeps another credential than the one the master refused (the machine joined again in place): the
+// runner dials with that one.
+func (r *Runner) rejoined() bool {
+	kept, ok := joined.Of(r.cfg.Home)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !ok || kept.Token == r.cfg.Master.Token {
+		return false
+	}
+	r.cfg.Master = kept
+	return true
+}
+
+// retire ends this runner's part in the cluster once its master no longer knows its device: it dials no more, each session's work goes
+// to a rescue branch and the session stops, as the master took its tasks back, and the home is marked removed for the app that keeps it.
+func (r *Runner) retire(addr string) {
+	r.cfg.Log("runner: the master at %s no longer knows this machine's device (removed, or joined again): this runner stops dialling it", addr)
+	r.mu.Lock()
+	agents := make([]string, 0, len(r.sessions))
+	for a := range r.sessions {
+		agents = append(agents, a)
+	}
+	r.mu.Unlock()
+	var kept []string
+	for _, a := range agents {
+		if folder := r.rescueNow(a); folder != "" {
+			kept = append(kept, folder)
+		}
+	}
+	select {
+	case <-r.stop: // stopped before every session was rescued: the next start retires again
+		return
+	default:
+	}
+	if err := joined.MarkRemoved(r.cfg.Home, joined.Removed{At: time.Now().Unix(), Master: addr, Kept: kept}); err != nil {
+		r.cfg.Log("runner: the home is not marked removed: %v", err)
 	}
 }
 
@@ -395,6 +445,9 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	}
 	r.mu.Unlock()
 	r.cfg.Log("runner: linked to the master at %s", m.Addr)
+	if err := joined.ClearRemoved(r.cfg.Home); err != nil {
+		r.cfg.Log("runner: %v", err)
+	}
 	r.beatSoon()
 	for _, a := range agents { // what changed while the link was down
 		r.tellTurn(a)

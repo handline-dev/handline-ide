@@ -158,15 +158,57 @@ func (r *Runner) startRescue(agent string) {
 	}()
 }
 
+// rescueNow rescues agent's session at once, waiting for a rescue of it under way, trying its push up to rescueTries times; left is
+// the worktree whose work stays unpushed, "" for none.
+func (r *Runner) rescueNow(agent string) (left string) {
+	for {
+		r.mu.Lock()
+		if r.stopped {
+			r.mu.Unlock()
+			return ""
+		}
+		if !r.rescuing[agent] {
+			r.rescuing[agent] = true
+			r.mu.Unlock()
+			break
+		}
+		r.mu.Unlock()
+		select {
+		case <-r.stop:
+			return ""
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	defer func() {
+		r.mu.Lock()
+		delete(r.rescuing, agent)
+		r.mu.Unlock()
+	}()
+	for i := 0; i < rescueTries && r.holds(agent); i++ {
+		if f := r.rescue(agent); f != "" {
+			left = f
+		}
+	}
+	return left
+}
+
+// holds is whether agent has a session here.
+func (r *Runner) holds(agent string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.sessions[agent]
+	return ok
+}
+
 // rescue commits what agent's worktree holds that its branch's remote does not, staged or not, on rescue/<agent>-<date> and pushes it
 // once (or keeps that branch in the project, which has no origin), then closes agent's session here and forgets it. Its branch is left
-// as it was.
-func (r *Runner) rescue(agent string) {
+// as it was. left is the worktree let go with its work unpushed.
+func (r *Runner) rescue(agent string) (left string) {
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	r.mu.Unlock()
 	if !ok {
-		return
+		return ""
 	}
 	if s.Folder != "" && !s.Rescued {
 		where, err := r.rescueBranch(agent, s.Folder)
@@ -177,9 +219,10 @@ func (r *Runner) rescue(agent string) {
 			r.mu.Unlock()
 			if tries < rescueTries {
 				r.cfg.Log("runner: %s: the work left in %s was not rescued, again at the next heartbeat: %v", agent, s.Folder, err)
-				return
+				return ""
 			}
 			r.cfg.Log("runner: %s: the work left in %s was not rescued after %d tries, so it stays there: %v", agent, s.Folder, tries, err)
+			left = s.Folder
 			r.mu.Lock()
 		} else if where != "" {
 			r.cfg.Log("runner: %s: the work left in %s is on %s", agent, s.Folder, where)
@@ -199,11 +242,12 @@ func (r *Runner) rescue(agent string) {
 		if _, err := r.close(agent, s.Handle); err != nil {
 			r.cfg.Log("runner: %s: its session %s did not stop: %v", agent, s.Handle, err)
 		}
-		return
+		return left
 	}
 	if err := r.forgetSession(agent, s); err != nil {
 		r.cfg.Log("runner: %s: %v", agent, err)
 	}
+	return left
 }
 
 // rescueBranch is where rescue put folder's leftover work, "" when it had none: no change in the tree and no commit its upstream lacks.

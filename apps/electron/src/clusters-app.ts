@@ -17,7 +17,7 @@ import type { SettingsFile } from '#src/mode.ts';
 import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
 import { freePort } from '#src/free-port.ts';
 import { protectedDir } from '#src/pair.ts';
-import { joinedOf, ledOf, masterNodeAt, masterTransport } from '#src/joined.ts';
+import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/joined.ts';
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { keepMachines } from '#src/preview.ts';
 
@@ -86,6 +86,7 @@ export function serveClusters(o: {
     join: (link, home) => hlJoin(o.hl, link, home),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),
+    removed: (home) => removedOf(os.homedir(), home),
     engine: (home, port) =>
       engineDaemon({
         env: o.env,
@@ -137,6 +138,7 @@ export function serveClusters(o: {
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));
   ipcMain.handle(CHANNELS.promoteCluster, (e, arg) => calls.promote(e, arg));
+  setInterval(() => void clusters.dropRemoved(), REMOVED_MS).unref();
   return { clusters, follow: serveAppUpdate(clusters, o.app) };
 }
 
@@ -181,6 +183,9 @@ interface AppAround {
   /** Installs exactly one release (pkg-update.ts installVersion). */
   install: (version: string) => Promise<UpdateLooked>;
 }
+
+/** How often each engine's home is looked at for its master no longer knowing this Mac's device. */
+const REMOVED_MS = 2_000;
 
 /** How often an engine's runner hears from its master (runner.BeatEvery). */
 const BEAT_MS = 15_000;
