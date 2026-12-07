@@ -153,7 +153,7 @@ export class FakeAdmin {
           blockers: [],
           device: d.id,
           cpu_limit_pct: this.cpuLimitOf(d.id),
-          cpu_hour_pct: d.on ? 12 : null,
+          cpu_hour_pct: d.on ? (({ Studio: 91 } as Record<string, number>)[d.name] ?? 12) : null,
           load: null,
           battery: null,
           ...n.row,
