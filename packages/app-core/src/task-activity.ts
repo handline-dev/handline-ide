@@ -17,6 +17,8 @@ export interface ActivityItem {
   comment: number | null;
   /** The comment this one answers, for a reply. */
   replyTo?: number | null;
+  /** The earlier comment this one is the new version of (Comment.revises). */
+  revises?: number;
   /** For a founder's comment: where its tell stands with each agent it was told to. */
   readers?: TaskDetail['comments'][number]['readers'];
   /** A comment's pictures, still kept; on a video's poster, `video` names the video it plays. */
@@ -136,6 +138,7 @@ export function activityOf({
       edited: !!m.edited_at,
       ...(m.later && m.later_open ? { later: true } : {}),
       ...(m.to ? { to: m.to } : {}),
+      ...(m.revises != null ? { revises: m.revises } : {}),
       ...passedWith(m.id),
     };
   });

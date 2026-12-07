@@ -1,8 +1,6 @@
 import { textDiff, type TextLine } from '@handline/app-core';
 import { useNameOf } from '@handline/app-data';
-import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
-import { Select } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { ago } from '#src/format/time.ts';
 
@@ -53,42 +51,60 @@ export function DiffLines({ lines }: { lines: TextLine[] }) {
 
 const labelOf = (v: Version, nameOf: (key: string) => string) => `${ago(v.at)} · ${nameOf(v.by)}`;
 
-function History({ versions }: { versions: Version[] }) {
-  const nameOf = useNameOf();
-  // Oldest first; From and To start at the one before the latest and the latest.
-  const [from, setFrom] = useState(Math.max(0, versions.length - 2));
-  const [to, setTo] = useState(versions.length - 1);
-  const pick = (v: number, set: (n: number) => void, name: string) => (
-    <Select aria-label={name} value={v} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1">
-      {versions.map((x, i) => (
-        <option key={i} value={i}>
-          {labelOf(x, nameOf)}
-        </option>
-      ))}
-    </Select>
-  );
+/** A change as text to read: added lines tinted with a bar, removed ones struck through. */
+function ProseDiff({ lines }: { lines: TextLine[] }) {
   return (
-    <div className="flex max-h-96 flex-col gap-5 overflow-y-auto pr-1 pb-4 text-sm">
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-medium text-muted">From</span>
-        {pick(from, setFrom, 'From')}
-        <ArrowRight size={14} className="shrink-0 text-muted" />
-        <span className="text-xs font-medium text-muted">To</span>
-        {pick(to, setTo, 'To')}
-      </div>
-      <div className="flex flex-col overflow-hidden rounded-md border border-border font-mono text-xs leading-6">
-        {from === to ? (
-          <span className="px-3 py-2 font-sans text-sm text-muted">Pick two different versions.</span>
-        ) : (
-          <DiffLines lines={textDiff(versions[from].text, versions[to].text)} />
-        )}
-      </div>
+    <div className="flex flex-col gap-1 leading-6">
+      {lines.map((l, k) => (
+        <p
+          key={k}
+          className={`border-l-2 pl-3 whitespace-pre-wrap ${
+            l.kind === 'add'
+              ? 'border-success bg-success/10'
+              : l.kind === 'del'
+                ? 'border-transparent text-muted line-through'
+                : 'border-transparent'
+          }`}
+        >
+          {l.text || ' '}
+        </p>
+      ))}
     </div>
   );
 }
 
-/** The history of an edited text in a window of its own: every version in full, and the difference between any two picked (default: the
- * one before the latest and the latest) as lines, removed in red with a minus, added in green with a plus, unchanged plain. */
+function History({ versions }: { versions: Version[] }) {
+  const nameOf = useNameOf();
+  // Each version but the first, newest first; picked, its change from the one before. One change opens straight away.
+  const [pick, setPick] = useState(versions.length - 1);
+  const changes = versions
+    .map((_, k) => k)
+    .slice(1)
+    .reverse();
+  return (
+    <div className="flex max-h-96 flex-col gap-4 overflow-y-auto pr-1 pb-4 text-sm">
+      {changes.length > 1 && (
+        <div className="flex flex-col border-b border-border pb-2">
+          {changes.map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setPick(k)}
+              aria-pressed={k === pick}
+              className={`rounded-md px-2 py-1 text-left ${k === pick ? 'bg-hover font-medium text-fg' : 'text-muted hover:text-fg'}`}
+            >
+              {labelOf(versions[k], nameOf)}
+            </button>
+          ))}
+        </div>
+      )}
+      {changes.length === 1 && <span className="text-xs text-muted">{labelOf(versions[pick], nameOf)}</span>}
+      <ProseDiff lines={textDiff(versions[pick - 1].text, versions[pick].text)} />
+    </div>
+  );
+}
+
+/** The history of an edited text in a window of its own: each change, newest first, drawn as text with what was added and removed. */
 export function showHistory(title: string, versions: Version[]) {
   void openModal((close) => (
     <ModalFrame title={title} onClose={() => close()}>
