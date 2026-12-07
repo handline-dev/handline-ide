@@ -112,7 +112,7 @@ func TestAgentChangedCarriesTheListedRowWithItsQueueCount(t *testing.T) {
 	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", view("running"))
 	a.Scan(d, emit)
 	v := row(0)
-	for _, k := range []string{"task_count", "ready", "kind", "last_to_founder", "founder_unread", "review_level", "folder", "node"} {
+	for _, k := range []string{"task_count", "ready", "kind", "last_to_founder", "founder_unread", "folder", "node"} {
 		if _, has := v[k]; !has {
 			t.Errorf("agent.changed lacks %s: %v", k, v)
 		}

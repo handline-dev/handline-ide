@@ -9,8 +9,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
@@ -190,8 +188,6 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 		err = a.envValue(&it)
 	case d.store == storeAcct:
 		err = a.accountValue(&it)
-	case d.store == storeReview:
-		err = a.reviewValue(&it)
 	case scope == Cluster:
 		err = a.clusterValue(&it)
 	case scope == Agent:
@@ -401,11 +397,6 @@ func (a *at) nodeValue(it *Item) error {
 	return nil
 }
 
-// RecordReview keeps who changed agent's review level at work, in q's transaction.
-func RecordReview(q db.Q, agent, work, by string) error {
-	return Record(q, Agent, agent, ReviewPrefix+work, by, time.Now().Unix())
-}
-
 // accountValue is the account's alias, recovery, pause, month cycle, its last day or plan fee, from its row.
 func (a *at) accountValue(it *Item) error {
 	if a.accounts == nil {
@@ -436,28 +427,6 @@ func (a *at) accountValue(it *Item) error {
 		it.Value = row["plan_fee"]
 	}
 	it.Differs = !Same(it.Value, it.Default)
-	return nil
-}
-
-// reviewValue is the agent's level at one kind of work under the model it runs: every when none is set, or one was set under another.
-func (a *at) reviewValue(it *Item) error {
-	agent, err := db.LevelAgent(a.s.DB, it.Target) // a temp's level is its agent's, under that agent's model, as ReviewSet writes it
-	if err != nil {
-		return err
-	}
-	model, err := a.roster.Model(agent)
-	if err != nil {
-		return err
-	}
-	l, err := db.ReviewLevel(a.s.DB, agent, strings.TrimPrefix(it.Key, ReviewPrefix), model)
-	if err != nil {
-		return err
-	}
-	it.Value, it.Default = l.Level, it.Def.Default
-	it.Differs = l.Level != db.LevelEvery
-	if c, ok := a.changes[[3]string{Agent, agent, it.Key}]; ok {
-		it.ChangedBy, it.ChangedAt = c.by, c.at
-	}
 	return nil
 }
 

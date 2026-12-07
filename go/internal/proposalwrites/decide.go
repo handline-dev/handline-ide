@@ -47,8 +47,6 @@ type Env struct {
 	// AccountSet writes an account's row by AccountWrite's params and checks, and says what changed ("" for nothing); nil refuses account
 	// values.
 	AccountSet func(params map[string]any) (string, error)
-	// ReviewSet sets an agent's review level at one kind of work (params agent, work, level); nil refuses review levels.
-	ReviewSet func(c *rpc.Conn, params map[string]any) (any, error)
 	// SetAppChannel has the master's Mac app use an update channel ("" its build's own) and returns once it does. nil refuses it.
 	SetAppChannel func(node, pick string) error
 	// SetNode switches a machine (its node id) On or Off and sets its CPU limit (0: none), each nil to keep it, for person, whose machine

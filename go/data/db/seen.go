@@ -60,26 +60,18 @@ func SetLoginNeed(q Q, acct string, need LoginNeed) error {
 const DismissedPrefix = "warning_dismissed:"
 
 // WarningAnswerKind is the event that keeps the founder's answer to a warning on their turn for Requests' Decided: answer is dismissed,
-// or for a step-down offer yes or not_now, beside what the warning was (reads.Env.WarningAbout).
+// beside what the warning was (reads.Env.WarningAbout).
 const WarningAnswerKind = "warning_answer"
 
-// ReviewOfferPrefix starts a step-down offer's warning id: review:<agent>:<work>.
-const ReviewOfferPrefix = "review:"
-
-// Answers to a warning.
-const (
-	AnswerDismissed = "dismissed"
-	AnswerYes       = "yes"
-	AnswerNotNow    = "not_now"
-)
+// AnswerDismissed is the answer to a warning.
+const AnswerDismissed = "dismissed"
 
 // AddWarningAnswer records by's answer to the warning about describes (nil: nothing is recorded).
 func AddWarningAnswer(q Q, by, answer string, about map[string]any) error {
 	if about == nil {
 		return nil
 	}
-	_, err := AddEvent(q, by, WarningAnswerKind, KV{"warning", about["id"]}, KV{"title", about["title"]}, KV{"answer", answer},
-		KV{"review", about["review"]})
+	_, err := AddEvent(q, by, WarningAnswerKind, KV{"warning", about["id"]}, KV{"title", about["title"]}, KV{"answer", answer})
 	return err
 }
 

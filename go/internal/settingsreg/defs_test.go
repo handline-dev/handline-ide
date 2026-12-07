@@ -83,9 +83,6 @@ func TestWidensFrom(t *testing.T) {
 		{"paused", false, true, false},
 		{"label", "", "Work", false},
 		{"plan_fee", nil, 20.5, false},
-		{"review.screen", "every", "never", true},
-		{"review.screen", "one_in_two", "one_in_five", true},
-		{"review.daemon", "never", "every", false},
 	}
 	for _, c := range cases {
 		if got := def(c.key).WidensFrom(c.old, c.next); got != c.want {

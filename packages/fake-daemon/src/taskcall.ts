@@ -1,11 +1,11 @@
 // The fake daemon's task methods: which ones it serves and how one call is answered by the store.
-import { Failure, invalidParams, refused, storeFailure, unknownSetting } from '#src/errors.ts';
+import { Failure, invalidParams, refused, storeFailure } from '#src/errors.ts';
 import { discardAll } from '#src/discardbatch.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { timeOf } from '#src/history.ts';
 import { changesOf } from '#src/taskchanges.ts';
 import { prOf } from '#src/taskpr.ts';
-import { REVIEW_LEVELS, REVIEW_WORKS, TaskFailure, type FakeTasks, type ReviewLevel, type ReviewWork } from '#src/tasks.ts';
+import { TaskFailure, type FakeTasks } from '#src/tasks.ts';
 
 type Call = { tasks: FakeTasks; p: Record<string, unknown>; person: string; agent: boolean };
 /** Methods that change the store and answer with a fixed line. */
@@ -22,19 +22,6 @@ const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   'task.comment.delete': ['Comment deleted.', ({ tasks, p, person }) => tasks.comment({ p, op: 'delete', person })],
   'task.turn.pop': ['Turn given back.', ({ tasks, p }) => tasks.turnPop(p)],
 };
-
-/** setting.set of an agent's review.<work> (null: a reset, back to every), checked as the daemon does. */
-export function reviewSetting(tasks: FakeTasks, p: Record<string, unknown>): void {
-  const work = String(p.key).slice('review.'.length);
-  const level = p.reset === true ? 'every' : p.value;
-  if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
-  if (!REVIEW_WORKS.includes(work as ReviewWork)) throw unknownSetting(p.key);
-  if (!REVIEW_LEVELS.includes(level as ReviewLevel))
-    throw invalidParams(`${String(p.key)} is one of every, one_in_two, one_in_three, one_in_five, never`, 'value');
-  if (work === 'contract' && level !== 'every')
-    throw invalidParams('contract and data work is always looked at: its level stays every', 'value');
-  tasks.setReview(p.agent, work as ReviewWork, level as ReviewLevel);
-}
 
 /** Answers one task method, turning the store's refusals into the daemon's errors. */
 export function taskCall({
@@ -95,9 +82,6 @@ export function taskCall({
         tasks.allowRules.set(p.agent, left);
         return ok(`No longer always allowed: ${p.rule}`);
       }
-      case 'agent.review':
-        if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
-        return tasks.reviewOf(p.agent);
       case 'warning.dismiss':
         if (typeof p.id !== 'string' || !p.id) throw invalidParams("id is a warning's id (a machine item's id)", 'id');
         if (!tasks.dismissWarning(p.id)) throw new Failure('not_found', `no warning ${p.id}`, { what: 'warning', name: p.id });

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -280,9 +279,6 @@ func TestOnlyASmallEditOfExistingScreenFilesIsAFix(t *testing.T) {
 	e.task(5) // script in a React package is screen work, so a small edit of it is a fix
 	e.edit("apps/web/src/b.ts", 0, 1, "tidy")
 	e.commit(5)
-	if w := TaskWorks(e.home, e.worker, 5); !slices.Equal(w, []string{db.WorkScreen}) {
-		t.Fatalf("the kinds of a .ts edit in a React package: %v", w)
-	}
 	if got := e.finish(5, withRecord); strings.Contains(got, "outside the screens") || strings.Contains(got, "refused") {
 		t.Fatalf("a .ts fix in a React package: %q", got)
 	}

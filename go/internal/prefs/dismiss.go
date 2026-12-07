@@ -3,7 +3,6 @@ package prefs
 import (
 	"database/sql"
 	"fmt"
-	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -38,7 +37,7 @@ func RegisterDismiss(s *rpc.Server, sinces func() (map[string]string, error), ab
 }
 
 // Dismiss keeps by's dismissal of warning id with its since, given now, the since of each warning they have, by id, and records it
-// as their answer to was, the warning on their turn (Not now for a step-down offer; nil when it was dismissed already).
+// as their answer to was, the warning on their turn (nil when it was dismissed already).
 func Dismiss(tx *sql.Tx, by, id string, now map[string]string, was map[string]any) error {
 	since, ok := now[id]
 	if !ok {
@@ -49,9 +48,5 @@ func Dismiss(tx *sql.Tx, by, id string, now map[string]string, was map[string]an
 	if err := db.SetMeta(tx, db.DismissedPrefix+id, since); err != nil {
 		return err
 	}
-	answer := db.AnswerDismissed
-	if strings.HasPrefix(id, db.ReviewOfferPrefix) {
-		answer = db.AnswerNotNow
-	}
-	return db.AddWarningAnswer(tx, by, answer, was)
+	return db.AddWarningAnswer(tx, by, db.AnswerDismissed, was)
 }

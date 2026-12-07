@@ -22,7 +22,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { ago } from '#src/format/time.ts';
 import { focusIn } from '#src/layout/focus.ts';
-import { chatOf, offerOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
+import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
 import type { Gesture } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -258,7 +258,7 @@ function Line({
 }
 
 /** Where a row opens: its task; for a daemon warning, the account, the chat or the settings it is about; else the asking agent's
- * chat, or Requests; a step-down offer, its own page. Null for the disk warning, which opens Settings. */
+ * chat, or Requests. Null for the disk warning, which opens Settings. */
 /** A full row's lead: its warning's word; a task's number is in its detail, and a proposal has none. */
 export function leadOf(p: PendingRequest): string {
   return p.warning ? WARN_WORD[p.warning.kind] : '';
@@ -270,15 +270,14 @@ export function turnOpens(p: PendingRequest, asker?: string | null): string | nu
   // A proposal is answered in the chat of the agent that asked, where its card waits; one the daemon made opens on its own.
   if (p.source === 'proposal' && p.id) return asker ? chatOf(asker) : proposalOf(Number(p.id));
   if (w?.account && w.kind === 'login') return 'usage';
-  if (w?.kind === 'review') return w.agent && w.work ? offerOf(w.agent, w.work) : 'requests';
   if (w?.kind === 'disk') return null;
   if (w?.agent) return chatOf(w.agent);
   // A permission or a question without a task is asked in the agent's chat.
   return p.agent ? chatOf(p.agent) : 'requests';
 }
 
-/** In Requests' own list, a proposal's and a step-down offer's answers always show; the others' on hover. */
-const answersShown = (p: PendingRequest) => p.source === 'proposal' || p.warning?.kind === 'review';
+/** In Requests' own list, a proposal's answers always show; the others' on hover. */
+const answersShown = (p: PendingRequest) => p.source === 'proposal';
 
 /** Something waiting on the founder: what is asked, who asks (an agent, or the daemon itself), how long ago. */
 export function TurnLine({
@@ -323,8 +322,8 @@ export function TurnLine({
   const fullMeta = () => {
     if (proposal?.reason) return preview(proposal.reason);
     if (p.ask) return preview(p.ask);
-    // the icon and its word already say what it is; a step-down offer adds its record
-    return p.warning ? preview(p.warning.line) : ASK[p.kind];
+    // the icon and its word already say what it is
+    return p.warning ? '' : ASK[p.kind];
   };
   const openLine = () => {
     if (notice) dismiss.mutate({ id: notice });

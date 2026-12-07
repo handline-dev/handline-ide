@@ -433,29 +433,6 @@ func TestAnAccountsValuesAreSettingsAndResumingWidens(t *testing.T) {
 	}
 }
 
-// A review level is an agent's setting per kind of work: fewer looks widen, more do not, and contract work stays every.
-func TestReviewLevelsAreAgentSettings(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	if res := r.settingSet("alice", `"key":"review.screen","agent":"bob","value":"never"`, "r1"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
-		t.Fatalf("an agent lowered a level: %v", res)
-	}
-	if res := r.settingSet("bob", `"key":"review.screen","agent":"bob","value":"never"`, "r1b"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
-		t.Fatalf("an agent lowered its own level: %v", res)
-	}
-	accepted(t, r.settingSet("", `"key":"review.screen","agent":"bob","value":"one_in_three"`, "r2"))
-	if it := r.item("review.screen", settingsreg.Agent, "bob"); it.Value != "one_in_three" || !it.Differs {
-		t.Fatalf("level: %+v", it)
-	}
-	accepted(t, r.settingSet("alice", `"key":"review.screen","agent":"bob","value":"every"`, "r3"))
-	if it := r.item("review.screen", settingsreg.Agent, "bob"); it.Value != "every" || it.Differs {
-		t.Fatalf("back to every: %+v", it)
-	}
-	if res := r.settingSet("", `"key":"review.contract","agent":"bob","value":"never"`, "r4"); res["error"] == nil {
-		t.Fatal("contract work left every")
-	}
-}
-
 // A change an agent may not make is the one its refusal says to ask for: that ask raises a proposal, and the founder's Allow sets it.
 func TestAWideningChangeIsAskedAsTheRefusalSaysAndSetByTheFoundersAllow(t *testing.T) {
 	t.Parallel()

@@ -194,7 +194,7 @@ func TestTheCountIsTheTurnLessAlertsByWhatEachAsks(t *testing.T) {
 		t.Fatalf("alerts: %s", got)
 	}
 	c := v["counts"].(map[string]any)
-	if c["turn"] != 4 || fmt.Sprint(c["by"]) != "map[approval:1 decision:1 permission:0 proposal:1 question:1 review:0]" {
+	if c["turn"] != 4 || fmt.Sprint(c["by"]) != "map[approval:1 decision:1 permission:0 proposal:1 question:1]" {
 		t.Fatalf("counts %v", c)
 	}
 }

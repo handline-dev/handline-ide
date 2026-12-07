@@ -26,12 +26,9 @@ export interface Pending {
   agent?: string | null;
   ask?: string | null;
   warning?: {
-    kind: 'disk' | 'login' | 'delivery' | 'undelivered' | 'notice' | 'review';
+    kind: 'disk' | 'login' | 'delivery' | 'undelivered' | 'notice';
     account?: string;
     agent?: string;
-    line?: string;
-    level?: 'one_in_two' | 'one_in_three' | 'one_in_five' | 'never';
-    work?: 'contract' | 'screen' | 'daemon' | 'docs';
     stall?: boolean;
   } | null;
   items: number[];
@@ -115,28 +112,17 @@ export class TaskComments extends TaskStore {
     this.host.requests.markSeen(t.id);
   }
 
-  /** warning.dismiss: the warning leaves requests.pending and the answer is kept (Not now for a step-down offer; null keeps none);
-   *  false when there is no warning by that id. A second dismissal is accepted and keeps nothing. */
-  dismissWarning(id: string, answer: WarningAnswer['answer'] | null = id.startsWith('review:') ? 'not_now' : 'dismissed'): boolean {
+  /** warning.dismiss: the warning leaves requests.pending and the dismissal is kept; false when there is no warning by that id. A
+   *  second dismissal is accepted and keeps nothing. */
+  dismissWarning(id: string): boolean {
     const w = this.warnings.find((x) => x.id === id);
     if (!w) return false;
     if (!this.dismissed.has(id)) {
       this.host.emit('for_you', 'for_you.closed', { title: w.title, data: { kind: 'machine', id } });
-      if (answer) this.answers.push({ id, title: w.title, answer, at: this.now(), review: this.offerOf(w) });
+      this.answers.push({ id, title: w.title, answer: 'dismissed', at: this.now() });
     }
     this.dismissed.add(id);
     return true;
-  }
-
-  /** What the record of an answer to a step-down offer keeps of it; null for any other warning. */
-  protected offerOf(_w: Pending): WarningAnswer['review'] {
-    return null;
-  }
-
-  /** The step-down offer standing on the founder's turn for an agent's work, undefined when there is none. */
-  protected standingOffer(agent: string, work: string): Pending | undefined {
-    const id = `review:${agent}:${work}`;
-    return this.dismissed.has(id) ? undefined : this.warnings.find((x) => x.id === id);
   }
 
   /** requests.pending: what waits on the founder by task. */
