@@ -95,15 +95,13 @@ func (r *Runner) Beat() map[string]any {
 		sessions[a] = s
 	}
 	r.mu.Unlock()
-	if r.procs.Sample(time.Now().Unix()) == nil {
-		_, rss := r.procs.AgentsMemory()
-		for _, n := range rss {
-			b.Load.AgentsRSS += n
-		}
-		b.Load.CPU, b.Load.AgentsCPU, _ = r.procs.Busy()
+	_, rss := r.procs.AgentsMemory()
+	for _, n := range rss {
+		b.Load.AgentsRSS += n
 	}
+	b.Load.CPU, b.Load.AgentsCPU, _ = r.procs.Busy()
 	for a, s := range sessions {
-		bs := BeatSession{Agent: a, Handle: s.Handle}
+		bs := BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)}
 		if s.Folder != "" {
 			if out, err := r.gitOut("-C", s.Folder, "symbolic-ref", "-q", "--short", "HEAD"); err == nil {
 				bs.Branch = out
@@ -415,4 +413,14 @@ func (r *Runner) panes() map[string]int {
 		panes[a] = s.Pid
 	}
 	return panes
+}
+
+// Relisten has this machine's listening sockets read at the next sample and waits for it, up to wait; the heartbeat then goes at once
+// with what it found. false when the read did not come in time.
+func (r *Runner) Relisten(wait time.Duration) bool {
+	if !r.procs.Relisten(wait) {
+		return false
+	}
+	r.beatSoon()
+	return true
 }

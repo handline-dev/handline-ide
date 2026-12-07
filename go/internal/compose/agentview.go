@@ -1,6 +1,8 @@
 package compose
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/lifecycle"
+	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
@@ -124,7 +127,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 			}
 			return d.Text, d.At, true
 		},
-		Servers: cfg.Servers,
+		Servers: serversOf(cfg),
 		Screens: cfg.Screens,
 		LimitDialogOwned: func(agent string) bool {
 			return p.limitDialogOwned(agent, tu, nowOf(cfg.Now)().Unix())
@@ -225,4 +228,20 @@ func (p *Parts) paneRuns(agent string) bool {
 		}
 	}
 	return false
+}
+
+// serversOf is an agent's servers, lowest port first: this machine's tracker's and those its runner's newest heartbeat names.
+func serversOf(cfg Config) func(agent string) []procload.Server {
+	if cfg.Nodes == nil {
+		return cfg.Servers
+	}
+	return func(agent string) []procload.Server {
+		var here []procload.Server
+		if cfg.Servers != nil {
+			here = cfg.Servers(agent)
+		}
+		all := append(here, cfg.Nodes.ServersOf(agent)...)
+		slices.SortStableFunc(all, func(a, b procload.Server) int { return cmp.Compare(a.Port, b.Port) })
+		return all
+	}
 }

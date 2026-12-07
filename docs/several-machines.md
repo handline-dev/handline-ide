@@ -55,7 +55,8 @@ master.
 5. **Accounts:** a runner uses the Claude accounts logged in on it; the master's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count.
 6. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:
-   its load, its accounts with their newest usage readings and sessions, the sessions it runs, what it has (agent CLIs,
+   its load, its accounts with their newest usage readings and sessions, the sessions it runs with the servers each agent's
+   processes listen on (an agent's view lists them from it), what it has (agent CLIs,
    MCP servers, Xcode and simulators) and its Handline version. A runner on another version takes no
    work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).

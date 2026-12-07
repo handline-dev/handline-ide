@@ -24,11 +24,11 @@ type Listener struct {
 
 // Server is a Listener of an agent's process, with the command and start of the process.
 type Server struct {
-	PID     int
-	Port    int
-	Addr    string
-	Command string
-	Since   int64 // epoch seconds the process began
+	PID     int    `json:"pid"`
+	Port    int    `json:"port"`
+	Addr    string `json:"address"`
+	Command string `json:"command"`
+	Since   int64  `json:"since"` // epoch seconds the process began
 }
 
 // sessionRoots are the executables of an agent's own session, whose own sockets and those of its direct children that are not a shell (the
