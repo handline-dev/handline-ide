@@ -253,6 +253,19 @@ export const STORY_SEEDS: Record<string, Seed> = {
     d.tasks.seed({ ...sub({ id: taken, to: TERM, title: 'Mark read on open', min: 130 }), state: 'doing' });
     const done = d.tasks.comment({ p: { task: taken, text: 'Done: opening a chat marks it read.' }, op: 'add', person: TERM, agent: true });
     const yes = d.tasks.comment({ p: { task: taken, text: 'Good, ship it.' }, op: 'add', person: ME });
-    d.tasks.find(taken).review = { ready: false, land_by: ARCH, comment: done, at: iso(20), redo: 0, ok: true, ok_from: yes };
+    d.tasks.find(taken).review = {
+      ready: false,
+      land_by: ARCH,
+      comment: done,
+      at: iso(20),
+      redo: 0,
+      ok: true,
+      ok_from: yes,
+      summary: {
+        line: 'Opening a chat marks it read.',
+        before: 'A chat stayed unread until you scrolled to its end.',
+        now: 'It is read as soon as it opens.',
+      },
+    };
   },
 };
