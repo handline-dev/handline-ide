@@ -22,6 +22,14 @@ export interface Page {
 const COMMAND_LINE = /--\w|`|\bhl [a-z]/;
 const firstSentence = (s: string) => s.split(/(?<=[.!?])\s/, 1)[0] ?? s;
 
+export interface KeptCaller {
+  me: string;
+  author: string;
+  device: string | undefined;
+  name: string;
+  served: string[];
+}
+
 export class Store {
   client: DaemonClient;
   notes = new Map<string, Note[]>(); // what happened to each agent while this page watched
@@ -37,6 +45,8 @@ export class Store {
   callerName = '';
   /** The methods this caller may use, from hello; a screen shows only what the daemon serves. */
   served = new Set<string>();
+  /** A hello answered on this connection; `served` may be a kept copy before that. */
+  greeted = false;
   /** What the person is told: results of what they did, and events worth knowing about. */
   notices = new Notices();
   page: Page | null = null;
@@ -89,9 +99,26 @@ export class Store {
     this.author = hello.caller.key;
     this.device = hello.caller.device;
     this.callerName = hello.caller.name;
+    this.greeted = true;
     this.served = new Set([...hello.methods.filter((m) => m.allowed).map((m) => m.name), ...this.client.relayed]);
     this.emit();
     await this.client.subscribe(['agents', 'notifications']);
+  }
+
+  /** Who the caller was and what it could call at the last hello, to open the app from before the daemon answers. */
+  caller(): KeptCaller | null {
+    if (!this.served.size) return null;
+    return { me: this.me, author: this.author, device: this.device, name: this.callerName, served: [...this.served] };
+  }
+  /** Takes a kept caller until a hello says otherwise. */
+  restore(k: KeptCaller): void {
+    if (this.served.size) return;
+    this.me = k.me;
+    this.author = k.author;
+    this.device = k.device;
+    this.callerName = k.name;
+    this.served = new Set(k.served);
+    this.emit();
   }
 
   /** Detaches from the daemon and closes the connection. */

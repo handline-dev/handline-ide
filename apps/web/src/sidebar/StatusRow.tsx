@@ -12,7 +12,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { useSetAsideUnseen } from '#src/settings/data/devices.ts';
 import { useStatusRow, type Level } from '#src/sidebar/status.ts';
 import { ClusterButton } from '#src/sidebar/ClusterButton.tsx';
-import { useConnection } from '@handline/app-react';
+import { useConnection, useSelected } from '@handline/app-react';
 import { useMasterName } from '#src/connection/master.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
@@ -67,7 +67,10 @@ export function StatusRow() {
 
 /** While the link to the master is lost: that it is. */
 function MasterGone() {
-  const lost = useConnection() === 'reconnecting';
+  const conn = useConnection();
+  // A launch that never reached it is still connecting, opened on what it last read.
+  const unreachable = useSelected((s) => s.unreachable);
+  const lost = conn === 'reconnecting' || (conn !== 'open' && unreachable);
   const { name, several } = useMasterName();
   if (!lost || !several) return null; // one Mac: a daemon restart, which the page rides out
   return (
