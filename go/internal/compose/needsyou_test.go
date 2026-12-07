@@ -306,8 +306,11 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if n := needs("worker"); n == nil || n.Kind != "start_failed" || n.Title != "Won't start" || n.Text != "Could not start: the repo is no git checkout." || n.Detail != "the repo is no git checkout" {
 		t.Fatalf("starts that failed: a reason the card has no words for is said as it is: %+v", n)
 	}
-	if _, err := d.Exec("INSERT INTO nodes(id, name, joined_at, working) VALUES('cbe5b4619359618b', 'MacBook Air', 1, 1)"); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_air', 'p1', 'MacBook Air', 'h', 1)",
+		"INSERT INTO nodes(id, joined_at, working, device) VALUES('cbe5b4619359618b', 1, 1, 'dev_air')"} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for why, text := range map[string]string{
 		"could not send the launch command: node cbe5b4619359618b is not linked to this master": "Could not start: its machine (MacBook Air) is offline.",

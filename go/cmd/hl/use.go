@@ -301,7 +301,7 @@ func useList(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Println("No shared runs: nothing waits for a turn.")
 	}
 	for _, r := range runs {
-		where := "This Mac"
+		where := "every workspace"
 		if s := str(r, "scope"); s != "mac" {
 			where = "workspace " + s
 		}

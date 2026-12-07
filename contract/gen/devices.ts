@@ -208,6 +208,11 @@ export interface DevicesMethods {
   device: string;
   request_id: RequestId;
 }; result: Accepted };
+  "device.rename": { params: {
+  device: string;
+  name: string;
+  request_id: RequestId;
+}; result: Accepted };
   "device.push_token": { params: {
   platform: "apns" | "fcm";
   token: string;
@@ -369,6 +374,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "devices.update_all": { role: "agent", callers: null, write: true, since: 1 },
   "app.state": { role: "owner", callers: null, write: false, since: 1 },
   "device.make_master": { role: "owner", callers: null, write: true, since: 1 },
+  "device.rename": { role: "owner", callers: null, write: true, since: 1 },
   "device.push_token": { role: "member", callers: null, write: true, since: 1 },
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
   "node.forward": { role: "member", callers: null, write: false, since: 1 },
@@ -405,12 +411,13 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.sta
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.rename" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},
   "device.update": {"kind": "decided", "label": "update"},
   "devices.update_all": {"kind": "decided", "label": "update all"},
   "device.make_master": {"kind": "decided", "label": "make master"},
+  "device.rename": {"kind": "decided", "label": "rename"},
   "device.push_token": false,
 };

@@ -127,7 +127,7 @@ func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	}
 	run, err := r.Runner(node)
 	if err != nil {
-		return nil, pause.MachineHeld(r.nameOf(node) + " is offline")
+		return nil, pause.MachineHeld(r.nodeName(node) + " is offline")
 	}
 	return run.Disk(), ""
 }
@@ -151,18 +151,10 @@ func (r *Registry) machineOf(agent string) (string, error) {
 	return machine.String, err
 }
 
-func (r *Registry) nameOf(node string) string {
-	var name string
-	if r.DB.QueryRowContext(context.Background(), "SELECT name FROM nodes WHERE id = ?", node).Scan(&name) != nil || name == "" {
-		return node
-	}
-	return name
-}
-
 // Project is node as projects are made there (runner.project), or why it cannot be reached now.
 func (r *Registry) Project(node string) (projectdir.Remote, error) {
 	if _, err := r.Runner(node); err != nil {
-		return nil, rpc.Refused(r.nameOf(node)+" is offline", "state", "")
+		return nil, rpc.Refused(r.nodeName(node)+" is offline", "state", "")
 	}
 	return project{disk{r, node}}, nil
 }
@@ -177,4 +169,4 @@ func (p project) Project(op string, params map[string]any, wait time.Duration) (
 	return p.d.call("runner.project", q, wait)
 }
 
-func (p project) Name() string { return p.d.reg.nameOf(p.d.node) }
+func (p project) Name() string { return p.d.reg.nodeName(p.d.node) }

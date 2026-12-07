@@ -2,6 +2,7 @@ package devices
 
 import (
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -53,7 +54,7 @@ func (s *MemStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error
 					delete(s.byHash, h)
 				}
 			}
-			old.Name, old.Kind, old.Address, old.On = d.Name, d.Kind, d.Address, true
+			old.Kind, old.Address, old.On = d.Kind, d.Address, true
 			s.byID[old.ID], s.byHash[tokenHash] = old, old.ID
 			return old, true, nil
 		}
@@ -123,6 +124,22 @@ func (s *MemStore) SetNode(id, person string, n NodeSet) (bool, error) {
 	d, ok := s.byID[id]
 	if ok = ok && d.Node != "" && d.Person == person; ok && n.On != nil {
 		d.On = *n.On
+		s.byID[id] = d
+	}
+	return ok, nil
+}
+
+func (s *MemStore) Rename(id, name string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, d := range s.byID {
+		if d.ID != id && strings.EqualFold(d.Name, name) {
+			return false, ErrNameTaken
+		}
+	}
+	d, ok := s.byID[id]
+	if ok {
+		d.Name = name
 		s.byID[id] = d
 	}
 	return ok, nil

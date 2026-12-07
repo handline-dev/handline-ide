@@ -138,7 +138,7 @@
    "hl account add|remove|register|cycle|recover|wake (set; the cycle read is Account.cycle in accounts.list)",
    "hl idle-timeout|ignore-cache-expiry (set)",
    "hl dev-mode",
-   "hl device pair|list|revoke (device.pair, devices.list, device.revoke: the daemon's socket, from the founder's terminal)",
+   "hl device pair|list|revoke|rename (device.pair, devices.list, device.revoke, device.rename: the daemon's socket, from the founder's terminal)",
    "hl workspace new|rename|delete (workspace.create, workspace.set, workspace.delete; an agent proposes a team)"
   ],
   "needs_a_decision": [

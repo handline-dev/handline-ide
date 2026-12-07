@@ -29,7 +29,7 @@ func (m remote) Run(node, agent, cwd, title, tag, command string, keepDone bool)
 // unanswered since its last heartbeat (terminals).
 func (m remote) Windows(node string) (term.Windows, error) {
 	if !m.r.Online(node) {
-		return term.Windows{}, errors.New(m.r.nameOf(node) + " is offline")
+		return term.Windows{}, errors.New(m.r.nodeName(node) + " is offline")
 	}
 	var w term.Windows
 	_, err := m.r.terminals(node, func() ([]string, error) {
@@ -40,7 +40,7 @@ func (m remote) Windows(node string) (term.Windows, error) {
 		return nil, err
 	})
 	if err == nil && w.Shells == nil {
-		err = errors.New(m.r.nameOf(node) + " did not say what windows it has")
+		err = errors.New(m.r.nodeName(node) + " did not say what windows it has")
 	}
 	return w, err
 }
