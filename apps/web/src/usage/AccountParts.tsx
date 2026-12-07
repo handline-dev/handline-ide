@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 // The modals of an opened account row: Rename and Remove.
 import type { Account } from '@handline/client';
-import { useWrite, why } from '@handline/app-data';
+import { useNameOf, useWrite, why } from '@handline/app-data';
 import { useEffect, useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -15,6 +15,7 @@ export function removeAccount(a: Account) {
 }
 
 function RemoveModal({ account: a, close }: { account: Account; close: Close<boolean> }) {
+  const nameOf = useNameOf();
   const plan = useWrite('account.remove', a.name);
   const remove = useWrite('account.remove', a.name);
   const [typed, setTyped] = useState('');
@@ -52,7 +53,9 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
           onChange={(e) => setTyped(e.target.value)}
         />
         {plan.isPending && <p className="text-muted">Checking what removing it would do…</p>}
-        {a.agents.length > 0 && <p className="text-warning">On it now: {a.agents.join(', ')}. Move them off first.</p>}
+        {a.agents.length > 0 && (
+          <p className="text-warning">On it now: {[...new Set(a.agents.map(nameOf))].join(', ')}. Move them off first.</p>
+        )}
         {!!(remove.error || (plan.error && !a.agents.length)) && (
           <p className="text-danger">
             <Refs text={why(remove.error ?? plan.error)} />
