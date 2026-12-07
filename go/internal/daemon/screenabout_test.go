@@ -115,6 +115,12 @@ func TestTheOwnBrowsersPageIsFollowed(t *testing.T) {
 	if engine == "" {
 		t.Skip("HANDLINE_TEST_CHROME names no Chrome")
 	}
+	tmp, err := os.MkdirTemp("/tmp", "hlc") // short: Chrome's socket under it must fit a unix socket path; what Chrome leaves goes with it
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
+	t.Setenv("TMPDIR", tmp)
 	home := t.TempDir()
 	changed := make(chan string, 64)
 	d := &Daemon{cfg: Config{Home: home}, screens: &screenpipe.Hub{Changed: func(a string) { changed <- a }}, webtabs: webtab.New()}

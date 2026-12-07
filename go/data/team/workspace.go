@@ -26,7 +26,7 @@ func Folder(folder string) (kept string, git bool, err error) {
 		return "", false, refuse("%s is not a folder", path)
 	}
 	r := gitrun.Run(path, "rev-parse", "--show-toplevel")
-	if r.RC != 0 && strings.Contains(r.Stderr, "not a git repository") {
+	if r.RC != 0 && (strings.Contains(r.Stderr, "not a git repository") || deadGitfile(path)) {
 		return filepath.Clean(path), false, nil
 	}
 	if r.RC != 0 || strings.TrimSpace(r.Stdout) == "" { // git missing, timed out or refusing the folder: a failure, not an answer
@@ -37,6 +37,25 @@ func Folder(folder string) (kept string, git bool, err error) {
 		return filepath.Clean(path), true, nil
 	}
 	return top, true, nil
+}
+
+// deadGitfile is whether folder's .git is a file naming a gitdir that is no folder: no repository, which git words differently by
+// version.
+func deadGitfile(folder string) bool {
+	b, err := os.ReadFile(filepath.Join(folder, ".git"))
+	if err != nil {
+		return false
+	}
+	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:")
+	if !ok {
+		return false
+	}
+	dir = strings.TrimSpace(dir)
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(folder, dir)
+	}
+	fi, err := os.Stat(dir)
+	return err != nil || !fi.IsDir()
 }
 
 // IsGit is whether a folder a workspace keeps is a git checkout's top.
