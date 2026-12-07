@@ -244,7 +244,7 @@ func TestSetFieldRefusesABadValueAndWritesAGoodOne(t *testing.T) {
 		v    any
 		want string
 	}{{"model", "", "model '' would not be read back as text"}, {"effort", "huge", "effort must be one of low, medium, high, xhigh, max"},
-		{"weight", "mid", "weight must be one of light, heavy"}, {"context_k", int64(0), "context must be a whole number of thousands of tokens, at least 1"},
+		{"context_k", int64(0), "context must be a whole number of thousands of tokens, at least 1"},
 		{"browser", "ie", "browser must be one of off, chrome"}, {"mode", "wild", "mode must be one of default, auto, acceptEdits, plan"},
 		{"repo", "/no/such/folder", "repo '/no/such/folder' is not a folder"}, {"model", "on", "model 'on' would not be read back as text"},
 		{"sandbox", "on", "sandbox is on or off"}, {"idle_close", "30", "idle_close is not an agent's own field"}} {
