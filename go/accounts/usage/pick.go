@@ -346,33 +346,6 @@ func (e *Env) FitAdmission(acct, agent, vendor string) verdict.Admission {
 	return verdict.Admit(verdict.Account{NotFor: e.NotFor(acct, vendor), Assignable: true, Wall: wallFact(e.ReadAs(acct, agent))})
 }
 
-// AccountVerdict is whether a session may start on this account and the sentence for it. ranked is Pick's reasons for this account's
-// own vendor; an account outside the ranking falls back to what TakesWork says.
-func (e *Env) AccountVerdict(name string, st *AccountStatus, ld *Load, ranked []Reason, loggedIn bool) (bool, string) {
-	if !loggedIn {
-		return false, "not logged in"
-	}
-	theirs := team.AccountVendor(e.Home, name)
-	if err := team.CheckVendor(theirs); err != nil {
-		return false, err.Error()
-	}
-	if never := e.NotFor(name, theirs); never != "" {
-		return false, never
-	}
-	active := 0
-	if ld != nil {
-		active = ld.Active
-	}
-	allowed, why := st.TakesWork(active)
-	for _, r := range ranked {
-		if r.Account == name {
-			why = r.Why
-			break
-		}
-	}
-	return allowed && Unfit(st) == "", why
-}
-
 // Reason is one account's line in a pick: why it was refused, or where it ranks. Kind is what refused it, "" for a candidate.
 type Reason struct{ Account, Why, Kind string }
 
@@ -458,9 +431,6 @@ type PickOpts struct {
 	Exclude   map[string]string // accounts to skip and why
 	Load      map[string]*Load  // nil reads it
 	Agent     string
-	Prefer    string // the account a repeated caller picked last time, so a hair of rounding does not swap the lead
-	// ReadStatus replaces Read as the source of each candidate's status: a replay of a recorded sample.
-	ReadStatus func(acct string) *AccountStatus
 	// LiveRefresh asks one stale candidate fresh before it is refused or admitted on an old floor; only a caller about to place an
 	// agent sets it, a display must not cost a network call.
 	LiveRefresh bool
@@ -471,11 +441,8 @@ type PickOpts struct {
 // Returns the choice ("" when none can, and the caller must refuse: the fail-closed path) and every account's reason, in candidate
 // order.
 func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
-	read := o.ReadStatus
-	if read == nil {
-		model := e.modelOf(o.Agent)
-		read = func(acct string) *AccountStatus { return e.Read(acct).ForModel(model) }
-	}
+	model := e.modelOf(o.Agent)
+	read := func(acct string) *AccountStatus { return e.Read(acct).ForModel(model) }
 	names := o.Candidates
 	if names == nil {
 		for _, a := range paths.ListAccounts(e.Home) {
@@ -607,7 +574,6 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 	type keyed struct {
 		cand
 		bucket   float64
-		incumb   int
 		headroom int
 		conf     int
 	}
@@ -618,28 +584,18 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 		if !math.IsInf(pace, 1) {
 			// A dead zone, not the raw figure; the name is the final tiebreak because it never moves.
 			bucket = math.RoundToEven(pace/PaceHysteresis) * PaceHysteresis
-			if o.Prefer == c.name {
-				// A full step's head start: a challenger only unseats the last pick by clearing the dead zone outright, not by tying it.
-				bucket -= PaceHysteresis
-			}
-		}
-		incumb := 1
-		if o.Prefer == c.name {
-			incumb = 0
 		}
 		head := 0
 		if h := c.st.ShortHeadroom(); h != nil {
 			head = *h
 		}
-		keys[i] = keyed{c, bucket, incumb, -head, -confidence[c.st.ShortSource()]}
+		keys[i] = keyed{c, bucket, -head, -confidence[c.st.ShortSource()]}
 	}
 	sort.SliceStable(keys, func(i, j int) bool {
 		a, b := keys[i], keys[j]
 		switch {
 		case a.bucket != b.bucket:
 			return a.bucket < b.bucket
-		case a.incumb != b.incumb:
-			return a.incumb < b.incumb
 		case a.headroom != b.headroom:
 			return a.headroom < b.headroom
 		case a.conf != b.conf:

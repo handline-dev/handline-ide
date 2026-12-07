@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"math"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -237,38 +236,6 @@ func TestReadForAgentTakesContextFromTheAgentsOwnFreshSnapshotOnly(t *testing.T)
 	}
 	if e.ReportedAccount("y") != "" || e.ReportedAccount("nobody") != "" {
 		t.Fatal("a stale or missing snapshot reports no account")
-	}
-	if c, ok := e.LiveCost("a"); !ok || c != 2.5 {
-		t.Fatalf("%v %v", c, ok)
-	}
-	if _, ok := e.LiveCost("b"); ok {
-		t.Fatal("cost on an account nothing reports on")
-	}
-}
-
-func TestAccountVerdictSaysWhyAnAccountCannotTakeWork(t *testing.T) {
-	home := t.TempDir()
-	e := testEnv(home, clock)
-	writeStatus(t, home, "a", map[string]any{"collected_at": clock - 5, "windows": []any{
-		map[string]any{"minutes": 300, "used_percent": 10, "resets_at": clock + 3600, "observed_at": clock - 5},
-		map[string]any{"minutes": 10080, "used_percent": 10, "resets_at": clock + 90000, "observed_at": clock - 5}}})
-	st := e.Read("a")
-	ld := &Load{Account: "a", Active: 0}
-	if ok, why := e.AccountVerdict("a", st, ld, nil, false); ok || why != "not logged in" {
-		t.Fatalf("%v %q", ok, why)
-	}
-	if ok, why := e.AccountVerdict("a", st, ld, nil, true); !ok || why != "5h 10%" {
-		t.Fatalf("%v %q", ok, why)
-	}
-	if ok, why := e.AccountVerdict("a", st, ld, []Reason{{"a", "ranked", ""}}, true); !ok || why != "ranked" {
-		t.Fatalf("%v %q", ok, why)
-	}
-	if ok, why := e.AccountVerdict("a", st, &Load{Account: "a", Active: 9}, nil, true); !ok || why != "5h 10%" {
-		t.Fatalf("an account with many agents on it still takes one: %v %q", ok, why)
-	}
-	os.WriteFile(filepath.Join(teamtest.AccountDir(t, home, "a"), "vendor"), []byte("nonesuch\n"), 0o644)
-	if ok, why := e.AccountVerdict("a", st, ld, nil, true); ok || why == "" {
-		t.Fatalf("a vendor with no driver takes nothing: %v %q", ok, why)
 	}
 }
 

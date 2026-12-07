@@ -33,7 +33,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -132,7 +131,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -231,7 +229,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -336,7 +333,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -438,7 +434,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 90,
     "long_pace": 0.17500000000000002,
     "long_source": "live",
     "long_trusted": 10,
@@ -568,7 +563,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 80,
     "long_pace": 0.35000000000000003,
     "long_source": "live",
     "long_trusted": 20,
@@ -698,7 +692,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -812,7 +805,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -937,7 +929,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -1052,7 +1043,6 @@
      "readable": true,
      "reset": 1799999990
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -1185,7 +1175,6 @@
      "readable": true,
      "reset": 1800432000
     },
-    "long_headroom": 80,
     "long_pace": 0.26666666666666666,
     "long_source": "live",
     "long_trusted": 20,
@@ -1317,7 +1306,6 @@
      "readable": true,
      "reset": 1800432000
     },
-    "long_headroom": 80,
     "long_pace": 0.26666666666666666,
     "long_source": "live",
     "long_trusted": 20,
@@ -1451,7 +1439,6 @@
      "readable": true,
      "reset": 1800432000
     },
-    "long_headroom": 80,
     "long_pace": 0.7000000000000001,
     "long_source": "live",
     "long_trusted": 20,
@@ -1581,7 +1568,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 80,
     "long_pace": 0.35000000000000003,
     "long_source": "live",
     "long_trusted": 20,
@@ -1703,7 +1689,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -1826,7 +1811,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 70,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -1958,7 +1942,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -2094,7 +2077,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -2215,7 +2197,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -2334,7 +2315,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -2448,7 +2428,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -2575,7 +2554,6 @@
      "readable": false,
      "reset": 1800259200
     },
-    "long_headroom": 0,
     "long_pace": 1.7675,
     "long_source": "carried_old",
     "long_trusted": 101,
@@ -2707,7 +2685,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 70,
     "long_pace": 0.3000297648576248,
     "long_source": "carried",
     "long_trusted": 30,
@@ -2835,7 +2812,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -2961,7 +2937,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -3075,7 +3050,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 0,
     "long_pace": 1.0059880239520957,
     "long_source": "carried_old",
     "long_trusted": 100,
@@ -3207,7 +3181,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -3312,7 +3285,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 70,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 30,
@@ -3443,7 +3415,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -3550,7 +3521,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 71,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 29,
@@ -3679,7 +3649,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -3809,7 +3778,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -3916,7 +3884,6 @@
      "readable": false,
      "reset": 1800259200
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -4050,7 +4017,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 50,
     "long_pace": 0.5000496080960413,
     "long_source": "live",
     "long_trusted": 50,
@@ -4185,7 +4151,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 71,
     "long_pace": 175391.99999999997,
     "long_source": "live",
     "long_trusted": 29,
@@ -4311,7 +4276,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -4428,7 +4392,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 30,
     "long_pace": 0.704191616766467,
     "long_source": "live",
     "long_trusted": 70,
@@ -4551,7 +4514,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 10,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 90,
@@ -4675,7 +4637,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -4800,7 +4761,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -4932,7 +4892,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 99,
     "long_pace": 6047.999999999999,
     "long_source": "carried",
     "long_trusted": 1,
@@ -5066,7 +5025,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 70,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -5196,7 +5154,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 99,
     "long_pace": 6047.999999999999,
     "long_source": "live",
     "long_trusted": 1,
@@ -5326,7 +5283,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 50,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 50,
@@ -5450,7 +5406,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 0,
     "long_pace": 1.7675,
     "long_source": "carried_old",
     "long_trusted": 101,
@@ -5584,7 +5539,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -5690,7 +5644,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -5809,7 +5762,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 1,
     "long_pace": -114048.0,
     "long_source": "carried_old",
     "long_trusted": 99,
@@ -5939,7 +5891,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "live",
     "long_trusted": 0,
@@ -6072,7 +6023,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -6192,7 +6142,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -6292,7 +6241,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -6421,7 +6369,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -6551,7 +6498,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 30,
     "long_pace": 0.7000694513344577,
     "long_source": "carried",
     "long_trusted": 70,
@@ -6682,7 +6628,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -6788,7 +6733,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -6890,7 +6834,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 10,
     "long_pace": 1.5750000000000002,
     "long_source": "carried_old",
     "long_trusted": 90,
@@ -7018,7 +6961,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -7135,7 +7077,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 30,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 70,
@@ -7257,7 +7198,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -7381,7 +7321,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -7497,7 +7436,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 31,
     "long_pace": 0.694131736526946,
     "long_source": "live",
     "long_trusted": 69,
@@ -7625,7 +7563,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -7739,7 +7676,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -7852,7 +7788,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 71,
     "long_pace": 0.5075000000000001,
     "long_source": "live",
     "long_trusted": 29,
@@ -7985,7 +7920,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -8097,7 +8031,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -8222,7 +8155,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 101,
@@ -8346,7 +8278,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "live",
     "long_trusted": 0,
@@ -8478,7 +8409,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -8611,7 +8541,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 70,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -8740,7 +8669,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -8874,7 +8802,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 71,
     "long_pace": 0.29002877269570393,
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -9005,7 +8932,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -9111,7 +9037,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 30,
     "long_pace": 1.225,
     "long_source": "carried_old",
     "long_trusted": 70,
@@ -9239,7 +9164,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -9362,7 +9286,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -9479,7 +9402,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 71,
     "long_pace": 0.29002877269570393,
     "long_source": "carried",
     "long_trusted": 29,
@@ -9610,7 +9532,6 @@
      "readable": false,
      "reset": 1800259200
     },
-    "long_headroom": 30,
     "long_pace": 0.8166666666666668,
     "long_source": "carried",
     "long_trusted": 70,
@@ -9742,7 +9663,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -9866,7 +9786,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -9999,7 +9918,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -10112,7 +10030,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -10227,7 +10144,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -10337,7 +10253,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 10,
     "long_pace": 0.9000892945728742,
     "long_source": "carried_old",
     "long_trusted": 90,
@@ -10470,7 +10385,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -10604,7 +10518,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -10735,7 +10648,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -10861,7 +10773,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 71,
     "long_pace": 0.3383333333333334,
     "long_source": "carried",
     "long_trusted": 29,
@@ -10996,7 +10907,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -11128,7 +11038,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": 71,
     "long_pace": 0.29173652694610774,
     "long_source": "carried",
     "long_trusted": 29,
@@ -11254,7 +11163,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -11361,7 +11269,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 30,
     "long_pace": 0.7000694513344577,
     "long_source": "live",
     "long_trusted": 70,
@@ -11495,7 +11402,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -11606,7 +11512,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -11729,7 +11634,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 70,
     "long_pace": 181439.99999999997,
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -11863,7 +11767,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 100,
@@ -11986,7 +11889,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 1,
     "long_pace": 1.7325000000000002,
     "long_source": "carried",
     "long_trusted": 99,
@@ -12116,7 +12018,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -12232,7 +12133,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -12337,7 +12237,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -12455,7 +12354,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 100,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -12579,7 +12477,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -12697,7 +12594,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -12804,7 +12700,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 1,
     "long_pace": 0.9959281437125748,
     "long_source": "carried_old",
     "long_trusted": 99,
@@ -12937,7 +12832,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -13048,7 +12942,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 50,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 50,
@@ -13178,7 +13071,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -13299,7 +13191,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 50,
     "long_pace": 0.5000496080960413,
     "long_source": "carried",
     "long_trusted": 50,
@@ -13425,7 +13316,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -13540,7 +13430,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 100,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -13675,7 +13564,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -13787,7 +13675,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 10,
     "long_pace": 544319.9999999999,
     "long_source": "carried",
     "long_trusted": 90,
@@ -13912,7 +13799,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14026,7 +13912,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14141,7 +14026,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14271,7 +14155,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14378,7 +14261,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14495,7 +14377,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14611,7 +14492,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14727,7 +14607,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 100,
@@ -14857,7 +14736,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -14994,7 +14872,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 29,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 71,
@@ -15128,7 +15005,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -15245,7 +15121,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 99,
     "long_pace": 0.010059880239520957,
     "long_source": "carried_old",
     "long_trusted": 1,
@@ -15369,7 +15244,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -15498,7 +15372,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -15605,7 +15478,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -15737,7 +15609,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": 0,
     "long_pace": 604799.9999999999,
     "long_source": "carried",
     "long_trusted": 100,
@@ -15870,7 +15741,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -15982,7 +15852,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -16097,7 +15966,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -16224,7 +16092,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -16347,7 +16214,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -16478,7 +16344,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 71,
     "long_pace": 0.29002877269570393,
     "long_source": "live",
     "long_trusted": 29,
@@ -16602,7 +16467,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -16723,7 +16587,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 71,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -16856,7 +16719,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -16964,7 +16826,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 50,
     "long_pace": 0.5029940119760479,
     "long_source": "live",
     "long_trusted": 50,
@@ -17099,7 +16960,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -17218,7 +17078,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -17347,7 +17206,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 31,
     "long_pace": 0.805,
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -17479,7 +17337,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 99,
     "long_pace": 0.010000992161920826,
     "long_source": "carried",
     "long_trusted": 1,
@@ -17611,7 +17468,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 0,
     "long_pace": 1.0101002083540034,
     "long_source": "carried",
     "long_trusted": 101,
@@ -17739,7 +17595,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -17855,7 +17710,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 100,
@@ -17981,7 +17835,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -18103,7 +17956,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 31,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 69,
@@ -18224,7 +18076,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -18359,7 +18210,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -18489,7 +18339,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 1,
     "long_pace": 0.9900982240301617,
     "long_source": "carried_old",
     "long_trusted": 99,
@@ -18614,7 +18463,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -18722,7 +18570,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 0,
     "long_pace": 1.0000992161920825,
     "long_source": "carried",
     "long_trusted": 100,
@@ -18855,7 +18702,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 100,
     "long_pace": -0.0,
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -18986,7 +18832,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -19102,7 +18947,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -19221,7 +19065,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -19354,7 +19197,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -19488,7 +19330,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 71,
     "long_pace": 175391.99999999997,
     "long_source": "carried",
     "long_trusted": 29,
@@ -19614,7 +19455,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 70,
     "long_pace": 0.35000000000000003,
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -19746,7 +19586,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 71,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 29,
@@ -19869,7 +19708,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -19977,7 +19815,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -20094,7 +19931,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -20209,7 +20045,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 70,
     "long_pace": 0.3000297648576248,
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -20342,7 +20177,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -20459,7 +20293,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 71,
     "long_pace": 0.29173652694610774,
     "long_source": "live",
     "long_trusted": 29,
@@ -20589,7 +20422,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 31,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -20720,7 +20552,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 0,
     "long_pace": 610847.9999999999,
     "long_source": "carried",
     "long_trusted": 101,
@@ -20848,7 +20679,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -20962,7 +20792,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -21083,7 +20912,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 0,
     "long_pace": 1.1666666666666667,
     "long_source": "carried",
     "long_trusted": 100,
@@ -21217,7 +21045,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 71,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 29,
@@ -21338,7 +21165,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -21452,7 +21278,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -21576,7 +21401,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": 10,
     "long_pace": 544319.9999999999,
     "long_source": "carried",
     "long_trusted": 90,
@@ -21701,7 +21525,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -21827,7 +21650,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 101,
@@ -21951,7 +21773,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 1,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 99,
@@ -22085,7 +21906,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -22203,7 +22023,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -22316,7 +22135,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -22447,7 +22265,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -22579,7 +22396,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -22702,7 +22518,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 70,
     "long_pace": 0.3000297648576248,
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -22833,7 +22648,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 30,
     "long_pace": 0.704191616766467,
     "long_source": "carried_old",
     "long_trusted": 70,
@@ -22967,7 +22781,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23086,7 +22899,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23219,7 +23031,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23352,7 +23163,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23482,7 +23292,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23596,7 +23405,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23713,7 +23521,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23827,7 +23634,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -23956,7 +23762,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 29,
     "long_pace": -81792.0,
     "long_source": "carried",
     "long_trusted": 71,
@@ -24092,7 +23897,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -24227,7 +24031,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 100,
@@ -24357,7 +24160,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -24474,7 +24276,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -24591,7 +24392,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": 99,
     "long_pace": 0.010059880239520957,
     "long_source": "carried_old",
     "long_trusted": 1,
@@ -24727,7 +24527,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 31,
     "long_pace": 0.6900684591725369,
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -24857,7 +24656,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -24980,7 +24778,6 @@
      "readable": false,
      "reset": 1800259200
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -25103,7 +24900,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -25225,7 +25021,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -25341,7 +25136,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -25457,7 +25251,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -25564,7 +25357,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -25672,7 +25464,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 30,
     "long_pace": 0.704191616766467,
     "long_source": "carried_old",
     "long_trusted": 70,
@@ -25798,7 +25589,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -25905,7 +25695,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -26022,7 +25811,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -26129,7 +25917,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -26243,7 +26030,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 71,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -26369,7 +26155,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -26472,7 +26257,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 71,
     "long_pace": 0.29002877269570393,
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -26603,7 +26387,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -26727,7 +26510,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -26841,7 +26623,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 99,
     "long_pace": 0.0175,
     "long_source": "live",
     "long_trusted": 1,
@@ -26974,7 +26755,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -27092,7 +26872,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 99,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 1,
@@ -27215,7 +26994,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -27345,7 +27123,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -27463,7 +27240,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 31,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -27591,7 +27367,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -27721,7 +27496,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -27844,7 +27618,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -27970,7 +27743,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28075,7 +27847,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28195,7 +27966,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28305,7 +28075,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28434,7 +28203,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28544,7 +28312,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28679,7 +28446,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28784,7 +28550,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -28900,7 +28665,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -29012,7 +28776,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 0,
     "long_pace": 1.0059880239520957,
     "long_source": "live",
     "long_trusted": 100,
@@ -29142,7 +28905,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -29259,7 +29021,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 50,
     "long_pace": 0.5000496080960413,
     "long_source": "carried_old",
     "long_trusted": 50,
@@ -29391,7 +29152,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 99,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 1,
@@ -29519,7 +29279,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -29624,7 +29383,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 10,
     "long_pace": 0.9000892945728742,
     "long_source": "carried",
     "long_trusted": 90,
@@ -29749,7 +29507,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -29863,7 +29620,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -29998,7 +29754,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -30129,7 +29884,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -30270,7 +30024,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -30400,7 +30153,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -30534,7 +30286,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -30668,7 +30419,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 71,
     "long_pace": 0.5075000000000001,
     "long_source": "live",
     "long_trusted": 29,
@@ -30791,7 +30541,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -30903,7 +30652,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -31019,7 +30767,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -31142,7 +30889,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 31,
     "long_pace": 1.2075,
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -31271,7 +31017,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": 71,
     "long_pace": 175391.99999999997,
     "long_source": "carried",
     "long_trusted": 29,
@@ -31401,7 +31146,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -31518,7 +31262,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -31625,7 +31368,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 1,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 99,
@@ -31754,7 +31496,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -31880,7 +31621,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 70,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 30,
@@ -32014,7 +31754,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -32152,7 +31891,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 30,
     "long_pace": 423359.99999999994,
     "long_source": "carried_old",
     "long_trusted": 70,
@@ -32284,7 +32022,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -32392,7 +32129,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "carried",
     "long_trusted": 0,
@@ -32524,7 +32260,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 50,
     "long_pace": 0.8750000000000001,
     "long_source": "carried_old",
     "long_trusted": 50,
@@ -32657,7 +32392,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -32773,7 +32507,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -32889,7 +32622,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 0,
     "long_pace": 1.7500000000000002,
     "long_source": "carried_old",
     "long_trusted": 100,
@@ -33019,7 +32751,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 1,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 99,
@@ -33154,7 +32885,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -33286,7 +33016,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -33420,7 +33149,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -33551,7 +33279,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -33685,7 +33412,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 29,
     "long_pace": 0.7100704434963786,
     "long_source": "carried",
     "long_trusted": 71,
@@ -33825,7 +33551,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -33935,7 +33660,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -34057,7 +33781,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 29,
     "long_pace": 429407.99999999994,
     "long_source": "carried_old",
     "long_trusted": 71,
@@ -34193,7 +33916,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": 71,
     "long_pace": 0.29173652694610774,
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -34324,7 +34046,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -34454,7 +34175,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 101,
@@ -34589,7 +34309,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -34710,7 +34429,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 10,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 90,
@@ -34831,7 +34549,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -34968,7 +34685,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 70,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -35095,7 +34811,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -35206,7 +34921,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 71,
     "long_pace": 0.29002877269570393,
     "long_source": "live",
     "long_trusted": 29,
@@ -35336,7 +35050,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -35452,7 +35165,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -35593,7 +35305,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 99,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 1,
@@ -35724,7 +35435,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -35834,7 +35544,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -35969,7 +35678,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -36085,7 +35793,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 0,
     "long_pace": 1.0059880239520957,
     "long_source": "carried_old",
     "long_trusted": 100,
@@ -36225,7 +35932,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 10,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 90,
@@ -36357,7 +36063,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 71,
     "long_pace": 0.29002877269570393,
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -36492,7 +36197,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -36608,7 +36312,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -36732,7 +36435,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -36854,7 +36556,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -36977,7 +36678,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -37078,7 +36778,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -37214,7 +36913,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -37345,7 +37043,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -37463,7 +37160,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -37590,7 +37286,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -37709,7 +37404,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 70,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -37849,7 +37543,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 31,
     "long_pace": -79488.0,
     "long_source": "carried",
     "long_trusted": 69,
@@ -37981,7 +37674,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -38117,7 +37809,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -38238,7 +37929,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -38354,7 +38044,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 1,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 99,
@@ -38477,7 +38166,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": 100,
     "long_pace": 0.0,
     "long_source": "carried",
     "long_trusted": 0,
@@ -38602,7 +38290,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -38708,7 +38395,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 50,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 50,
@@ -38845,7 +38531,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 71,
     "long_pace": 0.29173652694610774,
     "long_source": "carried",
     "long_trusted": 29,
@@ -38977,7 +38662,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -39098,7 +38782,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -39215,7 +38898,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -39344,7 +39026,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -39454,7 +39135,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -39581,7 +39261,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -39698,7 +39377,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 10,
     "long_pace": 1.05,
     "long_source": "carried_old",
     "long_trusted": 90,
@@ -39830,7 +39508,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 70,
     "long_pace": 0.525,
     "long_source": "carried",
     "long_trusted": 30,
@@ -39961,7 +39638,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -40085,7 +39761,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -40209,7 +39884,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 100,
@@ -40332,7 +40006,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 30,
     "long_pace": 1.225,
     "long_source": "carried_old",
     "long_trusted": 70,
@@ -40454,7 +40127,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": 99,
     "long_pace": 6047.999999999999,
     "long_source": "carried",
     "long_trusted": 1,
@@ -40590,7 +40262,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -40699,7 +40370,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 101,
@@ -40827,7 +40497,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -40959,7 +40628,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 29,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 71,
@@ -41083,7 +40751,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -41213,7 +40880,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -41327,7 +40993,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 100,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -41456,7 +41121,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 71,
     "long_pace": 0.29173652694610774,
     "long_source": "carried",
     "long_trusted": 29,
@@ -41588,7 +41252,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -41695,7 +41358,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 31,
     "long_pace": 1.2075,
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -41829,7 +41491,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 70,
     "long_pace": 0.3017964071856287,
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -41962,7 +41623,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -42069,7 +41729,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -42174,7 +41833,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -42303,7 +41961,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -42438,7 +42095,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -42556,7 +42212,6 @@
      "readable": true,
      "reset": 1800259200
     },
-    "long_headroom": 71,
     "long_pace": 0.5075000000000001,
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -42687,7 +42342,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -42820,7 +42474,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -42940,7 +42593,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -43073,7 +42725,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -43205,7 +42856,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 0,
     "long_pace": 1.0160479041916166,
     "long_source": "carried",
     "long_trusted": 101,
@@ -43330,7 +42980,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 100,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 0,
@@ -43454,7 +43103,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -43568,7 +43216,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -43675,7 +43322,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 99,
     "long_pace": 0.010059880239520957,
     "long_source": "carried_old",
     "long_trusted": 1,
@@ -43806,7 +43452,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -43924,7 +43569,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 99,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 1,
@@ -44061,7 +43705,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 71,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -44194,7 +43837,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -44308,7 +43950,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 0,
     "long_pace": 604799.9999999999,
     "long_source": "live",
     "long_trusted": 100,
@@ -44439,7 +44080,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -44569,7 +44209,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 31,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -44694,7 +44333,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 50,
     "long_pace": 302399.99999999994,
     "long_source": "live",
     "long_trusted": 50,
@@ -44827,7 +44465,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -44953,7 +44590,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 31,
     "long_pace": -79488.0,
     "long_source": "carried_old",
     "long_trusted": 69,
@@ -45088,7 +44724,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -45202,7 +44837,6 @@
      "readable": false,
      "reset": 1800000060
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -45327,7 +44961,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 100,
@@ -45464,7 +45097,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -45571,7 +45203,6 @@
      "readable": true,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -45696,7 +45327,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 100,
@@ -45825,7 +45455,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 0,
     "long_pace": 610847.9999999999,
     "long_source": "carried_old",
     "long_trusted": 101,
@@ -45957,7 +45586,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 71,
     "long_pace": 175391.99999999997,
     "long_source": "carried_old",
     "long_trusted": 29,
@@ -46085,7 +45713,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -46193,7 +45820,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": 70,
     "long_pace": 181439.99999999997,
     "long_source": "carried_old",
     "long_trusted": 30,
@@ -46315,7 +45941,6 @@
      "readable": false,
      "reset": 1800003600
     },
-    "long_headroom": 99,
     "long_pace": 0.010059880239520957,
     "long_source": "live",
     "long_trusted": 1,
@@ -46453,7 +46078,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -46572,7 +46196,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -46703,7 +46326,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 0,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 100,
@@ -46833,7 +46455,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -46966,7 +46587,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 50,
     "long_pace": 0.5029940119760479,
     "long_source": "live",
     "long_trusted": 50,
@@ -47101,7 +46721,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 70,
     "long_pace": 0.3000297648576248,
     "long_source": "carried",
     "long_trusted": 30,
@@ -47227,7 +46846,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -47337,7 +46955,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -47470,7 +47087,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -47580,7 +47196,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 0,
     "long_pace": 1.0000992161920825,
     "long_source": "carried",
     "long_trusted": 100,
@@ -47712,7 +47327,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -47834,7 +47448,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 10,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 90,
@@ -47958,7 +47571,6 @@
      "readable": true,
      "reset": 1800003600
     },
-    "long_headroom": 99,
     "long_pace": 0.010059880239520957,
     "long_source": "carried_old",
     "long_trusted": 1,
@@ -48091,7 +47703,6 @@
      "readable": true,
      "reset": 1800000060
     },
-    "long_headroom": 70,
     "long_pace": 0.3000297648576248,
     "long_source": "carried",
     "long_trusted": 30,
@@ -48224,7 +47835,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -48338,7 +47948,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -48468,7 +48077,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -48581,7 +48189,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -48685,7 +48292,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -48807,7 +48413,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -48915,7 +48520,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -49048,7 +48652,6 @@
      "readable": false,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -49181,7 +48784,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -49313,7 +48915,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -49424,7 +49025,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 1,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 99,
@@ -49551,7 +49151,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -49672,7 +49271,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -49778,7 +49376,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 30,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 70,
@@ -49909,7 +49506,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 71,
     "long_pace": "inf",
     "long_source": "live",
     "long_trusted": 29,
@@ -50044,7 +49640,6 @@
      "readable": false,
      "reset": 1799999995
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -50178,7 +49773,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -50305,7 +49899,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": 10,
     "long_pace": "inf",
     "long_source": "carried_old",
     "long_trusted": 90,
@@ -50433,7 +50026,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 29,
     "long_pace": 429407.99999999994,
     "long_source": "live",
     "long_trusted": 71,
@@ -50566,7 +50158,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -50688,7 +50279,6 @@
      "readable": false,
      "reset": null
     },
-    "long_headroom": 10,
     "long_pace": "inf",
     "long_source": "carried",
     "long_trusted": 90,
@@ -50820,7 +50410,6 @@
      "readable": true,
      "reset": null
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -50930,7 +50519,6 @@
      "readable": true,
      "reset": 1800777600
     },
-    "long_headroom": 50,
     "long_pace": -57600.0,
     "long_source": "carried",
     "long_trusted": 50,
@@ -51062,7 +50650,6 @@
      "readable": true,
      "reset": 1799999900
     },
-    "long_headroom": null,
     "long_pace": "inf",
     "long_source": "unknown",
     "long_trusted": null,
@@ -51195,7 +50782,6 @@
      "readable": false,
      "reset": 1800777600
     },
-    "long_headroom": 10,
     "long_pace": -103680.0,
     "long_source": "carried",
     "long_trusted": 90,

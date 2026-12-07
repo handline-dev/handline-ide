@@ -165,37 +165,13 @@ func resetsAhead(last windowPoint, pace float64, now, to, period int64, window s
 
 func leftOf(v float64) *float64 { return &v }
 
-// HeadroomOver is the headroom from from to to every step seconds; a point after now is a guess. rows are usage_samples rows, oldest first,
-// reaching back a day before now for the pace. ends is when an account that ends stops: looking back it has no reading once ended,
-// looking ahead nothing left. An account whose last reading is stale has no guess, and the average ahead leaves it out. An account that
-// could not be used (loggedOut; outSince is from when, for one that cannot now) has nothing left then, and ahead.
-func HeadroomOver(rows []sampleRow, now, from, to, step int64, ends, outSince map[string]float64) HeadroomSpan {
-	return headroomOver(rows, now, from, to, step, step, ends, outSince, false)
-}
-
-// HeadroomKeepStale is HeadroomOver as stats.outlook's by_account guesses: the week at its pace since it began (sinceWeekBegan), the 5-hour
-// window at its use over the last day, and an account whose last reading is stale keeps it until its reset. rows reach back a day. The
-// guess goes every aheadStep seconds, so a guess longer or shorter than the span back keeps as many points.
+// HeadroomKeepStale is the headroom from from to to every step seconds back and every aheadStep seconds ahead, as stats.outlook's
+// by_account guesses it; a point after now is a guess. rows are usage_samples rows, oldest first, reaching back a day before now. The week
+// goes at its pace since it began (sinceWeekBegan), the 5-hour window at its use over the last day, and an account whose last reading is
+// stale keeps it until its reset. ends is when an account that ends stops: looking back it has no reading once ended, looking ahead
+// nothing left. An account that could not be used (loggedOut; outSince is from when, for one that cannot now) has nothing left then, and
+// ahead.
 func HeadroomKeepStale(rows []sampleRow, now, from, to, step, aheadStep int64, ends, outSince map[string]float64) HeadroomSpan {
-	return headroomOver(rows, now, from, to, step, aheadStep, ends, outSince, true)
-}
-
-// grid is the moments from from every step up to now, then from now every aheadStep up to to; none for a step that is not positive.
-func grid(from, now, to, step, aheadStep int64) []int64 {
-	if step <= 0 || aheadStep <= 0 {
-		return nil
-	}
-	var out []int64
-	for t := from; t <= now; t += step {
-		out = append(out, t)
-	}
-	for t := max(from, now+aheadStep); t <= to; t += aheadStep {
-		out = append(out, t)
-	}
-	return out
-}
-
-func headroomOver(rows []sampleRow, now, from, to, step, aheadStep int64, ends, outSince map[string]float64, keepStale bool) HeadroomSpan {
 	times := grid(from, now, to, step, aheadStep)
 	fives, weeks := map[string][]windowPoint{}, map[string][]windowPoint{}
 	for _, r := range rows {
@@ -252,14 +228,10 @@ func headroomOver(rows []sampleRow, now, from, to, step, aheadStep int64, ends, 
 		if h.HasFive {
 			lastF = f[len(f)-1]
 		}
-		fresh := now-lastW.TS <= OutlookMaxAgeS && !(ended && float64(now) >= end)
-		paceF, paceW := usedPerS(f, now-headroomPaceS), pace(toWeekPoints(w))
-		if keepStale {
-			fresh = !(ended && float64(now) >= end)
-			paceW = 0 // a reading hours old, or one at the wall, keeps its figure until its reset
-			if now-lastW.TS <= OutlookMaxAgeS {
-				paceW = sinceWeekBegan(w, now)
-			}
+		fresh := !(ended && float64(now) >= end)
+		paceF, paceW := usedPerS(f, now-headroomPaceS), 0.0 // a reading hours old, or one at the wall, keeps its figure until its reset
+		if now-lastW.TS <= OutlookMaxAgeS {
+			paceW = sinceWeekBegan(w, now)
 		}
 		for _, t := range times {
 			p := HeadroomPoint{At: t}
@@ -321,6 +293,21 @@ func headroomOver(rows []sampleRow, now, from, to, step, aheadStep int64, ends, 
 	return out
 }
 
+// grid is the moments from from every step up to now, then from now every aheadStep up to to; none for a step that is not positive.
+func grid(from, now, to, step, aheadStep int64) []int64 {
+	if step <= 0 || aheadStep <= 0 {
+		return nil
+	}
+	var out []int64
+	for t := from; t <= now; t += step {
+		out = append(out, t)
+	}
+	for t := max(from, now+aheadStep); t <= to; t += aheadStep {
+		out = append(out, t)
+	}
+	return out
+}
+
 // five is v for an account with a 5-hour window, nil for one with none.
 func (h AccountHeadroom) five(v float64) *float64 {
 	if !h.HasFive {
@@ -358,16 +345,6 @@ func runsOutAt(last windowPoint, pace float64, now int64) *int64 {
 		return nil
 	}
 	return &t
-}
-
-// toWeekPoints is the weekly points as pace reads them, so the weekly guess goes as stats.outlook's does.
-func toWeekPoints(series []windowPoint) []weekPoint {
-	out := make([]weekPoint, len(series))
-	for i, s := range series {
-		reset := s.Reset
-		out[i] = weekPoint{TS: s.TS, Used: s.Used, Reset: &reset, Out: s.Out}
-	}
-	return out
 }
 
 // averaged is the mean of the accounts' binding headroom at the i-th point, t, over those that have one.

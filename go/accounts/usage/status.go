@@ -274,14 +274,8 @@ func (s *AccountStatus) LastKnown() string {
 	return text
 }
 
-// Assignable: may new work be given to this account? active is agents of ours already mid-turn on it, which only matters to a stale
-// reading (IdleFloor).
-func (s *AccountStatus) Assignable(active int) (bool, string) {
-	ok, why, _ := s.assignable(active)
-	return ok, why
-}
-
-// assignable is Assignable with the kind of a refusal (Reason.Kind; "" when it may).
+// assignable: may new work be given to this account, and the kind of a refusal (Reason.Kind; "" when it may)? active is agents of ours
+// already mid-turn on it, which only matters to a stale reading (IdleFloor).
 func (s *AccountStatus) assignable(active int) (bool, string, string) {
 	switch {
 	case s.Unmetered:
@@ -505,15 +499,5 @@ func (s *AccountStatus) ShortHeadroom() *int {
 		return nil
 	}
 	h := max(0, ShortBlock-*pct)
-	return &h
-}
-
-// LongHeadroom is the remaining weekly headroom in percent, nil when unknown.
-func (s *AccountStatus) LongHeadroom() *int {
-	week := s.LongTrusted()
-	if week == nil {
-		return nil
-	}
-	h := max(0, LongBlock-*week)
 	return &h
 }
