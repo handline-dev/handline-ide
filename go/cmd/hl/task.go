@@ -22,7 +22,7 @@ var taskCmds = map[string]taskCmd{
 	"comment": taskComment, "show": taskShow, "list": taskList, "queue": taskQueue(true), "draft": taskQueue(false),
 	"edit": taskEdit, "merge": taskMerge, "done": taskDone, "reopen": taskReopen, "release": taskRelease,
 	"discard": taskDiscard, "board": taskBoard, "wait": taskWait, "request": taskRequest,
-	"turn": taskTurnGone, "pass": taskPop("pass"), "back": taskPop("send_back"), "plan": taskPlan,
+	"turn": taskTurnGone, "pass": taskPop("pass"), "back": taskPop("send_back"),
 	"ok": taskOK, "reason": taskReason,
 }
 
@@ -561,38 +561,6 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 		return said(c.Write("task.comment.edit", map[string]any{"task": tid, "comment": mid, "text": rest[1]})), true
 	}
 	return said(c.Write("task.comment.delete", map[string]any{"task": tid, "comment": mid})), true
-}
-
-// taskPlan is hl task plan: the assignee keeps the task's plan from a file (--file PATH, - for stdin), or the founder marks it OK (--ok) or
-// takes the OK back (--not-ok).
-func taskPlan(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file"}, []string{"--ok", "--not-ok"}, nil)
-	if !ok || len(p.pos) != 1 {
-		return 0, false
-	}
-	tid, ok := taskRef(p.pos[0])
-	if !ok {
-		return 0, false
-	}
-	file, hasFile := p.opt("--file")
-	mark := p.flags["--ok"] || p.flags["--not-ok"]
-	if hasFile == mark || p.flags["--ok"] && p.flags["--not-ok"] {
-		fmt.Printf("give the plan with --file PATH, or mark it with --ok or --not-ok:\n  hl task plan T%d --file plan.md\n", tid)
-		return 1, true
-	}
-	mutating(c, "plan")
-	if mark {
-		return said(c.Write("task.plan_ok", map[string]any{"task": tid, "ok": p.flags["--ok"]})), true
-	}
-	if !asking(c, "write a plan") {
-		return 1, true
-	}
-	text, why := textArg(nil, file, "the plan")
-	if why != "" {
-		fmt.Println(why)
-		return 1, true
-	}
-	return said(c.Write("task.plan", map[string]any{"task": tid, "text": text})), true
 }
 
 func taskQueue(queued bool) taskCmd {

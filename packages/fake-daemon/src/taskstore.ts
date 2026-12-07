@@ -1,7 +1,6 @@
 // The fake daemon's task rows: what tasks.list and task.get answer, and the one place a row changes and the tasks topic is told.
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakeRequests } from '#src/requests.ts';
-import { planFields, planState, type PlanRow } from '#src/planview.ts';
 import { TASK_STATE_GROUPS } from '@handline/contract';
 import type {
   HistoryRow,
@@ -43,40 +42,39 @@ export interface Host {
   chat: { seenAt(agent: string): string | null };
   script: { proposals: { proposals: readonly Proposal[] } };
 }
-export type Row = Task &
-  PlanRow & {
-    body: string;
-    comments?: Comment[];
-    notes?: { at: string; who: string; text: string }[]; // the notes it was sent back with
-    turnLog?: { at: string; who: string; text: string; turn: 'push' | 'pop'; comment?: number }[]; // turns pushed (`by → to`, the ask) and given back (`from → to`)
-    asked?: number[]; // the comments each turn to the founder was given or moved to, kept after the turn is gone (the daemon's turn events)
-    handoffLog?: { at: string; who: string; text: string }[]; // handoffs (`from → to`, the note)
-    blockers: { task: number; reason: string; at?: string }[];
-    /** A todo the founder opened for themselves: it asks them nothing, so it does not wait on them. */
-    own?: boolean;
-    clock?: TaskClock | null;
-    /** The working session's to-do list; task.get serves it, and leaves it out when there is none. */
-    todo?: TaskDetail['todo'];
-    /** What task.time answers for it when it is not the plain queued-then-working of its delivery. */
-    segments?: TimeSegment[];
-    /** Story points; task.time serves it. */
-    estimate?: number | null;
-    /** What changed, oldest first; task.history answers it newest first. */
-    history?: HistoryRow[];
-    /** How a story's sub-task stands with the founder (TaskDetail.review); a seed makes one Ready. */
-    review?: TaskDetail['review'];
-    /** The commits that name it in their subject (task.changes), oldest first; a seed sets them. */
-    commits?: SeedCommit[];
-    /** What the task and its sub-tasks cost (TaskDetail.spend); a seed sets it. Only task.get serves it: a list row and a change notice carry none. */
-    spend?: TaskDetail['spend'];
-    /** Its pull request as GitHub has it (task.pr); a seed sets it. Without it a task that names one reads as gh logged out. */
-    pull?: TaskPR;
-    /** Its done lines, and the lines of its parent it covers; a seed sets them. */
-    lines?: { n: number; text: string }[];
-    covers?: number[];
-    /** The parent's lines its newest finish answered (TaskDetail.answers); a seed sets them. */
-    answers?: LineAnswer[];
-  };
+export type Row = Task & {
+  body: string;
+  comments?: Comment[];
+  notes?: { at: string; who: string; text: string }[]; // the notes it was sent back with
+  turnLog?: { at: string; who: string; text: string; turn: 'push' | 'pop'; comment?: number }[]; // turns pushed (`by → to`, the ask) and given back (`from → to`)
+  asked?: number[]; // the comments each turn to the founder was given or moved to, kept after the turn is gone (the daemon's turn events)
+  handoffLog?: { at: string; who: string; text: string }[]; // handoffs (`from → to`, the note)
+  blockers: { task: number; reason: string; at?: string }[];
+  /** A todo the founder opened for themselves: it asks them nothing, so it does not wait on them. */
+  own?: boolean;
+  clock?: TaskClock | null;
+  /** The working session's to-do list; task.get serves it, and leaves it out when there is none. */
+  todo?: TaskDetail['todo'];
+  /** What task.time answers for it when it is not the plain queued-then-working of its delivery. */
+  segments?: TimeSegment[];
+  /** Story points; task.time serves it. */
+  estimate?: number | null;
+  /** What changed, oldest first; task.history answers it newest first. */
+  history?: HistoryRow[];
+  /** How a story's sub-task stands with the founder (TaskDetail.review); a seed makes one Ready. */
+  review?: TaskDetail['review'];
+  /** The commits that name it in their subject (task.changes), oldest first; a seed sets them. */
+  commits?: SeedCommit[];
+  /** What the task and its sub-tasks cost (TaskDetail.spend); a seed sets it. Only task.get serves it: a list row and a change notice carry none. */
+  spend?: TaskDetail['spend'];
+  /** Its pull request as GitHub has it (task.pr); a seed sets it. Without it a task that names one reads as gh logged out. */
+  pull?: TaskPR;
+  /** Its done lines, and the lines of its parent it covers; a seed sets them. */
+  lines?: { n: number; text: string }[];
+  covers?: number[];
+  /** The parent's lines its newest finish answered (TaskDetail.answers); a seed sets them. */
+  answers?: LineAnswer[];
+};
 
 export class TaskStore {
   protected held: Row[] | null = null;
@@ -352,7 +350,6 @@ export class TaskStore {
     return {
       ...this.view(t),
       body: t.body,
-      ...planFields(t),
       review: t.review ?? null,
       spent_usd: t.spend?.usd ?? null,
       spend: t.spend ?? null,
@@ -378,7 +375,7 @@ export class TaskStore {
         this.rows.filter((r) => r.parent === t.id),
         this.rows
           .filter((r) => r.parent === t.id)
-          .map((r) => ({ id: r.id, title: r.title, owner: r.to, plan_state: planState(r), review: r.review ?? null, ...this.look(r.id) })),
+          .map((r) => ({ id: r.id, title: r.title, owner: r.to, review: r.review ?? null, ...this.look(r.id) })),
       ),
       timeline: [
         ...(t.comments ?? [])

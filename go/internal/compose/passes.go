@@ -83,7 +83,6 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		{Name: "temps", Run: func(db.Q, int64) error { return hired.Sweep() }},
 		{Name: "task-queue", Run: func(q db.Q, now int64) error { return lc.Env.SweepTaskQueue(now) }},
 		{Name: "task-holds", Run: func(q db.Q, now int64) error { return lc.Env.SweepHolds(now) }},
-		{Name: "task-asks", Run: func(db.Q, int64) error { return lc.Env.SweepTaskAsks() }},
 		{Name: "cost-ask", Run: asker.Sweep},
 		{Name: "said-and-stopped", Run: func(db.Q, int64) error { return lc.Env.SweepSaidAndStopped() }},
 		{Name: "subscriptions", Run: func(q db.Q, now int64) error { return subs.Sweep() }},

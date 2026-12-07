@@ -95,3 +95,13 @@ func TestEachLineIsNotStartedAnsweredOrOpen(t *testing.T) {
 		t.Fatalf("not its sub-task: %q", note)
 	}
 }
+
+// taskDetail is task.get of task tid as the founder reads it.
+func taskDetail(t *testing.T, e *Env, tid int64) map[string]any {
+	t.Helper()
+	got, err := e.taskGet(nil, map[string]any{"task": json.Number(itoa(tid))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.(map[string]any)
+}

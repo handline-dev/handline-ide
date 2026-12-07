@@ -2,9 +2,9 @@
 // Send back returns it to its assignee with a note. The fake serves no agent's handoff, so a seed makes a task Ready.
 import { Failure, invalidParams } from '#src/errors.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
-import { TaskPlans } from '#src/taskplans.ts';
+import { TaskVerbs } from '#src/taskverbs.ts';
 
-export class TaskReviews extends TaskPlans {
+export class TaskReviews extends TaskVerbs {
   private readyTask(p: Record<string, unknown>): Row & { review: NonNullable<Row['review']> } {
     if (!Number.isInteger(p.task)) throw invalidParams('task is a task number', 'task');
     const t = this.find(p.task);

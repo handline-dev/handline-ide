@@ -38,12 +38,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.board` | agent |  | `everyone?` | `{mine}` |  |  | `board`, fed by tasks |
 | `task.withdraw` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | authored: withdraw |
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `request?`, `no_request?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?`, `lines?`, `covers?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
-| `task.plan` | agent | yes | `task`, `text`, `request_id` | `Accepted & {version}` | `refused`, `not_found`, `bad_request` |  | decided: plan |
-| `task.plan_ok` | owner | yes | `task`, `ok?`, `version?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: plan OK |
 | `task.ok` | agent | yes | `task`, `comment?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Approve |
 | `task.redo` | owner | yes | `task`, `note`, `to?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Send back |
-| `task.plan_ask` | member | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for a plan |
-| `task.core_ask` | member | yes | `task`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for core logic |
 | `lesson.add` | agent (only agent) | yes | `text`, `task?`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `lesson.merge` | agent (only agent) | yes | `ids`, `text`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `bad_request` |  | not from the app |
 | `lessons.list` | agent |  | `agent?` | `{agent, items, bytes, cap}` |  |  | not cached |
@@ -181,14 +177,6 @@ Withdraw a task the caller asked for; anyone else discards it with a reason.
 
 Change a task: owner (an agent giving it to `human` is refused, as task.handoff does), reporter, title, priority, body, result and time box, by anyone (the body at any state, a closed task included; the time box until it is delivered), except the result, which only the founder changes. Waiting on other tasks is added (blocked_by) or removed (unblock) with it. It moves under another task (parent) or to the top (no_parent). Its opener or the founder sets or clears the founder request it serves (request, no_request). Never silent: the opener and assignee are told (a move tells the old and new parent's owners one line each), and the edit is kept with who made it. A new owner (assignee) moves who acts as task.handoff does: with turns open it replaces the top turn's agent; an agent's owner `human` puts the founder's turn on. blocked_by and unblock block the task whoever acts on it: the slot freed is the acting agent's (Task.acting).
 
-### `task.plan`
-
-The task's assignee keeps a new version of its plan (TaskDetail.plan). A new version clears the founder's OK and answers the ask for a plan. Refused (`refused`): a caller that is not the assignee, a task that has ended or that no agent works, and a text the plan already reads.
-
-### `task.plan_ok`
-
-The founder marks the task's plan as it stands OK, or with ok false takes that back. It is a plan_ok event on the task naming the version, so a newer version, or a change of the task's brief or assignee, clears it. Refused (`refused`): a task with no plan, one that has ended, and a plan already in that state.
-
 ### `task.ok`
 
 "Approve": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Its assignee, or the agent that made it Ready, records it so from the founder's comment it names (comment): the same verdict, which also keeps the agent (by) and the comment (evidence), and TaskDetail.review.ok_from shows it. Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller with no comment, one that neither holds nor made the task Ready, a person other than the founder, and a comment that is not the founder's or came before the newest Ready; a ready that is not the newest Ready's comment ("a newer result came: look again").
@@ -196,14 +184,6 @@ The founder marks the task's plan as it stands OK, or with ok false takes that b
 ### `task.redo`
 
 "Send back": the founder sends a story's sub-task that is Ready back to its assignee with a note, kept as their comment; the agent is typed it at once. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again. Bad request (`bad_request`, field note): no note. Refused (`refused`): a task that is not Ready now; an agent caller (gate role); a ready that is not the newest Ready's comment ("a newer result came: look again").
-
-### `task.plan_ask`
-
-Ask the task's assignee for its plan (Ask for a plan, or a plan asked again); no plan is asked without it. The ask waits until the agent is no longer doing the task it was doing, then is typed to it (TaskDetail.plan_ask): it reads and changes nothing, and keeps the plan with task.plan. Refused (`refused`): a task that has ended or that no agent works, and one whose plan ask has not been sent yet (plan_state asked); a sent one (writing) may be asked again. An agent with a plan ask sent in the last hour and unanswered gets no other ask until it answers.
-
-### `task.core_ask`
-
-Ask the task's assignee to write only its key function and that function's test, committed on a branch of the task's own in its worktree, not merged, and to say so in a comment. The ask waits as task.plan_ask's does (TaskDetail.core_ask). The code is read with task.changes; when the task is run its assignee carries on from that branch. Refused (`refused`): a task that has ended or that no agent works, and one with a core-logic ask that has not been sent yet.
 
 ### `lesson.add`
 

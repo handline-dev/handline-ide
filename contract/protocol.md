@@ -95,7 +95,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [office](gen/office.md): 6 methods
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 8 methods
-- [tasks](gen/tasks.md): 43 methods
+- [tasks](gen/tasks.md): 39 methods
 - [team](gen/team.md): 17 methods
 - [terminal](gen/terminal.md): 9 methods
 - [webtab](gen/webtab.md): 12 methods
@@ -158,7 +158,6 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl events` | `events.feed` |
 | `hl account list` | `accounts.list` |
 | `hl task request` | `task.request` |
-| `hl task plan` | `task.plan` |
 | `hl screen` | `screen.shot` |
 
 ## Dropped from agents on purpose

@@ -94,7 +94,7 @@ test('chat-actions: the open task the founder owns has a body, a time box, three
   client.close();
 });
 
-test('story seeds a story with five drafts, their plans in every state a node shows', async () => {
+test('story seeds a story with five drafts, each waiting on the one before', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'story');
   await client.start();
