@@ -91,23 +91,11 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 	return r, nil
 }
 
-// servesFounderSQL walks up from a task through its parents (a move to a new parent keeps the task's own request) to one that serves a
-// founder's request (tasks.request, set when it was opened) or that the founder owns.
-const servesFounderSQL = "WITH RECURSIVE up(id) AS (SELECT ? UNION SELECT t.parent_task FROM tasks t JOIN up ON t.id = up.id " +
-	"WHERE t.parent_task IS NOT NULL) SELECT EXISTS(SELECT 1 FROM tasks WHERE id IN (SELECT id FROM up) AND (request IS NOT NULL OR owner = ?))"
-
-// ServesFounder is whether the task, or a task above it, serves a founder's request or is the founder's own.
-func ServesFounder(q Q, tid int64) (bool, error) {
-	var yes bool
-	err := q.QueryRow(servesFounderSQL, tid, actor.OwnerKey).Scan(&yes)
-	return yes, err
-}
-
 // ReadyDue is whether a finish of the task goes to the founder first: the founder's newest verdict on it is a Redo (they asked to see it
-// again), or its change has screen work, it was opened as a draft (a story's sub-task), or, with the review flow on, it serves the founder;
-// and no OK holds for it. An OK holds until the task is sent back, and only for the change it was given for: content, the change read now,
+// again), or its change has screen work or it was opened as a draft (a story's sub-task); and no OK holds for
+// it. An OK holds until the task is sent back, and only for the change it was given for: content, the change read now,
 // is another ("" when none was read, which the OK still covers).
-func ReadyDue(q Q, tid int64, reviewFlow, screen bool, content string) (bool, error) {
+func ReadyDue(q Q, tid int64, screen bool, content string) (bool, error) {
 	var verdict, judged string
 	err := q.QueryRow("SELECT COALESCE(json_extract(payload, '$.verdict'), ''), COALESCE(json_extract(payload, '$.content'), '') FROM events "+
 		"WHERE kind = ? AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1", VerdictKind, tid).Scan(&verdict, &judged)
@@ -122,9 +110,6 @@ func ReadyDue(q Q, tid int64, reviewFlow, screen bool, content string) (bool, er
 	due := screen
 	if !due {
 		due, err = OpenedAsDraft(q, tid)
-	}
-	if err == nil && !due && reviewFlow {
-		due, err = ServesFounder(q, tid)
 	}
 	if err != nil || !due {
 		return false, err

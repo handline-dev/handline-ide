@@ -54,16 +54,6 @@ func NewAgentDefaults(home, vendor string) (model, effort string) {
 	return NewAgentDefaultsOf(config(home), vendor)
 }
 
-// ReviewFlowKey: with it on, a task that serves the founder is Ready for them when it is finished, as a story's sub-task is (db.ReadyDue).
-// Off by default until the founder has tried it.
-const ReviewFlowKey = "review_flow"
-
-// ReviewFlow is whether home's review flow is on.
-func ReviewFlow(home string) bool {
-	on, _ := config(home)[ReviewFlowKey].(bool)
-	return on
-}
-
 // LandedDeadlineKey is how long, in seconds, a gate that waits for a pull request to land watches when no time box is given. A pull
 // request can wait days for a review, and a gate that timed out every day would bring its task back to its holder each time, to no
 // use; so its own default is a week, where any other gate's is a day.

@@ -145,7 +145,7 @@ func TestSurfaceSettings(t *testing.T) {
 			got = append(got, d.Key)
 		}
 	}
-	want := []string{"model", "effort", settings.ReviewFlowKey, team.RuleReviewRequired, team.RuleSummaryRequired,
+	want := []string{"model", "effort", team.RuleReviewRequired, team.RuleSummaryRequired,
 		screen.BlockKey, screen.ViaKey, settings.CompactAtTaskEndKey}
 	if !slices.Equal(got, want) {
 		t.Fatalf("surface = %v, want %v", got, want)

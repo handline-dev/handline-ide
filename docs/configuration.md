@@ -102,7 +102,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `pace_burst_pct` | 10 | How many points ahead of that line still counts as on it (0 to 50). The pace line is shown; it holds no start. |
 | `host_active_cap`, `load_per_core_pct`, `ram_free_min_pct` | 0 (off) | Machine limits on a new session: agents mid-turn, 1-minute load per core, free memory. |
 | `disk_free_min_gb` | 0 | Free disk under which the founder is warned; 0 warns at 10 GB. |
-| `review_flow` | off | A finished task that serves the founder is Ready for their look (see Review below). |
 | `screen_fix_lines` | 150 | Per agent. How many lines a screen change may change and still be a fix that goes on without the founder (see Review below). 0 sends every screen change to the founder. |
 | `landed_deadline_s` | 604800 | How long a gate that waits for a pull request to land (`hl task wait --until landed`) watches when no time box is given, before it times out and its task goes back to its holder. A week, where any other gate's is a day: a review can take days. Not in the Settings page: set it in `config.yaml` or with `hl settings set landed_deadline_s <seconds>`. |
 | `agents_memory_max_gb` | 0 (off) | Over this much agent memory the longest-idle sessions close. |
@@ -138,8 +137,7 @@ a stall, a settled proposal, a sub-task's done, or a finish that lands on its ow
 
 ## Review
 
-With `review_flow` on, a finished task that serves the founder is Ready for their look. How often an agent's finished
-tasks come to the founder is set per agent and kind of work (`review.<work>`, an agent's setting: `hl settings set review.screen one_in_two --agent <name>`): every (the default), 1 in 2, 1 in 3,
+How often an agent's finished tasks come to the founder is set per agent and kind of work (`review.<work>`, an agent's setting: `hl settings set review.screen one_in_two --agent <name>`): every (the default), 1 in 2, 1 in 3,
 1 in 5, or never. The kind is read from the files a task's commits change: contract (the contract, migrations, a store's
 schema), screen (a view, style, image, shader or 3D file, or script in a UI package: one whose `package.json` lists a UI framework such as React, Vue or Electron, or that a UI package lists among its dependencies; never under `docs/`), docs (`docs/`, `*.md`, or only deletions) and daemon (the rest). Contract work
 always stays at every. After 10 first-look OKs in a row at a level the founder is offered the next level down; only the
