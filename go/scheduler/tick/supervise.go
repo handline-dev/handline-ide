@@ -277,29 +277,12 @@ func (t *Tick) earlyMove(a *agentTurn) bool {
 	return !waits && after == a.state
 }
 
-// idleUpkeep is what an idle session is due: its note at the cache edge, a fold, a close, and a close for memory.
+// idleUpkeep is what an idle session is due: its note at the cache edge, a close, and a close for memory.
 func (t *Tick) idleUpkeep(a *agentTurn) {
 	q, agent, now, st := t.Q, a.agent, a.now, a.st
-	// An open session that has sat idle until its prompt cache is nearly spent is asked once to write its handoff note; the cost pilot
-	// takes this over for an agent that has turned it on.
+	// An open session that has sat idle until its prompt cache is nearly spent is asked once to write its handoff note.
 	if a.openIdle {
-		if t.Cost.RenewalOn(t, agent) {
-			t.Cost.Renew(t, agent, a.row, now, st)
-		} else {
-			t.Handoff.NoteAtCacheEdge(q, agent, now, st)
-		}
-	}
-
-	// Pilot: an idle session over its fold size, between tasks, is closed fresh, after the note.
-	if a.openIdle && t.Cost.FoldDue(t, agent, a.row, now, st) && !t.Handoff.NoteHold(q, agent, now) {
-		ok, why := t.Cost.Fold(t, agent, now, st)
-		if ok {
-			a.act("%s: folded while idle", agent)
-			t.reread(a)
-		} else if t.saidClose[agent] != why {
-			t.saidClose[agent] = why
-			t.logf("  %s: idle over its fold size but not folded - %s", agent, why)
-		}
+		t.Handoff.NoteAtCacheEdge(q, agent, now, st)
 	}
 
 	// Memory is the scarce resource on one laptop running a team, and an idle session spends it while earning nothing. Closing it clears

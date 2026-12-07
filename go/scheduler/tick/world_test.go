@@ -44,18 +44,9 @@ type world struct {
 	compactWait bool
 	onHandoff   func() // runs as a handoff is performed
 	bgWork      bool
-	idleSince   int64
-	idleHave    bool
 	delivered   bool
 	cfg         map[string]any
 	global      map[string]any // config.yaml
-	noteEnabled bool
-	asked       bool
-	askedTurns  int
-	askOK       bool
-	answered    bool
-	noteText    string
-	cache       *CacheClock
 	restartOK   bool
 	restartSaid string
 	present     bool
@@ -117,7 +108,6 @@ func (d wDelivery) DeliverQueued(db.Q, string) bool                           { 
 func (d wDelivery) NudgeForgottenResolve(db.Q, string, *db.AgentState, int64) { d.w.call("nudge") }
 func (d wDelivery) SessionPresent(string) bool                                { return d.w.present }
 func (d wDelivery) HasBackgroundWork(db.Q, string) bool                       { return d.w.bgWork }
-func (d wDelivery) IdleSince(db.Q, string) (int64, bool)                      { return d.w.idleSince, d.w.idleHave }
 
 type wMessaging struct {
 	Messaging
@@ -158,10 +148,6 @@ func (l wLifecycle) CloseAgent(_ db.Q, a string, _ Status) (bool, string) {
 	l.w.call("close %s", a)
 	return l.w.closeOK, l.w.closeWhy
 }
-func (l wLifecycle) CloseFresh(_ db.Q, a string, _ Status) (bool, string) {
-	l.w.call("closefresh %s", a)
-	return l.w.closeOK, l.w.closeWhy
-}
 func (l wLifecycle) RestartAgent(_ db.Q, a string, _ Status, by string, applying []string, cause string, fresh bool) (bool, string) {
 	how := ""
 	if fresh {
@@ -192,15 +178,6 @@ func (h wHandoff) PerformHandoff(_ db.Q, a string, t Trigger, dest string) bool 
 func (h wHandoff) CompactWaits(db.Q, string) bool              { return h.w.compactWait }
 func (h wHandoff) NoteHold(db.Q, string, int64) bool           { return h.w.hold }
 func (h wHandoff) NoteAtCacheEdge(db.Q, string, int64, Status) { h.w.call("cacheedge") }
-func (h wHandoff) NoteEnabled(string) bool                     { return h.w.noteEnabled }
-func (h wHandoff) NoteAsked(db.Q, string) (int, bool)          { return h.w.askedTurns, h.w.asked }
-func (h wHandoff) NoteAsk(_ db.Q, a, why string) bool {
-	h.w.call("ask %s %s", a, why)
-	return h.w.askOK
-}
-func (h wHandoff) NoteAnsweredTurn(db.Q, string) bool   { return h.w.answered }
-func (h wHandoff) NoteText(db.Q, string) (string, bool) { return h.w.noteText, h.w.noteText != "" }
-func (h wHandoff) AskMarginS() int                      { return 30 }
 
 type wConfig struct{ w *world }
 
@@ -214,10 +191,6 @@ func (c wConfig) Flag(key string, def bool) bool {
 	return def
 }
 
-type wCost struct{ w *world }
-
-func (c wCost) ReadCache(string) *CacheClock { return c.w.cache }
-
 // newWorld is a tick over scripted ports at time 10_000 with one open agent, "a", in IDLE.
 func newWorld(t *testing.T) (*Tick, *world) {
 	t.Helper()
@@ -225,7 +198,7 @@ func newWorld(t *testing.T) (*Tick, *world) {
 		triggers: true, present: true}
 	tk := &Tick{Q: openDB(t), Log: func(s string) { w.logs = append(w.logs, s) }, Now: func() int64 { return 10_000 },
 		Host: wHost{w: w}, Usage: wUsage{w: w}, Delivery: wDelivery{w: w}, Messaging: wMessaging{w: w}, Lifecycle: wLifecycle{w: w},
-		Handoff: wHandoff{w: w}, Config: wConfig{w}, Cost: &CostPilot{Ports: wCost{w}}}
+		Handoff: wHandoff{w: w}, Config: wConfig{w}}
 	return tk, w
 }
 
