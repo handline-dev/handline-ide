@@ -115,6 +115,7 @@ var layer = map[string]int{
 	"adminwrites":          4,
 	"nodes":                4,
 	"placement":            4,
+	"wsmove":               4,
 	"chatwrites":           4,
 	"deskrpc":              4,
 	"rpctest":              3,

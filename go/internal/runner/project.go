@@ -12,8 +12,15 @@ import (
 
 // project is runner.project: the master makes a project's folder on this machine. op "check" reads a folder as a project keeps it,
 // "make" makes a new one under this machine's projects folder past the taken ones, "init" makes a folder a git checkout, "clone" clones
-// a repository, "undo" takes back what a failed create made.
+// a repository, "undo" takes back what a failed create made; the ops of a move (projectdir.Ops) copy a project's folders to or from here.
 func (r *Runner) project(p map[string]any) (any, error) {
+	if op, _ := p["op"].(string); slices.Contains(projectdir.Ops, op) {
+		got, err := projectdir.Serve(op, p)
+		if err != nil {
+			return nil, projectRefusal(err)
+		}
+		return got, nil
+	}
 	limit := projectdir.InitLimit
 	if p["op"] == "clone" {
 		limit = projectdir.CloneLimit

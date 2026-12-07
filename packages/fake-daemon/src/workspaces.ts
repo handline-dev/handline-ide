@@ -22,7 +22,7 @@ interface Host {
 }
 type Ok = (said: string, extra?: object) => object;
 
-const METHODS = /^(workspaces\.list|workspace\.(create|set|delete))$/;
+const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move))$/;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const HOME = '/Users/me';
 /** Folders that are there but in no git checkout: taken as plain folders (git false). Any other unknown folder is not_found. */
@@ -210,6 +210,8 @@ export class FakeWorkspaces {
         return this.create(p, ok, actor);
       case 'workspace.set':
         return this.set(p, ok);
+      case 'workspace.move':
+        return this.move(p, ok);
       default:
         return this.remove(p, ok, actor);
     }
@@ -384,6 +386,17 @@ export class FakeWorkspaces {
       said.push(tint >= 0 ? `Its tint is ${tint}.` : 'Its tint is picked from its key.');
     }
     return newIcon || newTint;
+  }
+
+  /** workspace.move: the workspace's machine is the one given at once; the copy and the wait for turns are the daemon's. */
+  private move(p: Record<string, unknown>, ok: Ok) {
+    const { seg, ws } = this.find(p.workspace);
+    if (typeof p.machine !== 'string' || !p.machine) throw invalidParams("machine is a machine's node id", 'machine');
+    if (p.machine === this.machineOf(seg)) throw refused({ gate: 'state', reason: `${ws.name} is on that machine already.` });
+    if (p.machine === SELF_NODE) this.machines.delete(seg);
+    else this.machines.set(seg, p.machine);
+    this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    return ok(`${ws.name} moved: its agents' next sessions start there from their handoffs.`);
   }
 
   /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. One with a turn running is held until
