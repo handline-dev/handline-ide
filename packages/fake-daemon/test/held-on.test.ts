@@ -39,3 +39,17 @@ test("a lent machine's node.status row lists lacks only for agents whose workspa
   ]);
   client.close();
 });
+
+test("a lent machine's node.status row carries mem_pct: a number when On and online, null when Off or offline, the seed's when it sets one", async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'devices');
+  daemon.admin.lend({ id: 'd-full', name: 'full', kind: 'mac', on: true, lent: { mem_pct: 97 } });
+  await client.start();
+  const rows = (await client.call('node.status', {})).nodes;
+  const mem = (name: string) => rows.find((n) => n.name === name)?.mem_pct;
+  assert.equal(typeof mem('Studio'), 'number');
+  assert.equal(mem('Air'), null);
+  assert.equal(mem('old-mini'), null, 'On but offline');
+  assert.equal(mem('full'), 97);
+  client.close();
+});

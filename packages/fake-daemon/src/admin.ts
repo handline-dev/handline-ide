@@ -1,7 +1,7 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
 import { listed, newestOf, updateEach } from '#src/deviceload.ts';
-import { lacksOn, MASTER_VERSION } from '#src/nodelacks.ts';
+import { lacksOn, MASTER_VERSION, type Lent } from '#src/nodelacks.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
@@ -18,21 +18,6 @@ type Accepted = (said: string) => unknown;
 /** The methods this answers. */
 const ADMIN =
   /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
-
-/** What a seeded lent machine's node row says beyond the defaults. */
-export type Lent = Partial<{
-  online: boolean;
-  last_seen: Timestamp;
-  load: { cores: number; cpu_pct: number; ram_total: number; ram_free: number; agents_rss: number };
-  battery: boolean;
-  /** Why an agent of a workspace on it cannot start there, beyond the machine's own reasons. */
-  lacks: { agent: string; why: string }[];
-  blockers: { kind: 'login' | 'cli' | 'version' | 'push'; text: string }[];
-  /** Its Handline version, the master's (MASTER_VERSION) when left out. */
-  version: string;
-  /** The Mac app around it: its version and the newer one ready ('' for none). */
-  app: { version: string; ready: string } | null;
-}>;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -154,6 +139,7 @@ export class FakeAdmin {
           device: d.id,
           cpu_limit_pct: this.cpuLimitOf(d.id),
           cpu_hour_pct: d.on ? 12 : null,
+          mem_pct: d.on && n.row.online !== false && d.connected !== false ? 46 : null,
           load: null,
           battery: null,
           ...n.row,

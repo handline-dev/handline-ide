@@ -1,10 +1,27 @@
-// A lent machine's node.status lacks: one per agent whose workspace is on it, worded with the machine's name first, as placement says it.
-import type { Device } from '@handline/contract';
+// A seeded lent machine's node row, and its node.status lacks: one per agent whose workspace is on it, worded with the machine's name first, as placement says it.
+import type { Device, Timestamp } from '@handline/contract';
 
 /** The fake master's Handline version, on its own node.status row. */
 export const MASTER_VERSION = '5d6e7f8';
 
 type Lack = { agent: string; why: string };
+
+/** What a seeded lent machine's node row says beyond the defaults. */
+export type Lent = Partial<{
+  online: boolean;
+  last_seen: Timestamp;
+  load: { cores: number; cpu_pct: number; ram_total: number; ram_free: number; agents_rss: number };
+  battery: boolean;
+  /** Its memory in use in percent, null with no heartbeat. */
+  mem_pct: number | null;
+  /** Why an agent of a workspace on it cannot start there, beyond the machine's own reasons. */
+  lacks: { agent: string; why: string }[];
+  blockers: { kind: 'login' | 'cli' | 'version' | 'push'; text: string }[];
+  /** Its Handline version, the master's (MASTER_VERSION) when left out. */
+  version: string;
+  /** The Mac app around it: its version and the newer one ready ('' for none). */
+  app: { version: string; ready: string } | null;
+}>;
 
 /** The machine's own reason first (offline, another build, Off), else the seed's for that agent. */
 export function lacksOn({
