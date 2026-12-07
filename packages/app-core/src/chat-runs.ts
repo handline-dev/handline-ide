@@ -223,3 +223,11 @@ export function dropFirstSession(entries: TimelineEntry[], { older }: { older: b
 /** Nothing drawn yet but session lines: the chat shows its opening headline. */
 export const noMessageYet = (entries: readonly TimelineEntry[]): boolean =>
   entries.every((e) => drawsNothing(e) || (e.kind === 'item' && !!e.item.session));
+
+/** Whether the row at `i` is a task comment whose task is in the card right above it: that card already names the task. */
+export function cardAboveNamesTask(rows: readonly object[], i: number): boolean {
+  const r = rows[i] as Partial<Extract<TimelineEntry, { kind: 'item' }>>;
+  const task = r.kind === 'item' ? r.item?.task_comment?.task : undefined;
+  const above = rows[i - 1];
+  return task != null && !!above && 'events' in above && (above as TaskCard).events.some((e) => e.id === `T${task}`);
+}
