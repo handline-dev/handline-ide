@@ -12,6 +12,11 @@ describe('where a navigate from the shell goes', () => {
     expect(at('stats')).toEqual({ to: 'page', opens: 'usage', label: 'Usage' });
   });
 
+  it('opens a notice of a machine in Settings > Devices and of an account in Usage', () => {
+    expect(at('devices', '', 'notice')).toEqual({ to: 'settings', section: 'devices' });
+    expect(at('usage', '', 'notice')).toEqual({ to: 'page', opens: 'usage', label: 'Usage' });
+  });
+
   it("opens the tray's Needs you as Requests", () => {
     expect(at('inbox', '', 'tray')).toEqual({ to: 'page', opens: 'requests', label: 'Requests' });
   });

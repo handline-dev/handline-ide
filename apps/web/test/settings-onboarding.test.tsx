@@ -62,18 +62,12 @@ describe('Settings > Onboarding', () => {
 });
 
 describe('Settings > Notifications', () => {
-  it('turns one kind off for every device, the others staying on by default', async () => {
+  it('turns one kind off for every device, the others and the sound staying on by default', async () => {
     await mount(<NotificationsTab />);
     const sw = [...el.querySelectorAll('[role=switch]')];
-    expect(sw.map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'true', 'true', 'false', 'true']);
+    expect(sw.map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'true', 'true', 'true', 'true']);
     await act(async () => (sw[2] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ key: 'push_stall', value: false });
-  });
-  it('sets notices to show only when Handline is not in front, and turns the sound off', async () => {
-    await mount(<NotificationsTab />);
-    const sw = [...el.querySelectorAll('[role=switch]')];
-    await act(async () => (sw[4] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ key: 'push_only_away', value: true });
+    expect(set).toHaveBeenCalledWith({ key: 'push_review', value: false });
     await act(async () => (sw[5] as HTMLElement).click());
     expect(set).toHaveBeenCalledWith({ key: 'push_sound', value: false });
   });

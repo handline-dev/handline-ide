@@ -1,5 +1,5 @@
-import { RpcError, type DaemonClient, type Event } from '@handline/client';
-import { badgeText, noticeFor, suppressed, type Notice } from '#src/notices.ts';
+import type { DaemonClient, Event } from '@handline/client';
+import { badgeText, noticeOf, withdrawOf, type Notice } from '#src/notices.ts';
 
 /** The part of the client the desk uses. */
 export type Feed = Pick<DaemonClient, 'onEvent' | 'onGap' | 'onState' | 'subscribe' | 'call' | 'state'>;
@@ -8,31 +8,28 @@ export type Feed = Pick<DaemonClient, 'onEvent' | 'onGap' | 'onState' | 'subscri
 export interface Ports {
   /** `text` is the badge ('99+' past two digits), `count` the exact number the tray line shows. */
   setBadge(text: string, count: number): void;
-  /** `silent`: no system sound. */
-  notify(n: Notice, onClick: () => void, silent: boolean): void;
-  screen(): { focused: boolean; agent: string | null };
+  /** Shows the notice, in place of one shown under its id; `gone` runs when it closes by any means. */
+  notify(n: Notice, on: { click: () => void; gone: () => void }): void;
+  /** Takes down the notice shown under this id, if any. */
+  withdraw(id: string): void;
+  /** A Handline window is in front. */
+  front(): boolean;
   /** A notice was clicked: show the window, and take the page to the notice's target if it has one. */
   open(n: Notice): void;
 }
 
-/** The setting that turns off the desktop notice for each notifications event; an event not listed (a proposal) has no switch. */
-const PUSH_KEY = {
-  prompt_asked: 'push_prompt_asked',
-  task_done: 'push_task_done',
-  stall: 'push_stall',
-  account_out: 'push_account_out',
-} as const;
-
 /** Keeps the badge on the founder's turn, the daemon's count summed over this Mac's daemon and every joined cluster's master, as the
- * sidebar shows it, and raises one native notice per notifications event of this Mac's daemon. */
+ * sidebar shows it, and shows the daemon's notices from all of them, one per notice id, while no Handline window is in front. */
 export class Desk {
   private client: Feed;
   private ports: Ports;
   private masters: () => Feed[];
   private off: (() => void)[] = [];
-  private seen = new Set<number>();
+  /** What each shown notice says, by id: the same notice again (a replay, a second board) is not shown twice. */
+  private shown = new Map<string, string>();
   /** The masters this desk listens to, and each daemon's last count, kept while it does not answer. */
   private heard = new WeakSet<Feed>();
+  private boards = 0;
   private counts = new WeakMap<Feed, number>();
   /** The newest refresh: an older one that answers later sets no badge. */
   private asked = 0;
@@ -45,19 +42,14 @@ export class Desk {
   /** Safe to call again after it threw: the handlers are added once, the subscription is asked for again. */
   async start(): Promise<void> {
     if (!this.off.length) this.listen();
-    await this.client.subscribe(['for_you', 'notifications']);
-    // A daemon that does not serve proposals yet refuses the topic; that must not take the badge and the other notices with it.
-    await this.client.subscribe(['proposals']).catch((e) => {
-      if (!(e instanceof RpcError && e.code === 'bad_request')) throw e;
-    });
+    await this.client.subscribe(['for_you']);
     await this.refresh();
   }
 
   private listen(): void {
     this.off.push(
       this.client.onEvent((e) => {
-        if (e.topic === 'for_you') void this.refresh();
-        if (e.topic === 'notifications' || e.topic === 'proposals') this.raise(e);
+        if (e.topic === 'for_you') this.heardFor(e, 'own');
       }),
     );
     this.off.push(...this.counted(this.client));
@@ -78,9 +70,11 @@ export class Desk {
     for (const m of this.masters()) {
       if (this.heard.has(m)) continue;
       this.heard.add(m);
+      // A master's own key for its notices: its task and proposal numbers are not this Mac's.
+      const board = `m${++this.boards}`;
       this.off.push(
         m.onEvent((e) => {
-          if (e.topic === 'for_you') void this.refresh();
+          if (e.topic === 'for_you') this.heardFor(e, board);
         }),
         ...this.counted(m),
       );
@@ -114,26 +108,22 @@ export class Desk {
     }
   }
 
-  private raise(e: Event): void {
-    const n = noticeFor(e);
-    if (!n || this.seen.has(e.cursor)) return;
-    this.seen.add(e.cursor);
-    const screen = this.ports.screen();
-    if (suppressed(n, screen)) return;
-    const key = PUSH_KEY[n.event as keyof typeof PUSH_KEY];
-    void this.values().then((v) => {
-      if (key && v[key] === false) return;
-      if (v.push_only_away === true && screen.focused) return;
-      this.ports.notify(n, () => this.ports.open(n), v.push_sound === false);
+  /** `board` keys the notice ids; a master's notice opens only the window, since its numbers would open this Mac's items. */
+  private heardFor(e: Event, board: string): void {
+    if (e.type !== 'for_you.notice') void this.refresh();
+    const gone = withdrawOf(e);
+    if (gone !== null && this.shown.delete(`${board}|${gone}`)) this.ports.withdraw(`${board}|${gone}`);
+    const got = noticeOf(e);
+    if (!got) return;
+    const n: Notice = { ...got, id: `${board}|${got.id}`, target: board === 'own' ? got.target : null };
+    const says = `${n.title}\n${n.body}`;
+    if (this.shown.get(n.id) === says || this.ports.front()) return;
+    this.shown.set(n.id, says);
+    this.ports.notify(n, {
+      click: () => this.ports.open(n),
+      gone: () => {
+        if (this.shown.get(n.id) === says) this.shown.delete(n.id);
+      },
     });
-  }
-
-  /** Read at each notice, so a switch turned off in the page holds back the next one; a daemon that does not answer or has no key raises it as before. */
-  private async values(): Promise<Record<string, unknown>> {
-    try {
-      return (await this.client.call('settings.get', {})).values ?? {};
-    } catch {
-      return {};
-    }
   }
 }
