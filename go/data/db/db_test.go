@@ -206,3 +206,23 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+func TestCursorsMoveOnlyAsTheirWriteSays(t *testing.T) {
+	q := open(t)
+	must(t, SetCursorIfNone(q, "c", 5, 1))
+	must(t, SetCursorIfNone(q, "c", 9, 1))
+	must(t, RaiseCursor(q, "c", 3))
+	must(t, MoveCursor(q, "c", 4, 8))
+	if id, _ := Cursor(q, "c"); id != 5 {
+		t.Fatal(id)
+	}
+	must(t, MoveCursor(q, "c", 5, 8))
+	must(t, RaiseCursor(q, "c", 10))
+	must(t, TouchCursor(q, "c", 77))
+	if id, _ := Cursor(q, "c"); id != 10 {
+		t.Fatal(id)
+	}
+	if at, _, _ := CursorUpdated(q, "c"); at != 77 {
+		t.Fatal(at)
+	}
+}
