@@ -103,7 +103,6 @@ scheduler/agentload/agentload.go
 scheduler/leasestore/leasestore.go
 scheduler/lifecycle/close.go
 scheduler/lifecycle/handoffmove.go
-scheduler/lifecycle/reconciler.go
 scheduler/pause/pause.go
 scheduler/procload/procload.go
 scheduler/runs/runs.go
