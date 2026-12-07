@@ -27,26 +27,6 @@ test("only the window's top frame on the served origin may call", () => {
   assert.equal(fromWindow({ senderFrame: null }, ORIGIN), false);
 });
 
-test('screen keeps the last agent, null clears it, and a call from another sender or with a bad argument changes nothing', () => {
-  const page = new Page(ORIGIN);
-  assert.equal(page.agent, null); // before the first call
-  assert.deepEqual(page.screen(top, { agent: 'handline.architect' }), { ok: true });
-  assert.equal(page.agent, 'handline.architect');
-  const refused = [
-    page.screen({ senderFrame: { url: 'https://evil.example/', parent: null } }, { agent: 'x' }),
-    page.screen(top, { agent: 7 }),
-    page.screen(top, { agent: 'x', extra: 1 }),
-    page.screen(top, {}),
-    page.screen(top, 'x'),
-    page.screen(top, null),
-    page.screen(top, { agent: 'x'.repeat(513) }),
-  ];
-  for (const r of refused) assert.equal(r.ok === false && r.code === 'bad_request', true);
-  assert.equal(page.agent, 'handline.architect');
-  assert.deepEqual(page.screen(top, { agent: null }), { ok: true });
-  assert.equal(page.agent, null);
-});
-
 test('unsent is unknown until the page calls it, then follows the page; only a boolean from the window counts', () => {
   const page = new Page(ORIGIN);
   const [on, off] = [true, false]; // the IPC argument as the page sends it
@@ -83,11 +63,11 @@ test('the page API says api 1 and sends each call on its own channel', async () 
   const { ipc, calls } = fakeIpc();
   const api = makeApi(ipc);
   assert.equal(api.api, 1);
-  assert.deepEqual(await api.screen({ agent: 'a' }), { ok: true });
   assert.deepEqual(await api.unsent(true), { ok: true });
+  assert.deepEqual(await api.minSize!({ width: 1, height: 1 }), { ok: true });
   assert.deepEqual(calls, [
-    [CHANNELS.screen, { agent: 'a' }],
     [CHANNELS.unsent, true],
+    [CHANNELS.minSize, { width: 1, height: 1 }],
   ]);
 });
 
@@ -106,7 +86,7 @@ test('onFullScreen tells the state at once and each change, until it is stopped'
 test('a call that the shell fails comes back as a result, not a throw', async () => {
   const f = fakeIpc();
   f.ipc.fail = new Error('no handler');
-  const r = await makeApi(f.ipc).screen({ agent: 'a' });
+  const r = await makeApi(f.ipc).unsent(true);
   assert.deepEqual(r, { ok: false, code: 'bad_request', message: 'no handler' });
 });
 
