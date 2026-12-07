@@ -74,9 +74,18 @@ func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows,
 	if err != nil {
 		return nil, err
 	}
+	b, err := e.loadBoard()
+	if err != nil {
+		return nil, err
+	}
 	for _, m := range notes {
 		tid := m.i("task_id")
 		if byTask[tid] != nil || !db.ToPerson(m.str("body")) || hide.comment(m.i("id"), m.str("author"), m.str("body")) {
+			continue
+		}
+		if draft, err := e.isDraft(b, tid); err != nil {
+			return nil, err
+		} else if draft { // as in ForYou: news on a draft waits until it is queued
 			continue
 		}
 		if addr.Lead(m.str("body")) != e.person() { // the person the comment opens with
@@ -98,10 +107,6 @@ func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows,
 		}
 	}
 	later = kept
-	b, err := e.loadBoard()
-	if err != nil {
-		return nil, err
-	}
 	for _, rows := range [][]map[string]any{answer, later} {
 		if err := e.orderRows(rows, b); err != nil {
 			return nil, err
