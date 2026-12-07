@@ -35,10 +35,8 @@ export const scheduledText = (body: string): string => body.replace(/^\[schedule
 
 /** Whether a line draws nothing (a session a move started, an empty item or message): the chat line's own rules, so a run of task cards
  * is not cut by a line nobody sees. Which messages are in the chat at all is the daemon's (chat.messages). */
-const moved = (i: { account_moved?: unknown; move_failed?: unknown; machine_moved?: unknown }) =>
-  !!(i.account_moved || i.move_failed || i.machine_moved);
-const said = (i: { kind: string; account_moved?: unknown; move_failed?: unknown; machine_moved?: unknown }) =>
-  i.kind === 'bash' || moved(i);
+const moved = (i: { account_moved?: unknown; move_failed?: unknown }) => !!(i.account_moved || i.move_failed);
+const said = (i: { kind: string; account_moved?: unknown; move_failed?: unknown }) => i.kind === 'bash' || moved(i);
 
 export function drawsNothing(e: TimelineEntry): boolean {
   if (e.kind === 'item')
