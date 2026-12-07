@@ -114,7 +114,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `dev_mode` | off | Developer switches in the app. |
 | `push_allow`, `push_decide`, `push_review`, `push_done`, `push_by_hand` | on | Whether the founder gets a notification of each kind (see Notifications below). |
 | `push_sound` | on | Whether a notification plays a sound; off, every one is silent. |
-| `push_prompt_asked`, `push_task_done`, `push_stall`, `push_account_out`, `push_only_away` | on, `push_only_away` off | Read only by the desktop's own notices, not by the daemon's. |
 
 The push keys for sending (`push_apns_*`, `push_fcm_credentials`) hold the credentials for
 notifications; they are not in the Settings page.

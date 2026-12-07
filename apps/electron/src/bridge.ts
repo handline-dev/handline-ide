@@ -8,7 +8,6 @@ import { doorsOf, type Door, type OfferInput } from '#src/mode.ts';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
 
 export const CHANNELS = {
-  screen: 'handline:screen',
   unsent: 'handline:unsent',
   minSize: 'handline:minSize',
   navigate: 'handline:navigate',
@@ -85,20 +84,10 @@ const MAX_NAME = 512;
 
 /** What the page last told the shell. `unsent` is null until the page has called it once: until then the shell probes the page itself. */
 export class Page {
-  agent: string | null = null;
   unsent: boolean | null = null;
   private origin: string;
   constructor(origin: string) {
     this.origin = origin;
-  }
-
-  screen(e: Sender, arg: unknown): Reply {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    if (!isObject(arg, ['agent'])) return bad('screen takes { agent }');
-    const agent = arg.agent;
-    if (agent !== null && (typeof agent !== 'string' || agent.length > MAX_NAME)) return bad('agent is a name or null');
-    this.agent = agent;
-    return { ok: true };
   }
 
   setUnsent(e: Sender, arg: unknown): Reply {
@@ -313,13 +302,6 @@ export class Settings {
 
 const optionalName = (v: unknown): boolean => v === undefined || (typeof v === 'string' && v.length > 0 && v.length <= MAX_NAME);
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** A plain object with exactly these keys. */
-function isObject(v: unknown, keys: string[]): v is Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const have = Object.keys(v);
-  return have.length === keys.length && keys.every((k) => have.includes(k));
-}
 
 export interface UpdateChannelDeps {
   /** The channel updates come from; null for a build that reads none (a checkout). */

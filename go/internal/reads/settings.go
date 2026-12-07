@@ -132,11 +132,8 @@ func (e *Env) settingsValues() map[string]any {
 		team.LandedDeadlineKey:         team.LandedDeadline(e.Home),
 		team.ScreenFixLinesKey:         team.ScreenFixLinesOf(e.Home, nil),
 		handoff.PromptKey:              handoffPrompt(s.TextSetting("", handoff.PromptKey)),
-		// Whether each notifications event raises a notice on the founder's devices; the event is on the topic either way.
-		"push_prompt_asked": s.Flag("push_prompt_asked", true), "push_task_done": s.Flag("push_task_done", true),
-		"push_stall": s.Flag("push_stall", true), "push_account_out": s.Flag("push_account_out", true),
-		"push_only_away": s.Flag("push_only_away", false), "push_sound": s.Flag("push_sound", true),
-		loadgate.AgentCapKey: limits.Agents, loadgate.LoadPctKey: limits.LoadPct, loadgate.RAMFreePctKey: limits.RAMFreePct, loadgate.DiskFreeGBKey: limits.DiskFreeGB,
+		NoticeSoundKey:                 s.Flag(NoticeSoundKey, noticeOnByDefault),
+		loadgate.AgentCapKey:           limits.Agents, loadgate.LoadPctKey: limits.LoadPct, loadgate.RAMFreePctKey: limits.RAMFreePct, loadgate.DiskFreeGBKey: limits.DiskFreeGB,
 		keepawake.Key: keepawake.ModeOf(cfg), housekeeping.OrphansKey: housekeeping.OrphansModeOf(cfg),
 		usage.PaceTargetKey: pace.Target, usage.PaceBurstKey: pace.Burst,
 		usage.SubagentGuardKey:          s.Flag(usage.SubagentGuardKey, false),

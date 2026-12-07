@@ -102,8 +102,6 @@ export interface ShellDaemon {
 export interface ShellApi {
   /** Present when the shell is there; a change that breaks a call makes it 2. */
   api: 1;
-  /** The agent whose workspace is on screen, or null. */
-  screen(s: { agent: string | null }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** True while a restart would lose something. */
   unsent(on: boolean): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The least size the window may be resized to, so the layout's panes keep their minimum. Absent from a shell without windows. */

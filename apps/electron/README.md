@@ -39,7 +39,7 @@ A device the daemon no longer knows (revoked, or a token from an older pairing) 
 
 A notice's click takes the page to its target (`onNavigate`). There is no badge on Windows, and only the count on Linux.
 
-The page's side is `window.handline` (docs/electron-bridge.md): `screen` (which agent is on screen, so no notice for it), `unsent` (whether a restart would lose something) and `onNavigate`. `src/preload.ts` is bundled to `dist/preload.cjs`; every call is checked for its sender and its arguments in `src/bridge.ts`. Until the page has called `unsent` once, the shell probes the page itself.
+The page's side is `window.handline` (docs/electron-bridge.md): `unsent` (whether a restart would lose something) and `onNavigate`. `src/preload.ts` is bundled to `dist/preload.cjs`; every call is checked for its sender and its arguments in `src/bridge.ts`. Until the page has called `unsent` once, the shell probes the page itself.
 
 ## Packaging
 
