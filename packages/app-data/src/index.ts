@@ -33,3 +33,4 @@ export * from '#src/task-seen.ts';
 export * from '#src/generated/enums.ts';
 /** For an app's suspense boundary: a retry after a failed read reads again (React Query lives here). */
 export { QueryErrorResetBoundary } from '@tanstack/react-query';
+export * from '#src/older.ts';

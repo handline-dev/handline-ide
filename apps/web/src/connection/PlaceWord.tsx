@@ -1,5 +1,6 @@
 // Where something is: a cluster's or a machine's icon and name, in the sidebar's small muted look.
 import { useRead } from '@handline/app-data';
+import { useThisDevice } from '@handline/app-react';
 import { Laptop, type LucideIcon } from 'lucide-react';
 
 /** An icon and a name; `warn` draws it in the warning colour. The icon goes first where there is no room. */
@@ -28,14 +29,16 @@ export function PlaceWord({
 export function useMachines() {
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const device = useThisDevice();
   return {
     many: nodes.length > 1,
     name: (id: string) => byId.get(id)?.name ?? 'another machine',
-    self: (id: string) => !!byId.get(id)?.self,
+    // A joined app reaches the master as a paired device: its own machine is the node of its device, not the daemon's.
+    self: (id: string) => (device ? byId.get(id)?.device === device : !!byId.get(id)?.self),
   };
 }
 
-/** A machine of the board: its name, and "this Mac" on the one the app's daemon runs on. */
+/** A machine of the board: its name, and "this Mac" on the one the app runs on. */
 export function MachineWord({ id }: { id: string }) {
   const m = useMachines();
   return <PlaceWord icon={Laptop} name={m.self(id) ? `${m.name(id)} · this Mac` : m.name(id)} />;

@@ -161,6 +161,12 @@ func TestSettingSetRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 	if d := errOf(t, r.settingSet("alice", `"key":"effort","agent":"gone","value":"high"`, "b9")); d["code"] != "not_found" {
 		t.Errorf("an agent that is not there: %v", d)
 	}
+	if d := errOf(t, r.settingSet("alice", `"key":"nope","value":1`, "b10")); d["unknown"] != "setting" {
+		t.Errorf("an unknown key says so in its data: %v", d)
+	}
+	if d := errOf(t, r.settingSet("alice", `"key":"push_sound","value":"loud"`, "b11")); d["unknown"] != nil {
+		t.Errorf("a known key with a bad value is no unknown setting: %v", d)
+	}
 }
 
 // Each change that widens an agent's power, and the same setting moved the other way, which an agent makes on its own.

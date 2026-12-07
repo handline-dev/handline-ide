@@ -34,7 +34,9 @@ export function classify(e: unknown): Failure {
             held: e.gate === 'dirty' ? heldFromData(e.data) : undefined,
           };
     case 'bad_request':
-      return e.data?.method ? { kind: 'not_served' } : { kind: 'other', message: e.message };
+      return e.data?.method || e.data?.field === 'method' || e.data?.unknown === 'setting'
+        ? { kind: 'not_served' }
+        : { kind: 'other', message: e.message };
     default:
       return { kind: 'other', message: e.message };
   }

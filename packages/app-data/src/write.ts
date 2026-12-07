@@ -9,6 +9,7 @@ import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/rea
 import { NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
 import { holdReads } from '#src/reread.ts';
+import { olderCall, tellOlder } from '#src/older.ts';
 import type { WriteSpec } from '#src/write-spec.ts';
 
 /** Every method the UI may write: the contract's methods that are in none of the other lists. */
@@ -65,7 +66,9 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
     onError: (e, p, mine) => {
       const handled = spec.fail?.(ctx(), p as never, e) ?? false;
       if (!handled) restore(qc, mine?.snapshot ?? []);
-      if (!spec.asks?.(e)) store.reportError(spec.label, e, () => again.current(p));
+      const side = olderCall(e, store.client.hello);
+      if (side) tellOlder({ side, client: store.client, what: spec.label });
+      else if (!spec.asks?.(e)) store.reportError(spec.label, e, () => again.current(p));
     },
     onSuccess: (r, p) => {
       spec.reconcile?.(ctx(), p as never, r as never);
