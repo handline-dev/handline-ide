@@ -127,6 +127,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
 			works = TaskWorks(home, me, tid)
 			screen = readScreen(c.Server().DB, home, me, tid, to)
+			if why := foldRefusal(c.Server().DB, home, me, tid, screen); why != "" {
+				return nil, refusal(why)
+			}
 		}
 		var tests map[string]foundTest // each test answer as the change shows it: read before the write
 		if len(given) > 0 {

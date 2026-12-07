@@ -29,6 +29,7 @@ const KINDS: Record<Key, { valid: (v: unknown) => boolean; kind: string; on: (v:
   mode_max: { valid: (v) => v === '' || MODES.includes(v as string), kind: `empty or ${MODES.join(', ')}`, on: (v) => v !== '' },
   review_required: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
   summary_required: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
+  fold_required: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
   land_by: { valid: (v) => typeof v === 'string', kind: "an agent's name or key (its key is kept)", on: (v) => v !== '' },
   land_check: { valid: (v) => typeof v === 'string', kind: 'a shell command', on: (v) => v !== '' },
   office_arrange: { valid: (v) => v === '' || v === 'lead' || v === 'team', kind: 'empty, lead or team', on: (v) => v !== '' },

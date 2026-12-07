@@ -461,3 +461,14 @@ func summary(tid int64, shown []string, earlier int) string {
 	}
 	return head + ":\n" + strings.Join(shown, "\n")
 }
+
+// LastHandoffFrom is who last handed task to agent; "" when nobody did.
+func LastHandoffFrom(q Q, task int64, agent string) (string, error) {
+	var from sql.NullString
+	err := q.QueryRow(`SELECT json_extract(payload, '$.from') FROM events WHERE kind = 'task_handoff' AND json_valid(payload)
+		AND json_extract(payload, '$.task_id') = ? AND json_extract(payload, '$.to') = ? ORDER BY id DESC LIMIT 1`, task, agent).Scan(&from)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return from.String, err
+}

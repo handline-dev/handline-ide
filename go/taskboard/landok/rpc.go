@@ -11,7 +11,7 @@ import (
 )
 
 // Register adds land.check: whether what agent would push, its commit tip over the default branch, lands only screen work an OK holds
-// for. The commits are read in the folder the roster keeps for agent, never one the caller names.
+// for, and holds no task's commits that redo each other where fold_required is kept (Check). The commits are read in the folder the roster keeps for agent, never one the caller names.
 func Register(s *rpc.Server, d *sql.DB, home string) {
 	s.Register("land.check", rpc.Method{Read: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		agent, _ := p["agent"].(string)
@@ -48,13 +48,15 @@ func Gated(rules []team.KeptRule) bool {
 }
 
 // Check is whether agent may push tip to the default branch, and why. A refusal names each stretch of tip over the default branch's Ref
-// that lands screen work with no OK, one per line; what cannot be read is a refusal too. A workspace with no land gate passes unread.
+// that lands screen work with no OK, one per line, where the workspace holds the land gate, and each task whose commits redo each other
+// (gitrun.Redos), where it keeps fold_required; what cannot be read is a refusal too. A workspace with neither passes unread.
 func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 	rules, ws, err := team.AgentRules(d, agent)
 	if err != nil {
 		return false, "its workspace's rules could not be read: " + err.Error(), nil
 	}
-	if !Gated(rules) {
+	gated, folds := Gated(rules), Folds(rules)
+	if !gated && !folds {
 		if ws == "" {
 			return true, fmt.Sprintf("%s is in no workspace, so it has no land gate", agent), nil
 		}
@@ -63,7 +65,7 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 	cfg, err := team.NewRoster(home).Read(agent)
 	repo, _ := cfg["repo"].(string)
 	if err != nil || repo == "" {
-		return false, fmt.Sprintf("%s has no repo in the roster, so what it pushes cannot be matched to an OK", agent), nil
+		return false, fmt.Sprintf("%s has no repo in the roster, so what it pushes cannot be read", agent), nil
 	}
 	if err := gitrun.Reach(repo); err != nil {
 		return false, fmt.Sprintf("%s cannot be read now: %v", repo, err), nil
@@ -76,21 +78,34 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 	if mb.RC != 0 {
 		return false, fmt.Sprintf("commit %s is not in %s's repo: %s", tip, agent, strings.TrimSpace(mb.Stderr)), nil
 	}
-	found, err := Find(d, repo, strings.TrimSpace(mb.Stdout), tip)
+	base := strings.TrimSpace(mb.Stdout)
+	var lines []string
+	if folds {
+		redos, err := gitrun.Redos(repo, base, tip)
+		if err != nil {
+			return false, "its commits could not be read: " + err.Error(), nil
+		}
+		if lines, err = foldLines(d, agent, redos); err != nil {
+			return false, "", err
+		}
+	}
+	if !gated {
+		if len(lines) == 0 {
+			return true, "no task's commits in it redo each other", nil
+		}
+		return false, strings.Join(lines, "\n"), nil
+	}
+	found, err := Find(d, repo, base, tip)
 	if err != nil {
 		return false, "its commits could not be read: " + err.Error(), nil
 	}
-	if len(found) == 0 {
-		return true, "", nil
-	}
-	lines := make([]string, len(found))
 	whole := false
-	for i, u := range found {
-		lines[i] = u.Line()
+	for _, u := range found {
+		lines = append(lines, u.Line())
 		whole = whole || u.Part == nil
 	}
 	if whole {
 		lines = append(lines, Next)
 	}
-	return false, strings.Join(lines, "\n"), nil
+	return len(lines) == 0, strings.Join(lines, "\n"), nil
 }

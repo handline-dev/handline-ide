@@ -25,10 +25,12 @@ const (
 	RuleReviewRequired = "review_required"
 	// RuleSummaryRequired refuses a finish handed to land_by that does not say what changes for the founder (summary, before, now).
 	RuleSummaryRequired = "summary_required"
-	RuleLandBy          = "land_by"
-	RuleLandCheck       = "land_check"
-	RuleOfficeArrange   = "office_arrange"
-	RuleOfficeHang      = "office_hang"
+	// RuleFoldRequired refuses a handoff to land_by, and a push, in which a later commit of a task rewrites lines an earlier one added.
+	RuleFoldRequired  = "fold_required"
+	RuleLandBy        = "land_by"
+	RuleLandCheck     = "land_check"
+	RuleOfficeArrange = "office_arrange"
+	RuleOfficeHang    = "office_hang"
 )
 
 // OfficeArrangers is who office_arrange lets arrange the office besides the founder, fewest first.
@@ -45,8 +47,8 @@ const (
 var ModeOrder = []string{"plan", "default", "acceptEdits", "auto"}
 
 // ruleOrder is the order rules are listed and rendered in.
-var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax, RuleReviewRequired, RuleSummaryRequired, RuleLandBy, RuleLandCheck,
-	RuleOfficeArrange, RuleOfficeHang}
+var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax, RuleReviewRequired, RuleSummaryRequired, RuleFoldRequired, RuleLandBy,
+	RuleLandCheck, RuleOfficeArrange, RuleOfficeHang}
 
 // atNextStart are the rules a running session keeps until its next start.
 var atNextStart = []string{RuleToolsDeny, RuleModeMax}
@@ -123,7 +125,7 @@ func ParseRule(key string, v any) (any, error) {
 			return nil, fmt.Errorf("%s is one of %s, or empty for no rule", key, strings.Join(choices, ", "))
 		}
 		return s, nil
-	default: // review_required, summary_required, office_hang
+	default: // review_required, summary_required, fold_required, office_hang
 		b, ok := v.(bool)
 		if !ok {
 			return nil, fmt.Errorf("%s is true or false", key)
@@ -139,7 +141,7 @@ func RuleFromText(key, text string) any {
 		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
 			return n
 		}
-	case RuleReviewRequired, RuleSummaryRequired, RuleOfficeHang:
+	case RuleReviewRequired, RuleSummaryRequired, RuleFoldRequired, RuleOfficeHang:
 		switch text {
 		case "true":
 			return true

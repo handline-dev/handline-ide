@@ -25,6 +25,7 @@ export const SETTINGS = {
   "review_flow": { label: "Founder reviews finished work", group: "Review", scopes: ["cluster"], kind: "bool", default: false, widens: "off", surface: true },
   "review_required": { label: "Review needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off", surface: true },
   "summary_required": { label: "Summary needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off", surface: true },
+  "fold_required": { label: "Fold redone commits", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off" },
   "screen_fix_lines": { label: "Lines a screen fix may change", group: "Review", scopes: ["cluster","agent"], kind: "int", min: 0, default: 150 },
   "land_by": { label: "Land by", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null },
   "land_check": { label: "Land check", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, widens: "any" },

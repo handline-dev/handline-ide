@@ -160,6 +160,10 @@ A finish handed to the land_by agent that comes before the founder (a Ready) may
 leads with it where the daemon words the Ready for the founder. A workspace's kept rule `summary_required` (Summary needed)
 refuses such a finish without it; it is off unless set.
 
+A workspace's kept rule `fold_required` (Fold redone commits), off unless set, refuses a handoff to the land_by agent, and `hl land check`
+refuses a push, when a later commit naming a task removes or rewrites lines an earlier commit naming the same task added in the
+same range: the maker folds them (one commit per separate change) and hands off again, and the land_by agent hands such a task back.
+
 ## Shared settings
 
 Whatever you put in `shared/.claude/` (`settings.json`, `CLAUDE.md`, `skills`, `agents`,
