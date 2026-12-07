@@ -138,7 +138,8 @@ export const TURN_SEEDS: Record<string, Seed> = {
   'revised-turn': (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
     const first = 'Ship the bell to beta now, or after the sound fix?\nI recommend now: the sound is a setting, off by default.';
-    const quote = '> the sound is a setting, off by default\n\nIt should be on by default. Does that change what you recommend?';
+    const quote =
+      '> Ship the bell to beta now, or after the sound fix?\n\nBeta testers asked for it.\n\n> the sound is a setting, off by default\n\nIt should be on by default. Does that change what you recommend?';
     const revised =
       'Ship the bell to beta now, or after the sound fix?\nI recommend after the fix: with the sound on by default, it must not double-play.';
     d.tasks.seed({
@@ -148,7 +149,16 @@ export const TURN_SEEDS: Record<string, Seed> = {
       title: 'Bell: when to ship to beta',
       state: 'doing',
       created: iso(45),
-      body: 'Decide when the bell goes to beta.',
+      body: 'Decide when the bell goes to beta.\n\n- The sound is on by default.\n- It plays once per ring.',
+      history: [
+        {
+          at: iso(10),
+          by: ARCH,
+          field: 'body',
+          was: 'Decide when the bell goes to beta.\n\n- The sound is a setting.\n- It plays once per ring.',
+          now: 'Decide when the bell goes to beta.\n\n- The sound is on by default.\n- It plays once per ring.',
+        },
+      ],
       comments: [
         { id: 31, at: iso(30), author: ARCH, text: first },
         { id: 32, at: iso(20), author: ME, text: quote },

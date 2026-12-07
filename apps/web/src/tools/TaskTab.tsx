@@ -27,6 +27,7 @@ import { showHistory } from '#src/tools/TaskDiff.tsx';
 import { CommentBox, type Reply } from '#src/tools/TaskComment.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
+import { briefVersions, FoldedComment, useRevisions } from '#src/tools/TaskRevision.tsx';
 import { QuoteTo, TaskQuotable, useTaskQuote } from '#src/tools/taskQuote.tsx';
 import { storyChat } from '#src/tools/Story.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
@@ -54,6 +55,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
   const me = useMe();
   const nameOf = useNameOf();
   useTaskSeen(id);
+  const history = useTaskHistory(id).data?.rows;
   const scroller = useRef<HTMLDivElement>(null);
   // The comment the box below answers, picked by Reply or a comment's Reference.
   const [replyTo, setReplyTo] = useTabState<Reply | null>('reply', null);
@@ -191,7 +193,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
                   <Flash text={t.body}>
                     <Clamped>
                       <TaskQuotable>
-                        <Markdown text={t.body} />
+                        <Markdown text={t.body} earlier={briefVersions(history).at(-2)?.text} />
                       </TaskQuotable>
                     </Clamped>
                   </Flash>
@@ -355,6 +357,7 @@ function Activity({
   // What was there when the task opened just shows; a comment or event that comes later, or a comment's new words, flash.
   const [first] = useState(() => new Set(items.map(keyOf)));
   const fresh = (i: ActivityItem) => (first.has(keyOf(i)) ? '' : 'just-changed');
+  const revisions = useRevisions(task, items);
   const me = useMe();
   const isOpen = (i: ActivityItem) =>
     !!open && i.turn === 'push' && ('comment' in open ? i.comment === open.comment : i.at === open.at) && isPerson(i.turnTo ?? '', me);
@@ -366,27 +369,31 @@ function Activity({
           i.kind === 'run' && i.proposal ? (
             <RunAsk key={keyOf(i)} p={i.proposal} who={i.who} at={i.at} />
           ) : i.kind === 'comment' ? (
-            <CommentRow
-              key={keyOf(i)}
-              i={i}
-              fresh={fresh(i)}
-              turn={isOpen(i)}
-              quoted={i.replyTo != null ? (items.find((r) => r.comment === i.replyTo)?.note ?? '(deleted)') : undefined}
-              onReply={onReply}
-              task={task}
-              okTaken={okFrom != null && i.comment === okFrom}
-              verdict={verdict?.row === i ? verdict.node : undefined}
-              summary={verdict?.row === i ? verdict.summary : undefined}
-              onEdited={
-                i.comment != null && earlierOf(i.comment).length
-                  ? () =>
-                      showHistory('Versions of this comment', [
-                        { text: earlierOf(i.comment)[0].was, at: i.at, by: i.who },
-                        ...earlierOf(i.comment).map((r) => ({ text: r.now, at: r.at, by: r.by })),
-                      ])
-                  : undefined
-              }
-            />
+            <Folded key={keyOf(i)} who={i.who} on={revisions.revised(i)}>
+              <CommentRow
+                key={keyOf(i)}
+                i={i}
+                fresh={fresh(i)}
+                turn={isOpen(i)}
+                quoted={i.replyTo != null ? (items.find((r) => r.comment === i.replyTo)?.note ?? '(deleted)') : undefined}
+                onReply={onReply}
+                task={task}
+                okTaken={okFrom != null && i.comment === okFrom}
+                verdict={verdict?.row === i ? verdict.node : undefined}
+                summary={verdict?.row === i ? verdict.summary : undefined}
+                onEdited={
+                  i.comment != null && earlierOf(i.comment).length
+                    ? () =>
+                        showHistory('Versions of this comment', [
+                          { text: earlierOf(i.comment)[0].was, at: i.at, by: i.who },
+                          ...earlierOf(i.comment).map((r) => ({ text: r.now, at: r.at, by: r.by })),
+                        ])
+                    : undefined
+                }
+                earlier={revisions.earlierOf(i)}
+                quoteMark={revisions.quoteMark(i)}
+              />
+            </Folded>
           ) : (
             <EventRow
               key={keyOf(i)}
@@ -402,3 +409,7 @@ function Activity({
     </Section>
   );
 }
+
+/** A comment a later one revises folds to one line; any other draws as it is. */
+const Folded = ({ on, who, children }: { on: boolean; who: string; children: ReactNode }) =>
+  on ? <FoldedComment who={who}>{children}</FoldedComment> : children;

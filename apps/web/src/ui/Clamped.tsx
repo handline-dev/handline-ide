@@ -11,7 +11,8 @@ export function Clamped({ children }: { children: ReactNode }) {
   }, [children]);
   return (
     <div>
-      <div ref={ref} className={whole ? '' : 'line-clamp-4'}>
+      {/* Room on the left, outside the clip, for a revised text's bar. */}
+      <div ref={ref} className={`-ml-3 pl-3 ${whole ? '' : 'line-clamp-4'}`}>
         {children}
       </div>
       {long && !whole && (

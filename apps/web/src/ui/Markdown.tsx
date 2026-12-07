@@ -1,6 +1,6 @@
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
-import { attachmentOf, BANG_FROM, bangOf, commandOf, renderRefs } from '@handline/app-core';
+import { attachmentOf, BANG_FROM, bangOf, changedSince, commandOf, renderRefs } from '@handline/app-core';
 import { useDirectory } from '@handline/app-data';
 import { CommandRunBar, CommandsOf, type CommandsOfValue } from '#src/chat/CommandBlock.tsx';
 import { marked, type Token, type Tokens } from 'marked';
@@ -15,9 +15,21 @@ const PARTLY = true;
 /** Markdown as the chat and notes show it: marked reads it (GFM), and each token is drawn as a React element, so no HTML in the
  * text is ever run. Lists keep the numbers as written (1. 2. or 1) 2)), not renumbered. In text, a task (T1234), a web address
  * and a repo path (apps/web/src/main.tsx:12) open in a tab: a click here. A stored mention (<@key>) reads as @name. */
-/** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to). */
-export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
+/** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to). `earlier`: the text this
+ * revises; each top-level block or list item with a line it lacks is marked on the left. `quoteMark`: drawn under each quote. */
+export function Markdown({
+  text,
+  lead,
+  earlier,
+  quoteMark,
+}: {
+  text: string;
+  lead?: ReactNode;
+  earlier?: string;
+  quoteMark?: (raw: string) => ReactNode;
+}) {
   const directory = useDirectory();
+  const changed = earlier == null ? null : changedSince(renderRefs(directory, earlier));
   const tokens = marked.lexer(renderRefs(directory, text), { gfm: true, breaks: true });
   // In a chat line, every code fence is numbered in order (app-core commandOf), and each inline `! ` span from BANG_FROM: a command's
   // run is named by that number.
@@ -41,7 +53,9 @@ export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
   }
   return (
     <Fences.Provider value={of && { of, n: fences }}>
-      <div className="flex flex-col gap-2 wrap-break-word">{blocks(tokens, lead)}</div>
+      <Revised.Provider value={{ changed, quoteMark }}>
+        <div className="flex flex-col gap-2 wrap-break-word">{blocks(tokens, lead, { top: true })}</div>
+      </Revised.Provider>
     </Fences.Provider>
   );
 }
@@ -84,9 +98,19 @@ function CodeSpan({ t }: { t: Tokens.Codespan }) {
     );
   return target ? <Opens opens={target}>{c}</Opens> : c;
 }
+/** A revised text's test for a changed block, and what goes under a quote; null and undefined on any other text. */
+const Revised = createContext<{ changed: ((raw: string) => boolean) | null; quoteMark?: (raw: string) => ReactNode }>({ changed: null });
+
+/** On a revised text, a block or list item sits beside a bar, accent when it changed. */
+function Bar({ raw, children }: { raw: string; children: ReactNode }) {
+  const { changed } = useContext(Revised);
+  if (!changed) return children;
+  return <div className={`-ml-3 border-l-2 pl-2.5 ${changed(raw) ? 'border-accent' : 'border-transparent'}`}>{children}</div>;
+}
+
 const headings = ['text-lg', 'text-base', 'text-base', 'text-sm', 'text-sm', 'text-sm'];
 
-function blocks(tokens: Token[], lead?: ReactNode): ReactNode {
+function blocks(tokens: Token[], lead?: ReactNode, { top = false } = {}): ReactNode {
   const all = joinPictures(tokens);
   const first = all.findIndex((t) => t.type !== 'space');
   // The lead goes in the first paragraph's line; before anything else (a list, a heading) it is a line of its own.
@@ -95,7 +119,15 @@ function blocks(tokens: Token[], lead?: ReactNode): ReactNode {
     <>
       {lead && !inFirst && <p>{lead}</p>}
       {all.map((t, i) => (
-        <Fragment key={i}>{inFirst && i === first ? <Paragraph tokens={(t as Tokens.Paragraph).tokens} lead={lead} /> : block(t)}</Fragment>
+        <Fragment key={i}>
+          {top && t.type !== 'list' && t.type !== 'space' ? (
+            <Bar raw={t.raw}>{inFirst && i === first ? <Paragraph tokens={(t as Tokens.Paragraph).tokens} lead={lead} /> : block(t)}</Bar>
+          ) : inFirst && i === first ? (
+            <Paragraph tokens={(t as Tokens.Paragraph).tokens} lead={lead} />
+          ) : (
+            block(t, { top })
+          )}
+        </Fragment>
       ))}
     </>
   );
@@ -131,7 +163,7 @@ function joinPictures(tokens: Token[]): Token[] {
   return out;
 }
 
-function block(t: Token): ReactNode {
+function block(t: Token, { top = false } = {}): ReactNode {
   switch (t.type) {
     case 'heading':
       return (
@@ -142,12 +174,12 @@ function block(t: Token): ReactNode {
     case 'paragraph':
       return <Paragraph tokens={t.tokens ?? []} />;
     case 'list':
-      return <List list={t as Tokens.List} />;
+      return <List list={t as Tokens.List} top={top} />;
     case 'code':
       // A marked picture's rects (app-core markLines) are for the agent; the numbered lines above say them to a person.
       return (t as Tokens.Code).lang === 'marks' ? null : <Code t={t as Tokens.Code} />;
     case 'blockquote':
-      return <blockquote className="flex flex-col gap-2 border-l-2 border-border pl-3 text-muted">{blocks(t.tokens ?? [])}</blockquote>;
+      return <Quote t={t as Tokens.Blockquote} top={top} />;
     case 'hr':
       return <hr className="m-0 w-full border-border" />;
     case 'table':
@@ -181,14 +213,26 @@ function Paragraph({ tokens, lead }: { tokens: Token[]; lead?: ReactNode }) {
   );
 }
 
-/** A list with each item's own marker as written: `2)` stays `2)`, a list starting at 3 starts at 3. */
-function List({ list }: { list: Tokens.List }) {
+/** A quote, and under it what the revised text says of it (a remark's Changed or Unchanged). */
+function Quote({ t, top }: { t: Tokens.Blockquote; top: boolean }) {
+  const { quoteMark } = useContext(Revised);
+  return (
+    <blockquote className="flex flex-col gap-2 border-l-2 border-border pl-3 text-muted">
+      {blocks(t.tokens)}
+      {top && quoteMark?.(t.raw)}
+    </blockquote>
+  );
+}
+
+/** A list with each item's own marker as written: `2)` stays `2)`, a list starting at 3 starts at 3. On a revised text's top level,
+ * each item is marked on its own. */
+function List({ list, top = false }: { list: Tokens.List; top?: boolean }) {
   return (
     <div className="flex flex-col gap-0.5">
       {list.items.map((item, i) => {
         const marker = /^\s*(?<marker>\d+[.)]|[-*+])\s/.exec(item.raw)?.groups?.marker ?? (list.ordered ? `${i + 1}.` : '-');
         const bullet = /^[-*+]$/.test(marker);
-        return (
+        const row = (
           <div key={i} className="flex gap-2">
             <span className={`shrink-0 text-right tabular-nums ${bullet ? 'w-3 text-muted' : 'min-w-5 text-muted'}`}>
               {item.task && item.checked ? '☑' : item.task ? '☐' : bullet ? '•' : marker}
@@ -199,6 +243,13 @@ function List({ list }: { list: Tokens.List }) {
               ))}
             </div>
           </div>
+        );
+        return top ? (
+          <Bar key={i} raw={item.raw}>
+            {row}
+          </Bar>
+        ) : (
+          row
         );
       })}
     </div>

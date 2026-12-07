@@ -66,3 +66,4 @@ export * from '#src/token-view.ts';
 export * from '#src/diff-index.ts';
 export * from '#src/preview.ts';
 export * from '#src/device-on.ts';
+export * from '#src/revision.ts';

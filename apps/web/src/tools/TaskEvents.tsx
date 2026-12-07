@@ -169,6 +169,8 @@ export function CommentRow({
   okTaken,
   verdict,
   summary,
+  earlier,
+  quoteMark,
 }: {
   /** On the comment that asks to finish the task: what changes for the founder, leading; the note goes under Agent notes. */
   summary?: Summary;
@@ -184,6 +186,10 @@ export function CommentRow({
   quoted?: string;
   onReply: (comment: number) => void;
   onEdited?: () => void;
+  /** The text this comment revises: its changed lines are marked. */
+  earlier?: string;
+  /** Under each quote in the founder's own comment: whether that passage changed since. */
+  quoteMark?: (raw: string) => ReactNode;
 }) {
   const me = useMe();
   const nameOf = useNameOf();
@@ -282,10 +288,10 @@ export function CommentRow({
               <TaskQuotable on={!mine}>
                 {summary ? (
                   <AgentNotes>
-                    <Markdown text={text} />
+                    <Markdown text={text} earlier={earlier} quoteMark={quoteMark} />
                   </AgentNotes>
                 ) : (
-                  <Markdown text={text} lead={lead} />
+                  <Markdown text={text} lead={lead} earlier={earlier} quoteMark={quoteMark} />
                 )}
               </TaskQuotable>
             </div>
