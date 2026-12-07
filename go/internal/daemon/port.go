@@ -44,9 +44,13 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 			http.StatusNotImplemented)
 		return
 	}
-	target, ok := n.d.agentServer(port)
+	target, shadowed, ok := n.d.agentServer(port)
 	if !ok {
 		http.Error(w, fmt.Sprintf("refused: no agent's server listens on port %d", port), http.StatusNotFound)
+		return
+	}
+	if shadowed {
+		http.Error(w, fmt.Sprintf("refused: another program also listens on port %d here and would answer instead", port), http.StatusConflict)
 		return
 	}
 	tcp, err := (&net.Dialer{Timeout: portDial}).DialContext(r.Context(), "tcp", target)
@@ -86,17 +90,19 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 }
 
 // agentServer is the address to dial for the server an agent of this home listens on at port; on a miss the sockets are read again,
-// so a server started since the last read opens.
-func (d *Daemon) agentServer(port int) (string, bool) {
+// so a server started since the last read opens. shadowed is whether another process listens on port at that address or at the agent's
+// own, so the dial could reach it; one listening more generally is not: the agent's more specific socket answers. A program that
+// begins listening after the last read is not seen.
+func (d *Daemon) agentServer(port int) (target string, shadowed, ok bool) {
 	if d.load == nil {
-		return "", false
+		return "", false, false
 	}
-	_, s, ok := d.load.ServerOn(port)
+	agent, s, ok := d.load.ServerOn(port)
 	if !ok && d.load.Relisten(portRelisten) {
-		_, s, ok = d.load.ServerOn(port)
+		agent, s, ok = d.load.ServerOn(port)
 	}
 	if !ok {
-		return "", false
+		return "", false, false
 	}
 	host := s.Addr
 	switch host {
@@ -105,7 +111,13 @@ func (d *Daemon) agentServer(port int) (string, bool) {
 	case "::":
 		host = "::1"
 	}
-	return net.JoinHostPort(host, strconv.Itoa(port)), true
+	for _, l := range d.load.Others(agent, port) {
+		if l.Addr == host || l.Addr == s.Addr {
+			shadowed = true
+			break
+		}
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port)), shadowed, true
 }
 
 // splice copies bytes both ways until either end closes, then closes both. Each copy waits for its write, so a slow viewer slows the

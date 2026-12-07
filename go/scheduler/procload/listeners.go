@@ -160,18 +160,40 @@ func (t *Tracker) ServersOf(agent string) []Server {
 	return append([]Server(nil), t.servers[agent]...)
 }
 
-// ServerOn is the server an agent's process listens on at port as of the last read of the sockets, and whose it is.
+// ServerOn is the server an agent's process listens on at port as of the last read of the sockets, and whose it is: of several, the
+// one whose address a client opens first, then the lowest agent and pid, so one port gives one answer.
 func (t *Tracker) ServerOn(port int) (agent string, s Server, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for a, ss := range t.servers {
-		for _, s := range ss {
-			if s.Port == port {
-				return a, s, true
+		for _, c := range ss {
+			if c.Port != port {
+				continue
+			}
+			if !ok || cmp.Or(cmp.Compare(addrRank(c.Addr), addrRank(s.Addr)), cmp.Compare(a, agent), cmp.Compare(c.PID, s.PID)) < 0 {
+				agent, s, ok = a, c, true
 			}
 		}
 	}
-	return "", Server{}, false
+	return agent, s, ok
+}
+
+// Others is the sockets listening on port as of the last read whose process is live and not agent's: a process that ended since the
+// read listens no more.
+func (t *Tracker) Others(agent string, port int) []Listener {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	live := make(map[int]Proc, len(t.cur))
+	for _, p := range t.cur {
+		live[p.PID] = p
+	}
+	var out []Listener
+	for _, l := range t.listeners {
+		if p, ok := live[l.PID]; l.Port == port && ok && !p.Gone && p.Agent != agent {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // Relisten has the next sample read the sockets and waits for it, up to wait: a server started since the last read is then known. false

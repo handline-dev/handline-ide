@@ -142,7 +142,10 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
   Only a port an agent's process of the master's home listens on opens: one under its terminal, one whose `HANDLINE_HOME`
   is that home, or one that descends from a session it recorded. An agent's name alone proves nothing, so a machine lent
   to a cluster opens only that cluster's agents' servers, never another cluster's, its own person's or any other port. A
-  server started since the last read of the sockets (every 15 s) opens: a miss reads them again first.
+  server started since the last read of the sockets (every 15 s) opens: a miss reads them again first. Another program
+  listening on the same port at the address the dial takes (127.0.0.1 or ::1) or at the agent's own is refused, since it
+  would answer instead. Not covered: an agent that stops listening while its process lives, and another program that
+  takes the port before the next read.
 - **Refusals** are an HTTP status and a one-line reason before the upgrade: 401 no live device token, 403 another
-  origin, 404 no agent's server on that port, 501 a machine other than the master's own (a runner's servers do not open
+  origin, 404 no agent's server on that port, 409 another program on that port and address, 501 a machine other than the master's own (a runner's servers do not open
   through `/port`), 502 nothing answers at the port.

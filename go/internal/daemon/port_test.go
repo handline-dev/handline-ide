@@ -28,13 +28,17 @@ type machine struct {
 	env    map[int]procload.ProcEnv
 }
 
-// serve has pid, of env, listen on ln's port with its shell gone (reparented to init).
+// serve has pid, of env, listen on ln's port at 0.0.0.0 with its shell gone (reparented to init).
 func (m *machine) serve(pid int, env procload.ProcEnv, ln net.Listener) int {
-	port := ln.Addr().(*net.TCPAddr).Port
+	return m.serveAt(pid, env, "0.0.0.0", ln.Addr().(*net.TCPAddr).Port)
+}
+
+// serveAt has pid, of env, listed as listening on port at addr.
+func (m *machine) serveAt(pid int, env procload.ProcEnv, addr string, port int) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.rows = append(m.rows, procload.Raw{PID: pid, PPID: 1, Start: 1, Cmd: "node dev-server.js"})
-	m.listen = append(m.listen, procload.Listener{PID: pid, Addr: "0.0.0.0", Port: port})
+	m.listen = append(m.listen, procload.Listener{PID: pid, Addr: addr, Port: port})
 	m.env[pid] = env
 	return port
 }
@@ -335,4 +339,30 @@ func TestPortClosesBothEnds(t *testing.T) {
 	if _, err := server.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Fatalf("the viewer closed, the server got %v", err)
 	}
+}
+
+// Another program listening on the port at the address the dial takes would answer instead: refused. One listening more generally
+// beside an agent's specific socket is not: the agent's socket answers.
+func TestPortRefusesAPortAnotherProgramShadows(t *testing.T) {
+	d, m := startPort(t)
+	token, _ := pair(t, d, "air")
+	home := procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}
+	shadowed := m.serve(6000, home, listen(t))
+	m.serveAt(6001, procload.ProcEnv{}, "127.0.0.1", shadowed)
+	if ws, status, says := openPort(d, token, d.nodes.Self, shadowed, ""); ws != nil || status != 409 ||
+		says != fmt.Sprintf("refused: another program also listens on port %d here and would answer instead", shadowed) {
+		t.Fatalf("%d %q", status, says)
+	}
+	both := m.serve(6004, home, listen(t))
+	m.serveAt(6005, procload.ProcEnv{}, "0.0.0.0", both)
+	if ws, status, _ := openPort(d, token, d.nodes.Self, both, ""); ws != nil || status != 409 {
+		t.Fatalf("both on 0.0.0.0: %d", status)
+	}
+	beside := m.serveAt(6002, home, "127.0.0.1", listen(t).Addr().(*net.TCPAddr).Port)
+	m.serveAt(6003, procload.ProcEnv{}, "0.0.0.0", beside)
+	m.serveAt(6006, home, "127.0.0.1", beside) // the agent's own worker on its socket
+	m.mu.Lock()
+	m.listen = append(m.listen, procload.Listener{PID: 6002, Addr: "::1", Port: beside}) // and its second address
+	m.mu.Unlock()
+	mustOpen(t, d, token, beside)
 }
