@@ -110,3 +110,41 @@ func TestHandOffAsDaemonMovesTheTaskAndTellsOnlyWhenItWasAccepted(t *testing.T) 
 		t.Fatal("the note is kept")
 	}
 }
+
+func TestHandingATaskToTheAgentOnItsOneTurnMakesItTheOwnerAndTellsItWithASay(t *testing.T) {
+	t.Parallel()
+	db, mk := discardEnv(t)
+	exec(t, db,
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'faces', 'manager', 'other', 1, 1), (2, 'deep', 'manager', 'other', 1, 1)",
+		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'worker', 'draw them', 'manager', 1), "+
+			"(2, 1, 'other', 'look', 'manager', 1), (2, 2, 'worker', 'fix', 'other', 1)",
+		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'other', 'manager', 'faces', 'queued', 'task', 10, 1)",
+		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
+		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'RUNNING', 1, 1)")
+	line := `{"jsonrpc":"2.0","id":2,"method":"task.handoff","params":{"task":1,"to":"worker","note":"yours","request_id":"g1"}}`
+	f := &fakeTeller{}
+	if r := call(t, mk("worker", f), strings.Replace(line, "g1", "g0", 1))[0]; r["error"] == nil {
+		t.Fatalf("the agent on the turn does not hand the task to itself: %v", r)
+	}
+	deep := strings.NewReplacer(`"task":1`, `"task":2`, "g1", "g2").Replace(line)
+	if r := call(t, mk("manager", f), deep)[0]; r["error"] == nil {
+		t.Fatalf("a turn under the top keeps the refusal: %v", r)
+	}
+	r := call(t, mk("manager", f), line)[0]
+	if _, ok := r["result"]; !ok || len(f.handed) != 1 || f.handed[0].RID != 11 || f.handed[0].From != "manager" {
+		t.Fatalf("%v %+v", r, f.handed)
+	}
+	for q, want := range map[string]int{
+		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'worker'":                                                        1,
+		"SELECT COUNT(*) FROM task_turns WHERE task_id = 1":                                                                   0,
+		"SELECT COUNT(*) FROM requests WHERE id = 11 AND target = 'worker' AND kind = 'say' AND body LIKE '%yours now%yours'": 1,
+		"SELECT COUNT(*) FROM requests WHERE kind = 'task'":                                                                   1,
+		"SELECT COUNT(*) FROM requests WHERE id = 10 AND state <> 'queued'":                                                   1,
+		"SELECT COUNT(*) FROM agent_state WHERE agent = 'worker' AND current_task = 1":                                        1,
+		"SELECT COUNT(*) FROM events WHERE kind = 'task_handoff' AND json_extract(payload, '$.to') = 'worker'":                1,
+	} {
+		if got := count(t, db, q); got != want {
+			t.Errorf("%s: %d, want %d", q, got, want)
+		}
+	}
+}

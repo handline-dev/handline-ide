@@ -97,7 +97,10 @@ func (a *assigned) assign(tx *sql.Tx, tell Teller, home string, tid int64, by, o
 		return err
 	}
 	to, err := paths.TakesTask(tx, owner, tid)
-	if err != nil || to == t.Acting && !a.passed {
+	if err != nil {
+		return err
+	}
+	if top, err := givesToTop(tx, t, by, to); err != nil || to == t.Acting && !a.passed && !top {
 		return err
 	}
 	turns, err := db.Turns(tx, tid)
