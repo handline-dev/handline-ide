@@ -312,7 +312,7 @@ func (a Accounts) Remove(q *sql.DB, acct string, run func(argv []string, env map
 			}
 		}
 		// A closed agent's resume id lives under the directory deleted: it starts fresh on whatever account has room.
-		if _, err := tx.Exec("UPDATE agent_state SET account = NULL, account_source = NULL, resume_session = NULL WHERE account = ?", acct); err != nil {
+		if err := db.ClearAccountOfAgents(tx, acct); err != nil {
 			return err
 		}
 		_, err := tx.Exec("DELETE FROM accounts WHERE name = ?", acct) // a new account of the name starts at the defaults
