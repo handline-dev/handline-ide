@@ -60,7 +60,8 @@ export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
  *  the founder walks to first, and `face` which way it then looks: to its right at whoever sits at the desk, by default. `right`: the
  *  desk's other side, where it stands instead when that is nearer, looking left. */
-/** `where` the person is itself: two beside one square settle it (near.ts). `around`: the other squares about one standing. */
+/** `where` the person is itself, for which of two beside the founder faces and which one square two share is (near.ts). `around`: the
+ *  other squares about one standing. */
 export type Spot = Box & {
   person: Person;
   at: [number, number];
@@ -200,7 +201,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       const at = table
         ? { at: [place.x, place.z - TABLE_UP] as [number, number] }
         : { at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') };
-      cast.spots.push({ person: p, ...seen, ...at });
+      cast.spots.push({ person: p, ...seen, ...at, where: [place.x, place.z] });
       bubble(p, seen);
       const x = seen.x + seen.w / 2;
       cast.names.push(table || place.down ? { person: p, x, y: seen.y - NAME_OVER, up: true } : { person: p, x, y: seen.y + seen.h + 1 });
@@ -234,14 +235,17 @@ export function castOf(frame: Seen, room: Room): Cast {
     cast.spots.push({
       person: p,
       ...seen,
-      ...(sofa ? { ...inFrontOf(place), face: 'up', where: [place.x, place.z] } : besideStanding(place)),
+      ...(sofa ? { ...inFrontOf(place), face: 'up' } : besideStanding(place)),
+      where: [place.x, place.z],
     });
     bubble(p, seen);
     cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
   }
   for (const person of room.people) {
     const desk = boxAt(`desk:${person.key}`);
-    if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`), right: beside(`desk:${person.key}`, 'right') });
+    const sat = room.places.find((pl) => pl.how === 'desk' && pl.person.key === person.key);
+    const where: [number, number] | undefined = sat && [sat.x, sat.z];
+    if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`), right: beside(`desk:${person.key}`, 'right'), where });
     const papers = boxAt(papersOf(`desk:${person.key}`));
     // Just before its papers, at the desk's edge on their side (the left in a mirrored office), looking at them.
     if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(room, `desk:${person.key}`)), face: 'up' });

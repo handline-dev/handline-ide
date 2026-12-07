@@ -4,7 +4,7 @@
 import { AnimatePresence } from 'framer-motion';
 import { createContext, useContext, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { type IconFor } from '#src/Workspace.tsx';
-import { opensIn, splitSpace } from '#src/connection/clusters.tsx';
+import { opensIn } from '#src/connection/clusters.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
 import { PANE_PLACE } from '#src/layout/paneGrip.tsx';
@@ -24,9 +24,8 @@ import {
   WIN_MOST,
   WIN_W,
   focusIn,
+  freeOf,
   holdsOpen,
-  kept,
-  nearOpens,
   other,
   paneShowing,
   reduceWindows,
@@ -42,17 +41,18 @@ import {
 
 const SCENE = 'scene';
 
-/** `pin` keeps something in the window at the right; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at
- *  all, the nearby tab aside; `narrow`: the town is as narrow as a phone; `near` puts what the founder stands beside in the nearby tab
- *  (none takes it away), and `nearShows` is what that tab shows. */
+/** `pin` keeps something in a window, at the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether
+ *  one holds it at all; `narrow`: the town is as narrow as a phone. */
 type Shown = {
   show: (opens: string, title: string) => void;
-  pin: (opens: string, title: string) => void;
+  pin: (opens: string, title: string, side?: Side) => void;
   shows: (opens: string) => boolean;
   keeps: (opens: string) => boolean;
   narrow: boolean;
-  near: (opens: string | null, title: string) => void;
-  nearShows: string | null;
+  /** Where the nearby window floats, `width` px wide: the free place, the right first, else over the right window. */
+  nearBox: { side: Side; width: number };
+  /** The nearby window says whether it floats over the town now, so what sits at the bottom right stays clear of it. */
+  nearUp: (up: boolean) => void;
   /** How much of the town's right the right window takes, in px: what sits at the bottom right stays left of it. */
   rightCover: number;
 };
@@ -62,27 +62,23 @@ const TownShown = createContext<Shown>({
   shows: () => false,
   keeps: () => false,
   narrow: false,
-  near: () => {},
-  nearShows: null,
+  nearBox: { side: 'right', width: WIN_W },
+  nearUp: () => {},
   rightCover: 0,
 });
 /** Opens a tab in the town's windows (a person clicked, the founder's desk), says what a tab bar shows now and whether it is a phone's. */
 export const useTownShown = () => useContext(TownShown);
 
-/** The town's windows as seen from a joined cluster's office: what it opens carries `@<cluster>/`, and the nearby tab reads bare while
- *  it is this cluster's. */
+/** The town's windows as seen from a joined cluster's office: what it opens carries `@<cluster>/`. */
 export function ShownIn({ cluster, children }: { cluster: string; children: ReactNode }) {
   const up = useTownShown();
   const at = (opens: string) => opensIn(cluster, opens);
-  const near = up.nearShows && splitSpace(up.nearShows);
   const shown: Shown = {
     ...up,
     show: (opens, title) => up.show(at(opens), title),
-    pin: (opens, title) => up.pin(at(opens), title),
+    pin: (opens, title, side) => up.pin(at(opens), title, side),
     shows: (opens) => up.shows(at(opens)),
     keeps: (opens) => up.keeps(at(opens)),
-    near: (opens, title) => up.near(opens && at(opens), title),
-    nearShows: near && near.cluster === cluster ? near.agent : null,
   };
   return <TownShown.Provider value={shown}>{children}</TownShown.Provider>;
 }
@@ -102,7 +98,7 @@ export function TownWindows({
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
   const [chosen, setChosen] = useState('');
   const [want, setWant] = useState<string | null>(null);
-  const focus = (want && paneShowing(kept(w), want)?.id) || focusIn(w, chosen);
+  const focus = (want && paneShowing(w, want)?.id) || focusIn(w, chosen);
   const setFocus = (pane: string) => {
     setChosen(pane);
     setWant(null);
@@ -134,7 +130,7 @@ export function TownWindows({
     const first = last.closed.tabs[0]?.tab.opens;
     if (first) setWant(first);
   };
-  useLooseKeys({ w, act, reopen, on: !focus });
+  useLooseKeys({ reopen, on: !focus });
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
   const wides = widthsIn(width, w);
   /** The most a window's edge is dragged to: WIN_MOST of the town, and never onto the other window. */
@@ -172,19 +168,23 @@ export function TownWindows({
       setWant(d.open.opens);
     },
   });
-  const pin = (opens: string, title: string) => {
-    if (paneShowing(kept(w), opens)) return open(opens, title);
-    act({ type: 'place', what: { opens, title }, side: 'right' });
+  const pin = (opens: string, title: string, side: Side = 'right') => {
+    if (paneShowing(w, opens)) return open(opens, title);
+    act({ type: 'place', what: { opens, title }, side });
   };
+  const [nearUp, setNearUp] = useState(false);
+  const nearSide = narrow ? 'right' : (freeOf(w, 'right') ?? 'right');
+  const nearWidth = w[nearSide] ? wides[nearSide] : Math.min(WIN_W, mostOf(nearSide));
+  const nearCover = nearUp && nearSide === 'right' ? nearWidth + GAP : 0;
   const shown: Shown = {
     show: open,
     pin,
-    shows: (opens) => !!paneShowing(kept(w), opens),
-    keeps: (opens) => holdsOpen(kept(w), opens),
+    shows: (opens) => !!paneShowing(w, opens),
+    keeps: (opens) => holdsOpen(w, opens),
     narrow,
-    near: (opens, title) => act({ type: 'near', opens, title }),
-    nearShows: nearOpens(w),
-    rightCover: narrow ? 0 : coverOf('right'),
+    nearBox: { side: nearSide, width: nearWidth },
+    nearUp: setNearUp,
+    rightCover: narrow ? 0 : Math.max(coverOf('right'), nearCover),
   };
   const notePress = (e: PointerEvent<HTMLDivElement>) => {
     pressed.current = e.clientX < rect().left + rect().width / 2 ? 'left' : 'right';

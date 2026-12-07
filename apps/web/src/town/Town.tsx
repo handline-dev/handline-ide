@@ -13,7 +13,7 @@ import { useGoesOver } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
-import { kept, NONE, withNear, type Windows } from '#src/town/windows.ts';
+import { NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
 import { figuresOf } from '#src/town/sheet.ts';
 import { Inside } from '#src/town/Inside.tsx';
@@ -70,11 +70,10 @@ export function TownTab() {
   // A joined building gone back to waits for its cluster's read, rather than show the city first.
   const pending = !joined || joined.some((a) => a.pending);
   const read = mine && !!joined && !(pending && picked && splitSpace(picked).cluster);
-  // The nearby window is neither saved nor a step: it is only where the founder stands now.
-  const [windows, setWindows] = usePersisted<Windows>('town-places', NONE, kept);
-  useTownHistory({ house: picked, windows: kept(windows) }, (p) => {
+  const [windows, setWindows] = usePersisted<Windows>('town-places', NONE);
+  useTownHistory({ house: picked, windows }, (p) => {
     setPicked(p.house);
-    setWindows((v) => withNear(p.windows, v));
+    setWindows(p.windows);
   });
   const houseOf = (key: string) => houses.find((h) => h.key === key);
   const pins = useNav().nav.pins;

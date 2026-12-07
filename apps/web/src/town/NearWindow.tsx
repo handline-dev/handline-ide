@@ -1,17 +1,16 @@
-// The nearby window: what the founder stopped beside (near.ts), as a floating tab bar at the picture's right (a sheet on a phone).
-// It follows the founder and closes as it walks off; moved, docked or given another tab it stays. Esc or × shuts it until the next stop.
-import { Pin, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+// The nearby window: what the founder stopped beside (near.ts), as a panel with no tab bar floating in the free place (a sheet on a
+// phone). It follows the founder and closes as it walks off; its pin makes it a tab in a window that stays. Esc or × shuts it until the
+// next stop.
+import { Footprints, Pin, X } from 'lucide-react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { TabBody } from '#src/layout/TabBody.tsx';
-import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useEscape } from '#src/ui/useEscape.ts';
 import { Face } from '#src/town/face.tsx';
 import type { Founder } from '#src/town/founder.tsx';
-import { WORDS } from '#src/town/model.ts';
 import { nearOf, type Near } from '#src/town/near.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 
@@ -47,7 +46,7 @@ export type Sought = { key: string; click: number };
 /** `rows`: each person's figure on the people sheet, for its face; `sought`: the thing a click last sent the founder to. */
 export function NearWindow(props: { founder: Founder; things: Near[]; rows: ReadonlyMap<string, number>; sought: Sought | null }) {
   const { founder, things, rows, sought } = props;
-  const { show, pin, shows, keeps, narrow, near: setNear, nearShows } = useTownShown();
+  const { show, pin, shows, keeps, narrow, nearBox, nearUp } = useTownShown();
   const here = useCluster();
   const near = useNear(founder, things, sought);
   // Shut by Esc or ×: stays shut while the founder is beside the same thing, until it is clicked again.
@@ -76,38 +75,34 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
   const open = !!near && !pinned && shut !== near.key;
   // Last, as in a tab bar: a key the chat takes first (stopping its agent, closing a list) does not shut the window.
   useEscape(() => near && setShut(near.key), { on: open });
-  // The floating window shows what is wanted; one whose × took it away stays shut beside the same thing.
-  const want = !narrow && open ? near : null;
-  const was = useRef(nearShows);
-  const sync = useEffectEvent(() => {
-    const before = was.current;
-    was.current = nearShows;
-    if (near && before && !nearShows && before === want?.opens) setShut(near.key);
-    else if (nearShows !== (want?.opens ?? null)) setNear(want?.opens ?? null, want?.title ?? '');
-  });
-  useEffect(() => sync(), [want?.opens, nearShows]);
-  const leave = useEffectEvent(() => setNear(null, ''));
-  useEffect(() => () => leave(), []);
-  if (!open || !narrow) return null;
+  const floats = open && !narrow;
+  const report = useEffectEvent(nearUp);
+  useEffect(() => {
+    report(floats);
+    return () => report(false);
+  }, [floats]);
+  if (!open) return null;
   const p = near.person;
   const row = p && rows.get(p.key);
   const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: opensIn(here, near.opens) });
+  const box = narrow
+    ? 'inset-x-0 bottom-0 h-1/2 border-t'
+    : `rounded-md border shadow-xl ${nearBox.side === 'left' ? 'left-4' : 'right-4'} top-4 bottom-4`;
   return (
     <div
       data-no-walk
-      className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-1/2 flex-col overflow-hidden border-t border-border bg-bg"
+      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${box}`}
+      style={narrow ? undefined : { width: nearBox.width }}
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
         {row !== undefined && <Face row={row} size={20} />}
         <span className="truncate font-medium">{p?.name ?? near.title}</span>
-        {p && (
-          <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
-            <ActivityIcon act={p.activity} />
-            {WORDS[p.activity]}
-          </span>
-        )}
+        <span className="flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted">
+          <Footprints size={12} />
+          Nearby
+        </span>
         <span className="flex-1" />
-        <IconButton label="Pin" onClick={() => pin(near.opens, near.title)}>
+        <IconButton label="Pin" onClick={() => pin(near.opens, near.title, nearBox.side)}>
           <Pin size={14} />
         </IconButton>
         <IconButton label="Close" onClick={() => setShut(near.key)}>

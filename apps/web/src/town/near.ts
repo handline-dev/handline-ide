@@ -1,6 +1,7 @@
 // What the nearby window shows (NearWindow.tsx): the thing the founder has stopped beside in an office, a person (its chat), the papers
 // on a desk (its tasks), the founder's own desk (the decisions) or the team's board inside the door (its page). Never chosen while walking; kept while the founder is still close to
 // it, so the window does not blink while it turns or takes a step; gone once it walks off.
+import type { Facing } from '#src/town/founder.tsx';
 import type { Person } from '#src/town/model.ts';
 import { nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
 
@@ -16,16 +17,32 @@ const gap = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const apart = (me: Spot, t: Pick<Near, 'at' | 'right' | 'around'>) =>
   Math.min(...[t.at, ...(t.right ? [t.right] : []), ...(t.around ?? [])].map((s) => gap(me, s)));
 
-/** What the founder at `me` is beside now, among `things`, having been beside `was`. Two things can share a spot (a desk's side is the
- *  next desk's papers, two on a sofa the square between them): the one clicked to walk there (`sought`) wins, else the one whose person
- *  is nearer, else the one listed first. */
+/** Each facing's way on the floor. */
+const AHEAD: Record<Facing, Spot> = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+
+/** Of `things`, the one whose person is the nearest within a quarter turn either side of the way the founder at `at` faces. */
+function faced(at: Spot, facing: Facing, things: Near[]): Near | null {
+  const [fx, fz] = AHEAD[facing];
+  let best: Near | null = null;
+  for (const t of things) {
+    if (!t.where) continue;
+    const [dx, dz] = [t.where[0] - at[0], t.where[1] - at[1]];
+    const ahead = dx * fx + dz * fz;
+    if (ahead > 0 && ahead >= Math.abs(dx * fz - dz * fx) && (!best || gap(at, t.where) < gap(at, best.where!))) best = t;
+  }
+  return best;
+}
+
+/** What the founder at `me` is beside now, among `things`, having been beside `was`. The one clicked to walk there (`sought`) wins;
+ *  else, beside several, the one whose person it faces, so turning picks between them. Two things can share a spot (a desk's side is the
+ *  next desk's papers, two on a sofa the square between them): else the one whose person is nearer, else the one listed first. */
 export function nearOf({
   me,
   things,
   was,
   sought,
 }: {
-  me: { at: Spot; moving: boolean } | null;
+  me: { at: Spot; moving: boolean; facing?: Facing } | null;
   things: Near[];
   was: Near | null;
   sought?: string | null;
@@ -36,6 +53,9 @@ export function nearOf({
   if (me.moving) return stays;
   const asked = sought && things.find((t) => t.key === sought);
   if (asked && apart(me.at, asked) <= BESIDE) return asked;
+  const beside = things.filter((t) => apart(me.at, t) <= BESIDE);
+  const looked = beside.length > 1 && me.facing ? faced(me.at, me.facing, beside) : null;
+  if (looked) return looked;
   let best: Near | null = null;
   let least = BESIDE;
   const nearer = (t: Near, b: Near) => !!t.where && !!b.where && gap(me.at, t.where) < gap(me.at, b.where);
@@ -44,6 +64,13 @@ export function nearOf({
     if (d < least || (d === least && (!best || nearer(t, best)))) [best, least] = [t, d];
   }
   return best ?? stays;
+}
+
+/** The way the founder at `at` turns to look at `where`. */
+export function facingTo(at: Spot, where: Spot): Facing {
+  const [dx, dz] = [where[0] - at[0], where[1] - at[1]];
+  if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';
+  return dz < 0 ? 'up' : 'down';
 }
 
 /** On a floor walked square by square, the square a walk to a spot stops on (founder.tsx go). */

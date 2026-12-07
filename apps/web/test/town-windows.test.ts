@@ -9,13 +9,10 @@ import {
   closedIn,
   focusIn,
   holdsOpen,
-  kept,
-  nearOpens,
   paneShowing,
   reduceWindows,
   sheetOf,
   widthsIn,
-  withNear,
   type WindowAction,
   type Windows,
 } from '#src/town/windows.ts';
@@ -141,62 +138,10 @@ describe('a tab bar holding something', () => {
   });
 });
 
-describe('the nearby tab', () => {
-  const near = (o: string | null): WindowAction => ({ type: 'near', opens: o, title: o ?? '' });
-
-  it('opens in a free place, the right first, follows to the next thing and goes as the founder walks off', () => {
-    const one = run(NONE, near('chat:ui'));
-    expect(opens(one.right?.root)).toEqual([['chat:ui']]);
-    expect(nearOpens(one)).toBe('chat:ui');
-    const two = run(one, near('chat:lead'));
-    expect(opens(two.right?.root)).toEqual([['chat:lead']]);
-    expect(run(two, near(null))).toEqual(NONE);
-    expect(opens(run(NONE, show('tasks', 'right'), near('chat:ui')).left?.root)).toEqual([['chat:ui']]);
-  });
-
-  it('with both places taken, is a tab in the right window that goes again and leaves that window as it was', () => {
-    const w = run(NONE, show('tasks', 'left'), show('chat:api', 'right'));
-    const with_ = run(w, near('chat:ui'));
-    expect(opens(with_.right?.root)).toEqual([['chat:api', 'chat:ui']]);
-    // Something opened in that window beside it does not keep it.
-    const more = run(with_, { type: 'show', opens: 'task:7', title: 'T7', pane: first(with_.right!.root).id });
-    expect(nearOpens(more)).toBe('chat:ui');
-    expect(opens(run(more, near(null)).right?.root)).toEqual([['chat:api', 'task:7']]);
-    // Going, it leaves up the tab that was up before it.
-    const r = first(w.right!.root);
-    const three = run(w, { type: 'show', opens: 'b', title: 'b', pane: r.id }, { type: 'show', opens: 'c', title: 'c', pane: r.id });
-    const backUp = run(three, { type: 'tree', action: { type: 'select', pane: r.id, tab: first(three.right!.root).tabs[1].id } });
-    const after = run(backUp, near('chat:ui'), near(null));
-    expect(paneShowing(after, 'b')).toBeTruthy();
-  });
-
-  it('opens in the big window while there is one, and a big window moved whole stays big', () => {
-    const w = run(NONE, show('tasks', 'left'), { type: 'max', side: 'left' }, near('chat:ui'));
-    expect([opens(w.left?.root), w.right, w.max]).toEqual([[['tasks', 'chat:ui']], null, 'left']);
+describe('a big window', () => {
+  it('moved whole stays big', () => {
     const big = run(NONE, show('tasks', 'left'), { type: 'max', side: 'left' });
     expect(run(big, { type: 'place', what: all(big.left!.root), side: 'right' }).max).toBe('right');
-  });
-
-  it('stays as a tab of its own once moved, given a tab beside it, resized or made big, and picking it changes nothing', () => {
-    const w = run(NONE, near('chat:ui'));
-    const p = first(w.right!.root);
-    expect(run(w, { type: 'tree', action: { type: 'select', pane: p.id, tab: p.active } }).near).toBe(w.near);
-    expect(run(w, { type: 'place', what: all(w.right!.root), side: 'left' }).near).toBeNull();
-    expect(run(w, { type: 'width', side: 'right', w: 500 }).near).toBeNull();
-    expect(run(w, { type: 'max', side: 'right' }).near).toBeNull();
-    const opened = run(w, { type: 'tree', action: { type: 'open', opens: 'tasks', title: 'Tasks', to: { pane: p.id } } });
-    expect(opened.near).toBeNull();
-    expect(run(opened, near('chat:lead')).left).not.toBeNull();
-  });
-
-  it('keeps nothing: it is left out of what is saved, does not take the keys by itself, and comes back with a step back', () => {
-    const w = run(NONE, near('chat:ui'));
-    expect(kept(w)).toEqual(NONE);
-    expect(focusIn(w, '')).toBe('');
-    expect(sheetOf(w).right).toBeNull();
-    const saved = run(NONE, show('tasks', 'left'));
-    const back = withNear(saved, w);
-    expect([opens(back.left?.root), nearOpens(back)]).toEqual([[['tasks']], 'chat:ui']);
   });
 });
 
@@ -224,18 +169,11 @@ describe('reopening a close', () => {
     expect([opens(back.left?.root), back.left?.w, opens(back.right?.root)]).toEqual([[['chat:api']], 520, [['chat:web']]]);
   });
 
-  it('brings up a closed tab opened again since, and opens a closed nearby tab as a tab of its own', () => {
+  it('brings up a closed tab opened again since', () => {
     const w = run(NONE, show('chat:api', 'left'));
     const { gone, after } = closeAndKeep(w, 'left');
     const again = run(after, show('chat:api', 'right'));
     expect(opens(run(again, { type: 'reopen', closed: gone }).right?.root)).toEqual([['chat:api']]);
-
-    const near = closeAndKeep(run(NONE, { type: 'near', opens: 'tasks', title: 'Tasks' }), 'right');
-    const back = run(near.after, { type: 'reopen', closed: near.gone });
-    expect([opens(back.right?.root), back.near]).toEqual([[['tasks']], null]);
-    // Asked back while the nearby tab shows it, it is kept when the founder walks on.
-    const shownNear = run(near.after, { type: 'near', opens: 'tasks', title: 'Tasks' }, { type: 'reopen', closed: near.gone });
-    expect(opens(run(shownNear, { type: 'near', opens: null, title: '' }).right?.root)).toEqual([['tasks']]);
   });
 
   it('opens a window closed whole again in one go, its tabs in their order', () => {

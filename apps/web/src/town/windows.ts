@@ -24,8 +24,8 @@ export type Side = 'left' | 'right';
 export const SIDES: Side[] = ['left', 'right'];
 /** A window: its tab bars, and its width in px. */
 export type Win = { root: Node; w: number };
-/** `max`: the window made as big as the town; `near`: the tab that shows what the founder stands beside, which nothing keeps. */
-export type Windows = { left: Win | null; right: Win | null; max: Side | null; near: string | null };
+/** `max`: the window made as big as the town. */
+export type Windows = { left: Win | null; right: Win | null; max: Side | null };
 
 /** A window's width when it opens, and the least it is dragged to. */
 export const WIN_W = 480;
@@ -49,8 +49,6 @@ export type WindowAction =
   | { type: 'width'; side: Side; w: number }
   /** Makes the window at `side` as big as the town, or none. */
   | { type: 'max'; side: Side | null }
-  /** What the founder stands beside, in the nearby tab, or none: the tab goes. */
-  | { type: 'near'; opens: string | null; title: string }
   /** Closes these tabs of a pane at once (a window's Close), so they open again together. */
   | { type: 'closeTabs'; pane: string; tabs: string[] }
   /** Opens a close again (closedIn): in its window while it is there, else in a window of its own at its side. */
@@ -59,21 +57,12 @@ export type WindowAction =
 /** Tabs a close took, from the window at `side`, `w` px wide then. */
 export type ClosedWin = { side: Side; w: number; closed: Closed };
 
-export const NONE: Windows = { left: null, right: null, max: null, near: null };
+export const NONE: Windows = { left: null, right: null, max: null };
 
 const wins = (w: Windows): Win[] => SIDES.flatMap((s) => w[s] ?? []);
 const allPanes = (w: Windows): Pane[] => wins(w).flatMap((x) => panes(x.root));
 const opened = (n: Node) => panes(n).some((p) => p.tabs.some((t) => t.opens));
 const sideHolding = (w: Windows, id: string) => SIDES.find((s) => w[s] && holds(w[s].root, id));
-
-/** Where tab `tab` is: its window's side and its pane. */
-function whereTab(w: Windows, tab: string): { side: Side; pane: Pane } | undefined {
-  for (const side of SIDES) {
-    const root = w[side]?.root;
-    const pane = root && panes(root).find((p) => p.tabs.some((t) => t.id === tab));
-    if (pane) return { side, pane };
-  }
-}
 
 /** `w` with the window that holds node `id` given f(its tree). */
 function onTree(w: Windows, id: string, f: (n: Node) => Node): Windows {
@@ -81,13 +70,12 @@ function onTree(w: Windows, id: string, f: (n: Node) => Node): Windows {
   return side ? { ...w, [side]: { ...w[side]!, root: f(w[side]!.root) } } : w;
 }
 
-/** A window with nothing open left goes, and so do a `max` and a `near` that name nothing. */
+/** A window with nothing open left goes, and so does a `max` that names nothing. */
 function prune(w: Windows): Windows {
   const keep = (x: Win | null) => (x && opened(x.root) ? x : null);
   const next: Windows = { ...w, left: keep(w.left), right: keep(w.right) };
   if (next.max && !next[next.max]) next.max = null;
-  if (next.near && !whereTab(next, next.near)) next.near = null;
-  const same = SIDES.every((s) => next[s] === w[s]) && next.max === w.max && next.near === w.near;
+  const same = SIDES.every((s) => next[s] === w[s]) && next.max === w.max;
   return same ? w : next;
 }
 
@@ -130,49 +118,12 @@ function into(w: Windows, { pane, side, wide = WIN_W }: { pane: Pane; side: Side
   return { ...w, [side]: { ...there, root } };
 }
 
-/** Tree `n` with pane `pane` going back to tab `back` when the tab shown over it closes. */
-const backTo = (n: Node, pane: string, back: string): Node =>
-  n.kind === 'split' ? { ...n, a: backTo(n.a, pane, back), b: backTo(n.b, pane, back) } : n.id === pane ? { ...n, back } : n;
-
 /** The free place, `side` first; none when both are taken. */
-const freeOf = (w: Windows, side: Side): Side | undefined => [side, other(side)].find((s) => !w[s]);
+export const freeOf = (w: Windows, side: Side): Side | undefined => [side, other(side)].find((s) => !w[s]);
 export const other = (s: Side): Side => (s === 'left' ? 'right' : 'left');
 
 export function reduceWindows(w: Windows, a: WindowAction): Windows {
-  const next = prune(change(w, a));
-  return a.type === 'near' ? next : prune(settle(w, next, a));
-}
-
-/** The nearby tab moved, given a tab beside it while it was a window alone, or its window alone resized, stays as a tab of its own. */
-function settle(was: Windows, w: Windows, a: WindowAction): Windows {
-  const before = was.near ? whereTab(was, was.near) : undefined;
-  const after = w.near ? whereTab(w, w.near) : undefined;
-  if (!before || !after) return w;
-  const alone = before.pane.tabs.length === 1;
-  const moved = before.side !== after.side || before.pane.id !== after.pane.id;
-  const grew = alone && after.pane.tabs.length > 1;
-  const sized = alone && (a.type === 'width' || a.type === 'max') && a.side === after.side;
-  return moved || grew || sized ? { ...w, near: null } : w;
-}
-
-/** The windows less the nearby tab, which keeps nothing. */
-export function kept(w: Windows): Windows {
-  const at = w.near ? whereTab(w, w.near) : undefined;
-  if (!at) return w.near ? { ...w, near: null } : w;
-  return prune({ ...onTree(w, at.pane.id, (n) => dropTabs(n, new Set([w.near!]))), near: null });
-}
-
-/** `to` with the nearby tab `from` has, so a step back keeps what the founder stands beside. */
-export function withNear(to: Windows, from: Windows): Windows {
-  const at = from.near ? whereTab(from, from.near) : undefined;
-  const t = at?.pane.tabs.find((x) => x.id === from.near);
-  return t?.opens ? reduceWindows(kept(to), { type: 'near', opens: t.opens, title: t.title }) : kept(to);
-}
-
-/** What the nearby tab shows, if one is up. */
-export function nearOpens(w: Windows): string | null {
-  const at = w.near ? whereTab(w, w.near) : undefined;
-  return at?.pane.tabs.find((t) => t.id === w.near)?.opens ?? null;
+  return prune(change(w, a));
 }
 
 function change(w: Windows, a: WindowAction): Windows {
@@ -209,7 +160,7 @@ function change(w: Windows, a: WindowAction): Windows {
       const placed = into(left, { pane, side: a.side, wide: whole ? w[from]!.w : WIN_W });
       // A big window carried whole stays big.
       const max = whole && w.max === from ? a.side : placed.max;
-      return { ...placed, max, near: pane.tabs.some((t) => t.id === w.near) ? null : placed.near };
+      return { ...placed, max };
     }
     case 'width': {
       const there = w[a.side];
@@ -221,18 +172,6 @@ function change(w: Windows, a: WindowAction): Windows {
       return onTree(w, a.pane, (n) => dropTabs(n, new Set(a.tabs)));
     case 'reopen':
       return reopenIn(w, a.closed);
-    case 'near': {
-      const at = w.near ? whereTab(w, w.near) : undefined;
-      const gone = at ? prune({ ...onTree(w, at.pane.id, (n) => dropTabs(n, new Set([w.near!]))), near: null }) : { ...w, near: null };
-      if (!a.opens) return gone;
-      const pane = initial(a.opens, a.title) as Pane;
-      // Into the big window while there is one, else a free place, else the right window, which shows what it showed when it goes.
-      const side = gone.max ?? freeOf(gone, 'right') ?? 'right';
-      const host = gone[side] && last(gone[side].root);
-      const placed = into(gone, { pane, side });
-      const back = host ? onTree(placed, host.id, (n) => backTo(n, host.id, host.active)) : placed;
-      return { ...back, near: pane.tabs[0].id };
-    }
   }
 }
 
@@ -261,10 +200,7 @@ function closedTabs(w: Windows, pane: string, ids: string[]): ClosedWin | null {
  *  window of its own at its side when that window is gone. */
 function reopenIn(w: Windows, c: ClosedWin): Windows {
   const open = c.closed.tabs.filter(({ tab }) => holdsOpen(w, tab.opens!));
-  const near = nearOpens(w);
-  const up = open.reduce((v, { tab }) => change(v, { type: 'show', opens: tab.opens!, title: tab.title }), w);
-  // Asked back, the nearby tab showing it is kept from now on.
-  const shown = near && open.some(({ tab }) => tab.opens === near) ? { ...up, near: null } : up;
+  const shown = open.reduce((v, { tab }) => change(v, { type: 'show', opens: tab.opens!, title: tab.title }), w);
   const tabs = c.closed.tabs.filter((t) => !open.includes(t));
   if (!tabs.length) return shown;
   const there = shown[c.side];
@@ -285,8 +221,7 @@ function across({ w, from, tabs, shown, to }: { w: Windows; from: string; tabs: 
 
 /** The windows on a phone's width: the left window's tabs join the right one's first tab bar (the right window is then a sheet under
  *  the picture), so nothing covers the picture and the sheet is never split into slivers. */
-export function sheetOf(all: Windows): Windows {
-  const w = kept(all);
+export function sheetOf(w: Windows): Windows {
   const left = w.left ? panes(w.left.root) : [];
   const right = left.reduce<Win | null>((r, p) => {
     if (!r) return { root: p, w: WIN_W };
@@ -315,13 +250,11 @@ export function chatsShown(w: Windows): Set<string> {
   return new Set(keys);
 }
 
-/** The pane that holds the keys: `focus` while it is there, else the big window's first, else the first window's that is not the
- *  nearby tab alone, which takes the keys only when clicked. */
+/** The pane that holds the keys: `focus` while it is there, else the big window's first, else the first window's. */
 export function focusIn(w: Windows, focus: string): string {
   if (allPanes(w).some((p) => p.id === focus)) return focus;
   const order = w.max ? [w.max, other(w.max)] : SIDES;
-  const own = (s: Side) => panes(w[s]!.root).some((p) => p.tabs.some((t) => t.id !== w.near));
-  const side = order.find((s) => w[s] && own(s));
+  const side = order.find((s) => w[s]);
   return side ? panes(w[side]!.root)[0].id : '';
 }
 

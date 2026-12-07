@@ -28,7 +28,7 @@ import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
-import { pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
+import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
@@ -161,7 +161,7 @@ function InRoom({
   const seeThrough = useSeeThrough(office, founder, crowd);
   // The door opens for whoever comes near it once it is free, and shuts when nobody is near.
   const through = useThroughDoor(crowd, drawn.stage.door);
-  // What a click last sent the founder to: on a spot two things share, the nearby window shows that one.
+  // What a click last sent the founder to: beside it, the nearby window shows that one.
   const [sought, setSought] = useState<Sought | null>(null);
   const seek = (key: string) => setSought((was) => ({ key, click: (was?.click ?? 0) + 1 }));
   // Where the founder stands to go out once the door is free, after a click on it.
@@ -173,6 +173,12 @@ function InRoom({
   else if (!through && swing?.crowd && swing.way === 'open') setSwing({ way: 'shut', out: swing.out, crowd: true });
   // How each moves and what its screen shows, from the newest people: the drawing is not made again for it.
   const motions = new Map(house.people.map((p) => [p.key, p.motion ?? null]));
+  const things = thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) });
+  // As they stand when a walk ends, not when it was clicked.
+  const thingsNow = useRef(things);
+  useEffect(() => {
+    thingsNow.current = things;
+  });
 
   /** Walks out of the door: up to it, then, once nobody else swings it, it opens and the founder goes back to the city. */
   const goOut = () => {
@@ -184,7 +190,12 @@ function InRoom({
     if (what === 'move') return cursor.over(...at);
     if (what === 'leave') return cursor.out();
     setSought(null);
-    founder.go((office.shown() ?? drawn).ground.toFloor(...at));
+    // Stopped beside someone, the founder turns to them.
+    founder.go((office.shown() ?? drawn).ground.toFloor(...at), () => {
+      const me = founder.get();
+      const to = me && nearOf({ me: { at: me.at, moving: false }, things: thingsNow.current, was: null })?.where;
+      if (me && to) founder.turn(facingTo(me.at, to));
+    });
   };
   const shutDoor = () => {
     if (!swing || (swing.crowd && swing.way === 'open')) return; // held open till they are through
@@ -248,14 +259,7 @@ function InRoom({
           )}
         </Followed>
         {!near && <ZoomButtons zoom={zoom} step={step} />}
-        {!demo && (
-          <NearWindow
-            founder={founder}
-            things={thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) })}
-            rows={figuresOf(drawn.stage.people)}
-            sought={sought}
-          />
-        )}
+        {!demo && <NearWindow founder={founder} things={things} rows={figuresOf(drawn.stage.people)} sought={sought} />}
       </div>
     </OfficeNow>
   );

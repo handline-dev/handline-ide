@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Person } from '#src/town/model.ts';
-import { nearOf, pushesInto, squareOf, thingsOf, type Near } from '#src/town/near.ts';
+import { facingTo, nearOf, pushesInto, squareOf, thingsOf, type Near } from '#src/town/near.ts';
 import { floorOf, nearestTile, squaresOf } from '#src/town/walk.ts';
 import { fittedRoom, type Density } from '#src/town/fit.ts';
 import { onSquares } from '#src/town/ground.ts';
@@ -28,6 +28,22 @@ describe('what the founder is beside', () => {
     expect(nearOf({ me: walking(1.7), things: [a, b], was: a })).toBeNull();
     expect(nearOf({ me: still(1.95), things: [a, b], was: a })?.key).toBe('b');
     expect(nearOf({ me: still(1.2), things: [b], was: a })).toBeNull();
+  });
+});
+
+describe('beside two people', () => {
+  // The founder between two, one sitting to its left and one to its right, each met from the square it stands on.
+  const left: Near = { ...a, key: 'left', at: [1, 1], where: [0.7, 1] };
+  const right: Near = { ...b, key: 'right', at: [1, 1], where: [1.4, 1] };
+  const me = (facing: 'left' | 'right' | 'up') => ({ ...still(1), facing });
+  const papers: Near = { key: 'papers:z', at: [1, 1], opens: 'tasks|z', title: 'Tasks · z' };
+  it('gives the one it faces, turning from one to the other, the clicked one first, and the nearest when it faces neither', () => {
+    expect(nearOf({ me: me('right'), things: [left, right], was: null })?.key).toBe('right');
+    expect(nearOf({ me: me('left'), things: [left, right], was: right })?.key).toBe('left');
+    expect(nearOf({ me: me('up'), things: [left, right, papers], was: null, sought: 'papers:z' })?.key).toBe('papers:z');
+    expect(nearOf({ me: me('up'), things: [left, right], was: null })?.key).toBe('left');
+    expect(facingTo([1, 1], [1.4, 1.1])).toBe('right');
+    expect(facingTo([1, 1], [1.1, 0.6])).toBe('up');
   });
 });
 
