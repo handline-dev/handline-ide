@@ -1,6 +1,7 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
 import { shownLeft } from '@handline/app-core';
-import { ArchiveX, Check, Coffee, Gauge, Unplug } from 'lucide-react';
+import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
+import { toneOf } from '#src/ui/Meter.tsx';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
@@ -46,11 +47,16 @@ export function StatusRow() {
       ref={bar}
       className={`@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted ${busy ? 'opacity-60' : ''}`}
     >
-      <ClusterButton bar={bar} title={s.text || undefined} host={s.host} dot={DOT[s.level]} />
+      <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
+      <Reason level={s.level} text={s.text} />
       <ModeSwitch bar={bar} />
       <span className="min-w-0 flex-1 truncate">
         {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
-        <button type="button" {...usage} className="flex items-center gap-1 tabular-nums hover:text-fg hover:underline">
+        <button
+          type="button"
+          {...usage}
+          className={`flex items-center gap-1 tabular-nums hover:text-fg hover:underline ${weekTone(s.weekLeft)}`}
+        >
           <Gauge size={14} />
           {s.weekLeft === null ? 'Usage' : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
         </button>
@@ -62,6 +68,40 @@ export function StatusRow() {
       <UpdateButton bar={bar} />
       <AlertsButton bar={bar} />
     </div>
+  );
+}
+
+/** The week's left in Usage's colours: amber under 40% left, red under 15%. */
+const weekTone = (left: number | null): string => {
+  const tone = left === null ? 'ok' : toneOf(100 - left);
+  return tone === 'bad' ? 'text-danger' : tone === 'warn' ? 'text-warning' : '';
+};
+
+/** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: Usage for an account, else this Mac's limits. */
+function Reason({ level, text }: { level: Level; text: string }) {
+  const usage = useOpenable('usage');
+  if (level === 'ok' || !text) return null;
+  const tone = level === 'near' ? 'text-warning' : 'text-danger';
+  const Icon = level === 'down' ? Unplug : TriangleAlert;
+  const body = (
+    <>
+      <Icon size={14} className={`shrink-0 ${tone}`} />
+      <span className="truncate">{text}</span>
+    </>
+  );
+  const cls = 'flex min-w-0 max-w-xs shrink items-center gap-1.5 text-fg hover:underline';
+  if (level === 'down')
+    return (
+      <span role="status" title={text} className={cls}>
+        {body}
+      </span>
+    );
+  const open = /account/.test(text) ? usage : { onClick: () => openSettings({ section: 'devices' }) };
+  return (
+    <button type="button" title={text} {...open} className={cls}>
+      {body}
+      <ChevronRight size={14} className="shrink-0 text-muted" />
+    </button>
   );
 }
 

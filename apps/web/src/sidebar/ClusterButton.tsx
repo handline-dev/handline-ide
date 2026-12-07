@@ -11,17 +11,7 @@ import { confirm } from '#src/ui/modal.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 
 /** `host` is this device's name; `dot` the status dot's colour while work can start here. */
-export function ClusterButton({
-  host,
-  dot,
-  bar,
-  title,
-}: {
-  host: string;
-  dot: string;
-  bar: RefObject<HTMLDivElement | null>;
-  title?: string;
-}) {
+export function ClusterButton({ host, dot, bar }: { host: string; dot: string; bar: RefObject<HTMLDivElement | null> }) {
   const joined = useJoined();
   const held = useStartsHeld();
   const here = useDevices().rows.find((r) => r.here);
@@ -30,13 +20,13 @@ export function ClusterButton({
   // Only nothing able to start anywhere is a warning; this Mac set Off while another works is just its name.
   const resting = !held && here?.on === false;
   const chip = (
-    <button type="button" title={title} className="flex min-w-0 items-center gap-2 text-left hover:text-fg">
+    <button type="button" className="flex min-w-0 items-center gap-2 text-left hover:text-fg">
       <span
         aria-label={held ? 'off' : undefined}
         className={`size-2 shrink-0 rounded-full ${held ? 'bg-warning' : resting ? 'bg-muted' : dot}`}
       />
       {held ? <Layers size={14} className="shrink-0" /> : <Laptop size={14} className="shrink-0" />}
-      <span className="truncate">{held ? 'All devices off' : name}</span>
+      <span className="truncate">{held ? 'All devices off · nothing starts' : name}</span>
       {joined.length > 0 && (
         <span className="flex shrink-0 items-center gap-1" aria-label={`${joined.length} joined`}>
           <Network size={12} />
