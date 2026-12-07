@@ -193,7 +193,7 @@ func TestACommandEditedAfterTheApproveDoesNotRun(t *testing.T) {
 		t.Fatalf("no command to edit in:\n%s", b)
 	}
 	os.WriteFile(path, []byte(edited), 0o644)
-	if ok, said, _ := r.e.apply(pid, false); ok || !strings.Contains(said, "changed after the founder approved it") || len(f.started) != 0 {
+	if ok, said, _ := r.e.apply(pid, rpc.Caller{}, tellNobody); ok || !strings.Contains(said, "changed after the founder approved it") || len(f.started) != 0 {
 		t.Fatalf("an edited command ran: %v %s %q", ok, said, f.started)
 	}
 }
@@ -224,7 +224,7 @@ func TestASecondApproveThatRacedTheFirstLeavesItApplied(t *testing.T) {
 	if err := r.e.save(p); err != nil {
 		t.Fatal(err)
 	}
-	if ok, said, err := r.e.apply(pid, false); !ok || err != nil || !strings.Contains(said, "started already") || len(f.started) != 1 || r.state(pid) != "applied" {
+	if ok, said, err := r.e.apply(pid, rpc.Caller{}, tellNobody); !ok || err != nil || !strings.Contains(said, "started already") || len(f.started) != 1 || r.state(pid) != "applied" {
 		t.Fatalf("%v %s %v %q %s", ok, said, err, f.started, r.state(pid))
 	}
 }
@@ -376,3 +376,6 @@ func TestABundleHoldsOneSettingsChangePerAgent(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 }
+
+// tellNobody applies a proposal without telling its proposer.
+const tellNobody = false

@@ -2,29 +2,19 @@ package reads
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/housekeeping"
-	"github.com/handline/handline/go/internal/nodes"
-	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/settingsreg"
-	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/keepawake"
-	"github.com/handline/handline/go/scheduler/leases"
-	"github.com/handline/handline/go/scheduler/loadgate"
-	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
 
@@ -99,105 +89,8 @@ func (e *Env) declaredWorktrees() ([][2]string, error) {
 	return out, nil
 }
 
-// settingsValues is every setting the screen shows, with what it stands at now.
-func (e *Env) settingsValues() map[string]any {
-	cfg := usage.LoadConfig(e.Home)
-	s := &settings.Settings{Home: e.Home}
-	park := s.DefaultCloseTimeoutS()
-	limits := loadgate.LimitsOf(cfg)
-	pace := usage.PaceSettingsOf(cfg)
-	bgNotice := park
-	if bgNotice == 0 {
-		bgNotice = 1
-	}
-	prices := map[string]any{}
-	if m, ok := cfg["token_prices"].(map[string]any); ok {
-		for k, v := range m {
-			prices[k] = v
-		}
-	}
-	out := map[string]any{
-		"park_timeout_s": park, "handoff_note": s.Flag("handoff_note", true), "ignore_cache_expiry": cfg["ignore_cache_expiry"] == true,
-		"dev_mode":    DevMode(cfg),
-		"bg_notice_s": s.ConfigSeconds("bg_notice_s", bgNotice), "bg_grace_s": s.ConfigSeconds("bg_grace_s", settings.BgGraceS),
-		"bg_check_s": s.ConfigSeconds("bg_check_s", settings.BgCheckS), "notice_digest_s": s.ConfigSeconds("notice_digest_s", settings.NoticeDigestS),
-		"token_prices":                 prices,
-		settings.MoveBackgroundWaitKey: s.MoveBackgroundWaitS(""),
-		settings.CostAskTimesKey:       s.CostAskTimes(""),
-		"input_hold_idle_s":            s.ConfigSeconds("input_hold_idle_s", defaultHoldIdleS),
-		settings.BlockerAlarmKey:       s.Flag(settings.BlockerAlarmKey, false),
-		settings.BlockerAlarmHoldKey:   s.ConfigSeconds(settings.BlockerAlarmHoldKey, settings.BlockerAlarmHoldS),
-		settings.BlockerAlarmOpenerKey: s.ConfigSeconds(settings.BlockerAlarmOpenerKey, settings.BlockerAlarmOpenerS),
-		settings.ReviewFlowKey:         s.ReviewFlow(),
-		team.LandedDeadlineKey:         team.LandedDeadline(e.Home),
-		team.ScreenFixLinesKey:         team.ScreenFixLinesOf(e.Home, nil),
-		handoff.PromptKey:              handoffPrompt(s.TextSetting("", handoff.PromptKey)),
-		// Whether each notifications event raises a notice on the founder's devices; the event is on the topic either way.
-		"push_prompt_asked": s.Flag("push_prompt_asked", true), "push_task_done": s.Flag("push_task_done", true),
-		"push_stall": s.Flag("push_stall", true), "push_account_out": s.Flag("push_account_out", true),
-		"push_only_away": s.Flag("push_only_away", false), "push_sound": s.Flag("push_sound", true),
-		loadgate.AgentCapKey: limits.Agents, loadgate.LoadPctKey: limits.LoadPct, loadgate.RAMFreePctKey: limits.RAMFreePct, loadgate.DiskFreeGBKey: limits.DiskFreeGB,
-		keepawake.Key: keepawake.ModeOf(cfg), housekeeping.OrphansKey: housekeeping.OrphansModeOf(cfg),
-		usage.PaceTargetKey: pace.Target, usage.PaceBurstKey: pace.Burst,
-		usage.SubagentGuardKey:          s.Flag(usage.SubagentGuardKey, false),
-		usage.MoveBeforeKey:             usage.MoveBeforeOf(cfg),
-		usage.SplitKey:                  usage.SplitOf(cfg),
-		temps.Key:                       temps.ModeOf(cfg),
-		settings.ClearPastBackgroundKey: s.Flag(settings.ClearPastBackgroundKey, false),
-		settings.TranscriptRowsKey:      s.Flag(settings.TranscriptRowsKey, false),
-		settings.RefsNeedGrantKey:       s.Flag(settings.RefsNeedGrantKey, false),
-		screen.BlockKey:                 s.Flag(screen.BlockKey, false),
-		screen.ViaKey:                   s.Flag(screen.ViaKey, false),
-		settings.CompactAtTaskEndKey:    s.Flag(settings.CompactAtTaskEndKey, false),
-		settings.CompactNowStopsKey:     s.Flag(settings.CompactNowStopsKey, false),
-		settings.NoSilenceReminderKey:   s.Flag(settings.NoSilenceReminderKey, false),
-		settings.FreshAfterTaskKey:      s.Flag(settings.FreshAfterTaskKey, false),
-		settings.LeanPromptKey:          s.Flag(settings.LeanPromptKey, false),
-		worktreepool.AgentsMemoryMaxKey: worktreepool.GB(cfg, worktreepool.AgentsMemoryMaxKey) >> 30,
-		worktreepool.RemoveOnSleepKey:   s.Flag(worktreepool.RemoveOnSleepKey, false),
-		nodes.BatteryKey:                s.Flag(nodes.BatteryKey, false),
-		nodes.BuildAutoKey:              s.Flag(nodes.BuildAutoKey, true),
-		settings.ClusterNameKey:         ClusterName(e.DB),
-		nodes.ReclaimKey:                s.ConfigSeconds(nodes.ReclaimKey, nodes.ReclaimS),
-		usage.NetworkAddressesKey:       hostsSetting(cfg[usage.NetworkAddressesKey]),
-		leases.PortRangeKey:             portRangeSetting(cfg),
-		team.ProjectsKey:                team.ProjectsOf(cfg),
-		settingsreg.UndoKey:             s.WholeUpTo(settingsreg.UndoKey, settingsreg.UndoS, settingsreg.UndoMax),
-	}
-	for _, v := range team.DefaultsVendors {
-		out[team.DefaultModelKey(v)], out[team.DefaultEffortKey(v)] = team.NewAgentDefaultsOf(cfg, v)
-	}
-	for _, k := range NoticeKinds {
-		out[NoticeSetting(k)] = s.Flag(NoticeSetting(k), noticeOnByDefault)
-	}
-	return out
-}
-
-// hostsSetting is network_addresses as written: the list of hosts, or nil when unset (the network listener serves -listen).
-func hostsSetting(v any) any {
-	l, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := []any{}
-	for _, h := range l {
-		if s, ok := h.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // DevMode is whether config turns dev mode on (dev_mode in config.yaml): the daemon restarts itself when its own code changed.
 func DevMode(cfg usage.Config) bool { return truthy(cfg["dev_mode"]) }
-
-// handoffPrompt is the handoff prompt as set, or the built-in one it falls back to.
-func handoffPrompt(set string) string {
-	if set == "" {
-		return handoff.AskTemplate
-	}
-	return set
-}
 
 // settingsGet is settings.get: timings, terminal host, listener, trust folders, hooks and every value.
 func (e *Env) settingsGet(_ *rpc.Conn, params map[string]any) (any, error) {
@@ -205,7 +98,8 @@ func (e *Env) settingsGet(_ *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	values := e.settingsValues()
+	values := settingsreg.ClusterValues(e.Home, e.DB)
+	values["token_prices"] = tokenPrices(usage.LoadConfig(e.Home))
 	declared, err := e.declaredWorktrees()
 	if err != nil {
 		return nil, err
@@ -251,10 +145,13 @@ func (e *Env) settingsGet(_ *rpc.Conn, params map[string]any) (any, error) {
 	return out, nil
 }
 
-// portRangeSetting is port_range as "lo-hi", or nil when unset (a port lease is any free port).
-func portRangeSetting(cfg usage.Config) any {
-	if lo, hi, ok := leases.PortRange(cfg); ok {
-		return fmt.Sprintf("%d-%d", lo, hi)
+// tokenPrices is config.yaml's token_prices, the prices a model is costed at where the built-in ones do not say.
+func tokenPrices(cfg usage.Config) map[string]any {
+	out := map[string]any{}
+	if m, ok := cfg["token_prices"].(map[string]any); ok {
+		for k, v := range m {
+			out[k] = v
+		}
 	}
-	return nil
+	return out
 }

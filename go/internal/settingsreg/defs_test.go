@@ -1,8 +1,12 @@
 package settingsreg
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
@@ -109,5 +113,23 @@ func TestBadRefusesWhatAWorkspaceOrMachineRowDoesNotTake(t *testing.T) {
 		if got := d.Bad(c.v) != ""; got != c.bad {
 			t.Errorf("%s %v: bad %v, want %v", c.key, c.v, got, c.bad)
 		}
+	}
+}
+
+// A cluster value is config.yaml's where it is one of the setting's values, else the setting's Default.
+func TestAClusterValueIsConfigsElseTheDefault(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("input_hold_idle_s: 0\nundo_s: 9\nkeep_awake: sometimes\npark_timeout_s: 120\nhandoff_prompt: \"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v := ClusterValues(home, nil)
+	if v["input_hold_idle_s"] != int64(600) || v["undo_s"] != int64(9) || v["keep_awake"] != "off" || v["bg_grace_s"] != int64(300) {
+		t.Fatalf("%v %v %v %v", v["input_hold_idle_s"], v["undo_s"], v["keep_awake"], v["bg_grace_s"])
+	}
+	if v["bg_notice_s"] != int64(120) || v["handoff_prompt"] != handoff.AskTemplate {
+		t.Fatalf("a value that follows another, and a blank prompt: %v %q", v["bg_notice_s"], v["handoff_prompt"])
+	}
+	if n := ClusterInt(home, "input_hold_idle_s"); n != 600 {
+		t.Fatalf("%d", n)
 	}
 }

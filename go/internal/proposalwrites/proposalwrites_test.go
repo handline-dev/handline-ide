@@ -584,9 +584,9 @@ func TestContextScheduleGlobalAndSettingsAreAppliedAsProposed(t *testing.T) {
 	if res["result"] == nil || !strings.Contains(r.settingsText("alice"), "effort: high") {
 		t.Fatalf("%v\n%s", res, r.settingsText("alice"))
 	}
-	p, id = r.propose("aaaa000c", "kind", "settings", "agent", "alice", "set.idle_close", "30", "was.idle_close", "")
-	if res := r.decide(id, "approve", p.subject(), "f5"); !strings.Contains(r.settingsText("alice")+r.rosterText(), "park_timeout_s: 1800") {
-		t.Fatalf("idle close is not kept in seconds: %v\n%s", res, r.settingsText("alice"))
+	p, id = r.propose("aaaa000c", "kind", "settings", "agent", "alice", "set.park_timeout_s", "600", "was.park_timeout_s", "1800")
+	if res := r.decide(id, "approve", p.subject(), "f5"); !strings.Contains(r.settingsText("alice")+r.rosterText(), "park_timeout_s: 600") {
+		t.Fatalf("an agent's idle close is not set: %v\n%s", res, r.settingsText("alice"))
 	}
 }
 

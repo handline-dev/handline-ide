@@ -251,14 +251,18 @@ func TestProposeSettingsAsksTheFounderForAnAgentsSettings(t *testing.T) {
 	}{
 		{[]string{"propose", "settings", "web", "effort=high"}, "--why"},
 		{[]string{"propose", "settings", "web", "--why", "w"}, "arguments not understood"},
-		{[]string{"propose", "settings", "web", "nope=1", "--why", "w"}, "nope is not a setting"},
+		{[]string{"propose", "settings", "web", "effort=high", "--workspace", "shop", "--why", "w"}, "not both"},
 		{[]string{"propose", "settings", "web", "sandbox", "--why", "w"}, "is not key=value"},
 	} {
 		if _, errs, code := r.run(asAgent, c.args...); code != 2 || !strings.Contains(errs, c.errs) {
 			t.Errorf("%v: %d %q", c.args, code, errs)
 		}
 	}
-	want := []string{`proposal.propose {"args":{"name":"web","sets":{"effort":"high"}},"kind":"settings","why":"the build installs"}`}
+	if _, errs, code := r.run(asAgent, "propose", "settings", "agent_cap=2", "--workspace", "shop", "--why", "w"); code != 0 || errs != "" {
+		t.Fatalf("a workspace's: %d %q", code, errs)
+	}
+	want := []string{`proposal.propose {"args":{"agent":"web","sets":{"effort":"high"}},"kind":"settings","why":"the build installs"}`,
+		`proposal.propose {"args":{"sets":{"agent_cap":"2"},"workspace":"shop"},"kind":"settings","why":"w"}`}
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n got  %v\n want %v", got, want)
 	}

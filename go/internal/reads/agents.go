@@ -15,11 +15,11 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
 
@@ -310,14 +310,18 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 	return out, nil
 }
 
+// detailSettings are the keys of AgentDetail.settings (AgentSettingValues).
+var detailSettings = []string{"model", "effort", "weight", "repo", "browser", "context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow",
+	"mode", "session_mode", "look"}
+
 // agentSettings is AgentDetail.settings: the keys the settings page edits, as the agent file holds them, and the session mode in force.
 func (e *Env) agentSettings(name string) (map[string]string, error) {
 	all, err := team.NewRoster(e.Home).SettingsOf(e.DB, name, "", func(s int64) string { return strconv.FormatInt((s+59)/60, 10) })
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]string, len(team.Editable)+1)
-	for _, k := range team.Editable {
+	out := make(map[string]string, len(detailSettings)+1)
+	for _, k := range detailSettings {
 		out[k] = all[k]
 	}
 	out["session_mode_in_force"] = all["session_mode_in_force"]
@@ -335,18 +339,15 @@ func branchOf(path string) string {
 	return oneline(string(out))
 }
 
-// defaultHoldIdleS is how long a holder may go without typing when config.yaml's input_hold_idle_s does not say.
-const defaultHoldIdleS = 600
-
 // inputHolders is the spec's InputHolder list: whoever holds the input, else the daemon. A hold idle past the limit
-// (config.yaml's input_hold_idle_s, else 600 seconds) no longer counts; reading does not delete it.
+// (input_hold_idle_s) no longer counts; reading does not delete it.
 func (e *Env) inputHolders(name string) ([]any, error) {
 	daemon := []any{map[string]any{"kind": "daemon", "name": "daemon", "since": nil}}
 	r, err := queryOne(e.DB, "SELECT kind, name, since, last_typed FROM input_holders WHERE agent = ?", name)
 	if err != nil || r == nil {
 		return daemon, err
 	}
-	idle := (&settings.Settings{Home: e.Home}).ConfigSeconds("input_hold_idle_s", defaultHoldIdleS)
+	idle := settingsreg.ClusterInt(e.Home, "input_hold_idle_s")
 	if time.Now().Unix()-r.i("last_typed") >= idle {
 		return daemon, nil
 	}
