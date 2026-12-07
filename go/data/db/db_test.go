@@ -178,3 +178,31 @@ func TestEveryTerminalNamedForAnAgentIsKeptAfterTheAgentMoves(t *testing.T) {
 		t.Fatal(n)
 	}
 }
+
+func TestMetaIsReplacedOnlyWhileItsJSONHoldsTheFields(t *testing.T) {
+	q := open(t)
+	must(t, SetMetaAt(q, "run", `{"state": "running", "started": 5}`, 10))
+	if ok, err := ReplaceMetaIfAt(q, 20, "run", `{"state": "done"}`, KV{"state", "running"}, KV{"started", 6}); ok || err != nil {
+		t.Fatal("replaced a run started at another time", err)
+	}
+	if ok, err := ReplaceMetaIfAt(q, 20, "run", `{"state": "done"}`, KV{"state", "running"}, KV{"started", 5}); !ok || err != nil {
+		t.Fatal("kept the run it was asked to end", err)
+	}
+	if v, _, _ := Meta(q, "run"); v != `{"state": "done"}` {
+		t.Fatal(v)
+	}
+	must(t, SetMeta(q, "name", " "))
+	must(t, SetMetaIfBlank(q, "name", "a"))
+	must(t, SetMetaIfBlank(q, "name", "b"))
+	must(t, SetMetaIfNone(q, "name", "c"))
+	if v, _, _ := Meta(q, "name"); v != "a" {
+		t.Fatal(v)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
