@@ -126,7 +126,7 @@ func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	}
 	run, err := r.Runner(node)
 	if err != nil {
-		return nil, pause.MachineHeld(r.nameOf(node) + " is offline")
+		return nil, pause.MachineHeld(r.nodeName(node) + " is offline")
 	}
 	return run.Disk(), ""
 }
@@ -148,12 +148,4 @@ func (r *Registry) machineOf(agent string) (string, error) {
 		return "", nil
 	}
 	return machine.String, err
-}
-
-func (r *Registry) nameOf(node string) string {
-	var name string
-	if r.DB.QueryRowContext(context.Background(), "SELECT name FROM nodes WHERE id = ?", node).Scan(&name) != nil || name == "" {
-		return node
-	}
-	return name
 }

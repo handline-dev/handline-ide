@@ -326,7 +326,7 @@ func TestAnAgentSetsItsLookInRangeAndResetClearsIt(t *testing.T) {
 func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	if _, err := r.db.Exec("INSERT INTO nodes(id, person, name, joined_at, working, cpu_limit_pct) VALUES('n2', NULL, 'mini', 1, 1, 50)"); err != nil {
+	if _, err := r.db.Exec("INSERT INTO nodes(id, person, joined_at, working, cpu_limit_pct) VALUES('n2', NULL, 1, 1, 50)"); err != nil {
 		t.Fatal(err)
 	}
 	type call struct {

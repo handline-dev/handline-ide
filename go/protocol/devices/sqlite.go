@@ -47,8 +47,8 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 		if k != actor.Person {
 			return false, fmt.Errorf("the device's person %q is no person's key", person)
 		}
-		if _, err := tx.ExecContext(context.Background(), "INSERT INTO nodes(id, person, name, joined_at, device, working, machine) VALUES(?, ?, ?, ?, ?, 1, NULLIF(?, ''))",
-			d.Node, pid, d.Name, d.Created, d.ID, d.Machine); err != nil {
+		if _, err := tx.ExecContext(context.Background(), "INSERT INTO nodes(id, person, joined_at, device, working, machine) VALUES(?, ?, ?, ?, 1, NULLIF(?, ''))",
+			d.Node, pid, d.Created, d.ID, d.Machine); err != nil {
 			return false, err
 		}
 	}
@@ -85,8 +85,9 @@ func personFor(tx *sql.Tx, person string) (string, error) {
 }
 
 // Rejoin is a machine of d.Person's joining again: the node with d.Node's id (when its machine is d.Machine or unknown), else the one
-// d.Machine names, keeps its id and its device, which takes tokenHash, d's name, kind and address, and is On. The master's own node,
-// self, is never one. found is false when d.Person has no such machine.
+// d.Machine names, keeps its id and its device, which takes tokenHash, d's kind and address, and is On. The master's own node,
+// self, is never one. Its name stays the one it has: the computer's name is taken at the first join only. found is false when d.Person
+// has no such machine.
 func (s SQLStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
 	ctx := context.Background()
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -108,12 +109,12 @@ func (s SQLStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error)
 	} else if err != nil {
 		return Device{}, false, err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE devices SET token_hash = ?, name = ?, kind = NULLIF(?, ''), address = NULLIF(?, '') WHERE id = ?",
-		tokenHash, d.Name, d.Kind, d.Address, device); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE devices SET token_hash = ?, kind = NULLIF(?, ''), address = NULLIF(?, '') WHERE id = ?",
+		tokenHash, d.Kind, d.Address, device); err != nil {
 		return Device{}, false, err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET name = ?, working = 1, machine = COALESCE(NULLIF(?, ''), machine) WHERE id = ?",
-		d.Name, d.Machine, node); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET working = 1, machine = COALESCE(NULLIF(?, ''), machine) WHERE id = ?",
+		d.Machine, node); err != nil {
 		return Device{}, false, err
 	}
 	got, err := scan(tx.QueryRowContext(ctx, "SELECT "+columns+from+" WHERE d.id = ?", device))
@@ -211,6 +212,28 @@ func (s SQLStore) SetNode(id, person string, n NodeSet) (bool, error) {
 	}
 	k, err := r.RowsAffected()
 	return k > 0, err
+}
+
+// Rename gives device id name; ErrNameTaken when another device has it, as letters go regardless of case. false when there is no such
+// device.
+func (s SQLStore) Rename(id, name string) (bool, error) {
+	ctx := context.Background()
+	r, err := s.DB.ExecContext(ctx, `UPDATE devices SET name = ? WHERE id = ?
+		AND NOT EXISTS (SELECT 1 FROM devices o WHERE o.name = ? COLLATE NOCASE AND o.id <> ?)`, name, id, name, id)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := r.RowsAffected(); n > 0 {
+		return true, nil
+	}
+	var here int
+	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices WHERE id = ?", id).Scan(&here); err != nil {
+		return false, err
+	}
+	if here > 0 {
+		return false, ErrNameTaken
+	}
+	return false, nil
 }
 
 func (s SQLStore) SetPush(id string, p Push) (bool, error) {

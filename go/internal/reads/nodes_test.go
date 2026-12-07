@@ -16,24 +16,29 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	if err != nil {
 		t.Fatal(err)
 	}
-	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working) VALUES('aaaa', 1, 'box', 50, 0)") // sorts first by id, joined first
-	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working, door, door_fp) VALUES('bbbb', 1, 'run', 60, 1, '10.0.0.2:7777', 'ab')")
-	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working) VALUES('cccc', 1, 'off', 70, 0)")
-	if err := db.KeepOwnNode(e.DB, id, "mac", 100); err != nil {
+	run(t, e, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'box', 'ha', 1), ('dev_b', 'p1', 'run', 'hb', 1), "+
+		"('dev_c', 'p1', 'off', 'hc', 1), ('dev_m', 'p1', 'mac', 'hm', 1)")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, device) VALUES('aaaa', 1, 50, 0, 'dev_a')") // sorts first by id, joined first
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, door, door_fp, device) VALUES('bbbb', 1, 60, 1, '10.0.0.2:7777', 'ab', 'dev_b')")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, device) VALUES('cccc', 1, 70, 0, 'dev_c')")
+	if err := db.KeepOwnNode(e.DB, id, 100); err != nil {
 		t.Fatal(err)
 	}
+	run(t, e, "UPDATE nodes SET device = 'dev_m' WHERE id = '"+id+"'")
 	v, err := e.nodeStatus(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(v)
-	none := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null`
+	none := func(dev string) string {
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null`
+	}
 	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
-		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none + `},` +
-		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none + `},` +
-		`{"id":"cccc","person":"p1","name":"off","joined_at":"1970-01-01T00:01:10Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none + `}]}`
+		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
+		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none("dev_b") + `},` +
+		`{"id":"cccc","person":"p1","name":"off","joined_at":"1970-01-01T00:01:10Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_c") + `}]}`
 	if !sameJSON(string(b), want) {
 		t.Fatalf("%s", b)
 	}
@@ -81,7 +86,7 @@ func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(4, 'shop', '/shop', 1)")
-	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working) VALUES('bbbb', 1, 'box', 60, 0)")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 0)")
 	e.NodeBlockers = func(node string, _ []string) any {
 		return []map[string]string{{"kind": "login", "text": node}}
 	}

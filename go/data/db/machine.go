@@ -1,6 +1,11 @@
 package db
 
-import "github.com/handline/handline/go/kit/joined"
+import (
+	"database/sql"
+	"errors"
+
+	"github.com/handline/handline/go/kit/joined"
+)
 
 // MachineIDKey is the meta row the machine's id was kept in before it had its own file; NodeID seeds the file from it.
 const MachineIDKey = "machine_id"
@@ -16,12 +21,28 @@ func NodeID(home string, q Q) (string, error) {
 	return id, err
 }
 
-// KeepOwnNode writes this machine's row in nodes: its owner (the first owner person), name and last_seen now; joined_at stays what the
-// first write gave it.
-func KeepOwnNode(q Q, id, name string, now int64) error {
-	_, err := q.Exec(`INSERT INTO nodes(id, person, name, joined_at, last_seen)
-		VALUES(?, (SELECT MIN(id) FROM people WHERE role = 'owner'), ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen`,
-		id, name, now, now)
+// KeepOwnNode writes this machine's row in nodes: its owner (the first owner person) and last_seen now; joined_at stays what the first
+// write gave it.
+func KeepOwnNode(q Q, id string, now int64) error {
+	_, err := q.Exec(`INSERT INTO nodes(id, person, joined_at, last_seen)
+		VALUES(?, (SELECT MIN(id) FROM people WHERE role = 'owner'), ?, ?)
+		ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen`,
+		id, now, now)
 	return err
+}
+
+// NodeName is a machine's one name, its device's. A node row with no device is only ever the master's own before it has one: it is
+// named own, the name the computer gives itself (sysres.MachineName). "" when there is no such node.
+func NodeName(q Q, node, own string) (string, error) {
+	var name sql.NullString
+	err := q.QueryRow("SELECT d.name FROM nodes n LEFT JOIN devices d ON d.id = n.device WHERE n.id = ?", node).Scan(&name)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", err
+	case !name.Valid:
+		return own, nil
+	}
+	return name.String, nil
 }

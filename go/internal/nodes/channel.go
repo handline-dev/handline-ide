@@ -35,7 +35,7 @@ func (r *Registry) SetAppChannel(node, pick string, stop <-chan struct{}) error 
 	case !ok || !r.Online(node):
 		return rpc.Refused("it is offline", "app", "")
 	case b.App == nil || b.App.Channel == "":
-		return rpc.Refused(noApp, "app", "")
+		return rpc.Refused(r.noApp(node), "app", "")
 	}
 	ask := &channelAsk{pick: pick, done: make(chan struct{})}
 	r.mu.Lock()
@@ -69,7 +69,10 @@ func (r *Registry) SetAppChannel(node, pick string, stop <-chan struct{}) error 
 	return rpc.Refused(why.Error(), "app", "")
 }
 
-const noApp = "no Mac app that reads updates is open on this machine"
+// noApp is why node's Mac app takes no channel pick, naming the machine.
+func (r *Registry) noApp(node string) string {
+	return "no Mac app that reads updates is open on " + r.nodeName(node)
+}
 
 // appChannel is the app_channel a heartbeat answer to node names, nil for none: the pick asked, until app shows the app on it or no
 // app that reads updates.
@@ -81,7 +84,7 @@ func (r *Registry) appChannel(node string, app *runner.App) *runner.AppChannel {
 	case ask == nil:
 		return nil
 	case app == nil || app.Channel == "":
-		ask.end(rpc.Refused(noApp, "app", ""))
+		ask.end(rpc.Refused(r.noApp(node), "app", ""))
 	case app.Channel == orOwn(ask.pick, app.Own):
 		ask.end(nil)
 	default:

@@ -514,7 +514,7 @@ func Start(cfg Config) (*Daemon, error) {
 				}
 			}
 		}
-		d.dev.Update, d.dev.Machine = d.updateDevice, d.machineView
+		d.dev.Update, d.dev.Machine, d.dev.Renamed = d.updateDevice, d.machineView, d.nodesChanged
 		d.dev.Switched = func(node string) {
 			d.personSwitched(node)
 			d.pauseChanged(true) // a machine switched On lets what no device On held go at once
@@ -1270,7 +1270,7 @@ func keepOwnNode(db *sql.DB, home string) error {
 	if err != nil {
 		return fmt.Errorf("node id: %w", err)
 	}
-	return dbpkg.KeepOwnNode(db, id, sysres.MachineName(), time.Now().Unix())
+	return dbpkg.KeepOwnNode(db, id, time.Now().Unix())
 }
 
 // linkRunner is hello on the network door: a joined machine's device (one with a node) whose hello names runner.Client is that

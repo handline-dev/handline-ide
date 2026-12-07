@@ -54,6 +54,9 @@ var ErrNoPerson = errors.New("the person this code was made for has been removed
 // ErrAlreadyJoined is a redeem with a node id this master already has as another person's.
 var ErrAlreadyJoined = errors.New("this machine has already joined")
 
+// ErrNameTaken is a rename to the name another device of the cluster has.
+var ErrNameTaken = errors.New("another device has that name")
+
 // Push is where a notification for a device goes: the token its OS gave, for APNs or FCM.
 type Push struct {
 	Platform string // apns or fcm
@@ -73,6 +76,7 @@ type Store interface {
 	Touch(id string, ts int64) error
 	SetClient(id, client string) error
 	SetNode(id, person string, n NodeSet) (bool, error) // only while the device is still person's
+	Rename(id, name string) (bool, error)               // ErrNameTaken when another device has name
 	SetPush(id string, p Push) (bool, error)
 	DropPush(id, token string) error // only while token is still the device's: a newer one it gave since stays
 }
@@ -130,6 +134,8 @@ type Manager struct {
 	// Switched, when set, is told that its person switched the machine node On or Off (the on setting): whether new work can start anywhere
 	// may have changed.
 	Switched func(node string)
+	// Renamed, when set, is told that a device's name changed: node.status names each machine by its device.
+	Renamed func()
 	// Machine, when set, is the load and version of the machine a device lends (its node id), nil when it has no node row.
 	Machine func(node string) *Machine
 }

@@ -5,7 +5,8 @@ import { lacksOn, MASTER_VERSION, type Lent } from '#src/nodelacks.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
-import { Failure, badRequest, refused } from '#src/errors.ts';
+import { Failure, badRequest } from '#src/errors.ts';
+import { deviceCall } from '#src/devicecalls.ts';
 import { retroOf } from '#src/retro.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
@@ -17,7 +18,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -107,6 +108,8 @@ export class FakeAdmin {
   /** Whether this class answers the method. */
   /** A device as the Device schema shows it, for an event. */
   device = (id: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.id === id) });
+  /** A device by its name, for the event of a rename. */
+  deviceNamed = (name: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.name === name) });
   /** Each machine's CPU limit in percent (the cpu_limit_pct setting), by device id, the master's own ('d-master') included. */
   private cpuLimit = new Map<string, number>();
   cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
@@ -282,39 +285,9 @@ export class FakeAdmin {
     return { id, reply: accepted('Set.') };
   }
 
-  /** device.update, device.make_master and device.revoke. */
-  private deviceCall(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
-    switch (method) {
-      case 'device.update': {
-        const n = this.lent.get(String(p.device));
-        if (!n) throw badRequest('no such device', 'device');
-        const dev = this.devices.find((d) => d.id === p.device);
-        if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only its own person updates it' });
-        if (n.row.online === false) throw refused({ gate: 'build', reason: 'it is offline' });
-        if ((n.row.version ?? MASTER_VERSION) === MASTER_VERSION)
-          throw refused({ gate: 'build', reason: "it already runs the master's build" });
-        // The fake has it restart on the master's build at once.
-        n.row = { ...n.row, version: MASTER_VERSION };
-        return accepted('Updating.');
-      }
-      case 'device.make_master': {
-        const n = this.lent.get(String(p.device));
-        if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined can be made the master' });
-        const dev = this.devices.find((d) => d.id === p.device);
-        if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only the person whose device it is makes it the master' });
-        if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this master now' });
-        // The fake keeps its master: a move is the daemon's, tested in clustertest.
-        return accepted('Taking over.');
-      }
-      case 'device.revoke':
-        if (!this.devices.some((d) => d.id === p.device)) throw badRequest('no such device', 'device');
-        this.pairing.forget(p.device);
-        this.devices = this.devices.filter((d) => d.id !== p.device);
-        return accepted('Revoked.');
-      default:
-        throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
-    }
-  }
+  /** device.update, device.make_master, device.rename and device.revoke. */
+  private deviceCall = (method: string, p: Record<string, unknown>, accepted: Accepted): unknown =>
+    deviceCall({ devices: this.devices, lent: this.lent, pairing: this.pairing, accepted }, method, p);
 
   /** The machine's addresses, which say whether each listens as the pairing's doors do. */
   addresses(): ConnectionAddresses {

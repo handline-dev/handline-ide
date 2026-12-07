@@ -30,7 +30,7 @@ func clusterOf(t *testing.T) (d *Daemon, own, box string, app *client) {
 	if _, err := d.db.Exec("INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.db.Exec("INSERT OR IGNORE INTO nodes(id, name, joined_at, working, person) VALUES(?, 'this mac', 1, 1, 1)", d.nodes.Self); err != nil {
+	if _, err := d.db.Exec("INSERT OR IGNORE INTO nodes(id, joined_at, working, person) VALUES(?, 1, 1, 1)", d.nodes.Self); err != nil {
 		t.Fatal(err)
 	}
 	if _, own, err = devices.EnsureOwn(d.db, d.nodes.Self, "this mac", "mac", "", time.Now()); err != nil {

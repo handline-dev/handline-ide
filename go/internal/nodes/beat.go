@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // A runner's heartbeat (runner.Beat, docs/several-machines.md section 1 item 4): a runner the master has not heard from for
@@ -120,8 +121,8 @@ func (r *Registry) Accounts(node string) map[string]string {
 	return out
 }
 
-// NoLogin is why no agent starts on a runner whose heartbeat names no Claude login: the words the app shows.
-const NoLogin = "no Claude login on this Mac"
+// NoLogin is why no agent starts on machine, a runner whose heartbeat names no Claude login: the words the app shows.
+func NoLogin(machine string) string { return "no Claude login on " + machine }
 
 // AccountsWhy is why none of agent's accounts can start on node (StartsOn), "" when one can.
 func (r *Registry) AccountsWhy(agent, node string) string {
@@ -132,7 +133,7 @@ func (r *Registry) AccountsWhy(agent, node string) string {
 	h, heard := r.beats[node]
 	r.mu.Unlock()
 	if heard && len(h.beat.Accounts) == 0 {
-		return NoLogin
+		return NoLogin(r.nodeName(node))
 	}
 	return "none of its accounts can start there"
 }
@@ -467,11 +468,10 @@ func (r *Registry) takeBack(agent, node string, rec *Reclaimed) error {
 }
 
 func (r *Registry) nodeName(node string) string {
-	var name string
-	if r.DB.QueryRow("SELECT name FROM nodes WHERE id = ?", node).Scan(&name) != nil {
-		return node
+	if name, err := db.NodeName(r.DB, node, sysres.MachineName()); err == nil && name != "" {
+		return name
 	}
-	return name
+	return node
 }
 
 // reclaimComment is the comment a reclaimed session's task is given.

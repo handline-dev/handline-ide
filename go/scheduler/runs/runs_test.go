@@ -107,7 +107,7 @@ func TestAgentsAndTheFounderSetAndRemoveRunsInBothScopes(t *testing.T) {
 	if got := errText(run(dev, "run.set", `"name":"xcode","scope":"mac","cmds":["xcodebuild"],"why":"x"`)); !strings.Contains(got, "has a run named xcode") {
 		t.Fatalf("a Mac run named as a workspace's: %q", got)
 	}
-	if got := errText(run(dev, "run.set", `"name":"shots","scope":"workspace","cmds":["@browser"],"why":"x"`)); !strings.Contains(got, "This Mac has a run named shots") {
+	if got := errText(run(dev, "run.set", `"name":"shots","scope":"workspace","cmds":["@browser"],"why":"x"`)); !strings.Contains(got, "every workspace has a run named shots") {
 		t.Fatalf("a workspace run named as a Mac one: %q", got)
 	}
 	if got := errText(run(dev, "run.set", fmt.Sprintf(`"name":"e2e","scope":"workspace","workspace":"w%d","cmds":["pnpm e2e"],"why":"x"`, gp))); got != "" {

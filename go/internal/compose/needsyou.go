@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/scheduler/session"
+	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
@@ -201,8 +202,7 @@ var onNode = regexp.MustCompile(`\bnode ([0-9a-f]{6,})\b`)
 func startFailedText(q db.Q, why string) string {
 	machine, on := "its machine", "its machine"
 	if m := onNode.FindStringSubmatch(why); m != nil {
-		var n string
-		if q.QueryRow("SELECT name FROM nodes WHERE id = ?", m[1]).Scan(&n) == nil && n != "" {
+		if n, _ := db.NodeName(q, m[1], sysres.MachineName()); n != "" {
 			machine, on = "its machine ("+n+")", n
 		}
 	}
