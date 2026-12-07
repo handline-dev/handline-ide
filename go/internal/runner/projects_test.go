@@ -238,3 +238,90 @@ func (r *Runner) pushing(folder string) bool {
 	defer r.mu.Unlock()
 	return r.pushers[folder] != nil
 }
+
+// A project with no remote: an agent's commit there starts no push, and what its session left uncommitted is kept on a local rescue
+// branch in the project, its own branch and worktree left as they were. With nothing uncommitted no branch is made, as its commits are
+// on its branch here already, unless no branch holds them (a detached HEAD).
+func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
+	isolate(t)
+	home := t.TempDir()
+	var mu sync.Mutex
+	var logged []string
+	saw := func(what string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Contains(strings.Join(logged, "\n"), what)
+	}
+	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}, HL: "true",
+		Log: func(format string, args ...any) {
+			mu.Lock()
+			logged = append(logged, fmt.Sprintf(format, args...))
+			mu.Unlock()
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	repo := filepath.Join(t.TempDir(), "project")
+	gitT(t, "init", "-q", "-b", "main", repo)
+	gitT(t, "-C", repo, "commit", "-q", "--allow-empty", "-m", "first")
+	wt := filepath.Join(home, "wt")
+	gitT(t, "-C", repo, "worktree", "add", "-q", "-b", "bob", wt)
+	wt, _ = filepath.EvalSymlinks(wt)
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": wt, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "work")
+	head := gitT(t, "-C", wt, "rev-parse", "HEAD")
+	if _, err := r.Local().Dispatch(r.Local().AgentCaller("bob"), "hl", wt, "runner.committed", map[string]any{"folder": wt}); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(5 * time.Second); r.pushing(wt); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a push is tried in a project with no remote")
+		}
+	}
+	if saw("push of") {
+		t.Fatal("a push was tried in a project with no remote")
+	}
+
+	if where, err := r.rescueBranch("bob", wt); where != "" || err != nil {
+		t.Fatalf("a worktree with nothing uncommitted was rescued: %q %v", where, err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("not committed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.rescue("bob")
+	branch := gitT(t, "-C", repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/")
+	if !strings.HasPrefix(branch, "rescue/bob-") || strings.Contains(branch, "\n") {
+		t.Fatalf("the project's rescue branches: %q", branch)
+	}
+	if !saw("is on the local branch " + branch) {
+		t.Fatal("the log does not say the work is on a local branch")
+	}
+	if files := gitT(t, "-C", repo, "ls-tree", "--name-only", branch); files != "left.txt" {
+		t.Fatalf("the rescue branch holds %q", files)
+	}
+	if parent := gitT(t, "-C", repo, "rev-parse", branch+"^"); parent != head {
+		t.Fatalf("the rescue commit is on %s, not on bob's %s", parent, head)
+	}
+	if got := gitT(t, "-C", repo, "rev-parse", "bob"); got != head {
+		t.Fatalf("bob's branch moved to %s", got)
+	}
+	if st := gitT(t, "-C", wt, "status", "--porcelain"); st != "?? left.txt" {
+		t.Fatalf("the worktree changed: %q", st)
+	}
+
+	os.Remove(filepath.Join(wt, "left.txt"))
+	gitT(t, "-C", repo, "branch", "-q", "-D", branch) // a rescue within the same second would take its name
+	gitT(t, "-C", wt, "checkout", "-q", "--detach")
+	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "on no branch")
+	detached := gitT(t, "-C", wt, "rev-parse", "HEAD")
+	where, err := r.rescueBranch("bob", wt)
+	if err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
+		t.Fatalf("a detached HEAD's commit was not rescued: %q %v", where, err)
+	}
+	if got := gitT(t, "-C", repo, "rev-parse", strings.TrimPrefix(where, "the local branch ")); got != detached {
+		t.Fatalf("the rescue branch is at %s, not at the detached commit %s", got, detached)
+	}
+}

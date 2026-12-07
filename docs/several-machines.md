@@ -24,7 +24,7 @@ master.
 |---|---|
 | Keep the board; pick the task, agent and account; triggers, timeouts, deliveries, the reclaim timer; build the launch | master |
 | Open and stop terminals, press keys, capture the screen | the runner the session is on |
-| Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the master asks; push an agent's branch after each commit | the machine the project is on |
+| Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the master asks; push an agent's branch to origin after each commit, where the project has one | the machine the project is on |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
 | A command's lease (`hl use`) on a runner: the master grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the master's ceiling ends it) | that runner |
 | Keep a copy of the board, a second or two behind | each of the owner's runners |
@@ -97,7 +97,8 @@ app attaches to a runner's terminal through the master, which relays the bytes.
   starts nowhere else, and waits for that machine. A revoked device, and a machine whose person leaves the cluster, are
   reclaimed at once.
 - **Return:** sessions the runner still holds for reclaimed tasks are stopped, and any uncommitted or unpushed work in
-  their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed, so nothing is lost and nothing runs twice.
+  their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed (a project with no origin keeps that branch in
+  its folder, for the uncommitted work only), so nothing is lost and nothing runs twice.
 
 ## 4. The master moves
 
