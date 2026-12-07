@@ -143,9 +143,9 @@ func (r *rig) callAs(agent, method, params string) map[string]any {
 // phone is the paired device id: every hello on the network server logs in as it.
 type phone struct{ id string }
 
-func (p phone) Know(string) bool { return true }
-func (p phone) Login(string, string, func()) (string, string, string, func(), bool) {
-	return p.id, "phone", "", func() {}, true
+func (p phone) Know(string) (bool, error) { return true, nil }
+func (p phone) Login(string, string, func()) (string, string, string, func(), bool, error) {
+	return p.id, "phone", "", func() {}, true, nil
 }
 func (phone) Live(string) bool { return true }
 

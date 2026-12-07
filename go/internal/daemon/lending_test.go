@@ -194,7 +194,8 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kept, ok := joined.Of(home); !ok || kept != m || m.Addr != d.NetworkAddr() || !d.dev.Know(m.Token) {
+	known, _ := d.dev.Know(m.Token)
+	if kept, ok := joined.Of(home); !ok || kept != m || m.Addr != d.NetworkAddr() || !known {
 		t.Fatalf("%+v %v", kept, ok)
 	}
 	var on bool

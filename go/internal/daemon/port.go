@@ -21,7 +21,15 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 		return
 	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" || n.d.dev == nil || !n.d.dev.Know(token) {
+	known := false
+	if ok && token != "" && n.d.dev != nil {
+		var err error
+		if known, err = n.d.dev.Know(token); err != nil {
+			http.Error(w, "the daemon could not read its devices; try again", http.StatusServiceUnavailable)
+			return
+		}
+	}
+	if !known {
 		http.Error(w, "refused: no live paired device's token in Authorization: Bearer", http.StatusUnauthorized)
 		return
 	}

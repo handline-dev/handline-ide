@@ -22,12 +22,12 @@ import (
 // fakeNet pairs the tokens "t1" and "t2" as devices d1 and d2.
 type fakeNet struct{}
 
-func (fakeNet) Know(token string) bool { return token == "t1" || token == "t2" }
-func (fakeNet) Login(token, _ string, _ func()) (string, string, string, func(), bool) {
-	if !(fakeNet{}).Know(token) {
-		return "", "", "", nil, false
+func (fakeNet) Know(token string) (bool, error) { return token == "t1" || token == "t2", nil }
+func (fakeNet) Login(token, _ string, _ func()) (string, string, string, func(), bool, error) {
+	if known, _ := (fakeNet{}).Know(token); !known {
+		return "", "", "", nil, false, nil
 	}
-	return "d" + token[1:], "phone" + token[1:], "", func() {}, true
+	return "d" + token[1:], "phone" + token[1:], "", func() {}, true, nil
 }
 func (fakeNet) Live(string) bool { return true }
 
@@ -205,9 +205,9 @@ type capNet struct {
 	closed int
 }
 
-func (g *capNet) Login(token, _ string, closeConn func()) (string, string, string, func(), bool) {
+func (g *capNet) Login(token, _ string, closeConn func()) (string, string, string, func(), bool, error) {
 	if token != "t1" {
-		return "", "", "", nil, false
+		return "", "", "", nil, false, nil
 	}
 	if g.open == nil {
 		g.open = map[int]func(){}
@@ -225,7 +225,7 @@ func (g *capNet) Login(token, _ string, closeConn func()) (string, string, strin
 	g.next++
 	n := g.next
 	g.open[n] = closeConn
-	return "d1", "phone1", "", func() { delete(g.open, n) }, true
+	return "d1", "phone1", "", func() { delete(g.open, n) }, true, nil
 }
 
 func TestARehelloAtTheCapDoesNotEvictItsOwnConnection(t *testing.T) {
