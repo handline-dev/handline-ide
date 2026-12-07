@@ -1048,6 +1048,9 @@ func commentJSON(q db.Q, m row, parts func(string) []any, store *attachments.Sto
 	if m.set("reply_to") {
 		comment["reply_to"] = m.i("reply_to")
 	}
+	if m.set("revises") {
+		comment["revises"] = m.i("revises")
+	}
 	if to := commentTo(m.str("body")); to != "" {
 		comment["to"] = to
 	}

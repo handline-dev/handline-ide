@@ -425,12 +425,17 @@ func skipsFounder(tx *sql.Tx, tid int64, agent string, rep checkReport, works []
 
 // readyShown is the optional ready of task.ok and task.redo: the comment of the Ready the page showed; 0 when not given.
 func readyShown(p map[string]any) (int64, error) {
-	if p["ready"] == nil {
+	return optCommentID(p, "ready", "ready must be the Ready's comment number")
+}
+
+// optCommentID is the optional comment id p[key]; 0 when not given, bad_request with why when it is not a positive number.
+func optCommentID(p map[string]any, key, why string) (int64, error) {
+	if p[key] == nil {
 		return 0, nil
 	}
-	n, ok := rpc.AsInt(p["ready"])
+	n, ok := rpc.AsInt(p[key])
 	if !ok || n <= 0 {
-		return 0, badParam("ready must be the Ready's comment number", "ready")
+		return 0, badParam(why, key)
 	}
 	return n, nil
 }

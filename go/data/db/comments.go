@@ -65,13 +65,20 @@ func EditComment(q Q, mid int64, by, body string) error {
 	return err
 }
 
-// DeleteComment removes comment mid, by by.
+// DeleteComment removes comment mid, by by; a revision of it then revises what it revised.
 func DeleteComment(q Q, mid int64, by string) error {
 	m, err := GetComment(q, mid)
 	if err != nil || m == nil {
 		return err
 	}
+	var of sql.NullInt64
+	if err := q.QueryRow("SELECT revises FROM task_comments WHERE id = ?", mid).Scan(&of); err != nil {
+		return err
+	}
 	if _, err := q.Exec("DELETE FROM task_comments WHERE id = ?", mid); err != nil {
+		return err
+	}
+	if err := rechain(q, mid, of); err != nil {
 		return err
 	}
 	_, err = AddEvent(q, by, "comment_delete", KV{"task_id", m.TaskID}, KV{"comment", mid}, KV{"was", m.Body})
