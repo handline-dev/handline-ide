@@ -31,8 +31,9 @@ const chatTouchedNewest = "SELECT COALESCE(MAX(COALESCE(state_at, ts)), 0) FROM 
 // taken as seen.
 type Chat struct {
 	Reads *reads.Env
-	// Panes is what the terminal host says of the windows that run commands; nil, or nil from it, ends no run.
-	Panes func() map[string]term.PaneRun
+	// Panes is what the terminal host says of the windows that run commands, and whether the machine a handle is on answered (nil:
+	// every one did); nil, or nil from it, ends no run.
+	Panes func() (map[string]term.PaneRun, func(handle string) bool)
 	// Tail is the last rows of a run window, told to the run's agent when the run ends; nil tells no output.
 	Tail func(handle string, rows int) []string
 	// Log, when set, says why each run it ends as stopped was taken for gone: what the host listed of its window.
@@ -314,7 +315,11 @@ func (c *Chat) tell(emit Emit, req *reads.ChatRequest) error {
 func (c *Chat) runs(q *sql.DB, emit Emit) error {
 	if c.Panes != nil {
 		var panes map[string]term.PaneRun
-		host := func() map[string]term.PaneRun { panes = c.Panes(); return panes }
+		host := func() (map[string]term.PaneRun, func(string) bool) {
+			var answered func(string) bool
+			panes, answered = c.Panes()
+			return panes, answered
+		}
 		tell := cmdruns.Telling(c.Tail)
 		ended := func(r *cmdruns.Run) func(db.Q) error {
 			if r.State == "stopped" && c.Log != nil {

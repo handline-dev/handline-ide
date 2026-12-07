@@ -457,7 +457,8 @@ func Start(cfg Config) (*Daemon, error) {
 		if local == nil {
 			local = agenthost.Current(cfg.Home)
 		}
-		return &term.Machines{Local: local, Remote: runners} // a runner's terminal is read and typed into over its link
+		// a runner's terminal is read and typed into over its link, and a shell or command beside an agent opens on its folder's machine
+		return &term.Machines{Local: local, Remote: runners, Machine: d.nodes.MachineOf}
 	})
 	d.tchan.Relay = d.nodes
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
@@ -1249,11 +1250,11 @@ func (d *Daemon) stopCopy() {
 }
 
 // paneRuns is what the terminal host says of the windows that run commands (watcher.Chat.Panes); nil when it cannot say.
-func (d *Daemon) paneRuns() map[string]term.PaneRun {
+func (d *Daemon) paneRuns() (map[string]term.PaneRun, func(handle string) bool) {
 	if d.tchan == nil {
-		return nil
+		return nil, nil
 	}
-	return d.tchan.PaneRuns()
+	return d.tchan.RunsAnswered()
 }
 
 // paneTail is the last rows of a terminal as the host keeps them (watcher.Chat.Tail); nil when it cannot say.

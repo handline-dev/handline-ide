@@ -241,9 +241,9 @@ func TestAMachineIsSilentWhenOfflineOrNotLinked(t *testing.T) {
 	}
 }
 
-// The master asks for terminals only of the runners holding its sessions, and never waits on one that stopped sending heartbeats while its
-// link stays up (a sleeping Mac): its sessions read as running from the board.
-func TestTerminalsAskOnlyRunnersHoldingSessionsAndNeverAnOfflineOne(t *testing.T) {
+// The master asks for terminals of the runners holding its sessions and of the ones linked now, which may hold a person's shell, and never
+// waits on one that stopped sending heartbeats while its link stays up (a sleeping Mac): its sessions read as running from the board.
+func TestTerminalsAskRunnersHoldingSessionsOrLinkedAndNeverAnOfflineOne(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
@@ -256,8 +256,11 @@ func TestTerminalsAskOnlyRunnersHoldingSessionsAndNeverAnOfflineOne(t *testing.T
 	r.Hear("n1", runner.Beat{Version: "v1"}, now.Add(-OfflineAfter-time.Second))
 	r.Hear("n2", runner.Beat{Version: "v1"}, now)
 	rem := r.Terminals()
-	if got := rem.Nodes(); !slices.Equal(got, []string{"n1"}) {
-		t.Fatalf("asked %v: only n1 holds a session", got)
+	r.mu.Lock()
+	delete(r.links, "n1")
+	r.mu.Unlock()
+	if got := rem.Nodes(); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"n1", "n2"}) {
+		t.Fatalf("asked %v: n1 holds a session and n2 is linked", got)
 	}
 	if hs, err := rem.Terminals("n1"); err != nil || !slices.Equal(hs, []string{"%1"}) {
 		t.Fatalf("an offline runner's terminals %v %v: its held session, unasked", hs, err)

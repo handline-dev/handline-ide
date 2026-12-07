@@ -295,7 +295,7 @@ func TestARunStartingAndEndingIsTheMessageSaidAgainWithItsRuns(t *testing.T) {
 	started := cmdruns.Now() - 10
 	panes := map[string]term.PaneRun{}
 	c := r.chat()
-	c.Panes = func() map[string]term.PaneRun { return panes }
+	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
 	r.scan(c)
 	wantTypes(t, r.types())
 	run, err := cmdruns.Start(r.d, cmdruns.Block{Message: 1, N: 0}, "%4", "", "", started)
@@ -338,7 +338,7 @@ func TestARunOfAReplysBlockIsTheItemSaidAgainWithItsRuns(t *testing.T) {
 	started := cmdruns.Now() - 10
 	panes := map[string]term.PaneRun{}
 	c := r.chat()
-	c.Panes = func() map[string]term.PaneRun { return panes }
+	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
 	r.scan(c)
 	wantTypes(t, r.types())
 	run, err := cmdruns.Start(r.d, cmdruns.Block{Message: 1000, N: 0, Owner: cmdruns.ByReply}, "%4", "", "", started)
@@ -534,7 +534,7 @@ func TestARunThatEndsIsToldToItsAgentWithItsExitAndLastRows(t *testing.T) {
 	panes := map[string]term.PaneRun{}
 	var read []string
 	c := r.chat()
-	c.Panes = func() map[string]term.PaneRun { return panes }
+	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
 	var logged []string
 	c.Log = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
 	c.Tail = func(handle string, rows int) []string {

@@ -418,6 +418,9 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 			return nil, rpc.Refused(str("handle")+" runs in Chat mode: no key or screen read reaches it", "headless", "")
 		}
 	}
+	if windowCalls[method] {
+		return r.windows(method, p)
+	}
 	switch method {
 	case "runner.terminal.open":
 		return r.open(str("agent"), str("folder"), str("command"))

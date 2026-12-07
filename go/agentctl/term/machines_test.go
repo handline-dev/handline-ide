@@ -13,8 +13,9 @@ import (
 
 // fakeRemote is one runner, "box", whose calls are written down.
 type fakeRemote struct {
-	calls  []string
-	screen []string
+	calls   []string
+	screen  []string
+	windows term.Windows
 }
 
 func (f *fakeRemote) log(s string) { f.calls = append(f.calls, s) }
@@ -55,6 +56,20 @@ func (f *fakeRemote) Size(node, handle string) (int, int, error) { return 100, 3
 func (f *fakeRemote) Resize(node, handle string, cols, rows int) error {
 	f.log(fmt.Sprintf("resize %s %s %dx%d", node, handle, cols, rows))
 	return nil
+}
+
+func (f *fakeRemote) Shell(node, agent, cwd, title string) (string, error) {
+	f.log("shell " + node + " " + agent + " " + cwd)
+	return "%8", nil
+}
+func (f *fakeRemote) Run(node, agent, cwd, title, tag, command string, keepDone bool) (string, error) {
+	f.log("run " + node + " " + agent + " " + cwd + " " + command)
+	return "%9", nil
+}
+func (f *fakeRemote) Windows(node string) (term.Windows, error) { return f.windows, nil }
+func (f *fakeRemote) RunOutput(node, handle string, rows int) ([]string, error) {
+	f.log("output " + node + " " + handle)
+	return f.screen, nil
 }
 
 // localHost is this machine's host: it lists %1 and writes down what reaches it.
@@ -163,6 +178,7 @@ var errDown = errors.New("node box is not linked to this master")
 func (downRemote) Screen(string, string, int) ([]string, error) { return nil, errDown }
 func (downRemote) Keys(string, string, string, bool) error      { return errDown }
 func (downRemote) Terminals(string) ([]string, error)           { return nil, errDown }
+func (downRemote) Windows(string) (term.Windows, error)         { return term.Windows{}, errDown }
 
 // What the terminal channel asks of a runner's terminal goes over its link: styled rows, raw bytes, the size and a resize. It has no
 // scrollback or cursor the master reads, and this machine's host answers the rest as it did.
@@ -211,5 +227,115 @@ func TestTerminalsOfAsksOnlyTheHandlesMachine(t *testing.T) {
 	up := term.New(&term.Machines{Local: &localHost{}, Remote: &fakeRemote{}}, claudecode.ScreenFor)
 	if got := up.TerminalsOf("box:%7"); !reflect.DeepEqual(got, map[string]bool{"box:%7": true}) || !up.Alive("box:%7") {
 		t.Fatalf("box listed %v", got)
+	}
+}
+
+// shellHost is this machine's host with shells and runs: %2 is a shell beside ann, %3 her command window.
+type shellHost struct{ localHost }
+
+func (h *shellHost) ListTerminals() map[string]bool {
+	return map[string]bool{"%1": true, "%2": true, "%3": true}
+}
+func (h *shellHost) CreateShell(cwd, title, agent string) (string, string) {
+	h.sent = append(h.sent, "shell "+agent+" "+cwd)
+	return "%2", ""
+}
+func (h *shellHost) PaneShell(handle string) (string, bool) {
+	if handle == "%2" || handle == "%3" {
+		return "ann", true
+	}
+	return "", false
+}
+func (h *shellHost) CreateRun(cwd, title, agent, tag, command string, keepDone bool) (string, string) {
+	h.sent = append(h.sent, "run "+agent+" "+cwd)
+	return "%3", ""
+}
+func (h *shellHost) PaneRuns() map[string]term.PaneRun {
+	return map[string]term.PaneRun{"%3": {Tag: "t3"}}
+}
+func (h *shellHost) RunOutput(string, int) []string { return []string{"here"} }
+
+// keepDone keeps a run's window once its command ends.
+const keepDone = true
+
+// folders: bob's worktree is on box, a folder on lid is on a runner that is offline, and any other folder is this machine's.
+func folders(cwd string) (string, error) {
+	switch {
+	case strings.HasPrefix(cwd, "/box/"):
+		return "box", nil
+	case strings.HasPrefix(cwd, "/lid/"):
+		return "", errors.New("MacBook is offline")
+	}
+	return "", nil
+}
+
+// A shell or a command beside an agent opens on the machine its folder is on: box's through its link, this machine's on its host, and
+// one on an offline runner not at all, saying which machine is offline. What box says of its windows is read under box's handles.
+func TestAShellOrARunOpensOnTheMachineOfItsFolder(t *testing.T) {
+	local := &shellHost{}
+	remote := &fakeRemote{screen: []string{"on box"}, windows: term.Windows{Shells: map[string]string{"%8": "bob", "%9": "bob"},
+		Runs: map[string]term.PaneRun{"%9": {Tag: "t9", Dead: true}}}}
+	m := &term.Machines{Local: local, Remote: remote, Machine: folders}
+	if h, why := m.CreateShell("/box/bob", "bob-sh", "bob"); h != "box:%8" || why != "" {
+		t.Fatalf("bob's shell opened %q %q", h, why)
+	}
+	if h, why := m.CreateRun("/box/bob", "bob-run", "bob", "t9", "make", keepDone); h != "box:%9" || why != "" {
+		t.Fatalf("bob's run opened %q %q", h, why)
+	}
+	if h, _ := m.CreateShell("/here/ann", "ann-sh", "ann"); h != "%2" {
+		t.Fatalf("ann's shell opened %q", h)
+	}
+	if h, _ := m.CreateRun("/here/ann", "ann-run", "ann", "t3", "make", keepDone); h != "%3" {
+		t.Fatalf("ann's run opened %q", h)
+	}
+	for _, open := range []func() (string, string){
+		func() (string, string) { return m.CreateShell("/lid/cy", "cy-sh", "cy") },
+		func() (string, string) { return m.CreateRun("/lid/cy", "cy-run", "cy", "t", "make", keepDone) },
+	} {
+		if h, why := open(); h != "" || why != "MacBook is offline" {
+			t.Fatalf("a window on an offline runner: %q %q", h, why)
+		}
+	}
+	if a, ok := m.PaneShell("box:%8"); !ok || a != "bob" {
+		t.Fatalf("box's shell is %q %v", a, ok)
+	}
+	if a, ok := m.PaneShell("%2"); !ok || a != "ann" {
+		t.Fatalf("this machine's shell is %q %v", a, ok)
+	}
+	if rows := m.RunOutput("box:%9", 5); len(rows) != 1 || rows[0] != "on box" {
+		t.Fatalf("box's run output %q", rows)
+	}
+	if rows := m.RunOutput("%3", 5); len(rows) != 1 || rows[0] != "here" {
+		t.Fatalf("this machine's run output %q", rows)
+	}
+	w, err := m.WindowsAt("/box/bob")
+	if err != nil || !reflect.DeepEqual(w.Shells, map[string]string{"box:%8": "bob", "box:%9": "bob"}) || !w.Runs["box:%9"].Dead {
+		t.Fatalf("box's windows %v %v", w, err)
+	}
+	if w, err := m.WindowsAt("/here/ann"); err != nil || !reflect.DeepEqual(w.Shells, map[string]string{"%2": "ann", "%3": "ann"}) {
+		t.Fatalf("this machine's windows %v %v", w, err)
+	}
+	if _, err := m.WindowsAt("/lid/cy"); err == nil || err.Error() != "MacBook is offline" {
+		t.Fatalf("an offline runner's windows: %v", err)
+	}
+	want := []string{"shell box bob /box/bob", "run box bob /box/bob make", "output box %9"}
+	if !reflect.DeepEqual(remote.calls, want) {
+		t.Fatalf("box got %q, want %q", remote.calls, want)
+	}
+	if got := strings.Join(local.sent, ","); got != "shell ann /here/ann,run ann /here/ann" {
+		t.Fatalf("the local host got %q", got)
+	}
+}
+
+// The command windows are this machine's and each runner's that answered; a run on a runner that did not answer is not read as gone.
+func TestARunOnARunnerThatDidNotAnswerIsNotGone(t *testing.T) {
+	up := &fakeRemote{windows: term.Windows{Shells: map[string]string{}, Runs: map[string]term.PaneRun{"%9": {Tag: "t9"}}}}
+	runs, answered := (&term.Machines{Local: &shellHost{}, Remote: up}).PaneRunsAnswered()
+	if !reflect.DeepEqual(runs, map[string]term.PaneRun{"%3": {Tag: "t3"}, "box:%9": {Tag: "t9"}}) || !answered("box:%9") || !answered("%3") {
+		t.Fatalf("runs %v", runs)
+	}
+	runs, answered = (&term.Machines{Local: &shellHost{}, Remote: downRemote{up}}).PaneRunsAnswered()
+	if _, listed := runs["box:%9"]; listed || answered("box:%9") || !answered("%3") || answered("lid:%4") {
+		t.Fatalf("with box down: runs %v", runs)
 	}
 }

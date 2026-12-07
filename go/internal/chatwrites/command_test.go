@@ -34,7 +34,7 @@ func (f *fakeRunner) RunBeside(agent string) (func(dbpkg.Q, string, cmdruns.Bloc
 
 func (f *fakeRunner) SettleRuns() error {
 	tail := func(string, int) []string { return []string{"make: *** [all] Error 2"} }
-	return cmdruns.Settle(f.db, func() map[string]term.PaneRun { return f.panes }, 1004, cmdruns.Telling(tail))
+	return cmdruns.Settle(f.db, func() (map[string]term.PaneRun, func(string) bool) { return f.panes, nil }, 1004, cmdruns.Telling(tail))
 }
 
 // A person's ! message is kept but never delivered, even mid-turn: its command starts at once in a window beside the agent. A refusal keeps
