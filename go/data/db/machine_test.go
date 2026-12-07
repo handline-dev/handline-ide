@@ -38,19 +38,43 @@ func TestANodeIDIsMadeOnceKeptInItsFileAndSeededFromTheOldMetaRow(t *testing.T) 
 
 func TestTheOwnNodeRowIsWrittenOnceUnderTheOwnerAndKeepsItsJoinTime(t *testing.T) {
 	q := open(t)
-	if err := KeepOwnNode(q, "n1", "mac", 10); err != nil {
+	if err := KeepOwnNode(q, "n1", 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := KeepOwnNode(q, "n1", "mac2", 20); err != nil {
+	if err := KeepOwnNode(q, "n1", 20); err != nil {
 		t.Fatal(err)
 	}
 	var n int
 	var owner, person, joined, seen int64
-	var name string
 	q.QueryRow("SELECT COUNT(*) FROM nodes").Scan(&n)
 	q.QueryRow("SELECT id FROM people WHERE role = 'owner'").Scan(&owner)
-	q.QueryRow("SELECT person, name, joined_at, last_seen FROM nodes WHERE id = 'n1'").Scan(&person, &name, &joined, &seen)
-	if n != 1 || person != owner || name != "mac2" || joined != 10 || seen != 20 {
-		t.Fatalf("%d %d/%d %s %d %d", n, person, owner, name, joined, seen)
+	if err := q.QueryRow("SELECT person, joined_at, last_seen FROM nodes WHERE id = 'n1'").Scan(&person, &joined, &seen); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || person != owner || joined != 10 || seen != 20 {
+		t.Fatalf("%d %d/%d %d %d", n, person, owner, joined, seen)
+	}
+}
+
+// A node is named by its device; the master's own row before it has one by the computer's name; no row by none.
+func TestANodeIsNamedByItsDevice(t *testing.T) {
+	q := open(t)
+	if err := KeepOwnNode(q, "n1", 10); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := NodeName(q, "n1", "Computer"); err != nil || got != "Computer" {
+		t.Fatalf("own row with no device: %q %v", got, err)
+	}
+	for _, s := range []string{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'Studio', 'h', 1)",
+		"UPDATE nodes SET device = 'dev_a' WHERE id = 'n1'"} {
+		if _, err := q.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := NodeName(q, "n1", "Computer"); got != "Studio" {
+		t.Fatalf("with a device: %q", got)
+	}
+	if got, err := NodeName(q, "gone", "Computer"); err != nil || got != "" {
+		t.Fatalf("no row: %q %v", got, err)
 	}
 }

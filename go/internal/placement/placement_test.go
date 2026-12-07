@@ -42,7 +42,8 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 	}
 	t.Cleanup(func() { d.Close() })
 	for _, q := range []string{
-		"INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'Mac mini', 1, 1), ('r1', 'MacBook Air', 2, 1)",
+		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_m0', 'p1', 'Mac mini', 'h0', 1), ('dev_r1', 'p1', 'MacBook Air', 'h1', 1)",
+		"INSERT INTO nodes(id, joined_at, working, device) VALUES('m0', 1, 1, 'dev_m0'), ('r1', 2, 1, 'dev_r1')",
 		"INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/shop', 1, 'm0')",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1)",
 	} {

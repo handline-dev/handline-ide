@@ -101,3 +101,18 @@ test('a setting node.status shows and an agent field send nodes.changed', async 
   await until(() => changes() === 2, 'nodes.changed after an agent field is set');
   client.close();
 });
+
+test('device.rename gives a device the one name node.status shows, and refuses a name another device has', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'devices');
+  await client.start();
+  await client.call('device.rename', { device: 'd-laptop', name: '  Desk Mac  ', request_id: 'dr-1' });
+  const r = (await client.call('node.status', {})) as { nodes: { device?: string | null; name: string }[] };
+  assert.equal(r.nodes.find((n) => n.device === 'd-laptop')!.name, 'Desk Mac');
+  await assert.rejects(
+    client.call('device.rename', { device: 'd-mini', name: 'desk mac', request_id: 'dr-2' }),
+    (e: RpcError) => e.data?.gate === 'name',
+  );
+  await assert.rejects(client.call('device.rename', { device: 'd-mini', name: ' ', request_id: 'dr-3' }));
+  client.close();
+});

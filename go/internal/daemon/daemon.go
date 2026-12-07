@@ -504,7 +504,8 @@ func Start(cfg Config) (*Daemon, error) {
 		d.push = sender
 	}
 	if cfg.Listen != "" {
-		d.dev = devices.New(devices.SQLStore{DB: db})
+		rename := func(id, name string) (bool, bool, error) { return dbpkg.RenameDevice(db, id, name) }
+		d.dev = devices.New(devices.SQLStore{DB: db, RenameDevice: rename})
 		d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
 		d.dev.BeforeRevoke = func(device string) {
 			var node string
@@ -514,7 +515,7 @@ func Start(cfg Config) (*Daemon, error) {
 				}
 			}
 		}
-		d.dev.Update, d.dev.Machine, d.dev.Press = d.updateDevice, d.machineView, d.pressUpdate
+		d.dev.Update, d.dev.Machine, d.dev.Press, d.dev.Renamed = d.updateDevice, d.machineView, d.pressUpdate, d.nodesChanged
 		d.dev.Switched = func(node string) {
 			d.personSwitched(node)
 			d.pauseChanged(true) // a machine switched On lets what no device On held go at once
@@ -1279,7 +1280,7 @@ func keepOwnNode(db *sql.DB, home string) error {
 	if err != nil {
 		return fmt.Errorf("node id: %w", err)
 	}
-	return dbpkg.KeepOwnNode(db, id, sysres.MachineName(), time.Now().Unix())
+	return dbpkg.KeepOwnNode(db, id, time.Now().Unix())
 }
 
 // linkRunner is hello on the network door: a joined machine's device (one with a node) whose hello names runner.Client is that

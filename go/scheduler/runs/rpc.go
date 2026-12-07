@@ -141,7 +141,7 @@ func scope(c *rpc.Conn, p map[string]any) (int64, error) {
 	if c.Caller.Kind == "agent" {
 		ws := WorkspaceOf(c.Server().DB, c.Caller.Key)
 		if ws == MacWS {
-			return 0, bad("you are in no workspace; set it for This Mac (scope mac)", "scope")
+			return 0, bad("you are in no workspace; set it for every workspace (scope mac)", "scope")
 		}
 		return ws, nil
 	}
@@ -250,7 +250,7 @@ func theFounders(c *rpc.Conn, all []Run, ws int64, name string) error {
 // where is the run's scope in words.
 func where(r Run) string {
 	if r.Workspace == MacWS {
-		return "This Mac"
+		return "every workspace"
 	}
 	return "workspace " + r.Scope()
 }
