@@ -1,29 +1,41 @@
 # Character sprites
 
-`gen.py` draws the Town character's pose sheets (walk, sit, type, drink; front, side and back, drink without a
-back) from the base sheet's pieces and the joint motion of 3D clips. The back moves as the front, mirrored.
+`gen.py` draws the Town character's pose sheets (walk, sit, type, drink, and sofa: seated with a mug held; front,
+side and back, drink and sofa without a back) from a base sheet's pieces and the joint motion of 3D clips. The back
+moves as the front, mirrored.
 
-    uv run -q --with pillow --with numpy python tools/sprites/gen.py OUTDIR [POSE ...]
+    uv run -q --with pillow --with numpy python tools/sprites/gen.py [--build base|sturdy] [--look N] OUTDIR [POSE ...]
+
+`--build` picks the body (`BUILDS` in `gen.py`): `base`, or `sturdy` (torso with arms wider than the head, legs about a
+fifth of the height), each with its own base sheet and people's pictures. `--look` draws one person only.
 
 It writes `OUTDIR/<pose>-<view>.png`: one 48x80 cell a frame, left to right, the figure without its head (each
 person's head is their `hair-` layer). `type-front-over.png` is a layer drawn over the desk top (the typing hands):
 draw the body, then the desk, then this layer.
 
 The people (`looks.py`, `LOOKS`: 13, numbered from 0) are layers over those sheets, the same 48x80 cells and frames.
-Each person's look comes from `apps/web/public/town/source/people/<n>.png`: the base figure's stand cells (front, back, side) dressed by an image
+Each person's look comes from `apps/web/public/town/source/people/<n>.png` (`people-sturdy/` for the sturdy build): the base figure's stand cells (front, back, side) dressed by an image
 model and snapped to its own pixel grid (Pixel Snapper, with its own 64 colours plus every colour of `base.png`, so a
 small feature such as a mouth keeps a colour of its own). `looks.py` aligns each view on the base head and body and
 takes from it:
 
 - `hair-<n>-<pose>-<view>.png`: the person's whole head from the picture (face, ears, hair and what is worn on it),
-  its skin already in their tone, covering the base head; moved with the head and hidden behind a hand or mug.
+  its skin already in their tone, covering the base head; moved with the head and hidden behind a hand or mug. For a look
+  with `fit`, what is worn on the head stays within 4 px over the bare skull and 2 px beside it (4 behind it, seen from the side).
+- Limbs have three tones (lit edge, middle, shaded edge), kept by the clothes' colours; a line inside the figure takes
+  the dark tone of the cloth beside it, so black is only the figure's outside edge.
 - `clothes-<n>-<pose>-<view>.png`: the picture's shirt on the base torso, its sleeve, trouser and shoe colours on the
   limbs, and `clothes-<n>-type-front-over.png` for the sleeves on the typing hands layer (absent where nothing changes).
 - `skin.json`: a list, one entry per person: base skin colour (hex) -> that person's tone. Swap these on the base sheets
   (and `type-front-over.png`) before drawing the layers.
 
 A new person: dress the base's three stand cells (8x, on #FF00FF) with the image model, snap the result into
-that folder as `<n>.png`, and add their skin tone to `LOOKS`.
+that folder as `<n>.png`, and add their skin tone to `LOOKS`. The model draws the figure about a tenth larger than
+given: resample it on a grid that makes the figure the base's size (front about 60 px tall with a hat), not the
+model's own grid.
+
+- `apps/web/public/town/source/base-sturdy.png`: the sturdy build's sheet; its stand cells are the generator's own
+  rest figure, so a dressing reference and the alignment see what is drawn.
 
 Draw order: base sheet (skin swapped), clothes, hair; at a desk then the desk, the base `-over` layer (skin swapped), and
 its clothes `-over` layer.

@@ -10,19 +10,19 @@ from PIL import Image
 import gen as g
 from gen import K, H_, W_, shift
 
-PEOPLE = os.path.join(g.SOURCE, 'people')
 SKIN_BASE = [(252, 233, 216), (253, 208, 178), (249, 175, 137), (245, 170, 131), g.EAR, g.EAR_D]
 COLLAR = (234, 233, 235)
 VIEWS = ('front', 'back', 'side')  # left to right in a person's picture
 HEAD_ROWS = 43  # the base head is the rows above this; the torso the rows from it
-DRAPE = 4  # rows under the head that what is worn on it may hang (a hijab on the shoulders)
-WAIST = 55  # the base's line between shirt and trousers
+RISE, SIDE, BACK = 4, 2, 4  # how far a hat or hair may reach over the bare skull, beside it, and behind it
+DRAPE = 4  # rows under the head that what is worn on it may hang (a hijab on the shoulders); a look may set its own
 FACE = np.s_[34:38, 19:28]  # the front head's cheeks and nose, below the eyes: the picture's own skin
 # each person's skin tone, the base's main skin tone becomes this
 LOOKS = [dict(skin=c) for c in (
     (254, 200, 167), (171, 111, 77), (172, 110, 77), (254, 239, 223), (254, 209, 162), (254, 209, 164),
     (139, 83, 53), (254, 209, 161), (187, 124, 85), (242, 196, 148), (254, 209, 162), (254, 208, 162),
     (138, 80, 50))]
+LOOKS[0].update(drape=1, fit=True)  # a beard ends at the collar; the beanie kept close (within_head)
 
 
 def dark(c, k=0.72):
@@ -56,7 +56,7 @@ def is_dark(a):
 
 def figures(n):
     """The person's three figures, each cut to its box, background clear, with the box's corner in the picture."""
-    S = np.array(Image.open(os.path.join(PEOPLE, f'{n}.png')).convert('RGBA'))
+    S = np.array(Image.open(os.path.join(g.SOURCE, g.B['people'], f'{n}.png')).convert('RGBA'))
     s = S.astype(int)
     r, gg, b = s[..., 0], s[..., 1], s[..., 2]
     # the key, and its dark fringe snapped onto an outline's edge (purple cloth has far more blue than red)
@@ -74,7 +74,7 @@ def figures(n):
 
 
 def base_cell(view):
-    sheet = np.array(Image.open(g.BASE).convert('RGBA'))
+    sheet = np.array(Image.open(g.sheet_path()).convert('RGBA'))
     r = VIEWS.index(view)
     return sheet[r * 80:r * 80 + 80, 0:W_]
 
@@ -190,44 +190,49 @@ def person(n):
     r = np.array(LOOKS[n]['skin'], float) / np.array(SKIN_BASE[1], float)
     tone = {c: tuple(int(v) for v in np.clip(np.round(np.array(c) * r), 0, 255)) for c in SKIN_BASE}
     face = place_('front', 'head')[FACE]
-    skin = SKIN_BASE[:4] + [tuple(int(v) for v in p[:3]) for p in face[(face[..., 3] > 0) & ~is_dark(face)]]
+    # the picture's own skin tones: what is near a base skin tone there (not a beard or a moustache)
+    skin = SKIN_BASE[:4] + [tuple(int(v) for v in p[:3]) for p in face[near(face, SKIN_BASE[:4], 150)]]
     # the clothes' colours, counted over all three views' bodies
     body_n = Counter(tuple(int(v) for v in p[:3]) for v in VIEWS for b in [place_(v, 'body')[HEAD_ROWS + 2:]]
                      for p in b[b[..., 3] > 0])
     for view in VIEWS:
         B = base_cell(view)
         Bd = place_(view, 'body')
-        out[view] = dict(hair=head_layer(place_(view, 'head'), B, skin, tone, body_n), torso=torso_layer(Bd, B, skin),
+        out[view] = dict(hair=head_layer(place_(view, 'head'), B, skin, tone, body_n, view, LOOKS[n].get('drape', DRAPE),
+                                         LOOKS[n].get('fit', False)), torso=torso_layer(Bd, B, skin),
                          body=Bd)
     Bf, Cf = base_cell('front'), out['front']['body']
     arm = np.zeros((H_, W_), bool)
-    arm[50:57, 12:15] = arm[50:57, 32:35] = True  # the base's upper arms under the sleeves, front
+    (roots, aw, _), r0 = g.B['arm'], g.B['shoe'][0]
+    for i, (x, y) in enumerate(roots):  # the base's upper arms under the sleeves, front, less the column by the body
+        c0 = x - aw // 2 + i
+        arm[y + 1:y + 8, c0:c0 + aw - 1] = True
     arm &= ~is_dark(Cf)
-    px = [tuple(int(v) for v in p[:3]) for p in Cf[arm]]
-    common = [c for c in set(px) if px.count(c) >= len(px) / 4]
-    sleeve = max(common, key=sum) if common else None  # a pattern (stripes, checks): its lightest colour
     bare = near(Cf, skin, 40)
+    px = [tuple(int(v) for v in p[:3]) for p in Cf[arm & ~bare]]
+    common = [c for c in set(px) if px.count(c) >= len(px) / 4]
+    sleeve = max(common, key=px.count) if common else None  # a pattern (stripes, checks): its main colour
     long_ = sleeve is not None and (arm & ~bare).sum() > arm.sum() / 2
-    legs_m = near(Bf, (g.PANTS, g.PANTS_D), 12) & (np.arange(H_)[:, None] >= 62) & (np.arange(H_)[:, None] < 73)
+    legs_m = near(Bf, (g.PANTS, g.PANTS_D), 12) & (np.arange(H_)[:, None] >= g.B['crotch'] + 3) & (np.arange(H_)[:, None] < r0 - 1)
     legs_m &= ~is_dark(Cf)
     legs = mode(Cf, legs_m) or g.PANTS
-    shoe_m = near(Bf, (g.SHIRT, g.SHIRT_D, COLLAR), 12) & (np.arange(H_)[:, None] >= 72)
-    shoe_m = neighbours(shoe_m) & ~is_dark(Cf) & ~near(Cf, (legs,), 40)
+    feet = np.nonzero(Cf[..., 3].any(1))[0].max()  # the shoes: the picture's own lowest rows, wherever its feet are
+    shoe_m = (np.arange(H_)[:, None] > feet - 4) & (Cf[..., 3] > 0) & ~is_dark(Cf) & ~near(Cf, (legs,), 40)
     shoes = mode(Cf, shoe_m)
-    chest = out['front']['torso'][:WAIST - 4, 17:31]  # between the sleeves
+    chest = out['front']['torso'][:g.B['side']['waist'] - 4, 17:31]  # between the sleeves
     out.update(sleeve=sleeve if long_ else None, legs=legs, shoes=shoes, top=mode(chest, chest[..., 3] > 0))
     return out
 
 
-def head_layer(C, B, skin, tone, body_n):
+def head_layer(C, B, skin, tone, body_n, view, drape, fit):
     """The picture's whole head (face, ears, hair and what is worn on it) as one piece over the base head, its skin in
     the person's tone. Taken whole, not as a difference from the base head, so its lines and its face stay its own."""
     yy = np.arange(H_)[:, None] + np.zeros((1, W_), int)
     on = C[..., 3] > 0
     top = on & (yy < HEAD_ROWS - 2) & ~is_dark(C) & ~near(C, skin, 30)
     pal = {tuple(int(v) for v in p[:3]) for p in C[top]}
-    low = (near(C, list(pal), 20) if pal else np.zeros_like(on)) & (yy < HEAD_ROWS + DRAPE)
-    low |= is_dark(C) & neighbours(low) & (yy < HEAD_ROWS + DRAPE)
+    low = (near(C, list(pal), 20) if pal else np.zeros_like(on)) & (yy < HEAD_ROWS + drape)
+    low |= is_dark(C) & neighbours(low) & (yy < HEAD_ROWS + drape)
     m = on & ((yy < HEAD_ROWS) | low)
     chin = on & is_dark(C) & (yy == HEAD_ROWS) & shift(m & (yy < HEAD_ROWS), 0, 1)
     m |= chin
@@ -314,6 +319,26 @@ def head_layer(C, B, skin, tone, body_n):
             if y + 1 < H_ and h[y, x] and not m[y + 1, x]:
                 out[y + 1, x] = (*K, 255)
                 m[y + 1, x] = True
+    return within_head(out, B, view) if fit else out
+
+
+def within_head(out, B, view):
+    """What is worn on the head kept close to it: at most RISE px over the bare skull and SIDE px beside it (BACK
+    behind it, seen from the side, where a hat slouches); the ears and what hangs under the head stay. Where that
+    cuts, a line closes the edge."""
+    skull = (B[..., 3] > 0) & ~near(B, (g.EAR, g.EAR_D), 4)
+    skull[HEAD_ROWS:] = False
+    ys, xs = np.nonzero(skull)
+    keep = np.zeros((H_, W_), bool)
+    keep[max(0, ys.min() - RISE):, max(0, xs.min() - (BACK if view == 'side' else SIDE)):xs.max() + SIDE + 1] = True
+    keep[HEAD_ROWS:] = True
+    keep |= around(around(near(B, (g.EAR, g.EAR_D), 4)))
+    cut = (out[..., 3] > 0) & ~keep
+    if cut.any():
+        out = out.copy()
+        out[cut] = 0
+        edge = (out[..., 3] > 0) & ~is_dark(out) & neighbours(cut)
+        out[edge] = (*K, 255)
     return out
 
 
@@ -365,7 +390,7 @@ def clothes(n, view, fr, layer):
     if layer == 'body':
         T = shift(P[view]['torso'], *fr.at)
         if view == 'side':  # the picture's side torso is narrow and partly arm: keep only the front's own colours
-            ft = P['front']['torso'][:WAIST - 4]  # the chest: the picture's shirt may end above the base's waist
+            ft = P['front']['torso'][:g.B['side']['waist'] - 4]  # the chest: the picture's shirt may end above the base's waist
             px = [tuple(int(v) for v in p[:3]) for p in ft[ft[..., 3] > 0]]
             pal = [c for c in set(px) if px.count(c) >= 3]
             T[~near(T, pal, 12)] = 0
@@ -377,16 +402,18 @@ def clothes(n, view, fr, layer):
             paint(rest & is_(g.SHIRT, COLLAR), top)
             paint(rest & ~is_(g.SHIRT, COLLAR), dark(top, 0.8))
     lit = is_(g.SHIRT, COLLAR, g.SKIN)
+    lit2 = is_(g.SKIN_L)  # the limb's edge facing the light
     sleeve = P['sleeve']
     shirt_arm = arm & is_(g.SHIRT, g.SHIRT_D, COLLAR)
     if sleeve:
-        sl = arm & (is_(g.SKIN, g.SKIN_D) | shirt_arm)
+        sl = arm & (is_(g.SKIN, g.SKIN_D, g.SKIN_L) | shirt_arm)
     else:  # short sleeves: only the side view's sleeve cloth, in the torso's colour
         sl = shirt_arm
         sleeve = P['top']
     if sleeve:
         paint(sl & lit, sleeve)
-        paint(sl & ~lit, dark(sleeve, 0.8))
+        paint(sl & lit2, light(sleeve, 0.25))
+        paint(sl & ~lit & ~lit2, dark(sleeve, 0.8))
     pants = is_(g.PANTS, g.PANTS_D, g.PANTS_L)
     leg_px = (leg | torso) & pants & ~(out[..., 3] > 0)
     paint(leg_px & is_(g.PANTS), P['legs'])
@@ -395,7 +422,30 @@ def clothes(n, view, fr, layer):
     if P['shoes']:
         paint(shoe & is_(g.SHIRT, COLLAR), P['shoes'])
         paint(shoe & is_(g.SHIRT_D), dark(P['shoes'], 0.7))
+    if layer == 'body':
+        inner_lines(img, out)
     return out
+
+
+def inner_lines(img, out):
+    """Lines inside the figure (sleeve to body, the waist, between the legs, a hem) in the dark tone of the cloth
+    beside them; black stays only on the figure's outside edge and beside skin."""
+    top = img.copy()
+    on = out[..., 3] > 0
+    top[on] = out[on]
+    opaque = img[..., 3] > 0
+    inside = opaque.copy()
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            inside &= shift(opaque, dx, dy)
+    cloth = (top[..., 3] > 0) & ~is_dark(top) & ~near(top, SKIN_BASE + list(g.MUG_COLS), 30)
+    for y, x in zip(*np.nonzero(inside & is_dark(top))):
+        win, ok = top[y - 1:y + 2, x - 1:x + 2], cloth[y - 1:y + 2, x - 1:x + 2]
+        if (~is_dark(win) & ~ok).any():  # skin or the mug beside it: its line stays
+            continue
+        c = mode(win, ok)
+        if c:
+            out[y, x] = (*dark(c, 0.6), 255)
 
 
 def hair(n, view):
