@@ -151,13 +151,12 @@ type stuck struct{}
 
 func (stuck) DeliveryBlock(db.Q, string) (string, bool) { return "", false }
 
-// agentsPort is the supervisor's Agents. A Claude Code agent goes through the peer inbox when its row does not turn peer_inbox off,
-// else through no session port; an agent of another launchable vendor goes through that vendor's own port. The outcomes go to whatever
-// Bind gave as the telling.
+// agentsPort is the supervisor's Agents. A Claude Code agent goes through its chat port in Chat mode, else through the peer inbox; an
+// agent of another launchable vendor goes through that vendor's own port. The outcomes go to whatever Bind gave as the telling.
 func (p *Parts) agentsPort() supervisor.Agents {
 	typed := agent.DeliverEnv{Typed: p.typedOp, Typeable: p.typeable, TypeIn: p.typeIn}
 	port := func(ag agent.Agent) agent.Port {
-		return NewPeerPort(ag, p.home, p.db, p.Peer, p.panePid, peerTell{p}, typed, p.log)
+		return NewPeerPort(ag, p.home, p.db, p.panePid, peerTell{p}, typed, p.log)
 	}
 	others := map[string]supervisor.Agents{}
 	for _, name := range agent.Names() {
@@ -166,7 +165,7 @@ func (p *Parts) agentsPort() supervisor.Agents {
 		}
 	}
 	return vendorAgents{
-		claude: mixedAgents{none: noSessionPort{}, peer: port(claudecode.Driver{Host: agenthost.Host(p.home)}), isPeer: p.Peer,
+		claude: mixedAgents{peer: port(claudecode.Driver{Host: agenthost.Host(p.home)}),
 			chat: p.chatPort(peerTell{p}), isChat: p.chatSession},
 		others:   others,
 		vendorOf: vendors{home: p.home, roster: team.NewRoster(p.home)}.AgentVendor,

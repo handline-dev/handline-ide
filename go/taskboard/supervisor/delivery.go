@@ -169,11 +169,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	}
 	// Only a structured or peer session takes a write; nothing is typed at a terminal.
 	if !e.structuredAgent(agent) || !e.Agents.Live(agent) {
-		why := "no live session"
-		if !e.structuredAgent(agent) && e.openSession(agent, stateOf(q, agent)) {
-			why = "peer_inbox is off for this agent; nothing types any more" // a terminal is up, but nothing here reaches it
-		}
-		return e.holdBack(agent, head, why), nil
+		return e.holdBack(agent, head, "no live session"), nil
 	}
 	// The founder's pause holds every task but those that pass it (db.PassesPause), mid-turn too: told, it is new work. Only those are
 	// told, and the load gate's word for the pause does not hold them; the gate says the pause before the load, so they skip the load

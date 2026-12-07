@@ -78,7 +78,6 @@ func peerRig(t *testing.T, outcome peerinbox.Result) (*rig, *fakeInbox) {
 		}
 	})
 	r.Agents = &peerport.Port{
-		Peer:   func(a string) bool { return a == r.k(("bob")) },
 		Find:   func(string) (peerinbox.Session, error) { return peerinbox.Session{PID: 7}, nil },
 		Sender: in,
 		OnDelivered: func(a, op string) {
@@ -267,7 +266,7 @@ func nextDaemon(r *rig, find func(string) (peerinbox.Session, error)) *peerport.
 	r.t.Cleanup(func() { cb.close(); cancel() })
 	return &peerport.Port{
 		Ctx:  ctx,
-		Peer: func(a string) bool { return a == r.k("bob") }, Find: find, Sender: in,
+		Find: find, Sender: in,
 		OnDelivered: func(a, op string) {
 			if !cb.enter() {
 				return
