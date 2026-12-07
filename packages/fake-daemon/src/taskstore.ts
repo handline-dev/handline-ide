@@ -62,6 +62,8 @@ export type Row = Task &
     /** Its done lines, and the lines of its parent it covers; a seed sets them. */
     lines?: { n: number; text: string }[];
     covers?: number[];
+    /** Its one line for the founder (TaskDetail.summary); empty or absent for none. Only task.get serves it. */
+    summary?: string;
   };
 
 export class TaskStore {
@@ -204,6 +206,7 @@ export class TaskStore {
       spend: _spend,
       pull: _pull,
       own: _own,
+      summary: _summary,
       ...t
     } = row;
     const ended = t.state === 'done' || t.state === 'discarded';
@@ -338,6 +341,7 @@ export class TaskStore {
     return {
       ...this.view(t),
       body: t.body,
+      ...(t.summary ? { summary: t.summary } : {}),
       ...planFields(t),
       review: t.review ?? null,
       spent_usd: t.spend?.usd ?? null,
@@ -364,7 +368,15 @@ export class TaskStore {
         this.rows.filter((r) => r.parent === t.id),
         this.rows
           .filter((r) => r.parent === t.id)
-          .map((r) => ({ id: r.id, title: r.title, owner: r.to, plan_state: planState(r), review: r.review ?? null, ...this.look(r.id) })),
+          .map((r) => ({
+            id: r.id,
+            title: r.title,
+            ...(r.summary ? { summary: r.summary } : {}),
+            owner: r.to,
+            plan_state: planState(r),
+            review: r.review ?? null,
+            ...this.look(r.id),
+          })),
       ),
       timeline: [
         ...(t.comments ?? [])

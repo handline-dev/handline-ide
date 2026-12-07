@@ -224,6 +224,10 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 		if err != nil {
 			return nil, err
 		}
+		summary, err := summaryParam(p)
+		if err != nil {
+			return nil, err
+		}
 		me := c.Caller.Actor()
 		say, err := optText(p, "say")
 		if err != nil {
@@ -277,7 +281,7 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			}
 			tid, asked, err = OpenTask(tx, tell, me, NewIn{Owner: owner, Title: clean, Body: body, Secs: secs, Prio: prio, Estimate: points, Expects: expects,
 				Parent: parent, HasParent: hasParent, Blockers: blockers, Reporter: reporter, UI: ui, DuplicateOK: duplicateOK, Tags: tags,
-				Watch: watched, Request: req, Serves: serves, Draft: draft, ForTemps: true, Lines: lines, Covers: covers})
+				Watch: watched, Request: req, Serves: serves, Draft: draft, ForTemps: true, Lines: lines, Covers: covers, Summary: summary})
 			if err != nil {
 				return nil, err
 			}
@@ -391,6 +395,7 @@ type NewIn struct {
 	ForTemps           bool          // task.new: held for a temp while the owner is busy (Teller.ForTemps); a message's task is asked at once
 	Lines              []string      // its done lines, numbered from 1 in order
 	Covers             []int64       // the lines of its parent it carries
+	Summary            *string       // its one line for the founder; nil or "" for none
 }
 
 // newLines are task.new's lines: each a new line's text, numbered in order.
@@ -569,6 +574,12 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 				return err
 			}
 			payload = append(payload, kv{"covers", numbersText(in.Covers)})
+		}
+		if in.Summary != nil && *in.Summary != "" {
+			if _, err := tx.ExecContext(context.Background(), "UPDATE tasks SET summary = ? WHERE id = ?", *in.Summary, tid); err != nil {
+				return err
+			}
+			payload = append(payload, kv{"summary", *in.Summary})
 		}
 		for _, tag := range in.Tags {
 			if _, err := tx.Exec("INSERT INTO task_tags(task_id, tag) VALUES(?, ?)", tid, tag); err != nil {

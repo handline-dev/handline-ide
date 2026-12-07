@@ -619,6 +619,10 @@
         },
         "description": "`body` cut at the images it names, in order; present only when it names one. The text parts joined give `body` with each reference left out."
        },
+       "summary": {
+        "type": "string",
+        "description": "One line of what the task changes for the founder, in the language they write in; absent when it has none. Its earlier versions are task.history rows (field summary)."
+       },
        "deliveries": {
         "type": "array",
         "items": {
@@ -871,6 +875,10 @@
             },
             "title": {
              "type": "string"
+            },
+            "summary": {
+             "type": "string",
+             "description": "As TaskDetail.summary, for the sub-task; absent when it has none."
             },
             "owner": {
              "type": "string"
@@ -1902,6 +1910,7 @@
        "assignee",
        "owner",
        "body",
+       "summary",
        "evidence",
        "priority",
        "estimate",
@@ -1916,7 +1925,7 @@
        "line",
        "covers"
       ],
-      "description": "evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). line is a done line as `n. text`: added (was empty), changed, or dropped (now empty). covers is the lines of its parent a sub-task covers, as `1, 3`."
+      "description": "evidence is a done task's result. summary is its one line for the founder, empty when it had or has none. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). line is a done line as `n. text`: added (was empty), changed, or dropped (now empty). covers is the lines of its parent a sub-task covers, as `1, 3`."
      },
      "was": {
       "type": "string",
@@ -3796,6 +3805,14 @@
      "schema": {
       "type": "string",
       "description": "The brief, Markdown. It may name images (x-attachments, texts)."
+     }
+    },
+    {
+     "name": "summary",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "One line of what the task changes for the founder, in the language they write in (TaskDetail.summary). A line break is refused (`bad_request`). Kept as a history row of the task."
      }
     },
     {
@@ -5797,6 +5814,14 @@
      "schema": {
       "type": "string",
       "description": "The new brief, Markdown. It may name images (x-attachments, texts)."
+     }
+    },
+    {
+     "name": "summary",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "One line of what the task changes for the founder, in the language they write in (TaskDetail.summary). A line break is refused (`bad_request`). Empty clears it. Each change is a history row; nobody is told of it."
      }
     },
     {

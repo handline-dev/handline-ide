@@ -482,9 +482,14 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if err != nil {
 			return nil, err
 		}
+		summary, err := summaryParam(p)
+		if err != nil {
+			return nil, err
+		}
+		hasOther := len(blockers) > 0 || hasUnblock || pr != 0 || moveParent || setReq || hasCovers // parts written after the summary
 		fields := owner != nil || reporter != nil || title != nil || body != nil || evidence != nil || timeoutS != nil || priority != nil || estimate != nil
-		if !fields && len(blockers) == 0 && !hasUnblock && !hasTags && pr == 0 && !moveParent && !setReq && len(lines) == 0 && !hasCovers {
-			return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request, no_request, lines or covers", "")
+		if !fields && len(blockers) == 0 && !hasUnblock && !hasTags && pr == 0 && !moveParent && !setReq && len(lines) == 0 && !hasCovers && summary == nil {
+			return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, a summary, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request, no_request, lines or covers", "")
 		}
 		for _, who := range []*string{owner, reporter} {
 			if who != nil && *who != actor.OwnerKey && !contains(paths.ListAgents(home), *who) {
@@ -577,6 +582,21 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 					return nil, refusal(why)
 				}
 				msgs = append(msgs, msg)
+			}
+			if summary != nil { // the founder's line: in the reply and the history, and nobody is told
+				why, msg, err := setSummary(tx, tid, me, *summary)
+				if err != nil {
+					return nil, err
+				}
+				if why == "" && msg == "" && len(msgs) == 0 && !hasOther {
+					why = fmt.Sprintf("task T%d already has that summary - nothing to edit", tid)
+				}
+				if why != "" {
+					return nil, refusal(why)
+				}
+				if msg != "" {
+					msgs = append(msgs, msg)
+				}
 			}
 			if pr != 0 {
 				why, msg, err := setPR(tx, tid, me, pr, prRepo)

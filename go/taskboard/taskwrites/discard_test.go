@@ -130,6 +130,15 @@ func count(t *testing.T, db *sql.DB, q string) int {
 	return n
 }
 
+func wantCounts(t *testing.T, db *sql.DB, want map[string]int) {
+	t.Helper()
+	for q, n := range want {
+		if got := count(t, db, q); got != n {
+			t.Errorf("%s: %d, want %d", q, got, n)
+		}
+	}
+}
+
 func discardLine(id, task int, reason, rid string) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"task.discard","params":{"task":%d,"reason":%q,"request_id":%q}}`, id, task, reason, rid)
 }

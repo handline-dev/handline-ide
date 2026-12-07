@@ -826,6 +826,9 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	task["body"] = first.str("body")
+	if line := t.str("summary"); line != "" {
+		task["summary"] = line
+	}
 	if st := b.state(t); st != "done" && st != "discarded" {
 		todo, err := db.ReadTaskTodo(e.DB, *tid)
 		if err != nil {
@@ -953,6 +956,9 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		cs = append(cs, k.i("id"))
 		item := lookOf(k, b.state(k), b, looks)
 		item["id"], item["title"], item["owner"] = k.i("id"), k.str("title"), k.str("owner")
+		if line := k.str("summary"); line != "" {
+			item["summary"] = line
+		}
 		if item["plan_state"], _, _, err = db.PlanState(e.DB, k.i("id")); err != nil {
 			return nil, err
 		}

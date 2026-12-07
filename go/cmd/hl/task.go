@@ -144,7 +144,7 @@ func oneTask(args []string) (int, bool) {
 }
 
 func taskNew(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--assign", "--owner", "--parent", "--request", "--blocked-by", "--priority", "--estimate", "--expects", "--timeout", "--tag", "--say", "--line", "--covers"},
+	p, ok := parse(args, []string{"--file", "--assign", "--owner", "--parent", "--request", "--blocked-by", "--priority", "--estimate", "--expects", "--timeout", "--tag", "--say", "--line", "--covers", "--summary"},
 		[]string{"--duplicate-ok", "--no-parent", "--draft"}, map[string]string{"-t": "--timeout"})
 	if !ok {
 		return 0, false
@@ -218,6 +218,9 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 		if covers, given := p.opt("--covers"); given {
 			parts = append(parts, "--covers", shQuote(covers))
 		}
+		if line, given := p.opt("--summary"); given {
+			parts = append(parts, "--summary", shQuote(line))
+		}
 		return strings.Join(parts, " ")
 	}
 	if !hasAssign {
@@ -288,6 +291,9 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if hasCovers {
 		params["covers"] = covers
+	}
+	if line, given := p.opt("--summary"); given {
+		params["summary"] = line
 	}
 	if say, given := p.opt("--say"); given {
 		if wantsAnswer(say) {
@@ -621,7 +627,7 @@ func taskQueue(queued bool) taskCmd {
 
 func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--assign", "--owner", "--title", "--body", "--body-file", "--priority", "--estimate", "--blocked-by", "--unblock",
-		"--timeout", "--tag", "--untag", "--pr", "--repo", "--parent", "--request", "--line", "--covers"}, []string{"--no-parent"}, nil)
+		"--timeout", "--tag", "--untag", "--pr", "--repo", "--parent", "--request", "--line", "--covers", "--summary"}, []string{"--no-parent"}, nil)
 	if !ok || len(p.pos) != 1 {
 		return 0, false
 	}
@@ -681,6 +687,9 @@ func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	if v, given := p.opt("--title"); given {
 		params["title"] = v
 	}
+	if v, given := p.opt("--summary"); given {
+		params["summary"] = v
+	}
 	if hasPrio {
 		params["priority"] = prio
 	}
@@ -730,7 +739,7 @@ func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 		params["covers"] = covers
 	}
 	if len(params) == 1 {
-		fmt.Println("edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent, --request, --line or --covers")
+		fmt.Println("edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent, --request, --line, --covers or --summary")
 		return 1, true
 	}
 	return said(c.Write("task.edit", params)), true

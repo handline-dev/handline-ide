@@ -165,6 +165,9 @@ func detailLines(t obj, now float64, home string) []string {
 	if body == "" {
 		body = "(none)"
 	}
+	if line := str(t, "summary"); line != "" {
+		out = append(out, "", "summary", line)
+	}
 	out = append(out, "", "brief", body)
 	out = append(out, pathLines(list(t, "body_parts"), "")...)
 	out = append(out, doneLines(t)...)

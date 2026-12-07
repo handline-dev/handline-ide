@@ -14,7 +14,7 @@ var historyKinds = []string{"task_new", "task_begin", "edit_task", "block_task",
 
 // editFields is how an edit_task event's keys read as fields, in the order a row lists them: the owner column is who works the task (its
 // assignee), the reporter who answers for it (its owner).
-var editFields = [][2]string{{"owner", "assignee"}, {"reporter", "owner"}, {"title", "title"}, {"body", "body"}, {"evidence", "evidence"}, {"priority", "priority"},
+var editFields = [][2]string{{"owner", "assignee"}, {"reporter", "owner"}, {"title", "title"}, {"body", "body"}, {"summary", "summary"}, {"evidence", "evidence"}, {"priority", "priority"},
 	{"estimate", "estimate"}, {"timeout", "timeout"}, {"pr", "pr"}, {"parent", "parent"}}
 
 // historyState is the state an event leaves the task in: chat's stateAfter, and the three only the history shows.
@@ -76,6 +76,9 @@ func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 		case "task_new":
 			add("title", "", title)
 			add("assignee", "", text(p["owner"]))
+			if line := text(p["summary"]); line != "" {
+				add("summary", "", line)
+			}
 			tagRows(add, p["tags"], nil)
 			if lines, ok := p["lines"].([]any); ok {
 				for i, l := range lines {

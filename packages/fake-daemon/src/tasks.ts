@@ -1,7 +1,7 @@
 // The fake daemon's tasks: the rows `tasks.list` and `task.get` answer and the writes that change them, on the tasks topic.
 // A task the founder asks for starts as `queued`; withdrawing or cancelling one that has not been delivered discards it.
 import { invalidParams } from '#src/errors.ts';
-import { fieldsOf } from '#src/history.ts';
+import { fieldsOf, summaryOf } from '#src/history.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskReviews } from '#src/taskreviews.ts';
 
@@ -128,6 +128,7 @@ export class FakeTasks extends TaskReviews {
         "only an agent's task can be a draft: a draft waits for its assignee's plan and for someone to queue it",
       );
     this.images({ text: String(p.body ?? ''), was: '', field: 'body', agent });
+    const summary = summaryOf(p.summary);
     const id = this.nextId++;
     this.seed({
       id,
@@ -136,6 +137,7 @@ export class FakeTasks extends TaskReviews {
       own: !agent && owner === 'human',
       title: p.title,
       body: String(p.body ?? ''),
+      ...(summary ? { summary } : {}),
       state: p.draft === true ? 'draft' : 'queued',
       time_box: String(p.time_box ?? '2h'),
       clock: { length_s: 7200, default: p.time_box === undefined, start: null, end: null, overdue_since: null, told: 0, left_s: null },
@@ -144,8 +146,9 @@ export class FakeTasks extends TaskReviews {
       parent: typeof p.parent === 'number' ? p.parent : null,
       blockers: typeof p.blocked_by === 'number' ? [{ task: this.find(p.blocked_by).id, reason: '', at: this.now() }] : [],
     });
-    this.find(id).history![0].by = person;
     const made = this.find(id);
+    made.history![0].by = person;
+    if (summary) made.history!.push({ at: made.created, by: person, field: 'summary', was: '', now: summary });
     this.emit(this.view(made));
     return id;
   }

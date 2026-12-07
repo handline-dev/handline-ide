@@ -139,6 +139,8 @@ export type TaskDetail = Task & {
   body: string;
   /** `body` cut at the images it names, in order; present only when it names one. The text parts joined give `body` with each reference left out. */
   body_parts?: (TextPart | ImagePart)[];
+  /** One line of what the task changes for the founder, in the language they write in; absent when it has none. Its earlier versions are task.history rows (field summary). */
+  summary?: string;
   deliveries: {
     at: Timestamp;
     how: string;
@@ -196,6 +198,8 @@ export type TaskDetail = Task & {
   subtasks: ({
     id: number;
     title: string;
+    /** As TaskDetail.summary, for the sub-task; absent when it has none. */
+    summary?: string;
     owner: string;
     state: string;
     /** As TaskDetail.plan_state, for the sub-task. */
@@ -471,8 +475,8 @@ export type HistoryRow = {
   at: Timestamp;
   /** Who made the change: an agent's key, or a person's. */
   by: string;
-  /** evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). line is a done line as `n. text`: added (was empty), changed, or dropped (now empty). covers is the lines of its parent a sub-task covers, as `1, 3`. */
-  field: "title" | "assignee" | "owner" | "body" | "evidence" | "priority" | "estimate" | "timeout" | "state" | "tag" | "blocked_by" | "parent" | "request" | "merged_into" | "comment" | "line" | "covers";
+  /** evidence is a done task's result. summary is its one line for the founder, empty when it had or has none. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). line is a done line as `n. text`: added (was empty), changed, or dropped (now empty). covers is the lines of its parent a sub-task covers, as `1, 3`. */
+  field: "title" | "assignee" | "owner" | "body" | "summary" | "evidence" | "priority" | "estimate" | "timeout" | "state" | "tag" | "blocked_by" | "parent" | "request" | "merged_into" | "comment" | "line" | "covers";
   /** The value before; empty when there was none (a task just opened, a wait just added, a comment just added). */
   was: string;
   /** The value after; empty when it is gone (a wait removed, a comment deleted). */
@@ -905,6 +909,8 @@ export interface TasksMethods {
   title: string;
   /** The brief, Markdown. It may name images (x-attachments, texts). */
   body?: string;
+  /** One line of what the task changes for the founder, in the language they write in (TaskDetail.summary). A line break is refused (`bad_request`). Kept as a history row of the task. */
+  summary?: string;
   time_box?: Duration;
   /** Default: when the caller's current task is a request (made from a founder's message), that task, unless no_parent. */
   parent?: number;
@@ -1186,6 +1192,8 @@ export interface TasksMethods {
   title?: string;
   /** The new brief, Markdown. It may name images (x-attachments, texts). */
   body?: string;
+  /** One line of what the task changes for the founder, in the language they write in (TaskDetail.summary). A line break is refused (`bad_request`). Empty clears it. Each change is a history row; nobody is told of it. */
+  summary?: string;
   /** The new result of a done task (Task.evidence), Markdown, not empty: a done task keeps a result. Only the founder changes it: an agent is refused and adds a comment instead. A task that is not done has no result to edit and is refused. */
   evidence?: string;
   time_box?: Duration;
