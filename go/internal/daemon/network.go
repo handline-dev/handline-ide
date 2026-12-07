@@ -19,6 +19,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -416,7 +417,7 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 	if err != nil {
 		return nil, err
 	}
-	up := websocket.Upgrader{CheckOrigin: sameOrigin} // a browser page may only be this door's own; the token decides the rest
+	up := websocket.Upgrader{CheckOrigin: n.pageOrigin} // a browser page this door or an owner's machine served; the token decides the rest
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", func(w http.ResponseWriter, r *http.Request) {
 		ws, err := up.Upgrade(w, r, nil)
@@ -719,6 +720,28 @@ func sameOrigin(r *http.Request) bool {
 	}
 	u, err := url.Parse(o)
 	return err == nil && u.Host == r.Host
+}
+
+// pageOrigin is sameOrigin, or a page an owner's machine served (its door in the node table): a browser that opened the master there
+// follows it here once the master moves (Make master), with the same device token.
+func (n *netDoors) pageOrigin(r *http.Request) bool {
+	if sameOrigin(r) {
+		return true
+	}
+	u, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil || u.Host == "" {
+		return false
+	}
+	doors, err := nodes.Doors(n.d.db)
+	if err != nil {
+		return false
+	}
+	for _, d := range doors {
+		if strings.EqualFold(d.Addr, u.Host) {
+			return true
+		}
+	}
+	return false
 }
 
 func remoteHost(addr string) string {

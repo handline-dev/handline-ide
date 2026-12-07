@@ -16,7 +16,7 @@ import (
 // listens on, for a live paired device: one of this home's on the master's own machine, else through that runner (relayPort). A
 // runner dials /port?back=<id> to carry its end. Every refusal is an HTTP status and a one-line reason before the upgrade.
 func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
+	if !n.pageOrigin(r) {
 		http.Error(w, "refused: a page of another origin", http.StatusForbidden)
 		return
 	}

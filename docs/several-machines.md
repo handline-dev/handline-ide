@@ -152,7 +152,8 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
   opens on any device of the cluster. Bytes are copied both ways as they come, with no buffer past each write, and either
   end closing closes both.
 - **Who may open what:** any live paired device of the cluster, its token in `Authorization: Bearer <token>` (the master's
-  own Mac uses the device token its app paired for itself); a browser page of another origin is refused, as on `/rpc`.
+  own Mac uses the device token its app paired for itself); a browser page of another origin is refused, as on `/rpc`,
+  except one an owner's machine served at its door (the master it opened, before the master moved here).
   Only a port an agent's process of the master's home listens on opens: one under its terminal, one whose `HANDLINE_HOME`
   is that home, or one that descends from a session it recorded. An agent's name alone proves nothing, so a machine lent
   to a cluster opens only that cluster's agents' servers, never another cluster's, its own person's or any other port. A
@@ -166,6 +167,6 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
   frame by frame. Only the runner the id was asked of takes it, once; a back-dial that does not come within 10 s refuses
   the viewer. The link itself carries no bytes of it, since its terminal stream may drop bytes for a lagging client.
 - **Refusals** are an HTTP status and a one-line reason before the upgrade: 401 no live device token, 403 another
-  origin (or, on a back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
+  origin than this door's or an owner's machine's (or, on a back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
   cluster, or a back-dial id nobody waits for, 409 another program on that port and address, 502 nothing answers at the
   port, 503 the runner is offline, 504 no back-dial in time.
