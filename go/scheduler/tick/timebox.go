@@ -399,7 +399,7 @@ func (b *Timebox) SweepBackgroundCheck(t *Tick, now int64) {
 		func() {
 			defer func() {
 				if !told { // nothing sent, or the send raised: no check was asked
-					_, _ = t.Q.Exec("DELETE FROM events WHERE id = ?", checked)
+					_ = db.DeleteEvent(t.Q, checked)
 				}
 			}()
 			told = b.tell(t, agent, agent, 0, "background_checked", text, now)
