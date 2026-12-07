@@ -39,7 +39,7 @@ export const SWITCH_SEEDS: Record<string, Seed> = {
       needs_you: {
         kind: 'switch_offer',
         since,
-        title: 'No account has room to spare',
+        title: 'Every account is at its limit',
         text: 'beta is the closest, and may reach its limit again soon.',
         source: 'daemon',
         account: 'beta',

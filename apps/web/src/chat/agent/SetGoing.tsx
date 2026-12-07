@@ -66,7 +66,7 @@ export function SetGoingButton({
   return (
     <Button busy={switchNow.isPending} onClick={() => account && call(() => switchNow.mutateAsync({ agent, account, request_id: uuid() }))}>
       <ArrowRightLeft size={14} />
-      Switch to {account && label(account)}
+      Use account {account && label(account)}
       {room !== null && ` · ${room}% left`}
     </Button>
   );

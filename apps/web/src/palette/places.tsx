@@ -2,8 +2,9 @@
 // and the workspaces of this Mac.
 import { byWorkspace } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav, useRead } from '@handline/app-data';
-import { Settings2 } from 'lucide-react';
+import { Building2, CodeXml, Settings2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { setAppMode, useInTown } from '#src/layout/appMode.ts';
 import { activityOf, ordered } from '#src/layout/agentList.ts';
 import { chatOf, iconOf, labelOf, workspaceOf } from '#src/layout/kinds.tsx';
 import { goAgent, goPage } from '#src/layout/openTab.tsx';
@@ -42,13 +43,27 @@ const PAGES: { kind: string; tab: boolean }[] = [
   { kind: 'requests', tab: true },
   { kind: 'usage', tab: true },
   { kind: 'preferences', tab: false },
+  { kind: 'help', tab: true },
 ];
 
 export function usePages(): Place[] {
-  return PAGES.map(({ kind, tab }) => {
+  const town = useInTown();
+  const pages = PAGES.map(({ kind, tab }): Place => {
     const label = labelOf(kind);
     return { key: `page:${kind}`, icon: iconOf(kind), label, opens: tab ? kind : null, here: () => goPage(kind, label) };
   });
+  // The bottom bar's mode switch, as a place: the other mode.
+  const other: Place = town
+    ? { key: 'mode:ide', icon: <CodeXml size={14} />, label: 'Switch to IDE', words: 'mode', opens: null, here: () => setAppMode('ide') }
+    : {
+        key: 'mode:town',
+        icon: <Building2 size={14} />,
+        label: 'Switch to Town',
+        words: 'mode',
+        opens: null,
+        here: () => setAppMode('town'),
+      };
+  return [...pages, other];
 }
 
 /** Every place, in the order equals are listed: the pages, the agents as the sidebar orders them, the workspaces, the settings' sections. */

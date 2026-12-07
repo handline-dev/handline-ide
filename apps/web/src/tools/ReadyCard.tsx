@@ -1,10 +1,9 @@
-// A Ready as one card in Activity, under its ask: the pictures, the check, the code and the verdict, by the reply box.
+// A Ready as one card in Activity, under its ask: the pictures, the check, and the code; the verdict is in the title line.
 import type { TaskDetail } from '@handline/client';
 import { useState } from 'react';
 import { PicturesViewer } from '#src/chat/MessageImages.tsx';
 import { PictureThumb } from '#src/tools/Review.tsx';
 import { ChangesButton } from '#src/tools/TaskCode.tsx';
-import { Verdict } from '#src/tools/Verdict.tsx';
 
 /** `pictures` is false when the ask's row is the comment itself, which draws them. */
 export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonNullable<TaskDetail['review']>; pictures: boolean }) {
@@ -26,12 +25,7 @@ export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonN
           Checked: {review.fresh_eyes}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <ChangesButton task={t.id} />
-        <span className="ml-auto">
-          <Verdict t={t} bare />
-        </span>
-      </div>
+      <ChangesButton task={t.id} />
     </div>
   );
 }

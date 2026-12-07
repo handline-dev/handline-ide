@@ -52,16 +52,23 @@ const MARKS: [ReactNode, string][] = [
   [both(<ActivityIcon act="resting" />, square(SWATCH.dark)), 'Idle'],
   [both(<ActivityIcon act="asleep" />), 'Asleep'],
   [square(SWATCH.empty), 'Nobody at work'],
-  [pill('var(--color-danger)', '1'), 'Your turn, unread messages'],
+  [pill('var(--color-danger)', '1'), 'Your turn, or unread messages'],
   [<img src={MAIL_BUBBLE} alt="" className="size-4 [image-rendering:pixelated]" />, 'Wrote to you, unread'],
 ];
 const PLACES: [string, string][] = [
   ['Your HQ', 'Pinned agents, your desk'],
-  ['Requests', 'Unread messages'],
+  ['Requests', 'What waits on you'],
   ['Tasks', 'All tasks'],
   ['Settings', 'Accounts, agents, devices'],
   ['Office board', 'Workspace page'],
   ['+ New workspace', 'Add a workspace'],
+];
+/** The first things a person does, and where each is. */
+const START: [string, string][] = [
+  ['Give work', 'Write to an agent in its chat'],
+  ['New agent', '+ on a workspace heading'],
+  ['New workspace', 'Add workspace, under the agents'],
+  ['Town', 'IDE at the bottom left, then Town'],
 ];
 const APP: [ReactNode, string][] = [
   ...(PALETTE_KEYS ? [[keys(PALETTE_KEYS), 'Search'] as [ReactNode, string]] : []),
@@ -88,6 +95,7 @@ export function Help() {
   return (
     <ScrollFade keep="help" className="min-h-0 flex-1">
       <Page>
+        <Section title="Start" rows={START.map(([what, where]) => [<span className="font-medium">{what}</span>, where])} />
         <Section title="Marks" rows={MARKS} />
         <Section title="In the IDE" rows={APP} />
         <Section title="In the town" rows={TOWN} />

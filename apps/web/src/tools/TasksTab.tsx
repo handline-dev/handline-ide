@@ -1,4 +1,5 @@
 import { count } from '#src/format/count.ts';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
@@ -156,7 +157,7 @@ function Tasks({
           </div>
           {!agent && show === 'mine' && <DayReport />}
           {(!q || q.isPending) && <ListLoading label="Loading tasks" />}
-          {q?.isError && <p className="text-sm text-danger">Tasks did not load.</p>}
+          {q?.isError && <LoadFailed what="Tasks" retry={q.refetch} />}
           {q?.data && !items.length && <Empty text="No tasks here" onClear={owner ? () => setOnly(false) : undefined} />}
           {groups
             .filter((g) => g.items.length)

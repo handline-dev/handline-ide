@@ -34,8 +34,11 @@ export function Section({
   word,
   marks,
   around,
+  add,
   children,
 }: {
+  /** Always shown at the heading's right: the section's most common action (New agent). */
+  add?: ReactNode;
   /** Wraps the heading: a right-click menu of what the section names. */
   around?: (heading: ReactNode) => ReactNode;
   /** Drawn at the header's right: what waits inside. */
@@ -88,6 +91,7 @@ export function Section({
       )}
       {word}
       {marks}
+      {add}
     </div>
   );
   return (

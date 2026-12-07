@@ -52,7 +52,7 @@ func (p *Parts) switchOffer(agent string) *agentview.NeedsYou {
 	if err != nil || to == "" {
 		return nil
 	}
-	return &agentview.NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: since, Account: to, Title: "No account has room to spare",
+	return &agentview.NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: since, Account: to, Title: "Every account is at its limit",
 		Text: p.LC.Mover.OfferWords(to)}
 }
 
