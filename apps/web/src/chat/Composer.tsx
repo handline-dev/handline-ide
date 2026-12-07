@@ -86,7 +86,10 @@ export function Composer({
   // Height follows the text, and the box's width; the cap is max-h-60.
   useFitHeight(box, draft);
   useEffect(() => {
-    if (focusOn) box.current?.focus();
+    const el = box.current;
+    if (!focusOn || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
   }, [focusOn]);
   useEffect(() => {
     if (takeFocus(agent)) box.current?.focus();

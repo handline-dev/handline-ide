@@ -39,7 +39,8 @@ export function PlanTab({ id, sub: picked }: { id: number; sub: number | null })
   useEscape(() => pick(null), { on: !!sub });
   const keys = useContext(PaneFocused);
   useArrows(!!sub && keys, step, box);
-  if (!t) return <div className="flex-1" />;
+  // The loading box carries the ref too: useSize measures the element there at mount.
+  if (!t) return <div ref={box} className="flex-1" />;
   return (
     <div ref={box} className="flex min-h-0 min-w-0 flex-1">
       <PlanGraph parent={t.id} subs={subs} open={sub?.id ?? null} onPick={split ? pick : null} />

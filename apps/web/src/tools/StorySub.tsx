@@ -15,6 +15,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { look } from '#src/ui/taskLook.tsx';
 import { TaskChat } from '#src/tools/TaskTab.tsx';
+import { TaskQuotable } from '#src/tools/taskQuote.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { note, Result } from '#src/tools/Review.tsx';
@@ -101,7 +102,7 @@ export function SubTask({
         </div>
       </div>
       {shown === 'chat' && <TaskChat id={t.id} />}
-      {shown === 'plan' && <PlanTab t={t} />}
+      {shown === 'plan' && <TaskChat id={t.id} over={<PlanTab t={t} />} />}
       {shown === 'code' && (
         <ScrollFade keep={`subcode:${t.id}`} fadeTop={!waiting} className="min-h-0 flex-1">
           <TaskCode task={t.id} />
@@ -218,19 +219,21 @@ function PlanTab({ t }: { t: TaskDetail }) {
                 </>
               )}
             </p>
-            <div className="flex flex-col">
-              {plan.text.split('\n').map((line, i) => {
-                const fresh = changed && line.trim() !== '' && !before.has(line);
-                return (
-                  <p
-                    key={i}
-                    className={`min-h-5 border-l-2 py-0.5 pl-3 whitespace-pre-wrap ${fresh ? 'border-accent bg-accent/10' : 'border-transparent'}`}
-                  >
-                    {line}
-                  </p>
-                );
-              })}
-            </div>
+            <TaskQuotable>
+              <div className="flex flex-col">
+                {plan.text.split('\n').map((line, i) => {
+                  const fresh = changed && line.trim() !== '' && !before.has(line);
+                  return (
+                    <p
+                      key={i}
+                      className={`min-h-5 border-l-2 py-0.5 pl-3 whitespace-pre-wrap ${fresh ? 'border-accent bg-accent/10' : 'border-transparent'}`}
+                    >
+                      {line}
+                    </p>
+                  );
+                })}
+              </div>
+            </TaskQuotable>
             {changed && <p className="text-xs text-muted">Lines marked on the left changed since version {plan.version - 1}.</p>}
           </>
         )}

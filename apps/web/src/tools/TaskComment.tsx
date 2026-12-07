@@ -77,6 +77,7 @@ export function CommentBox({
   t,
   reply: asked,
   typing,
+  quoted,
   onDrop,
   attach,
   draft,
@@ -87,6 +88,8 @@ export function CommentBox({
   reply: Reply | null;
   /** Changed when the box is to take the keys (Answer in task). */
   typing?: number;
+  /** Counts quotes put in the draft: the box takes the keys after each. */
+  quoted?: number;
   onDrop: () => void;
   attach: Attachments;
   draft: string;
@@ -218,7 +221,7 @@ export function CommentBox({
         sendLabel={answering ? 'Answer' : undefined}
         onEmpty={answering ? { label: 'Give back', run: () => void giveBack() } : undefined}
         locked={back.pending}
-        focusOn={picked ?? (typing || undefined)}
+        focusOn={picked || typing || quoted ? `${picked?.id ?? picked?.text}|${typing}|${quoted}` : undefined}
         above={
           answering ? null : !picked ? (
             t.to && <WakeLine agent={t.to} />

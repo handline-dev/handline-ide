@@ -5,7 +5,6 @@ import { motion } from 'framer-motion';
 import { CornerDownRight } from 'lucide-react';
 import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { BangCard } from '#src/chat/BangCard.tsx';
-import { useState, type ReactNode } from 'react';
 import { AgentNote } from '#src/chat/AgentNote.tsx';
 import { CompactionLine } from '#src/chat/CompactionLine.tsx';
 import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
@@ -14,6 +13,7 @@ import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { TaskCommentLine } from '#src/chat/TaskCommentLine.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { Quotable } from '#src/ui/Quotable.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
 import { clock } from '#src/format/time.ts';
 import { fade as fadeIn } from '#src/motion.ts';
@@ -26,6 +26,9 @@ export type Reply = { kind: 'message' | 'item'; id: number; text: string; quote?
 
 /** The longest quote chat.send takes (the daemon's quoteMax, in characters). */
 const QUOTE_MAX = 1000;
+const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** A chat quote is words that are in the text, and no more than the daemon takes. */
+const inText = (text: string, picked: string) => [...flat(picked)].length <= QUOTE_MAX && flat(text).includes(flat(picked));
 
 /** The n of the block chat.send starts a person's `!` message as: `<message id>:1000`. */
 const BANG_BLOCK = 1000;
@@ -143,7 +146,7 @@ export function ChatLine({
       {m?.parent != null && <Reference text={parentText} onClick={() => jumpTo(m.parent!)} />}
       {m?.parent_item && <Reference text={m.parent_item.text} />}
       {text && (
-        <Quotable text={text} on={!mine && !!onReply} onQuote={reply}>
+        <Quotable on={!mine && !!onReply} accept={(p) => inText(text, p)} onQuote={(p) => reply(flat(p))}>
           {bang ? (
             <BangCard
               command={bash?.command ?? text.slice(1).trim()}
@@ -209,41 +212,6 @@ export function Reference({ text, onClick }: { text?: string; onClick?: () => vo
 /** Scrolls the message with this id into the middle of the chat, when it is drawn. */
 function jumpTo(id: number) {
   document.querySelector(`[data-id="message:${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-/** Words selected in it offer a small Quote above them; only words that are in the text, and no more than the daemon takes. */
-function Quotable({ text, on, onQuote, children }: { text: string; on: boolean; onQuote: (quote: string) => void; children: ReactNode }) {
-  const [sel, setSel] = useState<{ text: string; x: number; y: number } | null>(null);
-  const select = () => {
-    const s = window.getSelection();
-    const picked = s?.toString().replace(/\s+/g, ' ').trim();
-    if (!on || !picked || !s?.rangeCount) return setSel(null);
-    if ([...picked].length > QUOTE_MAX || !text.replace(/\s+/g, ' ').includes(picked)) return setSel(null);
-    const r = s.getRangeAt(0).getBoundingClientRect();
-    setSel({ text: picked, x: r.left + r.width / 2, y: r.top });
-  };
-  const quoteSelection = () => {
-    if (!sel) return;
-    onQuote(sel.text);
-    setSel(null);
-    window.getSelection()?.removeAllRanges();
-  };
-  return (
-    <div className="contents" onMouseDown={() => setSel(null)} onMouseUp={select}>
-      {children}
-      {sel && (
-        <button
-          type="button"
-          className="fixed z-30 -translate-x-1/2 -translate-y-full rounded-md bg-fg px-2 py-1 text-xs text-bg"
-          style={{ left: sel.x, top: sel.y - 6 }}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={quoteSelection}
-        >
-          Quote
-        </button>
-      )}
-    </div>
-  );
 }
 
 /** The agent started on another machine because its own could not start it. */
