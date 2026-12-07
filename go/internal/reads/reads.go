@@ -68,6 +68,8 @@ type Env struct {
 	NodeHeard func(node string) (load map[string]any, battery bool, version string, ok bool)
 	// NodeBusy is a machine's busy share over the last hour, in percent of the whole machine; ok false when nothing was read in it.
 	NodeBusy func(node string) (pct float64, ok bool)
+	// NodeMem is an online machine's memory in use now, in percent; nil when offline or not measured, and nil shows none.
+	NodeMem func(node string) *int
 	// NodeApp is the Mac app around a runner (a cluster engine's), as its newest heartbeat says (version, and ready when a newer one is
 	// downloaded), nil for none; nil shows none.
 	NodeApp func(node string) any

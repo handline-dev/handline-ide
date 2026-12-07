@@ -356,6 +356,19 @@
       ],
       "description": "How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour."
      },
+     "mem_pct": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured."
+     },
      "load": {
       "oneOf": [
        {
