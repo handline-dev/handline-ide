@@ -17,7 +17,7 @@ func TestAViewsServersAddItsRunnersToThisMachines(t *testing.T) {
 	alice := teamtest.Key(t, home, "alice")
 	reg := nodes.New(p.db, home)
 	reg.Self = "m0"
-	storetest.Exec(t, p.db, "INSERT INTO nodes(id, name, joined_at, working) VALUES('n1', 'box', 1, 1)")
+	storetest.Exec(t, p.db, "INSERT INTO nodes(id, joined_at, working) VALUES('n1', 1, 1)")
 	if _, err := p.db.Exec("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, 'n1', '%1', 1)", alice); err != nil {
 		t.Fatal(err)
 	}

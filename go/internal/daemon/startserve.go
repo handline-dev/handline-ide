@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/chatrelay"
@@ -132,7 +133,8 @@ func (d *Daemon) wireDevices() {
 	if cfg.Listen == "" {
 		return
 	}
-	d.dev = devices.New(devices.SQLStore{DB: db})
+	rename := func(id, name string) (bool, bool, error) { return dbpkg.RenameDevice(db, id, name) }
+	d.dev = devices.New(devices.SQLStore{DB: db, RenameDevice: rename})
 	d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
 	d.dev.BeforeRevoke = func(device string) {
 		if node, err := d.nodeOfDevice(device); err == nil {
@@ -141,7 +143,7 @@ func (d *Daemon) wireDevices() {
 			}
 		}
 	}
-	d.dev.Update, d.dev.Machine, d.dev.Press = d.updateDevice, d.machineView, d.pressUpdate
+	d.dev.Update, d.dev.Machine, d.dev.Press, d.dev.Renamed = d.updateDevice, d.machineView, d.pressUpdate, d.nodesChanged
 	d.dev.Switched = func(node string) {
 		d.personSwitched(node)
 		d.pauseChanged(true) // a machine switched On lets what no device On held go at once

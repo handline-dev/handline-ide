@@ -25,7 +25,8 @@ func registry(t *testing.T) *Registry {
 	}
 	t.Cleanup(func() { d.Close() })
 	for _, q := range []string{
-		"INSERT INTO nodes(id, name, joined_at, working) VALUES('n1', 'box', 1, 1)",
+		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_n1', 'p1', 'box', 'h1', 1)",
+		"INSERT INTO nodes(id, joined_at, working, device) VALUES('n1', 1, 1, 'dev_n1')",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('bob', 'n1', '%1', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'one', 'bob', 'p1', 1, 'p1', 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('bob', 'RUNNING', 1, 1)",
@@ -89,7 +90,7 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 	if why := r.Takes("m0"); why != "" {
 		t.Fatalf("the master's own, no row yet: %q", why)
 	}
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'main', 1, 0)")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 0)")
 	if why := r.Takes("m0"); why != SetOff {
 		t.Fatalf("the master's own, off: %q", why)
 	}
@@ -120,7 +121,7 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 		return b, nil
 	}
 	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ron', 'owner', 0), (2, 'Kim', 'member', 0)",
-		"UPDATE nodes SET person = 1 WHERE id = 'n1'", "INSERT INTO nodes(id, name, joined_at, working, person) VALUES('n2', 'two', 1, 1, 1), ('n3', 'kims', 1, 1, 2)"} {
+		"UPDATE nodes SET person = 1 WHERE id = 'n1'", "INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 1, 1, 1), ('n3', 1, 1, 2)"} {
 		if _, err := r.DB.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +195,7 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	r.links = map[string]*rpc.Conn{"n1": nil}
 	r.mu.Unlock()
 	r.StartsOn = func(agent, node string) bool { return false }
-	if why := r.WaitFor("bob", "n1"); why != NoLogin {
+	if why := r.WaitFor("bob", "n1"); why != "no Claude login on box" {
 		t.Fatalf("no login there at all: %q", why)
 	}
 	r.Hear("n1", runner.Beat{Version: "v1", Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}, now)
@@ -247,7 +248,7 @@ func TestTerminalsAskRunnersHoldingSessionsOrLinkedAndNeverAnOfflineOne(t *testi
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	if _, err := r.DB.Exec("INSERT INTO nodes(id, name, joined_at, working) VALUES('n2', 'idle', 1, 0)"); err != nil {
+	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at, working) VALUES('n2', 1, 0)"); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()

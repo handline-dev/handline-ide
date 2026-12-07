@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // Before a machine has an open session to average, a session picked for it counts as one core busy and this much memory.
@@ -330,11 +332,10 @@ func (p *Placer) room(node string) (Room, error) {
 }
 
 func (p *Placer) name(node string) string {
-	var name string
-	if p.DB.QueryRowContext(context.Background(), "SELECT name FROM nodes WHERE id = ?", node).Scan(&name) != nil {
-		return node
+	if name, err := db.NodeName(p.DB, node, sysres.MachineName()); err == nil && name != "" {
+		return name
 	}
-	return name
+	return node
 }
 
 // needOf is what agent's session needs: its machine, the master's for one on no roster or whose workspace names none, and its vendor's CLI.

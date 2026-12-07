@@ -7,9 +7,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // Register adds daemon.pause and daemon.resume. changed runs after each one that changed the pause, lifted when it ended it: the daemon
@@ -102,6 +104,6 @@ func switchOnIfNone(tx *sql.Tx, device, self string) (id, name string, err error
 	if n, _ := r.RowsAffected(); n == 0 {
 		return "", "", nil
 	}
-	err = tx.QueryRowContext(context.Background(), "SELECT name FROM nodes WHERE id = ?", id).Scan(&name)
+	name, err = db.NodeName(tx, id, sysres.MachineName())
 	return id, name, err
 }

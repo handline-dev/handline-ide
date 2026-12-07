@@ -446,7 +446,7 @@ func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
 	db := runStep(t, 175,
 		"ALTER TABLE nodes DROP COLUMN working",
 		"ALTER TABLE nodes ADD COLUMN lending TEXT NOT NULL DEFAULT 'off' CHECK (lending IN ('run', 'pause', 'off'))",
-		"INSERT INTO nodes(id, name, joined_at, lending) VALUES('a', 'a', 1, 'run'), ('b', 'b', 1, 'pause'), ('c', 'c', 1, 'off')")
+		"INSERT INTO nodes(id, joined_at, lending) VALUES('a', 1, 'run'), ('b', 1, 'pause'), ('c', 1, 'off')")
 	wantText(t, db, "SELECT group_concat(id || working, ' ') FROM (SELECT id, working FROM nodes ORDER BY id)", "a1 b0 c0")
 }
 
@@ -463,7 +463,7 @@ func wantText(t *testing.T, db *sql.DB, query, want string) {
 func TestWorkspacesGoToTheCurrentMastersMachine(t *testing.T) {
 	db := runStep(t, 178,
 		"ALTER TABLE workspaces DROP COLUMN machine",
-		"INSERT INTO nodes(id, name, joined_at, master_number) VALUES('old', 'old', 1, 1), ('new', 'new', 2, 2), ('later', 'later', 3, 2)",
+		"INSERT INTO nodes(id, joined_at, master_number) VALUES('old', 1, 1), ('new', 2, 2), ('later', 3, 2)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0), (2, 'lab', '', 0)")
 	wantText(t, db, "SELECT group_concat(machine, ' ') FROM (SELECT machine FROM workspaces ORDER BY id)", "new new")
 }

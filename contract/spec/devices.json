@@ -1085,6 +1085,65 @@
    "description": "A device's page's Make master, on the master. Only the owner, for a machine of theirs that joined, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; one not linked to this master now, gate `node`. This master checks it can hand over to it as node.handover does (gates `copy`, `device`, `door`), and that machine checks it can take over as node.promote does (gates `state`, `board`, `door`, `copy`) and answers; then it does what node.promote does there: this master hands over (node.handover) and joins it as a runner. The answer comes before the move, which the page sees as the master going and the new one answering."
   },
   {
+   "name": "device.rename",
+   "summary": "Give one of the cluster's devices a new name: the one name the device list, node.status and every other read show for it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "device",
+     "required": true,
+     "description": "The device's id, or its name when one device has it.",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "name",
+     "required": true,
+     "description": "Trimmed; one line of 1 to 40 characters.",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "rename"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "network",
+    "name"
+   ],
+   "description": "The cluster owner only. A name another device of the cluster has, letters compared regardless of case, is refused, gate `name` (\"Another device is called <name>\"); a daemon with no network listener has no devices, gate `network`. A machine takes the computer's own name when it first joins; a rejoin and a restart keep the name it has. Sends device.changed."
+  },
+  {
    "name": "device.push_token",
    "summary": "A paired device gives the push token its OS gave it.",
    "paramStructure": "by-name",
