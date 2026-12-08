@@ -5,6 +5,7 @@ import * as F from '#src/town/furniture.ts';
 import type { House, Person } from '#src/town/model.ts';
 import * as D from '#src/town/desks.ts';
 import { makingOf, type Context, type Making, type Recorder } from '#src/town/pieces.ts';
+import type { Facing } from '#src/town/poses.ts';
 import { placeOf } from '#src/town/steady.ts';
 
 export type Kind =
@@ -53,6 +54,8 @@ export type Place = {
   x: number;
   z: number;
   how: 'desk' | 'sofa' | 'table' | 'door';
+  /** On a sofa, the way it faces; the camera (`down`) when left out. */
+  facing?: Facing;
   of?: string;
   chair?: string;
   turned?: boolean;

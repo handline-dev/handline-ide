@@ -43,7 +43,7 @@ export function keptRoom({ kept, house, dark = new Set() }: { kept: Kept; house:
   const order = inOrder(seats);
   people.forEach((p, i) => {
     const seat = order[i];
-    if (placeOf(p) === 'sofa' && seat) places.push({ person: p, x: seat.x, z: seat.z, how: 'sofa' });
+    if (placeOf(p) === 'sofa' && seat) places.push({ person: p, x: seat.x, z: seat.z, how: 'sofa', facing: seat.facing });
   });
   // One the layout has no desk or seat for (the team grew since) stands inside the door, on a square of its own (ground.ts onSquares).
   const placed = new Set(places.map((p) => p.person));

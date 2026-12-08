@@ -2,6 +2,7 @@
 // hall, the colours of rugs and sofas, and which end of the floor under the team rooms the sofa corner takes. Arrangement 0 is the office
 // as first drawn; each is kept per team in this browser until rolled again.
 import { usePersisted } from '#src/persist/kv.ts';
+import type { Facing } from '#src/town/poses.ts';
 import type { Room } from '#src/town/room.ts';
 
 type RGB = [number, number, number];
@@ -98,13 +99,16 @@ export function rerolled(n: number, meeting: boolean, random = Math.random): num
 
 const valid = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 && (n as number) < LAYOUTS ? (n as number) : 0);
 
+/** A facing seen in a mirror along x. */
+const TURNED: Record<Facing, Facing> = { down: 'down', up: 'up', left: 'right', right: 'left' };
+
 /** The room seen in a mirror along x, everything kept the same way up. */
 export function mirrored(room: Room): Room {
   const x = (v: number) => room.w - v;
   return {
     ...room,
     blocks: room.blocks.map((b) => ({ ...b, from: [x(b.to[0]), b.from[1], b.from[2]], to: [x(b.from[0]), b.to[1], b.to[2]] })),
-    places: room.places.map((p) => ({ ...p, x: x(p.x) })),
+    places: room.places.map((p) => ({ ...p, x: x(p.x), ...(p.facing && { facing: TURNED[p.facing] }) })),
     entry: [x(room.entry[0]), room.entry[1]],
     join: room.join && [x(room.join[0]), room.join[1]],
     made: room.made && { ...room.made, flip: !room.made.flip },

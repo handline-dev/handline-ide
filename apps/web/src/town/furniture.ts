@@ -2,7 +2,8 @@
 // and reaches right along x and back along -z, facing the camera; a plant is centred on (x, z). The boxes of one piece are one part,
 // outlined only around the whole, and a piece's `tag` names it for the pixels that show it.
 import { piece } from '#src/town/pieces.ts';
-import { SOFA_SIT, type Put } from '#src/town/room.ts';
+import { SOFA_SIT, type Block, type Put } from '#src/town/room.ts';
+import type { Facing } from '#src/town/poses.ts';
 
 type RGB = [number, number, number];
 
@@ -173,8 +174,30 @@ const CLUMPS: [number, number, number, number, number, 0 | 1 | 2][] = [
   [0, 0, 0.9, 0.45, 0.3, 2],
 ];
 
-/** A two-seat sofa 0.98 m wide facing the camera: a base on short wooden feet, two seat cushions with a seam between, a slim back and arms
- *  rolled over at the top. */
+/** A sofa's width and depth, in metres. */
+export const SOFA_W = 0.98;
+export const SOFA_D = 0.41;
+/** The top of a sofa's back, in metres. */
+export const SOFA_TOP = 0.42;
+
+/** Where a point of a sofa standing at (x, z) facing `facing` is on the floor: `u` along it, `v` back from its front. Its footprint is
+ *  SOFA_W by SOFA_D, turned with it, its left front corner (as the camera sees the footprint) at (x, z). */
+function sofaPoint({ x, z, facing }: { x: number; z: number; facing: Facing }, u: number, v: number): [number, number] {
+  if (facing === 'up') return [x + SOFA_W - u, z - SOFA_D + v];
+  if (facing === 'left') return [x + v, z - u];
+  if (facing === 'right') return [x + SOFA_D - v, z - SOFA_W + u];
+  return [x + u, z - v];
+}
+
+/** Where the two who sit on a sofa standing at (x, z) facing `facing` sit, its first seat first. */
+export const sofaSeats = (at: { x: number; z: number; facing: Facing }) =>
+  [0.27, 0.75].map((u) => {
+    const [x, z] = sofaPoint(at, u, SOFA_SIT);
+    return { x, z, facing: at.facing };
+  });
+
+/** A two-seat sofa 0.98 m wide, facing the camera unless `facing` turns it: a base on short wooden feet, two seat cushions with a seam
+ *  between, a slim back and arms rolled over at the top. */
 export const sofa = piece(
   'sofa',
   function sofa({
@@ -183,32 +206,49 @@ export const sofa = piece(
     z,
     fabric = [104, 160, 150],
     seat,
+    facing = 'down',
   }: {
     put: Put;
     x: number;
     z: number;
     fabric?: RGB;
-    /** Its first seat's place among a lounge's seats. */
-    seat?: number;
+    /** Its first seat's place among a lounge's seats, the second's next; or each one's. */
+    seat?: number | [number, number];
+    facing?: Facing;
   }) {
     const part = `sofa:${x},${z}`;
-    put.ctx?.seats?.push(
-      { x: x + 0.27, z: z - SOFA_SIT, order: seat },
-      { x: x + 0.75, z: z - SOFA_SIT, order: seat === undefined ? undefined : seat + 1 },
-    );
+    const at = { x, z, facing };
+    // A box of it as seen from its front, `u` across and `v` back, turned onto the floor.
+    const box = (
+      [u0, y0, v0]: [number, number, number],
+      [u1, y1, v1]: [number, number, number],
+      more: Omit<Block, 'from' | 'to' | 'kind'>,
+    ) => {
+      const [[ax, az], [bx, bz]] = [sofaPoint(at, u0, v0), sofaPoint(at, u1, v1)];
+      const across = facing === 'left' || facing === 'right';
+      const round = more.round && across ? ({ x: 'z', z: 'x', y: 'y' } as const)[more.round] : more.round;
+      put({
+        ...more,
+        from: [Math.min(ax, bx), y0, Math.min(az, bz)],
+        to: [Math.max(ax, bx), y1, Math.max(az, bz)],
+        kind: 'thing',
+        part,
+        ...(round && { round }),
+      });
+    };
+    const [s0, s1] = sofaSeats(at);
+    const [o0, o1] = typeof seat === 'number' ? [seat, seat + 1] : (seat ?? []);
+    put.ctx?.seats?.push({ ...s0, order: o0 }, { ...s1, order: o1 });
     const roll = fabric.map((c) => Math.min(255, c + 12)) as RGB;
-    put({ from: [x, 0.04, z - 0.41], to: [x + 0.98, 0.2, z], kind: 'thing', part, colour: fabric, solid: true });
-    for (const fx of [x + 0.03, x + 0.91])
-      for (const fz of [z - 0.38, z - 0.07])
-        put({ from: [fx, 0, fz], to: [fx + 0.04, 0.04, fz + 0.04], kind: 'thing', part, colour: [120, 80, 50] });
-    put({ from: [x, 0.2, z - 0.41], to: [x + 0.98, 0.4, z - 0.35], kind: 'thing', part, colour: fabric });
-    put({ from: [x, 0.38, z - 0.41], to: [x + 0.98, 0.42, z - 0.35], kind: 'thing', part, colour: roll, round: 'x' });
-    for (const ax of [x, x + 0.86]) {
-      put({ from: [ax, 0.2, z - 0.41], to: [ax + 0.12, 0.3, z], kind: 'thing', part, colour: fabric });
-      put({ from: [ax, 0.24, z - 0.41], to: [ax + 0.12, 0.36, z], kind: 'thing', part, colour: roll, round: 'z' });
+    box([0, 0.04, 0], [SOFA_W, 0.2, SOFA_D], { colour: fabric, solid: true });
+    for (const fu of [0.03, 0.91]) for (const fv of [0.34, 0.03]) box([fu, 0, fv], [fu + 0.04, 0.04, fv + 0.04], { colour: [120, 80, 50] });
+    box([0, 0.2, 0.35], [SOFA_W, 0.4, SOFA_D], { colour: fabric });
+    box([0, 0.38, 0.35], [SOFA_W, SOFA_TOP, SOFA_D], { colour: roll, round: 'x' });
+    for (const au of [0, 0.86]) {
+      box([au, 0.2, 0], [au + 0.12, 0.3, SOFA_D], { colour: fabric });
+      box([au, 0.24, 0], [au + 0.12, 0.36, SOFA_D], { colour: roll, round: 'z' });
     }
-    for (const sx of [x + 0.12, x + 0.495])
-      put({ from: [sx, 0.2, z - 0.35], to: [sx + 0.36, 0.28, z - 0.01], kind: 'thing', part, colour: roll });
+    for (const su of [0.12, 0.495]) box([su, 0.2, 0.01], [su + 0.36, 0.28, 0.35], { colour: roll });
   },
 );
 

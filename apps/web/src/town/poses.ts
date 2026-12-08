@@ -5,6 +5,8 @@ import type { Sheet } from '#src/town/look.ts';
 export type PoseName = 'walk' | 'sit' | 'type' | 'drink' | 'sofa';
 export type View = 'front' | 'side' | 'back';
 export type Facing = 'down' | 'up' | 'left' | 'right';
+/** Each facing's way on the floor, (x, z). */
+export const AHEAD: Record<Facing, [number, number]> = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
 
 const CELL = [48, 80] as const;
 /** The figure standing, head to soles, in sheet pixels. */

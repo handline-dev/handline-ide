@@ -6,39 +6,11 @@ import * as G from '#src/town/furnish.ts';
 import { makingOf, type Context } from '#src/town/pieces.ts';
 import { layoutOf, type Colours, type Layout } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
-import {
-  CORRIDOR,
-  desks,
-  DOORWAY,
-  founderDesk,
-  hasMeeting,
-  HALL,
-  LOUNGE_TOP,
-  PITCH,
-  SEATS,
-  shell,
-  SIDE,
-  TILE,
-  wall,
-} from '#src/town/plan.ts';
+import { CORRIDOR, desks, DOORWAY, founderDesk, hasMeeting, HALL, PITCH, shell, SIDE, TILE, wall } from '#src/town/plan.ts';
 import { bookcase, kit, type KitAt } from '#src/town/kit.ts';
+import type { Facing } from '#src/town/poses.ts';
 import { placeOf } from '#src/town/steady.ts';
-import {
-  crew,
-  DOOR_W,
-  FRONT,
-  onSquare,
-  pen,
-  SOFA,
-  SOFA_SIT,
-  SQUARE,
-  sq,
-  WALL_H,
-  WALL_T as T,
-  type Place,
-  type Put,
-  type Room,
-} from '#src/town/room.ts';
+import { crew, DOOR_W, FRONT, onSquare, pen, SQUARE, sq, WALL_H, WALL_T as T, type Place, type Put, type Room } from '#src/town/room.ts';
 
 /** Desks to a team room at most, in one row. */
 const DESKS = 6;
@@ -50,14 +22,16 @@ const ROOM_D = sq(9);
 const POD = sq(5);
 const WIDTH = { meeting: sq(10), lounge: sq(10), kitchen: sq(12), hall: HALL };
 type Kind = keyof typeof WIDTH | 'team';
+/** Seats to a lounge group: a two-seat sofa on each side of a coffee table, facing it. */
+const GROUP = 8;
 /** A room: `w` wide; a team room's `desks`. */
 type Item = { kind: Kind; w: number; desks?: number };
 /** A room as drawn: `n` of its kind side by side as one (lounge groups). */
 type Box = Item & { n: number };
 
 /** The rooms of a team of `people`, in the order they fill the rows: team rooms of up to DESKS desks, the hire desk counted, the desks
- *  shared out evenly, each as wide as its desks; a meeting room once there are two team rooms; a lounge group of SEATS seats for every
- *  SEATS people; the kitchen once there are KITCHEN_FROM people. */
+ *  shared out evenly, each as wide as its desks; a meeting room once there are two team rooms; a lounge group of GROUP seats for every
+ *  GROUP people, groups next to each other in a row one room; the kitchen once there are KITCHEN_FROM people. */
 function roomsOf(people: number): Item[] {
   const seats = people + 1;
   const teams = Math.max(1, Math.ceil(seats / DESKS));
@@ -70,10 +44,12 @@ function roomsOf(people: number): Item[] {
   return [
     ...Array.from({ length: teams }, (_, t) => team(t)),
     ...(hasMeeting(people) ? [one('meeting')] : []),
-    ...Array.from({ length: Math.max(1, Math.ceil(people / SEATS)) }, () => one('lounge')),
+    ...Array.from({ length: loungesOf(people) }, () => one('lounge')),
     ...(people >= KITCHEN_FROM ? [one('kitchen')] : []),
   ];
 }
+
+const loungesOf = (people: number) => Math.max(1, Math.ceil(people / GROUP));
 
 const span = (items: Item[]) => items.reduce((a, k) => a + k.w, 0);
 
@@ -264,20 +240,15 @@ function furnish({
     loungeGroup({ put, places, people, x, z, colours, k });
     place({ name: 'pottedPlant', col: 0, row: 0, size: [1, 1], tall: 0.9 });
     place({ name: 'bookcaseOpen', col: 2, row: 0, size: [2, 1], tall: 1.0, draw: bookcase });
-    // Between the second sofa and the armchair.
-    place({ name: 'lampRoundFloor', col: 7, row: LOUNGE_TOP / SQUARE, size: [1, 1], tall: 1.1 });
-    if (front) {
-      // Before the sofas, a corner for two: armchairs either side of a low glass table.
-      place({ name: 'loungeChairRelax', col: 1, row: back - 1, size: [1, 2], tall: 0.5 });
-      place({ name: 'tableCoffeeGlass', col: 2, row: back - 1, size: [2, 2], tall: 0.25 });
-      place({ name: 'loungeChairRelax', col: 4, row: back - 1, size: [1, 2], tall: 0.5 });
-      place({ name: 'pottedPlant', col: -1, row: back, size: [1, 1], tall: 0.9 });
-    }
+    // In the corner between the back sofa and the right one, clear of the way in to the table beside it.
+    place({ name: 'lampRoundFloor', col: 8, row: 2, size: [1, 1], tall: 1.1 });
+    if (front) place({ name: 'pottedPlant', col: -1, row: back, size: [1, 1], tall: 0.9 });
   } else if (kind === 'hall' && front) place({ name: 'coatRackStanding', col: 0, row: back, size: [1, 1], tall: 1.1 });
 }
 
-/** The `k`th group of a lounge, SEATS seats, at x with its top at z, ROOM_D deep: two sofas and an armchair on a rug, a coffee table before
- *  them; its seats are the team's, in team order, of those resting with no prompt cache. */
+/** The `k`th group of a lounge at x, its top at z: a coffee table with a sofa facing it on each side, its corners open to walk in by. The
+ *  team's people are dealt round the office's groups in turn, so those resting with no prompt cache sit spread over every group and no
+ *  group stands empty while another fills. */
 function loungeGroup({
   put,
   places,
@@ -295,21 +266,28 @@ function loungeGroup({
   colours: Colours;
   k: number;
 }) {
+  const groups = loungesOf(people.length);
   F.carpet({ put, x0: x + 0.2, z0: z + 0.4, x1: x + WIDTH.lounge - 0.2, z1: z + ROOM_D - 0.15, colour: colours.lounge });
-  const [sofa, arm, sz] = [x + sq(1), x + sq(8), z + LOUNGE_TOP + sq(1)];
-  F.sofa({ put, x: sofa, z: sz, fabric: colours.sofa, seat: k * SEATS });
-  F.sofa({ put, x: sofa + SOFA, z: sz, fabric: colours.sofa, seat: k * SEATS + 2 });
-  G.armchair({ put, x: arm, z: sz, colour: colours.sofa, seat: k * SEATS + 4 });
-  F.coffeeTable({ put, x: sofa + sq(2), z: sz + sq(2) });
-  // Four on the two sofas, the fifth in the armchair.
+  // The floor round the table: columns 3 to 7, rows 3 to 5; the sofas' fronts along its edges.
+  const [mid, across, middle] = [x + sq(5.5), x + sq(5.5) - F.SOFA_W / 2, z + sq(4.5)];
+  const sofas: { x: number; z: number; facing: Facing }[] = [
+    { x: across, z: z + sq(3), facing: 'down' },
+    { x: x + sq(3) - F.SOFA_D, z: middle + F.SOFA_W / 2, facing: 'right' },
+    { x: x + sq(8), z: middle + F.SOFA_W / 2, facing: 'left' },
+    { x: across, z: z + sq(6) + F.SOFA_D, facing: 'up' },
+  ];
+  // A side sofa's two sit one behind the other as the camera sees them: each side takes its far seat before the front sofa fills, its
+  // near one last, so a group not full shows nobody half hidden.
+  const all = sofas.map((s) => F.sofaSeats(s));
+  const [top, left, right, front] = all.map((two) => [...two].sort((a, b) => a.z - b.z || a.x - b.x));
+  const seats = [...top, left[0], right[0], ...front, left[1], right[1]];
+  sofas.forEach((s, i) => {
+    const [a, b] = all[i].map((seat) => seats.indexOf(seat) * groups + k);
+    F.sofa({ put, ...s, fabric: colours.sofa, seat: [a, b] });
+  });
+  F.coffeeTable({ put, x: mid - 0.33, z: middle + 0.2 });
   people.forEach((p, i) => {
-    const s = i - k * SEATS;
-    if (placeOf(p) !== 'sofa' || s < 0 || s >= SEATS) return;
-    places.push({
-      person: p,
-      x: s < 4 ? sofa + Math.floor(s / 2) * SOFA + 0.27 + (s % 2) * 0.48 : arm + 0.25,
-      z: sz - SOFA_SIT,
-      how: 'sofa',
-    });
+    const seat = i % groups === k ? seats[Math.floor(i / groups)] : undefined;
+    if (placeOf(p) === 'sofa' && seat) places.push({ person: p, ...seat, how: 'sofa' });
   });
 }

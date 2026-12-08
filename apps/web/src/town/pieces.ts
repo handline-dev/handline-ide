@@ -3,6 +3,7 @@
 // layout the founder arranges starts as the office looked.
 import type { Block, Place, Put } from '#src/town/room.ts';
 import type { Person } from '#src/town/model.ts';
+import type { Facing } from '#src/town/poses.ts';
 
 /** A piece's arguments as kept: plain data, the pen left out. */
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -26,7 +27,7 @@ export type Context = {
   seats?: Seat[];
 };
 /** A seat on a sofa or an armchair; `order`, where it comes among a lounge's seats (none: after them all). */
-export type Seat = { x: number; z: number; order?: number };
+export type Seat = { x: number; z: number; order?: number; facing?: Facing };
 
 /** What a pen records with: how deep in pieces it is, and the pieces drawn so far with where each one's blocks start and end. */
 export type Recorder = { depth: number; marks: { piece: Piece; from: number; to: number }[] };

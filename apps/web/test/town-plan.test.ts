@@ -3,6 +3,7 @@ import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
 import { hasMeeting, planOf } from '#src/town/plan.ts';
+import { planWide } from '#src/town/planWide.ts';
 import { HIRE_DESK, MY_DESK, seatName, SQUARE, WALLS, type Room } from '#src/town/room.ts';
 import { footprints } from '#src/town/scene3d.ts';
 import { seatOf } from '#src/town/moves.ts';
@@ -174,6 +175,18 @@ describe('planOf', () => {
     }
   });
 
+  it('spreads a big team’s last few resting over every lounge group of a wide office, none left empty', () => {
+    const people = Array.from({ length: 24 }, (_, i) => person(`p${i}`, i < 18 ? 'working' : 'resting'));
+    const room = planWide({ house: house(people) });
+    const tables = room.blocks.filter((b) => b.part?.startsWith('table:') && b.solid && b.to[1] < 0.3).map((b) => [b.from[0], b.from[2]]);
+    expect(tables).toHaveLength(3);
+    const off = (i: number, x: number, z: number) => Math.hypot(tables[i][0] - x, tables[i][1] - z);
+    const nearest = (x: number, z: number) => tables.reduce((a, _, i) => (off(i, x, z) < off(a, x, z) ? i : a), 0);
+    const used = room.places.filter((p) => p.how === 'sofa').map((p) => nearest(p.x, p.z));
+    expect(used).toHaveLength(6);
+    expect(new Set(used).size).toBe(3);
+  });
+
   it('lays every wall along the squares and every desk and sofa on whole squares, at any size, density and layout', () => {
     const on = (v: number) => Math.abs(v / SQUARE - Math.round(v / SQUARE)) < 1e-6;
     const rooms = [1, 4, 9, 17].flatMap((n) =>
@@ -186,8 +199,8 @@ describe('planOf', () => {
     );
     for (const { room, label } of rooms) {
       expect(on(room.w) && on(room.d), label).toBe(true);
-      // A desk's top: two squares across and its front on an edge; a sofa: its left and front on edges; a wall inside: centred on an
-      // edge, along x or along z.
+      // A desk's top: two squares across and its front on an edge; a sofa, along each axis: from an edge, to an edge or centred on the
+      // squares; a wall inside: centred on an edge, along x or along z.
       const desks = room.blocks.filter((b) => b.tag?.startsWith('desk:') && b.part?.startsWith('desk:'));
       const sofas = room.blocks.filter((b) => b.part?.startsWith('sofa:') && b.solid);
       const walls = room.blocks.filter((b) => b.part === WALLS && b.solid && b.from[0] > 0 && b.to[0] < room.w);
@@ -196,7 +209,7 @@ describe('planOf', () => {
         label,
       ).toBe(true);
       expect(
-        sofas.every((b) => on(b.from[0]) && on(b.to[2])),
+        sofas.every((b) => [0, 2].every((k) => on(b.from[k]) || on(b.to[k]) || on(b.from[k] + b.to[k]))),
         label,
       ).toBe(true);
       expect(

@@ -5,6 +5,7 @@ import { floorOf, nearestTile, squaresOf } from '#src/town/walk.ts';
 import { fittedRoom, type Density } from '#src/town/fit.ts';
 import { onSquares } from '#src/town/ground.ts';
 import { inFrontOf } from '#src/town/people.ts';
+import { AHEAD } from '#src/town/poses.ts';
 import { SQUARE } from '#src/town/room.ts';
 import { footprints } from '#src/town/scene3d.ts';
 
@@ -115,7 +116,7 @@ describe('nearOf on a square two share', () => {
 });
 
 describe('inFrontOf', () => {
-  it('gives the two free squares right in front of each one resting on a sofa, the sofa just behind them', () => {
+  it('gives the two free squares right in front of each one resting on a sofa, the way it faces, the sofa just behind them', () => {
     const people: Person[] = Array.from({ length: 7 }, (_, i) => ({
       key: `p${i}`,
       name: `p${i}`,
@@ -136,10 +137,12 @@ describe('inFrontOf', () => {
       expect(sitters.length).toBeGreaterThan(0);
       for (const place of sitters) {
         const { at, right } = inFrontOf(place);
-        expect(right[0] - at[0]).toBeCloseTo(SQUARE);
+        const [fx, fz] = AHEAD[place.facing ?? 'down'];
+        expect(Math.hypot(right[0] - at[0], right[1] - at[1])).toBeCloseTo(SQUARE);
         for (const sq of [at, right]) {
           expect(nearestTile(floor, SQUARE, sq), `${density} ${place.person.key}`).toEqual(sq);
-          expect(nearestTile(floor, SQUARE, [sq[0], sq[1] - SQUARE])).not.toEqual([sq[0], sq[1] - SQUARE]);
+          const behind: [number, number] = [sq[0] - fx * SQUARE, sq[1] - fz * SQUARE];
+          expect(nearestTile(floor, SQUARE, behind)).not.toEqual(behind);
         }
       }
     }

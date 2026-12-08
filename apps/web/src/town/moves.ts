@@ -1,13 +1,15 @@
 // How the people of an office get from one place to another: each has a seat (where it is drawn: a desk chair, a sofa, by the door) and the
 // free squares beside it it gets up to; when its seat changes it walks up from the old one, along the floor and down into the new one.
 // One coming in or going away walks through the door. Nobody ever gets from one place to another by a jump.
+import { AHEAD } from '#src/town/poses.ts';
 import { onSquare, seatName, SQUARE, type Place, type Room } from '#src/town/room.ts';
 import { middleOf, squareAt, standOf, stepsOff } from '#src/town/squares.ts';
 import { tilePath, type Floor, type Spot } from '#src/town/walk.ts';
 
 /** Where a person is: `id` names the place (room.ts seatName); `at` is where its figure is on the floor, `sides` the free floor it gets
- *  up to and sits down from, any one of them. */
-export type Seat = { id: string; at: Spot; sides: Spot[] };
+ *  up to and sits down from, any one of them; `beside`, the squares either side of a table chair, which a walk to it or from it keeps
+ *  off where it can, so it never walks past the chair to come back to it. */
+export type Seat = { id: string; at: Spot; sides: Spot[]; beside?: Spot[] };
 /** The door from inside: `inside` the floor just within it, `out` the doorway, where one coming or going is behind the door. */
 export type Door = { inside: Spot; out: Spot };
 /** A person whose seat changed: from where to where, null for out of the door. */
@@ -40,9 +42,24 @@ export function seatOf(place: Place, floor: Floor): Seat {
     const z = row + (place.down ? -SQUARE : SQUARE);
     return { id, at, sides: sides.length ? sides : [free([place.x - SQUARE / 2, z]), free([place.x + SQUARE / 2, z])] };
   }
-  // From a table's far chair backwards onto the square just behind it, away from the table; off a sofa forwards.
-  const up: Spot = place.how === 'door' ? at : place.how === 'table' ? [place.x, onSquare(place.z) - SQUARE] : [place.x, place.z + SOFA_UP];
-  return { id, at, sides: [free(up)] };
+  // From a table's far chair backwards onto the square just behind it, away from the table; off a sofa forwards, the way it faces.
+  const [fx, fz] = AHEAD[place.facing ?? 'down'];
+  const up: Spot =
+    place.how === 'door'
+      ? at
+      : place.how === 'table'
+        ? [place.x, onSquare(place.z) - SQUARE]
+        : [place.x + fx * SOFA_UP, place.z + fz * SOFA_UP];
+  if (place.how !== 'table') return { id, at, sides: [free(up)] };
+  const [cx, cz] = [onSquare(place.x), onSquare(place.z)];
+  return { id, at, sides: [free(up)], beside: [-1, 1].map((k): Spot => [cx + k * SQUARE, cz]) };
+}
+
+/** `floor` with the squares of `shut` taken. */
+function without(floor: Floor, shut: Spot[]): Floor {
+  const free = floor.free.slice();
+  for (const p of shut) if (p[0] >= 0 && p[0] < floor.cols * floor.cell) free[squareAt(floor, p)] = 0;
+  return { ...floor, free };
 }
 
 /** Each placed person's seat, by key. */
@@ -66,15 +83,21 @@ export function routeOf({ floor, door, from, to }: { floor: Floor; door: Door; f
   // By how far each pair is as the crow flies, which no walk beats: once that is no shorter than the best walk found, nothing after is.
   const pairs = a.sides.flatMap((up) => b.sides.map((down) => ({ up, down, least: gap(a.at, up) + gap(up, down) + gap(down, b.at) })));
   pairs.sort((p, q) => p.least - q.least);
+  // Kept off the squares beside a table chair where any pair can be; on the whole floor only when none can.
+  const shut = [...(from?.beside ?? []), ...(to?.beside ?? [])];
+  const floors = shut.length ? [without(floor, shut), floor] : [floor];
   let best = { far: Infinity, turns: [a.at, pairs[0].up, pairs[0].down, b.at] };
-  for (const { up, down, least } of pairs) {
-    if (least >= best.far) break;
-    // Square by square, as the founder walks, between the squares' middles it gets up to and down from.
-    const path = tilePath({ floor, tile: floor.cell, from: up, to: down });
-    if (!path) continue;
-    const turns = [a.at, up, ...path.slice(1, -1), down, b.at];
-    const far = turns.slice(1).reduce((n, p, i) => n + gap(turns[i], p), 0);
-    if (far < best.far) best = { far, turns };
+  for (const on of floors) {
+    for (const { up, down, least } of pairs) {
+      if (least >= best.far) break;
+      // Square by square, as the founder walks, between the squares' middles it gets up to and down from.
+      const path = tilePath({ floor: on, tile: floor.cell, from: up, to: down });
+      if (!path) continue;
+      const turns = [a.at, up, ...path.slice(1, -1), down, b.at];
+      const far = turns.slice(1).reduce((n, p, i) => n + gap(turns[i], p), 0);
+      if (far < best.far) best = { far, turns };
+    }
+    if (best.far < Infinity) break;
   }
   const turns = best.turns;
   return turns.filter((p, i) => i === 0 || p[0] !== turns[i - 1][0] || p[1] !== turns[i - 1][1]);
