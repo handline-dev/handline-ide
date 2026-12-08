@@ -13,17 +13,25 @@ export function reachIn(machine: unknown, rows: Record<string, unknown>[], devic
   return machine;
 }
 
-/** A machine as workspace.move names it: its name and why it cannot take part now (set to Off, or offline; '' when it can).
- * Undefined for a node id no machine has. */
+/** How long a lent machine is not heard from before it counts offline, and a move takes its workspace from its remote (nodes.OfflineAfter). */
+const OFFLINE_AFTER_MS = 60_000;
+
+/** A machine as workspace.move names it: its name, why it cannot take part now (set to Off, or offline; '' when it can), whether it is
+ * offline, and whether it has been for over OFFLINE_AFTER_MS (gone: a move off it clones from the remote). Undefined for a node id no
+ * machine has. */
 export function moveSideIn(
   node: string,
-  { rows, devices, masterOn }: { rows: Record<string, unknown>[]; devices: Device[]; masterOn: boolean },
-): { name: string; down: string } | undefined {
-  if (node === SELF_NODE) return { name: 'mac', down: masterOn ? '' : 'mac is set to Off' };
+  { rows, devices, masterOn, now }: { rows: Record<string, unknown>[]; devices: Device[]; masterOn: boolean; now: number },
+): MoveSide | undefined {
+  if (node === SELF_NODE) return { name: 'mac', down: masterOn ? '' : 'mac is set to Off', offline: false, gone: false };
   const row = rows.find((n) => n.id === node);
   if (!row) return undefined;
   const name = String(row.name ?? node);
-  if (row.on !== true) return { name, down: `${name} is set to Off` };
-  const up = row.online !== false && devices.find((d) => d.id === row.device)?.connected !== false;
-  return { name, down: up ? '' : `${name} is offline` };
+  const offline = row.online === false || devices.find((d) => d.id === row.device)?.connected === false;
+  const seen = typeof row.last_seen === 'string' ? Date.parse(row.last_seen) : NaN;
+  const gone = offline && !(now - seen <= OFFLINE_AFTER_MS);
+  if (row.on !== true) return { name, down: `${name} is set to Off`, offline, gone };
+  return { name, down: offline ? `${name} is offline` : '', offline, gone };
 }
+
+export type MoveSide = { name: string; down: string; offline: boolean; gone: boolean };

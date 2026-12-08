@@ -79,6 +79,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: { online: false, last_seen: ago(12) },
     });
     d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true, lent: { move_offer: true } });
+    d.admin.set({ move_offer: true });
     d.spaces.putOn('handline', 'n-d-mba');
     d.spaces.putOn('site', 'n-d-mm');
   },

@@ -11,6 +11,8 @@ import type { FakeWorktrees } from '#src/worktrees.ts';
 import type { FakeProposals } from '#src/proposals.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { hiredFrom } from '#src/tempview.ts';
+import type { MoveSide } from '#src/reach.ts';
+import { movedSaid } from '#src/wsmove.ts';
 
 interface Host {
   sessions: Map<string, Session>;
@@ -21,7 +23,7 @@ interface Host {
     worktrees: FakeWorktrees;
     projectsFolder(): string;
     reach(machine: unknown): string | null;
-    moveSide(node: string): { name: string; down: string } | undefined;
+    moveSide(node: string): MoveSide | undefined;
   };
   context: { keep(agent: string, texts: Record<string, string>, by: string): unknown; texts: Map<string, unknown> };
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; data?: Record<string, unknown> }): void;
@@ -417,21 +419,20 @@ export class FakeWorkspaces {
   }
 
   /** workspace.move: the workspace's machine is the one given at once; the copy and the wait for turns are the daemon's. An unknown
-   * machine is not_found; one set to Off or offline, this side or that, is refused and the workspace stays where it was. */
+   * machine is not_found; what else it refuses, and what it says, is movedSaid's. */
   private move(p: Record<string, unknown>, ok: Ok) {
     const { seg, ws } = this.find(p.workspace);
     if (typeof p.machine !== 'string' || !p.machine) throw invalidParams("machine is a machine's node id", 'machine');
     const to = this.host.admin.moveSide(p.machine);
     if (!to) throw new Failure('not_found', `no machine ${p.machine}`, { what: 'machine', name: p.machine });
-    if (p.machine === this.machineOf(seg)) throw refused({ gate: 'state', reason: `${ws.name} is on ${to.name} already.` });
     const on = this.machineOf(seg);
-    const from = this.host.admin.moveSide(on) ?? { down: `${on} is offline` };
-    if (from.down) throw refused({ gate: 'state', reason: `${from.down}: move ${ws.name} when it is back.` });
-    if (to.down) throw refused({ gate: 'state', reason: `${to.down}: ${ws.name} can move there when it is back.` });
+    if (p.machine === on) throw refused({ gate: 'state', reason: `${ws.name} is on ${to.name} already.` });
+    const from = this.host.admin.moveSide(on) ?? { name: on, down: `${on} is offline`, offline: false, gone: false };
+    const said = movedSaid({ ws, from, to, remote: (f) => this.host.admin.worktrees.repos.some((r) => r.path === f) });
     if (p.machine === SELF_NODE) this.machines.delete(seg);
     else this.machines.set(seg, p.machine);
     this.host.emit('workspaces', 'workspaces.changed', { data: {} });
-    return ok(`${ws.name} moved: its agents' next sessions start there from their handoffs.`);
+    return ok(said);
   }
 
   /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. One with a turn running is held until
