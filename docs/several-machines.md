@@ -174,7 +174,7 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
   listening on the same port at the address the dial takes (127.0.0.1 or ::1) or at the agent's own is refused, since it
   would answer instead. Not covered: an agent that stops listening while its process lives, and another program that
   takes the port before the next read.
-- **A runner's server** opens through the master: the master calls `runner.port.open {id, port}` on the runner's link,
+- **A runner's server** opens through the master: the master calls `runner.port.open {id, port, machine}` on the runner's link,
   the runner checks the port against its own tracker (read again on a miss), dials the server, then dials the master's
   door back at `/port?back=<id>` with its own device token, and the master joins the viewer's WebSocket to that one,
   frame by frame. Only the runner the id was asked of takes it, once; a back-dial that does not come within 10 s refuses

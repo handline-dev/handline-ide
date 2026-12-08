@@ -38,8 +38,8 @@ func (p *packing) sum() string {
 	return hex.EncodeToString(p.h.Sum(nil))
 }
 
-func startPack(id string, folders []string) (Manifest, error) {
-	m, err := plan(folders)
+func startPack(id string, folders []string, machine string) (Manifest, error) {
+	m, err := plan(folders, machine)
 	if err != nil {
 		return m, err
 	}
@@ -76,11 +76,11 @@ func (h *hashing) Write(b []byte) (int, error) {
 // plan is what a move of folders carries: each folder, and each worktree its repository keeps whose folder is there, parents before the
 // worktrees inside them. A folder whose .git is a file (another repository's worktree or submodule) is refused: its repository would
 // stay behind.
-func plan(folders []string) (Manifest, error) {
+func plan(folders []string, machine string) (Manifest, error) {
 	m := Manifest{Folders: folders, Worktrees: []Worktree{}}
 	for _, f := range folders {
 		if fi, err := os.Lstat(f); err != nil || !fi.IsDir() {
-			return m, refuse("", "%s is not a folder on this machine (a link is not carried)", f)
+			return m, refuse("", "%s is not a folder on %s (a link is not carried)", f, machine)
 		}
 		fi, err := os.Lstat(filepath.Join(f, ".git"))
 		switch {

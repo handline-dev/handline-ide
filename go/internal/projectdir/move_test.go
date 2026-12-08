@@ -212,6 +212,18 @@ func TestRemoveTakesTheOldFoldersButNeverTheHomeFolder(t *testing.T) {
 	}
 }
 
+// A move's refusal names the machine it was asked of, as its caller knows it: the master that asks may sit at another one.
+func TestAMovesRefusalNamesItsMachine(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "gone")
+	if _, err := (Here{Label: "Mac mini"}).Project("pack", map[string]any{"id": NewID(), "folders": []any{missing}}, 0); err == nil ||
+		err.Error() != missing+" is not a folder on Mac mini (a link is not carried)" {
+		t.Fatalf("pack: %v", err)
+	}
+	if _, err := Serve("read", map[string]any{"id": NewID(), "machine": "Studio"}); err == nil || !strings.Contains(err.Error(), "under way on Studio:") {
+		t.Fatalf("read: %v", err)
+	}
+}
+
 func TestAWorktreeOutsideTheProjectIsRefused(t *testing.T) {
 	repo, _ := project(t)
 	elsewhere := filepath.Join(filepath.Dir(repo), "elsewhere")

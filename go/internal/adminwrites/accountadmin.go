@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // account.add and account.remove: the account's directory made and linked to the
@@ -56,7 +57,7 @@ func (e *Env) accountAdopt(c *rpc.Conn, p map[string]any) (any, error) {
 	case errors.Is(err, team.ErrNotAdoptable):
 		return nil, badParam(err.Error(), "vendor")
 	case errors.Is(err, team.ErrNoSource):
-		return nil, notFound("source", source, err.Error())
+		return nil, notFound("source", source, "no such login on "+sysres.OwnName(e.DB, e.Home)+": "+source)
 	case errors.Is(err, team.ErrSourceLoggedOut):
 		return nil, refused(err.Error(), "state")
 	case err != nil:

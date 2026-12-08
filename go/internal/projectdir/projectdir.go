@@ -45,10 +45,10 @@ var CloneProtocols = []string{"https", "ssh", "git"}
 
 // Make is a new project's folder under projects: <name>, or <name>-2 and so on past one that holds anything or is taken (a project's
 // folder already); made says it was made here. projects inside a git checkout is refused: the checkout's top would be the project's
-// folder, not the one made.
-func Make(projects, name string, taken func(dir string) (bool, error)) (top string, made bool, err error) {
+// folder, not the one made. machine is the name of this machine, which a refusal says.
+func Make(projects, name, machine string, taken func(dir string) (bool, error)) (top string, made bool, err error) {
 	if projects == "" {
-		return "", false, refuse("folder", "this machine's user has no home folder to make a project's folder in: give folder")
+		return "", false, refuse("folder", "the user on %s has no home folder to make a project's folder in: give folder", machine)
 	}
 	for i := 1; i < 1000; i++ {
 		dir := filepath.Join(projects, name)
@@ -185,14 +185,15 @@ func CheckURL(src string) error {
 	return nil
 }
 
-// CloneDest is where src is cloned when no path is given: its repository's name under projects.
-func CloneDest(src, projects string) (string, error) {
+// CloneDest is where src is cloned when no path is given: its repository's name under projects. machine is the name of this machine,
+// which a refusal says.
+func CloneDest(src, projects, machine string) (string, error) {
 	name := RepoName(src)
 	if name == "" {
 		return "", refuse("url", "url ends in no repository name to call its folder: give path")
 	}
 	if projects == "" {
-		return "", refuse("path", "this machine's user has no home folder to clone under: give path")
+		return "", refuse("path", "the user on %s has no home folder to clone under: give path", machine)
 	}
 	return filepath.Join(projects, name), nil
 }

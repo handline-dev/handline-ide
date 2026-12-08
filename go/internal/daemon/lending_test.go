@@ -109,11 +109,11 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	}
 
 	again, _, _ := d.dev.Pair(time.Minute)
-	if r := joinAs(t, d, again, "box", "server", "n-mia"); gate(r) != "already_joined" {
+	if r := joinAs(t, d, again, "box", "server", "n-mia"); gate(r) != "already_joined" || errText(r) != "box has already joined" {
 		t.Fatalf("a machine joined as another person's: %v", r)
 	}
 	again, _, _ = d.dev.Pair(time.Minute)
-	if r := joinAs(t, d, again, "box", "server", d.nodes.Self); gate(r) != "already_joined" {
+	if r := joinAs(t, d, again, "box", "server", d.nodes.Self); gate(r) != "already_joined" || errText(r) != "box has already joined" {
 		t.Fatalf("a machine joined as the master's own: %v", r)
 	}
 	again, _, _ = d.dev.Pair(time.Minute)

@@ -24,6 +24,8 @@ type Hooks struct {
 	Held func(agent string) string
 	// Changed is told an agent whose web tab changed, so its view follows.
 	Changed func(agent string)
+	// Machine is the name of the machine the app and its tabs are on, which a refusal to a caller from elsewhere says.
+	Machine func() string
 }
 
 // DefaultWait is how long webtab.open and webtab.use wait for the app, for each of a new tab and its page served under a new token.
@@ -118,8 +120,8 @@ func (t *Tabs) gave(agent, tab string) {
 }
 
 // app refuses anyone but the app on this machine: an agent must not end its own pause.
-func app(c *rpc.Conn) error {
-	if err := local(c); err != nil {
+func (t *Tabs) app(c *rpc.Conn) error {
+	if err := t.local(c); err != nil {
 		return err
 	}
 	if c.Caller.Kind == "agent" {
@@ -190,7 +192,7 @@ func (t *Tabs) tellLocked(method string, params map[string]any) {
 }
 
 func (t *Tabs) serve(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := app(c); err != nil {
+	if err := t.app(c); err != nil {
 		return nil, err
 	}
 	conn := c.Root()
@@ -599,7 +601,7 @@ func (t *Tabs) closeTab(c *rpc.Conn, p map[string]any) (any, error) {
 }
 
 func (t *Tabs) held(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := app(c); err != nil {
+	if err := t.app(c); err != nil {
 		return nil, err
 	}
 	tab, _ := p["tab"].(string)
@@ -627,7 +629,7 @@ func (t *Tabs) held(c *rpc.Conn, p map[string]any) (any, error) {
 }
 
 func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := app(c); err != nil {
+	if err := t.app(c); err != nil {
 		return nil, err
 	}
 	tab, _ := p["tab"].(string)

@@ -97,6 +97,13 @@ func gate(m map[string]any) any {
 	return nil
 }
 
+// errText is the message of an error answer, "" for a result.
+func errText(m map[string]any) string {
+	e, _ := m["error"].(map[string]any)
+	s, _ := e["message"].(string)
+	return s
+}
+
 func helloAs(t *testing.T, d *Daemon, token string) *wsClient {
 	t.Helper()
 	c := dialNet(t, d)

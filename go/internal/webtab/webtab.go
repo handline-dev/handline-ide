@@ -4,6 +4,7 @@
 package webtab
 
 import (
+	"cmp"
 	"net/url"
 	"regexp"
 	"sort"
@@ -89,15 +90,19 @@ func loopback(endpoint string) bool {
 }
 
 // local refuses a call from the network: an endpoint on 127.0.0.1 is a port of this machine, so only this machine's app tells one.
-func local(c *rpc.Conn) error {
+func (t *Tabs) local(c *rpc.Conn) error {
 	if c.Server().Transport != "local" {
-		return rpc.Refused("web tabs are told by the app on this machine only", "role", "")
+		machine := "its own machine"
+		if t.Hooks.Machine != nil {
+			machine = cmp.Or(t.Hooks.Machine(), machine)
+		}
+		return rpc.Refused("web tabs are told by the app on "+machine+" only", "role", "")
 	}
 	return nil
 }
 
 func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := app(c); err != nil {
+	if err := t.app(c); err != nil {
 		return nil, err
 	}
 	id, _ := p["tab"].(string)
@@ -139,7 +144,7 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 }
 
 func (t *Tabs) drop(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := app(c); err != nil {
+	if err := t.app(c); err != nil {
 		return nil, err
 	}
 	id, _ := p["tab"].(string)

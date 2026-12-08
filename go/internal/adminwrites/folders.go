@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // folder.init and folder.clone: the two ways the first-run folder pick turns a folder that is not a repository into one. Both wait for git
@@ -70,7 +71,7 @@ func (e *Env) folderClone(c *rpc.Conn, p map[string]any) (any, error) {
 		return e.cloneOn(c, machine, src, path)
 	}
 	if !given {
-		if path, err = projectdir.CloneDest(src, team.Projects(e.Home)); err != nil {
+		if path, err = projectdir.CloneDest(src, team.Projects(e.Home), sysres.OwnName(e.DB, e.Home)); err != nil {
 			return nil, Refusal(err)
 		}
 	}

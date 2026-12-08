@@ -1,12 +1,14 @@
 package projectdir
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -76,12 +78,12 @@ var (
 	streams   = map[string]*stream{}
 )
 
-func streamOf(id string) (*stream, error) {
+func streamOf(id, machine string) (*stream, error) {
 	streamsMu.Lock()
 	defer streamsMu.Unlock()
 	s := streams[id]
 	if s == nil {
-		return nil, refuse("", "no move %s under way on this machine: it ended or was given up", id)
+		return nil, refuse("", "no move %s under way on %s: it ended or was given up", id, machine)
 	}
 	s.timer.Reset(streamIdle)
 	return s, nil
@@ -132,9 +134,12 @@ func drop(id string) {
 
 // Serve runs op of a move on this machine for the master: "pack" starts the source's stream and answers its manifest, "read" is its next
 // piece; "unpack" checks the manifest's paths are free here and starts the target's, "write" gives it the next piece, "unpacked" ends it
-// and puts what arrived in place; "abort" gives either up; "remove" removes what a move left behind once it is no longer needed.
+// and puts what arrived in place; "abort" gives either up; "remove" removes what a move left behind once it is no longer needed. p's
+// "machine" is the name of this machine, which a refusal says, as the master that asks it may sit at another one.
 func Serve(op string, p map[string]any) (map[string]any, error) {
 	id, _ := p["id"].(string)
+	machine, _ := p["machine"].(string)
+	machine = cmp.Or(machine, "the machine asked")
 	if op != "remove" && !idPattern.MatchString(id) {
 		return nil, refuse("id", "id is a move's id, as NewID makes it")
 	}
@@ -144,13 +149,13 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		m, err := startPack(id, folders)
+		m, err := startPack(id, folders, machine)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"manifest": m}, nil
 	case "read":
-		return readNext(id, p)
+		return readNext(id, machine, p)
 	case "unpack":
 		var m Manifest
 		b, _ := json.Marshal(p["manifest"])
@@ -162,10 +167,10 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		}
 		return map[string]any{"accepted": true}, nil
 	case "write":
-		return writeNext(id, p)
+		return writeNext(id, machine, p)
 	case "unpacked":
 		sum, _ := p["sha256"].(string)
-		return finishUnpack(id, sum)
+		return finishUnpack(id, sum, machine)
 	case "abort":
 		abort(id)
 		return map[string]any{"accepted": true}, nil
@@ -194,8 +199,8 @@ func seqOf(s *stream, p map[string]any) error {
 	return nil
 }
 
-func readNext(id string, p map[string]any) (map[string]any, error) {
-	s, err := streamOf(id)
+func readNext(id, machine string, p map[string]any) (map[string]any, error) {
+	s, err := streamOf(id, machine)
 	if err != nil {
 		return nil, err
 	}
@@ -222,8 +227,8 @@ func readNext(id string, p map[string]any) (map[string]any, error) {
 	return nil, err
 }
 
-func writeNext(id string, p map[string]any) (map[string]any, error) {
-	s, err := streamOf(id)
+func writeNext(id, machine string, p map[string]any) (map[string]any, error) {
+	s, err := streamOf(id, machine)
 	if err != nil {
 		return nil, err
 	}
@@ -251,8 +256,8 @@ func writeNext(id string, p map[string]any) (map[string]any, error) {
 	return map[string]any{"accepted": true}, nil
 }
 
-func finishUnpack(id, sum string) (map[string]any, error) {
-	s, err := streamOf(id)
+func finishUnpack(id, sum, machine string) (map[string]any, error) {
+	s, err := streamOf(id, machine)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +382,18 @@ func Carry(from, to Remote, folders []string) (Manifest, error) {
 type Here struct{ Label string }
 
 func (h Here) Project(op string, p map[string]any, _ time.Duration) (map[string]any, error) {
-	return Serve(op, p)
+	return Serve(op, WithMachine(p, h.Label))
+}
+
+// WithMachine is p naming machine as the one it runs on, for its refusals (Serve), when p names none; p itself is left as it was.
+func WithMachine(p map[string]any, machine string) map[string]any {
+	if m, _ := p["machine"].(string); m != "" || machine == "" {
+		return p
+	}
+	q := make(map[string]any, len(p)+1)
+	maps.Copy(q, p)
+	q["machine"] = machine
+	return q
 }
 
 func (h Here) Name() string { return h.Label }

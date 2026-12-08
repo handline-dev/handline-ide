@@ -83,7 +83,7 @@ func (h here) Project(op string, params map[string]any, _ time.Duration) (map[st
 		}
 		return map[string]any{"path": path}, nil
 	}
-	return projectdir.Serve(op, params)
+	return projectdir.Serve(op, projectdir.WithMachine(params, h.Name()))
 }
 
 func (h here) Name() string { return h.reg.NodeName("") }

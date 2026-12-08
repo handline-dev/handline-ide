@@ -101,7 +101,7 @@ func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.
 	}
 	backs := &n.d.backs
 	id, wait := backs.add(node)
-	if _, err := n.d.nodes.Call(node, "runner.port.open", map[string]any{"id": id, "port": port}); err != nil {
+	if _, err := n.d.nodes.Call(node, "runner.port.open", map[string]any{"id": id, "port": port, "machine": name}); err != nil {
 		backs.giveUp(id, wait)
 		status, says := runnerRefusal(err)
 		http.Error(w, says, status)

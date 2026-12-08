@@ -48,11 +48,19 @@ type Device struct {
 	Machine  string // the hardware fingerprint a joining machine named (sysres.MachineID); kept on its node, not listed
 }
 
+// alreadyJoined refuses a join of a machine the master has already, by the name it gave itself, so whoever reads it knows which machine is meant.
+func alreadyJoined(name string) error {
+	if name == "" {
+		return rpc.Refused(ErrAlreadyJoined.Error(), "already_joined", "")
+	}
+	return rpc.Refused(name+" has already joined", "already_joined", "")
+}
+
 // ErrNoPerson is a redeem of a code made for a person who has been removed since.
 var ErrNoPerson = errors.New("the person this code was made for has been removed")
 
 // ErrAlreadyJoined is a redeem with a node id this master already has as another person's.
-var ErrAlreadyJoined = errors.New("this machine has already joined")
+var ErrAlreadyJoined = errors.New("the machine has already joined")
 
 // ErrNameTaken is a rename to the name another device of the cluster has.
 var ErrNameTaken = errors.New("another device has that name")
@@ -347,7 +355,7 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 		Machine: r.Machine}
 	d.On = r.Node != "" // a machine joins On
 	if r.Node != "" && r.Node == m.Self {
-		return "", Device{}, "", false, rpc.Refused(ErrAlreadyJoined.Error(), "already_joined", "")
+		return "", Device{}, "", false, alreadyJoined(r.Name)
 	}
 	if r.Node != "" {
 		again, found, err := m.store.Rejoin(d, hashOf(token), m.Self)
@@ -363,7 +371,7 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 		}
 	}
 	if replaced, err = m.store.AddReplacing(d, hashOf(token), r.Replaces); errors.Is(err, ErrAlreadyJoined) {
-		return "", Device{}, "", false, rpc.Refused(err.Error(), "already_joined", "")
+		return "", Device{}, "", false, alreadyJoined(r.Name)
 	} else if errors.Is(err, ErrNoPerson) {
 		delete(m.codes, h)
 		return "", Device{}, "", false, pairingRefused()

@@ -100,7 +100,7 @@ func (t *Tabs) Holder(agent, name string) {
 
 // frame is webtab.frame: the app's picture of a watched tab, passed to its watch. One for a tab nobody watches now is dropped.
 func (t *Tabs) frame(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := app(c); err != nil {
+	if err := t.app(c); err != nil {
 		return nil, err
 	}
 	tab, _ := p["tab"].(string)

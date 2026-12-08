@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 	"github.com/handline/handline/go/taskboard/watch"
 )
@@ -184,7 +185,8 @@ func (s *Sweep) closingOf(gate int64, w db.Watch, evidence string) (closing, err
 		return c, nil
 	}
 	if c.repo = team.NewRoster(s.Home).RepoOf(t.Acting); c.repo == "" {
-		c.back = fmt.Sprintf("%s has no repository on this machine to check the merge commit in", addr.Ref(t.Acting))
+		c.back = fmt.Sprintf("%s has no repository on %s to check the merge commit in", addr.Ref(t.Acting),
+			sysres.OwnName(s.DB, s.Home))
 		return c, nil
 	}
 	if why := otherRepo(w, c.repo, t.Acting); why != "" {

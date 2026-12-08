@@ -91,9 +91,9 @@ func TestPortOpenRefusesAPortNoAgentServes(t *testing.T) {
 			}
 		}
 	}()
-	_, err = r.serve("runner.port.open", map[string]any{"id": "x", "port": json.Number("3001")})
+	_, err = r.serve("runner.port.open", map[string]any{"id": "x", "port": json.Number("3001"), "machine": "Studio"})
 	var e *rpc.Error
-	if !errors.As(err, &e) || e.Code != "not_found" || !strings.Contains(e.Message, "port 3001") {
+	if !errors.As(err, &e) || e.Code != "not_found" || !strings.Contains(e.Message, "port 3001 on Studio") {
 		t.Fatalf("another home's port: %v", err)
 	}
 	if _, err := r.serve("runner.port.open", map[string]any{"port": json.Number("3001")}); err == nil {

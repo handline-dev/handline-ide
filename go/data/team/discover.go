@@ -47,7 +47,7 @@ func Discover() []Found {
 // Discover did not answer for it, and one it found logged out.
 var (
 	ErrNotAdoptable    = errors.New("cannot be shared with an account: add the account and log it in")
-	ErrNoSource        = errors.New("no such login on this Mac")
+	ErrNoSource        = errors.New("no such login")
 	ErrSourceLoggedOut = errors.New("that login is not logged in")
 )
 

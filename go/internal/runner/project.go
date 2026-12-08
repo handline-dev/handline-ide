@@ -8,12 +8,16 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // project is runner.project: the master makes a project's folder on this machine. op "check" reads a folder as a project keeps it,
 // "make" makes a new one under this machine's projects folder past the taken ones, "init" makes a folder a git checkout, "clone" clones
 // a repository, "undo" takes back what a failed create made; the ops of a move (projectdir.Ops) copy a project's folders to or from here.
+// p's "machine" is this machine's name as the master knows it, which a refusal says.
 func (r *Runner) project(p map[string]any) (any, error) {
+	p = projectdir.WithMachine(p, sysres.MachineName())
+	machine, _ := p["machine"].(string)
 	if op, _ := p["op"].(string); slices.Contains(projectdir.Ops, op) {
 		got, err := projectdir.Serve(op, p)
 		if err != nil {
@@ -47,7 +51,7 @@ func (r *Runner) project(p map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		top, made, err := projectdir.Make(team.Projects(r.cfg.Home), str("name"), func(dir string) (bool, error) {
+		top, made, err := projectdir.Make(team.Projects(r.cfg.Home), str("name"), machine, func(dir string) (bool, error) {
 			return slices.Contains(taken, dir), nil
 		})
 		if err != nil {
@@ -71,7 +75,7 @@ func (r *Runner) project(p map[string]any) (any, error) {
 		}
 		if path == "" {
 			var err error
-			if path, err = projectdir.CloneDest(src, team.Projects(r.cfg.Home)); err != nil {
+			if path, err = projectdir.CloneDest(src, team.Projects(r.cfg.Home), machine); err != nil {
 				return nil, projectRefusal(err)
 			}
 		}

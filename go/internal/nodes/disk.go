@@ -156,17 +156,21 @@ func (r *Registry) Project(node string) (projectdir.Remote, error) {
 	if _, err := r.Runner(node); err != nil {
 		return nil, rpc.Refused(r.nodeName(node)+" is offline", "state", "")
 	}
-	return project{disk{r, node}}, nil
+	return project{disk{r, node}, r.nodeName(node)}, nil
 }
 
-type project struct{ d disk }
+type project struct {
+	d    disk
+	name string
+}
 
 func (p project) Project(op string, params map[string]any, wait time.Duration) (map[string]any, error) {
 	q := map[string]any{"op": op}
 	for k, v := range params {
 		q[k] = v
 	}
+	q["machine"] = p.name // the runner's refusals name it as people know it
 	return p.d.call("runner.project", q, wait)
 }
 
-func (p project) Name() string { return p.d.reg.nodeName(p.d.node) }
+func (p project) Name() string { return p.name }

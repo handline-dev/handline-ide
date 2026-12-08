@@ -23,6 +23,7 @@ import (
 	"github.com/handline/handline/go/kit/wslock"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 const workspaceCreateKind = "workspace.create"
@@ -242,7 +243,7 @@ func checkFolder(on projectdir.Remote, folder string) (top string, git bool, err
 
 func (e *Env) madeFolder(on projectdir.Remote, name string) (top string, made bool, err error) {
 	if on == nil {
-		top, made, err = projectdir.Make(team.Projects(e.Home), name, e.folderTaken)
+		top, made, err = projectdir.Make(team.Projects(e.Home), name, sysres.OwnName(e.DB, e.Home), e.folderTaken)
 		if err != nil {
 			return "", false, adminwrites.Refusal(err)
 		}

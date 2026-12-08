@@ -791,7 +791,7 @@ func checkBind(addr string) error {
 	ip := net.ParseIP(host)
 	switch {
 	case ip == nil:
-		return fmt.Errorf("network listener address %q: the host must be an IP address of this machine's LAN or VPN", addr)
+		return fmt.Errorf("network listener address %q: the host must be an IP address the daemon's own machine has on a LAN or VPN", addr)
 	case ip.IsUnspecified():
 		return fmt.Errorf("network listener address %q binds every interface; name the LAN or VPN address", addr)
 	case ip.IsLoopback(), ip.IsPrivate(), ip.IsLinkLocalUnicast(), tailscaleV4.Contains(ip):

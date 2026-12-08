@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/taskboard/watch"
 )
@@ -236,6 +237,7 @@ func TestATasksPullRequestThatCannotBeReadSaysWhy(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr, pr_repo) VALUES(1, 'ship', 'bob', 'p1', 1, 'p1', 8, 'acme/app')")
+	nameOwnMachine(t, e, "Studio")
 	gh := &fakeGh{t: t}
 	for _, c := range []struct {
 		name      string
@@ -244,7 +246,7 @@ func TestATasksPullRequestThatCannotBeReadSaysWhy(t *testing.T) {
 		reason    string
 		text      string
 	}{
-		{"no such pull request", nil, false, "gone", "this machine's gh login cannot see it"},
+		{"no such pull request", nil, false, "gone", "the gh login on Studio cannot see it"},
 		{"a failed read", errors.New("gh pr: HTTP 502\n  Bad Gateway"), false, "failed", "gh pr: HTTP 502 Bad Gateway"},
 		{"logged out", errors.New("gh pr: To get started with GitHub CLI, please run: gh auth login"), true, "gh_logged_out", "gh is not logged in"},
 		{"not installed", exec.ErrNotFound, false, "gh_missing", "the gh CLI is not installed"},
@@ -281,12 +283,24 @@ func TestABareNumberIsReadInTheRepositoryItsHolderWorksIn(t *testing.T) {
 	if got := taskPRRead(t, e, 1); got["repo"] != "acme/app" || got["state"] != "open" || got["unavailable"] != nil {
 		t.Fatalf("%v", got)
 	}
+	nameOwnMachine(t, e, "Studio")
 	got := taskPRRead(t, e, 2)
 	why, _ := got["unavailable"].(map[string]any)
-	if why["reason"] != "no_repo" || !strings.Contains(fmt.Sprint(why["text"]), "hl task edit T2 --pr 7 --repo owner/name") || got["repo"] != nil ||
+	if why["reason"] != "no_repo" || !strings.Contains(fmt.Sprint(why["text"]), "not known on Studio. Name it with: hl task edit T2 --pr 7 --repo owner/name") || got["repo"] != nil ||
 		got["url"] != nil || gh.asked["pr view"] != 1 {
 		t.Fatalf("%v (gh asked %v)", got, gh.asked)
 	}
+}
+
+// nameOwnMachine gives the daemon's own machine the device name name, as a joined master's node has.
+func nameOwnMachine(t *testing.T, e *Env, name string) {
+	t.Helper()
+	id, err := db.NodeID(e.Home, e.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_own', 'p1', '"+name+"', 'h', 1)")
+	run(t, e, "INSERT INTO nodes(id, joined_at, last_seen, device) VALUES('"+id+"', 1, 1, 'dev_own')")
 }
 
 // One read of a pull request serves everyone: what a gate just read is what the card shows, with no second call, and a gate reads

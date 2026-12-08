@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // appShell is the Mac app around this daemon, as its shell tells it (app.state) on its own connection: the version it runs, the newer
@@ -23,6 +24,17 @@ type appShell struct {
 	channel string
 	own     string
 	wait    time.Duration // how long app.update may take to answer; 0 is appUpdateWait
+	machine func() string // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
+}
+
+// where is the name of the app's machine: a refusal reaches the app on any machine of the cluster, so it names the one meant.
+func (a *appShell) where() string {
+	if a.machine != nil {
+		if name := a.machine(); name != "" {
+			return name
+		}
+	}
+	return sysres.MachineName()
 }
 
 // appUpdateWait bounds the shell's answer to app.update, which it gives before it starts again.
@@ -32,7 +44,7 @@ const appUpdateWait = 30 * time.Second
 func (a *appShell) register(s *rpc.Server) {
 	s.Register("app.state", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		if c.Remote != "" || c.Caller.Kind != "person" || c.HelloClient() != "electron" {
-			return nil, rpc.Refused("app.state is the Mac app's own call, on this machine's socket", "app", "")
+			return nil, rpc.Refused("app.state is the Mac app's own call, on "+a.where()+"'s socket", "app", "")
 		}
 		version, _ := p["version"].(string)
 		if version == "" {
@@ -80,9 +92,9 @@ func (a *appShell) setChannel(pick string) error {
 	a.mu.Unlock()
 	switch {
 	case conn == nil:
-		return rpc.Refused("the Mac app is not open on this machine", "app", "")
+		return rpc.Refused("the Mac app is not open on "+a.where(), "app", "")
 	case channel == "":
-		return rpc.Refused("this Mac's app reads no updates (a build from a checkout)", "app", "")
+		return rpc.Refused("the Mac app on "+a.where()+" reads no updates (a build from a checkout)", "app", "")
 	}
 	if wait <= 0 {
 		wait = appUpdateWait
@@ -137,7 +149,7 @@ func (a *appShell) ask(to string, when installWhen) error {
 	a.mu.Unlock()
 	switch {
 	case conn == nil:
-		return rpc.Refused("the Mac app is not open on this machine", "app", "")
+		return rpc.Refused("the Mac app is not open on "+a.where(), "app", "")
 	case to == "":
 		return rpc.Refused("it runs the newest version", "build", "")
 	}
@@ -164,6 +176,9 @@ func (a *appShell) install(conn *rpc.Conn, version string, when installWhen) err
 	}
 	return nil
 }
+
+// ownName is the one name of this daemon's machine, its device's: a refusal names it, since its reader may sit at another machine.
+func (d *Daemon) ownName() string { return sysres.OwnName(d.db, d.cfg.Home) }
 
 // updateDevice is device.update: the master's own machine through its Mac app, a lent one through its heartbeat.
 func (d *Daemon) updateDevice(device string) error {

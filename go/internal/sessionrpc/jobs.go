@@ -193,7 +193,7 @@ func (e *Env) stopJob(c *rpc.Conn, params map[string]any) (any, error) {
 	return e.act(c, "agent.job.stop", params, false, func(handle string) (bool, string) {
 		pane := e.Term.PanePid(handle)
 		if pane == 0 {
-			return false, "its terminal has no process this machine can read"
+			return false, "its terminal has no process that can be read"
 		}
 		procs, err := processTable()
 		if err != nil {

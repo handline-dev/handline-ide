@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -10,9 +11,10 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/portpipe"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// portOpen is runner.port.open {id, port}: the master's /port asks for port on this machine. Only a server one of this home's agents
+// portOpen is runner.port.open {id, port, machine}: the master's /port asks for port on this machine, by the name it knows it by. Only a server one of this home's agents
 // listens on opens; it is dialled before the answer, and then the master's door is dialled back at /port?back=<id> with this machine's
 // device token, which carries the connection until either end closes or the runner stops.
 func (r *Runner) portOpen(p map[string]any) (any, error) {
@@ -23,7 +25,8 @@ func (r *Runner) portOpen(p map[string]any) (any, error) {
 	}
 	target, shadowed, ok := portpipe.Find(r.procs, int(port))
 	if !ok {
-		return nil, rpc.NotFoundError(fmt.Sprintf("no agent's server listens on port %d on this machine", port))
+		machine, _ := p["machine"].(string)
+		return nil, rpc.NotFoundError(fmt.Sprintf("no agent's server listens on port %d on %s", port, cmp.Or(machine, sysres.MachineName())))
 	}
 	if shadowed {
 		return nil, rpc.Refused(fmt.Sprintf("another program also listens on port %d there and would answer instead", port), "shadowed", "")

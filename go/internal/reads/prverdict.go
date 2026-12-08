@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/watch"
 )
 
@@ -139,8 +140,8 @@ func (e *Env) taskPR(_ *rpc.Conn, params map[string]any) (any, error) {
 		"failing": []string{}, "waiting": 0, "passing": 0, "head_sha": nil, "merge_sha": nil, "closes_task": closes != nil, "unavailable": nil,
 		"host": nil}
 	if repo == "" {
-		out["unavailable"] = unavailable("no_repo", fmt.Sprintf("The repository of this pull request is not known on this machine. "+
-			"Name it with: hl task edit T%d --pr %d --repo owner/name", *tid, number))
+		out["unavailable"] = unavailable("no_repo", fmt.Sprintf("The repository of this pull request is not known on %s. "+
+			"Name it with: hl task edit T%d --pr %d --repo owner/name", e.ownMachine(), *tid, number))
 		return out, nil
 	}
 	out["repo"] = repo
@@ -154,7 +155,7 @@ func (e *Env) taskPR(_ *rpc.Conn, params map[string]any) (any, error) {
 	out["host"], out["url"] = r.Name(), pullURL(repo, number)
 	p, err := r.Pull(ctx, repo, number)
 	if err != nil {
-		out["unavailable"] = unreadPull(r, err)
+		out["unavailable"] = unreadPull(r, err, e.ownMachine)
 		return out, nil
 	}
 	out["url"], out["state"], out["draft"], out["failing"] = p.URL, p.State, p.Draft, append([]string{}, p.Failed()...)
@@ -167,6 +168,9 @@ func (e *Env) taskPR(_ *rpc.Conn, params map[string]any) (any, error) {
 	return out, nil
 }
 
+// ownMachine is the name of the daemon's machine, whose gh and glab read the pull requests: the panel may be read at another one.
+func (e *Env) ownMachine() string { return sysres.OwnName(e.DB, e.Home) }
+
 // pullURL is the page of pull request number of repo on its host.
 func pullURL(repo string, number int64) string {
 	if watch.RepoName(repo) {
@@ -178,15 +182,15 @@ func pullURL(repo string, number int64) string {
 // unreadPull is why a read of a pull request failed, for the card: gh missing or logged out on this machine first, since that is what a
 // person can fix; then a pull request this login cannot see; then a read that ran out of time; then whatever the CLI said. A gh that is
 // only slow, or a GitHub that is down, is never said to be logged out: Unready answers nothing for those.
-func unreadPull(r watch.Reader, err error) map[string]any {
+func unreadPull(r watch.Reader, err error, machine func() string) map[string]any {
 	if reason, why := r.Unready(); reason != "" {
 		return unavailable(reason, why)
 	}
 	if errors.Is(err, watch.ErrGone) {
 		if _, gh := r.(*watch.GitHub); gh {
-			return unavailable("gone", "GitHub has no such pull request, or this machine's gh login cannot see it.")
+			return unavailable("gone", "GitHub has no such pull request, or the gh login on "+machine()+" cannot see it.")
 		}
-		return unavailable("failed", fmt.Sprintf("%s has no such merge request, or this machine's glab login cannot see it.", r.Name()))
+		return unavailable("failed", fmt.Sprintf("%s has no such merge request, or the glab login on %s cannot see it.", r.Name(), machine()))
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return unavailable("failed", fmt.Sprintf("%s did not answer within %s.", r.Name(), branchPRWait))

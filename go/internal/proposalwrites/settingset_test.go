@@ -103,7 +103,7 @@ func (a *fakeApp) plug(r *rig) {
 	}
 	r.e.SetAppChannel = func(node, pick string) error {
 		if !a.open {
-			return rpc.Refused("the Mac app is not open on this machine", "app", "")
+			return rpc.Refused("the Mac app is not open on "+node, "app", "")
 		}
 		if pick == "" {
 			delete(a.picks, node)

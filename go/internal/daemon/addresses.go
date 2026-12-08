@@ -270,7 +270,7 @@ func (s netSetting) Known(hosts []string) error {
 	}
 	for _, h := range hosts {
 		if !have[h] {
-			e := rpc.Refused(h+" is not a host this machine can be reached on: one of "+strings.Join(names, ", "), "address", "")
+			e := rpc.Refused(h+" is not a host "+s.d.ownName()+" can be reached on: one of "+strings.Join(names, ", "), "address", "")
 			e.Data["addresses"] = names
 			return e
 		}
