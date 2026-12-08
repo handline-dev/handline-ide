@@ -7,8 +7,10 @@ import (
 
 // Held is how a task's OK stands for a change, as Holds read it.
 type Held struct {
-	// Holds is whether the OK holds for the change; Rebased whether it holds because the change is the OK'd one rebased.
+	// Holds is whether the OK holds for the change; Rebased whether it holds because the change is the OK'd one rebased, and Why, when
+	// its own lines changed in that rebase, the kinds of adapting to main that kept it (Kept).
 	Holds, Rebased bool
+	Why            string
 	// OK is whether the task's newest verdict is an OK, Auto whether that OK was automatic; Judged and Tip are the change it was given
 	// for, which a later read compares to tell whether the verdict moved since.
 	OK, Auto    bool
@@ -34,16 +36,23 @@ func Holds(q db.Q, repo string, tid int64, ch gitrun.Change) (Held, error) {
 	switch {
 	case ch.ID == "" || ch.ID == r.Judged:
 		h.Holds = true
-	case h.Old != nil && Kept(repo, *h.Old, ch):
-		h.Holds, h.Rebased = true, true
+	case h.Old != nil:
+		h.Why, h.Rebased = Kept(repo, *h.Old, ch)
+		h.Holds = h.Rebased
 	}
 	return h, nil
 }
 
 // Kept is whether ch is old, an OK'd change, kept through a rebase: cleanly, or with its own lines as they were but for main's
-// (gitrun.Change.KeptFrom).
-func Kept(repo string, old, ch gitrun.Change) bool {
-	return ch.ID != "" && ch.KeptFrom(repo, old)
+// (gitrun.Change.KeptFrom), or with its own lines changed only to fit main (adapted), which why names.
+func Kept(repo string, old, ch gitrun.Change) (why string, kept bool) {
+	if ch.ID == "" {
+		return "", false
+	}
+	if ch.KeptFrom(repo, old) {
+		return "", true
+	}
+	return adapted(repo, old, ch)
 }
 
 // Same is whether the newest verdict as r reads it is still the one h was read with.

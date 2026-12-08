@@ -136,7 +136,10 @@ func (m matcher) kept(ch gitrun.Change, commits []gitrun.Commit) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if old != nil && Kept(m.repo, *old, ch) {
+		if old == nil {
+			continue
+		}
+		if _, kept := Kept(m.repo, *old, ch); kept {
 			return true, nil
 		}
 	}

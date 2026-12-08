@@ -248,6 +248,9 @@ func heldLine(tid int64, s screenRead, landBy string) string {
 	switch {
 	case s.held.Rebased:
 		of = fmt.Sprintf(" (content %s at %s, rebased from %s)", shortID(s.change.ID), shortID(s.change.Tip), shortID(s.held.Tip))
+		if s.held.Why != "" {
+			of = fmt.Sprintf(" (content %s at %s, rebased from %s, adapted to main: %s)", shortID(s.change.ID), shortID(s.change.Tip), shortID(s.held.Tip), s.held.Why)
+		}
 	case s.held.Judged != "":
 		of = fmt.Sprintf(" (content %s at %s)", shortID(s.held.Judged), shortID(s.held.Tip))
 	}
@@ -259,6 +262,8 @@ func heldNote(s screenRead) string {
 	switch {
 	case s.held.Auto:
 		return "Already has an automatic OK. "
+	case s.held.Rebased && s.held.Why != "":
+		return "Already has your OK: the approved change rebased, its own lines changed only to fit main (" + s.held.Why + "). "
 	case s.held.Rebased:
 		return "Already has your OK: the approved change rebased, none of its own lines changed. "
 	}

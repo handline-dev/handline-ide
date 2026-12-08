@@ -160,8 +160,8 @@ func (e *screenEnv) redoneOnto(id int, name string, from, to, own, ownTo int, wo
 	e.commit(id)
 }
 
-// A conflict fix that keeps the change's own line over the one main edited holds the OK; one that writes a line of both sides goes to
-// the founder, and after a Send back so does a fix of main's lines only.
+// A conflict fix that keeps the change's own line over the one main edited holds the OK, and so does one that writes a line of both
+// sides; after a Send back a fix of main's lines only goes to the founder.
 func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -180,11 +180,12 @@ func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 
 	e.back(1)
 	e.redoneOnto(1, "apps/web/src/a.tsx", 11, 12, 10, 12, "badge main")
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, rebasedHeld) || !strings.Contains(got, "a union of both sides") {
 		t.Fatalf("a line of both sides: %q", got)
 	}
-	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":1,"note":"again","ready":%d,`, e.review(1).Comment))); got != "" {
-		t.Fatal(got)
+	e.back(1)
+	if err := db.AddVerdict(e.d, 1, "p1", db.VerdictRedo, 0); err != nil {
+		t.Fatal(err)
 	}
 	e.redoneOnto(1, "apps/web/src/a.tsx", 12, 13, 10, 12, "badge main")
 	if got := e.finish(1, false); !strings.Contains(got, "sent back by the founder") {
@@ -219,8 +220,8 @@ func (e *screenEnv) onStack(word string) {
 }
 
 // An OK of a stack holds for its upper task once the lower one landed on its own, the same lines under another commit: it goes on as
-// it is, and the land check passes it. The upper change with a line more, or a lower one that landed with a line of its own changed, goes to the
-// founder.
+// it is, and the land check passes it, as it does when the lower one landed with a line changed, which the upper change takes from main.
+// The upper change with a line more goes to the founder.
 func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
 	e := newScreenEnv(t)
 	e.onStack("badge")
@@ -242,7 +243,7 @@ func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
 
 	e = newScreenEnv(t)
 	e.onStack("other")
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
-		t.Fatalf("the lower part landed with a line changed: %q", got)
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, rebasedHeld) || !strings.Contains(got, "a conflict taken from main's side") {
+		t.Fatalf("the lower part landed with a line changed, which the upper change takes from main: %q", got)
 	}
 }
