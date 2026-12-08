@@ -142,12 +142,14 @@ func (r *rig) account(acct string) map[string]any {
 
 func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	r := newRig(t)
-	os.WriteFile(filepath.Join(r.home, "config.yaml"), []byte("push_task_done: true\ndev_mode: true\n"), 0o644)
+	if err := os.WriteFile(filepath.Join(r.home, "config.yaml"), []byte("push_done: true\ndev_mode: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	res := r.result(r.one("config.set", `{"changes":{"bg_notice_s":120,"dev_mode":null},"request_id":"t1"}`))
 	if res["said"] != "bg_notice_s set, dev_mode cleared" {
 		t.Fatalf("%v", res)
 	}
-	if got := r.file("config.yaml"); !strings.Contains(got, "push_task_done: true") || !strings.Contains(got, "bg_notice_s: 120") || strings.Contains(got, "dev_mode") {
+	if got := r.file("config.yaml"); !strings.Contains(got, "push_done: true") || !strings.Contains(got, "bg_notice_s: 120") || strings.Contains(got, "dev_mode") {
 		t.Fatalf("the other settings stay: %q", got)
 	}
 	before := r.file("config.yaml")
@@ -247,7 +249,7 @@ func TestThePortRangeIsWrittenAsLoHiAndRefusedOtherwise(t *testing.T) {
 }
 
 func TestEveryPushSwitchIsAFounderFlagForTheWholeTeam(t *testing.T) {
-	for _, key := range []string{"push_allow", "push_decide", "push_review", "push_done", "push_by_hand", "push_prompt_asked", "push_task_done", "push_stall", "push_account_out", "push_only_away", "push_sound"} {
+	for _, key := range []string{"push_allow", "push_decide", "push_review", "push_done", "push_by_hand", "push_sound"} {
 		r := newRig(t)
 		r.result(r.one("config.set", `{"changes":{"`+key+`":false},"request_id":"p1"}`))
 		if !strings.Contains(r.file("config.yaml"), key+": false") {
