@@ -166,9 +166,9 @@ export function copyPassOf(gl: WebGL2RenderingContext) {
     const rows = copy.rows;
     if (rows) {
       // Canvas rows from the bottom: the picture's lower rows are the canvas's first.
-      const per = copy.scale * copy.ratio * (h0 / gl.canvas.height);
+      const rowOf = (r: number) => (r * copy.scale - copy.origin[1]) * copy.ratio * (h0 / gl.canvas.height);
       gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, Math.floor(h0 - rows[1] * per), w0, Math.ceil((rows[1] - rows[0]) * per) + 1);
+      gl.scissor(0, Math.floor(h0 - rowOf(rows[1])), w0, Math.ceil(rowOf(rows[1]) - rowOf(rows[0])) + 1);
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (rows) gl.disable(gl.SCISSOR_TEST);

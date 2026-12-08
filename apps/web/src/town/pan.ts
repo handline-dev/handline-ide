@@ -43,11 +43,21 @@ function roomBox(shape: Shape, { inner = false } = {}) {
 type Box = { x: number; y: number; w: number; h: number };
 
 /** An example office with `lit` lit (`pad` picture pixels round it): LIT_ZOOM times the room's `fit`, less when the lit box would not fit,
- *  and the picture pixel to hold in the pane's middle, so the view shows only the room and the whole lit box, clear of the edge. */
-export function litFrame({ shape, lit, pane: [pw, ph], fit, pad }: { shape: Shape; lit: Box; pane: Pair; fit: number; pad: number }) {
+ *  as `shown` takes it, and the picture pixel to hold in the pane's middle, so the view shows only the room and the whole lit box, clear
+ *  of the edge. */
+export function litFrame(at: { shape: Shape; lit: Box; pane: Pair; fit: number; pad: number; shown?: (scale: number) => number }) {
+  const {
+    shape,
+    lit,
+    pane: [pw, ph],
+    fit,
+    pad,
+    shown = (s: number) => s,
+  } = at;
   const room = roomBox(shape, { inner: true });
   const fits = Math.min((pw - 2 * LIT_EDGE) / (lit.w + 2 * pad), (ph - 2 * LIT_EDGE) / (lit.h + 2 * pad));
-  const scale = Math.max(fit, Math.min(fit * LIT_ZOOM, fits));
+  const wanted = Math.max(fit, Math.min(fit * LIT_ZOOM, fits));
+  const scale = shown(wanted);
   const margin = pad + LIT_EDGE / scale;
   /** Along one axis: the lit span `[at, at + size]`, the room's `[from, from + len]`, and the view's length. */
   const hold = ([at, size]: Pair, [from, len]: Pair, view: number) => {

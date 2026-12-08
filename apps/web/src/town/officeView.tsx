@@ -1,9 +1,11 @@
 import { chorded } from '@handline/app-core/shared';
-// How near the office is shown and where a click on its floor would walk to: a smooth zoom kept in this browser, the wheel or a pinch over
-// the office and the + and − buttons at its bottom right; the square under the pointer that a click walks to.
+// How near the office is shown and where a click on its floor would walk to: a zoom kept in this browser, shown in the steps at which a
+// picture pixel is a whole number of screen pixels, from the wheel or a pinch over the office and the + and − buttons at its bottom right;
+// the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';
-import { useEffect, useState, type RefObject } from 'react';
-import { ratioFor, type LeanBy } from '#src/town/gl.ts';
+import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
+import { ratioFor } from '#src/town/gl.ts';
+import type { Placed } from '#src/town/Followed.tsx';
 
 /** How much more room a picture's canvas takes at a time for its rows leaning out, in layout pixels. */
 const PAD_STEP = 32;
@@ -23,10 +25,23 @@ const held = (z: number) => (Number.isFinite(z) && z > 0 ? Math.min(ZOOM.max, Ma
 /** The zoom `factor` times `z` (over 1 is closer), kept between the ends. */
 export const zoomBy = (z: number, factor: number) => held(held(z) * factor);
 
-/** The office's zoom, smooth: the wheel or a pinch over `pane` zooms it as far as it turns; `step` is a press of + (1) or − (-1). */
-export function useOfficeZoom(pane: RefObject<HTMLElement | null>) {
+/** A press of + (1) or − (-1) from zoom `z`: on by PRESS at a time till the scale shown (`shownAt`) changes, or to the end. */
+export function pressed(z: number, dir: 1 | -1, shownAt: (zoom: number) => number): number {
+  const from = shownAt(held(z));
+  let next = held(z);
+  for (;;) {
+    const after = zoomBy(next, dir > 0 ? PRESS : 1 / PRESS);
+    if (after === next || shownAt(after) !== from) return after;
+    next = after;
+  }
+}
+
+/** The office's zoom: the wheel or a pinch over `pane` zooms it as far as it turns, shown at the scale `shownAt` gives; `step` is a press
+ *  of + (1) or − (-1), `can` says which of them still change what is shown. */
+export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoom: number) => number) {
   const [zoom, setZoom] = usePersisted<number>('town-office-near', START, held);
-  const step = (dir: 1 | -1) => setZoom((z) => zoomBy(z, dir > 0 ? PRESS : 1 / PRESS));
+  const step = (dir: 1 | -1) => setZoom((z) => pressed(z, dir, shownAt));
+  const press = useEffectEvent(step);
   useEffect(() => {
     const el = pane.current;
     if (!el) return;
@@ -36,10 +51,10 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>) {
     };
     // The + and − keys too, as the buttons.
     const key = (e: KeyboardEvent) => {
-      const dir = e.key === '+' || e.key === '=' ? PRESS : e.key === '-' ? 1 / PRESS : 0;
+      const dir = e.key === '+' || e.key === '=' ? 1 : e.key === '-' ? -1 : 0;
       if (!dir || chorded(e) || notMine(e.target)) return;
       e.preventDefault();
-      setZoom((z) => zoomBy(z, dir));
+      press(dir);
     };
     el.addEventListener('wheel', wheel, { passive: false });
     window.addEventListener('keydown', key);
@@ -48,11 +63,25 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>) {
       window.removeEventListener('keydown', key);
     };
   }, [pane, setZoom]);
-  return { zoom: held(zoom), step };
+  const now = held(zoom);
+  const changes = (dir: 1 | -1) => shownAt(pressed(now, dir, shownAt)) !== shownAt(now);
+  return { zoom: now, step, can: { in: changes(1), out: changes(-1) } };
 }
 
-/** The + and − at the office's bottom right. */
-export function ZoomButtons({ zoom, step }: { zoom: number; step: (dir: 1 | -1) => void }) {
+/** The screen's pixels to a layout pixel, heard again when the window moves to a screen with others. */
+export function useScreenRatio() {
+  const [ratio, setRatio] = useState(() => window.devicePixelRatio || 1);
+  useEffect(() => {
+    const q = window.matchMedia(`(resolution: ${ratio}dppx)`);
+    const moved = () => setRatio(window.devicePixelRatio || 1);
+    q.addEventListener('change', moved);
+    return () => q.removeEventListener('change', moved);
+  }, [ratio]);
+  return ratio;
+}
+
+/** The + and − at the office's bottom right, each while it still changes what is shown (`can`). */
+export function ZoomButtons({ can, step }: { can: { in: boolean; out: boolean }; step: (dir: 1 | -1) => void }) {
   const { rightCover } = useTownShown();
   return (
     <div
@@ -60,10 +89,10 @@ export function ZoomButtons({ zoom, step }: { zoom: number; step: (dir: 1 | -1) 
       style={{ right: 12 + rightCover }}
       className="absolute bottom-3 z-10 flex flex-col rounded-md border border-border bg-bg"
     >
-      <IconButton label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => step(1)}>
+      <IconButton label="Zoom in" disabled={!can.in} onClick={() => step(1)}>
         <Plus size={14} />
       </IconButton>
-      <IconButton label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => step(-1)}>
+      <IconButton label="Zoom out" disabled={!can.out} onClick={() => step(-1)}>
         <Minus size={14} />
       </IconButton>
     </div>
@@ -99,20 +128,22 @@ export function FloorCursor({ at }: { at: string | null }) {
   return <polygon points={at} className="pointer-events-none fill-accent/20 stroke-accent" strokeWidth={1} />;
 }
 
-/** Where a canvas drawn at the screen's pixels over a picture `w` by `h` layout pixels goes, what was placed leaning by `lean` (the room's
- *  placing, Followed.tsx): room either side for the rows the lean moves out, in steps so the canvas is seldom made again, and the page's
- *  lean on it undone (its own is drawn into it). */
-export function leantOf(lean: LeanBy, w: number, h: number) {
+/** Where a canvas at the screen's pixels goes over a picture `w` by `h` placed by `placed`, and its top left's picture pixel (`origin`):
+ *  over the pane in a walked room, so it is never more than the screen; over the whole picture in one held still, which glides, padded
+ *  in steps for the rows the lean moves out. The page's lean on it is undone (its own is drawn into it). */
+export function leantOf({ at, lean, pane }: Placed, w: number, h: number) {
   const reach = Math.max(Math.abs(lean.shift), Math.abs(lean.skew * h + lean.shift));
   const pad = PAD_STEP * Math.ceil((reach + 2) / PAD_STEP);
-  const [vw, vh] = [w + 2 * pad, h];
-  const ratio = ratioFor(vw, vh, window.devicePixelRatio || 1);
+  const [x, y, vw, vh] = pane ? [-at[0], -at[1], Math.ceil(pane[0]), Math.ceil(pane[1])] : [-pad, 0, w + 2 * pad, h];
+  const screen = window.devicePixelRatio || 1;
+  // The pane is never more than the screen, so it takes the screen's own pixels: the office's scale is whole ones of them.
+  const ratio = pane ? screen : ratioFor(vw, vh, screen);
   const style = {
-    left: `${-pad}px`,
-    top: '0px',
+    left: `${x}px`,
+    top: `${y}px`,
     width: `${vw}px`,
     height: `${vh}px`,
-    transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift}, 0)`,
+    transform: `matrix(1, 0, ${-lean.skew}, 1, ${-(lean.shift + lean.skew * y)}, 0)`,
   };
-  return { pad, ratio, style, canvas: [Math.round(vw * ratio), Math.round(vh * ratio)] as [number, number] };
+  return { origin: [x, y] as [number, number], ratio, style, canvas: [Math.round(vw * ratio), Math.round(vh * ratio)] as [number, number] };
 }

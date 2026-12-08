@@ -20,19 +20,16 @@ import {
 } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
-import { PERSON_PX } from '#src/town/view.ts';
-import { SHEET } from '#src/town/sheet.ts';
 import { rowsHere } from '#src/town/visitors.ts';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
 import { DESK_D, DESK_TOP } from '#src/town/furniture.ts';
-import { DESK_EDGE, FIGURE_TALL, headOver, posed, SPAN, STANDING, type PoseName, type Posed } from '#src/town/poses.ts';
+import { DESK_EDGE, headOver, posed, SPAN, STANDING, type PoseName, type Posed } from '#src/town/poses.ts';
 
 export const BUBBLE_PX = 19;
-export const SCALE = PERSON_PX / SHEET.walk; // a walking figure of median height stands PERSON_PX tall in the room
-/** Picture pixels per sheet pixel of an agent's figure, which stands PERSON_PX tall. */
-const K = PERSON_PX / FIGURE_TALL;
+/** An agent's figure is drawn one picture pixel to a pixel of its sheet: the office's scale makes a picture pixel a whole number of screen
+ *  pixels (Inside.tsx), so every pixel of the art is the same square. */
 
 /** How far a seated person's head stands over its chair's top, in picture pixels: low enough to leave the screen in view. */
 export const OVER_CHAIR = 17;
@@ -156,7 +153,7 @@ function facingUs(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, l
   const pose = posed(name, 'front');
   const [cx, edge] = toPixel(place.x, DESK_TOP, place.z + ACROSS_SEAT);
   const over = name === 'type' ? { pose: posed('type', 'front', { over: true }), rule: byRowAt(place.z, HANDS_OVER) } : undefined;
-  return { name, pose, at: [cx, edge - DESK_EDGE * K + pose.sheet.cell[1] * K - K], rule, more: { over } };
+  return { name, pose, at: [cx, edge - DESK_EDGE + pose.sheet.cell[1] - 1], rule, more: { over } };
 }
 
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
@@ -168,8 +165,8 @@ export function castOf(frame: Seen, room: Room): Cast {
   const depthOf = (x: number, y: number, z: number) => -new Vector3(x, y, z).applyMatrix4(frame.camera.matrixWorldInverse).z;
   /** The cell box with its figure's feet (or seat) centred at (cx, bottom). */
   const boxFor = (pose: Posed, cx: number, bottom: number): Box => {
-    const [w, h] = [pose.sheet.cell[0] * K, pose.sheet.cell[1] * K];
-    return { x: cx - w / 2, y: bottom + K - h, w, h }; // a cell keeps one empty row under its figure
+    const [w, h] = pose.sheet.cell;
+    return { x: cx - w / 2, y: bottom + 1 - h, w, h }; // a cell keeps one empty row under its figure
   };
 
   /** The square behind a desk's chair on the left (or `right`) of the two it stands across: where the founder stands to talk, and gets
@@ -196,7 +193,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     /** A pose with its feet (or seat) at `at`; what of it shows, from the top of its head. */
     const draw = ({ name, pose, at: [cx, bottom], rule, more }: Drawing) => {
       const box = boxFor(pose, cx, bottom);
-      const tall = headOver(name) * K;
+      const tall = headOver(name);
       cast.figures.push({ person: p, look: looks.get(place.of ?? p.key) ?? 0, pose, box, z: place.z, rule, ...more });
       cast.heads.push({ key: p.key, x: cx, y: bottom - tall });
       return { x: cx - box.w / 2, y: bottom - tall, w: box.w, h: tall };
@@ -223,7 +220,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       if (!chair) continue;
       // Head and shoulders show over the chair's back, the head's top 17 px above the chair's top: low enough to leave the screen in view.
       const name = p.activity === 'working' ? 'type' : 'sit';
-      const tall = headOver(name) * K;
+      const tall = headOver(name);
       // Only the sitter's own chair covers it, and anything nearer than that chair: the desk and screen behind it never do.
       const tag = place.chair;
       const near = tags.get(tag)?.near ?? 1e9;
@@ -270,8 +267,8 @@ export function castOf(frame: Seen, room: Room): Cast {
     const [x, z] = room.join;
     const [fx, fy] = frame.toPixel(x, 0, z);
     const cell = boxFor(STANDING, fx, fy);
-    const tall = headOver('walk') * K;
-    const [left, right] = SPAN.map((c) => cell.x + c * K);
+    const tall = headOver('walk');
+    const [left, right] = SPAN.map((c) => cell.x + c);
     cast.join = { x: left, y: fy - tall, w: right - left, h: tall, cell, at: [x - CHAIR_MID, z] };
   }
   // The team's board is read from just behind it, in the room.

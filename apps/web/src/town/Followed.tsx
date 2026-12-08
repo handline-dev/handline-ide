@@ -7,14 +7,17 @@ import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
 import { mixed, openingShare, placementOf, type Placement, type Room } from '#src/town/pan.ts';
 import type { Pair } from '#src/town/zoom.ts';
 
-/** Where the room is placed now, and who follows it. */
-export type Placing = { get: () => Placement | null; subscribe: (l: () => void) => () => void };
+/** Where the room is placed, in a pane `pane` big; null for a room held still, which glides between places. */
+export type Placed = Placement & { pane: Pair | null };
 
-const numbersOf = (p: Placement) => [...p.at, p.eye, p.lean.skew, p.lean.shift].join(',');
+/** Where the room is placed now, and who follows it. */
+export type Placing = { get: () => Placed | null; subscribe: (l: () => void) => () => void };
+
+const numbersOf = (p: Placed) => [...p.at, p.eye, p.lean.skew, p.lean.shift, ...(p.pane ?? [])].join(',');
 
 function placingOf() {
   const all = new Set<() => void>();
-  let now: Placement | null = null;
+  let now: Placed | null = null;
   return {
     get: () => now,
     subscribe: (l: () => void) => {
@@ -22,7 +25,7 @@ function placingOf() {
       return () => void all.delete(l);
     },
     /** Places it at `p`, telling whoever follows it when that moved it. */
-    put: (p: Placement) => {
+    put: (p: Placed) => {
       if (now && numbersOf(now) === numbersOf(p)) return;
       now = p;
       all.forEach((l) => l());
@@ -84,7 +87,7 @@ export function Followed(props: {
           ? mixed({ from: placementOf({ ...on, me: o.team, held: true }), to: placementOf({ ...on, me }), k, room: now, scale })
           : placementOf({ ...on, me });
       if (!still && box.current) box.current.style.transform = transformOf(p);
-      placing.put(p);
+      placing.put({ ...p, pane: still ? null : [pw, ph] });
       // The room is drawn from the place nearest where the camera stands.
       if (!still) heard(p.eye);
     };

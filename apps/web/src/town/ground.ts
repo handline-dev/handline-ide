@@ -5,8 +5,8 @@ import type { Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { middleOf, squareAt, squaresFrom, stepsInto } from '#src/town/squares.ts';
 import { floorOf, squaresOf, type Floor, type Grid, type Rect, type Spot } from '#src/town/walk.ts';
-import { SCALE } from '#src/town/people.ts';
-import { PERSON_PX } from '#src/town/view.ts';
+import { FIGURE_TALL } from '#src/town/poses.ts';
+import { SHEET } from '#src/town/sheet.ts';
 
 /** The founder's walk, the same in an office and in the city: metres a second, and metres between the two feet frames. */
 export const PACE = { speed: 2.4, stride: 0.2 } as const;
@@ -35,7 +35,8 @@ export function groundOf(
     toPixel: frame.toPixel,
     toFloor,
     depthOf: (x, y, z) => -new Vector3(x, y, z).applyMatrix4(toCamera).z,
-    sprite: (SCALE * (room.personPx ?? PERSON_PX)) / PERSON_PX,
+    // In an office a person stands as tall as an agent's figure drawn one picture pixel to a pixel of its sheet.
+    sprite: (room.personPx ?? FIGURE_TALL) / SHEET.walk,
   };
 }
 

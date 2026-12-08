@@ -19,6 +19,7 @@ import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
 import { stageRows, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { litFrame, roomFit } from '#src/town/pan.ts';
+import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
 import type { Pair } from '#src/town/zoom.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
@@ -31,7 +32,7 @@ import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
+import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomButtons } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
@@ -123,10 +124,15 @@ function InRoom({
 }: Props & { crowd: Crowd; office: Office; drawn: Drawn }) {
   const [pane, [pw, ph]] = useSize();
   usePlaced(crowd, drawn.stage);
-  const { zoom, step } = useOfficeZoom(pane);
   // An example office's room fills its pane; a team's is drawn at one size whatever the pane.
   const room = demo && pw > 0 && ph > 0 && drawn.w > 0 ? roomFit(drawn.shape, [pw, ph]) : null;
   const fit = room?.scale ?? OFFICE_SCALE;
+  // Each picture pixel is a whole number of screen pixels, so no line of the pixel art doubles where another does not; what must fit the
+  // pane stays in it.
+  const screen = useScreenRatio();
+  const within = (s: number) => wholePixels(s, screen, 'within');
+  const shownAt = (z: number) => (room ? within(fit * z) : wholePixels(fit * z, screen, 'nearest'));
+  const { zoom, step, can } = useOfficeZoom(pane, shownAt);
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -146,9 +152,9 @@ function InRoom({
   });
   const lit = useSpot({ drawn, spot });
   // In an example office, what is lit is brought up close, the view kept inside the walls.
-  const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD }) : null;
+  const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD, shown: within }) : null;
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
-  const scale = near ? near.scale : fit * zoom;
+  const scale = near ? near.scale : shownAt(zoom);
   const focus: Pair | null = near?.mid ?? room?.mid ?? null;
   // Come in by the door, the founder faces into the room while it swings shut, the view opening on the team (Followed).
   useEffect(() => {
@@ -189,9 +195,9 @@ function InRoom({
     founder.go(entry, () => setLeaving(founder.get()?.at ?? entry));
   };
 
-  const pointAtRoom = (what: 'move' | 'leave' | 'click', at: [number, number]) => {
+  const pointAtRoom = (what: 'move' | 'leave' | 'click', at?: [number, number]) => {
+    if (what === 'leave' || !at) return cursor.out();
     if (what === 'move') return cursor.over(...at);
-    if (what === 'leave') return cursor.out();
     setSought(null);
     // Stopped beside someone, the founder turns to them.
     founder.go((office.shown() ?? drawn).ground.toFloor(...at), () => {
@@ -262,7 +268,7 @@ function InRoom({
             </>
           )}
         </Followed>
-        {!near && <ZoomButtons zoom={zoom} step={step} />}
+        {!near && <ZoomButtons can={can} step={step} />}
         {!demo && <NearWindow founder={founder} things={things} rows={stageRows(drawn.stage)} sought={sought} />}
       </div>
     </OfficeNow>

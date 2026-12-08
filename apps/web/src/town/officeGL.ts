@@ -26,14 +26,14 @@ const FADE_MS = 150;
 const EYE_STEPS = 16;
 
 /** What the office's canvas shows: the room laid out by `plan`, the camera across from `eye` metres; drawn `scale` times as big on a
- *  canvas of `canvas` pixels, `ratio` to a layout pixel and reaching `pad` layout pixels past the picture each side; what was placed
- *  from where the camera stood before leans by `lean` (pan.ts). */
+ *  canvas of `canvas` pixels, `ratio` to a layout pixel, whose top left is layout pixel `origin` of the picture; what was placed from
+ *  where the camera stood before leans by `lean` (pan.ts). */
 export type Look = {
   plan: Plan;
   eye: number;
   scale: number;
   ratio: number;
-  pad: number;
+  origin: [number, number];
   canvas: [number, number];
   lean: LeanBy;
   shadows: readonly Shadow[];
@@ -80,7 +80,7 @@ function paint({
     size: [b.view.w, b.view.h] as [number, number],
     scale: look.scale,
     ratio: look.ratio,
-    origin: [-look.pad, 0] as [number, number],
+    origin: look.origin,
     lean: look.lean,
   };
   const info = textureOf(renderer, b.inside.info);

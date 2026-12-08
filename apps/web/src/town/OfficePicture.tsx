@@ -1,6 +1,6 @@
 // The office's canvas (officeGL.ts draws it): the room from where the camera stands now (Followed.tsx), the people pushed onto it (Cast.tsx People), the
-// front wall over them with its door (OfficeDoor). Drawn at the screen's pixels, its own lean on what was placed drawn into it and the
-// page's lean on it undone (leantOf), so no step of the way blurs a pixel.
+// front wall over them with its door (OfficeDoor). Drawn at the screen's pixels over what the pane shows, its own lean on what was placed
+// drawn into it and the page's lean on it undone (leantOf), so no step of the way blurs a pixel.
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { officeGLOf, type OfficeGL } from '#src/town/officeGL.ts';
 import { leantOf } from '#src/town/officeView.tsx';
@@ -26,8 +26,8 @@ export function OfficePicture({
   drawn: Drawn;
   scale: number;
   seeThrough: boolean;
-  /** The pointer moving over it, leaving it or clicking, at that pixel of the picture as placed. */
-  onPoint?: (what: 'move' | 'leave' | 'click', at: [number, number]) => void;
+  /** The pointer moving over it or clicking, at that pixel of the picture as placed, or leaving it. */
+  onPoint?: (what: 'move' | 'leave' | 'click', at?: [number, number]) => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -49,9 +49,9 @@ export function OfficePicture({
     const put = () => {
       const p = placing.get();
       if (!p) return;
-      const { pad, ratio, style, canvas } = leantOf(p.lean, w, h);
+      const { origin, ratio, style, canvas } = leantOf(p, w, h);
       Object.assign(el.style, style);
-      gl.set({ plan, eye: p.eye, lean: p.lean, pad, ratio, canvas, scale });
+      gl.set({ plan, eye: p.eye, lean: p.lean, origin, ratio, canvas, scale });
     };
     put();
     return placing.subscribe(put);
@@ -65,12 +65,20 @@ export function OfficePicture({
     now: () => office?.shown()?.screens ?? drawn.screens,
     follow: office?.subscribe,
   });
-  // Where the pointer is on the canvas, unleant, then back through the lean to the picture's pixel as placed.
-  const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
-    const lean = placing?.get()?.lean ?? { skew: 0, shift: 0 };
-    const { pad } = leantOf(lean, w, h);
-    const [x, y] = [e.nativeEvent.offsetX - pad, e.nativeEvent.offsetY];
-    return [(x - lean.skew * y - lean.shift) / scale, y / scale];
+  // Where the pointer is on the canvas, unleant, then back through the lean to the picture's pixel as placed; null off the picture, which
+  // the canvas covers past its edges where the pane does.
+  const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] | null => {
+    const p = placing?.get();
+    if (!p) return null;
+    const { origin } = leantOf(p, w, h);
+    const [x, y] = [e.nativeEvent.offsetX + origin[0], e.nativeEvent.offsetY + origin[1]];
+    const [px, py] = [(x - p.lean.skew * y - p.lean.shift) / scale, y / scale];
+    return px >= 0 && py >= 0 && px < drawn.w && py < drawn.h ? [px, py] : null;
+  };
+  const point = (what: 'move' | 'click', e: MouseEvent<HTMLCanvasElement>) => {
+    const p = at(e);
+    if (p) onPoint?.(what, p);
+    else if (what === 'move') onPoint?.('leave');
   };
   return (
     <Office value={gl}>
@@ -79,9 +87,9 @@ export function OfficePicture({
         ref={ref}
         className="absolute origin-top-left"
         style={PIXELATED}
-        onPointerMove={onPoint && ((e) => onPoint('move', at(e)))}
-        onPointerLeave={onPoint && ((e) => onPoint('leave', at(e)))}
-        onClick={onPoint && ((e) => onPoint('click', at(e)))}
+        onPointerMove={onPoint && ((e) => point('move', e))}
+        onPointerLeave={onPoint && (() => onPoint('leave'))}
+        onClick={onPoint && ((e) => point('click', e))}
       />
       {children}
     </Office>

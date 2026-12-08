@@ -28,6 +28,13 @@ const MOST = 16_000_000;
 /** Canvas pixels to a layout pixel for a picture `w` by `h` layout pixels: the screen's, unless that would take more than MOST. */
 export const ratioFor = (w: number, h: number, screen: number) => Math.min(screen, Math.sqrt(MOST / Math.max(1, w * h)));
 
+/** The scale nearest `scale` at which a picture pixel is a whole number of screen pixels at `screen` to a layout pixel, at least one: pixel
+ *  art drawn at it keeps every pixel the same square. With `within`, the nearest not over it, or `scale` itself under one screen pixel. */
+export function wholePixels(scale: number, screen: number, how: 'nearest' | 'within'): number {
+  if (how === 'within') return scale * screen < 1 ? scale : Math.floor(scale * screen + 1e-9) / screen;
+  return Math.max(1, Math.round(scale * screen)) / screen;
+}
+
 /** A program of `vertex` and `fragment`, being compiled: `ready` says when it is, `check` warns of a failure then. */
 export function programOf(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const shader = (kind: number, text: string) => {

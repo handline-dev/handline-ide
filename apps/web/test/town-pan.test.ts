@@ -6,7 +6,7 @@ import { fittedRoom } from '#src/town/fit.ts';
 import { viewOf } from '#src/town/view.ts';
 import { highestOn, roomShape } from '#src/town/officeShape.ts';
 import type { Shape } from '#src/town/zoom.ts';
-import { zoomBy } from '#src/town/officeView.tsx';
+import { leantOf, pressed, zoomBy } from '#src/town/officeView.tsx';
 
 describe('followOf', () => {
   it('always puts the founder in the middle, at a room edge too, and the room in the middle before the founder is in it', () => {
@@ -89,6 +89,42 @@ describe('zoomBy', () => {
     expect(zoomBy(1.8, 2)).toBe(2);
     expect(zoomBy(0.4, 0.5)).toBe(0.3);
     expect(zoomBy(Number.NaN, 1)).toBe(1);
+  });
+});
+
+describe('pressed', () => {
+  const steps = (z: number) => Math.round(z * 4) / 4;
+  it('goes on till what is shown changes, and stops at the end', () => {
+    expect(steps(pressed(1, 1, steps))).toBe(1.25);
+    expect(steps(pressed(1, -1, steps))).toBe(0.75);
+    expect(pressed(2, 1, steps)).toBe(2);
+    expect(pressed(0.3, -1, steps)).toBe(0.3);
+  });
+});
+
+describe('leantOf: the canvas over a walked room covers the pane', () => {
+  it('lands each canvas pixel on the same pixel of the pane, at the screen own pixels', () => {
+    const lean = { skew: 0.01, shift: 3 };
+    const at: [number, number] = [-200, -150];
+    const { origin, ratio, canvas, style } = leantOf({ at, eye: 0, lean, pane: [800, 600] }, 3000, 2000);
+    expect(origin).toEqual([200, 150]);
+    expect(canvas).toEqual([800 * ratio, 600 * ratio]);
+    const [a, b, c, d, e, f] = /matrix\((.*)\)/.exec(style.transform)![1].split(',').map(Number);
+    // The canvas's own transform, then where it sits in the room's box, then the box's placing and lean.
+    const onPane = ([u, v]: [number, number]) => {
+      const [bx, by] = [origin[0] + a * u + c * v + e, origin[1] + b * u + d * v + f];
+      return [at[0] + bx + lean.skew * by + lean.shift, at[1] + by];
+    };
+    for (const p of [
+      [0, 0],
+      [800, 0],
+      [0, 600],
+      [800, 600],
+    ] as [number, number][]) {
+      const [x, y] = onPane(p);
+      expect(x).toBeCloseTo(p[0]);
+      expect(y).toBeCloseTo(p[1]);
+    }
   });
 });
 

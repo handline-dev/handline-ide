@@ -20,11 +20,24 @@ uniform float ratio;
 uniform vec2 lean;
 uniform vec2 origin;
 uniform vec2 canvas;
+uniform float up;
 out vec2 uv;
+/** Picture point q on the canvas, in its pixels, leant as picture row row is. */
+vec2 placed(vec2 q, float row) {
+  vec2 p = q * scale;
+  p.x += lean.x * row * scale + lean.y;
+  return (p - origin) * ratio;
+}
 void main() {
-  vec2 p = (box.xy + corner * box.zw) * scale;
-  p.x += lean.x * p.y + lean.y;
-  p = (p - origin) * ratio;
+  vec2 q = box.xy + corner * box.zw;
+  vec2 p = placed(q, q.y);
+  // Pixel art moves whole as its feet lean, unslanted, from a canvas pixel: at a whole number of canvas pixels to its own, each of them
+  // covers the same ones.
+  if (up > 0.0) {
+    float feet = box.y + box.zw.y;
+    vec2 start = placed(box.xy, feet);
+    p = placed(q, feet) + floor(start + 0.5) - start;
+  }
   gl_Position = vec4(p.x / canvas.x * 2.0 - 1.0, 1.0 - p.y / canvas.y * 2.0, 0.0, 1.0);
   uv = cell.xy + corner * cell.zw;
 }`;
