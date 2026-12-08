@@ -297,11 +297,9 @@ func (m *Manager) writeWakePrompt(agent, text, suffix string) (string, error) {
 // "fresh close" or "move" when empty). RestartedBy names who asked for a restart: the session's first prompt says so. MovedTo names the
 // account this wake starts the agent on when it is not the one the last session was on. Person is a start a person pressed, not a restart
 // the daemon owes nor a tick's wake: a paused or walled account sends it to one with room at once.
-// PastFit is a person's choice of MovedTo, checked already (Launch.CanChoose): what the wake's own account looks like holds nothing back.
 type WakeOpts struct {
 	Force, Warm bool
 	Person      bool
-	PastFit     bool
 	Cause       string
 	RestartedBy string
 	Applying    []string
@@ -457,16 +455,17 @@ func (m *Manager) freshFrom(agent, session string) {
 }
 
 // wakeClosed brings a closed agent back: its shell is put back into the session, resuming the same one first (which is what makes
-// closing cheap) and a fresh start the fallback, not the plan.
+// closing cheap) and a fresh start the fallback, not the plan. Three steps: fresh or resume (freshOrResume), then the account it lands
+// on (wakeAccount), then the launch.
 func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o WakeOpts) (bool, string) {
-	force, warm, cause, restartedBy, movedTo := o.Force, o.Warm, o.Cause, o.RestartedBy, o.MovedTo
-	moveWhy := "" // the wake prompt's reason for a move this wake makes; "" is the usage limit
+	force, warm, cause, restartedBy := o.Force, o.Warm, o.Cause, o.RestartedBy
 	// The load holds the daemon's own wakes; one a person asked for, a restart, or one that continues work already begun goes.
 	if !force && !o.Person && !m.continuesWork(agent, row) {
 		if why := m.loadHeld(agent); why != "" {
 			return false, why
 		}
 	}
+	restartFresh := false
 	if owed := m.restartOwed(agent, row); owed != nil {
 		// The restart that closed it is finished by this wake, as it was asked: same conversation unless it was fresh, same requester. A
 		// person's own force is not made to wait.
@@ -479,35 +478,16 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		if left != 0 {
 			return false, "its restart failed; trying again shortly"
 		}
-		fresh, _ := owed["fresh"].(bool)
+		restartFresh, _ = owed["fresh"].(bool)
 		by, _ := owed["by"].(string)
 		oc, _ := owed["cause"].(string)
-		force, warm = true, !fresh
+		force, warm = true, !restartFresh
 		if restartedBy == "" {
 			restartedBy = by
 		}
 		if cause == "" {
 			cause = oc
 		}
-	}
-	// A handoff that asked for the agent's note and was closed before it went on (an idle close can come first) goes on here: this wake is
-	// its new session, given the record with the note in it, never a resume of the conversation that wrote the note. So nothing waiting
-	// reaches the old session; it is the new one's first prompt.
-	// A close while the note wait counted owes the handoff, however late the wake.
-	kind, waits := must2(db.CloseOwedHandoff(m.Q, agent, m.now(), row.ClosedAt.Int64))
-	if movedTo != "" {
-		check(db.ClearNoteWait(m.Q, agent))
-	}
-	if waits && movedTo == "" {
-		if row.ResumeSession.String != "" {
-			m.freshFrom(agent, row.ResumeSession.String)
-		}
-		check(db.ClearNoteWait(m.Q, agent))
-		force, warm = true, false
-		if cause == "" && kind == "context" {
-			cause = "context_full"
-		}
-		row = must(db.GetAgentState(m.Q, agent))
 	}
 	// Before anything is typed: an agent row that will not read is this agent's config error, which the callers stall by name.
 	if err := m.Agents.ReadConfig(agent); err != nil {
@@ -516,9 +496,17 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	// Nothing ever delivers to a closed agent, so nothing has enforced its edges either - do it before waitingFor, which would otherwise
 	// not count a request still edge-unconfirmed.
 	must(m.Delivery.EnforceEdges(m.Q, agent))
+	// A handoff that asked for the agent's note and was closed before it went on goes on here, however late the wake: this wake is its
+	// new session, given the record with the note in it. It is taken at once, so the note wait ends now and nothing reads it as still
+	// writing while the wake waits.
+	note := m.owedNote(agent, row, o)
+	if note.owes {
+		force = true
+		row = m.takeHandoffOwed(agent, row)
+	}
 	// A closed agent is brought back for a message. With none, there is nothing to tell it and no reason to spend a session on it; the
 	// message that arrives is what wakes it. A move is the exception: the agent was mid-work and its handoff is what it is started with.
-	if movedTo == "" && !force && !o.HeldWork && !m.waitingFor(agent) {
+	if o.MovedTo == "" && !force && !o.HeldWork && !m.waitingFor(agent) {
 		return false, NothingWaiting
 	}
 	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil {
@@ -527,133 +515,14 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if w := m.runnerWait(agent); w != "" {
 		return false, w // before any move or desk: the conversation is on that runner
 	}
-	// A session closed with its context at the agent's limit (an idle close can come before the trigger was evaluated) would fire the
-	// context trigger at once if resumed: it starts fresh the way a close owing a handoff does.
-	if movedTo == "" && row.ResumeSession.String != "" && m.Handoff.ContextFull(m.Q, agent, row.ResumeSession.String) {
-		m.freshFrom(agent, row.ResumeSession.String)
-		warm = false
-		if cause == "" {
-			cause = "context_full"
-		}
-		row = must(db.GetAgentState(m.Q, agent))
+	s := m.freshOrResume(agent, row, o, restartFresh, warm, note)
+	if cause == "" {
+		cause = s.Cause
 	}
-	// A closed agent woken for a task unrelated to the one it closed starts fresh, as an open one is handed off for it (fresh_after_task).
-	if movedTo == "" && !warm && row.ResumeSession.String != "" && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent)) {
-		m.freshFrom(agent, row.ResumeSession.String)
-		m.Log("  %s: starts a fresh session for its next task, unrelated to the one it closed", agent)
-		row = must(db.GetAgentState(m.Q, agent))
-	}
-	var forced *closedMove // a person's move of the closed agent, written at the launch as the daemon's own are
-	if owed := m.moveOwed(agent, row); movedTo == "" && owed != nil {
-		// A person moved it while it was closed: the session goes with it (carried) and the handoff record is the fallback.
-		to, _ := owed["to"].(string)
-		by, _ := owed["by"].(string)
-		if v := m.Launch.CanChoose(agent, to); !v.OK {
-			return false, fmt.Sprintf("%s %s - waiting to start %s there (moved by %s)", m.name(to), v.Why, agent, by)
-		}
-		if row.ResumeSession.String != "" {
-			m.recordUnlessKept(agent, row.ResumeSession.String, "moved with no handoff")
-		}
-		if m.carried(agent, row.ResumeSession.String) == "" {
-			check(db.ForgetResume(m.Q, agent))
-		}
-		from := row.Account.String
-		row, movedTo, moveWhy = must(db.GetAgentState(m.Q, agent)), to, "You were moved"
-		forced = &closedMove{from, "forced", m.moveReason("forced", from)}
-	}
-	// `hl launch` refuses at the 5h wall, and the daemon can read that before it types anything. Trying anyway would spend the wake
-	// timeout to be told what we already knew, and count a streak against an agent whose only problem rolls over by itself. The account
-	// this launch lands on is the one a session to resume lives under. Keeping the conversation is worth a wait only while its prompt cache
-	// lives; past that a resume pays for its context in full on any account, so it moves rather than waits.
-	session := row.ResumeSession.String
-	rehomed := false
-	moveFrom, moveReason := "", "" // moveReason: the moved_account reason of a move this wake makes
-	if forced != nil {
-		moveFrom, moveReason = forced.from, forced.reason
-	}
-	if movedTo == "" && !warm && session != "" && m.cachePast(agent, session, m.now()) {
-		// Past its cache's life the agent is on no account: it goes to the one whose unused week runs out soonest that has room (a clear
-		// gain, else it stays), its own included, taking the session along (so ignore_cache_expiry, which only keeps the session, does not hold it).
-		// An agent held to its account (a pin, account_split manual) is placed there, so it stays.
-		if to, _ := m.Launch.Place(agent, nil, ForTheDaemon); to != "" && to != row.Account.String && m.Launch.WorthRepick(row.Account.String, to) {
-			var kept string
-			if kept, rehomed = m.moveElsewhere(agent, session, to, "its prompt cache has expired"); rehomed {
-				session, movedTo, moveFrom, moveWhy = kept, to, row.Account.String, "Your prompt cache had expired"
-				moveReason = m.repickReason(to)
-			}
-		}
-	}
-	wait := m.Launch.WakeWait(m.Q, agent, row)
-	if movedTo != "" || o.PastFit {
-		// The account it moves to was picked for having room, or by a person who was told it has little; the wall of the one it leaves,
-		// still on its row, is no reason to pick again (a second move written for the same one).
-		wait = nil
-	}
-	if o.Person && wait != nil && movedTo == "" {
-		// A person's start on a paused or walled account goes where there is room now.
-		if session != "" {
-			to, why := m.Launch.Place(agent, waitedOn(wait), ForAPerson)
-			kept, moved := "", false
-			if to != "" {
-				if kept, moved = m.moveElsewhere(agent, session, to, "started by a person, "+wait.Account+" has no room"); !moved {
-					why = "its handoff could not be read whole"
-				}
-			}
-			if !moved {
-				return false, m.Launch.DescribeWakeWait(wait) + "; not moved: " + why
-			}
-			session, movedTo, moveFrom, moveWhy, moveReason, wait = kept, to, wait.Account, "Your account had no room", waitReason(wait), nil
-		}
-	}
-	if wait != nil && wait.Slot {
-		// No wall, but its account is paused or its workspace full. When that ends cannot be told, so it is never within the prompt cache's
-		// life: the agent moves to an account that can take it, the one whose week runs out soonest, a warm restart too, and takes its
-		// session along. With nowhere to go any wake waits.
-		to := ""
-		if movedTo == "" && session != "" {
-			to, _ = m.Launch.Place(agent, waitedOn(wait), ForTheDaemon)
-		}
-		kept, moved := "", false
-		if to != "" {
-			kept, moved = m.moveElsewhere(agent, session, to, fmt.Sprintf("%s cannot take it", wait.Account))
-		}
-		if !moved {
-			return false, m.Launch.DescribeWakeWait(wait)
-		}
-		session, movedTo, moveFrom, moveWhy, moveReason, wait = kept, to, wait.Account, "Your account was paused or full", waitReason(wait), nil
-	}
-	if wait != nil {
-		// The resume account is at the wall. Unless it resets within the prompt cache's life (MovePlan), move where another account has
-		// room, taking the session along.
-		// The handoff is the record the close took while the session was live; a snapshot read now is stale by construction. One that is
-		// missing a fact keeps the id, since the session is the only complete copy of the context.
-		rescued := false
-		acct, pct := wait.Account, wait.Pct
-		kind := "usage"
-		if wait.IsLong {
-			kind = "usage_7d"
-		}
-		elsewhere, planWhy := "", ""
-		if session != "" && !wait.Assumed && !m.Handoff.BackingOff(m.Q, agent) {
-			elsewhere, planWhy = m.Handoff.MovePlan(m.Q, agent, kind, true)
-		}
-		if elsewhere != "" {
-			why := fmt.Sprintf("pinned to %s at %d%% (%s)", acct, pct, wait.Window)
-			kept, moved := m.moveElsewhere(agent, session, elsewhere, why)
-			if moved {
-				session, movedTo, moveFrom, moveReason, rescued = kept, elsewhere, acct, waitReason(wait), true
-				m.noteSwitch(agent, kind, acct, elsewhere, db.SwitchStarting)
-			}
-		}
-		if !rescued {
-			// Returned, not logged: this is reached on every retry for as long as the window lasts, and each caller says it in its own
-			// place. The reason it did not move rides along, so the wait does not read as if nothing had looked elsewhere.
-			msg := m.Launch.DescribeWakeWait(wait)
-			if planWhy != "" {
-				msg += "; not moved: " + planWhy
-			}
-			return false, msg
-		}
+	row, session := m.takeFresh(agent, row, s)
+	at, wait := m.wakeAccount(agent, row, session, s, o)
+	if wait != "" {
+		return false, wait
 	}
 	if m.Desks != nil {
 		desk, why := m.takeDesk(agent)
@@ -668,15 +537,9 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 			wt = desk
 		}
 	}
-	trigger := "" // the moved_account trigger of a move this wake makes, written at the launch
-	switch {
-	case forced != nil:
-		trigger = forced.trigger
-	case moveFrom != "":
-		trigger = "pinned"
-	}
-	c := closed2{force, warm, cause, restartedBy, movedTo, moveFrom, trigger, moveReason, moveWhy, o.Stopped, o.Applying}
-	return m.launchClosed(agent, row, wt, session, c)
+	cold := at.to == "" && s.Why == freshTooBig
+	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Stopped, o.Applying}
+	return m.launchClosed(agent, row, wt, at.session, c)
 }
 
 // waitedOn is the account a wake found cannot take the agent now, for Place to leave out: its own reading of a wall or a pause may differ
@@ -772,18 +635,22 @@ func clip300(s string) string {
 	return s
 }
 
-type closedMove struct{ from, trigger, reason string }
-
 type closed2 struct {
 	force, warm        bool
 	cause, restartedBy string
-	movedTo            string
-	movedFrom          string
-	moveTrigger        string // set when this wake moved it: its moved_account is written at the launch
-	moveReason         string // that moved_account's reason
-	moveWhy            string // WakePromptIn.MoveWhy
-	stopped            string // WakePromptIn.Stopped
+	movedTo            string    // the account it starts on when not its own
+	move               *wakeMove // the move this wake made: its moved_account is written at the launch
+	cold               bool      // too_big_to_read: a fresh start, the record taken from the session on the row
+	stopped            string    // WakePromptIn.Stopped
 	applying           []string
+}
+
+// moveWhy is WakePromptIn.MoveWhy: the reason of the move this wake made, "" for none or the usage limit.
+func (c closed2) moveWhy() string {
+	if c.move == nil {
+		return ""
+	}
+	return c.move.why
 }
 
 // wakeCause is what a wake nobody gave a cause records its start as: a move, else what ended the last session - a context-full
@@ -852,7 +719,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 
 	// Past the cache's life a resume reads the whole transcript again, worth it up to ResumeMaxContext; past that a fresh start costs the
 	// handoff, and the record stays on the row for the launch to inject.
-	cold := c.movedTo == "" && !c.warm && m.cacheExpiredAt(agent, session, m.now()) && m.carried(agent, session) == ""
+	cold := c.cold
 	// took is a record a wake took for this session and handed to no session yet, kept across the ticks a wake waits through.
 	tookFor, _ := must2(db.Meta(m.Q, coldTookKey(agent)))
 	took := cold && session != "" && tookFor == session
@@ -883,7 +750,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 				return "", m.Launch.NoRoom(agent) // a resume with nowhere to go (its workspace's accounts rule)
 			}
 		}
-		if c.moveTrigger == "pinned" {
+		if c.move != nil && c.move.trigger == "pinned" {
 			return slot, "" // held by moveElsewhere
 		}
 		check(holdOn(m.Q, agent, slot))
@@ -937,7 +804,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			}
 			restartNote = RestartNotice(c.restartedBy, resume, c.applying, changed)
 		}
-		text, err := m.WakePrompt(agent, resume, WakePromptIn{WasClosed: closed, MovedTo: c.movedTo, MoveWhy: c.moveWhy, Cold: cold, ContextFull: why0 == "context_full", Waiting: waiting.text,
+		text, err := m.WakePrompt(agent, resume, WakePromptIn{WasClosed: closed, MovedTo: c.movedTo, MoveWhy: c.moveWhy(), Cold: cold, ContextFull: why0 == "context_full", Waiting: waiting.text,
 			Stopped: c.stopped, WallCut: m.wallCut(agent, must(db.GetAgentState(m.Q, agent))),
 			RestartNote: restartNote})
 		check(err)
@@ -1002,8 +869,8 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 	if !ok {
 		return false, m.wakeFailed(agent, session, why, took, foreign)
 	}
-	if c.moveTrigger != "" {
-		m.recordMove(agent, c.movedFrom, c.movedTo, c.moveTrigger, c.moveReason, db.KV{K: "resumed", V: resumed})
+	if c.move != nil {
+		m.recordMove(agent, c.move.from, c.movedTo, c.move.trigger, c.move.reason, db.KV{K: "resumed", V: resumed})
 	}
 	// A relaunch is where claude shows its folder-trust screen - on a moved agent the new account has never trusted this folder - and the
 	// wake prompt waits behind it. Until it is past, the agent is not woken.
