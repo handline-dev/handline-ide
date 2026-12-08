@@ -71,6 +71,10 @@ type Env struct {
 	NodeHeard func(node string) (load map[string]any, battery bool, version string, ok bool)
 	// NodeBusy is a machine's busy share over the last hour, in percent of the whole machine; ok false when nothing was read in it.
 	NodeBusy func(node string) (pct float64, ok bool)
+	// NodeFullMinutes is how many minutes of the last hour a machine was at or over pct busy, in percent of the whole machine.
+	NodeFullMinutes func(node string, pct float64) int
+	// MoveOffer is whether the Move offer is on (the move_offer setting).
+	MoveOffer func() bool
 	// NodeMem is an online machine's memory in use now, in percent; nil when offline or not measured, and nil shows none.
 	NodeMem func(node string) *int
 	// NodeUpdating is whether a cluster update under way waits for a machine; nil says none does.

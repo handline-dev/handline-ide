@@ -21,6 +21,8 @@ type machine struct {
 	mu   sync.Mutex
 	ops  []string
 	gone []string // the paths a remove was given
+	// clones are the clones it was given, each "<url> <path>"
+	clones []string
 }
 
 func (f *machine) Name() string { return f.name }
@@ -38,6 +40,8 @@ func (f *machine) Project(op string, p map[string]any, _ time.Duration) (map[str
 			Worktrees: []projectdir.Worktree{{Path: "/w/shop.worktrees.noindex/bob-1"}}}}, nil
 	case "read":
 		return map[string]any{"data": "dGFy", "eof": true, "sha256": "abc"}, nil
+	case "clone":
+		f.clones = append(f.clones, p["url"].(string)+" "+p["path"].(string))
 	case "remove":
 		f.gone = append(f.gone, p["paths"].([]string)...)
 	}
@@ -205,12 +209,10 @@ func TestAFailedCopyLeavesTheProjectWhereItWasAndSaysWhy(t *testing.T) {
 
 func TestAMoveFromOrToAMachineOffOrOfflineIsRefusedWithWords(t *testing.T) {
 	r := rig(t)
-	storetest.Exec(t, r.m.DB, "UPDATE workspaces SET machine = 'r1'")
 	r.m.Online = func(string) bool { return false }
-	if _, err := r.m.Move("shop", "m0"); err == nil || !strings.HasSuffix(err.Error(), "MacBook Air is offline: move shop when it is back.") {
+	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.HasSuffix(err.Error(), "MacBook Air is offline: shop can move there when it is back.") {
 		t.Fatalf("err %v", err)
 	}
-	storetest.Exec(t, r.m.DB, "UPDATE workspaces SET machine = 'm0'")
 	storetest.Exec(t, r.m.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
 	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.Contains(err.Error(), "MacBook Air is set to Off") {
 		t.Fatalf("err %v", err)

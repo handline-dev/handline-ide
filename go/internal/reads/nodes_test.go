@@ -31,9 +31,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null,"updating":false`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null,"updating":false,"move_offer":false`
 	}
-	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null,"updating":false`
+	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null,"updating":false,"move_offer":false`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","update":null,"master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
@@ -97,5 +97,68 @@ func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
 	b, _ := json.Marshal(v)
 	if !strings.Contains(string(b), `"blockers":[{"kind":"login","text":"bbbb"}]`) {
 		t.Fatalf("%s", b)
+	}
+}
+
+// A machine at or over its CPU limit for half the hour offers its projects a move while another machine, On and online, is not.
+func TestTheMoveOfferNeedsAFullMachineAndAnotherWithRoom(t *testing.T) {
+	t.Parallel()
+	full := offerMachine{id: "mini", on: true, online: true, full: true}
+	for _, c := range []struct {
+		name  string
+		other offerMachine
+		want  bool
+	}{
+		{"another with room", offerMachine{id: "air", on: true, online: true}, true},
+		{"another full too", offerMachine{id: "air", on: true, online: true, full: true}, false},
+		{"another set to Off", offerMachine{id: "air", online: true}, false},
+		{"another offline", offerMachine{id: "air", on: true}, false},
+	} {
+		got := moveOffers([]offerMachine{full, c.other})
+		if got["mini"] != c.want || got["air"] {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+	if got := moveOffers([]offerMachine{{id: "mini", on: true, online: true}, {id: "air", on: true, online: true}}); len(got) != 0 {
+		t.Errorf("no machine full: %v", got)
+	}
+}
+
+// node.status marks a machine's row with the offer only while the setting is on, reading its minutes at or over its own limit.
+func TestNodeStatusMarksTheMoveOfferOnlyWhenOn(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	id, err := db.NodeID(e.Home, e.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.KeepOwnNode(e.DB, id, 100); err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, "UPDATE nodes SET cpu_limit_pct = 50 WHERE id = ?", id)
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 1)")
+	e.NodeOnline = func(string) bool { return true }
+	var asked float64
+	e.NodeFullMinutes = func(node string, pct float64) int {
+		if node == id {
+			asked = pct
+			return 30
+		}
+		return 60
+	}
+	offered := func() string {
+		v, err := e.nodeStatus(nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	if strings.Contains(offered(), `"move_offer":true`) {
+		t.Fatal("offered with the setting off")
+	}
+	e.MoveOffer = func() bool { return true }
+	if b := offered(); strings.Count(b, `"move_offer":true`) != 1 || asked != 50 {
+		t.Fatalf("asked at %v: %s", asked, b)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -29,6 +30,10 @@ const (
 	// BatteryKey is the battery switch: a Mac whose heartbeat says it went on battery is switched Off, and back On when it is
 	// plugged in again. Off by default.
 	BatteryKey = "node_battery_switch"
+	// MoveOfferKey is the Move offer: a project's row offers a move while its machine runs full and another has room (off by default).
+	MoveOfferKey = "move_offer"
+	// MoveOfferDefault is the Move offer's default: off.
+	MoveOfferDefault = false
 )
 
 // heard is a runner's newest heartbeat and when it came, with the board's account for each of its account folders, by folder.
@@ -68,6 +73,16 @@ func (r *Registry) BusyHour(node string, now time.Time) (float64, bool) {
 		return h.Share(now.Unix())
 	}
 	return 0, false
+}
+
+// MinutesAtOrOver is how many minutes of the hour before now node was at or over pct busy, from its heartbeats.
+func (r *Registry) MinutesAtOrOver(node string, now time.Time, pct float64) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if h := r.busy[node]; h != nil {
+		return h.MinutesAtOrOver(now.Unix(), pct)
+	}
+	return 0
 }
 
 // boardAccounts is, by account folder, the board's account for each one b names (AccountFor): an email is one account on every machine.
@@ -184,6 +199,19 @@ func (r *Registry) Online(node string) bool {
 	}
 	_, at, ok := r.Heard(node)
 	return ok && r.Now().Sub(at) <= OfflineAfter
+}
+
+// Gone is whether node has been offline for OfflineAfter: not heard from for that long, counted from this master's start when it has
+// heard nothing from it since. The master's own machine is never gone.
+func (r *Registry) Gone(node string) bool {
+	if node == r.Self {
+		return false
+	}
+	_, at, ok := r.Heard(node)
+	if !ok {
+		at = r.started
+	}
+	return r.Now().Sub(at) > OfflineAfter
 }
 
 // SetOff is why a machine set to Off takes no new session.
@@ -309,6 +337,16 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	reply := map[string]any{"stop": stop}
+	if b.Origins != nil {
+		if err := team.KeepOrigins(r.DB, node, team.Lent, b.Origins); err != nil {
+			r.log("nodes: %s: its folders' origins not kept: %v", node, err)
+		}
+	}
+	if folders, err := team.FoldersOn(r.DB, node, team.Lent); err != nil {
+		r.log("nodes: %s: its folders not read: %v", node, err)
+	} else {
+		reply["folders"] = folders
+	}
 	r.updMu.Lock() // an Update's timeout sees this answer's hand-over whole, or none of it
 	defer r.updMu.Unlock()
 	if b.Version == r.Version {
@@ -419,7 +457,18 @@ func (r *Registry) Sweep(reclaimS int64) ([]Reclaimed, error) {
 // Reclaim takes back node's sessions, why it was: each leaves node_sessions, so its terminal reads gone and the lifecycle starts its
 // agent again by the usual placement; it is not resumed (its conversation is on that machine), and the task it was on is given a comment
 // naming the commit last pushed on its branch.
-func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) {
+func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) { return r.reclaim(node, why, nil) }
+
+// ReclaimOf takes back node's sessions of agents (their keys) as Reclaim does, why it was: a workspace moved off node while it was offline.
+func (r *Registry) ReclaimOf(node, why string, agents []string) ([]Reclaimed, error) {
+	if len(agents) == 0 {
+		return nil, nil
+	}
+	return r.reclaim(node, why, agents)
+}
+
+// reclaim takes back node's sessions of only (keys), all of them for nil.
+func (r *Registry) reclaim(node, why string, only []string) ([]Reclaimed, error) {
 	b, _, _ := r.Heard(node)
 	last := map[string]runner.BeatSession{}
 	for _, s := range b.Sessions {
@@ -430,6 +479,9 @@ func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) {
 		key := a
 		if r.local != nil {
 			key = r.local().AgentCaller(a).Key
+		}
+		if only != nil && !slices.Contains(only, key) {
+			continue
 		}
 		rec := Reclaimed{Agent: key, Node: node, Comment: reclaimComment(r.nodeName(node), why, r.startsOn(key, node), last[a])}
 		if err := r.takeBack(a, node, &rec); err != nil {

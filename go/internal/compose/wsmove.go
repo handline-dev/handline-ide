@@ -1,7 +1,11 @@
 package compose
 
 import (
+	"context"
 	"time"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/projectdir"
@@ -26,8 +30,12 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 		if !ok {
 			return
 		}
-		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, Online: reg.Online, Hold: h.Hold, Unhold: h.Unhold,
+		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, Online: reg.Online, Gone: reg.Gone, Hold: h.Hold, Unhold: h.Unhold,
 			Machine: reg.Project, Now: cfg.Now, Log: cfg.Log,
+			Reclaim: func(node, why string, agents []string) error {
+				_, err := reg.ReclaimOf(node, why, agents)
+				return err
+			},
 			Sessions: func() (wsmove.Sessions, bool) {
 				held, ok := p.HeldPorts()
 				if !ok || p.LC == nil {
@@ -62,7 +70,33 @@ func (p *Parts) moveWorkspace(cfg Config) func(ws, machine string) (string, erro
 type here struct{ reg *nodes.Registry }
 
 func (h here) Project(op string, params map[string]any, _ time.Duration) (map[string]any, error) {
+	if op == "clone" {
+		url, _ := params["url"].(string)
+		path, _ := params["path"].(string)
+		if err := projectdir.CheckURL(url); err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), projectdir.CloneLimit)
+		defer cancel()
+		if err := projectdir.Clone(ctx, url, path); err != nil {
+			return nil, err
+		}
+		return map[string]any{"path": path}, nil
+	}
 	return projectdir.Serve(op, params)
 }
 
 func (h here) Name() string { return h.reg.NodeName("") }
+
+// originsEvery is how often, in seconds, the master reads what its own workspaces' folders are cloned from, as a runner's heartbeat
+// says it of its own.
+const originsEvery = 5 * 60
+
+// keepOwnOrigins keeps what each folder of the workspaces on this machine (self) is cloned from.
+func keepOwnOrigins(q db.Q, self string) error {
+	folders, err := team.FoldersOn(q, self, team.MastersOwn)
+	if err != nil || len(folders) == 0 {
+		return err
+	}
+	return team.KeepOrigins(q, self, team.MastersOwn, projectdir.Origins(folders))
+}

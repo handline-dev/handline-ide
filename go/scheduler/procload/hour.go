@@ -56,3 +56,21 @@ func (t *Tracker) BusyHour(now int64) (float64, bool) {
 	defer t.mu.Unlock()
 	return t.hour.Share(now)
 }
+
+// MinutesAtOrOver is how many minutes of the hour before now were at or over pct on average.
+func (h *Hour) MinutesAtOrOver(now int64, pct float64) int {
+	n := 0
+	for _, m := range h.mins {
+		if m.minute > now/60-60 && m.minute <= now/60 && m.sum/float64(m.n) >= pct {
+			n++
+		}
+	}
+	return n
+}
+
+// MinutesAtOrOver is how many minutes of the hour before now this machine was at or over pct (Hour.MinutesAtOrOver).
+func (t *Tracker) MinutesAtOrOver(now int64, pct float64) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.hour.MinutesAtOrOver(now, pct)
+}

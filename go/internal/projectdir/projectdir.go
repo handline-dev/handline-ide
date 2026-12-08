@@ -311,3 +311,59 @@ type Remote interface {
 	// Name is the machine's name, as people read it.
 	Name() string
 }
+
+// Origin is the URL another machine clones folder's repo from: its origin's, with any password taken out and, but over ssh, the user
+// too (a token often stands there); "" when it has none or names a place only this machine reaches (a local path, file://). read is
+// false when git could not say (a timeout, a folder it cannot read): whoever keeps it keeps what it had.
+func Origin(ctx context.Context, folder string) (url string, read bool) {
+	out, err := exec.CommandContext(ctx, "git", "-C", folder, "remote", "get-url", "origin").Output()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return Cloneable(strings.TrimSpace(string(out))), true
+	case errors.As(err, &exit) && exit.ExitCode() == 2 && ctx.Err() == nil: // git's "No such remote"
+		return "", true
+	}
+	return "", false
+}
+
+// Origins is Origin of each folder, by folder, read within 5 seconds: a folder not read is left out, so whoever keeps them keeps
+// what it had for it.
+func Origins(folders []string) map[string]string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out := make(map[string]string, len(folders))
+	for _, f := range folders {
+		if url, read := Origin(ctx, f); read {
+			out[f] = url
+		}
+	}
+	return out
+}
+
+// Cloneable is src as Origin keeps it: "" for a local one. The user part is cut by hand, never by a URL parser, which gives up on
+// a malformed URL that may still carry a token.
+func Cloneable(src string) string {
+	if src == "" || Transport(src) == "file" {
+		return ""
+	}
+	scheme, rest, ok := strings.Cut(src, "://")
+	if !ok {
+		return src
+	}
+	host, path, _ := strings.Cut(rest, "/")
+	at := strings.LastIndexByte(host, '@')
+	if at < 0 {
+		return src
+	}
+	user := host[:at]
+	host = host[at+1:]
+	if strings.EqualFold(scheme, "ssh") {
+		user, _, _ = strings.Cut(user, ":")
+		host = user + "@" + host
+	}
+	if path == "" && !strings.Contains(rest, "/") {
+		return scheme + "://" + host
+	}
+	return scheme + "://" + host + "/" + path
+}
