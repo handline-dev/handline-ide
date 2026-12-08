@@ -1,5 +1,6 @@
 import { Ago } from '#src/ui/Ago.tsx';
-import { drawsNothing } from '@handline/app-core/chat';
+import { answeredQuestion, drawsNothing } from '@handline/app-core/chat';
+import { AnsweredLine } from '#src/chat/AnsweredLine.tsx';
 import { isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
@@ -80,6 +81,12 @@ export function ChatLine({
     return (
       <motion.div data-id={key} {...fade}>
         <TaskCommentLine said={e.item.task_comment} at={e.at} me={me} named={named} />
+      </motion.div>
+    );
+  if (e.kind === 'item' && answeredQuestion(e.item))
+    return (
+      <motion.div data-id={key} {...fade}>
+        <AnsweredLine i={e.item} />
       </motion.div>
     );
   // A command with no message to fold into: typed at the terminal, or sent before messages recorded their landing.

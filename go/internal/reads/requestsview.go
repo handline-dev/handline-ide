@@ -47,7 +47,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	all := e.proposals()
 	proposals := map[string]map[string]any{}
 	for _, x := range all {
-		if x.waits() {
+		if x.waits() || e.running(x) {
 			proposals[fmt.Sprint(x.wireID)] = e.proposalView(x)
 		}
 	}
@@ -218,7 +218,7 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fres
 // newest limit of all.
 func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all []proposal) ([]map[string]any, bool, error) {
 	for _, x := range all {
-		if x.state != "approved" && x.state != "rejected" {
+		if x.state != "approved" && x.state != "rejected" || e.running(x) {
 			continue
 		}
 		v := e.proposalView(x)

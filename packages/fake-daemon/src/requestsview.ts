@@ -87,7 +87,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       : [],
   );
   const settled = proposals
-    .filter((x: Proposal) => SETTLED.has(x.state) && x.settled)
+    .filter((x: Proposal) => SETTLED.has(x.state) && x.settled && x.run?.state !== 'running')
     .map((x: Proposal) => ({ kind: 'proposal', at: x.settled!, task: null, proposal: x, warning: null, new: false }));
   // newest first, so answers at one time keep the daemon's order
   const answered = [...d.tasks.answers]

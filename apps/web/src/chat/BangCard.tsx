@@ -8,6 +8,7 @@ import { useNow } from '#src/format/time.ts';
 import { spring } from '#src/motion.ts';
 import { InlinePane } from '#src/tools/TerminalTab.tsx';
 import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';
+import { RunRows } from '#src/chat/RunRows.tsx';
 
 type Run = NonNullable<TranscriptItem['runs']>[number];
 
@@ -25,7 +26,6 @@ export function BangCard({ command, run, output, dropped = 0 }: { command: strin
   const live = run?.state === 'running' ? run.terminal : null;
   const shown = useTerminalShown(live);
   const inline = shown ? null : live; // a pane showing its terminal already shows the output
-  const rows = dropEcho(run?.output ?? output, command);
   const Mark = run ? MARK[run.state] : SquareTerminal;
   return (
     <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
@@ -57,11 +57,7 @@ export function BangCard({ command, run, output, dropped = 0 }: { command: strin
           </motion.div>
         )}
       </AnimatePresence>
-      {!live && rows && (
-        <pre className="max-h-80 overflow-auto border-t border-border px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-muted">
-          {rows}
-        </pre>
-      )}
+      {!live && <RunRows rows={run?.output ?? output} command={command} className="border-t border-border" />}
       {dropped > 0 && (
         <div className="border-t border-border px-3 py-1 text-xs text-muted">
           {dropped} more {dropped === 1 ? 'line' : 'lines'} not kept
@@ -70,7 +66,3 @@ export function BangCard({ command, run, output, dropped = 0 }: { command: strin
     </div>
   );
 }
-
-/** The window's first row repeats the command the header already shows. */
-const dropEcho = (rows: string | undefined, command: string) =>
-  rows?.startsWith(`$ ${command}\n`) ? rows.slice(command.length + 3) || undefined : rows;

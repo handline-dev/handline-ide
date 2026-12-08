@@ -157,8 +157,9 @@ export class TaskComments extends TaskStore {
         last_at: i.created,
       });
     }
-    // A proposal waiting for the founder is its own row to allow, as the daemon lists it (open, never applying).
-    for (const p of this.host.script.proposals.proposals.filter((x) => x.state === 'open'))
+    // A proposal waiting for the founder is its own row to allow, as the daemon lists it (open, never applying), and so is a run he
+    // started while it runs.
+    for (const p of this.host.script.proposals.proposals.filter((x) => x.state === 'open' || x.run?.state === 'running'))
       answer.set(`proposal:${p.id}`, {
         task: null,
         title: p.title,

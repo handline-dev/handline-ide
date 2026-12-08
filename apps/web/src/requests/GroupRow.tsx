@@ -21,10 +21,10 @@ const LABEL: Record<string, string> = {
   settings: 'Change settings',
 };
 
-/** The kind a proposal row folds by; none for any other row, and for a bundle, whose changes differ. */
+/** The kind a proposal row folds by; none for any other row, for a bundle, whose changes differ, and for a run already running. */
 const kindOf = (p: PendingRequest): string | null => {
-  const k = p.source === 'proposal' && p.id ? (p as RequestsViewRow).proposal?.kind : undefined;
-  return k && k !== 'bundle' ? k : null;
+  const x = p.source === 'proposal' && p.id ? (p as RequestsViewRow).proposal : undefined;
+  return x?.kind && x.kind !== 'bundle' && x.run?.state !== 'running' ? x.kind : null;
 };
 
 export type Fold<T> = { one: T } | { kind: string; rows: T[] };

@@ -4,6 +4,7 @@ import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { askedOf } from '@handline/app-core/chat';
+import { RunRows } from '#src/chat/RunRows.tsx';
 import { commandGist } from '@handline/app-core/shared';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
@@ -104,11 +105,18 @@ export function Step({ i }: { i: TranscriptItem }) {
   }
   if (i.kind === 'thinking') return <Thought i={i} />;
   const asked = askedOf(i);
-  return (
+  const line = (
     <div className="flex min-w-0 items-baseline gap-2">
       {i.tool && <span className="shrink-0 text-xs text-muted">{i.tool}</span>}
       {i.text && <Code text={i.text} />}
       {asked && <span className="shrink-0 text-xs text-muted">{asked.word}</span>}
+    </div>
+  );
+  if (!asked?.output) return line;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {line}
+      <RunRows rows={asked.output} command={i.text ?? ''} className="rounded-md border border-border" />
     </div>
   );
 }

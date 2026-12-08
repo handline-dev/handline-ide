@@ -4,7 +4,8 @@ import type { MouseEvent } from 'react';
 import { Bell, Lightbulb, ListChecks } from 'lucide-react';
 import type { Proposal, RequestsDecision } from '@handline/client';
 import { decidedTitle } from '@handline/app-core/requests';
-import { plainRefs, previewText } from '@handline/app-core/shared';
+import { plainRefs, previewText, runOutcome } from '@handline/app-core/shared';
+import { RunMark } from '#src/chat/RunMark.tsx';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { WARN } from '#src/requests/warnings.ts';
@@ -24,6 +25,8 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
   const dir = useDirectory();
   const asker = x.requested_by ?? x.agent;
   const open = useOpenable(chatOf(asker));
+  // A command he ran says how it ended, not that he allowed it.
+  const ran = x.kind === 'run' && x.state === 'approved' ? runOutcome(x) : null;
   return (
     <button
       type="button"
@@ -42,10 +45,17 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
             <Ago at={x.settled!} />
           </span>
         </span>
-        <span className="truncate text-muted">
-          You {ANSWER[x.state] ?? x.state}
-          {x.note ? ` “${previewText(dir, x.note)}”` : ''}
-        </span>
+        {ran ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-muted">
+            <RunMark mark={ran.mark} />
+            <span className="truncate">{ran.word}</span>
+          </span>
+        ) : (
+          <span className="truncate text-muted">
+            You {ANSWER[x.state] ?? x.state}
+            {x.note ? ` “${previewText(dir, x.note)}”` : ''}
+          </span>
+        )}
       </span>
     </button>
   );

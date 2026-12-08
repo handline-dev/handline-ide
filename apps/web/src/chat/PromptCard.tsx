@@ -36,7 +36,7 @@ export function PromptCard({ agent }: { agent: string }) {
 }
 
 /** A question's own words: its panel's lines that are not one of its choices. */
-const questionText = (p: Prompt) => {
+export const questionText = (p: Prompt) => {
   const labels = new Set(p.options.map((o) => o.label.trim()));
   return p.lines.map((l) => l.trim()).find((l) => l && !labels.has(l) && !/^\d+\.\s/.test(l)) ?? null;
 };
