@@ -71,7 +71,7 @@ export function TasksTab({ agent, named = false }: { agent: string | null; named
   const useListed = () => useTasks(params);
   // The Tasks page lists every cluster's; an agent's pane, its own cluster's.
   return (
-    <Across hook={useListed} alone={!!agent} sig={(q) => JSON.stringify([q.isPending, q.isError, q.data])}>
+    <Across hook={useListed} alone={!!agent} sig={(q) => [q.isPending, q.isError, q.data]}>
       {(all) => (
         <Tasks
           agent={agent}

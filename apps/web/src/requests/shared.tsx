@@ -12,8 +12,18 @@ export type AllRequests = Of<ReturnType<typeof useRequests>>[];
 
 const Ctx = createContext<AllRequests | null>(null);
 
-const sig = (r: ReturnType<typeof useRequests>) =>
-  JSON.stringify([r.loaded, r.failed, r.turn, r.alerts, r.later, r.decided, r.decidedMore, r.count, r.by, r.unseen]);
+const sig = (r: ReturnType<typeof useRequests>) => [
+  r.loaded,
+  r.failed,
+  r.turn,
+  r.alerts,
+  r.later,
+  r.decided,
+  r.decidedMore,
+  r.count,
+  r.by,
+  r.unseen,
+];
 
 export function RequestsAcross({ children }: { children: ReactNode }) {
   const [all, setAll] = useState<AllRequests | null>(null);

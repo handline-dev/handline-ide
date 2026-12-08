@@ -35,7 +35,7 @@ function useAway(now: number): Away | null {
 export function JoinedTowns({ now, onChange }: { now: number; onChange: (away: Away[]) => void }) {
   const useHere = () => useAway(now);
   return (
-    <Across hook={useHere} sig={(a) => JSON.stringify(a)}>
+    <Across hook={useHere} sig={(a) => a}>
       {(all) => <Put all={all} onChange={onChange} />}
     </Across>
   );

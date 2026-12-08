@@ -1,7 +1,7 @@
 // The clusters this Mac joined (the desktop shell's list), each with a store of its own kept connected beside this Mac's, and the scope
 // that makes a subtree read one of them. This Mac's own cluster is id ''.
 import { Store, type ShellCluster } from '@handline/app-core/shared';
-import { DataProvider, DataScope, makeQueryClient, useData, useQueries } from '@handline/app-data';
+import { DataProvider, DataScope, makeQueryClient, replaceEqualDeep, useData, useQueries } from '@handline/app-data';
 import { DaemonProvider, useSelected, useStore } from '@handline/app-react';
 import { DaemonClient, webSocketTransport } from '@handline/client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -136,7 +136,7 @@ export function splitSpace(space: string): { cluster: string; agent: string } {
 export type Of<T> = { cluster: string; data: T };
 
 /** Runs `hook` in this Mac's cluster and in every joined one, and draws `children` with each one's result, this Mac's first, once that
- * one's is in. `sig` says when a result changed: a hook gives a new object each render. */
+ * one's is in. `sig` picks the part of a result that matters; it is put again only when that part changed by value. */
 export function Across<T>({
   hook,
   sig,
@@ -144,7 +144,7 @@ export function Across<T>({
   children,
 }: {
   hook: () => T;
-  sig: (t: T) => string;
+  sig: (t: T) => unknown;
   /** Only the cluster the subtree reads, under ''. */
   alone?: boolean;
   children: (all: Of<T>[]) => ReactNode;
@@ -175,15 +175,18 @@ export function Across<T>({
   );
 }
 
-function Probe<T>({ cluster, hook, sig, put }: { cluster: string; hook: () => T; sig: (t: T) => string; put: (c: string, t: T) => void }) {
+function Probe<T>({ cluster, hook, sig, put }: { cluster: string; hook: () => T; sig: (t: T) => unknown; put: (c: string, t: T) => void }) {
   const useHook = hook; // a hook name, so it is called as one
   const data = useHook();
-  const said = sig(data);
-  const latest = useRef(data);
+  const picked = sig(data);
+  const kept = useRef<{ cluster: string; picked: unknown } | null>(null);
   useEffect(() => {
-    latest.current = data;
+    const was = kept.current;
+    const same = was?.cluster === cluster ? replaceEqualDeep(was.picked, picked) : picked;
+    if (was && was.cluster === cluster && same === was.picked) return;
+    kept.current = { cluster, picked: same };
+    put(cluster, data);
   });
-  useEffect(() => put(cluster, latest.current), [cluster, said, put]);
   return null;
 }
 
