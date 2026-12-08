@@ -10,11 +10,10 @@ import { lazy } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
-import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 
 // Town mode (layout/appMode.ts): the town over the whole app in place of the sidebar and the tabs, the bottom bar staying; its own bar
-// (TownBar.tsx) is then the window's strip. Setup not finished shows its card in the corner.
+// (TownBar.tsx) is then the window's strip.
 const TownTab = lazy(() => import('#src/town/Town.tsx').then((m) => ({ default: m.TownTab })));
 
 export function TownMode() {
@@ -29,9 +28,6 @@ function Full() {
       <Boundary loading={<Opening />} failed={brokenView('Town')}>
         <TownTab />
       </Boundary>
-      <div className="absolute bottom-3 left-3 z-30 w-60 empty:hidden">
-        <SetupCard />
-      </div>
     </div>
   );
 }

@@ -28,6 +28,7 @@ import { chatIn, facesOf } from '#src/town/awayKeys.ts';
 import { opensIn, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { Tour } from '#src/town/Tour.tsx';
 import { TourNote } from '#src/town/TourNote.tsx';
+import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 
 const MAX_CARS = 8;
 /** Whose another cluster's building is: its name, as the sidebar says it. */
@@ -205,6 +206,12 @@ export function TownTab() {
           </ListOr>
         </TownWindows>
       </TownBar>
+      {/* Setup not finished shows its card in the corner, but not over the tour, whose panel holds the one next step. */}
+      {!touring && (
+        <div className="absolute bottom-3 left-3 z-30 w-60 empty:hidden">
+          <SetupCard />
+        </div>
+      )}
     </div>
   );
 }
