@@ -1,7 +1,7 @@
 // The app window, and what keeps it on the app's own origin.
 import os from 'node:os';
 import path from 'node:path';
-import { BrowserWindow, shell, type WebContents } from 'electron';
+import { BrowserWindow, powerMonitor, shell, type WebContents } from 'electron';
 import { CHANNELS } from '#src/bridge.ts';
 import { isDebugWindow } from '#src/debug-window.ts';
 import { guardWebviews } from '#src/preview.ts';
@@ -47,6 +47,10 @@ export function createWindow({
   w.on('enter-full-screen', tellFull);
   w.on('leave-full-screen', tellFull);
   w.webContents.on('did-finish-load', tellFull);
+  // After a sleep the page's reconnect may be stuck in a try or a long wait: it tries again at once.
+  const tellWake = () => w.webContents.send(CHANNELS.wake);
+  powerMonitor.on('resume', tellWake);
+  w.on('closed', () => powerMonitor.off('resume', tellWake));
   w.once('ready-to-show', onReady);
   if (frame?.maximized) w.maximize();
   if (frame?.fullScreen) w.setFullScreen(true);

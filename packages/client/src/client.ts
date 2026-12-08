@@ -6,24 +6,24 @@ import {
   type MethodName,
   type Methods,
   type Notifications,
-  type Prompt,
   type Topic,
 } from '#src/protocol.ts';
 import { written, type Resumed, type Transport } from '#src/transport.ts';
 import { RpcError } from '#src/errors.ts';
 import { BytesChannel } from '#src/bytes-channel.ts';
-import { toBase64 } from '#src/byte-terminal-view.ts';
 import { applyNotice, TerminalView } from '#src/terminal-view.ts';
 import { Listeners, Served } from '#src/listeners.ts';
 import { emitKinded } from '#src/kinded.ts';
 import { attachLater, prependRows, snapshotOf } from '#src/text-attach.ts';
 import { belowFloor } from '#src/master.ts';
+import { SessionControl } from '#src/session-control.ts';
+import { Tries, type Backoff } from '#src/tries.ts';
 import type { CallParams, ClientOptions, ConnectionState, DocNotice, Handler, HelloResult, Pending } from '#src/client-options.ts';
 import type { ScreenNotice, WebTabNotice } from '#src/client-options.ts';
 
 export type { CallParams, ClientOptions, ConnectionState, HelloResult } from '#src/client-options.ts';
 
-export class DaemonClient {
+export class DaemonClient extends SessionControl {
   state: ConnectionState = 'connecting';
   /** The methods a relay answers. */
   get relayed(): string[] {
@@ -64,10 +64,14 @@ export class DaemonClient {
   private holders = new Map<string, number>(); // how many screens hold each agent's view
   private requestCounter = 0;
   private closing = false;
-  private opening = false;
+  private tries = 0; // each open counts one
+  private dropped = 0; // the newest try given up on
+  private opening = 0; // the try shaking hands, 0 when none
+  private readonly retry = new Tries();
 
   private opts: ClientOptions;
   constructor(opts: ClientOptions) {
+    super();
     this.opts = opts;
   }
 
@@ -81,6 +85,7 @@ export class DaemonClient {
 
   close(): void {
     this.closing = true;
+    this.retry.wake(); // a try or a wait in flight ends now, not at its deadline
     this.setState('closed');
     this.transport?.close();
     this.failPending(new RpcError('transport', 'client closed'));
@@ -88,6 +93,11 @@ export class DaemonClient {
 
   onState(fn: Handler<ConnectionState>): () => void {
     return this.stateHandlers.add(fn);
+  }
+
+  /** The machine woke or came back online: a reconnect in progress drops its try or its wait and tries now, from the shortest wait. */
+  retryNow(): void {
+    if (this.state === 'reconnecting') this.retry.wake();
   }
 
   /** Each failed reconnect try, with why. */
@@ -103,17 +113,19 @@ export class DaemonClient {
 
   /** Connects and shakes hands. A connection that fails part way is closed here, and its retry is the caller's. */
   private async open(): Promise<void> {
+    const n = ++this.tries;
     const t = await this.opts.connect();
-    if (this.closing) {
-      t.close(); // closed while the connect was on its way
-      throw new RpcError('transport', 'client closed');
+    if (this.closing || this.dropped >= n) {
+      t.close(); // closed, or given up on, while the connect was on its way
+      throw new RpcError('transport', this.closing ? 'client closed' : 'try given up');
     }
     this.transport = t;
     t.onmessage = (m) => this.receive(t, m);
     t.onclose = () => this.lost(t);
-    this.opening = true;
+    this.opening = n;
     try {
       await this.handshake(t);
+      if (this.dropped >= n) throw new RpcError('transport', 'try given up');
     } catch (e) {
       // Left open, it would stay connected to the daemon with no one reading it, one more for every retry.
       t.onclose = null;
@@ -121,12 +133,24 @@ export class DaemonClient {
       if (this.transport === t) this.transport = null;
       throw e;
     } finally {
-      this.opening = false;
+      if (this.opening === n) this.opening = 0;
     }
     this.wasOpen = true;
     this.retryReason = null;
     this.setState('open');
     for (const w of this.waitingForOpen.splice(0)) w.ok();
+    this.reattachViews();
+  }
+
+  /** Ends the try in flight: its transport closed and its handshake calls failed. */
+  private dropTry(): void {
+    this.dropped = this.tries;
+    const t = this.transport;
+    if (this.opening !== this.tries || !t) return;
+    t.onclose = null;
+    t.close();
+    this.transport = null;
+    this.failInflightInternal();
   }
 
   private async handshake(t: Transport): Promise<void> {
@@ -155,10 +179,10 @@ export class DaemonClient {
     // Pending writes go first with their old ids and request_ids: a daemon that already did one
     // answers from its stored reply instead of repeating it.
     for (const p of this.pending.values()) this.transmit(p);
-    await this.establish();
+    await this.resubscribe();
   }
 
-  private async establish(): Promise<void> {
+  private async resubscribe(): Promise<void> {
     // A reconnect resumes at the newest event, not the last seen: the screens read again, and what follows is the changes since.
     const back = this.wasOpen;
     const r =
@@ -167,18 +191,21 @@ export class DaemonClient {
     const from = this.cursor;
     if (back && r) this.cursor = r.cursor;
     if (back) this.resumeHandlers.emit({ from });
-    // A view that cannot attach now (its agent's session is not up yet after a restart) is tried again on its own: it must not take
-    // the whole connection down, which would retry every view and topic in a loop until that one agent is back.
+  }
+
+  /** Each held view attaches again on its own once the connection is open: one slow or refused (its agent's session is not up yet
+   *  after a restart) neither holds the connection's state nor takes it down, and is tried again by itself. */
+  private reattachViews(): void {
     for (const v of this.views.values())
-      await this.attach(v).catch((e) => {
-        if (e instanceof RpcError && e.code === 'transport') throw e; // the connection itself went: open fails and is tried again
+      void this.attach(v, { connecting: true }).catch((e) => {
+        if (e instanceof RpcError && e.code === 'transport') return; // the connection itself went: the next open attaches again
         attachLater(
           () => this.attach(v),
           () => !this.closing && this.views.get(v.agent) === v && this.state === 'open',
           1000,
         );
       });
-    await this.bytes.reattachAll();
+    void this.bytes.reattachAll();
   }
 
   private lost(t: Transport): void {
@@ -198,26 +225,21 @@ export class DaemonClient {
     void this.reconnect(r ?? { minMs: 250, maxMs: 5000 });
   }
 
-  private async reconnect(r: { minMs: number; maxMs: number }): Promise<void> {
-    let delay = r.minMs;
-    while (!this.closing) {
-      try {
-        await this.open();
-        return;
-      } catch (e) {
+  private reconnect(r: Backoff): Promise<void> {
+    return this.retry.loop(r, {
+      stopped: () => this.closing,
+      open: () => this.open(),
+      drop: () => this.dropTry(),
+      failed: (e) => {
         // Neither changes on a retry: a daemon this client cannot speak to, and a device it no longer knows.
-        if (e instanceof RpcError && (e.code === 'protocol' || e.gate === 'unpaired')) {
-          this.refusal = e;
-          this.closing = true;
-          this.setState('closed');
-          this.failPending(e);
-          return;
-        }
-        this.retryHandlers.emit((this.retryReason = e instanceof Error ? e.message : String(e)));
-        await new Promise((res) => setTimeout(res, delay));
-        delay = Math.min(delay * 2, r.maxMs);
-      }
-    }
+        if (!(e instanceof RpcError && (e.code === 'protocol' || e.gate === 'unpaired')))
+          return void this.retryHandlers.emit((this.retryReason = e instanceof Error ? e.message : String(e)));
+        this.refusal = e;
+        this.closing = true;
+        this.setState('closed');
+        this.failPending(e);
+      },
+    });
   }
 
   // ---- calls ----
@@ -408,10 +430,11 @@ export class DaemonClient {
     this.views.delete(agent);
     return true;
   }
-  private async attach(v: TerminalView): Promise<void> {
+  /** `connecting`: the attach belongs to this connection and fails with it, instead of waiting to be resent on the next. */
+  private async attach(v: TerminalView, { connecting = this.state !== 'open' } = {}): Promise<void> {
     const ask = (format: 'text' | 'styled') => {
       const params = { agent: v.agent, format, history: 100 };
-      return this.state === 'open' ? this.call('terminal.attach', params) : this.callNow('terminal.attach', params);
+      return connecting ? this.callNow('terminal.attach', params) : this.call('terminal.attach', params);
     };
     v.setSnapshot(await snapshotOf(ask, !!this.hello?.capabilities.terminal_format?.includes('styled')));
   }
@@ -419,52 +442,5 @@ export class DaemonClient {
   /** Fetches older scrollback into the view. Lines that scrolled off while attached arrive on a fresh attach. */
   async loadOlder(v: TerminalView, limit = 100): Promise<void> {
     prependRows(v, await this.call('terminal.history', { terminal: v.terminal, before: v.historyFirst, limit, format: v.format }));
-  }
-
-  // ---- session control ----
-
-  startSession(agent: string, account?: string) {
-    return this.call('session.start', { agent, account });
-  }
-  restartSession(agent: string, { fresh = false } = {}) {
-    return this.call('session.restart', { agent, fresh });
-  }
-  parkSession(agent: string) {
-    return this.call('session.park', { agent });
-  }
-  stopSession(agent: string, mode: 'exit' | 'close' | 'kill') {
-    return this.call('session.stop', { agent, mode });
-  }
-  /** `enter: false` types without pressing Enter; Enter is its own keystroke. */
-  sendInput(agent: string, text: string, enter = true) {
-    return this.call('session.input', { agent, text, enter });
-  }
-  /** True when the daemon serves the bytes format: typing then goes through `terminal.input`, which `screen_blocker` does not refuse. */
-  get typesBytes(): boolean {
-    return !!this.hello?.capabilities.terminal_format?.includes('bytes');
-  }
-  /** The `terminal.input` params for typed text; Enter is a carriage return. */
-  typedBytes(terminal: string, text: string, { enter }: { enter: boolean }) {
-    return { terminal, data: toBase64(new TextEncoder().encode(enter ? `${text}\r` : text)) };
-  }
-  sendKeys(agent: string, ...keys: string[]) {
-    return this.call('session.keys', { agent, keys });
-  }
-  interrupt(agent: string) {
-    return this.call('session.interrupt', { agent });
-  }
-  async openPrompts(agent: string): Promise<Prompt[]> {
-    return (await this.call('prompt.list', { agent })).prompts;
-  }
-  /** Names the prompt answered: a changed prompt is refused as `stale_prompt` (data.current is the open one) and nothing is sent. */
-  answerPrompt(agent: string, prompt: string, choice: string | { text: string }) {
-    return this.call('prompt.answer', { agent, prompt, choice });
-  }
-  /** `force` replaces a person or device that holds the input; the holder is told. */
-  takeInput(agent: string, force = false) {
-    return this.call('input.take', force ? { agent, force } : { agent });
-  }
-  releaseInput(agent: string) {
-    return this.call('input.release', { agent });
   }
 }

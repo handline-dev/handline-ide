@@ -12,7 +12,7 @@ import { Pair } from '#src/connection/Pair.tsx';
 import { Stopped, useShellDaemon } from '#src/connection/Stopped.tsx';
 import { doorUrl, Machines, masterConnect } from '#src/connection/cluster.ts';
 import { JoinedClusters } from '#src/connection/clusters.tsx';
-import { noteRetries } from '#src/connection/retryNote.ts';
+import { noteRetries, retryOnWake } from '#src/connection/retryNote.ts';
 import { KeepMachines, MasterName } from '#src/connection/master.tsx';
 
 export function Connect({ children }: { children: ReactNode }) {
@@ -101,6 +101,7 @@ export function Connect({ children }: { children: ReactNode }) {
     if (storage && !insecure) restoreKept({ kv: storage, daemon: url, store: s, qc });
     return { store: s, queries: qc };
   }, [url, insecure, token, machines, refused, storage]);
+  useEffect(() => retryOnWake(store.client), [store]);
   useEffect(() => (storage ? keepData({ kv: storage, daemon: url, store, qc: queries }) : undefined), [storage, url, store, queries]);
   const off = insecure || !!failure;
   const error = useSyncExternalStore(

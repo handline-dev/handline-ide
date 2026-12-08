@@ -11,6 +11,7 @@ export const CHANNELS = {
   minSize: 'handline:minSize',
   navigate: 'handline:navigate',
   fullScreen: 'handline:full-screen',
+  wake: 'handline:wake',
   deviceToken: 'handline:device-token',
   pairAgain: 'handline:pairAgain',
   openPath: 'handline:openPath',

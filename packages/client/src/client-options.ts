@@ -15,7 +15,7 @@ export interface ClientOptions {
   token?: string | (() => string | undefined); // the device token from pairing, or read at each hello; the network listener admits no one without it
   key?: () => string | null; // the founder key, read at each hello: the person's own app proves itself on the Unix socket with it
   founder?: boolean | (() => boolean); // read at each hello: a hello not answered as the founder (no key yet) drops the connection to be retried, not kept at a lower role
-  reconnect?: { minMs: number; maxMs: number } | false;
+  reconnect?: { minMs: number; maxMs: number; tryMs?: number } | false; // tryMs: how long one try may take, TRY_MS unless a test shortens it
   newRequestId?: () => string;
   /** Methods answered by something other than the daemon connection (the desktop shell, for calls this caller may not make itself); each throws what a failed call throws. */
   relay?: { [M in MethodName]?: (params: CallParams<M>) => Promise<Methods[M]['result']> };
