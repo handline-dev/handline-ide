@@ -1,33 +1,15 @@
-// What a new team starts as (NewWorkspace.tsx): a tile per kind of team, its name offered from the tile, the folder or the repository.
-
-export type Word = 'Empty' | 'Coding' | 'Writing' | 'Research' | 'Support' | 'Marketing';
-
-/** A kind of team: its tile's word, the name its workspace is first given, and its lead's first role (none: the daemon's own). */
-export type Starter = { word: Word; name: string; role?: string };
-
-const lead = (work: string) =>
-  `You lead a team that ${work}. In your first chat, ask what this team should work on, then plan it and hire members as the work needs them.`;
-
-export const STARTERS: Starter[] = [
-  { word: 'Empty', name: 'team' },
-  { word: 'Coding', name: 'coding', role: lead('builds and ships software') },
-  { word: 'Writing', name: 'writing', role: lead('writes and edits documents, posts and copy') },
-  { word: 'Research', name: 'research', role: lead('researches questions and reports what it finds, with sources') },
-  { word: 'Support', name: 'support', role: lead('answers customer questions and tracks the problems they raise') },
-  { word: 'Marketing', name: 'marketing', role: lead('plans and runs marketing: campaigns, content and launches') },
-];
+// A new team's name and the params it is made with (NewWorkspace.tsx).
 
 /** The names a new workspace may not take, as the daemon refuses them: a workspace's, any agent's, a person's handle. */
 export function takenNames(workspaces: { name: string }[], agents: { name: string }[], people: { handle: string | null }[]): string[] {
   return [...workspaces.map((w) => w.name), ...agents.map((a) => a.name), ...people.flatMap((p) => (p.handle ? [p.handle] : []))];
 }
 
-/** The workspace.create params a tile or a folder makes a team with. */
-export function createParams(name: string, how: { folder?: string; role?: string; machine?: string }): Record<string, string> {
+/** The workspace.create params a team is made with. */
+export function createParams(name: string, how: { folder?: string; machine?: string }): Record<string, string> {
   return {
     name,
     ...(how.folder ? { folder: how.folder } : {}),
-    ...(how.role ? { role: how.role } : {}),
     ...(how.machine ? { machine: how.machine } : {}),
   };
 }

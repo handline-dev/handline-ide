@@ -44,14 +44,14 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 describe('Settings > Onboarding', () => {
-  it('shows which of the four are done, the count, and where Continue opens', async () => {
+  it('shows which of the three are done, the count, and where Continue opens', async () => {
     await mount(<OnboardingTab go={() => {}} />);
-    expect(el.textContent).toContain('1 of 4 done');
+    expect(el.textContent).toContain('1 of 3 done');
     expect(el.querySelector('[data-step=ai] [aria-label=Done]')).not.toBeNull();
     expect(el.querySelector('[data-step=tools]')).toBeNull();
     expect(el.querySelector('[data-step=project]')?.textContent).toContain('None yet · 2 found on this Mac');
     expect(el.textContent).toContain('Continue onboarding');
-    expect(el.textContent).toContain('Opens where you left off: Notifications.');
+    expect(el.textContent).toContain('Opens where you left off: Workspace.');
   });
   it('leads each item to its own page', async () => {
     const go = vi.fn();

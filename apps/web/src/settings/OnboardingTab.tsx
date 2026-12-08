@@ -1,5 +1,5 @@
 import { count } from '#src/format/count.ts';
-// Settings > Onboarding: the four setup items, done or not by what is true on this machine, each leading to its own Settings page, and Continue,
+// Settings > Onboarding: the three setup items, done or not by what is true on this machine, each leading to its own Settings page, and Continue,
 // which opens the setup where it was left.
 import { useAgents, useRead, useRepos } from '@handline/app-data';
 import { ArrowRight, Check } from 'lucide-react';
@@ -11,14 +11,12 @@ import { closeSettings, type Section } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
 
 const TITLE: Record<StepId, string> = {
-  ai: 'AI tools',
-  notify: 'Notifications',
+  ai: 'Claude',
   project: 'Workspace',
   agent: 'First agent',
 };
 const PAGE: Partial<Record<StepId, { section: Section; word: string }>> = {
   ai: { section: 'accounts', word: 'Accounts' },
-  notify: { section: 'notifications', word: 'Notifications' },
   project: { section: 'projects', word: 'Folders' },
 };
 
@@ -34,7 +32,6 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
     ai: ready.length
       ? ready.map((r) => `${r.vendor === 'codex' ? 'Codex' : 'Claude Code'}${r.email ? ` · ${r.email}` : ''}`).join(', ')
       : 'No AI tool is logged in yet.',
-    notify: !o.done.notify ? 'Not set' : o.notify === 'granted' ? 'On' : 'Skipped',
     project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on this Mac` : ''}`,
     agent: agents ? `${count(agents, 'agent')}` : 'Not started',
   };

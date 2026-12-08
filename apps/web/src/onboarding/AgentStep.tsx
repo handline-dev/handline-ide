@@ -1,126 +1,111 @@
-import { Spinner } from '#src/ui/Loading.tsx';
-// The last step: what the first agent does, which AI tool it runs on, and starting it.
-import { useCreateProgress, useDirectory, useRead, useRepos, useWrite, why } from '@handline/app-data';
-import { askFocus } from '#src/chat/focusAsked.ts';
-import { goAgent } from '#src/layout/openTab.tsx';
-import { Sparkles } from 'lucide-react';
+// The last step: the first thing to do, then Start makes the one workspace from what the project step picked and opens its lead's chat
+// in the mode picked, its first task sent.
+import { useCreateProgress, useDirectory, useRead, useRepos, useWrite } from '@handline/app-data';
+import { Play, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { usePicked } from '#src/onboarding/data/picked.ts';
+import { clonedPath, keepCloned, setStarting, useStarting, type Start } from '#src/onboarding/data/starting.ts';
+import { goAgent } from '#src/layout/openTab.tsx';
+import { askFocus } from '#src/chat/focusAsked.ts';
+import { repoName } from '#src/NewWorkspace.tsx';
+import { freeName } from '#src/newTeam.ts';
+import { usePicked, type Picked } from '#src/onboarding/data/picked.ts';
 import { closeOnboarding, useAiTools } from '#src/onboarding/data/progress.ts';
-import type { AiRow } from '#src/onboarding/data/steps.ts';
 import { factCards, LOOK_AROUND, workspaceNameOf } from '#src/onboarding/firstTask.ts';
-import { StepView } from '#src/onboarding/StepView.tsx';
-import { Mark, vendorOf } from '#src/onboarding/Steps.tsx';
+import { Choice, StepView } from '#src/onboarding/StepView.tsx';
+import { Input } from '#src/ui/Field.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
+import { useTakenNames } from '#src/workspace/NameStep.tsx';
+
+const FIX = 'Find what is broken in this project and fix it.';
+const baseOf = (p: Picked) =>
+  p.kind === 'folder' ? workspaceNameOf(p.name) : p.kind === 'clone' ? workspaceNameOf(repoName(p.url)) : p.name;
 
 export function AgentStep() {
-  const ai = useAiTools();
-  const repos = useRepos().data?.repos ?? [];
   const chosen = usePicked();
-  const folder = chosen ?? (repos[0] ? { path: repos[0].path, name: repos[0].name } : null);
-  const ready = ai.rows.filter((r): r is AiRow & { account: string } => r.state === 'ready' && !!r.account);
-  const [vendor, setVendor] = useState<string | null>(null);
-  const on = ready.find((r) => r.vendor === vendor) ?? ready[ready.length - 1];
-  const facts = useRead('repo.facts', { path: folder?.path ?? '' }, { enabled: !!folder });
+  const repo = useRepos().data?.repos[0];
+  // Nothing picked in this window (a reload, or the project step passed as done): the project already added.
+  const picked: Picked | null = chosen ?? (repo ? { kind: 'folder', path: repo.path, name: repo.name } : null);
+  const ai = useAiTools();
+  const account = ai.rows.find((r) => r.state === 'ready')?.account ?? undefined;
+  const taken = useTakenNames();
+  const facts = useRead('repo.facts', { path: picked?.kind === 'folder' ? picked.path : '' }, { enabled: picked?.kind === 'folder' });
   const cards = [
-    { title: 'Look around and propose 3 tasks', note: 'Reads only; nothing is changed.', task: LOOK_AROUND },
-    ...factCards(facts.data).slice(0, 1),
+    { title: 'Look around and suggest 3 things to do', note: 'Changes nothing', task: LOOK_AROUND },
+    factCards(facts.data)[0] ?? { title: 'Find and fix what is broken', note: '', task: FIX },
   ];
   const [card, setCard] = useState(0);
   const [own, setOwn] = useState('');
-  const task = own.trim() || (cards[card] ?? cards[0]).task;
+  const task = own.trim() || cards[card].task;
+  const pickCard = (i: number) => {
+    setCard(i);
+    setOwn('');
+  };
   const create = useWrite('workspace.create');
-  const [operation, setOperation] = useState<string | null>(null);
-  const [startFailed, setStartFailed] = useState(false);
-  const start = () =>
-    folder &&
-    on &&
+  const clone = useWrite('folder.clone');
+  const started = useStarting();
+  const busy = create.isPending || clone.isPending || !!started;
+  const failed = (e: unknown) => toastFailed('Not started', e);
+  const make = (name: string, folder?: string) =>
     create.mutate(
-      { name: workspaceNameOf(folder.name), folder: folder.path, account: on.account },
-      { onSuccess: (r) => setOperation((r as { operation: string }).operation) },
+      { name, ...(folder ? { folder } : {}), ...(account ? { account } : {}) },
+      { onSuccess: (r) => setStarting({ operation: (r as { operation: string }).operation, task }), onError: failed },
     );
-  const line = folder ? 'It works on its own branch, so your checkout stays as you left it.' : 'Pick a workspace first: go back one step.';
-  const failStart = () => {
-    setOperation(null);
-    setStartFailed(true);
+  const copyThen = (url: string, name: string) => {
+    const done = clonedPath(url);
+    if (done) return make(name, done);
+    clone.mutate(
+      { url },
+      {
+        onSuccess: (r) => {
+          const path = (r as { path: string }).path;
+          keepCloned(url, path);
+          make(name, path);
+        },
+        onError: failed,
+      },
+    );
+  };
+  const start = () => {
+    if (!picked || busy) return;
+    const name = freeName(baseOf(picked), taken);
+    if (picked.kind === 'clone') copyThen(picked.url, name);
+    else make(name, picked.kind === 'folder' ? picked.path : undefined);
   };
   return (
-    <StepView
-      title="Give your first agent a task"
-      line={line}
-      primary={{
-        label: operation ? 'Starting…' : `Start ${on ? vendorOf(on.vendor).name : 'agent'}`,
-        disabled: !folder || !on || create.isPending || !!operation,
-        onClick: start,
-      }}
-    >
-      {folder && (
-        <>
-          {/* eslint-disable-next-line no-restricted-syntax -- onboarding fills the window, never a pane */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {cards.map((c, i) => {
-              const pickCard = () => {
-                setCard(i);
-                setOwn('');
-              };
-              return (
-                <button
-                  key={c.title}
-                  type="button"
-                  aria-pressed={!own.trim() && card === i}
-                  onClick={pickCard}
-                  className={`flex items-start gap-2.5 rounded-md border p-3 text-left ${!own.trim() && card === i ? 'border-accent' : 'border-border hover:bg-hover/30'}`}
-                >
-                  <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-xs font-medium text-fg">{c.title}</span>
-                    <span className="truncate text-xs text-muted">{c.note}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <input
-            value={own}
-            onChange={(e) => setOwn(e.target.value)}
-            placeholder="Or describe it, e.g. Add a /health endpoint"
-            className="h-9 rounded-md border border-border bg-bg px-3 text-sm text-fg outline-none placeholder:text-muted focus:border-accent"
+    <StepView title="What should it do first?" primary={{ label: 'Start', icon: <Play />, busy, disabled: !picked, onClick: start }}>
+      <div role="radiogroup" className="flex flex-col gap-2">
+        {cards.map((c, i) => (
+          <Choice
+            key={c.title}
+            picked={!own.trim() && card === i}
+            onPick={busy ? undefined : () => pickCard(i)}
+            icon={<Sparkles />}
+            name={c.title}
+            note={c.note || undefined}
           />
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-            Runs on
-            <span className="flex rounded-md border border-border">
-              {ready.map((r) => (
-                <button
-                  key={r.vendor}
-                  type="button"
-                  aria-pressed={on?.vendor === r.vendor}
-                  onClick={() => setVendor(r.vendor)}
-                  className={`flex items-center gap-1.5 px-2 py-1 text-fg ${on?.vendor === r.vendor ? 'bg-selected' : ''}`}
-                >
-                  <Mark vendor={r.vendor} small />
-                  {vendorOf(r.vendor).name}
-                </button>
-              ))}
-            </span>
-            in {folder.name}, on its own branch
-          </div>
-          {!ready.length && <p className="text-xs text-warning">Log in to an AI tool first (step 1).</p>}
-        </>
-      )}
-      {!!create.error && <p className="text-xs text-danger">{why(create.error)}</p>}
-      {startFailed && !operation && <p className="text-xs text-danger">The agent did not start. Try again.</p>}
-      {operation && <Starting operation={operation} task={task} onFailed={failStart} />}
+        ))}
+      </div>
+      <Input value={own} disabled={busy} onChange={(e) => setOwn(e.target.value)} placeholder="Your own words" />
     </StepView>
   );
 }
 
-function Starting({ operation, task, onFailed }: { operation: string; task: string; onFailed: () => void }) {
+/** Mounted at the root while the first workspace is made: sends its first task once the lead is up, then opens the lead's chat. */
+export function FirstStart() {
+  const s = useStarting();
+  return s ? <Starting key={s.operation} start={s} /> : null;
+}
+
+function Starting({ start }: { start: Start }) {
   const [sent, setSent] = useState(false);
-  const p = useCreateProgress(operation, { task, box: '2h' }, () => setSent(true));
-  const failed = p.op?.state === 'failed';
+  const p = useCreateProgress(start.operation, { task: start.task, box: '2h' }, () => setSent(true));
+  const state = p.op?.state;
+  const sendError = p.ask.error;
   useEffect(() => {
-    if (failed) onFailed();
-  }, [failed, onFailed]);
-  // Once its first task is sent and the list holds it, the new agent's chat opens, as New agent in the sidebar does.
+    if (state !== 'failed' && !sendError) return;
+    toastFailed('Not started', sendError ?? p.op?.message ?? '');
+    setStarting(null);
+  }, [state, sendError, p.op?.message]);
   const dir = useDirectory();
   // The daemon's result names the new agent as workspace/name, never by its key.
   const [wsName, name] = ((p.op?.result as { agent?: string } | null)?.agent ?? '').split('/');
@@ -128,15 +113,10 @@ function Starting({ operation, task, onFailed }: { operation: string; task: stri
   const key = dir.agents.find((a) => a.key === p.agent || (!!ws && a.workspace === ws && a.name === name))?.key;
   useEffect(() => {
     if (!sent || !key) return;
+    setStarting(null);
     closeOnboarding();
     askFocus(key);
     goAgent(key);
   }, [sent, key]);
-  return (
-    <p className="flex items-center gap-2 text-xs text-muted">
-      <Spinner size={12} />
-      Starting the agent…
-      {!!p.ask.error && <span className="text-danger">The first task was not sent: {why(p.ask.error)}</span>}
-    </p>
-  );
+  return null;
 }

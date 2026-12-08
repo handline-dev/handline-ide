@@ -9,17 +9,9 @@
   "apps/web/src/chat/agent/AccountItem.tsx": ["Near its limit: moves to another account soon"],
   "apps/web/src/connection/Pair.tsx": ["This browser is no longer paired.", "and paste the code or the link here."],
   "apps/web/src/install/install.tsx": ["git is needed for a workspace."],
-  "apps/web/src/onboarding/AgentStep.tsx": [
-    "Or describe it, e.g. Add a /health endpoint",
-    "Log in to an AI tool first (step 1).",
-    "The agent did not start. Try again."
-  ],
-  "apps/web/src/onboarding/Onboarding.tsx": ["About 2 minutes. Stop any time.", "Everything here is also in Settings, with more options."],
-  "apps/web/src/onboarding/Steps.tsx": [
-    "Other accounts and API keys are in Settings › Accounts.",
-    "Pick which ones, and sounds, in Settings › Notifications.",
-    "No git folders found nearby."
-  ],
+  "apps/web/src/onboarding/AgentStep.tsx": [],
+  "apps/web/src/onboarding/Onboarding.tsx": [],
+  "apps/web/src/onboarding/Steps.tsx": [],
   "apps/web/src/palette/Palette.tsx": ["Go to a place, a task number, or search", "Go to, a task number, or search"],
   "apps/web/src/requests/ProposalView.tsx": ["This proposal is not listed."],
   "apps/web/src/requests/RequestsTab.tsx": ["No task to show."],
