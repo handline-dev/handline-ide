@@ -238,6 +238,9 @@ type NetGate interface {
 	Live(id string) bool
 }
 
+// DeviceBound is a transport told the paired device a network connection's hello logged in as.
+type DeviceBound interface{ BindDevice(id string) }
+
 // Server is the server this connection belongs to.
 func (c *Conn) Server() *Server { return c.srv }
 
@@ -918,6 +921,9 @@ func hello(c *Conn, params map[string]any) (any, error) {
 			return nil, err
 		}
 		c.Caller = caller
+		if b, ok := c.tr.(DeviceBound); ok {
+			b.BindDevice(id)
+		}
 	} else {
 		c.Caller = identify(c.srv.Auth, c.srv.Transport == "local", c.Pid, key, c.srv.owner, c.srv.founder)
 		c.Caller = c.srv.keyed(c.Caller)

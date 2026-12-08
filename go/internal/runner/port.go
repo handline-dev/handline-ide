@@ -50,7 +50,7 @@ func (r *Runner) portOpen(p map[string]any) (any, error) {
 			case <-done:
 			}
 		}()
-		portpipe.Splice(ws, tcp, closeBoth)
+		portpipe.Splice(ws, tcp, closeBoth, portpipe.Meter{})
 	}()
 	return map[string]any{"accepted": true}, nil
 }

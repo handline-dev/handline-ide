@@ -81,6 +81,8 @@ export const NOT_QUERIES = [
   'permission.ask',
   // `hl land check`: a workspace's land_check before a push.
   'land.check',
+  // `hl traffic`: what the network doors carried per kind of device. No screen reads it.
+  'traffic.get',
   // `hl use`: an agent's wait for a lease, its giving back and --extend. No screen yet.
   'lease.take',
   'lease.release',

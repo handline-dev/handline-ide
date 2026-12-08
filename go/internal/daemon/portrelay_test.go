@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -130,6 +131,12 @@ func TestPortRelaysARunnersServerByTheBackDialsID(t *testing.T) {
 	if again, status, _ := dialBack(d, box.token, id); again != nil || status != 404 {
 		t.Fatalf("a second back-dial with a used id: %d", status)
 	}
+	// The page's bytes count as screen traffic for the viewer (a device of no kind) and the runner each; the runner's link as the rest.
+	waitTraffic(t, d, traffic.Other, traffic.Screen, [4]int64{1, 1, 18, 17})
+	waitTraffic(t, d, traffic.Computer, traffic.Screen, [4]int64{1, 1, 17, 18})
+	if got := countedTraffic(t, d, traffic.Computer, traffic.Rest); got[0] == 0 || got[1] == 0 {
+		t.Errorf("the runner's link counted %v", got)
+	}
 	back.Close()
 	if err := ws.SetReadDeadline(time.Now().Add(hangWait)); err != nil {
 		t.Fatal(err)
@@ -216,4 +223,29 @@ func TestPortRelayClosesABackDialWhoseAskFailed(t *testing.T) {
 	if _, _, err := back.ReadMessage(); err == nil {
 		t.Fatal("the back-dial stayed open")
 	}
+}
+
+// countedTraffic is what d counted for one kind of device and traffic, written first: messages in and out, bytes in and out.
+func countedTraffic(t *testing.T, d *Daemon, device, kind string) (got [4]int64) {
+	t.Helper()
+	if err := d.traffic.Flush(d.db); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.db.QueryRow(`SELECT COALESCE(SUM(msgs_in), 0), COALESCE(SUM(msgs_out), 0), COALESCE(SUM(bytes_in), 0),
+		COALESCE(SUM(bytes_out), 0) FROM traffic_hours WHERE device = ? AND traffic = ?`, device, kind).Scan(&got[0], &got[1], &got[2], &got[3]); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// waitTraffic waits for d to have counted want, as countedTraffic says it: a pipe counts a message once it has passed it on.
+func waitTraffic(t *testing.T, d *Daemon, device, kind string, want [4]int64) {
+	t.Helper()
+	var got [4]int64
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if got = countedTraffic(t, d, device, kind); got == want {
+			return
+		}
+	}
+	t.Errorf("%s %s traffic: %v, want %v", device, kind, got, want)
 }

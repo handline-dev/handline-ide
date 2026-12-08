@@ -28,6 +28,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.outranked` | member |  | none | `object` | `refused` | node, door | not cached |
 | `node.launch` | owner |  | `agent`, `params?` | `{argv, env, warnings, files, shipped, agent_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | owner |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
+| `traffic.get` | agent |  | `days?` | `{days, since, rows}` | `bad_request` |  | not cached |
 
 ### `devices.list`
 
@@ -120,4 +121,8 @@ hl launch on a runner: the launch built on the master for that machine's home, a
 ### `node.agent_files`
 
 A runner's agent's memory and handoff note, as its session there wrote them. Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`); only memory/** and handoff.md inside the agent's folder (gate `path`).
+
+### `traffic.get`
+
+What this daemon's network doors carried over the last days, per kind of device and kind of traffic: messages and bytes each way and the peak bytes per second. Counted per message without reading it, kept per hour, written each minute. Read only.
 
