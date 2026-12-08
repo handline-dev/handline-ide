@@ -7,6 +7,9 @@ import {
   axisTicks,
   budgetLeftWords,
   creditsMonthWords,
+  creditsThenWords,
+  poolRunsOut,
+  resetAfter,
   dateTime,
   guessLine,
   leftPath,
@@ -21,6 +24,7 @@ import { useState, type PointerEvent } from 'react';
 import { usePersisted } from '#src/persist/kv.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { UsedPlot } from '#src/usage/AccountHistory.tsx';
+import { PlotLegend } from '#src/usage/PlotLegend.tsx';
 
 type Range = Data['range'];
 const RANGES: Range[] = ['12h', '24h', '3d', '7d', '14d'];
@@ -93,15 +97,26 @@ function Readout({ o, name }: { o: Data; name?: string }) {
   const recorded = o.past.filter((p) => p.left_pct !== null).at(-1)?.left_pct ?? null;
   const left = !mine ? (o.budget?.left_pct ?? recorded) : mine.used_pct === null ? null : 100 - mine.used_pct;
   const money = budgetLeftWords(mine ?? o.budget);
+  // All accounts only: one account running out moves its agents to another, as its row says.
+  const out = left === null || name !== undefined ? null : poolRunsOut(o);
+  const reset = out && resetAfter(o, out);
+  const then =
+    out &&
+    (creditsThenWords((o.budget?.accounts ?? []).map((a) => a.extra)) ?? (reset && `Then agents wait for the reset ${resetAt(reset)}`));
   const credits = name === undefined ? creditsMonthWords(o.budget?.extra_spent) : null;
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
       <strong className="text-xl font-semibold text-fg tabular-nums">
         {`${name ?? 'All accounts'} · `}
         {left === null ? 'Week: no reading' : `Week ${shownLeft(left)}% left`}
+        {left !== null && name === undefined && (out ? ` · runs out ${resetAt(out)} at this rate` : ' · enough at this rate')}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
-      {credits && <span className="text-sm text-warning tabular-nums">{credits}</span>}
+      {then ? (
+        <span className="text-sm text-warning tabular-nums">{then}</span>
+      ) : (
+        credits && <span className="text-sm text-warning tabular-nums">{credits}</span>
+      )}
     </span>
   );
 }
@@ -260,6 +275,7 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
           ))}
         </div>
       </div>
+      <PlotLegend />
     </div>
   );
 }
