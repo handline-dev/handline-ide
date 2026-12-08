@@ -2,7 +2,7 @@ import { ArrowDown } from 'lucide-react';
 import { NEAR } from '#src/chat/useChatScroll.ts';
 import { useEffect, useState, type RefObject } from 'react';
 
-/** The round button centred over a scroll area's bottom while the reader is above its end. */
+/** The labelled button centred over a scroll area's bottom while the reader is above its end. */
 export function JumpDown({
   box,
   onDown,
@@ -30,12 +30,11 @@ export function JumpDown({
   return (
     <button
       type="button"
-      aria-label="Go to the latest"
-      title="Go to the latest"
       onClick={onDown ?? (() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }))}
-      className="absolute bottom-3 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-border bg-surface text-fg hover:bg-hover"
+      className="absolute bottom-3 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-sm font-medium border border-border bg-surface text-fg hover:bg-hover"
     >
-      <ArrowDown size={16} strokeWidth={2.5} />
+      Latest
+      <ArrowDown size={14} strokeWidth={2.5} />
     </button>
   );
 }
