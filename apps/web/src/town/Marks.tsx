@@ -34,6 +34,16 @@ function Paused() {
   );
 }
 
+/** An hourglass in a round badge, in the sidebar's waiting colour: at rest until another's task is done. */
+function Waiting() {
+  return (
+    <>
+      <circle r={4.8} fill={NAME_HALO} stroke="var(--warning)" strokeWidth={0.9} />
+      <path d="M-2 -2.6H2M-2 2.6H2M-1.5 -2.6L1.5 2.6M1.5 -2.6L-1.5 2.6" stroke="var(--warning)" strokeWidth={1.1} strokeLinecap="round" />
+    </>
+  );
+}
+
 /** A red warning triangle: stopped on a fault. Not the orange speech bubble of one waiting for the founder. */
 function Warning() {
   const d = 'M0 -4.8L5.2 3.9H-5.2Z';
@@ -51,7 +61,7 @@ function Warning() {
 function StateMark({ mark, head }: { mark: Mark; head: At }) {
   return (
     <g className="pointer-events-none" transform={`translate(${head.x + 9} ${head.y})`}>
-      {mark === 'held' ? <Paused /> : <Warning />}
+      {mark === 'held' ? <Paused /> : mark === 'waits' ? <Waiting /> : <Warning />}
     </g>
   );
 }

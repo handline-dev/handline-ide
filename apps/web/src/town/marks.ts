@@ -4,9 +4,12 @@ import type { Task } from '@handline/client';
 import type { Activity } from '#src/layout/agentList.ts';
 import { WORDS, type Person } from '#src/town/model.ts';
 
-/** The mark over a person: an hourglass on hold, a warning when stopped on a fault. */
-export type Mark = 'held' | 'error';
-export const markOf = (p: Pick<Person, 'activity'>): Mark | null => (p.activity === 'held' || p.activity === 'error' ? p.activity : null);
+/** The mark over a person: a pause sign on hold, a warning when stopped on a fault, an hourglass at rest waiting on another's task. */
+export type Mark = 'held' | 'error' | 'waits';
+export function markOf(p: Pick<Person, 'activity' | 'waits'>): Mark | null {
+  if (p.activity === 'held' || p.activity === 'error') return p.activity;
+  return p.activity === 'resting' && p.waits ? 'waits' : null;
+}
 
 const STUCK: Activity[] = ['held', 'error'];
 

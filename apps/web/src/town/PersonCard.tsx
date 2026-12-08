@@ -13,7 +13,8 @@ import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { Face } from '#src/town/face.tsx';
-import { kindOf, stepsOf, waitingOf } from '#src/town/marks.ts';
+import { kindOf, markOf, stepsOf, waitingOf } from '#src/town/marks.ts';
+import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
 import { WORDS, type Person } from '#src/town/model.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 
@@ -72,6 +73,7 @@ export function PersonCard({
   // The reason only for one on hold or stopped, and only when it says more than the state's own word.
   const stuck = p.activity === 'held' || p.activity === 'error';
   const why = stuck && p.why?.trim() !== WORDS[p.activity] ? p.why?.trim() : null;
+  const waits = markOf(p) === 'waits' ? p.waits : null;
   const kind = kindOf(p, useAgentStrip(p.key).data?.ctx_used);
   const [merged] = useWithSeats(agent ? [agent] : []);
   const device = useAgentDevice(p.key);
@@ -103,20 +105,27 @@ export function PersonCard({
         )
       )}
       <Progress person={p} />
-      <div className="flex items-start gap-1.5">
-        <span className="flex h-5 shrink-0 items-center">
-          <ActivityIcon act={p.activity} />
-        </span>
-        <span className="min-w-0">
-          {WORDS[p.activity]}
-          {why && (
-            <span className="text-muted">
-              {' · '}
-              <Linked text={why} />
-            </span>
-          )}
-        </span>
-      </div>
+      {waits ? (
+        <div className="flex items-center gap-1.5">
+          <WaitsMark />
+          <WaitsLine w={waits} />
+        </div>
+      ) : (
+        <div className="flex items-start gap-1.5">
+          <span className="flex h-5 shrink-0 items-center">
+            <ActivityIcon act={p.activity} />
+          </span>
+          <span className="min-w-0">
+            {WORDS[p.activity]}
+            {why && (
+              <span className="text-muted">
+                {' · '}
+                <Linked text={why} />
+              </span>
+            )}
+          </span>
+        </div>
+      )}
       {action && <div className="flex">{action}</div>}
       {jobs.length > 0 && (
         <div className="-mx-2">

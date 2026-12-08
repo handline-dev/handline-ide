@@ -1,7 +1,8 @@
 // What the town draws, from what the app already reads: a house per workspace with its lead and its people, and the founder's decisions,
 // each in the house of the agent that asks.
 import type { AgentView, PendingRequest, Workspace } from '@handline/client';
-import { activityOf, holdLine, type Activity } from '#src/layout/agentList.ts';
+import { activityOf, holdLine, waitsOf, type Activity } from '#src/layout/agentList.ts';
+import type { Waits } from '#src/ui/WaitsOn.tsx';
 import { motionOf, type Motion } from '#src/town/motion.ts';
 import { withSeats } from '@handline/app-core/shared';
 import { withVisitors } from '#src/town/visitors.ts';
@@ -39,6 +40,8 @@ export type Person = {
   effort?: string | null;
   ctx?: number | null;
   motion?: Motion | null;
+  /** At rest because every task it holds waits on another's (AgentView.waits_on); null otherwise. */
+  waits?: Waits | null;
   /** How many of its messages to the founder are unread. */
   unread?: number;
   /** Its temps at work on a task, who sit at a spare table (helpers.ts). */
@@ -91,6 +94,7 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
   ctx: a.ctx_pct ?? null,
   motion: motionOf(townActivity(a), a.doing?.text, { background: backgroundWork(a) }),
   unread: a.founder_unread ?? 0,
+  waits: waitsOf(a),
 });
 
 /** The town from workspaces.list, agents.list and the founder's turn, at `now`. A request whose agent is in no house is only in the
