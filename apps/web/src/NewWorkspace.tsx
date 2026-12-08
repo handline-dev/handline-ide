@@ -1,6 +1,6 @@
 import { baseName } from '#src/format/path.ts';
 import { useWrite } from '@handline/app-data';
-import { ArrowRight, Code, FolderOpen, GitBranch, Megaphone, MessageCircle, PenLine, Plus, Search } from 'lucide-react';
+import { ArrowRight, FolderOpen, GitBranch, Plus } from 'lucide-react';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -8,7 +8,7 @@ import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { shell } from '#src/shell.ts';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { NeedsGit } from '#src/install/install.tsx';
-import { createParams, STARTERS, type Word } from '#src/newTeam.ts';
+import { createParams } from '#src/newTeam.ts';
 import { NameStep, type Draft, type Made } from '#src/workspace/NameStep.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
@@ -62,21 +62,12 @@ function Clone({ go, close }: { go: (url: string) => void; close: Close<string> 
 }
 
 /** The folder name git clone gives a repository: its address's last part less .git. */
-const repoName = (url: string) =>
+export const repoName = (url: string) =>
   url
     .replace(/\/+$/, '')
     .replace(/\.git$/, '')
     .split(/[/:]/)
     .pop() ?? '';
-
-export const ICONS: Record<Word, ReactNode> = {
-  Empty: <Plus size={26} />,
-  Coding: <Code size={26} />,
-  Writing: <PenLine size={26} />,
-  Research: <Search size={26} />,
-  Support: <MessageCircle size={26} />,
-  Marketing: <Megaphone size={26} />,
-};
 
 /** A way to bring in a project, as a row: its icon, then its words. */
 function Way({ icon, word, onClick }: { icon: ReactNode; word: string; onClick: () => void }) {
@@ -92,12 +83,12 @@ function Way({ icon, word, onClick }: { icon: ReactNode; word: string; onClick: 
   );
 }
 
-/** Makes a team named `name` (checked already): on `folder`, else in a new folder the daemon makes, its lead given `role`; `made` is its
+/** Makes a team named `name` (checked already): on `folder`, else in a new folder the daemon makes; `made` is its
  *  name and the operation making it, once begun. */
 export function useMakeTeam() {
   const create = useWrite('workspace.create');
   const [made, setMade] = useState<{ name: string; operation: string } | null>(null);
-  const make = (name: string, how: { folder?: string; role?: string } = {}) => {
+  const make = (name: string, how: { folder?: string } = {}) => {
     if (create.isPending) return;
     create.mutate(createParams(name, how), {
       onSuccess: (r) => setMade({ name, operation: (r as { operation: string }).operation }),
@@ -109,7 +100,7 @@ export function useMakeTeam() {
 
 type Step = 'choose' | 'type' | 'clone';
 
-/** A new team: a tile, a folder or a repository says what it is for, then its name is asked, offered from that. */
+/** A new team: a folder, a repository or an empty start, then its name is asked, offered from that. */
 function Start({ close }: { close: Close<Made> }) {
   const [step, setStep] = useState<Step>('choose');
   const [draft, name] = useState<Draft | null>(null);
@@ -133,29 +124,9 @@ function Start({ close }: { close: Close<Made> }) {
       : setStep('type');
   return (
     <div className="flex flex-col gap-3">
-      {/* eslint-disable-next-line no-restricted-syntax -- a modal over the window, never in a pane */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {STARTERS.map((s) => (
-          <button
-            key={s.word}
-            type="button"
-            onClick={() => name({ icon: ICONS[s.word], word: s.word, base: s.name, role: s.role })}
-            className="flex h-24 flex-col items-center justify-center gap-2 rounded-lg border border-border text-sm hover:bg-hover/30"
-          >
-            <span className="text-muted">{ICONS[s.word]}</span>
-            {s.word}
-          </button>
-        ))}
-      </div>
-      <div className="flex items-center gap-3 py-1 text-xs text-muted">
-        <span className="h-px flex-1 bg-border" />
-        or
-        <span className="h-px flex-1 bg-border" />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Way icon={<FolderOpen size={16} />} word="Open a folder" onClick={open} />
-        <Way icon={<GitBranch size={16} />} word="Clone a repository" onClick={() => setStep('clone')} />
-      </div>
+      <Way icon={<FolderOpen size={16} />} word="Open a folder" onClick={open} />
+      <Way icon={<GitBranch size={16} />} word="Clone a repository" onClick={() => setStep('clone')} />
+      <Way icon={<Plus size={16} />} word="Start empty" onClick={() => name({ icon: <Plus />, base: 'project' })} />
     </div>
   );
 }

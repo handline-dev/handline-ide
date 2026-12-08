@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asName, checkName, createParams, freeName, STARTERS, takenNames } from '#src/newTeam.ts';
+import { asName, checkName, createParams, freeName, takenNames } from '#src/newTeam.ts';
 
 describe('freeName', () => {
   it('keeps a free name and numbers a taken one past every taken number', () => {
@@ -13,20 +13,11 @@ describe('freeName', () => {
     expect(name.length).toBeLessThanOrEqual(32);
     expect(name).toMatch(/^a+-2$/);
   });
-
-  it('gives every tile a name the daemon takes', () => {
-    for (const s of STARTERS) expect(s.name).toMatch(/^[a-z][a-z0-9-]{0,31}$/);
-  });
-
-  it('gives every tile but Empty a role for its lead', () => {
-    for (const s of STARTERS) expect(Boolean(s.role)).toBe(s.word !== 'Empty');
-  });
 });
 
 describe('createParams', () => {
-  it('sends a folder and a role only when there is one', () => {
+  it('sends a folder only when there is one', () => {
     expect(createParams('team', {})).toEqual({ name: 'team' });
-    expect(createParams('writing', { role: 'r' })).toEqual({ name: 'writing', role: 'r' });
     expect(createParams('site', { folder: '/x/site' })).toEqual({ name: 'site', folder: '/x/site' });
   });
 });

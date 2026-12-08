@@ -44,4 +44,10 @@ export const CLUSTER_SEEDS: Record<string, Seed> = {
     d.sessions.clear();
     d.inbox.clear();
   },
+  /** A fresh install: no agent, workspace or project yet, the first start's walk from its first screen (HANDLINE_FAKE_SEEDS=fresh). */
+  fresh: (d) => {
+    d.sessions.clear();
+    d.inbox.clear();
+    d.admin.worktrees.repos = [];
+  },
 };

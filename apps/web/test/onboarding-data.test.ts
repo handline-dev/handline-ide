@@ -5,32 +5,27 @@ import { aiRows, resumeAt, stepsDone, type Facts } from '#src/onboarding/data/st
 // Codex is hidden from the screens but its rows still work when it is shown.
 const BOTH = ['claude', 'codex'];
 
-const none: Facts = { accounts: [], notify: 'default', notifySkipped: false, repos: 0, agents: 0 };
-const all = { ai: true, notify: true, project: true, agent: true };
+const none: Facts = { accounts: [], repos: 0, agents: 0 };
+const all = { ai: true, project: true, agent: true };
 
 describe('stepsDone', () => {
   it('reads each step from the machine', () => {
-    expect(stepsDone(none)).toEqual({ ai: false, notify: false, project: false, agent: false });
-    const f: Facts = { ...none, accounts: [{ login_state: 'ok' }], notify: 'granted', repos: 1, agents: 1 };
+    expect(stepsDone(none)).toEqual({ ai: false, project: false, agent: false });
+    const f: Facts = { ...none, accounts: [{ login_state: 'ok' }], repos: 1, agents: 1 };
     expect(stepsDone(f)).toEqual(all);
-  });
-  it('ticks notifications on a skip or where the browser has none', () => {
-    expect(stepsDone({ ...none, notifySkipped: true }).notify).toBe(true);
-    expect(stepsDone({ ...none, notify: 'unsupported' }).notify).toBe(true);
-    expect(stepsDone({ ...none, notify: 'denied' }).notify).toBe(false);
   });
 });
 
 describe('resumeAt', () => {
   it('opens where the person left when that step is still open', () => {
-    expect(resumeAt({ ...all, notify: false, project: false }, 2)).toBe(2);
+    expect(resumeAt({ ...all, project: false }, 1)).toBe(1);
   });
   it('moves on to the next open step, wrapping round', () => {
-    expect(resumeAt({ ...all, notify: false, agent: false }, 2)).toBe(3);
-    expect(resumeAt({ ...all, ai: false }, 2)).toBe(0);
+    expect(resumeAt({ ...all, agent: false }, 1)).toBe(2);
+    expect(resumeAt({ ...all, ai: false }, 1)).toBe(0);
   });
   it('clamps a kept step out of range', () => {
-    expect(resumeAt({ ...all, agent: false }, 9)).toBe(3);
+    expect(resumeAt({ ...all, agent: false }, 9)).toBe(2);
   });
 });
 

@@ -1,20 +1,22 @@
-// Onboarding's progress and whether its modal is open. Done-ness comes from the daemon (steps.ts); this browser keeps only that the modal
-// has opened once, the step it was closed on, a skipped notifications step and a hidden sidebar card.
+// Onboarding's progress and what of it is open: the first screen that picks the mode, or the steps' modal. Done-ness comes from the daemon
+// (steps.ts); this browser keeps only that it has opened once, the step it was closed on, that the mode was picked and a hidden card.
 import { useAccounts, useAgents, useFoundLogins, useRepos, useStatus, useWrite } from '@handline/app-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { setAppMode, type AppMode } from '#src/layout/appMode.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
 import { aiRows, resumeAt, STEPS, stepsDone } from '#src/onboarding/data/steps.ts';
 
-type Kept = { opened: boolean; step: number; notifySkipped: boolean; cardHidden: boolean };
+type Kept = { opened: boolean; step: number; cardHidden: boolean };
 const KEY = 'onboarding';
-const FRESH: Kept = { opened: false, step: 0, notifySkipped: false, cardHidden: false };
+const FRESH: Kept = { opened: false, step: 0, cardHidden: false };
 const clamp = (step: number) => Math.min(Math.max(step, 0), STEPS.length - 1);
 const permission = (): NotificationPermission | 'unsupported' =>
   typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 
 let kept: Kept = { ...FRESH, ...read<Partial<Kept>>(KEY, {}) };
 let open = false;
+let picking = false;
 let notify = permission();
 const { emit, subscribe } = listeners();
 const keep = (patch: Partial<Kept>) => {
@@ -44,13 +46,21 @@ export const closeOnboarding = () => {
   open = false;
   emit();
 };
+/** The first screen's pick: the app turns to that mode and the steps open over it. */
+export const pickMode = (mode: AppMode, step: number) => {
+  setAppMode(mode);
+  picking = false;
+  openOnboarding(step);
+};
 export const useOnboardingOpen = () => useSyncExternalStore(subscribe, () => open);
+export const useModePickOpen = () => useSyncExternalStore(subscribe, () => picking);
 const useKept = () => useSyncExternalStore(subscribe, () => kept);
 const useNotify = () => useSyncExternalStore(subscribe, () => notify);
 
 export const resetOnboardingForTest = () => {
   kept = { ...FRESH };
   open = false;
+  picking = false;
   notify = permission();
   write(KEY, undefined);
   emit();
@@ -66,19 +76,19 @@ export function useOnboarding() {
   const loaded = status.isSuccess && accounts.isSuccess && repos.isSuccess && agents.isSuccess;
   const done = stepsDone({
     accounts: accounts.data?.accounts ?? [],
-    notify: perm,
-    notifySkipped: k.notifySkipped,
     repos: repos.data?.repos.length ?? 0,
     agents: agents.data?.agents.length ?? 0,
   });
   const doneCount = STEPS.filter((s) => done[s]).length;
   const allDone = doneCount === STEPS.length;
   const resumeStep = resumeAt(done, k.step);
-  // Opens by itself once; an install that already has agents is not walked through it.
+  // The first screen opens by itself once; an install that already has agents is not walked through it.
   const fresh = loaded && !k.opened && !allDone && !agents.data?.agents.length;
   useEffect(() => {
-    if (fresh) openOnboarding(resumeStep);
-  }, [fresh, resumeStep]);
+    if (!fresh) return;
+    picking = true;
+    keep({ opened: true });
+  }, [fresh]);
   return {
     loaded,
     steps: STEPS.map((id) => ({ id, done: done[id] })),
@@ -103,7 +113,6 @@ export function useOnboarding() {
         emit();
       }
     },
-    skipNotify: () => keep({ notifySkipped: true }),
   };
 }
 
