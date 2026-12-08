@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DaemonClient, memoryPair, PROTOCOL, type MasterSays, type Node, type Transport } from '@handline/client';
 import type { KV } from '@handline/app-core/shared';
 import { doorUrl, higher, keep, keptFor, masterConnect, withNodes, type Kept } from '#src/connection/cluster.ts';
+import { daemonUrl } from '#src/connection/daemon.ts';
 
 // Machines by url, each answering hello as the master it names (null: a daemon that names none); a url left out does not answer.
 function machines(at: Record<string, MasterSays | null>) {
@@ -41,6 +42,14 @@ describe('the kept machines', () => {
     expect(doorUrl({ addr: '127.0.0.1:7462', fp: '' })).toBe('ws://127.0.0.1:7462/rpc');
     expect(doorUrl({ addr: 'mini.tail1.ts.net:7443', fp: '' })).toBe('ws://mini.tail1.ts.net:7443/rpc');
     expect(doorUrl({ addr: '10.0.0.2:7443', fp: '' })).toBeNull();
+  });
+
+  it('open the joined master the shell loads the page on: a plain Tailscale door is not refused, a plain LAN address is', () => {
+    const page = { protocol: 'http:', host: '127.0.0.1:17444' };
+    const at = (daemon: string) => daemonUrl(`?daemon=${encodeURIComponent(daemon)}`, page).insecure;
+    expect(at('ws://mini.tail1.ts.net:7443/rpc')).toBe(false);
+    expect(at('ws://10.0.0.2:7443/rpc')).toBe(true);
+    expect(at('ws://mini.ts.net.example.com:7443/rpc')).toBe(true);
   });
 
   it('follow node.status and keep the page url first', () => {

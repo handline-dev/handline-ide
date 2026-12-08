@@ -1,10 +1,11 @@
 import type { KV } from '@handline/app-core/shared';
+import { isTailscaleHost } from '@handline/client';
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 /** The daemon's WebSocket: `?daemon=`, else `/rpc` on the page's own origin - the daemon that served a built page, or in development the
- * vite server's tunnel to the daemon (HANDLINE_LISTEN_WS). Plain ws is for loopback or the page's own origin only; a daemon listener off
- * loopback should be served over https, or its token travels in clear. */
+ * vite server's tunnel to the daemon (HANDLINE_LISTEN_WS). Plain ws is for loopback, the page's own origin, this machine's own address and
+ * a Tailscale name, the plain doors the desktop shell joins too; any other daemon should be served over https, or its token travels in clear. */
 export function daemonUrl(
   search: string,
   loc: { protocol: string; host: string },
@@ -17,7 +18,8 @@ export function daemonUrl(
   let insecure = true;
   try {
     const u = new URL(given);
-    insecure = u.protocol !== 'wss:' && !LOOPBACK.has(u.hostname) && u.host !== loc.host && u.hostname !== ownHost;
+    const plainDoor = LOOPBACK.has(u.hostname) || u.hostname === ownHost || isTailscaleHost(u.hostname);
+    insecure = u.protocol !== 'wss:' && u.host !== loc.host && !plainDoor;
   } catch {
     /* not a URL */
   }
