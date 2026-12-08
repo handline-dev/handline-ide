@@ -317,8 +317,8 @@ export function TurnLine({
   const dismiss = useWrite('warning.dismiss');
   const notice = p.warning?.kind === 'notice' && p.id ? p.id : null;
   const whoOf = () => {
-    if (proposal) return proposal.requested_by ? nameOf(proposal.requested_by) : 'daemon';
-    return daemon ? 'daemon' : nameOf(p.agent!);
+    if (proposal) return proposal.requested_by ? nameOf(proposal.requested_by) : 'Handline';
+    return daemon ? 'Handline' : nameOf(p.agent!);
   };
   const fullMeta = () => {
     if (proposal?.reason) return preview(proposal.reason);
@@ -356,7 +356,7 @@ export function TurnLine({
             ? ago(p.last_at)
             : [
                 until ? `back ${until}` : ASK[p.kind],
-                daemon ? 'daemon' : nameOf(p.agent!),
+                daemon ? 'Handline' : nameOf(p.agent!),
                 p.task !== null && `T${p.task}`,
                 p.ask && preview(p.ask),
                 ago(p.last_at),

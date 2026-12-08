@@ -133,7 +133,7 @@ const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
     return { label: baseName(path), icon: isMarkdownPath(path) ? kinds.markdown.icon : <FileCode size={14} /> };
   }
   const hr = opened(kind, 'proposal');
-  if (hr) return { label: `HR ${hr}`, icon: kinds.markdown.icon };
+  if (hr) return { label: `Proposal ${hr}`, icon: kinds.markdown.icon };
   if (opened(kind, 'offer')) return { label: 'Review offer', icon: kinds.markdown.icon };
   const text = opened(kind, 'text') ?? opened(kind, 'doc');
   if (text) return { label: text.slice(text.indexOf('/') + 1), icon: kinds.markdown.icon };

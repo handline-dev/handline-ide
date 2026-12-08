@@ -25,7 +25,7 @@ describe('where a navigate from the shell goes', () => {
     expect(at('agent', 'ada', 'stall')).toEqual({ to: 'agent', key: 'ada' });
     expect(at('task', '42', 'task_done')).toEqual({ to: 'page', opens: 'task:42', label: 'T42' }); // local-ref-ok: the label format
     expect(at('tasks', '42', 'task_done')).toEqual({ to: 'page', opens: 'task:42', label: 'T42' }); // local-ref-ok: the label format
-    expect(at('proposals', '7', 'proposal.raised')).toEqual({ to: 'page', opens: 'proposal:7', label: 'HR 7' });
+    expect(at('proposals', '7', 'proposal.raised')).toEqual({ to: 'page', opens: 'proposal:7', label: 'Proposal 7' });
     expect(at('account', 'work', 'account_out')).toEqual({ to: 'page', opens: 'usage', label: 'Usage' });
     expect(at('inbox', '311', 'prompt_asked')).toEqual({ to: 'page', opens: 'requests', label: 'Requests' });
   });
