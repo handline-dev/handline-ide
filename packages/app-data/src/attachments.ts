@@ -226,7 +226,7 @@ export const urlOf = (call: Call, id: string, { thumb }: { thumb: boolean }): Pr
 };
 
 /** Released originals kept for stepping back to them, oldest first (Map order), up to this many bytes in all. */
-export const KEPT_ORIGINALS_BYTES = 200 * 1024 * 1024;
+export const KEPT_ORIGINALS_BYTES = 50 * 1024 * 1024;
 const kept = new Map<string, number>();
 const dropOriginal = (key: string) => {
   kept.delete(key);
