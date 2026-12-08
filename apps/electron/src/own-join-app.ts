@@ -70,6 +70,7 @@ export function ownJoinApp(o: { home: string; join: (link: string, home: string)
   return {
     join,
     joined,
+    client: () => o.own.client(),
     /** The master the own home obeys, by whatever it is known yet: the address it joined, the node its home kept, the shell's hello. */
     obeys: (host: string, node: string): boolean => {
       const j = joined();

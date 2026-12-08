@@ -142,9 +142,8 @@ export function serveClusters(o: {
   return { clusters, follow: serveAppUpdate(clusters, o.app) };
 }
 
-/** Each engine tells its master what this app runs and has ready and the channel it reads; while a master asks (node.heartbeat's
- * app_update), this app follows it, looked at as often as a heartbeat comes. Quitting says nothing is ready and no channel: an
- * engine that outlives the app has none. */
+/** Each runner home tells its master what this app runs, has ready and reads, again at each heartbeat for a home that became a runner
+ * meanwhile; while a master asks (node.heartbeat's app_update), this app follows it. Quitting says nothing is ready and no channel. */
 function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
   const tell = () =>
     clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' });
@@ -157,14 +156,10 @@ function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
     flow: a.flow,
     install: a.install,
     windowOpen: a.windowOpen,
-    askMaster: async () => {
-      const m = clusters.masterAsk();
-      if (!m) throw new Error('the master is not reached');
-      const r = await m.link.call('devices.update_all', {});
-      if (r.updated.length === 0) throw new Error(r.refused[0] ? `${r.refused[0].name}: ${r.refused[0].reason}` : 'nothing to update');
-    },
+    askMaster: () => clusters.updateAll(),
   });
   const look = () => {
+    tell();
     if (a.channel.own) follow.take(clusters.masterAsk()?.ask ?? null);
   };
   look();

@@ -51,7 +51,7 @@ export interface ClusterDeps {
   /** The list changed: a join, a leave, a master that answers or stops answering, a name learned. */
   changed(): void;
   /** This Mac's own home: a first join joins it, not a new engine; its cluster is the page's own ('' here). */
-  own?: { join: OwnJoin; joined(): Joined | null; obeys(host: string, node: string): boolean };
+  own?: { join: OwnJoin; joined(): Joined | null; obeys(host: string, node: string): boolean; client(): Pick<MasterLink, 'call'> };
 }
 
 /** Where the engine of cluster `id` keeps its home: beside this Mac's own (~/.handline-clusters/<id>). */
@@ -82,6 +82,8 @@ export interface AppState {
 export class Clusters {
   private live = new Map<string, Live>();
   private app: AppState | null = null;
+  /** What app.json says in each home, as written last. */
+  private said = new Map<string, string>();
   private joining: Promise<unknown> = Promise.resolve();
   private d: ClusterDeps;
   constructor(d: ClusterDeps) {
@@ -159,6 +161,7 @@ export class Clusters {
     const twin = node ? [...this.live.values()].find((l) => masterNodeOf(l) === node) : undefined;
     if (twin) throw new Error(`This Mac is already in ${this.list().find((c) => c.id === twin.id)?.name ?? twin.joined.master.host}`);
     if (this.d.own && (await this.d.own.join.takes())) {
+      this.fresh(this.d.home); // before the join, whose restart makes it a runner: never the last master's ask, nor no app.json
       const j = await this.d.own.join.join(link);
       return { id: '', name: j.master.host, daemon: masterUrl(j.master), token: j.master.token, reachable: false, master: false };
     }
@@ -183,7 +186,10 @@ export class Clusters {
   /** Leaves a cluster: Off there, so its agents here hand over, then this Mac's device revoked, the engine stopped and its home
    * removed. A master that does not answer, or refuses, is no reason to stay: the device stays listed there until its owner revokes it. */
   async leave(id: string): Promise<void> {
-    if (id === '' && this.d.own) return this.d.own.join.leave();
+    if (id === '' && this.d.own) {
+      await this.d.own.join.leave();
+      return this.clear(this.d.home);
+    }
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that cluster');
     if (l.joined.led) throw new Error("this Mac is that cluster's master: make another of its machines the master first");
@@ -258,7 +264,7 @@ export class Clusters {
   }
 
   private run({ id, home, port, joined }: { id: string; home: string; port: number | undefined; joined: Joined }): ShellCluster {
-    if (this.app) writeApp(home, this.app);
+    this.say(home);
     const engine = this.d.engine(home, port);
     const now = { joined }; // the link reads it at each connect, so it exists before the link
     const link = this.d.link(() => now.joined);
@@ -282,26 +288,60 @@ export class Clusters {
     return this.list().find((c) => c.id === id)!;
   }
 
-  /** Tells each engine's master, through its heartbeat, what this app runs and has ready. */
-  tellApp(a: AppState): void {
-    if (this.app && JSON.stringify(this.app) === JSON.stringify(a)) return; // a download's progress changes nothing here
-    this.app = a;
-    for (const l of this.live.values()) writeApp(l.home, a);
+  /** The homes whose runner obeys a master, each with the shell's connection to it: the own home once joined (the shell's own
+   * connection), then each engine's. */
+  private runners(): { home: string; link: Pick<MasterLink, 'call'> }[] {
+    const own = this.d.own?.joined() ? [{ home: this.d.home, link: this.d.own.client() }] : [];
+    return [...own, ...[...this.live.values()].map((l) => ({ home: l.home, link: l.link }))];
   }
 
-  /** What a master asks of this app through an engine (app-update.json, where its runner keeps node.heartbeat's app_update), with
-   * that engine's link to it; null while no master asks (none reached, or one that runs no release). */
-  masterAsk(): { ask: MasterAsk; link: MasterLink } | null {
-    for (const l of this.live.values()) {
+  /** Tells each runner's master, through its heartbeat, what this app runs and has ready. */
+  tellApp(a: AppState): void {
+    this.app = a;
+    for (const r of this.runners()) this.say(r.home);
+  }
+
+  /** app.json in `home`, written only when it would change: a download's progress changes nothing here. */
+  private say(home: string): void {
+    if (!this.app) return;
+    const text = JSON.stringify(this.app);
+    if (this.said.get(home) === text) return;
+    if (writeApp(home, this.app)) this.said.set(home, text);
+  }
+
+  /** A home about to become a runner: no ask of a master it obeyed before, and app.json as this app is now. */
+  private fresh(home: string): void {
+    this.clear(home);
+    this.say(home);
+  }
+
+  /** Neither file in `home`: its runner is gone, and what it kept is no master's ask any more. */
+  private clear(home: string): void {
+    this.said.delete(home);
+    for (const f of ['app.json', 'app-update.json']) fs.rmSync(path.join(home, f), { force: true });
+  }
+
+  /** What a master asks of this app through a runner (app-update.json, where it keeps node.heartbeat's app_update), with the shell's
+   * connection to that master; null while no master asks (none reached, or one that runs no release). */
+  masterAsk(): { ask: MasterAsk; link: Pick<MasterLink, 'call'> } | null {
+    for (const r of this.runners()) {
       try {
-        const text = fs.readFileSync(path.join(l.home, 'app-update.json'), 'utf8');
+        const text = fs.readFileSync(path.join(r.home, 'app-update.json'), 'utf8');
         const ask = masterAsk(JSON.parse(text));
-        if (ask) return { ask, link: l.link };
+        if (ask) return { ask, link: r.link };
       } catch {
-        /* none asked through this engine */
+        /* none asked through this runner */
       }
     }
     return null;
+  }
+
+  /** Update pressed here: the master that asks updates every machine, this Mac with them. */
+  async updateAll(): Promise<void> {
+    const m = this.masterAsk();
+    if (!m) throw new Error('the master is not reached');
+    const r = await m.link.call('devices.update_all', {});
+    if (r.updated.length === 0) throw new Error(r.refused[0] ? `${r.refused[0].name}: ${r.refused[0].reason}` : 'nothing to update');
   }
 
   /** The cluster's name, as its master's hello gives it, kept for when it does not answer. */
@@ -332,15 +372,17 @@ const masterNodeOf = (l: Live): string => masterOf(l.link.hello)?.node ?? l.join
 
 /** app.json in an engine's home, replaced whole so its heartbeat never reads half of it. A write that fails leaves the master with what
  * it heard last: it never stops a join, an engine's start or the app's own update. */
-function writeApp(home: string, a: AppState): void {
+function writeApp(home: string, a: AppState): boolean {
   const file = path.join(home, 'app.json');
   try {
     fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version: a.version, ready: a.ready, channel: a.channel, own: a.own }), {
       mode: 0o600,
     });
     fs.renameSync(`${file}.tmp`, file);
+    return true;
   } catch (e) {
     console.error(`clusters: ${file} not written:`, e);
+    return false;
   }
 }
 
