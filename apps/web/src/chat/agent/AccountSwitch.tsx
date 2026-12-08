@@ -7,6 +7,7 @@ import { labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, ty
 import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Clock, TriangleAlert } from 'lucide-react';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { clock, useNow } from '#src/format/time.ts';
 import { useRef } from 'react';
 import { Facts, HandoffLines } from '#src/chat/CompactionLine.tsx';
@@ -49,11 +50,12 @@ export function MoveSteps({ agent }: { agent: string }) {
       {m.background && (
         <button
           type="button"
-          className="shrink-0 rounded px-1 font-medium text-accent hover:bg-hover disabled:opacity-50"
+          className="relative shrink-0 rounded px-1 font-medium text-accent hover:bg-hover disabled:opacity-50"
           disabled={moveNow.isPending}
           onClick={moveAgentNow}
         >
-          Move now
+          <span className={moveNow.isPending ? 'invisible' : ''}>Move now</span>
+          {moveNow.isPending && <Spinner size={12} className="absolute inset-0 m-auto" />}
         </button>
       )}
     </span>

@@ -38,7 +38,7 @@ export function LandedUnseen({ t }: { t: TaskDetail }) {
   return (
     <span className="flex items-center justify-between gap-2 text-xs text-muted">
       Landed without your look
-      <Button disabled={reopen.isPending} onClick={() => reopen.mutate({ task: t.id }, { onError: sayRefusal })}>
+      <Button busy={reopen.isPending} onClick={() => reopen.mutate({ task: t.id }, { onError: sayRefusal })}>
         Reopen
       </Button>
     </span>

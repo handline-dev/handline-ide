@@ -86,8 +86,8 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
       )}
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={() => close()}>Cancel</Button>
-        <Button type="submit" variant="primary" icon={<Plus />} disabled={!ready || create.isPending}>
-          {create.isPending ? 'Creating…' : 'Create'}
+        <Button type="submit" variant="primary" icon={<Plus />} disabled={!ready} busy={create.isPending}>
+          Create
         </Button>
       </div>
     </form>

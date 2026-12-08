@@ -135,7 +135,7 @@ function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: strin
   };
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button variant="primary" icon={<Plus />} disabled={add.isPending} onClick={addAccount}>
+      <Button variant="primary" icon={<Plus />} busy={add.isPending} onClick={addAccount}>
         Add account
       </Button>
       {!!add.error && (
@@ -214,7 +214,7 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
         {/* The same buttons side by side; Remove alone at the right. Rename is the pencil by the name. */}
         {!out && <Login account={a} bare />}
         <Button
-          disabled={save.isPending}
+          busy={save.isPending}
           title={a.paused ? 'New agents may start here again' : 'Agents already here keep working; new ones go to other accounts'}
           onClick={togglePaused}
         >
@@ -288,15 +288,15 @@ export function Login({
       <p className="flex items-center gap-2 text-sm text-muted">
         <Spinner />
         Logging in
-        <Button variant="ghost" disabled={cancel.isPending} onClick={() => cancel.mutate({ login_id: id })}>
+        <Button variant="ghost" busy={cancel.isPending} onClick={() => cancel.mutate({ login_id: id })}>
           Cancel
         </Button>
       </p>
     );
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <Button disabled={login.isPending} onClick={() => login.mutate({ account: a.name })}>
-        {login.isPending ? 'Starting…' : a.login_state === 'ok' ? 'Log in again' : 'Log in'}
+      <Button busy={login.isPending} onClick={() => login.mutate({ account: a.name })}>
+        {a.login_state === 'ok' ? 'Log in again' : 'Log in'}
       </Button>
       {!bare && <AccountEmail account={a} before="as" />}
       {a.login?.state === 'failed' && (
@@ -342,11 +342,11 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
       size="sm"
       footer={
         <>
-          <Button disabled={cancel.isPending} onClick={stop}>
+          <Button busy={cancel.isPending} onClick={stop}>
             Cancel
           </Button>
-          <Button variant="primary" icon={<Check />} disabled={!code.trim() || sendCode.isPending} onClick={submit}>
-            {sendCode.isPending ? 'Sending…' : 'Submit'}
+          <Button variant="primary" icon={<Check />} disabled={!code.trim()} busy={sendCode.isPending} onClick={submit}>
+            Submit
           </Button>
         </>
       }

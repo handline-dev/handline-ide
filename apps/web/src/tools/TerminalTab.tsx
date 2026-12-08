@@ -325,8 +325,8 @@ function StartTerminal({ agent }: { agent: string }) {
   const start = useWrite('session.start', agent);
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2">
-      <Button variant="primary" icon={<Play />} disabled={start.isPending} onClick={() => start.mutate({ agent })}>
-        {start.isPending ? 'Starting…' : 'Start terminal'}
+      <Button variant="primary" icon={<Play />} busy={start.isPending} onClick={() => start.mutate({ agent })}>
+        Start terminal
       </Button>
       {start.error ? <span className="text-xs text-term-ink">Could not start it: try again</span> : null}
     </div>
