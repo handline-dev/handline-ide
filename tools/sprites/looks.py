@@ -2,6 +2,7 @@
 # hair), snapped to its own pixel grid: people/<n>.png. Its hair and clothes are taken onto the base figure, so they
 # move with every frame: what is worn on the head as a layer moved with the head; the shirt's own pixels onto the base
 # torso; the sleeves', trousers' and shoes' colours onto the limbs. Skin is a palette swap of the base skin.
+import colorsys
 import os
 from collections import Counter
 from functools import lru_cache
@@ -18,6 +19,9 @@ RISE, SIDE, BACK = 4, 2, 4  # how far a hat or hair may reach over the bare skul
 DRAPE = 4  # rows under the head that what is worn on it may hang (a hijab on the shoulders); a look may set its own
 FACE = np.s_[34:38, 19:28]  # the front head's cheeks and nose, below the eyes: the picture's own skin
 MOUTH_ROWS = np.s_[36:42, 17:31]  # where a front face's mouth is
+CROWN = 28  # the front head's rows above the forehead: hair and what is worn there
+CHIN = np.s_[38:44, 14:34]  # under the front face's mouth: a beard
+EYES = 30  # from the eyes' row down a mark on the back of a head reads as a face
 # each person's skin tone, the base's main skin tone becomes this
 LOOKS = [dict(skin=c) for c in (
     (254, 200, 167), (171, 111, 77), (172, 110, 77), (250, 222, 200), (254, 209, 162), (254, 209, 164),
@@ -208,6 +212,7 @@ def person(n):
         out[view] = dict(hair=head_layer(place_(view, 'head'), B, skin, tone, body_n, view, LOOKS[n].get('drape', DRAPE),
                                          LOOKS[n].get('cap', (RISE, SIDE))),
                          torso=torso_layer(Bd, B, skin), body=Bd)
+    out['back']['hair'] = back_head(out['back']['hair'], out['front']['hair'], base_cell('back'), tone)
     Bf, Cf = base_cell('front'), out['front']['body']
     arm = np.zeros((H_, W_), bool)
     (roots, aw, _), r0 = g.B['arm'], g.B['shoe'][0]
@@ -384,6 +389,88 @@ def within_head(out, B, view, rise=RISE, side=SIDE):
                 cut |= comp
         edge = (out[..., 3] > 0) & ~is_dark(out) & neighbours(cut)
         out[edge] = (*K, 255)
+    return out
+
+
+def kin(c, u):
+    """Two colours of one family: both grey, or of nearly one hue."""
+    (h1, s1, _), (h2, s2, _) = (colorsys.rgb_to_hsv(*(v / 255 for v in x)) for x in (c, u))
+    if s1 < 0.15 or s2 < 0.15:
+        return s1 < 0.15 and s2 < 0.15
+    return min(abs(h1 - h2), 1 - abs(h1 - h2)) < 0.06
+
+
+def back_head(out, front, B, tone):
+    """The back of a head shows no face. The image model often draws the front's onto it: eyes and a mouth as small
+    dark marks low in the hair or hood, a beard under a hat. A beard (the front chin's colours, none of them on the
+    front head's top nor of its family, nor skin) becomes the base's bare nape; a small mark much darker than the
+    head's main colour, low on the head (or one or two pixels anywhere), takes the colour round it. Lines that are the
+    drawing's own (the outline, a brim, a parting high on the head, a broad shade, an edge between two things) stay."""
+    out = out.copy()
+    yy = np.arange(H_)[:, None] + np.zeros((1, W_), int)
+    px = lambda a, m: Counter(tuple(int(v) for v in p[:3]) for p in a[m])
+    fon = (front[..., 3] > 0) & ~is_dark(front)
+    top = px(front, fon & (yy < CROWN))
+    chin = np.zeros_like(fon)
+    chin[CHIN] = True
+    skin_t = [tone[c] for c in SKIN_BASE[:4]]  # not the ears' dark tone, near a beard's brown
+    swatch = lambda c: np.array([[(*c, 255)]], np.uint8)
+    beard = [c for c, k in px(front, fon & chin).items()
+             if k >= 3 and not any(kin(c, u) for u in top) and not near(swatch(c), skin_t, 40)[0, 0]]
+    on = out[..., 3] > 0
+    if beard:
+        cand = on & ~is_dark(out) & ~near(out, skin_t, 40) & ~near(out, list(top), 30) & (yy >= EYES)
+        whisker = np.zeros_like(on)
+        for y, x in zip(*np.nonzero(cand)):
+            whisker[y, x] = any(kin(tuple(int(v) for v in out[y, x, :3]), c) for c in beard)
+        # with the beard, its own lines: those beside nothing of the head but beard
+        whisker |= on & is_dark(out) & (yy >= EYES) & neighbours(whisker) & ~neighbours(on & ~is_dark(out) & ~whisker)
+        for y, x in zip(*np.nonzero(whisker)):
+            out[y, x] = 0
+            if B[y, x, 3]:
+                c = tuple(int(v) for v in B[y, x, :3])
+                if near(B[y:y + 1, x:x + 1], SKIN_BASE, 30)[0, 0]:
+                    c = tone[min(SKIN_BASE, key=lambda s: sum(abs(a - b) for a, b in zip(s, c)))]
+                out[y, x] = (*c, 255)
+        on = out[..., 3] > 0
+    inside = on & ~around(~on)
+    lum = out[..., :3].astype(int).sum(-1)
+    main = mode(out, on & ~is_dark(out))
+    mark = inside & (lum < 0.75 * sum(main)) if main else np.zeros_like(on)
+    outline = on & is_dark(out) & ~inside
+    comps = [comp for c in px(out, mark) for comp in components(mark & near(out, [c], 1))]  # each colour apart
+    # a line of the drawing reaches the outline, by itself or through other short dark lines (a brim through its
+    # shade); an eye's dot does not count, though it touch one
+    joined, grew = outline.copy(), True
+    while grew:
+        grew = False
+        for comp in comps:
+            dim = lum[comp].max() < 0.6 * sum(main)  # a line or deep shade, not a mid tone of the hair
+            if dim and comp.sum() <= 16 and not (comp & joined).any() and (around(comp) & joined).any():
+                joined |= comp
+                grew = True
+    for comp in comps:
+        ys = np.nonzero(comp)[0]
+        side = list(px(out, around(comp) & on & ~mark & ~is_dark(out)))
+        edge = any(not kin(a, b) for a in side for b in side)  # between two things (a hat and the nape)
+        if comp.sum() > 16 or (ys.mean() < EYES and comp.sum() > 2) or edge or ((comp & joined).any() and comp.sum() >= 6):
+            mark &= ~comp
+    for _ in range(8):
+        todo = mark & neighbours(on & ~mark)
+        if not todo.any():
+            break
+        for y, x in zip(*np.nonzero(todo)):
+            win, ok = out[y - 1:y + 2, x - 1:x + 2], (on & ~mark)[y - 1:y + 2, x - 1:x + 2] & ~is_dark(out[y - 1:y + 2, x - 1:x + 2])
+            c = mode(win, ok)
+            if c:
+                out[y, x] = (*c, 255)
+                mark[y, x] = False
+    for _ in range(3):  # the beard's outline, left bordering nothing of the head
+        lone = (yy >= EYES) & is_dark(out) & ~neighbours(on & ~is_dark(out))
+        if not lone.any():
+            break
+        out[lone] = 0
+        on = out[..., 3] > 0
     return out
 
 
