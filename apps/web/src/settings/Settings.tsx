@@ -88,15 +88,7 @@ function Frame() {
       {/* Over the menu, not above it: its grey runs up to the window's top edge. */}
       <LayerDragStrip className="absolute left-0 top-0 w-56" />
       <div className="flex min-h-0 flex-1">
-        <SettingsMenu
-          section={section}
-          ws={ws}
-          agent={agent}
-          go={go}
-          cluster={cluster}
-          setCluster={setCluster}
-          joined={joined.length > 0}
-        />
+        <SettingsMenu section={section} ws={ws} agent={agent} go={go} cluster={cluster} setCluster={setCluster} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="app-drag layer-drag flex h-10 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
             <h1 className="text-sm font-medium text-fg">Settings</h1>

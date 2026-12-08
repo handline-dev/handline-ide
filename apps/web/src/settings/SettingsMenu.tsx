@@ -33,10 +33,9 @@ export interface MenuProps {
   go: (s: Section, ws?: string, agent?: string) => void;
   cluster: string;
   setCluster: (c: string) => void;
-  joined: boolean;
 }
 
-export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, joined }: MenuProps) {
+export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: MenuProps) {
   const onboarding = useOnboarding();
   const item = (s: Section) => (
     <button
@@ -67,7 +66,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, join
       {onboarding.loaded && !onboarding.allDone && item('onboarding')}
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Cluster</div>
-      {joined && <ClusterPicker value={cluster} onChange={setCluster} />}
+      <ClusterPicker value={cluster} onChange={setCluster} />
       {item('devices')}
       {item('accounts')}
       {item('projects')}

@@ -1,7 +1,9 @@
-// At the top of Settings' menu, with joined clusters: whose settings show, this Mac's cluster or a joined one.
-import { ChevronDown, Laptop, Network, TriangleAlert } from 'lucide-react';
+// At the top of Settings' menu: whose settings show, this Mac's cluster or a joined one, and joining another with a link.
+import { ChevronDown, Laptop, Link2, Network, TriangleAlert } from 'lucide-react';
+import { joinWithLink } from '#src/connection/join.tsx';
+import { shell } from '#src/shell.ts';
 import { InCluster, useClusterName, useJoined, useOnline, type Joined } from '#src/connection/clusters.tsx';
-import { Menu, MenuItem } from '#src/ui/Menu.tsx';
+import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 
 export function ClusterPicker({ value, onChange }: { value: string; onChange: (cluster: string) => void }) {
   const joined = useJoined();
@@ -34,6 +36,14 @@ export function ClusterPicker({ value, onChange }: { value: string; onChange: (c
             </InCluster>
           </MenuItem>
         ))}
+        {shell()?.joinCluster && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={<Link2 size={14} />} onClick={() => void joinWithLink()}>
+              Join with a link
+            </MenuItem>
+          </>
+        )}
       </Menu>
     </div>
   );

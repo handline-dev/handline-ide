@@ -12,16 +12,15 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { ArchiveX, Check, ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
+import { ArchiveX, Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
-import { joinWithLink, leaveCluster } from '#src/connection/join.tsx';
+import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
-import { shell } from '#src/shell.ts';
 import { toast } from '#src/ui/toast.tsx';
 import {
   MASTER,
@@ -160,11 +159,6 @@ export function DevicesTab({ open: start }: { open?: string }) {
       title={<ClusterName />}
       action={
         <div className="flex items-center gap-2">
-          {shell()?.joinCluster && (
-            <Button icon={<Link2 />} onClick={() => void joinWithLink()}>
-              Join with a link
-            </Button>
-          )}
           <Button icon={<Plus />} onClick={() => void openPairSheet()}>
             Connect a device
           </Button>
