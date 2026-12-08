@@ -5,7 +5,7 @@ import { figuresOf } from '#src/town/sheet.ts';
 import { FRONT, inFront, roomOf, SQUARE, WALL_H, WALL_T, WALLS, type Block, type Room } from '#src/town/room.ts';
 
 const person = (key: string, activity: Activity): Person => ({ key, name: key, activity, doing: null, queue: 0, cached: false });
-const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [], hq: true });
+const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, turn: 0, hq: true });
 /** A desk's top is the one block of a desk with a tag. */
 /** The walls inside `r`, which share the outer walls' part. */
 const inner = (r: Room) => (b: Block) => b.part === WALLS && b.from[0] >= 0 && b.from[2] >= 0 && b.to[0] <= r.w;

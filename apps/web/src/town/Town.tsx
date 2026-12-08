@@ -5,6 +5,7 @@ import { useAgents, useNav, useRead } from '@handline/app-data';
 import { useNow } from '#src/format/time.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 import { useRequests } from '#src/requests/data.ts';
+import { useTurnCount } from '#src/requests/shared.tsx';
 import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
@@ -56,13 +57,14 @@ export function TownTab() {
   const agents = all.data?.agents;
   // A city laid out before the teams are read is only the HQ, drawn up close, which the real city then replaces: nothing until then.
   const mine = (!!workspaces || teams.isError) && (!!agents || all.isError);
-  const { turn } = useRequests();
+  const { turn, workspaces: counts } = useRequests();
+  const allTurn = useTurnCount();
   // A prompt cache runs out with no event, so the town looks again each minute.
   const now = useNow(60_000);
   const seats = useRead('agents.list', {}).data?.agents;
   const town = useMemo(
-    () => townOf({ workspaces: workspaces ?? [], agents: agents ?? [], seats: seats ?? [], turn, now }),
-    [workspaces, agents, seats, turn, now],
+    () => townOf({ workspaces: workspaces ?? [], agents: agents ?? [], seats: seats ?? [], turn, counts, now }),
+    [workspaces, agents, seats, turn, counts, now],
   );
   // The joined clusters' buildings stand after this board's; null until they are read, so the city is laid out once.
   const [joined, setAway] = useState<Away[] | null>(null);
@@ -94,10 +96,10 @@ export function TownTab() {
       lead: null,
       people,
       working: people.filter((p) => p.activity === 'working').length,
-      decisions: town.decisions,
+      turn: allTurn,
       hq: true,
     };
-  }, [town, pins]);
+  }, [town, pins, allTurn]);
   // A person's chat tab shows their face, as drawn in their office; one of no workspace, as drawn in the HQ.
   const rows = useMemo(() => new Map([...figuresOf(hq.people), ...houses.flatMap(facesOf)]), [hq, houses]);
   const iconFor = (opens: string | undefined) => {
@@ -132,7 +134,7 @@ export function TownTab() {
     const out: Record<string, Sign> = {
       [HQ]: {
         name: 'Your HQ',
-        sub: `All ${town.decisions.length} decisions`,
+        sub: `All ${allTurn} decisions`,
         // What waits for the founder is on its screen (WaitsBoard.tsx), not as a count.
         decisions: 0,
         more: 0,
@@ -149,13 +151,13 @@ export function TownTab() {
         page: opensIn(cluster, workspaceOf(bare)),
         sub: from && !from.online ? 'Offline' : statusOf(h),
         place: from && several ? placeOf(from) : undefined,
-        decisions: h.decisions.length,
+        decisions: h.turn,
         more: lot ? Math.max(0, h.people.length - seatsOf(lot.w)) : 0,
         dim: !!from && !from.online,
       };
     }
     return out;
-  }, [town, houses, away, city]);
+  }, [houses, away, city, allTurn]);
 
   const lookAround = () => {
     setToured(true);

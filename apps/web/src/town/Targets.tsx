@@ -180,7 +180,7 @@ export function Targets({
   const rows = stageRows(drawn.stage);
   const { mine, hire, join, desks, papers, spots, board } = drawn.cast;
   const door = drawn.front.door;
-  const decisions = house.decisions.length;
+  const decisions = house.turn;
   const root = useRef<HTMLDivElement>(null);
   const office = useOfficeNow();
   useSpots(root, (d) => spotsOf(d, nameSize(scale)), scale);

@@ -51,6 +51,7 @@ describe('townOf motion', () => {
         agent('c', {}),
       ],
       turn: [],
+      counts: {},
     });
     expect(t.houses[0].people.map((p) => [p.key, p.motion])).toEqual([
       ['a', 'writing'],

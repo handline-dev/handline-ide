@@ -11,7 +11,7 @@ import { viewOf } from '#src/town/view.ts';
 const person = (key: string, activity: Activity): Person => ({ key, name: key, activity, doing: null, queue: 0, cached: false });
 const house = (key: string, acts: Activity[]): House => {
   const people = acts.map((a, i) => person(`${key}${i}`, a));
-  return { key, name: key, lead: people[0], people, working: acts.filter((a) => a === 'working').length, decisions: [] };
+  return { key, name: key, lead: people[0], people, working: acts.filter((a) => a === 'working').length, turn: 0 };
 };
 
 const covers = (b: { from: number[]; to: number[] }, x: number, z: number) => b.from[0] < x && b.to[0] > x && b.from[2] < z && b.to[2] > z;

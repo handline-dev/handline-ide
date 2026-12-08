@@ -126,7 +126,7 @@ describe('inFrontOf', () => {
     }));
     for (const density of ['compact', 'roomy', 'wide'] as Density[]) {
       const fitted = fittedRoom({
-        house: { key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] },
+        house: { key: 'w', name: 'w', lead: people[0], people, working: 0, turn: 0 },
         dark: new Set(),
         density,
       });

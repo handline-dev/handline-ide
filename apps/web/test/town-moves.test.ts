@@ -18,7 +18,7 @@ const person = (key: string, activity: Activity, { cached = false } = {}): Perso
   queue: 0,
   cached,
 });
-const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
+const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, turn: 0 });
 /** The room for `people` laid out as a team's office, its floor as the founder's (its squares), and its seats. */
 const laid = (people: Person[]) => {
   const room = planOf({ house: house(people) });

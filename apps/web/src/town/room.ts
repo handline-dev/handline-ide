@@ -213,7 +213,7 @@ export function roomOf({
   // The two rooms share the column's depth half and half, the rest room more only when its sofas need it.
   const rest = Math.max(sofas, toEdge((d - FRONT) / 2));
   const places: Place[] = [];
-  const ctx: Context = { people, dark, places, decisions: house.decisions.length, hq };
+  const ctx: Context = { people, dark, places, decisions: house.turn, hq };
   // The HQ is not arranged by hand: its people stand where this room puts them, so it keeps no pieces.
   const { blocks, put } = pen(ctx, { record: !hq });
   // A desk for each agent, a plant on every other one, and after the last the empty desk where the founder hires.

@@ -23,7 +23,7 @@ const team = (n: number, activity: Activity = 'working'): House => {
   const people = Array.from({ length: n }, (_, i) => person(`p${i}`, activity));
   return house(people);
 };
-const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
+const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, turn: 0 });
 const desks = (r: Room) => r.blocks.filter((b) => b.tag && b.part?.startsWith('desk:')).map((b) => b.tag);
 /** Asserts each place in `room` is reached on foot, square by square and never across a wall, from its door: the square one gets up to
  *  from it. Those starting stand on squares of their own and shut no floor off. */
@@ -135,7 +135,7 @@ describe('planOf', () => {
 
   it("stacks a paper per queued task on each desk and per decision on the founder's, up to a limit", () => {
     const h = house([{ ...person('a', 'working'), queue: 3 }, { ...person('b', 'resting'), queue: 52 }, person('c', 'asleep')]);
-    const r = planOf({ house: { ...h, decisions: [{ id: '1', task: 1, title: 't', agent: 'a', house: 'w' }] } });
+    const r = planOf({ house: { ...h, turn: 1 } });
     const count = (tag: string) => r.blocks.filter((b) => b.kind === 'paper' && b.tag === tag).length;
     expect([count('papers:a'), count('papers:b'), count('papers:c'), count('papers:you')]).toEqual([3, 14, 0, 1]);
   });

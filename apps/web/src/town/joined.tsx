@@ -18,7 +18,7 @@ function useAway(now: number): Away | null {
   const listed = useRead('workspaces.list', {});
   const all = useAgents();
   const [workspaces, agents] = [listed.data?.workspaces, all.data?.agents];
-  const { turn } = useRequests();
+  const { turn, workspaces: counts } = useRequests();
   const said = useClusterName();
   const online = useOnline(j);
   if (!j) return null;
@@ -27,7 +27,7 @@ function useAway(now: number): Away | null {
     const pending = online && !listed.isError && !all.isError;
     return { cluster, name, online, houses: [], pending };
   }
-  const houses = townOf({ workspaces, agents, turn, now }).houses.map((h) => awayHouse(h, cluster));
+  const houses = townOf({ workspaces, agents, turn, counts, now }).houses.map((h) => awayHouse(h, cluster));
   return { cluster, name, online, houses, pending: false };
 }
 

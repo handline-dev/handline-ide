@@ -8,7 +8,7 @@ import { viewOf } from '#src/town/view.ts';
 const person = (key: string, activity: Activity): Person => ({ key, name: key, activity, doing: null, queue: 0, cached: false });
 const team = (n: number, activity: Activity = 'working'): House => {
   const people = Array.from({ length: n }, (_, i) => person(`p${i}`, activity));
-  return { key: 'w', name: 'w', lead: people[0] ?? null, people, working: 0, decisions: [] };
+  return { key: 'w', name: 'w', lead: people[0] ?? null, people, working: 0, turn: 0 };
 };
 /** Where a desk is drawn on the picture, in pixels. */
 const deskAt = (h: House, key: string, density?: Density) => {

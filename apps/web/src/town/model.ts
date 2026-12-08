@@ -1,5 +1,5 @@
-// What the town draws, from what the app already reads: a house per workspace with its lead and its people, and the founder's decisions,
-// each in the house of the agent that asks.
+// What the town draws, from what the app already reads: a house per workspace with its lead and its people, and how many of the founder's
+// turn the daemon counts in it.
 import type { AgentView, PendingRequest, Workspace } from '@handline/client';
 import { activityOf, holdLine, waitsOf, type Activity } from '#src/layout/agentList.ts';
 import type { Waits } from '#src/ui/WaitsOn.tsx';
@@ -50,7 +50,6 @@ export type Person = {
    *  `row`, its figure on the people sheet as its own office gives it, so it looks the same here. */
   visit?: { tag: string; row: number };
 };
-export type Decision = { id: string; task: number | null; title: string; agent: string | null; house: string | null };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
 export type House = {
   key: string;
@@ -58,7 +57,8 @@ export type House = {
   lead: Person | null;
   people: Person[];
   working: number;
-  decisions: Decision[];
+  /** How many of the founder's turn are in it, as the daemon counts them: the number its desk, sign and row show. */
+  turn: number;
   hq?: boolean;
   /** A joined cluster's id ('' or none for this board's): its own keys and its people's carry `@<cluster>/` (joined.tsx). */
   cluster?: string;
@@ -66,7 +66,7 @@ export type House = {
   visitors?: Person[];
 };
 /** `loose`: the agents of no workspace, who stand at the HQ. */
-export type Town = { houses: House[]; decisions: Decision[]; loose: Person[] };
+export type Town = { houses: House[]; loose: Person[] };
 
 /** What the town shows a person doing: working too while it rests at its prompt and its subagents or background commands run; a
  *  Monitor watch is waiting, not work. One with no session or waiting for a time rests: its prompt cache alone says whether it stays at its desk. */
@@ -97,18 +97,20 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
   waits: waitsOf(a),
 });
 
-/** The town from workspaces.list, agents.list and the founder's turn, at `now`. A request whose agent is in no house is only in the
- *  founder's. */
+/** The town from workspaces.list, agents.list and the founder's turn with its count by workspace (requests.view), at `now`. */
 export function townOf({
   workspaces,
   agents,
   turn,
+  counts,
   seats = [],
   now = Date.now(),
 }: {
   workspaces: readonly Workspace[];
   agents: readonly AgentView[];
   turn: readonly PendingRequest[];
+  /** The founder's turn by workspace key, as the daemon counts it; a key missing has none. */
+  counts: Readonly<Record<string, number>>;
   /** The temps lent from the agents (`hired_from`). */
   seats?: readonly AgentView[];
   now?: number;
@@ -126,16 +128,6 @@ export function townOf({
   const byKey = new Map(agents.map((a) => [a.key, a]));
   // `agent` is a key, or a name the daemon resolved; either finds the agent.
   const find = (who: string | null | undefined) => (who ? (byKey.get(who) ?? agents.find((a) => a.name === who)) : undefined);
-  const decisions: Decision[] = turn.map((p, i) => {
-    const a = find(p.agent);
-    return {
-      id: p.id ?? `${p.task ?? 'x'}-${i}`,
-      task: p.task,
-      title: p.title,
-      agent: a?.name ?? p.agent ?? null,
-      house: a?.workspace ?? null,
-    };
-  });
   const built = workspaces.map((w): House => {
     const people = agents.filter((a) => a.workspace === w.key).map((a) => personAt(a, w.name));
     const lead = people.find((p) => p.key === w.lead) ?? null;
@@ -145,7 +137,7 @@ export function townOf({
       lead,
       people,
       working: people.filter((p) => p.activity === 'working').length,
-      decisions: decisions.filter((d) => d.house === w.key),
+      turn: counts[w.key] ?? 0,
     };
   });
   // Who asks the founder something that wants an answer; a comment or a note only tells.
@@ -156,5 +148,5 @@ export function townOf({
   const houses = withVisitors(built, asking);
   const known = new Set(workspaces.map((w) => w.key));
   const loose = agents.filter((a) => !known.has(a.workspace)).map((a) => personOf(a, now, ''));
-  return { houses, decisions, loose };
+  return { houses, loose };
 }

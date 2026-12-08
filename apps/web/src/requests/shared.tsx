@@ -22,6 +22,7 @@ const sig = (r: ReturnType<typeof useRequests>) => [
   r.decidedMore,
   r.count,
   r.by,
+  r.workspaces,
   r.unseen,
 ];
 

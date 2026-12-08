@@ -130,7 +130,7 @@ export function planWide({
   const floor = rows === 1 ? pitch : (rows - 1) * pitch + ROOM_D;
   const d = floor + FRONT;
   const places: Place[] = [];
-  const ctx: Context = { people, dark, places, decisions: house.decisions.length };
+  const ctx: Context = { people, dark, places, decisions: house.turn };
   const { blocks, put } = pen(ctx, { record: true });
   let door = 0;
   const teams: { x: number; z: number; desks: number }[] = [];

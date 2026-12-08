@@ -22,7 +22,7 @@ const useDecidedLimit = () =>
   );
 
 /** The founder's requests as the daemon lays them out, in one read: their turn, the machine's alerts, rows put off, and what they
- * decided. `count` and `by` are the daemon's counts of the turn, less a verdict held for Undo. */
+ * decided. `count`, `by` and `workspaces` are the daemon's counts of the turn, less a verdict held for Undo. */
 export function useRequests() {
   // The daemon's notices and the founder's turns arrive as for_you events, which keep this read current.
   useFeed('for_you');
@@ -40,6 +40,8 @@ export function useRequests() {
   });
   const by: ByNeed = { ...noNeeds(), ...v?.counts.by };
   for (const p of rows) if (heldOf(p) && p.need && p.need !== 'alert') by[p.need] -= 1;
+  const workspaces: Record<string, number> = { ...v?.counts.workspaces };
+  for (const p of rows) if (heldOf(p) && p.workspace && workspaces[p.workspace]) workspaces[p.workspace] -= 1;
   return {
     loaded: !!v,
     failed: view.isError,
@@ -53,6 +55,8 @@ export function useRequests() {
     decidedMore: v?.decided_more ?? false,
     count: (v?.counts.turn ?? 0) - given.length,
     by,
+    /** `count` by workspace key; a workspace missing has none. */
+    workspaces,
     /** Rows with something the founder has not opened: the Requests row's dot. */
     unseen: v?.counts.new ?? 0,
   };

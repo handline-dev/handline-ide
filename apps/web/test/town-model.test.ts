@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentView, PendingRequest, Workspace } from '@handline/client';
+import type { AgentView, RequestsViewRow, Workspace } from '@handline/client';
 import { townOf } from '#src/town/model.ts';
 import { awayHouse, bareHouse, chatIn } from '#src/town/awayKeys.ts';
 
@@ -7,21 +7,22 @@ const agent = ({ key, name, workspace, state = 'idle' }: { key: string; name: st
   ({ key, name, workspace, state, status: null, task: null, doing: null }) as unknown as AgentView;
 const ws = (key: string, name: string, lead: string | null) =>
   ({ key, name, folder: '', folders: [], added_folders: [], lead }) as unknown as Workspace;
-const ask = (task: number, agent: string | null) => ({ task, title: `T${task}`, kind: 'decide', agent }) as PendingRequest;
+const ask = (task: number, agent: string | null, workspace: string | null) =>
+  ({ task, title: `T${task}`, kind: 'decide', agent, workspace }) as RequestsViewRow;
 
 describe('townOf', () => {
-  it('puts each agent and each decision in its own workspace house', () => {
+  it("puts each agent in its workspace's house, with the daemon's count of the founder's turn there", () => {
     const t = townOf({
       workspaces: [ws('w1', 'core', 'a1'), ws('w2', 'web', null)],
       agents: [agent({ key: 'a1', name: 'lead', workspace: 'w1' }), agent({ key: 'a2', name: 'ui', workspace: 'w2' })],
-      turn: [ask(1, 'a1'), ask(2, 'ui'), ask(3, null)],
+      // ui asks on a task of core's: the daemon counts it in core, though ui works in web.
+      turn: [ask(1, 'a1', 'w1'), ask(2, 'ui', 'w1'), ask(3, null, null)],
+      counts: { w1: 2 },
     });
-    expect(t.houses.map((h) => [h.name, h.lead?.name ?? null, h.people.map((p) => p.name), h.decisions.map((d) => d.task)])).toEqual([
-      ['core', 'lead', ['lead'], [1]],
-      ['web', null, ['ui'], [2]],
+    expect(t.houses.map((h) => [h.name, h.lead?.name ?? null, h.people.map((p) => p.name), h.turn])).toEqual([
+      ['core', 'lead', ['lead'], 2],
+      ['web', null, ['ui'], 0],
     ]);
-    // The founder's own house holds every decision, the daemon's own (no agent) among them.
-    expect(t.decisions.map((d) => d.task)).toEqual([1, 2, 3]);
   });
 
   it('keeps the agents of no workspace apart, for the HQ', () => {
@@ -29,6 +30,7 @@ describe('townOf', () => {
       workspaces: [ws('w1', 'core', 'a1')],
       agents: [agent({ key: 'a1', name: 'lead', workspace: 'w1' }), agent({ key: 'a2', name: 'solo', workspace: '' })],
       turn: [],
+      counts: {},
     });
     expect(t.houses[0].people.map((p) => p.name)).toEqual(['lead']);
     expect(t.loose.map((p) => [p.name, p.team])).toEqual([['solo', '']]);
@@ -51,6 +53,7 @@ describe('townOf', () => {
         on('d', { status: status('off', '', '') }),
       ],
       turn: [],
+      counts: {},
     });
     expect(t.houses[0].people.map((p) => [p.key, p.activity, p.doing, p.task, p.steps, p.why])).toEqual([
       // The task's title names the work, over the tool call of the moment; its steps come with the list.
@@ -68,6 +71,7 @@ describe('townOf', () => {
       workspaces: [ws('w', 'core', null)],
       agents: [{ ...agent({ key: 'a', name: 'reviewer', workspace: 'w' }), ...more }, agent({ key: 'b', name: 'ui', workspace: 'w' })],
       turn: [],
+      counts: {},
     });
     const [a, b] = t.houses[0].people;
     expect([a.team, a.role, a.model, a.effort, a.ctx]).toEqual(['core', 'Reviews every change before it lands', 'sonnet', 'high', 25]);
@@ -82,6 +86,7 @@ describe('townOf', () => {
       workspaces: [ws('w', 'core', null)],
       agents: [until('a', '2026-01-01T12:04:00Z'), until('b', '2026-01-01T11:59:00Z'), until('c', null)],
       turn: [],
+      counts: {},
       now,
     });
     expect(t.houses[0].people.map((p) => [p.key, p.cached])).toEqual([
@@ -98,6 +103,7 @@ describe('townOf', () => {
       workspaces: [ws('w', 'core', null)],
       agents: [jobs('a', 'subagent'), jobs('b', 'shell'), jobs('c', 'monitor'), jobs('d')],
       turn: [],
+      counts: {},
     });
     // A Monitor watch only waits.
     expect(t.houses[0].people.map((p) => [p.key, p.activity])).toEqual([
@@ -114,6 +120,7 @@ describe('townOf', () => {
       workspaces: [ws('w', 'core', null)],
       agents: [agent({ key: 'a', name: 'a', workspace: 'w' })],
       turn: [],
+      counts: {},
       seats: [
         temp('a-2', { state: 'running', task: { id: 7 } }),
         temp('a-3', { state: 'running' }),
@@ -130,10 +137,11 @@ describe('a joined cluster in the town', () => {
     const [home] = townOf({
       workspaces: [ws('shop', 'shop', 'a1')],
       agents: [agent({ key: 'a1', name: 'lead', workspace: 'shop' })],
-      turn: [ask(4, 'a1')],
+      turn: [ask(4, 'a1', 'shop')],
+      counts: { shop: 1 },
     }).houses;
     const away = awayHouse(home, 'c9');
-    expect([away.key, away.lead?.key, away.decisions[0].house, away.cluster]).toEqual(['@c9/shop', '@c9/a1', '@c9/shop', 'c9']);
+    expect([away.key, away.lead?.key, away.turn, away.cluster]).toEqual(['@c9/shop', '@c9/a1', 1, 'c9']);
     expect(away.lead).toBe(away.people[0]);
     const bare = bareHouse(away);
     expect([bare.key, bare.lead?.key, bare.cluster]).toEqual(['shop', 'a1', undefined]);

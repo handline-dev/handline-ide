@@ -133,7 +133,7 @@ describe('followedOf: one camera for where the room sits and the angle', () => {
   /** A team's office of `n`, drawn from its middle, as the page shows it. */
   const office = (n: number) => {
     const people = Array.from({ length: n }, (_, i) => person(`p${i}`));
-    const house: House = { key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] };
+    const house: House = { key: 'w', name: 'w', lead: people[0], people, working: 0, turn: 0 };
     const room = { ...fittedRoom({ house, dark: new Set(), density: 'roomy' }), eyes: [0, 0] as [number, number] };
     room.eyes = [0, room.w];
     const view = viewOf({ ...room, eye: room.w / 2 });

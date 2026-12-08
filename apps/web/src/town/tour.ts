@@ -45,10 +45,7 @@ export const DEMO_HOUSE: House = {
   lead,
   people,
   working: people.filter((p) => p.activity === 'working').length,
-  decisions: [
-    { id: 'd1', task: null, title: 'Pick a name for the app', agent: 'writer', house: DEMO },
-    { id: 'd2', task: null, title: 'Approve the launch post', agent: 'lead', house: DEMO },
-  ],
+  turn: 2,
 };
 
 /** What a stop of the tour lights: a person's key, `mine` for the founder's desk, nothing for the whole office. */

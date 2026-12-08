@@ -17,7 +17,7 @@ const around = (rs: Rect[]): Rect =>
 export function offerOf(room: Room, house: House): OfficeLayout | null {
   const kept = keptOf(room);
   if (!kept) return null;
-  const { put } = pen({ people: crew(house), dark: new Set(), places: [], decisions: house.decisions.length, seats: [] });
+  const { put } = pen({ people: crew(house), dark: new Set(), places: [], decisions: house.turn, seats: [] });
   const spans = redraw(put, kept, SQUARE);
   const pieces = kept.pieces.map(({ kind, args }, i) => {
     const blocks = put.blocks.slice(...spans[i]);

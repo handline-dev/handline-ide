@@ -11,7 +11,6 @@ function rekey(h: House, key: (k: string) => string, cluster: string | undefined
     key: key(h.key),
     people,
     lead: h.lead && (people[h.people.indexOf(h.lead)] ?? null),
-    decisions: h.decisions.map((d) => ({ ...d, id: key(d.id), house: d.house && key(d.house) })),
     cluster,
   };
 }

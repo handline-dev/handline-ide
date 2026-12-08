@@ -51,7 +51,7 @@ const sigOf = ({ house, dark, density, layout }: Input) =>
     house.key,
     density,
     layout,
-    house.decisions.length,
+    house.turn,
     ...house.people.map(
       (p) =>
         `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,

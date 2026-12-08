@@ -1,11 +1,12 @@
 // A workspace at a glance: its name (renamed in place) and actions, its team with what each works on, and what waits on you; its folders
 // and rules are in Settings > Workspaces.
 import { useAgents, useRead } from '@handline/app-data';
-import type { PendingRequest, Workspace } from '@handline/client';
+import type { Workspace } from '@handline/client';
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { newAgent } from '#src/NewAgent.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
+import { useRequests } from '#src/requests/data.ts';
 import { PickProvider } from '#src/requests/RowMenu.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
@@ -40,10 +41,9 @@ function Heading({ children, n, action }: { children: ReactNode; n: number; acti
 function Overview({ ws }: { ws: Workspace }) {
   const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws.key);
   const lead = ws.lead ?? undefined;
-  const keys = new Set(agents.map((a) => a.key));
-  const needs = (useRead('requests.pending', {}).data?.answer ?? [])
-    .filter((p: PendingRequest) => p.agent && keys.has(p.agent))
-    .sort((a, b) => a.last_at.localeCompare(b.last_at));
+  const requests = useRequests();
+  const needs = requests.turn.filter((p) => p.workspace === ws.key).sort((a, b) => a.last_at.localeCompare(b.last_at));
+  const n = requests.workspaces[ws.key] ?? 0;
   return (
     <div className="flex flex-col gap-6">
       <section>
@@ -60,14 +60,14 @@ function Overview({ ws }: { ws: Workspace }) {
         <Team agents={agents} lead={lead} />
       </section>
       <section>
-        <Heading n={needs.length}>Your turn</Heading>
+        <Heading n={n}>Your turn</Heading>
         {needs.length ? (
           <PickProvider>
             <div className="flex flex-col text-sm">
               {needs.slice(0, SHOWN).map((p) => (
                 <TurnLine key={`${p.task}:${p.id}`} p={p} />
               ))}
-              {needs.length > SHOWN && <AllRequests more={needs.length - SHOWN} />}
+              {n > SHOWN && <AllRequests more={n - SHOWN} />}
             </div>
           </PickProvider>
         ) : (

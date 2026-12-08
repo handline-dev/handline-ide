@@ -158,7 +158,7 @@ describe('an office laid out by the worker', () => {
     return { port, asks, answer: (a: Omit<Answer, 'id'>) => ear?.({ id: 0, ...a } as Answer) };
   };
   const house = (activity: string) =>
-    ({ key: 'h', decisions: [], people: [{ key: 'a', name: 'a', activity, queue: 0, cached: false }] }) as unknown as House;
+    ({ key: 'h', turn: 0, people: [{ key: 'a', name: 'a', activity, queue: 0, cached: false }] }) as unknown as House;
   const input = (activity: string) => ({ house: house(activity), dark: '', density: 'roomy' as const, layout: 0 });
   const floor = squaresOf({ w: 4, d: 4, solid: [], tile: 0.5 });
   const plan = {

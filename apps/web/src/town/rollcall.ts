@@ -31,10 +31,11 @@ export function rollCallOf(houses: readonly House[]): RollCall {
 export const GROUP_WORDS: Record<Group, string> = { working: 'working', you: 'your turn', error: 'stopped', held: 'paused' };
 export const groupWords = (g: Group, n: number): string => `${n} ${GROUP_WORDS[g]}`;
 
-/** A team's counts, for its row in the town's list: each group with anyone in it, in that order. */
+/** A team's counts, for its row in the town's list: each group with anyone in it, in that order; its turn is the founder's there, as
+ *  its sign on the map counts it. */
 export function countsOf(house: House): [Group, number][] {
   const call = rollCallOf([house]);
-  return GROUPS.map((g): [Group, number] => [g, call[g].length]).filter(([, n]) => n > 0);
+  return GROUPS.map((g): [Group, number] => [g, g === 'you' ? house.turn : call[g].length]).filter(([, n]) => n > 0);
 }
 
 /** What a team is doing, in words: "3 working · 1 waiting for you"; nobody busy, "Nobody at work". */

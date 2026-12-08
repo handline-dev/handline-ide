@@ -38,7 +38,7 @@ export function keptRoom({ kept, house, dark = new Set() }: { kept: Kept; house:
   const people = crew(house);
   const places: Place[] = [];
   const seats: Seat[] = [];
-  const { put } = pen({ people, dark, places, decisions: house.decisions.length, hq: house.hq === true, seats });
+  const { put } = pen({ people, dark, places, decisions: house.turn, hq: house.hq === true, seats });
   redraw(put, kept, SQUARE);
   const order = inOrder(seats);
   people.forEach((p, i) => {

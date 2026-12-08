@@ -13,7 +13,7 @@ import { crowdOf, type Stage } from '#src/town/crowd.ts';
 const person = (key: string): Person => ({ key, name: key, activity: 'working', doing: null, queue: 0, cached: false });
 const house = (key: string, keys: string[], more: Partial<House> = {}): House => {
   const people = keys.map(person);
-  return { key, name: key.toUpperCase(), lead: people[0] ?? null, people, working: 0, decisions: [], ...more };
+  return { key, name: key.toUpperCase(), lead: people[0] ?? null, people, working: 0, turn: 0, ...more };
 };
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
 

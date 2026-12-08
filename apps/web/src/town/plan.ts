@@ -111,7 +111,7 @@ export function planOf({
   // On a square's middle, as the founder walks.
   const door = onSquare(hall + hallW / 2) - DOOR_W / 2;
   const places: Place[] = [];
-  const ctx: Context = { people, dark, places, decisions: house.decisions.length };
+  const ctx: Context = { people, dark, places, decisions: house.turn };
   const { blocks, put } = pen(ctx, { record: true });
 
   // The desks shared out evenly over the rooms, the hire desk counted.

@@ -21,7 +21,7 @@ const person = (i: number, activity: Activity): Person => ({
 });
 const house = (n: number, shift: number): House => {
   const people = Array.from({ length: n }, (_, i) => person(i, ACTIVITIES[(i + shift) % ACTIVITIES.length]));
-  return { key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [{} as never, {} as never] };
+  return { key: 'w', name: 'w', lead: people[0], people, working: 0, turn: 2 };
 };
 /** Asserts whoever stands steps off its square onto floor one walks to from the door. */
 function walkable(plain: Room, label: string) {
