@@ -76,13 +76,7 @@ function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<Pend
       <Button disabled={busy} busy={dismiss.isPending} onClick={() => dismiss.mutate({ id }, { onError: fail('put it off') })}>
         Not now
       </Button>
-      <Button
-        variant="primary"
-        icon={<Check />}
-        disabled={busy}
-        busy={set.isPending}
-        onClick={() => set.mutate(answer, { onError: fail('change it') })}
-      >
+      <Button icon={<Check />} disabled={busy} busy={set.isPending} onClick={() => set.mutate(answer, { onError: fail('change it') })}>
         Yes
       </Button>
     </>
@@ -138,7 +132,6 @@ export function ProposalAnswers({
   );
   const run = (
     <Button
-      variant="primary"
       disabled={busy || !listed || changed}
       busy={busy && asked === 'approve'}
       title={changed ? 'Changed since it was listed: open it to read it' : listed ? undefined : 'Reading the proposal'}

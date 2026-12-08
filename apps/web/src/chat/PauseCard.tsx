@@ -42,7 +42,7 @@ function Card({ task, more, onAccepted }: { task: number; more: number; onAccept
         </div>
       </div>
       <div className="flex gap-2 pl-6">
-        <Button variant="primary" icon={<Play />} onClick={() => act(() => sendNow.mutateAsync({ task }), `T${task} did not start.`)}>
+        <Button icon={<Play />} onClick={() => act(() => sendNow.mutateAsync({ task }), `T${task} did not start.`)}>
           Run just this
         </Button>
         <Button onClick={() => act(() => resume.mutateAsync({}), 'Did not resume.')}>Resume all</Button>
