@@ -117,13 +117,13 @@ export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; sca
 function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<string>, font: number) {
   return [
     ...names
-      .filter((n) => !walking.has(n.person.key))
+      .filter((n) => !walking.has(n.person.key) && n.person.visit?.tag !== '')
       .map((n) => ({
         item: { key: `name:${n.person.key}`, fill: NAME_INK },
         x: n.x,
         y: n.up ? n.y - font : n.y,
         up: n.up,
-        text: n.person.name,
+        text: n.person.visit?.tag ?? n.person.name,
       })),
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),

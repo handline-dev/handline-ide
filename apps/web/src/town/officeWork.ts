@@ -11,6 +11,7 @@ import { DOOR, inFront, SQUARE, type Room } from '#src/town/room.ts';
 import { squaresOf, type Floor } from '#src/town/walk.ts';
 import { fittedRoom, type Density } from '#src/town/fit.ts';
 import { withHelpers } from '#src/town/helpers.ts';
+import { inLine } from '#src/town/visitors.ts';
 import { footprints, geometryOf, metaOf, type Geometry, type Seen } from '#src/town/scene3d.ts';
 import { viewOf } from '#src/town/view.ts';
 import { leavesOf, type Hinged } from '#src/town/swing.ts';
@@ -62,7 +63,8 @@ export type Shot = {
 /** The office for `input`, laid out now; `shot` places what is in it as seen from a place. */
 export function officeOf({ house, dark, density, layout }: Input) {
   const laid = fittedRoom({ house, dark: new Set(dark ? dark.split(',') : []), density, layout });
-  const fitted = yardOf(withHelpers(laid));
+  const yard = yardOf(withHelpers(laid));
+  const fitted = inLine(yard, house.visitors ?? []);
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.
   const { room, solid } = onSquares(fitted, footprints(fitted.blocks), SQUARE);
   const floor = squaresOf({ w: room.w, d: room.d, solid, tile: SQUARE });

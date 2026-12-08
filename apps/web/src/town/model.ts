@@ -4,6 +4,10 @@ import type { AgentView, PendingRequest, Workspace } from '@handline/client';
 import { activityOf, holdLine, type Activity } from '#src/layout/agentList.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
 import { withSeats } from '@handline/app-core/shared';
+import { withVisitors } from '#src/town/visitors.ts';
+
+/** The kinds of a turn row that ask the founder for an answer. */
+const ASKS: PendingRequest['kind'][] = ['allow', 'decide', 'ask'];
 
 /** What a person is doing, in a word. */
 export const WORDS: Record<Activity, string> = {
@@ -39,6 +43,9 @@ export type Person = {
   unread?: number;
   /** Its temps at work on a task, who sit at a spare table (helpers.ts). */
   helpers?: Person[];
+  /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none;
+   *  `row`, its figure on the people sheet as its own office gives it, so it looks the same here. */
+  visit?: { tag: string; row: number };
 };
 export type Decision = { id: string; task: number | null; title: string; agent: string | null; house: string | null };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
@@ -52,6 +59,8 @@ export type House = {
   hq?: boolean;
   /** A joined cluster's id ('' or none for this board's): its own keys and its people's carry `@<cluster>/` (joined.tsx). */
   cluster?: string;
+  /** Who waits on the founder from other offices, standing by this one's door, the longest waiting first (visitors.ts). */
+  visitors?: Person[];
 };
 /** `loose`: the agents of no workspace, who stand at the HQ. */
 export type Town = { houses: House[]; decisions: Decision[]; loose: Person[] };
@@ -123,7 +132,7 @@ export function townOf({
       house: a?.workspace ?? null,
     };
   });
-  const houses = workspaces.map((w): House => {
+  const built = workspaces.map((w): House => {
     const people = agents.filter((a) => a.workspace === w.key).map((a) => personAt(a, w.name));
     const lead = people.find((p) => p.key === w.lead) ?? null;
     return {
@@ -135,6 +144,12 @@ export function townOf({
       decisions: decisions.filter((d) => d.house === w.key),
     };
   });
+  // Who asks the founder something that wants an answer; a comment or a note only tells.
+  const asking = turn.flatMap((p) => {
+    const a = ASKS.includes(p.kind) ? find(p.agent) : undefined;
+    return a ? [{ agent: a.key, at: p.last_at }] : [];
+  });
+  const houses = withVisitors(built, asking);
   const known = new Set(workspaces.map((w) => w.key));
   const loose = agents.filter((a) => !known.has(a.workspace)).map((a) => personOf(a, now, ''));
   return { houses, decisions, loose };

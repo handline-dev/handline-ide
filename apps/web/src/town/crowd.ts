@@ -4,7 +4,7 @@
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Person } from '#src/town/model.ts';
 import { type Facing } from '#src/town/people.ts';
-import { figuresOf } from '#src/town/sheet.ts';
+import { rowsHere } from '#src/town/visitors.ts';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { LIT } from '#src/town/room.ts';
 import type { Floor, Spot } from '#src/town/walk.ts';
@@ -31,9 +31,9 @@ export type Stage = {
   looks?: ReadonlyMap<string, string>;
   layout: string;
 };
-/** Each person's sheet row on `stage`: the team's as every screen gives them, its temps' after. */
+/** Each person's sheet row on `stage`: the team's as every screen gives them, its temps' after, a visitor its own office's. */
 export const stageRows = ({ people, looks }: Pick<Stage, 'people' | 'looks'>) =>
-  figuresOf(
+  rowsHere(
     people.filter((p) => !looks?.has(p.key)),
     people.filter((p) => looks?.has(p.key)),
   );

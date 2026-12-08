@@ -56,6 +56,7 @@ const sigOf = ({ house, dark, density, layout }: Input) =>
       (p) =>
         `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
     ),
+    ...(house.visitors ?? []).map((v) => `visit:${v.key}:${v.name}:${v.visit?.tag}`),
     dark,
   ].join(' ');
 

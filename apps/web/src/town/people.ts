@@ -19,7 +19,8 @@ import {
 import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
 import { PERSON_PX } from '#src/town/view.ts';
-import { figuresOf, SHEET } from '#src/town/sheet.ts';
+import { SHEET } from '#src/town/sheet.ts';
+import { rowsHere } from '#src/town/visitors.ts';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
@@ -153,7 +154,7 @@ export function castOf(frame: Seen, room: Room): Cast {
   const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
   const tags = tagsOf(room.blocks, frame);
   const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
-  const rows = figuresOf(room.people);
+  const rows = rowsHere(room.people);
   const depthOf = (x: number, y: number, z: number) => -new Vector3(x, y, z).applyMatrix4(frame.camera.matrixWorldInverse).z;
   /** The cell box for a pose with its figure's feet (or seat) centred at (cx, bottom). */
   const boxFor = (pose: Pose, cx: number, bottom: number): Box => {
@@ -174,7 +175,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     ];
   };
 
-  /** The bubble over the head seen at `seen`: of one waiting for the founder (at its desk, `waits`), else of one with mail for them. */
+  /** The bubble over the head seen at `seen`: of one waiting for the founder (at its desk or come from another office, `waits`), else of one with mail for them. */
   const bubble = (p: Person, seen: Box, { waits = false } = {}) => {
     const mail = !(waits && p.activity === 'you') && !!p.unread;
     if ((waits && p.activity === 'you') || mail)
@@ -238,7 +239,8 @@ export function castOf(frame: Seen, room: Room): Cast {
       ...(sofa ? { ...inFrontOf(place), face: 'up' } : besideStanding(place)),
       where: [place.x, place.z],
     });
-    bubble(p, seen);
+    // One come from another office waits on the founder wherever it stands.
+    bubble(p, seen, { waits: !!p.visit });
     cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
   }
   for (const person of room.people) {
