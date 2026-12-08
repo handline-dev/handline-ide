@@ -284,12 +284,17 @@ func sharing(q db.Q, top string, id int64) error {
 			return err
 		}
 		for _, at := range fs {
-			if within(real(top), real(at)) || within(real(at), real(top)) {
+			if SameFolder(top, at) {
 				return refuse("%s is workspace %s's folder %s, or shares it: a folder is one workspace's", top, name, at)
 			}
 		}
 	}
 	return rows.Err()
+}
+
+// SameFolder is whether a and b are one folder or one holds the other, their symlinks followed, as a workspace's folders are told apart.
+func SameFolder(a, b string) bool {
+	return within(real(a), real(b)) || within(real(b), real(a))
 }
 
 // real is folder with its symlinks followed, or as written when it cannot be: /tmp and /private/tmp are one folder.

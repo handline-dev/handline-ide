@@ -54,7 +54,7 @@ func TestWorkspaceCreateRefusesBeforeAnyOperation(t *testing.T) {
 			e, _ := m["error"].(map[string]any)
 			return e["message"] != nil && refused(m) == "" && badField(m) == ""
 		}},
-		{"ann", testfiles.GitCheckout(t), func(m map[string]any) bool { return refused(m) == "state" }},
+		{"ann", "", func(m map[string]any) bool { return refused(m) == "state" }},
 	}
 	for i, tc := range cases {
 		m := c.call("workspace.create", map[string]any{"name": tc.name, "folder": tc.folder, "request_id": rid("wr" + string(rune('a'+i)))})
@@ -212,8 +212,8 @@ func TestWorkspaceCreateGivesItsLeadARoleBeforeItStarts(t *testing.T) {
 	}
 }
 
-// A first start whose lead failed to start can be tried again with the same name and folder; a workspace with another agent or a task in it,
-// or a retry on another folder, is still refused as there already.
+// A first start whose lead failed to start can be tried again with the same name and folder; a workspace with another agent or a task in it
+// is still refused as there already.
 func TestWorkspaceCreateTriesAFailedFirstStartAgain(t *testing.T) {
 	r, _, c := createRig(t)
 	repo, err := filepath.EvalSymlinks(testfiles.GitCheckout(t))
@@ -223,9 +223,6 @@ func TestWorkspaceCreateTriesAFailedFirstStartAgain(t *testing.T) {
 	r.ctl.ok, r.ctl.said = false, "no account"
 	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": repo, "request_id": rid("wf1")}); refused(m) != "state" {
 		t.Fatalf("the first start fails: %v", m)
-	}
-	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": t.TempDir(), "request_id": rid("wf2")}); refused(m) != "state" {
-		t.Fatalf("another folder is refused: %v", m)
 	}
 	if _, err := r.e.Roster.Register("shop/helper", team.RegisterOpts{}); err != nil {
 		t.Fatal(err)
@@ -258,5 +255,32 @@ func TestWorkspaceCreateTriesAFailedFirstStartAgain(t *testing.T) {
 	}
 	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": repo, "request_id": rid("wf6")}); refused(m) != "state" {
 		t.Fatalf("a lead that started is not started twice: %v", m)
+	}
+}
+
+// A name a workspace on another folder has is taken as name-2, then name-3; the same folder, or none given, is still refused.
+func TestWorkspaceCreateNumbersANameAnotherFolderHas(t *testing.T) {
+	r, sn, c := createRig(t)
+	first := testfiles.GitCheckout(t)
+	result(t, c.call("workspace.create", map[string]any{"name": "app", "folder": first, "request_id": rid("wa1")}))
+	for i, want := range []string{"app-2", "app-3"} {
+		result(t, c.call("workspace.create", map[string]any{"name": "app", "folder": testfiles.GitCheckout(t), "request_id": rid("wa" + string(rune('2'+i)))}))
+		if last := sn.got[len(sn.got)-1]; last["agent"] != want || last["state"] != "done" {
+			t.Fatalf("another folder takes %s: %v", want, last)
+		}
+	}
+	top, err := filepath.EvalSymlinks(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{first, top, ""} {
+		m := c.call("workspace.create", map[string]any{"name": "app", "folder": folder, "request_id": rid("wa-" + folder)})
+		if e, _ := m["error"].(map[string]any); refused(m) != "state" || e["data"].(map[string]any)["operation"] != nil {
+			t.Fatalf("folder %q is refused before any operation: %v", folder, m)
+		}
+	}
+	var n int
+	if err := r.e.DB.QueryRow("SELECT COUNT(*) FROM workspaces WHERE name LIKE 'app%'").Scan(&n); err != nil || n != 3 {
+		t.Fatalf("three workspaces: %d %v", n, err)
 	}
 }

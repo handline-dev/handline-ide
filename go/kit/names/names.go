@@ -110,12 +110,13 @@ func Free(q Q, kind Kind, workspace int64, words ...string) (string, error) {
 			return w, err
 		}
 	}
-	base := words[0]
-	if r := []rune(base); len(r) > 28 {
-		base = string(r[:28]) // room for a suffix up to -999 within the 32 Check allows
-	}
 	for i := 2; i < 1000; i++ {
-		w := fmt.Sprintf("%s-%d", base, i)
+		end := fmt.Sprintf("-%d", i)
+		w := words[0]
+		if len(w) > 32-len(end) { // the suffix kept whole within the 32 Check allows, as the app's New workspace numbers a name
+			w = strings.TrimSuffix(w[:32-len(end)], "-")
+		}
+		w += end
 		if ok, err := passes(q, kind, w, workspace); ok || err != nil {
 			return w, err
 		}
