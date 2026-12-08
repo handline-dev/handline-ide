@@ -1,9 +1,11 @@
-// A Ready as one card in Activity, under its ask: the pictures, the check, and the code; the verdict is in the title line.
+// A Ready as one card in Activity, under its ask: the pictures, the check, and the code, and the verdict at its foot (also in the title line).
 import type { TaskDetail } from '@handline/client';
 import { useState } from 'react';
 import { PicturesViewer } from '#src/chat/MessageImages.tsx';
 import { PictureThumb } from '#src/tools/Review.tsx';
 import { ChangesButton } from '#src/tools/TaskCode.tsx';
+import { Verdict } from '#src/tools/Verdict.tsx';
+import { openSendBack } from '#src/tools/sendBackBox.ts';
 
 /** `pictures` is false when the ask's row is the comment itself, which draws them. */
 export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonNullable<TaskDetail['review']>; pictures: boolean }) {
@@ -25,7 +27,10 @@ export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonN
           Checked: {review.fresh_eyes}
         </p>
       )}
-      <ChangesButton task={t.id} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ChangesButton task={t.id} />
+        <Verdict t={t} bare onSendBack={() => openSendBack(t.id)} />
+      </div>
     </div>
   );
 }

@@ -15,19 +15,11 @@ import { sayRefusal } from '#src/ui/refusal.tsx';
 /** A Send back's words by what they answer, until it is sent. */
 const notes = new Map<string, string>();
 
-/** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
- * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. */
-export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?": the card it ends asks it. */ bare?: boolean }) {
-  const me = useMe();
+/** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `text` read as it goes), `approve`. */
+export function useVerdictPress(t: TaskDetail) {
   const v = useVerdict(t.id);
-  const drafts = useLineDrafts(taskPlace(t.id));
   const key = verdictKey(v.daemon, t.id);
-  const waiting = useHeld(key);
-  const n = drafts.list.length;
-  const given = waiting ? { ok: waiting.value === 'ok', at: waiting.at } : verdictOf(t, me);
-  if (given) return <Given {...given} />;
-  if (!t.review?.ready) return null;
-  const asked = t.review.comment;
+  const asked = t.review?.comment ?? 0;
   const press = (send: () => Promise<unknown>, { ok }: { ok: boolean }) =>
     hold({
       key,
@@ -53,6 +45,29 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
       { ok: false },
     );
   };
+  return { key, sendBack, approve: () => press(() => v.ok(asked), { ok: true }) };
+}
+
+/** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
+ * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. `onSendBack`
+ * takes Send back somewhere to write it (the comment box) in place of the note window. */
+export function Verdict({
+  t,
+  bare,
+  onSendBack,
+}: {
+  t: TaskDetail;
+  /** No "Finish this task?": the card it ends asks it. */ bare?: boolean;
+  onSendBack?: () => void;
+}) {
+  const me = useMe();
+  const { key, sendBack, approve } = useVerdictPress(t);
+  const drafts = useLineDrafts(taskPlace(t.id));
+  const waiting = useHeld(key);
+  const n = drafts.list.length;
+  const given = waiting ? { ok: waiting.value === 'ok', at: waiting.at } : verdictOf(t, me);
+  if (given) return <Given {...given} />;
+  if (!t.review?.ready) return null;
   const redo = () =>
     void note({
       title: redoLabel(n),
@@ -95,10 +110,10 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
           {redoLabel(n)}
         </Button>
       )}
-      <Button size={size} icon={<Undo2 />} onClick={sendBackWithNote}>
+      <Button size={size} icon={<Undo2 />} onClick={onSendBack ?? sendBackWithNote}>
         Send back
       </Button>
-      <Button size={size} variant="primary" icon={<Check />} onClick={() => press(() => v.ok(asked), { ok: true })}>
+      <Button size={size} variant="primary" icon={<Check />} onClick={approve}>
         Approve
       </Button>
     </span>
