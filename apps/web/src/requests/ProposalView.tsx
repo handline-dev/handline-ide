@@ -23,7 +23,7 @@ export function ProposalView({ id }: { id: number }) {
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-semibold text-fg">{proposalTitle(p, nameOf)}</h1>
             <p className="text-xs text-muted">
-              {[p.requested_by && `Asked by ${nameOf(p.requested_by)}`, ago(p.created), p.state !== 'open' && p.state]
+              {[p.requested_by && `Asked by ${nameOf(p.requested_by)}`, ago(p.created), p.state !== 'open' && p.kind !== 'run' && p.state]
                 .filter(Boolean)
                 .join(' · ')}
             </p>

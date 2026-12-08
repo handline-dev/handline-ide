@@ -5,7 +5,7 @@ import { Refs } from '#src/ui/refs.tsx';
 import { byCreated, groupSameChange } from '@handline/app-core/chat';
 import { proposalTitle } from '@handline/app-core/requests';
 import { useNameOf, useProposals, useRead } from '@handline/app-data';
-import type { PendingRequest, Proposal } from '@handline/client';
+import type { Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
 import { Ban, ChevronRight, CircleCheck, Lightbulb, Minus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -17,8 +17,9 @@ import { instant, spring } from '#src/motion.ts';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 
-/** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. */
-export function useProposalCards(agent: string): { at: string | null; node: ReactNode } {
+/** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. `since`:
+ *  when the agent last said something (ms); one settled after it still shows how it ended, as a run request does. */
+export function useProposalCards(agent: string, since: number): { at: string | null; node: ReactNode } {
   const listed = useProposals().data?.proposals ?? [];
   const asked = (id: string) => listed.find((x) => String(x.id) === id && x.requested_by === agent);
   const turns = useRead('requests.pending', {}).data?.answer.filter((x) => x.source === 'proposal' && x.id && asked(x.id)) ?? [];
@@ -26,15 +27,13 @@ export function useProposalCards(agent: string): { at: string | null; node: Reac
   // A command to run is drawn where it was asked, among the chat's lines (Rows).
   const { left, toggle } = useLeftOut();
   const waiting = turns.map((t) => ({ t, p: asked(t.id!)! })).filter((x) => x.p.kind !== 'run');
-  // A card seen waiting here stays once answered, turned into its result; one answered before the chat opened is not drawn.
-  const [seen, setSeen] = useState<Map<number, PendingRequest>>(() => new Map());
-  if (waiting.some((x) => !seen.has(x.p.id))) setSeen(new Map([...seen, ...waiting.map((x) => [x.p.id, x.t] as const)]));
-  const shown = [...seen].flatMap(([id, t]) => {
-    const p = listed.find((x) => x.id === id);
-    return p ? [{ t, p }] : [];
-  });
+  // A card seen waiting here stays once answered, turned into its result.
+  const [seen, setSeen] = useState<Set<number>>(() => new Set());
+  if (waiting.some((x) => !seen.has(x.p.id))) setSeen(new Set([...seen, ...waiting.map((x) => x.p.id)]));
+  const settledSince = (p: Proposal) => Number.isFinite(since) && !!p.settled && Date.parse(p.settled) > since;
+  const settled = listed.filter((p) => p.requested_by === agent && p.kind !== 'run' && !seen.has(p.id) && settledSince(p));
   // Oldest first and keyed by it, so one more joining grows in at the bottom of the same card.
-  const cards = shown.map((x) => ({ ...x.p, turn: x.t }));
+  const cards = [...listed.filter((p) => seen.has(p.id)), ...settled];
   const groups = groupSameChange(byCreated(cards));
   const at = cards.reduce<string | null>((a, c) => (a === null || c.created > a ? c.created : a), null);
   const node = (
@@ -58,7 +57,7 @@ export function useProposalCards(agent: string): { at: string | null; node: Reac
 }
 
 type CardProps = {
-  group: (Proposal & { turn: PendingRequest })[];
+  group: Proposal[];
   /** None of its proposals waits on the founder any more. */
   answered: boolean;
   title: string;

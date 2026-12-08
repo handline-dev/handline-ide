@@ -2,7 +2,7 @@ import { LinesLoading, Spinner } from '#src/ui/Loading.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
-import { knownUpTo, screenToOpen } from '@handline/app-core/chat';
+import { knownUpTo, lastLineOf, screenToOpen } from '@handline/app-core/chat';
 import { turnMinutes } from '@handline/app-core/shared';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
@@ -241,7 +241,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   if (tail.end !== endKey) setTail({ end: endKey, before: tail.end });
   // Rows after the last one drawn before this render are new and fade in; an older page landing above just shows.
   const known = knownUpTo(rows, entries, tail.before);
-  const cards = useProposalCards(agent);
+  const cards = useProposalCards(agent, lastLineOf(lines.entries, agent));
   const top = useNearEnd<HTMLDivElement, HTMLDivElement>({
     root: stream,
     more: chat.loadOlder,

@@ -321,6 +321,7 @@ export function TurnLine({
   };
   const fullMeta = () => {
     if (proposal?.reason) return preview(proposal.reason);
+    if (proposal?.run?.state === 'running') return '';
     if (p.ask) return preview(p.ask);
     // the icon and its word already say what it is
     return p.warning ? '' : ASK[p.kind];

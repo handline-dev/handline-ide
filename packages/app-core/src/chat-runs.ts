@@ -1,5 +1,6 @@
 // How the chat's lines become what is drawn: task notices and task changes heard live gathered into task cards, each task in one card
 // only; and which lines draw nothing at all. A task comment the founder is part of is talk: its own line at its time, never in a card.
+import type { TranscriptItem } from '@handline/client';
 import { isPerson, unblockedStart, type TimelineEntry, type TurnRecord } from '#src/chat.ts';
 
 /** `start`: a task this agent was given, by its maker or handed on by its holder; `comment`: a comment on it, its detail "Who: first line";
@@ -36,7 +37,10 @@ export const scheduledText = (body: string): string => body.replace(/^\[schedule
 /** Whether a line draws nothing (a session a move started, an empty item or message): the chat line's own rules, so a run of task cards
  * is not cut by a line nobody sees. Which messages are in the chat at all is the daemon's (chat.messages). */
 const moved = (i: { account_moved?: unknown; move_failed?: unknown }) => !!(i.account_moved || i.move_failed);
-const said = (i: { kind: string; account_moved?: unknown; move_failed?: unknown }) => i.kind === 'bash' || moved(i);
+/** A question the agent asked and got its answer to: one quiet line where it was asked. */
+export const answeredQuestion = (i: { kind: string; open?: boolean; prompt?: { kind: string } }) =>
+  i.kind === 'prompt' && !i.open && i.prompt?.kind === 'question';
+const said = (i: TranscriptItem) => i.kind === 'bash' || moved(i) || answeredQuestion(i);
 
 export function drawsNothing(e: TimelineEntry): boolean {
   if (e.kind === 'item')

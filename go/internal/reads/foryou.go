@@ -149,9 +149,9 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		}
 	}
 
-	// proposals that wait for the founder (a client counts the dot from open, never applying).
+	// proposals that wait for the founder (a client counts the dot from open, never applying), and a run he started while it runs.
 	for _, p := range e.proposals() {
-		if owner && p.state == "open" {
+		if owner && (p.state == "open" || e.running(p)) {
 			if err := add(forYouItem("proposal", fmt.Sprint(p.wireID), 0, p.shownAgent(), p.title(), NeedProposal, ts(p.created)), 0); err != nil {
 				return nil, 0, err
 			}

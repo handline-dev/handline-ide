@@ -139,6 +139,23 @@ export function seedChat(chat: FakeChat, at: string): void {
   });
   chat.seedItem(A, { at: ago(48), kind: 'tool', tool: 'Read', text: 'docs/notes.md' });
   chat.seedItem(A, {
+    at: ago(28),
+    kind: 'prompt',
+    open: false,
+    prompt: {
+      id: 'q1',
+      agent: A,
+      kind: 'question',
+      lines: ['Which list goes first?', '1. Gaps', '2. Plan'],
+      options: [
+        { key: '1', label: 'Gaps' },
+        { key: '2', label: 'Plan' },
+      ],
+      since: ago(28),
+    },
+    answer: { label: 'Gaps', by: me, at: ago(27) },
+  });
+  chat.seedItem(A, {
     at: ago(47),
     kind: 'task_event',
     task_event: { event: 'opened', task: 1684, request: null, evidence: null, who: 'human' },

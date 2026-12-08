@@ -12,6 +12,8 @@ import { toast } from '#src/ui/toast.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
+import { RunMark } from '#src/chat/RunMark.tsx';
+import { StopRun } from '#src/chat/CommandBlock.tsx';
 
 /** A proposal's Allow (Run for a command) or Deny; a daemon warning's dismiss, kept by the daemon while its cause
  *  lasts; else a dismiss until tomorrow 09:00 (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
@@ -104,6 +106,15 @@ export function ProposalAnswers({
       },
     );
   };
+  // A run he started stays on his turn while it runs: how far it is, and its Stop.
+  if (listed?.run?.state === 'running')
+    return (
+      <span className="flex items-center gap-2 text-muted">
+        <RunMark mark="running" />
+        Running
+        {listed.run.terminal && <StopRun terminal={listed.run.terminal} proposal={id} />}
+      </span>
+    );
   const deny = (
     <Button disabled={busy} busy={busy && asked === 'reject'} onClick={() => answer('reject')}>
       Deny

@@ -56,6 +56,16 @@ func (p proposal) waits() bool {
 	return p.state == "open" || p.state == "applying"
 }
 
+// running is an approved run proposal whose command still runs: the founder who started it keeps it in Your turn, with its Stop, until
+// it ends.
+func (e *Env) running(p proposal) bool {
+	if p.state != "approved" || p.text("kind") != "run" {
+		return false
+	}
+	r, ok, err := cmdruns.OfProposalRun(e.DB, p.wireID)
+	return err == nil && ok && r.State == "running"
+}
+
 // proposals is every proposal file under proposals/ that reads as one: one that does not parse, or is not a proposal, is left out.
 func (e *Env) proposals() []proposal {
 	if e.once == nil {

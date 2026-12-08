@@ -69,5 +69,6 @@ export const leaveCluster = (id: string, name: string) =>
     run: async () => {
       const r = await shell()?.leaveCluster?.(id);
       if (r && !r.ok) throw new Error(r.message);
+      toast(`Left ${name}`);
     },
   });

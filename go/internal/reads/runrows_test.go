@@ -143,3 +143,27 @@ func TestAnEndedRunProposalKeepsItsRows(t *testing.T) {
 		t.Fatalf("run %v, told %d", run, told)
 	}
 }
+
+// A run the founder started stays in Your turn while it runs, and leaves for Decided once it ends.
+func TestARunningRunProposalStaysInYourTurnUntilItEnds(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	now := time.Now().Unix()
+	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: applied\napplied: %d\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5, now-4))
+	r, err := cmdruns.Start(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := requestsViewOf(t, e, map[string]any{})
+	if got := rowsOf(v["turn"].([]map[string]any)); got != "[P11:run]" || decidedOf(v) != "[]" {
+		t.Fatalf("running: turn %s, decided %s", got, decidedOf(v))
+	}
+	if err := cmdruns.Replaced(e.DB, r, term.PaneRun{Dead: true, Status: 65, DeadTime: now - 1}, now-1, nil); err != nil {
+		t.Fatal(err)
+	}
+	v = requestsViewOf(t, e, map[string]any{})
+	if got := rowsOf(v["turn"].([]map[string]any)); got != "[]" || decidedOf(v) != "[P11:approved]" {
+		t.Fatalf("ended: turn %s, decided %s", got, decidedOf(v))
+	}
+}

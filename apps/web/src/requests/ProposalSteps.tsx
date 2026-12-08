@@ -1,7 +1,9 @@
 // A proposal's steps as one-line rows between hairlines, in the chat's card and in Requests alike. Waiting, a step that needs the
 // founder's word carries its choice; decided, each row says how it ended.
 import { changeRows, refusedStep, stepRows, type StepIn, type StepRow } from '@handline/app-core/requests';
-import { plainRefs, textDiff } from '@handline/app-core/shared';
+import { plainRefs, runOutcome, textDiff } from '@handline/app-core/shared';
+import { RunMark } from '#src/chat/RunMark.tsx';
+import { RunRows } from '#src/chat/RunRows.tsx';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Minus, TriangleAlert, X } from 'lucide-react';
@@ -123,21 +125,27 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
         </Unfold>
       </div>
     );
-  if (s.kind === 'run')
+  if (s.kind === 'run') {
+    const command =
+      p.run?.command ??
+      plainRefs(dir, s.diff)
+        .split('\n')
+        .filter((l) => l.trim())
+        .join('\n');
+    const end = ended ? runOutcome(p) : null;
     return (
-      <div className="py-1">
-        <CommandText
-          text={
-            p.run?.command ??
-            plainRefs(dir, s.diff)
-              .split('\n')
-              .filter((l) => l.trim())
-              .join('\n')
-          }
-          folder={p.run?.cwd}
-        />
+      <div className="flex flex-col gap-1.5 py-1">
+        <CommandText text={command} folder={p.run?.cwd} />
+        {end && (
+          <span className="flex items-center gap-1.5 text-muted">
+            <RunMark mark={end.mark} />
+            {end.word}
+          </span>
+        )}
+        <RunRows rows={p.run?.output} command={command} className="rounded-md border border-border" />
       </div>
     );
+  }
   // A value that is one agent (a rule's Land by) reads as its name, whatever form of key the line kept.
   const named = (v: string) => v.replace(/^<@(.+)>$/, (_, k: string) => nameOf(k));
   const choices = (s.worktree ?? []).filter((c): c is 'save' | 'force' => c === 'save' || c === 'force');

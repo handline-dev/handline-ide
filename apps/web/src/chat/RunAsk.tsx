@@ -6,7 +6,7 @@ import { useRead } from '@handline/app-data';
 import { AnimatePresence, motion } from 'framer-motion';
 import { spring } from '#src/motion.ts';
 import { useStore } from '@handline/app-react';
-import { Ban, CircleCheck, CircleX, LoaderCircle, Minus } from 'lucide-react';
+import { RunMark } from '#src/chat/RunMark.tsx';
 import { OpenTerminal, StopRun, useTerminalShown } from '#src/chat/CommandBlock.tsx';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { clock } from '#src/format/time.ts';
@@ -15,21 +15,7 @@ import { Ago } from '#src/ui/Ago.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
 import { InlinePane } from '#src/tools/TerminalTab.tsx';
 import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';
-
-const MARK: Record<RunOutcome['mark'], typeof Ban> = {
-  ok: CircleCheck,
-  fail: CircleX,
-  denied: Ban,
-  running: LoaderCircle,
-  other: Minus,
-};
-const TONE: Record<RunOutcome['mark'], string> = {
-  ok: 'text-success',
-  fail: 'text-danger',
-  denied: 'text-muted',
-  running: 'text-muted animate-spin motion-reduce:animate-none',
-  other: 'text-muted',
-};
+import { RunRows } from '#src/chat/RunRows.tsx';
 
 /** `who` names the asker where several speak (a task page); its own chat leaves it out. */
 export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }) {
@@ -48,21 +34,36 @@ export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }
             </time>
           </span>
         </span>
-        {end ? <Ended end={end} command={command} terminal={p.run?.terminal} proposal={p.id} /> : <Waiting p={p} command={command} />}
+        {end ? (
+          <Ended end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} />
+        ) : (
+          <Waiting p={p} command={command} />
+        )}
       </div>
     </div>
   );
 }
 
-function Ended({ end, command, terminal, proposal }: { end: RunOutcome; command: string; terminal?: string; proposal: number }) {
-  const Mark = MARK[end.mark];
+function Ended({
+  end,
+  command,
+  terminal,
+  proposal,
+  rows,
+}: {
+  end: RunOutcome;
+  command: string;
+  terminal?: string;
+  proposal: number;
+  rows?: string;
+}) {
   const shown = useTerminalShown(terminal);
   const live = end.mark === 'running' && terminal;
   const inline = live && !shown; // a pane showing its terminal already shows the output
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
       <span className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3">
-        <Mark size={14} className={`shrink-0 ${TONE[end.mark]}`} />
+        <RunMark mark={end.mark} />
         <span className="shrink-0 text-fg">{end.word}</span>
         {!inline && (
           <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={command}>
@@ -93,6 +94,7 @@ function Ended({ end, command, terminal, proposal }: { end: RunOutcome; command:
           </motion.div>
         )}
       </AnimatePresence>
+      {!live && <RunRows rows={rows} command={command} className="border-t border-border" />}
     </div>
   );
 }
