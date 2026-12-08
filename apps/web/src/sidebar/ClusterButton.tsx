@@ -97,7 +97,7 @@ function JoinedRow({ id, cluster, open }: { id: string; cluster?: Joined; open: 
   );
 }
 
-const leave = (id: string, name: string) =>
+export const leave = (id: string, name: string) =>
   confirm({
     title: `Leave ${name}?`,
     message: id
