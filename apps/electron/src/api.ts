@@ -54,7 +54,6 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
   return {
     api: 1,
     zoom,
-    unsent: (on) => call(CHANNELS.unsent, on),
     minSize: (s) => call(CHANNELS.minSize, s),
     openPath: (a) => call(CHANNELS.openPath, a),
     openIn: (a) => call(CHANNELS.openIn, a),

@@ -35,7 +35,7 @@ import { ownDaemon, readFounderKey, type Own } from '#src/own.ts';
 import { quitQuietly } from '#src/ask.ts';
 import { askBeforeQuit, countWorking, loginLaunch, saveOpenAtLogin, trayFollow, trayUpdate } from '#src/app-life.ts';
 import { addressesChosen, listenAddress, magicDnsName, onTailnet, TAILSCALE_CLIS, windowDaemon } from '#src/tailnet.ts';
-import { Cli, Connection, Page, Settings, Update, CHANNELS } from '#src/bridge.ts';
+import { Cli, Connection, Settings, Update, CHANNELS } from '#src/bridge.ts';
 import { OpenLinks } from '#src/open-link.ts';
 import { serveDir } from '#src/serve.ts';
 import { buildId, UNSENT_PROBE, Updater } from '#src/update.ts';
@@ -251,18 +251,17 @@ const buildDaemon = (): Promise<void> =>
     ),
   );
 
-/** True when nothing on screen would be lost by an update's question. The page says when it holds something unsent; until it has said so once, the shell looks into the page itself. */
-const idleOf = (page: Page, composer: Composer) => async (): Promise<boolean> => {
+/** True when nothing on screen would be lost by an update's question. The shell looks into the page itself. */
+const idleOf = (composer: Composer) => async (): Promise<boolean> => {
   if (background || !win || win.isDestroyed() || composer.running) return false; // an open editor counts as unsent
-  if (page.unsent !== null) return !page.unsent;
   return !(await win.webContents.executeJavaScript(UNSENT_PROBE).catch(() => true));
 };
 
-function makeUpdater(page: Page, composer: Composer, flow: UpdateFlow): Updater {
+function makeUpdater(composer: Composer, flow: UpdateFlow): Updater {
   return new Updater(
     {
       build: () => buildId({ page: path.join(dist, 'index.html'), main: import.meta.filename }),
-      idle: idleOf(page, composer),
+      idle: idleOf(composer),
       // The daemon keeps running; the relaunched app adopts it, or starts it again when it is of another build.
       restart: async () => {
         app.relaunch();
@@ -354,7 +353,6 @@ if (!app.requestSingleInstanceLock({ background })) {
     const web = await pageServer();
     const origin = new URL(web.url).origin;
     const board = pageBoard({ home, own: ws, url: (d) => `${web.url}?daemon=${encodeURIComponent(d)}${background ? '' : savedRoute()}` });
-    const page = new Page(origin);
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
     const release = lateRelease();
@@ -407,7 +405,6 @@ if (!app.requestSingleInstanceLock({ background })) {
     let lookRelease = async (): Promise<UpdateLooked | null> => null;
     handleConnection(origin, own, { f, release: () => lookRelease() });
     handleCli(origin, own);
-    ipcMain.handle(CHANNELS.unsent, (e, arg) => page.setUnsent(e, arg));
     ipcMain.handle(CHANNELS.minSize, (e, arg) =>
       setMinSize({ e, origin, arg, apply: (w, h) => BrowserWindow.fromWebContents(e.sender)?.setMinimumSize(w, h) }),
     );
@@ -440,7 +437,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     handleUpdate(origin, flow, () => own.redraw());
     // The launchd job an older Handline installed would start a daemon under this app's own: it goes before the app starts its daemon.
     if (!env('HOME')) await removeOldService().catch((e: Error) => console.warn(`the old daemon service was not removed: ${e.message}`));
-    const updater = makeUpdater(page, composer, flow);
+    const updater = makeUpdater(composer, flow);
     askBeforeQuit(own, settings);
     // The window opens at once and shows the daemon starting; the page reconnects once it answers. At login there is no window.
     const opening = login.hidden() || background ? Promise.resolve() : openWindow();
@@ -458,7 +455,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       .then(() => following?.start());
     const checking = setInterval(() => void updater.check().catch(() => undefined), 30_000);
     app.on('quit', () => clearInterval(checking));
-    lookRelease = startReleases({ origin, flow, idle: idleOf(page, composer), channel, follow, release, client, settings, current });
+    lookRelease = startReleases({ origin, flow, idle: idleOf(composer), channel, follow, release, client, settings, current });
 
     const desk = new Desk(client, deskPorts({ own, background, win: () => win, show }), () => clusters.masters());
     // The client reconnects once it has been up; a daemon that is down at launch is retried here.
