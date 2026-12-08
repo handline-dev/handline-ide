@@ -8,7 +8,6 @@ import { doorsOf, type Door, type OfferInput } from '#src/mode.ts';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
 
 export const CHANNELS = {
-  unsent: 'handline:unsent',
   minSize: 'handline:minSize',
   navigate: 'handline:navigate',
   fullScreen: 'handline:full-screen',
@@ -81,22 +80,6 @@ export function fromWindow(e: Sender, origin: string): boolean {
 }
 
 const MAX_NAME = 512;
-
-/** What the page last told the shell. `unsent` is null until the page has called it once: until then the shell probes the page itself. */
-export class Page {
-  unsent: boolean | null = null;
-  private origin: string;
-  constructor(origin: string) {
-    this.origin = origin;
-  }
-
-  setUnsent(e: Sender, arg: unknown): Reply {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    if (typeof arg !== 'boolean') return bad('unsent takes true or false');
-    this.unsent = arg;
-    return { ok: true };
-  }
-}
 
 export interface ConnectionDeps {
   /** The follow-main state, or null in a build that does not follow main. */

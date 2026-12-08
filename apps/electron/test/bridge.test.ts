@@ -2,18 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { NavigateTo } from '@handline/app-core/shared';
 import { makeApi, type Ipc } from '#src/api.ts';
-import {
-  Cli,
-  CHANNELS,
-  ClusterCalls,
-  Connection,
-  fromWindow,
-  Page,
-  Settings,
-  Update,
-  UpdateChannelCalls,
-  type Sender,
-} from '#src/bridge.ts';
+import { Cli, CHANNELS, ClusterCalls, Connection, fromWindow, Settings, Update, UpdateChannelCalls, type Sender } from '#src/bridge.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
 const top: Sender = { senderFrame: { url: `${ORIGIN}/#/agents/x`, parent: null } };
@@ -25,19 +14,6 @@ test("only the window's top frame on the served origin may call", () => {
   assert.equal(fromWindow({ senderFrame: { url: 'https://evil.example/', parent: null } }, ORIGIN), false);
   assert.equal(fromWindow({ senderFrame: { url: 'not a url', parent: null } }, ORIGIN), false);
   assert.equal(fromWindow({ senderFrame: null }, ORIGIN), false);
-});
-
-test('unsent is unknown until the page calls it, then follows the page; only a boolean from the window counts', () => {
-  const page = new Page(ORIGIN);
-  const [on, off] = [true, false]; // the IPC argument as the page sends it
-  assert.equal(page.unsent, null);
-  assert.deepEqual(page.setUnsent(top, on), { ok: true });
-  assert.equal(page.unsent, true);
-  assert.deepEqual(page.setUnsent(top, off), { ok: true });
-  assert.equal(page.unsent, false);
-  for (const arg of ['true', 1, null, { on: true }, undefined]) assert.equal(page.setUnsent(top, arg).ok, false);
-  assert.equal(page.setUnsent({ senderFrame: null }, on).ok, false);
-  assert.equal(page.unsent, false);
 });
 
 function fakeIpc() {
@@ -63,12 +39,8 @@ test('the page API says api 1 and sends each call on its own channel', async () 
   const { ipc, calls } = fakeIpc();
   const api = makeApi(ipc);
   assert.equal(api.api, 1);
-  assert.deepEqual(await api.unsent(true), { ok: true });
   assert.deepEqual(await api.minSize!({ width: 1, height: 1 }), { ok: true });
-  assert.deepEqual(calls, [
-    [CHANNELS.unsent, true],
-    [CHANNELS.minSize, { width: 1, height: 1 }],
-  ]);
+  assert.deepEqual(calls, [[CHANNELS.minSize, { width: 1, height: 1 }]]);
 });
 
 test('onFullScreen tells the state at once and each change, until it is stopped', () => {
@@ -86,7 +58,7 @@ test('onFullScreen tells the state at once and each change, until it is stopped'
 test('a call that the shell fails comes back as a result, not a throw', async () => {
   const f = fakeIpc();
   f.ipc.fail = new Error('no handler');
-  const r = await makeApi(f.ipc).unsent(true);
+  const r = await makeApi(f.ipc).minSize!({ width: 1, height: 1 });
   assert.deepEqual(r, { ok: false, code: 'bad_request', message: 'no handler' });
 });
 
