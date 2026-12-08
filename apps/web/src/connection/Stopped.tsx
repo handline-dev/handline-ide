@@ -7,7 +7,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { failureOf, updateStep } from '#src/connection/failure.ts';
 import { useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
-import { leave } from '#src/sidebar/ClusterButton.tsx';
+import { leaveCluster as leave } from '#src/connection/join.tsx';
 import { ModalFrame, StandingModal } from '#src/ui/modal.tsx';
 
 /** The desktop app's daemon, as its shell says it; null outside the shell. While `reloadWhenUp`, the page loads again once the daemon

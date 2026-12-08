@@ -13,13 +13,14 @@ import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { APP_LOCALE } from '@handline/app-core/shared';
-import { ArchiveX, Check, ChevronRight, Download, Link2, Plus } from 'lucide-react';
+import { ArchiveX, Check, ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
-import { joinWithLink } from '#src/connection/join.tsx';
+import { joinWithLink, leaveCluster } from '#src/connection/join.tsx';
+import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { shell } from '#src/shell.ts';
 import { toast } from '#src/ui/toast.tsx';
@@ -35,6 +36,7 @@ import {
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Expert } from '#src/ui/Expert.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
 import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -128,9 +130,14 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const keep = useKeepPlace(showOld);
   const all = useWrite('devices.update_all');
   useUpdateFailures(q.clusterUpdate);
+  const cluster = useCluster();
+  const ownJoined = useOwnJoined();
+  const clusterName = useClusterName()?.name || 'this cluster';
   const page = open ? q.rows.find((r) => r.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
+  // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
+  const joinedId = cluster || (ownJoined ? '' : null);
   const old = q.rows.filter((r) => r.stale);
   const updateAll = () =>
     all.mutate(
@@ -148,20 +155,30 @@ export function DevicesTab({ open: start }: { open?: string }) {
     </div>
   );
   return (
-    <SettingsPage keep="settings-devices" title="Cluster">
+    <SettingsPage
+      keep="settings-devices"
+      title={<ClusterName />}
+      action={
+        <div className="flex items-center gap-2">
+          {shell()?.joinCluster && (
+            <Button icon={<Link2 />} onClick={() => void joinWithLink()}>
+              Join with a link
+            </Button>
+          )}
+          <Button icon={<Plus />} onClick={() => void openPairSheet()}>
+            Connect a device
+          </Button>
+          {joinedId !== null && (
+            <Button icon={<LogOut />} onClick={() => void leaveCluster(joinedId, clusterName)}>
+              Leave
+            </Button>
+          )}
+        </div>
+      }
+    >
       <SetAsideNote />
-      <ClusterName />
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
-        {shell()?.joinCluster && (
-          <Button onClick={() => void joinWithLink()}>
-            <Link2 size={14} />
-            Join with a link
-          </Button>
-        )}
-        <Button icon={<Plus />} onClick={() => void openPairSheet()}>
-          Connect a device
-        </Button>
         {q.newest || behind || moving ? (
           <Button variant="primary" icon={<Download />} busy={all.isPending || !!moving} onClick={updateAll}>
             {moving || q.newest ? `Update to ${(moving || q.newest).split('+')[0]}` : 'Update all'}
@@ -214,11 +231,14 @@ function ClusterName() {
     setOne.setAsync('cluster_name', next).catch((e: unknown) => toastFailed('It was not renamed', e));
   };
   return (
-    <div className="flex min-h-11 items-center gap-4 border-b border-border text-sm">
-      <span className="w-52 shrink-0 text-fg">Name</span>
-      <span className="flex-1 text-fg">{name}</span>
-      {owner && <Button onClick={() => void rename()}>Rename</Button>}
-    </div>
+    <span className="flex items-center gap-2">
+      {name || 'Cluster'}
+      {owner && (
+        <IconButton label="Rename the cluster" onClick={() => void rename()}>
+          <Pencil size={14} />
+        </IconButton>
+      )}
+    </span>
   );
 }
 
