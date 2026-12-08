@@ -87,13 +87,7 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
         <Button icon={<X />} busy={busy === 'reject'} disabled={busy !== null} onClick={() => answer('reject')}>
           Deny all
         </Button>
-        <Button
-          variant="primary"
-          icon={run ? <Play /> : <Check />}
-          busy={busy === 'approve'}
-          disabled={busy !== null}
-          onClick={() => answer('approve')}
-        >
+        <Button icon={run ? <Play /> : <Check />} busy={busy === 'approve'} disabled={busy !== null} onClick={() => answer('approve')}>
           {run ? 'Run all' : 'Allow all'}
         </Button>
       </div>
