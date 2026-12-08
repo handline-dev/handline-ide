@@ -36,10 +36,11 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
           <Button onClick={() => close(false)}>Cancel</Button>
           <Button
             variant="danger"
-            disabled={!would || typed !== a.name || remove.isPending}
+            disabled={!would || typed !== a.name}
+            busy={remove.isPending}
             onClick={() => remove.mutate({ account: a.name, confirm: typed }, { onSuccess: () => close(true) })}
           >
-            {remove.isPending ? 'Removing…' : 'Remove'}
+            Remove
           </Button>
         </>
       }
@@ -89,8 +90,8 @@ function RenameModal({ account: a, close }: { account: Account; close: Close<voi
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" icon={<Check />} disabled={save.isPending} onClick={submit}>
-            {save.isPending ? 'Saving…' : 'Save'}
+          <Button variant="primary" icon={<Check />} busy={save.isPending} onClick={submit}>
+            Save
           </Button>
         </>
       }

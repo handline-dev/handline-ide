@@ -20,8 +20,8 @@ export function LoginCode({ account, loginId }: { account: string; loginId: stri
   return (
     <form className="flex items-center gap-2" onSubmit={submit}>
       <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Browser code" className="flex-1 font-mono" />
-      <Button type="submit" variant="primary" icon={<Check />} disabled={!code.trim() || send.isPending}>
-        {send.isPending ? 'Sending…' : 'Submit'}
+      <Button type="submit" variant="primary" icon={<Check />} disabled={!code.trim()} busy={send.isPending}>
+        Submit
       </Button>
     </form>
   );

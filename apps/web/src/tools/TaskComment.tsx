@@ -113,17 +113,13 @@ export function CommentBox({
   const back = useGiveBack();
   const verdict = useVerdictPress(t);
   const backing = useSendBackOpen(t.id) && !!t.review?.ready;
-  const giveBack = async () => {
-    if (
-      !(await confirm({
-        title: 'Give it back with no answer?',
-        message: `${nameOf(turn?.by ?? '')} goes on without one.`,
-        confirmText: 'Give back',
-      }))
-    )
-      return;
-    back.give(t.id, { onError: (e) => toastFailed('Give back did not work', e) });
-  };
+  const giveBack = () =>
+    confirm({
+      title: 'Give it back with no answer?',
+      message: `${nameOf(turn?.by ?? '')} goes on without one.`,
+      confirmText: 'Give back',
+      run: () => new Promise<void>((resolve, reject) => back.give(t.id, { onSuccess: () => resolve(), onError: reject })),
+    });
   const read = useWrite('inbox.mark_read');
   const box = `task:${t.id}`;
   const add = useWrite('task.comment.add', String(t.id));

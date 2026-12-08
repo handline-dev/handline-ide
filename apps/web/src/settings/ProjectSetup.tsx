@@ -65,8 +65,8 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
       </Field>
       {last && <LastRun last={last} />}
       <div className="flex items-center gap-2">
-        <Button type="submit" variant="primary" icon={<Check />} disabled={!changed || save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
+        <Button type="submit" variant="primary" icon={<Check />} disabled={!changed} busy={save.isPending}>
+          Save
         </Button>
         <Button onClick={close}>Cancel</Button>
         {fail && !onField && sentence(fail) && (

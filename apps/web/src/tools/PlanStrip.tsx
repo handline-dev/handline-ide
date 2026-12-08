@@ -41,7 +41,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   const head = planHead(rows);
   const [shown, setShown] = useTabState<boolean | null>('plan-open', null);
   const [graph, setGraph] = useTabState('plan-graph', GRAPH_FIRST);
-  const { run } = useRun();
+  const { run, pending } = useRun();
   const keep = useKeepPlace(shown);
   if (!live.length) return null;
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
@@ -92,7 +92,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
           Graph
         </Button>
         {drafts.length > 0 && (
-          <Button size="sm" variant="primary" icon={<Play />} onClick={() => run(drafts, open, t)}>
+          <Button size="sm" variant="primary" icon={<Play />} busy={pending} onClick={() => run(drafts, open, t)}>
             Run
           </Button>
         )}

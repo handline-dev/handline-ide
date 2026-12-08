@@ -1,6 +1,7 @@
 import { useRead, useWrite } from '@handline/app-data';
 import type { AgentJob, AgentView } from '@handline/client';
 import { Bot, Eye, CircleStop, Layers, Terminal } from 'lucide-react';
+import { Spinner } from '#src/ui/Loading.tsx';
 import type { ReactNode } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
 import { ago, useNow } from '#src/format/time.ts';
@@ -52,9 +53,10 @@ function JobPanel({ agent, fallback }: { agent: string; fallback: Job[] }) {
             type="button"
             disabled={stopAll.isPending}
             onClick={() => stopAll.mutate({ agent, request_id: uuid() }, { onError: notStopped })}
-            className="rounded px-2 py-0.5 text-xs text-fg hover:bg-hover disabled:text-muted"
+            className="relative rounded px-2 py-0.5 text-xs text-fg hover:bg-hover disabled:text-muted"
           >
-            Stop all
+            <span className={stopAll.isPending ? 'invisible' : ''}>Stop all</span>
+            {stopAll.isPending && <Spinner size={12} className="absolute inset-0 m-auto" />}
           </button>
         </div>
       )}
@@ -84,7 +86,7 @@ function JobRow({ agent, job, now }: { agent: string; job: AgentJob; now: number
             onClick={() => stop.mutate({ agent, job: job.id, request_id: uuid() }, { onError: notStopped })}
             className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-fg hover:bg-hover disabled:text-muted"
           >
-            <CircleStop size={12} />
+            {stop.isPending ? <Spinner size={12} /> : <CircleStop size={12} />}
             Stop
           </button>
         )}

@@ -81,6 +81,11 @@ const rules = (part) => ({
       ...openOutsideOpenable,
       ...(part === 'layout' ? [] : [openTabCall]),
       rawPreview,
+      // A pending call shows on its button as busy (Button's busy, or a Spinner in a raw button), not as swapped words.
+      {
+        selector: "ConditionalExpression[test.property.name='isPending'] > Literal.consequent[value=/…$/]",
+        message: 'Show a pending call with the button busy (Button busy), not "…ing" words.',
+      },
       // An expand button keeps its place when what it opens grows: it spreads useKeepPlace's keep (src/ui/Disclosure.tsx). A role (a
       // combobox's list) is not content opened in place.
       {

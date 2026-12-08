@@ -23,7 +23,7 @@ export function DraftRun({
       variant={asked ? 'secondary' : 'primary'}
       icon={<Play />}
       className="shrink-0"
-      disabled={pending}
+      busy={pending}
       onClick={() => run([t], new Set(t.blocked_by ?? []))}
     >
       Run
@@ -79,7 +79,7 @@ function RunWindow({
             {now} start now · {drafts.length - now} wait
           </span>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" icon={<Play />} autoFocus disabled={queue.isPending} onClick={go}>
+          <Button variant="primary" icon={<Play />} autoFocus busy={queue.isPending} onClick={go}>
             Run {drafts.length} tasks
           </Button>
         </>

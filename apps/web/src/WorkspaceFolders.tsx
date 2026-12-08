@@ -2,6 +2,7 @@
 // remove on hover; Add folder at the end.
 import { useAgents, useNameOf, useRead, useWrite, why } from '@handline/app-data';
 import { Folder, FolderPlus, GitBranch, Plus, X } from 'lucide-react';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -53,8 +54,8 @@ export function AddFolder({
           disabled={set.isPending}
           className={`flex items-center gap-2 text-left text-sm text-muted outline-none hover:text-fg ${row}`}
         >
-          <FolderPlus size={14} className="shrink-0" />
-          {set.isPending ? 'Adding…' : 'Add folder'}
+          {set.isPending ? <Spinner className="shrink-0" /> : <FolderPlus size={14} className="shrink-0" />}
+          Add folder
         </button>
       ) : (
         <div className="flex items-center gap-2 px-2 py-1">
@@ -66,7 +67,7 @@ export function AddFolder({
             placeholder="/path/to/folder"
             className="flex-1"
           />
-          <Button variant="primary" icon={<Plus />} disabled={!typing.trim() || set.isPending} onClick={() => send(typing.trim())}>
+          <Button variant="primary" icon={<Plus />} disabled={!typing.trim()} busy={set.isPending} onClick={() => send(typing.trim())}>
             Add
           </Button>
         </div>
