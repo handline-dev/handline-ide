@@ -65,13 +65,10 @@ type Load struct {
 	AgentsRSS int64 `json:"agents_rss"`
 }
 
-// BeatSession is a session the runner holds: its agent, terminal, the branch of its worktree with the commit last pushed, and the servers
-// its agent's processes listen on, lowest port first.
+// BeatSession is a session the runner holds: its agent, terminal, and the servers its agent's processes listen on, lowest port first.
 type BeatSession struct {
 	Agent   string            `json:"agent"`
 	Handle  string            `json:"handle"`
-	Branch  string            `json:"branch,omitempty"`
-	Pushed  string            `json:"pushed,omitempty"`
 	Servers []procload.Server `json:"servers,omitempty"`
 }
 

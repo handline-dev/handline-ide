@@ -101,6 +101,7 @@ type Registry struct {
 	handed  map[string][]chan struct{} // by node, the Updates waiting for a heartbeat answer to hand them over
 	updMu   sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started time.Time
+	lost    map[string]time.Time             // by node, when its link last ended
 	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock   atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
 
@@ -128,7 +129,7 @@ func (r *Registry) Now() time.Time {
 
 func New(db *sql.DB, home string) *Registry {
 	return &Registry{DB: db, Home: home, links: map[string]*rpc.Conn{}, homes: map[*rpc.Conn]string{}, shared: map[*rpc.Conn]bool{}, sending: map[string]*sync.Mutex{}, streams: map[string]*stream{},
-		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now()}
+		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, lost: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now()}
 }
 
 // Link keeps c as node's link, in place of any before it, until c ends, which ends every stream on it.
@@ -154,6 +155,7 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 		gone := r.links[node] == c
 		if gone {
 			delete(r.links, node)
+			r.lost[node] = r.Now()
 			if r.Copy != nil {
 				r.Copy.set(node, nil) // its copy goes on only while it pulls
 			}
@@ -581,11 +583,11 @@ func (m remote) Respawn(node, handle string) error {
 }
 
 // Terminals is node's terminals as it lists them; for a runner not linked now, or linked but offline (a sleeping Mac's link stays up
-// with nothing answering), the sessions the master opened there, without waiting on it: they are taken as running until the reclaim
-// time takes them back (Sweep), as a closed lid or a dropped network is not a session's end.
+// with nothing answering), the sessions the master opened there, without waiting on it: they are taken as running however long it is
+// away, as a closed lid or a dropped network is not a session's end.
 func (m remote) Terminals(node string) ([]string, error) {
 	run, err := m.r.Runner(node)
-	if err != nil || !m.r.Online(node) {
+	if err != nil || !m.r.State(node).Up {
 		return m.r.held(node)
 	}
 	return m.r.terminals(node, run.Terminals)

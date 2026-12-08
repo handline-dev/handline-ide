@@ -69,8 +69,7 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 	hear("r1", heard{cpu: 10})
 	here := &Room{Cores: 4, CPU: 20, RAMFree: 8 * gb, RAMTotal: 16 * gb}
 	p := &Placer{DB: d, Reg: reg,
-		Here:   func() (Room, error) { return *here, nil },
-		Linked: func(string) bool { return true }}
+		Here: func() (Room, error) { return *here, nil }}
 	return p, here, hear
 }
 
@@ -121,8 +120,6 @@ func TestASessionStartsOnlyOnItsWorkspacesMachine(t *testing.T) {
 // session up its work goes to that session.
 func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *testing.T) {
 	p, here, hear := rig(t)
-	linked := true
-	p.Linked = func(string) bool { return linked }
 	check := func(want string, holdsAll bool) {
 		t.Helper()
 		node, held := p.Where("bob")
@@ -147,9 +144,10 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
 	waits("MacBook Air is set to Off")
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1")
-	linked = false
+	at := p.Reg.Now()
+	p.Reg.SetClock(func() time.Time { return at.Add(nodes.OfflineAfter + time.Second) })
 	waits("MacBook Air is offline")
-	linked = true
+	p.Reg.SetClock(func() time.Time { return at })
 	limit(t, p, "r1", 25)
 	hear("r1", heard{cpu: 30})
 	working(t, p, "r1")

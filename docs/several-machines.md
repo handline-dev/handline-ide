@@ -22,7 +22,7 @@ master.
 
 | Duty | Who |
 |---|---|
-| Keep the board; pick the task, agent and account; triggers, timeouts, deliveries, the reclaim timer; build the launch | master |
+| Keep the board; pick the task, agent and account; triggers, timeouts, deliveries; build the launch | master |
 | Open and stop terminals, press keys, capture the screen | the runner the session is on |
 | Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the master asks; push an agent's branch to origin after each commit, where the project has one | the machine the project is on |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
@@ -43,8 +43,8 @@ master.
 2. **On · Off**, one switch per Mac or server, the master's own machine included, set by that device's person, or
    switched Off by an agent (the `on` setting, `hl settings set on false --device <node>`; turning it On takes the founder's OK). On takes new work. Off starts nothing new there: a turn in progress finishes, and the next
    session of an agent of a workspace on that machine waits until it is On again. The master's own machine Off keeps the
-   board. Its sessions are taken back only when its device is revoked, its person leaves the cluster, or it stays offline
-   past the reclaim time (section 3).
+   board. Its sessions are taken back only when its device is revoked, its person leaves the cluster, or a person moves
+   its workspace off it while it is offline (section 3).
 3. **Starts held:** every machine may be Off. The daemon alone decides whether work can start anywhere and says why
    not in one place, `daemon.status` `starts_held`: `hold` while new work is paused (`daemon.pause`, the owner's), or
    `no_device_on` while every machine is Off. A waiting agent's status gives the same reason, and with no machine On
@@ -100,12 +100,13 @@ app attaches to a runner's terminal through the master, which relays the bytes.
 
 ## 3. A runner goes offline
 
-- **Offline:** 60 s without a heartbeat. Nothing new starts there.
-- **Reclaim:** after `node_reclaim_s` offline (30 minutes by default), the master takes back every session on that
-  runner. Each task in progress stays with its agent and gets a comment naming the branch's last pushed commit; the agent
-  starts nowhere else, and waits for that machine. A revoked device, and a machine whose person leaves the cluster, are
-  reclaimed at once.
-- **Return:** sessions the runner still holds for reclaimed tasks are stopped, and any uncommitted or unpushed work in
+- **Offline:** 60 s without a heartbeat, or 60 s after its link ended. Nothing new starts there. Its sessions stay its
+  own however long it is away: a Mac that slept wakes with its agents in their conversations.
+- **Reclaim:** only when a person moves the runner's workspace off it while it is offline, its sessions of that
+  workspace are taken back; each task in progress gets a comment naming the remote branch that holds its newest commit,
+  read from the remote at that moment. A revoked device, and a machine whose person leaves the cluster, are reclaimed at
+  once.
+- **Return:** sessions the runner still holds that were taken back are stopped, and any uncommitted or unpushed work in
   their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed (a project with no origin keeps that branch in
   its folder, for the uncommitted work only), so nothing is lost and nothing runs twice.
 - **Removed:** a runner whose device token the master refuses (revoked, or replaced by a second join of that machine)

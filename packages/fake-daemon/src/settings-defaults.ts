@@ -41,7 +41,6 @@ export const DEFAULTS: Settings['values'] = {
   worktree_remove_on_sleep: false,
   node_battery_switch: false,
   move_offer: false,
-  node_reclaim_s: 1800,
   cluster_name: 'Blue Harbor',
   node_build_auto: true,
   port_range: null,

@@ -36,7 +36,7 @@
   "internal/gates/landwatch.go": {"reads": 1, "writes": 0},
   "internal/hooks/apply.go": {"reads": 4, "writes": 7},
   "internal/inputhold/inputhold.go": {"reads": 2, "writes": 5},
-  "internal/nodes/beat.go": {"reads": 6, "writes": 3},
+  "internal/nodes/beat.go": {"reads": 5, "writes": 3},
   "internal/nodes/disk.go": {"reads": 1, "writes": 0},
   "internal/nodes/files.go": {"reads": 1, "writes": 0},
   "internal/nodes/nodes.go": {"reads": 8, "writes": 2},

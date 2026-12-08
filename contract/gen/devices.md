@@ -87,7 +87,7 @@ A runner sends the chat rows one line of an agent's session transcript holds. On
 
 ### `node.heartbeat`
 
-A runner says it is there: its version, load, sessions, accounts and what it has. Only on a runner's link (gate `node`). The runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time. The master keeps the newest in memory and the time as the node row's last_seen; a runner unheard for 60 s is offline, and after the reclaim time offline (node_reclaim_s, 30 minutes) its sessions are taken back. With the battery switch on (node_battery_switch), one that says it went on battery is set to Off from Run, and back to Run when it is plugged in.
+A runner says it is there: its version, load, sessions, accounts and what it has. Only on a runner's link (gate `node`). The runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time. The master keeps the newest in memory and the time as the node row's last_seen; a runner unheard for 60 s, or whose link ended 60 s ago, is offline; its sessions stay its own however long it is away. With the battery switch on (node_battery_switch), one that says it went on battery is set to Off from Run, and back to Run when it is plugged in.
 
 ### `node.tokens`
 

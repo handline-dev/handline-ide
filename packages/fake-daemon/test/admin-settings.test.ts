@@ -41,7 +41,6 @@ const KEYS = [
   'node_battery_switch',
   'move_offer',
   'node_build_auto',
-  'node_reclaim_s',
   'cluster_name',
   'port_range',
   'network_addresses',

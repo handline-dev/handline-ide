@@ -186,7 +186,7 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 }
 
 // node.status names the device each lent machine joined as, null on the master's own row, and its CPU limit setting;
-// load and battery are null before a heartbeat. The battery switch and the reclaim time are settings.
+// load and battery are null before a heartbeat. The battery switch is a setting.
 func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
@@ -231,18 +231,15 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	}
 
 	got := c.ask(`{"jsonrpc":"2.0","id":8,"method":"settings.get","params":{}}`)["result"].(map[string]any)["values"].(map[string]any)
-	if got["node_battery_switch"] != false || got["node_reclaim_s"] != float64(1800) {
-		t.Fatalf("settings.get: battery %v, reclaim %v", got["node_battery_switch"], got["node_reclaim_s"])
+	if got["node_battery_switch"] != false {
+		t.Fatalf("settings.get: battery %v", got["node_battery_switch"])
 	}
 	if r := c.ask(`{"jsonrpc":"2.0","id":9,"method":"setting.set","params":{"key":"node_battery_switch","value":true,"request_id":"s-1"}}`); r["result"] == nil {
 		t.Fatalf("%v", r)
 	}
-	if r := c.ask(`{"jsonrpc":"2.0","id":10,"method":"setting.set","params":{"key":"node_reclaim_s","value":600,"request_id":"s-2"}}`); r["result"] == nil {
-		t.Fatalf("setting.set: %v", r)
-	}
 	got = c.ask(`{"jsonrpc":"2.0","id":8,"method":"settings.get","params":{}}`)["result"].(map[string]any)["values"].(map[string]any)
-	if got["node_battery_switch"] != true || got["node_reclaim_s"] != float64(600) {
-		t.Fatalf("after setting.set: battery %v, reclaim %v", got["node_battery_switch"], got["node_reclaim_s"])
+	if got["node_battery_switch"] != true {
+		t.Fatalf("after setting.set: battery %v", got["node_battery_switch"])
 	}
 }
 
