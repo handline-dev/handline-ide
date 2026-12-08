@@ -46,6 +46,7 @@ import (
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
+	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/lock"
@@ -171,6 +172,7 @@ type Daemon struct {
 	// headless is whether a terminal runs a Chat session now, as agent.open_terminal tells it: for the agent rows' session_mode_now.
 	headless func(agent, handle string) bool
 	tally    rpc.Tally         // the calls both servers answer, logged each minute (tallyLoop)
+	traffic  traffic.Meter     // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views    reads.ViewCache   // the agents' view fields, shared by every read of them
 	logins   *weblogin.Manager // the web logins
 
@@ -534,6 +536,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
 	s.Register("node.outranked", rpc.Method{Handler: d.outranked})
+	s.Register("traffic.get", rpc.Method{Handler: traffic.Handler(d.db, time.Now), Read: true})
 	s.Gate = &d.master.writes
 	s.DeclareCapabilities(func() map[string]any {
 		machines, err := reads.Machines(d.db)
@@ -738,6 +741,9 @@ func (d *Daemon) close() {
 		d.unplace()
 	}
 	if d.db != nil {
+		if err := d.traffic.Flush(d.db); err != nil {
+			d.cfg.Log("the traffic counted could not be written: %v", err)
+		}
 		if d.lent != nil {
 			d.lent()
 		}

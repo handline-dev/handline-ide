@@ -19,7 +19,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -435,7 +437,8 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 			return
 		}
 		defer l.drop(c)
-		n.rs.ServeNet(rpc.NewWSTransport(ws), remoteHost(r.RemoteAddr), ip, func() { ws.Close() })
+		kind := func(id string) string { return dbpkg.DeviceKind(n.d.db, id) }
+		n.rs.ServeNet(traffic.Wrap(rpc.NewWSTransport(ws), &n.d.traffic, kind), remoteHost(r.RemoteAddr), ip, func() { ws.Close() })
 	})
 	mux.HandleFunc("/port", func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) })
 	if n.ui != nil && spec.web {
