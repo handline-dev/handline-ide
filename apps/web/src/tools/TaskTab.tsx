@@ -23,7 +23,7 @@ import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { useDraft } from '#src/chat/drafts.ts';
 import { Fields } from '#src/tools/TaskFields.tsx';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
-import { openTurnRow, toBottom, type OpenTurn } from '#src/tools/TaskTurn.ts';
+import { toBottom, withOpenTurn } from '#src/tools/TaskTurn.ts';
 import { useTurnJumps } from '#src/tools/turnJumps.ts';
 import { showHistory, type Version } from '#src/tools/TaskDiff.tsx';
 import { CommentBox, type Reply } from '#src/tools/TaskComment.tsx';
@@ -88,13 +88,14 @@ export function TaskTab({
   const mine = open && foundersTurn(t, me);
   const chain = turnChain(t, me, nameOf);
   const turn = t.turns?.at(-1);
-  const items = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
+  const listed = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
+  const { items, open: openRow } = mine ? withOpenTurn(listed, t, { me, nameOf }) : { items: listed, open: undefined };
   const askRow = askRowOf(items, t.review?.comment);
   const activity = (bare = false) => (
     <Activity
       bare={bare}
       task={t.id}
-      open={mine ? openTurnRow(t, me) : undefined}
+      open={openRow}
       turn={turn}
       onReply={(id) => setReplyTo(t.comments.find((m) => m.id === id) ?? null)}
       items={items}
@@ -308,7 +309,8 @@ function Activity({
   /** The founder's comment its agent took as their OK, merge. */
   okFrom?: number;
   items: ActivityItem[];
-  open?: OpenTurn;
+  /** The row of the founder's open turn. */
+  open?: ActivityItem;
   turn?: Turn;
   onReply: (comment: number) => void;
 }) {
@@ -332,9 +334,7 @@ function Activity({
   // What was there when the task opened just shows; a comment or event that comes later, or a comment's new words, flash.
   const [first] = useState(() => new Set(items.map(keyOf)));
   const fresh = (i: ActivityItem) => (first.has(keyOf(i)) ? '' : 'just-changed');
-  const me = useMe();
-  const isOpen = (i: ActivityItem) =>
-    !!open && i.turn === 'push' && ('comment' in open ? i.comment === open.comment : i.at === open.at) && isPerson(i.turnTo ?? '', me);
+  const isOpen = (i: ActivityItem) => i === open;
   if (!items.length) return null;
   return (
     <Section title={bare ? null : 'Activity'}>

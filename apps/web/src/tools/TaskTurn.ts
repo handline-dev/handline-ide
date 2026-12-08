@@ -1,4 +1,5 @@
 import { isPerson } from '@handline/app-core/shared';
+import type { ActivityItem } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import type { Reply } from '#src/tools/TaskComment.tsx';
 import { keptScroll } from '#src/ui/keptScroll.ts';
@@ -39,20 +40,34 @@ export function turnReply(t: TaskDetail): Reply | null {
   return { author: turn.by, text: turn.ask, turn: true };
 }
 
-/** The Activity row of the founder's open turn: the comment it was passed with, or for a turn passed with none, when its row was
- * written (the last push to them by whoever holds it back). */
-export type OpenTurn = { comment: number } | { at: string };
-export function openTurnRow(t: TaskDetail, me: string): OpenTurn | undefined {
+/** The Activity with the founder's open turn found in it, from `turns` alone: the row it was passed with (its comment, or for a turn
+ * passed with none the last push to them by whoever holds it back). While the comments and timeline have not caught up with `turns`,
+ * the turn's own row stands in at the time it was passed. */
+export function withOpenTurn(
+  items: ActivityItem[],
+  t: Pick<TaskDetail, 'turns'>,
+  { me, nameOf }: { me: string; nameOf: (key: string) => string },
+): { items: ActivityItem[]; open?: ActivityItem } {
   const turn = t.turns?.at(-1);
-  if (!turn || !isPerson(turn.agent, me)) return undefined;
-  if (turn.comment != null) return { comment: turn.comment };
-  const at = t.timeline
-    .filter((e) => {
-      const [by, to] = e.who.split('→').map((s) => s.trim());
-      return e.kind === 'turn' && e.turn === 'push' && by === turn.by && isPerson(to ?? '', me);
-    })
-    .at(-1)?.at;
-  return at ? { at } : undefined;
+  if (!turn || !isPerson(turn.agent, me)) return { items };
+  const toMe = (i: ActivityItem) => i.turn === 'push' && isPerson(i.turnTo ?? '', me);
+  const open =
+    turn.comment != null
+      ? (items.find((i) => i.kind === 'comment' && i.comment === turn.comment) ?? items.find((i) => i.comment === turn.comment))
+      : items.filter((i) => toMe(i) && i.kind === 'event' && i.who.split('→')[0]?.trim() === turn.by).at(-1);
+  if (open) return { items, open };
+  const standIn: ActivityItem = {
+    kind: 'event',
+    at: turn.since,
+    who: turn.by,
+    line: `${nameOf(turn.by)} asked you`,
+    note: turn.ask ?? '',
+    comment: null,
+    edited: false,
+    turn: 'push',
+    turnTo: me,
+  };
+  return { items: [...items, standIn].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), open: standIn };
 }
 
 /** The task's open turn row brought into view, in the task's own tab. */
