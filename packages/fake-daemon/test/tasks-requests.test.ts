@@ -7,7 +7,6 @@ const ARCH = 'handline.architect'; // local-ref-ok: a fixture agent name
 
 test('a read marker counts the comments above it, never moves back, and drops a read task out of requests.pending', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const agent = second(s.daemon, s.net, { role: 'agent', client: ARCH });
   await agent.start();
@@ -37,7 +36,6 @@ test('a read marker counts the comments above it, never moves back, and drops a 
 
 test('requests.pending holds an answer-needed item until it is answered', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const pending = await s.client.call('requests.pending', {});
   assert.ok(pending.answer.length > 0, 'the fixtures hold a permission ask and a decision');
@@ -47,7 +45,6 @@ test('requests.pending holds an answer-needed item until it is answered', async 
 
 test('tasks.list serves open and draft whole, and closed by cursor with done and discarded together', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const open = await s.client.call('tasks.list', { state: 'open', limit: 1 });
   assert.ok(open.items.length > 1 && !open.more, 'every open row, whatever the limit');
@@ -84,7 +81,6 @@ test('requests.pending puts the rows that hold work up first and lists no draft,
 
 test('requests.view answers the turn, the alerts, the rows put off and the counts in one read, and requests.pending agrees', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const pending = await s.client.call('requests.pending', {});
   const view = await s.client.call('requests.view', {});
@@ -119,7 +115,6 @@ test('requests.view answers the turn, the alerts, the rows put off and the count
 
 test('a note is news, never put off: it stays in requests.pending while a later is set on it', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const agent = second(s.daemon, s.net, { role: 'agent', client: ARCH });
   await agent.start();
@@ -140,7 +135,6 @@ test('a note is news, never put off: it stays in requests.pending while a later 
 
 test('an agent’s note on a draft waits on the draft: no note row until it is queued', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const agent = second(s.daemon, s.net, { role: 'agent', client: ARCH });
   await agent.start();

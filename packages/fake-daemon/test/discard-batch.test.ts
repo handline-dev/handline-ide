@@ -7,7 +7,6 @@ const code = (e: unknown) => (e as RpcError).data?.code;
 
 async function twoTasks() {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const one = (await s.client.call('task.new', { owner: 'handline.architect', title: 'one', body: 'b', request_id: 'n1' })).task;
   const two = (await s.client.call('task.new', { owner: 'handline.architect', title: 'two', body: 'b', request_id: 'n2' })).task;

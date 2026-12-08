@@ -39,6 +39,7 @@ import { coreCall, endInstall, hello, mayCall } from '#src/core.ts';
 import { moduleCall } from '#src/modules.ts';
 import { FakeScreens } from '#src/screens.ts';
 import { FakeWebTabs } from '#src/webtabs.ts';
+import { FakeDocs } from '#src/docs.ts';
 
 export class FakeDaemon {
   readonly sessions = new Map<string, Session>();
@@ -82,6 +83,12 @@ export class FakeDaemon {
   );
   /** The app's web tabs: a seed's demo agent asks for one and drives it. */
   readonly webTabs = new FakeWebTabs((c, m, p) => this.notify(c, m, p));
+  /** The shared documents doc.open loads from the worktrees' files. */
+  readonly docs = new FakeDocs({
+    files: () => this.admin.worktrees,
+    notify: (c, m, p) => this.notify(c, m, p),
+    live: (c) => this.conns.has(c),
+  });
   /** hello's capabilities.transcript: chat.send takes parent_item. */
   readonly replyItems: boolean;
   readonly serveChat: boolean;
@@ -138,6 +145,7 @@ export class FakeDaemon {
       role,
       caller: { kind, key: kind === 'agent' ? name : OWNER, name },
       helloed: false,
+      client: '',
       topics: null,
       attached: new Map(),
       network,

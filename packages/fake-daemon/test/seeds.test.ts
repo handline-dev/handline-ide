@@ -39,7 +39,6 @@ test('chat-actions puts the OK and No buttons on a message', async () => {
 
 test('tasks-200 seeds 200 tasks, and all switches on every seed but those asked for by name', () => {
   const d = new FakeDaemon();
-  d.tasks.verbs = true;
   assert.deepEqual(applySeeds(d, 'all'), ALL);
   assert.ok(BY_NAME.every((n) => !ALL.includes(n) && n in SEEDS));
   assert.equal(d.tasks.find(6000).id, 6000);

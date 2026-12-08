@@ -8,7 +8,6 @@ const code = (e: unknown) => (e as RpcError).data?.code;
 
 test('a done by the owner closes the task with its evidence, and a second done is refused', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const owner = second(s.daemon, s.net, { client: ARCH });
   await owner.start();

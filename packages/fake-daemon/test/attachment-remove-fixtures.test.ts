@@ -15,7 +15,6 @@ test('every case of attachment_remove.json passes on the fake', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fk-'));
   const sock = join(dir, 's');
   const daemon = new FakeDaemon();
-  daemon.tasks.verbs = true; // the image is named in a task comment
   const server = serveSocket(daemon, sock);
   try {
     await once(server, 'listening');

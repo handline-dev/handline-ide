@@ -7,7 +7,6 @@ const code = (e: unknown) => (e as RpcError).data?.code;
 
 test('a done task keeps its brief and result editable, and an open one has no result to edit', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const task = (await s.client.call('task.new', { owner: 'handline.architect', title: 'a task', body: 'build it', request_id: 'e1' })).task;
   assert.equal(code(await s.client.call('task.edit', { task, evidence: 'early', request_id: 'e2' }).catch((e) => e)), 'refused');

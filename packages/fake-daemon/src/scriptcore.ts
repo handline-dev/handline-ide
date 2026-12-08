@@ -38,7 +38,7 @@ export class ScriptCore {
   }
   constructor(host: Host) {
     this.host = host;
-    this.proposals = new FakeProposals(host);
+    this.proposals = new FakeProposals(host, this.shells);
   }
 
   record({ s, kind, value, actor }: { s: Session; kind: 'text' | 'key'; value: string; actor: string }) {

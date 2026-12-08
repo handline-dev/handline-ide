@@ -8,6 +8,7 @@ import type { FakeAgentContext } from '#src/agentcontext.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import type { FakeAttachments } from '#src/attachments.ts';
 import type { FakeChat } from '#src/chat.ts';
+import type { FakeDocs } from '#src/docs.ts';
 import type { Conn } from '#src/conn.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
@@ -43,6 +44,7 @@ export interface ModuleHost {
   readonly schedules: FakeSchedules;
   readonly screens: FakeScreens;
   readonly webTabs: FakeWebTabs;
+  readonly docs: FakeDocs;
   readonly requests: FakeRequests;
   readonly uploads: FakeAttachments;
   readonly inbox: FakeInbox;
@@ -155,6 +157,7 @@ const AREAS: Area[] = [
   (call) => (call.method === 'screen.close' ? { value: closeScreen(call) } : null),
   ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),
   ({ d, c, method, p }) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),
+  ({ d, c, method, p }) => (d.docs.owns(method) ? { value: d.docs.call(method, p, c) } : null),
   ({ d, method }) => screenCall(method, d.iso()),
   ({ d, method, p }) => settingsRegCall(d, method, p),
   ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
