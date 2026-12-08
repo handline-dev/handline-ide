@@ -89,6 +89,7 @@ var layer = map[string]int{
 	"scheduler/procload":      3,
 	"scheduler/runs":          3,
 	"portpipe":                3,
+	"traffic":                 3,
 	"prefs":                   3,
 	"office":                  3,
 	"push":                    3,

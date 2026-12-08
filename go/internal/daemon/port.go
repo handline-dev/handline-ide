@@ -10,6 +10,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/portpipe"
+	"github.com/handline/handline/go/internal/traffic"
 )
 
 // servePort is the door's /port?node=<id>&port=<n>: one WebSocket of binary frames carrying one TCP connection to a server an agent
@@ -70,7 +71,7 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 	defer closeBoth()
 	if leave, ok := n.holdPort(l, ws, token, closeBoth); ok {
 		defer leave()
-		portpipe.Splice(ws, tcp, closeBoth)
+		portpipe.Splice(ws, tcp, closeBoth, n.d.traffic.Pipe(n.d.portDevice(token)))
 	}
 }
 
@@ -96,4 +97,10 @@ func (n *netDoors) holdPort(l *networkListener, ws *websocket.Conn, token string
 		l.drop(c)
 		n.d.untrack(c)
 	}, true
+}
+
+// portDevice is the kind of device token's /port connection counts as.
+func (d *Daemon) portDevice(token string) string {
+	dev, _ := d.dev.ByToken(token)
+	return traffic.DeviceKind(dev.Kind)
 }

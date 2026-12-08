@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/portpipe"
+	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -135,7 +136,7 @@ func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.
 	defer closeBoth()
 	if leave, ok := n.holdPort(l, ws, token, closeBoth); ok {
 		defer leave()
-		portpipe.Join(ws, back, closeBoth)
+		portpipe.Join(ws, back, closeBoth, n.d.traffic.Pipe(n.d.portDevice(token)), n.d.traffic.Pipe(traffic.Computer))
 	}
 }
 

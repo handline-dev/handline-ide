@@ -2114,6 +2114,122 @@
    ],
    "description": "Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`); only memory/** and handoff.md inside the agent's folder (gate `path`).",
    "x-app-cache": false
+  },
+  {
+   "name": "traffic.get",
+   "summary": "What this daemon's network doors carried over the last days, per kind of device and kind of traffic: messages and bytes each way and the peak bytes per second. Counted per message without reading it, kept per hour, written each minute. Read only.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "days",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 366,
+      "description": "How many days back (7 when absent)."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "days": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "since": {
+       "oneOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The start of the first hour counted in the window; null when nothing was."
+      },
+      "rows": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "device": {
+          "type": "string",
+          "enum": [
+           "computer",
+           "app",
+           "phone",
+           "other",
+           "all"
+          ],
+          "description": "The kind of device on the other end: another machine of the cluster, an app window (desktop or web), a phone, one that named no kind (or a connection before its hello); all is every kind together, its peak the cluster's own."
+         },
+         "traffic": {
+          "type": "string",
+          "enum": [
+           "screen",
+           "rest"
+          ],
+          "description": "screen: the live screens (screen_frame, a screen's attach, detach, input, take, give_back, close, act and status, webtab.*, and their answers) and the agents' web pages (/port, counted on both legs when another machine serves the page), which never cross the relay; rest: everything else, screen shots and pictures included."
+         },
+         "msgs_in": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages the device sent."
+         },
+         "msgs_out": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages sent to the device."
+         },
+         "bytes_in": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "bytes_out": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "peak_bps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The most bytes, in and out, of one second in any hour read."
+         }
+        },
+        "required": [
+         "device",
+         "traffic",
+         "msgs_in",
+         "msgs_out",
+         "bytes_in",
+         "bytes_out",
+         "peak_bps"
+        ]
+       }
+      }
+     },
+     "required": [
+      "days",
+      "since",
+      "rows"
+     ]
+    }
+   },
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1
   }
  ]
 }

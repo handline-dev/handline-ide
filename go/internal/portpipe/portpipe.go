@@ -51,9 +51,19 @@ func Find(t *procload.Tracker, port int) (target string, shadowed, ok bool) {
 	return net.JoinHostPort(host, strconv.Itoa(port)), shadowed, true
 }
 
-// Splice copies bytes both ways between ws and tcp until either end closes, then closes both. Each copy waits for its write, so a slow
-// viewer slows the server instead of filling memory.
-func Splice(ws *websocket.Conn, tcp net.Conn, closeBoth func()) {
+// Meter is told each message a pipe carries over a WebSocket end: In of n bytes that end sent, Out of n bytes sent to it. A nil func
+// counts nothing.
+type Meter struct{ In, Out func(n int) }
+
+func tell(f func(n int), n int) {
+	if f != nil && n > 0 {
+		f(n)
+	}
+}
+
+// Splice copies bytes both ways between ws and tcp until either end closes, then closes both, telling m of ws's messages. Each copy
+// waits for its write, so a slow viewer slows the server instead of filling memory.
+func Splice(ws *websocket.Conn, tcp net.Conn, closeBoth func(), m Meter) {
 	go func() {
 		defer closeBoth()
 		buf := make([]byte, 32<<10)
@@ -62,6 +72,7 @@ func Splice(ws *websocket.Conn, tcp net.Conn, closeBoth func()) {
 			if k > 0 && ws.WriteMessage(websocket.BinaryMessage, buf[:k]) != nil {
 				return
 			}
+			tell(m.Out, k)
 			if err != nil {
 				return
 			}
@@ -73,23 +84,26 @@ func Splice(ws *websocket.Conn, tcp net.Conn, closeBoth func()) {
 		if err != nil || kind != websocket.BinaryMessage {
 			return
 		}
-		if _, err := io.Copy(tcp, rd); err != nil {
+		k, err := io.Copy(tcp, rd)
+		tell(m.In, int(k))
+		if err != nil {
 			return
 		}
 	}
 }
 
-// Join copies each binary frame of a to b and of b to a, streamed as it comes, until either ends, then closes both.
-func Join(a, b *websocket.Conn, closeBoth func()) {
+// Join copies each binary frame of a to b and of b to a, streamed as it comes, until either ends, then closes both, telling ma of a's
+// messages and mb of b's.
+func Join(a, b *websocket.Conn, closeBoth func(), ma, mb Meter) {
 	go func() {
 		defer closeBoth()
-		pump(b, a)
+		pump(b, a, mb, ma)
 	}()
 	defer closeBoth()
-	pump(a, b)
+	pump(a, b, ma, mb)
 }
 
-func pump(from, to *websocket.Conn) {
+func pump(from, to *websocket.Conn, mFrom, mTo Meter) {
 	for {
 		kind, rd, err := from.NextReader()
 		if err != nil || kind != websocket.BinaryMessage {
@@ -99,12 +113,15 @@ func pump(from, to *websocket.Conn) {
 		if err != nil {
 			return
 		}
-		if _, err := io.Copy(wr, rd); err != nil {
+		k, err := io.Copy(wr, rd)
+		if err != nil {
 			return
 		}
 		if wr.Close() != nil {
 			return
 		}
+		tell(mFrom.In, int(k))
+		tell(mTo.Out, int(k))
 	}
 }
 
