@@ -102,6 +102,21 @@ func ScreenFixLinesOf(home string, agentCfg map[string]any) int64 {
 	return ScreenFixLines
 }
 
+// ScreenFixKnownFoldersKey is whether a screen fix takes its automatic OK only when every folder its change touches is one the agent's own
+// work, approved by a person, touched before: a change in a new folder is Ready for the founder, with the folder named. Global and per
+// agent; on by default.
+const ScreenFixKnownFoldersKey = "screen_fix_known_folders"
+
+// ScreenFixKnownFoldersOf is the agent's own screen_fix_known_folders (agentCfg, as Roster.Read gives it), then home's, then on.
+func ScreenFixKnownFoldersOf(home string, agentCfg map[string]any) bool {
+	for _, m := range []map[string]any{agentCfg, config(home)} {
+		if on, ok := m[ScreenFixKnownFoldersKey].(bool); ok {
+			return on
+		}
+	}
+	return true
+}
+
 // config is home's config.yaml, nil when it cannot be read.
 func config(home string) map[string]any {
 	b, err := os.ReadFile(paths.ConfigFile(home))

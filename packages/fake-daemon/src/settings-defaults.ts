@@ -34,6 +34,7 @@ export const DEFAULTS: Settings['values'] = {
   lean_prompt: false,
   screencapture_via_handline: false,
   screen_fix_lines: 150,
+  screen_fix_known_folders: true,
   landed_deadline_s: 604800,
   pace_target_pct: 98,
   pace_burst_pct: 10,

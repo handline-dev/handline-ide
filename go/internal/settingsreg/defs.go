@@ -152,8 +152,11 @@ func widens(d Def, how string) Def {
 	return d
 }
 
-// defaultOff is a switch's default when it ships off.
-const defaultOff = false
+// defaultOff is a switch's default when it ships off, defaultOn when the founder asked for it on.
+const (
+	defaultOff = false
+	defaultOn  = true
+)
 
 func surface(d Def) Def {
 	d.Surface = true
@@ -193,6 +196,7 @@ var Defs = []Def{
 	surface(widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off)),
 	widens(rule(team.RuleFoldRequired, "Fold redone commits", "Review", Bool), Off),
 	num(team.ScreenFixLinesKey, "Lines a screen fix may change", "Review", both, 0, int64(team.ScreenFixLines)),
+	widens(cfg(team.ScreenFixKnownFoldersKey, "Automatic OK only in known folders", "Review", both, Bool, defaultOn), Off),
 	rule(team.RuleLandBy, "Land by", "Review", Text),
 	widens(rule(team.RuleLandCheck, "Land check", "Review", Text), Any),
 	// No office_arrange is the narrowest (only the founder), so any change of either widens.

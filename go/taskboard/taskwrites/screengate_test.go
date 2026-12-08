@@ -17,7 +17,8 @@ import (
 )
 
 // screenEnv is a worker and its lander in one workspace, with the worker's repo: main holds apps/web/src/a.tsx (100 lines),
-// apps/web/test/a.test.tsx and go/a.go; each task works on a branch of its own.
+// apps/web/test/a.test.tsx and go/a.go, from task knownTask, which the founder OK'd from the worker, and apps/web/src/town/c.tsx, which
+// no approved task touched; each task works on a branch of its own.
 type screenEnv struct {
 	t              *testing.T
 	d              *sql.DB
@@ -26,6 +27,9 @@ type screenEnv struct {
 	as             func(agent, method, params string) map[string]any
 	tell           *fakeTeller
 }
+
+// knownTask is the worker's approved task whose commit seeds the repo: its folders are the ones the worker is known in.
+const knownTask = 900
 
 func newScreenEnv(t *testing.T) *screenEnv {
 	home := t.TempDir()
@@ -46,7 +50,15 @@ func newScreenEnv(t *testing.T) *screenEnv {
 		t.Fatal(err)
 	}
 	e.git("add", "apps/web/package.json")
-	e.git("commit", "-q", "-m", "seed")
+	e.git("commit", "-q", "-m", fmt.Sprintf("seed (T%d)", knownTask))
+	e.write("apps/web/src/town/c.tsx", 20)
+	e.git("commit", "-q", "-m", "seed a folder no approved task touched")
+	if err := db.AddReady(d, knownTask, e.worker, e.lander, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddVerdict(d, knownTask, "p1", db.VerdictOK, 0); err != nil {
+		t.Fatal(err)
+	}
 	dir := paths.AgentDir(home, "gp/worker")
 	for _, name := range []string{"before.png", "after.png"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("\x89PNG\r\n\x1a\n"+name), 0o600); err != nil {
@@ -202,7 +214,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	if got := e.finish(1, withRecord); !strings.HasPrefix(got, held) || e.holder(1) != e.lander {
 		t.Fatalf("a clean rebase with files: %q", got)
 	}
-	if n := count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict'"); n != 1 {
+	if n := e.verdicts(1); n != 1 {
 		t.Fatalf("%d verdicts", n)
 	}
 	if n := count(t, e.d, "SELECT json_array_length(payload, '$.files') FROM events WHERE kind = 'task_handoff' ORDER BY id DESC LIMIT 1"); n != 2 {

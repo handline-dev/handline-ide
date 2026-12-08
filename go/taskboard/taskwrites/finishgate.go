@@ -114,6 +114,8 @@ func dueGate(tx *sql.Tx, tid int64, r *db.Review, s screenRead, record bool) (ga
 		return gate{kind: gateReady, why: "not a fix: " + s.why}, nil
 	case !record:
 		return gate{kind: gateReady, why: "no fresh-eyes record: the before and after pictures in files and the fresh-eyes answer in fresh_eyes"}, nil
+	case s.unknown != "":
+		return gate{kind: gateReady, why: s.unknown}, nil
 	}
 	return gate{kind: gateAuto}, nil
 }

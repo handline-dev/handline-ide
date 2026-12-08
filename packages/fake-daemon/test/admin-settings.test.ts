@@ -33,6 +33,7 @@ const KEYS = [
   'lean_prompt',
   'screencapture_via_handline',
   'screen_fix_lines',
+  'screen_fix_known_folders',
   'landed_deadline_s',
   'pace_target_pct',
   'pace_burst_pct',

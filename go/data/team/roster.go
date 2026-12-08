@@ -67,7 +67,7 @@ var settingKinds = map[string]byte{
 	"session_mode":           's',
 	"move_background_wait_s": 'i',
 	"compact_at_task_end":    'b', "compact_now_stops_turn": 'b', "no_silence_reminder": 'b',
-	"lean_prompt": 'b', ScreenFixLinesKey: 'i', "cost_ask_times": 'i',
+	"lean_prompt": 'b', ScreenFixLinesKey: 'i', ScreenFixKnownFoldersKey: 'b', "cost_ask_times": 'i',
 	"look": 'i',
 }
 

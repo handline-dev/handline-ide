@@ -2527,6 +2527,11 @@
       "default": "auto",
       "description": "Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold."
      },
+     "screen_fix_known_folders": {
+      "type": "boolean",
+      "description": "Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent.",
+      "default": true
+     },
      "screen_fix_lines": {
       "type": "integer",
       "minimum": 0,
@@ -3044,6 +3049,17 @@
        }
       ],
       "description": "Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold. null removes the key (back to the default)."
+     },
+     "screen_fix_known_folders": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent. null removes the key (back to the default)."
      },
      "screen_fix_lines": {
       "oneOf": [

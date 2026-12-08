@@ -38,6 +38,9 @@ type screenRead struct {
 	read    bool     // the agent's repo was read for the change: the land_by agent is told what was found
 	commits []string // the change's commits, which a sha the note names is checked against; nil when they could not be listed
 	picks   int      // how many of commits are not merges: what a lander picks
+	// unknown says why a fix may not take an automatic OK under screen_fix_known_folders: the folders new to the agent, or that its record
+	// could not be read; "" when every folder is known or the setting is off.
+	unknown string
 }
 
 // goesToLandBy is whether a handoff of task tid to `to` reaches the task's land_by agent, a seat of it included (paths.TakesTask).
@@ -140,6 +143,13 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	}
 	if s.screen {
 		s.fix, s.lines, s.why = screenFix(judged, ui, s.limit)
+	}
+	if s.fix && team.ScreenFixKnownFoldersOf(home, cfg) {
+		okd := held.Old
+		if held.Auto {
+			okd = nil
+		}
+		s.unknown = unknownFolders(q, repo, agent, tid, judged, okd)
 	}
 	return s
 }

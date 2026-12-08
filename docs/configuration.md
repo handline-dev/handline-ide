@@ -101,6 +101,7 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `pace_target_pct` | 98 | Where an account's weekly pace line ends: the share of the week (50 to 100) it may have spent when its week resets. |
 | `pace_burst_pct` | 10 | How many points ahead of that line still counts as on it (0 to 50). The pace line is shown; it holds no start. |
 | `screen_fix_lines` | 150 | Per agent. How many lines a screen change may change and still be a fix that goes on without the founder (see Review below). 0 sends every screen change to the founder. |
+| `screen_fix_known_folders` | on | Per agent. A screen fix goes on without the founder only when every folder its change touches is one the agent's own finished work, approved by a person, touched before (see Review below). Off: any folder. |
 | `landed_deadline_s` | 604800 | How long a gate that waits for a pull request to land (`hl task wait --until landed`) watches when no time box is given, before it times out and its task goes back to its holder. A week, where any other gate's is a day: a review can take days. Not in the Settings page: set it in `config.yaml` or with `hl settings set landed_deadline_s <seconds>`. |
 | `worktree_remove_on_sleep` | off | A closed agent's worktree is deleted after its tracked changes are committed on its branch; untracked files keep it. Its next wake makes it again at the same path and resumes. |
 | `port_range` | unset | Ports `hl use port` picks from, as `4000-4999` (1024 to 65535), given to the command as `$HL_PORT`; asks wait when all are held. Unset, any free port and none waits. |
@@ -141,7 +142,10 @@ whoever asked for it. The daemon reads the change from the task's newest branch 
 keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most `screen_fix_lines`
 lines, goes on with an automatic approval when the finish carries its fresh-eyes record: the before and after pictures as
 files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.png --attach after.png --fresh-eyes FILE`).
-Anything else is Ready for the founder. An OK holds only for the change it was given for: a rebase that leaves the change's own + and - lines as they were,
+With `screen_fix_known_folders` on, a fix goes on so only when every folder its change touches is
+known to the agent: a folder of a file changed by the commits of a task the agent (or a temp of it) finished that a person approved,
+the task being judged left out, the folders of its own approved change counted. A subfolder of a known folder is new, and an automatic
+approval never adds to what is known. Anything else is Ready for the founder, a new folder named. An OK holds only for the change it was given for: a rebase that leaves the change's own + and - lines as they were,
 but for lines main added or removed that a conflict fix brought in or kept its own line over, keeps it (the finish goes on as already approved, with no record needed and no new approval recorded), and a
 later change is judged as a fix over the change OK'd. A task with the founder's turn open is not handed to the land_by
 agent at all.

@@ -26,6 +26,7 @@ export const SETTINGS = {
   "summary_required": { label: "Summary needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off", surface: true },
   "fold_required": { label: "Fold redone commits", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off" },
   "screen_fix_lines": { label: "Lines a screen fix may change", group: "Review", scopes: ["cluster","agent"], kind: "int", min: 0, default: 150 },
+  "screen_fix_known_folders": { label: "Automatic OK only in known folders", group: "Review", scopes: ["cluster","agent"], kind: "bool", default: true, widens: "off" },
   "land_by": { label: "Land by", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null },
   "land_check": { label: "Land check", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, widens: "any" },
   "office_arrange": { label: "Who else arranges the office", group: "Town", scopes: ["cluster","workspace"], kind: "choice", choices: ["lead","team"], default: null, widens: "any" },
