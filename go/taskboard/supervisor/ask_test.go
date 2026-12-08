@@ -105,6 +105,19 @@ func TestTheDecisionRaisedForARunawayIsOneCardPerShape(t *testing.T) {
 	}
 }
 
+// A decision's title names an agent by its name, as a title an agent writes does, and is cut at a word.
+func TestADecisionTitleNamesTheAgentAndIsCutAtAWord(t *testing.T) {
+	r := newRig(t)
+	text := "T1 (" + addr.Ref(r.k("alice")) + ") waited on T2, which was discarded. That wait no longer holds it back, but what it waited for"
+	rid := r.raiseDecision(r.DB, r.k("alice"), text, "why", "", "", 0, 0)
+	tid, _ := db.TaskOfCard(r.DB, rid)
+	task, _ := db.GetTask(r.DB, tid)
+	name := addr.Name(r.DB, addr.Who{}, r.k("alice"))
+	if want := "T1 (@" + name + ") waited on T2, which was discarded. That wait no longer holds it…"; name == r.k("alice") || task.Title != want {
+		t.Fatalf("%q", task.Title)
+	}
+}
+
 func TestReportToTheFounderIsBornLandedAndAsksNothing(t *testing.T) {
 	r := newRig(t)
 	rid := r.report(r.DB, r.k("alice"), "all quiet", "fyi")

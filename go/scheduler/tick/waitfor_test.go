@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 
@@ -28,5 +29,32 @@ func TestAWaitForCycleIsRaisedToTheAgentOnTop(t *testing.T) {
 	check((&WaitFor{Decide: r, Log: func(string) {}}).Sweep(tk.Q, 1000))
 	if len(r.who) != 1 || r.who[0] != "a" || !strings.Contains(r.text[0], "T1 (a) -> T2 (a) -> T1 (a)") {
 		t.Fatalf("%v %v", r.who, r.text)
+	}
+}
+
+// openingBetween opens a task and its waiter's wait on it just before the waits are read, as an agent's task new can between two reads.
+type openingBetween struct {
+	db.Q
+	waiter int64
+	opened bool
+}
+
+func (o *openingBetween) Query(query string, args ...any) (*sql.Rows, error) {
+	if strings.Contains(query, "FROM task_blocks") && !o.opened {
+		o.opened = true
+		tid := must(db.NewTask(o.Q, "new", actor.OwnerKey, "a", 0, db.DefaultPriority, "report", 0, ""))
+		check(db.AddBlock(o.Q, o.waiter, tid))
+	}
+	return o.Q.Query(query, args...)
+}
+
+// A task opened with its wait while the wait-for check reads is no wait on a task that does not exist.
+func TestAWaitOnATaskOpenedDuringTheCheckIsNotStuck(t *testing.T) {
+	tk, _ := newWorld(t)
+	waiter := newTask(t, tk, "o", actor.OwnerKey, 0)
+	r := &raised{}
+	check((&WaitFor{Decide: r, Log: func(string) {}}).Sweep(&openingBetween{Q: tk.Q, waiter: waiter}, 1000))
+	if len(r.text) != 0 {
+		t.Fatalf("raised %v", r.text)
 	}
 }
