@@ -7,7 +7,6 @@ const NEXT = 'handline.auditor'; // local-ref-ok
 
 test("the founder's answer with a new assignee gives the task to it, and owner goes with no turn, done or later", async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const worker = second(s.daemon, s.net, { client: AGENT });
   await worker.start();

@@ -16,6 +16,7 @@ export interface Conn {
   role: Role;
   caller: Caller;
   helloed: boolean;
+  client: string; // the client hello named; '' before hello
   topics: Set<Topic> | null;
   attached: Map<string, Attach>; // terminal id -> how this connection watches it
   network: boolean; // came in through the paired-device listener

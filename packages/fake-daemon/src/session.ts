@@ -58,6 +58,7 @@ export interface Session {
   handle?: string; // a shell shell.open started: its terminal handle, with no agent session behind it
   received: { kind: 'text' | 'key'; value: string; actor: string }[]; // what reached the terminal
   jobs?: Methods['agent.jobs']['result']['jobs']; // agent.jobs's, a test sets them; none by default
+  renamed?: string; // the name agent.rename gave it; its key stays
 }
 
 /** How one connection watches a terminal: the format it asked for, and its own notice counter when that is bytes. */
@@ -117,6 +118,7 @@ export interface TaskCounter {
 export function view(s: Session, tasks: TaskCounter): AgentView {
   return {
     ...identOf(s.fx.name, s.fx.view?.hired_from),
+    ...(s.renamed && { name: s.renamed }),
     role: s.fx.role,
     model: s.fx.model,
     effort: s.fx.effort,

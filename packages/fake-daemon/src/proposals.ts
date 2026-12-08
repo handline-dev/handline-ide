@@ -1,10 +1,11 @@
 // proposals and the team: proposal.list, proposal.decide, proposal.apply_now, proposal.withdraw, team.get. Tests put proposals in with `script.proposals.raise`.
-import type { Proposal } from '@handline/contract';
+import type { Actor, Proposal } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import { Later } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
-import type { Session } from '#src/session.ts';
+import { view, type Session } from '#src/session.ts';
+import { identOf, OWNER } from '#src/names.ts';
 
 const WAITING = new Set(['open']);
 const digest = (p: Proposal) => `d:${p.id}:${p.diff.length}:${p.reason ?? ''}`;
@@ -14,8 +15,10 @@ export class FakeProposals {
   /** Approving a proposal in this set fails to apply: it stays open with this error and the call is refused with it. */
   readonly failApply = new Map<number, string>();
   private host: Host;
-  constructor(host: Host) {
+  private shells: Map<string, Session>;
+  constructor(host: Host, shells: Map<string, Session>) {
     this.host = host;
+    this.shells = shells;
   }
   /** A proposal an agent raised: stored open and announced on the proposals topic. */
   raise(p: Partial<Proposal> & { id: number; title: string; diff: string }): Proposal {
@@ -93,11 +96,35 @@ export class FakeProposals {
     this.held.delete(p.id);
     tell?.(applied);
   }
+  /** agent.rename: its name changes, its key stays; a running turn is not waited on. */
+  rename(s: Session, to: string, actor: Actor): void {
+    s.renamed = to;
+    this.host.emit('agents', 'agent.changed', {
+      agent: s.fx.name,
+      actor,
+      data: view(s, this.host.tasks) as unknown as Record<string, unknown>,
+    });
+  }
+  /** proposal.stop: the run's window is closed and the run ends stopped. */
+  stop(p: Proposal, run: NonNullable<Proposal['run']>): void {
+    if (run.terminal) this.shells.delete(run.terminal);
+    p.run = { ...run, state: 'stopped', ended: this.host.iso() };
+    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
+  }
   find(id: unknown): Proposal {
     const p = this.proposals.find((x) => x.id === id);
     if (!p) throw new Failure('not_found', 'no such proposal', { what: 'proposal' });
     return p;
   }
+}
+
+/** Words no agent may be named, as the daemon's name check keeps them. */
+const RESERVED = ['human', 'me', 'all', 'everyone', 'sys', 'gate'];
+
+/** The name an agent goes by in its workspace, and that workspace. */
+function nameOf(s: Session): { name: string; workspace: string } {
+  const { name, workspace } = identOf(s.fx.name);
+  return { name: s.renamed ?? name, workspace };
 }
 
 const gate = (g: string, msg: string, proposal: Proposal) => new Failure('refused', msg, { reason: msg, gate: g, proposal });
@@ -148,6 +175,31 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (prop.state !== 'applying') throw gate('proposal_settled', `the proposal is ${prop.state}, not waiting to be applied`, prop);
     script.proposals.ended(prop, { applied: true });
     return script.accepted('Applied.');
+  },
+  'proposal.stop': ({ p, c, script }) => {
+    const prop = script.proposals.find(p.proposal);
+    if (c.caller.key !== OWNER) throw refused({ gate: 'role', reason: "a proposal's command is the founder's to stop" });
+    if (prop.kind !== 'run' || !prop.run)
+      throw refused({ gate: 'state', reason: `proposal ${prop.id} is not a run: there is no command to stop` });
+    if (prop.run.state !== 'running') throw refused({ gate: 'state', reason: `the command of proposal ${prop.id} is not running` });
+    const { terminal } = prop.run;
+    script.proposals.stop(prop, prop.run);
+    return script.accepted(`proposal ${prop.id}: window ${terminal ?? ''} closed`);
+  },
+  'agent.rename': ({ p, actor, script, agent }) => {
+    const s = agent();
+    const to = typeof p.to === 'string' ? p.to.trim() : '';
+    const from = s.fx.view?.hired_from;
+    if (from) throw refused({ gate: 'state', reason: `${s.fx.name} is a seat lent from ${from}: rename that agent, not the seat.` });
+    const { name, workspace } = nameOf(s);
+    if (to === name) return script.accepted(`${s.fx.name} is named ${to} already.`);
+    if (!/^[a-z][a-z0-9-]{0,31}$/.test(to) || /^[pwacd][0-9]+$/.test(to) || RESERVED.includes(to))
+      throw refused({ gate: 'state', reason: `${to || 'an empty name'} is not a free name: a lowercase word of letters, digits and -` });
+    const others = [...script.sessions.values()].filter((o) => o !== s).map(nameOf);
+    if (others.some((o) => o.workspace === workspace && o.name === to))
+      throw refused({ gate: 'state', reason: `${to} is taken in its workspace` });
+    script.proposals.rename(s, to, actor);
+    return script.accepted(`${s.fx.name} is now named ${to}.`);
   },
   'proposal.withdraw': (h) => {
     const { p, script } = h;

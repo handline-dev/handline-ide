@@ -115,7 +115,6 @@ test('a reply to an open question takes its images like any message', async () =
 
 test("a task's text names only finished, kept images; an agent only one a task already shows", async () => {
   const s = setup();
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const agent = second(s.daemon, s.net, { role: 'agent', client: AUD });
   await agent.start();
