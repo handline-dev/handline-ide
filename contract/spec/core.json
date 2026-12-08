@@ -2647,12 +2647,6 @@
       "default": false,
       "description": "Delete an agent's worktree when it sleeps: when its session closes, changes to tracked files are committed on its branch (never pushed) and the folder is deleted; untracked files or an operation half done keep it. Its next wake makes it again at the same path from its branch, runs the project's setup there and resumes the same conversation. Off by default."
      },
-     "agents_memory_max_gb": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0,
-      "description": "Most memory the agents' processes may use together, in GB; 0 is off, the default. Over it the daemon closes the longest-idle sessions one at a time, never one mid-turn; their work stays and they wake from their handoff."
-     },
      "node_battery_switch": {
       "type": "boolean",
       "default": false,
@@ -3168,18 +3162,6 @@
        }
       ],
       "description": "SettingsValues.worktree_remove_on_sleep. null removes the key (back to the default)."
-     },
-     "agents_memory_max_gb": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "SettingsValues.agents_memory_max_gb. null removes the key (back to the default)."
      },
      "node_reclaim_s": {
       "oneOf": [

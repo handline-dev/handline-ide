@@ -66,7 +66,6 @@ export const SETTINGS = {
   "pace_burst_pct": { label: "Pace burst", group: "Accounts", scopes: ["cluster"], kind: "int", min: 0, max: 50, default: 10 },
   "subagent_pace_guard": { label: "Subagent pace guard", group: "Accounts", scopes: ["cluster"], kind: "bool", default: false },
   "accounts": { label: "Accounts", group: "Accounts", scopes: ["cluster","workspace"], kind: "list", default: null, widens: "add" },
-  "agents_memory_max_gb": { label: "Agents' memory", group: "Load", scopes: ["cluster"], kind: "int", min: 0, default: 0 },
   "agent_cap": { label: "Agents at once in the workspace", group: "Load", scopes: ["cluster","workspace"], kind: "int", min: 0, default: null },
   "temp_workers": { label: "Seats", group: "Load", scopes: ["cluster"], kind: "choice", choices: ["auto","manual"], default: "auto" },
   "cluster_name": { label: "Name", group: "Cluster", scopes: ["cluster"], kind: "text", default: null },

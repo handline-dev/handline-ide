@@ -253,7 +253,6 @@ var Defs = []Def{
 	cfg(usage.SubagentGuardKey, "Subagent pace guard", "Accounts", only, Bool, false),
 	widens(rule(team.RuleAccounts, "Accounts", "Accounts", List), Add),
 	// Load
-	num(worktreepool.AgentsMemoryMaxKey, "Agents' memory", "Load", only, 0, int64(0)),
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
 	choice(cfg(temps.Key, "Seats", "Load", only, Choice, temps.Auto), temps.Auto, temps.Manual),
 	// Cluster

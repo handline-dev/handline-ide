@@ -454,8 +454,6 @@ export type SettingsValues = {
   default_effort_codex?: "low" | "medium" | "high" | "xhigh" | "max";
   /** Delete an agent's worktree when it sleeps: when its session closes, changes to tracked files are committed on its branch (never pushed) and the folder is deleted; untracked files or an operation half done keep it. Its next wake makes it again at the same path from its branch, runs the project's setup there and resumes the same conversation. Off by default. */
   worktree_remove_on_sleep?: boolean;
-  /** Most memory the agents' processes may use together, in GB; 0 is off, the default. Over it the daemon closes the longest-idle sessions one at a time, never one mid-turn; their work stays and they wake from their handoff. */
-  agents_memory_max_gb?: number;
   /** A lent Mac whose heartbeat says it went on battery is set to Off, and back to Run when it is plugged in again. Off by default. */
   node_battery_switch?: boolean;
   /** Seconds a lent machine may be offline before the master takes its sessions back to start them elsewhere. */
@@ -564,8 +562,6 @@ export type SettingsChanges = {
   node_battery_switch?: boolean | null;
   /** SettingsValues.worktree_remove_on_sleep. null removes the key (back to the default). */
   worktree_remove_on_sleep?: boolean | null;
-  /** SettingsValues.agents_memory_max_gb. null removes the key (back to the default). */
-  agents_memory_max_gb?: number | null;
   /** Seconds a lent machine may be offline before its sessions are taken back (SettingsValues.node_reclaim_s). null removes the key (back to the default). */
   node_reclaim_s?: number | null;
   /** Auto or Manual for a lent machine on another build (SettingsValues.node_build_auto). null removes the key (back to the default). */

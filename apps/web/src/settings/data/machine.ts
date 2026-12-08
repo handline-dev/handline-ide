@@ -1,4 +1,4 @@
-// Settings > This Mac. Write keys: 'agents_memory_max_gb', 'awake', 'stop:<name>'.
+// Settings > This Mac. Write keys: 'awake', 'stop:<name>'.
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { useRows } from '@handline/app-core/devices';
 import { useRead, useWrite } from '@handline/app-data';
@@ -30,9 +30,6 @@ export function useMachine() {
     /** chat_transcript_rows: each turn's tool calls and text are stored for the chat's folded record. */
     record: values?.chat_transcript_rows ?? false,
     setAwake: (v: KeepAwake) => change('awake', 'keep_awake', v),
-    /** The agents' most memory together, in GB; 0 is off. */
-    agentsMemoryMax: values?.agents_memory_max_gb ?? 0,
-    setMemoryMax: (n: number) => change('agents_memory_max_gb', 'agents_memory_max_gb', n),
     stop: (name: string) => run(`stop:${name}`, () => stopAgent.mutateAsync({ agent: name, mode: 'close' })).then(() => {}),
     pending,
   };

@@ -113,7 +113,7 @@ func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 // daemon's web tabs are the tick's too, whose held retire lets go of a tab.
 func shareLoad(cfg *daemon.Config, ccfg *compose.Config) {
 	cfg.Load = &procload.Tracker{Home: ccfg.Home, Log: func(s string) { log.Print(s) }}
-	ccfg.Servers, ccfg.Machine, ccfg.AgentsMemory = cfg.Load.ServersOf, cfg.Load.LatestMachine, cfg.Load.AgentsMemory
+	ccfg.Servers, ccfg.Machine = cfg.Load.ServersOf, cfg.Load.LatestMachine
 	cfg.Screens = &screenpipe.Hub{}
 	ccfg.Screens = cfg.Screens.Sources
 	cfg.WebTabs = webtab.New()

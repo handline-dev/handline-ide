@@ -274,7 +274,7 @@ func (t *Tick) earlyMove(a *agentTurn) bool {
 	return !waits && after == a.state
 }
 
-// idleUpkeep is what an idle session is due: its note at the cache edge, a close, and a close for memory.
+// idleUpkeep is what an idle session is due: its note at the cache edge and a close.
 func (t *Tick) idleUpkeep(a *agentTurn) {
 	q, agent, now, st := t.Q, a.agent, a.now, a.st
 	// An open session that has sat idle until its prompt cache is nearly spent is asked once to write its handoff note.
@@ -290,19 +290,11 @@ func (t *Tick) idleUpkeep(a *agentTurn) {
 		if ok {
 			a.act("%s: session closed while idle", agent)
 			t.reread(a)
-			if t.Memory != nil {
-				t.Memory.Acted() // what this close gives back shows in a later reading: none is closed for memory before it
-				t.memOver = false
-			}
 		} else if t.saidClose[agent] != why {
 			// Once per reason: a refusal that leaves no close_failed behind comes round every tick.
 			t.saidClose[agent] = why
 			t.logf("  %s: idle but not closed - %s", agent, why)
 		}
-	}
-	// Over the founder's cap on the agents' memory, a session that may close is noted; the longest idle of them closes after every agent.
-	if t.memOver && a.atWall == nil && !closedAt(a.row) && !t.Handoff.NoteHold(q, agent, now) && compactAsked(q, agent) == "" {
-		t.noteForMemory(q, agent, a.state, a.row, now, st)
 	}
 }
 

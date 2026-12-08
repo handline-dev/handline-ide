@@ -148,10 +148,10 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
 
 - **One machine:** an agent's session starts on its workspace's machine, nowhere else. A workspace that names none is on
   the master's own. Load is spread by where workspaces live, never per session.
-- **When it waits:** while that machine is Off, offline (no link), at or over its CPU limit, or lacks what the agent
-  needs (none of its accounts logged in there, its vendor's CLI not installed), the start waits and the agent's status
-  names the machine. On a runner the session cap (`host_active_cap`) and the memory floor (`ram_free_min_pct`) hold too;
-  on the master the load gate holds by them. CPU busy is every process's CPU over the machine's cores (`procload`), from
+- **When it waits:** while that machine is Off, offline (no link), or lacks what the agent needs (none of its accounts
+  logged in there, its vendor's CLI not installed), the start waits and the agent's status names the machine. At or over
+  its CPU limit it waits too, but only while an agent on that machine is mid-turn or a start was just picked for it, and a
+  person's force start or message passes that hold. A turn for a session already open is never held. CPU busy is every process's CPU over the machine's cores (`procload`), from
   the master's own sampler and each runner's heartbeat; a session picked for a machine whose terminal is not open yet
   counts as using what its open sessions use on average. Running work is never stopped.
 - An agent's own tools (MCP servers, build tools) are never checked per device: a session gets the shared MCP config as
