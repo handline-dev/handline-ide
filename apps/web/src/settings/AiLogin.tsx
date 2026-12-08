@@ -1,6 +1,6 @@
 // A vendor's own login on this Mac, where it is used: Claude's in one line over the Accounts list, only when something needs doing;
 // Codex's on its row in Tools. A found login is used as it is; a missing one is logged in once in the browser.
-import { why } from '@handline/app-data';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useState } from 'react';
 import { useAiTools } from '#src/onboarding/data/progress.ts';
 import type { AiRow } from '#src/onboarding/data/steps.ts';
@@ -11,11 +11,7 @@ import { Spinner } from '#src/ui/Loading.tsx';
 function useVendor(vendor: string) {
   const ai = useAiTools();
   const [login, setLogin] = useState<{ url: string; code: string | null } | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const run = (go: () => Promise<unknown>) => {
-    setError(null);
-    go().catch(setError);
-  };
+  const run = (go: () => Promise<unknown>) => void go().catch((e: unknown) => toastFailed('Not logged in', e));
   const logIn = () =>
     run(async () => {
       const r = await ai.logIn(vendor);
@@ -25,10 +21,10 @@ function useVendor(vendor: string) {
     });
   const row: AiRow | undefined = ai.rows.find((r) => r.vendor === vendor);
   const act = () => (row?.state === 'found' && row.source && row.adoptable ? run(() => ai.adopt(vendor, row.source!)) : logIn());
-  return { row, busy: ai.busy, login, error, act, logIn };
+  return { row, busy: ai.busy, login, act, logIn };
 }
 
-function Pending({ login, error }: { login: { url: string; code: string | null } | null; error: unknown }) {
+function Pending({ login }: { login: { url: string; code: string | null } | null }) {
   return (
     <>
       {login && (
@@ -41,11 +37,6 @@ function Pending({ login, error }: { login: { url: string; code: string | null }
           <a className="text-accent" href={login.url} target="_blank" rel="noreferrer">
             Open the login page
           </a>
-        </span>
-      )}
-      {!!error && (
-        <span className="text-xs text-danger" role="alert">
-          {why(error)}
         </span>
       )}
     </>
@@ -75,7 +66,7 @@ export function ClaudeNotice() {
         </Button>
       )}
       {r.state === 'logging_in' && <Spinner className="text-muted" />}
-      <Pending login={v.login} error={v.error} />
+      <Pending login={v.login} />
     </div>
   );
 }
@@ -103,7 +94,7 @@ export function CodexLogin() {
           Log in again
         </Button>
       )}
-      <Pending login={v.login} error={v.error} />
+      <Pending login={v.login} />
     </>
   );
 }
