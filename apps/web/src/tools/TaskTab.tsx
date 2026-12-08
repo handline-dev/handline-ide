@@ -67,7 +67,8 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
   const loaded = !!q.data;
   const typing = useTurnJumps(loaded, id);
   const t = q.data;
-  if (q.isError) return <LoadFailed what={`T${id}`} retry={q.refetch} className="m-auto" />;
+  if (q.isError)
+    return <LoadFailed what={`T${id}`} retry={q.refetch} error={q.error} busy={q.isFetching} layout="page" className="m-auto" />;
   if (!t) return <TaskLoading id={id} />;
   // In line for a machine resource: the line says which and who has it, in place of the daemon's gate task it waits on.
   const lease = leases.get(t.id) ?? null;

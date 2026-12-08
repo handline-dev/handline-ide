@@ -1,4 +1,5 @@
 import { APP_LOCALE } from '@handline/app-core/shared';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { shownLeft } from '@handline/app-core/usage';
 import { Segmented } from '#src/ui/Segmented.tsx';
 // The head of Usage, as the legacy page had it: "Week 43% left" and the accounts' week left together, recorded to now and guessed after
@@ -76,7 +77,7 @@ export function Outlook({ labels, focus, onAll }: { labels: Labels; focus?: stri
         </div>
         <Segmented label="Range" value={range} options={RANGES} word={(r) => r} onChange={setRange} />
       </div>
-      {q.isError && <p className="text-sm text-danger">The outlook did not load.</p>}
+      {q.isError && <LoadFailed what="Outlook" retry={q.refetch} error={q.error} busy={q.isFetching} />}
       {!view && !q.isError && <div className="h-60 animate-pulse rounded-md bg-surface" />}
       {view &&
         (mine?.five_hour ? (

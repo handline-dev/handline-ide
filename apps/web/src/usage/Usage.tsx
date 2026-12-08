@@ -1,4 +1,5 @@
 import type { Account } from '@handline/client';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
@@ -75,7 +76,9 @@ export function Usage() {
           {view === 'cost' && <CostPerDay range={range} />}
           {/* Each account on one row, to read them all at once: its name, its two windows, and the agents on it. */}
           {view === 'accounts' && list.isPending && <RowsLoading rows={6} />}
-          {view === 'accounts' && list.isError && <p className="text-sm text-danger">Accounts did not load.</p>}
+          {view === 'accounts' && list.isError && (
+            <LoadFailed what="Accounts" retry={list.refetch} error={list.error} busy={list.isFetching} />
+          )}
           <div className={`@container flex flex-col ${view === 'accounts' ? '' : 'hidden'}`}>
             <AccountRows marked={marked} focus={focus} onFocus={(n) => setFocus(focusAfter(focus, n))} />
             {joined.map((j) => (

@@ -1,4 +1,5 @@
 // Settings > Tools: what agents run on, installed or missing, and Install on what is missing.
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useStatus } from '@handline/app-data';
 import { Check, TriangleAlert } from 'lucide-react';
 import { CodexLogin } from '#src/settings/AiLogin.tsx';
@@ -43,7 +44,9 @@ export function ToolsTab() {
     >
       <div className="flex flex-col rounded-lg border border-border px-4">
         {status.isPending && <p className="py-3 text-sm text-muted">Looking…</p>}
-        {status.isError && <p className="py-3 text-sm text-danger">The tools did not load.</p>}
+        {status.isError && (
+          <LoadFailed what="Tools" retry={status.refetch} error={status.error} busy={status.isFetching} className="py-3" />
+        )}
         {ok &&
           rows.map((r) => (
             <div key={r.tool} data-tool={r.tool} className="flex flex-wrap items-center gap-3 border-t border-border py-3 first:border-t-0">

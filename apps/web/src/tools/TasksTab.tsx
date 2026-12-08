@@ -159,7 +159,7 @@ function Tasks({
           </div>
           {!agent && show === 'mine' && <DayReport />}
           {(!q || q.isPending) && <ListLoading label="Loading tasks" />}
-          {q?.isError && <LoadFailed what="Tasks" retry={q.refetch} />}
+          {q?.isError && <LoadFailed what="Tasks" retry={q.refetch} error={q.error} busy={q.isFetching} />}
           {q?.data && !items.length && <Empty text="No tasks here" onClear={owner ? () => setOnly(false) : undefined} />}
           {groups
             .filter((g) => g.items.length)

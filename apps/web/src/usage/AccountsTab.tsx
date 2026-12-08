@@ -1,4 +1,5 @@
 import { useSetOne } from '#src/settings/data/setOne.ts';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { AccountHistory } from '#src/usage/AccountHistory.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -103,7 +104,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
           </div>
           <div className="flex flex-col border-t border-border">
             {q.isPending && <RowsLoading rows={6} />}
-            {q.isError && <p className="text-sm text-danger">Accounts did not load.</p>}
+            {q.isError && <LoadFailed what="Accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
             {accounts.map((a) => (
               <Card
                 key={a.name}

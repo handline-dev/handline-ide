@@ -1,4 +1,5 @@
 import { Segmented } from '#src/ui/Segmented.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { useAgentDetail, useRead, useWorktrees } from '@handline/app-data';
 import { countedFiles } from '@handline/app-core/tasks';
@@ -74,7 +75,7 @@ export function Changes({ agent }: { agent: string }) {
           <PullsUnavailable why={noPulls} className="basis-full" />
         </div>
         {diff.isPending && <LinesLoading label="Loading the diff" />}
-        {diff.isError && <p className="text-sm text-danger">The diff did not load.</p>}
+        {diff.isError && <LoadFailed what="Diff" retry={diff.refetch} error={diff.error} busy={diff.isFetching} />}
         {diff.data && !files.length && <p className="text-sm text-muted">No changes.</p>}
         {files.length > 0 && (
           <DiffView

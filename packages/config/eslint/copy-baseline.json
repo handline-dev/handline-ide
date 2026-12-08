@@ -1,15 +1,9 @@
 {
   "apps/web/src/Gallery.tsx": ["팝오버 본문. 바깥 클릭이나 Esc로 닫힙니다.", "Esc/backdrop ask first (canClose)."],
   "apps/web/src/NewAgent.tsx": ["Helps with anything in this workspace."],
-  "apps/web/src/changes/Changes.tsx": [
-    "This agent has no worktree.",
-    "The diff did not load.",
-    "No changes.",
-    "The diff is longer than this; the rest is cut off."
-  ],
+  "apps/web/src/changes/Changes.tsx": ["This agent has no worktree.", "No changes.", "The diff is longer than this; the rest is cut off."],
   "apps/web/src/changes/CommentBar.tsx": ["; one that does not go waits in the chat to be tried again"],
   "apps/web/src/changes/DiffRows.tsx": ["Comment on this line · Shift-click or drag for more lines"],
-  "apps/web/src/chat/Chat.tsx": ["Chat did not load."],
   "apps/web/src/chat/Located.tsx": ["Earlier messages are in the chat.", "Later messages are in the chat."],
   "apps/web/src/chat/PromptCard.tsx": ["The prompt changed, so nothing was sent."],
   "apps/web/src/chat/agent/AccountItem.tsx": ["Near its limit: moves to another account soon"],
@@ -32,7 +26,6 @@
   "apps/web/src/requests/RowMenu.tsx": ["Nothing to do to all of these"],
   "apps/web/src/settings/AgentContext.tsx": ["Nothing yet."],
   "apps/web/src/settings/DevicePage.tsx": ["No agent stays here.", "Not heard from yet."],
-  "apps/web/src/settings/DevicesTab.tsx": ["Devices did not load."],
   "apps/web/src/settings/MachineSections.tsx": ["The daemon has not reported this device yet.", "No agent is running."],
   "apps/web/src/settings/PairSheet.tsx": [],
   "apps/web/src/settings/ProjectWorktrees.tsx": [
@@ -49,11 +42,10 @@
     "stops working."
   ],
   "apps/web/src/settings/SharedRuns.tsx": ["None."],
-  "apps/web/src/settings/ToolsTab.tsx": ["The tools did not load."],
   "apps/web/src/sidebar/LoadButton.tsx": ["No agent is running."],
   "apps/web/src/tools/RunPlan.tsx": ["wait."],
   "apps/web/src/tools/StorySub.tsx": ["Lines marked on the left changed since version"],
-  "apps/web/src/tools/TaskCode.tsx": ["The changes did not load.", "No commits on this task yet."],
+  "apps/web/src/tools/TaskCode.tsx": ["No commits on this task yet."],
   "apps/web/src/tools/TaskPull.tsx": ["This task closes when it merges."],
   "apps/web/src/tools/TaskSpend.tsx": [
     "What the model calls of this task and its sub-tasks cost at list price. A subscription is not billed for them."
@@ -64,13 +56,7 @@
   "apps/web/src/ui/Boundary.tsx": ["stopped working."],
   "apps/web/src/usage/AccountHistory.tsx": ["This account has no 5-hour limit."],
   "apps/web/src/usage/AccountParts.tsx": ["to confirm.", ". Move them off first."],
-  "apps/web/src/usage/AccountsTab.tsx": [
-    "Accounts did not load.",
-    "Finish in the browser tab that opened",
-    ", then paste the code it shows here."
-  ],
-  "apps/web/src/usage/Outlook.tsx": ["The outlook did not load."],
-  "apps/web/src/usage/Usage.tsx": ["Accounts did not load."],
+  "apps/web/src/usage/AccountsTab.tsx": ["Finish in the browser tab that opened", ", then paste the code it shows here."],
   "apps/web/src/usage/UsageViews.tsx": [
     "Nothing used in this window.",
     "Your Claude sessions outside any agent, and the usage poll",
