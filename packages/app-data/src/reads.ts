@@ -86,7 +86,7 @@ export const NOT_QUERIES = [
   'lease.take',
   'lease.release',
   'lease.extend',
-  // Read by useWorkspaceRules.
+  // `hl` reads a workspace's rules; no screen does.
   'workspace.rules',
   // `hl launch` asks the daemon for the command it becomes; not a read of state, and no screen calls it.
   'session.launch_prepare',
@@ -133,8 +133,6 @@ export const qk = {
   work: (d: string, seat: string, task: number) => [...qk.workOf(d, seat), task] as const,
   /** Every workspace's kept rules, the machine default's among them. */
   allRules: (d: string) => ['d', d, 'workspace.rules'] as const,
-  /** A workspace's kept rules; null for the machine default's. */
-  rules: (d: string, workspace: string | null) => [...qk.allRules(d), workspace] as const,
   /** Every agent's lessons, and one agent's. */
   allLessons: (d: string) => ['d', d, 'lessons.list'] as const,
   lessons: (d: string, agent: string) => [...qk.allLessons(d), agent] as const,
