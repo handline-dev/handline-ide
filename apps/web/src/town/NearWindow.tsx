@@ -1,8 +1,9 @@
 // The nearby window: what the founder stopped beside (near.ts), as a panel with no tab bar floating in the free place (a sheet on a
-// phone). It follows the founder and closes as it walks off; its pin makes it a tab in a window that stays. Esc or × shuts it until the
-// next stop.
+// phone). It follows the founder and closes as it walks off; its pin makes it a tab in a window that stays. Enter while walking goes into
+// its box, Esc there goes back to walking; Esc while walking, or ×, shuts it until the next stop.
+import { chorded } from '@handline/app-core/shared';
 import { Footprints, Pin, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
@@ -10,7 +11,7 @@ import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useEscape } from '#src/ui/useEscape.ts';
 import { Face } from '#src/town/face.tsx';
-import type { Founder } from '#src/town/founder.tsx';
+import { notMine, type Founder } from '#src/town/founder.tsx';
 import { nearOf, type Near } from '#src/town/near.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 
@@ -73,8 +74,11 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
     if (key) bringUp(key);
   }, [key]);
   const open = !!near && !pinned && shut !== near.key;
-  // Last, as in a tab bar: a key the chat takes first (stopping its agent, closing a list) does not shut the window.
+  const root = useRef<HTMLDivElement>(null);
+  // Last, as in a tab bar: a key the chat takes first (closing a list) does not shut the window.
   useEscape(() => near && setShut(near.key), { on: open });
+  useEnterTypes(root, open);
+  useEscapeWalks(root, open);
   const floats = open && !narrow;
   const report = useEffectEvent(nearUp);
   useEffect(() => {
@@ -90,6 +94,7 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
     : `rounded-md border shadow-xl ${nearBox.side === 'left' ? 'left-4' : 'right-4'} top-4 bottom-4`;
   return (
     <div
+      ref={root}
       data-no-walk
       className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${box}`}
       style={narrow ? undefined : { width: nearBox.width }}
@@ -120,4 +125,42 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
       </div>
     </div>
   );
+}
+
+/** What Enter presses on its own, and so keeps. */
+const PRESSABLE = 'button, a, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])';
+
+/** While `on`, Enter pressed while walking (on nothing that takes it) puts the caret in the box of the window in `root`. */
+function useEnterTypes(root: React.RefObject<HTMLDivElement | null>, on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const down = (e: KeyboardEvent) => {
+      const plain = e.key === 'Enter' && !e.isComposing && !e.shiftKey && !chorded(e);
+      if (!plain || notMine(e.target)) return;
+      if (e.target instanceof Element && e.target.closest(PRESSABLE)) return;
+      const box = root.current?.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
+      if (!box) return;
+      e.preventDefault();
+      box.focus();
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [root, on]);
+}
+
+/** While `on`, Esc in the box of the window in `root` gives the keys back to walking, before the box hears it: here it never stops the
+ *  agent at work (its stop button does) or shuts the window. */
+function useEscapeWalks(root: React.RefObject<HTMLDivElement | null>, on: boolean) {
+  useEffect(() => {
+    const el = root.current;
+    if (!on || !el) return;
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || !(e.target instanceof HTMLTextAreaElement)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.target.blur();
+    };
+    el.addEventListener('keydown', down, { capture: true });
+    return () => el.removeEventListener('keydown', down, { capture: true });
+  }, [root, on]);
 }
