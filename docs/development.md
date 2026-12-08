@@ -11,6 +11,10 @@ tools/check-go-lint.sh    # golangci-lint (go/.golangci.yml) on the packages the
 tools/check-go-dupl.sh --list   # Go code copied: dupl's clone groups, then whole functions declared again (tools/golint/samefunc)
 ```
 
+`pnpm app` runs Handline on your real home: the everyday app, which follows main and offers the restart. `pnpm format`
+rewrites formatting. A change to the app's main, owner or follow also makes `tools/check.sh` run `tools/app-smoke.mjs`
+(a Mac, about a minute): the real app on a scratch home through a follow restart, a quit and a kill -9.
+
 `HANDLINE_LIVE=1 tools/live-e2e.sh` drives a real Claude Code through a test daemon on a scratch home and prints how
 fast the event stream showed each step. It spends tokens on the account named in `HANDLINE_LIVE_ACCOUNT`
 (`tools/live_account.py`), so it runs only by hand, never from `tools/test.sh`, `check.sh` or CI.
