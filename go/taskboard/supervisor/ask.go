@@ -46,11 +46,17 @@ func (a *After) Run() string {
 
 // ---------------------------------------------------------------- decisions and reports
 
-func firstLineTitle(text string) string {
-	first := strings.SplitN(strings.TrimSpace(text), "\n", 2)[0]
+// firstLineTitle is a decision's title: its text's first line with each <@key> as its name, as an agent's title is plain words, cut at a
+// word within 80 characters and marked with an ellipsis.
+func firstLineTitle(q db.Q, text string) string {
+	first := strings.SplitN(strings.TrimSpace(addr.Render(q, addr.Who{}, text)), "\n", 2)[0]
 	t := textsafe.Oneline(first)
 	if r := []rune(t); len(r) > 80 {
 		t = string(r[:80])
+		if i := strings.LastIndex(t, " "); i > 0 && r[80] != ' ' {
+			t = t[:i]
+		}
+		t = strings.TrimRight(t, " ") + "…"
 	}
 	if t == "" {
 		return "a decision"
@@ -62,7 +68,7 @@ func firstLineTitle(text string) string {
 // request that shows it as its card. agent is who it is about. Fire and forget, so nothing is typed back at agent when the human reads it.
 // Once per shape: exactly the same text still waiting from the same agent is that decision, not a second one.
 func (e *Env) raiseDecision(q db.Q, agent, text, reason, files string, chainID string, depth int64, parentID int64, extra ...db.KV) int64 {
-	title := firstLineTitle(text)
+	title := firstLineTitle(q, text)
 	body := text
 	if same := must(db.OpenDecisionCardIDs(q, agent, "", &body)); len(same) > 0 {
 		return same[0]
@@ -236,7 +242,7 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	}
 	if !in.NoCard && actor.IsPerson(in.Target) && in.Kind == "" {
 		// What is asked of the founder is a decision task, and this row its card; `task new` opens its own task and says NoCard.
-		tid := must(db.NewTask(q, firstLineTitle(in.Body), actor.OwnerKey, requester, 0, db.DefaultPriority, "decision", 0, ""))
+		tid := must(db.NewTask(q, firstLineTitle(q, in.Body), actor.OwnerKey, requester, 0, db.DefaultPriority, "decision", 0, ""))
 		must(db.SetTaskQueued(q, tid, actor.OwnerKey))
 		check(db.LinkRequest(q, tid, rid))
 	}

@@ -192,10 +192,26 @@ func StuckWaits(q db.Q) ([]StuckWait, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// The tasks were read before the waits, so a task opened with its wait in between is in a wait and not in tasks: read it by id.
+	task := func(id int64) (*db.Task, error) {
+		if t, ok := tasks[id]; ok {
+			return t, nil
+		}
+		t, err := db.GetTask(q, id)
+		tasks[id] = t
+		return t, err
+	}
 	edges := map[int64][]int64{}
 	found := &stuckSet{at: map[string]int{}}
 	for _, p := range pairs {
-		waiter, blocker := tasks[p.waiter], tasks[p.blocker]
+		waiter, err := task(p.waiter)
+		if err != nil {
+			return nil, err
+		}
+		blocker, err := task(p.blocker)
+		if err != nil {
+			return nil, err
+		}
 		if waiter == nil || !open(waiter) {
 			continue
 		}
