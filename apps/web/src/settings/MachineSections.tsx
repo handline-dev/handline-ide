@@ -1,8 +1,9 @@
+// The master's own Mac on its Devices page: resources, agents, shared runs and keep-awake. A refused write says why in a toast.
 import { pct } from '#src/format/count.ts';
-// The master's own Mac on its Devices page: resources, agents, shared runs and keep-awake. A refused write says why under its control.
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useNameOf } from '@handline/app-data';
 import { Bot, Cpu, HardDrive, MemoryStick, TriangleAlert } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { bytesText, loadFull, LOW_DISK_BYTES, memoryLow } from '@handline/app-core/devices';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Bar, toneOf } from '#src/ui/Meter.tsx';
@@ -75,11 +76,9 @@ function Target({
 export function MachineSections() {
   const nameOf = useNameOf();
   const m = useMachine();
-  const [refused, setRefused] = useState<{ key: string; text: string } | null>(null);
   const send = (key: string, go: () => Promise<unknown>) => {
-    setRefused(null);
     const done = go();
-    done.catch((e: unknown) => setRefused({ key, text: String(e) }));
+    done.catch((e: unknown) => toastFailed('Not saved', e));
     return done;
   };
   const run = (key: string, go: () => Promise<unknown>) => void send(key, go);
@@ -87,12 +86,6 @@ export function MachineSections() {
   const mc = r?.machine;
   const diskUsed = mc ? pct(mc.disk_total_bytes - mc.disk_free_bytes, mc.disk_total_bytes) : 0;
   const diskLow = !!mc && mc.disk_free_bytes < LOW_DISK_BYTES;
-  const why = (key: string) =>
-    refused?.key === key ? (
-      <p className="text-xs text-danger" role="alert">
-        {refused.text}
-      </p>
-    ) : null;
   const load = m.limits.load_per_core_pct;
   const free = m.limits.ram_free_min_pct;
   return (
@@ -137,7 +130,6 @@ export function MachineSections() {
               disabled={m.pending !== null}
               onCommit={(n) => send('agents_memory_max_gb', () => m.setMemoryMax(n))}
             />
-            {why('agents_memory_max_gb')}
           </div>
         ) : (
           <p className="text-sm text-muted">The daemon has not reported this device yet.</p>
@@ -169,7 +161,6 @@ export function MachineSections() {
               </div>
             );
           })}
-          {refused?.key.startsWith('stop:') && why(refused.key)}
         </div>
       </Block>
 
@@ -187,7 +178,6 @@ export function MachineSections() {
             />
           </div>
         </Setting>
-        {why('awake')}
       </Block>
     </>
   );

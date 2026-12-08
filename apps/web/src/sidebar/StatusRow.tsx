@@ -1,4 +1,5 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { shownLeft } from '@handline/app-core/usage';
 import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { toneOf } from '#src/ui/Meter.tsx';
@@ -163,7 +164,7 @@ function KeepAwakeButton({ s, busy, bar }: { s: ReturnType<typeof useStatusRow>;
           <button
             key={a.mode}
             type="button"
-            onClick={() => void s.setAwake(a.mode).catch(() => {})}
+            onClick={() => void s.setAwake(a.mode).catch((e: unknown) => toastFailed('Not changed', e))}
             className={`flex gap-2 rounded-md px-2 py-1.5 text-left ${s.awake === a.mode ? 'bg-selected' : 'hover:bg-hover/30'}`}
           >
             <Check size={14} className={`mt-0.5 shrink-0 ${s.awake === a.mode ? '' : 'invisible'}`} />
