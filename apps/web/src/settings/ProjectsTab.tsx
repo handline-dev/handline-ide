@@ -1,8 +1,9 @@
-import { baseName } from '#src/format/path.ts';
 // Settings > Projects: the git folders agents work in, each with its worktree setup, and the ones found on this Mac. A project is listed once an agent works in it, so every way to add one starts an agent.
+import { baseName } from '#src/format/path.ts';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { useRead, useRepos, useWrite, why } from '@handline/app-data';
+import { useRead, useRepos, useWrite } from '@handline/app-data';
 import { Check, FolderGit2, Link, Plus } from 'lucide-react';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { NeedsGit, useMissing } from '#src/install/install.tsx';
@@ -20,8 +21,8 @@ function useStartIn() {
   const create = useWrite('workspace.create');
   return {
     pending: create.isPending,
-    error: create.error,
-    start: (path: string) => create.mutate({ name: workspaceNameOf(baseName(path)), folder: path }),
+    start: (path: string) =>
+      create.mutate({ name: workspaceNameOf(baseName(path)), folder: path }, { onError: (e) => toastFailed('Not added', e) }),
   };
 }
 
@@ -98,28 +99,11 @@ export function ProjectsTab() {
           {mode === 'clone' && <CloneForm />}
         </NeedsGit>
       </Block>
-      {!!here.error && (
-        <p className="text-sm text-danger" role="alert">
-          {why(here.error)}
-        </p>
-      )}
     </SettingsPage>
   );
 }
 
-function Form({
-  children,
-  onSubmit,
-  busy,
-  word,
-  error,
-}: {
-  children: ReactNode;
-  onSubmit: () => void;
-  busy: boolean;
-  word: string;
-  error: unknown;
-}) {
+function Form({ children, onSubmit, busy, word }: { children: ReactNode; onSubmit: () => void; busy: boolean; word: string }) {
   const submitProject = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
@@ -131,11 +115,6 @@ function Form({
         <Button type="submit" variant="primary" icon={<Check />} disabled={busy}>
           {busy ? 'Working…' : word}
         </Button>
-        {!!error && (
-          <span className="text-xs text-danger" role="alert">
-            {why(error)}
-          </span>
-        )}
       </div>
     </form>
   );
@@ -153,8 +132,8 @@ function FolderForm({ init }: { init?: boolean }) {
     if (init) {
       try {
         await make.mutateAsync({ path: p });
-      } catch {
-        return; // its refusal is shown under the button
+      } catch (e) {
+        return void toastFailed('Not added', e);
       }
     }
     here.start(p);
@@ -165,12 +144,7 @@ function FolderForm({ init }: { init?: boolean }) {
       () => {},
     );
   return (
-    <Form
-      onSubmit={() => void go()}
-      busy={make.isPending || here.pending || !path.trim()}
-      word={init ? 'Start git and add' : 'Add'}
-      error={make.error ?? here.error}
-    >
+    <Form onSubmit={() => void go()} busy={make.isPending || here.pending || !path.trim()} word={init ? 'Start git and add' : 'Add'}>
       <div className="flex items-end gap-2">
         <Field label={init ? 'Folder to start from' : 'Folder'}>
           <Input value={path} placeholder="/path/to/project" onChange={(e) => setPath(e.target.value)} />
@@ -189,10 +163,10 @@ function CloneForm() {
   const submit = () =>
     clone.mutate(
       { url: url.trim(), ...(path.trim() ? { path: path.trim() } : {}) },
-      { onSuccess: (r) => here.start((r as { path: string }).path) },
+      { onSuccess: (r) => here.start((r as { path: string }).path), onError: (e) => toastFailed('Not cloned', e) },
     );
   return (
-    <Form onSubmit={submit} busy={clone.isPending || here.pending || !url.trim()} word="Clone and add" error={clone.error ?? here.error}>
+    <Form onSubmit={submit} busy={clone.isPending || here.pending || !url.trim()} word="Clone and add">
       <Field label="Repository address">
         <Input value={url} placeholder="https://github.com/you/project.git" onChange={(e) => setUrl(e.target.value)} />
       </Field>
