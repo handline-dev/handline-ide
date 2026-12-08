@@ -211,7 +211,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
           <Unfold open={showOld}>{list(old)}</Unfold>
         </div>
       )}
-      <AllDevices q={q} />
+      {q.rows.filter((r) => r.runner).length > 1 && <AllDevices q={q} />}
     </SettingsPage>
   );
 }
