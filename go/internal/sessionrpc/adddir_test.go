@@ -78,7 +78,7 @@ func TestAddDirPicksForThisSessionAtAnIdleComposerOnly(t *testing.T) {
 func TestAddDirResumesAChatSessionBetweenTurns(t *testing.T) {
 	r, h, _ := typingRig(t)
 	chat := &headlessChat{turn: true}
-	r.e.Term.Chat = chat
+	r.e.Term.Chat, r.e.State = chat, chat.state
 	r.ctl.ok = true
 	if r.e.AddDir(r.ann, "/data") || len(r.ctl.calls) != 0 {
 		t.Fatalf("mid-turn: %v", r.ctl.calls)

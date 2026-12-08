@@ -29,6 +29,14 @@ func (t *Term) headless(handle string) bool { return t.Chat != nil && t.Chat.Hea
 // Headless is whether handle's session runs in Chat mode now.
 func (t *Term) Headless(handle string) bool { return t.headless(handle) }
 
+// ChatTurn is a headless session's own word on its turn; known is false for a session in a terminal or one that has not said.
+func (t *Term) ChatTurn(handle string) (idle, known bool) {
+	if !t.headless(handle) {
+		return false, false
+	}
+	return t.Chat.Idle(handle)
+}
+
 // StopBackground stops the background work of a headless session on its stream; ids are the pieces its hooks listed.
 func (t *Term) StopBackground(handle string, ids []string) (int, error) {
 	if !t.headless(handle) {

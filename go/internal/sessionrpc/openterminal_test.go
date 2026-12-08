@@ -30,7 +30,7 @@ func TestOpenTerminalMovesAChatSessionToItsTerminal(t *testing.T) {
 		t.Fatalf("a terminal session: %q %v", said, r.ctl.calls)
 	}
 	chat := &headlessChat{turn: true}
-	r.e.Term.Chat = chat
+	r.e.Term.Chat, r.e.State = chat, chat.state
 	if said := open("t2"); !strings.Contains(said, "when its turn ends") || len(r.ctl.calls) != 0 || hold() != db.TerminalHoldAsked {
 		t.Fatalf("mid-turn: %q %v", said, r.ctl.calls)
 	}

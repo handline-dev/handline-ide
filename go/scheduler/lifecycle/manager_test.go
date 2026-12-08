@@ -86,7 +86,6 @@ type fakeTerm struct {
 	notTaken   string // why a launch that did not start says so; "" is "nothing started"
 }
 
-func (f *fakeTerm) TypeableNow(string) bool            { return !f.busy }
 func (*fakeTerm) Available() bool                      { return true }
 func (f *fakeTerm) WaitIdle(string) bool               { return !f.busy }
 func (*fakeTerm) WaitDrawn(string) bool                { return true }

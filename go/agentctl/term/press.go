@@ -501,23 +501,3 @@ func (t *Term) WaitIdle(handle string, timeoutMs int) bool {
 	}
 	return t.Backend.WaitIdle(handle, timeoutMs, t.driver(handle).TurnOnScreen)
 }
-
-// IdleNow is whether the agent is idle right now, without blocking the caller.
-func (t *Term) IdleNow(handle string) bool {
-	if t.headless(handle) {
-		if idle, known := t.Chat.Idle(handle); known {
-			return idle
-		}
-	}
-	if t.Turns != nil {
-		if idle, known := t.Turns.WaitIdle(handle, 0); known {
-			return idle
-		}
-	}
-	return t.WaitIdle(handle, IdleProbeMs)
-}
-
-// TypeableNow is idle and nothing on screen that a typed line would answer.
-func (t *Term) TypeableNow(handle string) bool {
-	return (t.IdleNow(handle) || t.IdleWithBackground(handle)) && t.ScreenBlocker(handle) == nil
-}

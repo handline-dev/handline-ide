@@ -130,10 +130,10 @@ func ByCwd(config, cwd string, alive func(pid int) bool) (Session, error) {
 
 // Blocked says the session waits on a person (a permission prompt, a usage choice): its record says status waiting. A message sent to it
 // is only queued until the prompt is answered, and the answer is a keypress, not the inbox.
-func (s Session) Blocked() bool { return verdict.Blocked(s.agentState()) }
+func (s Session) Blocked() bool { return s.agentState().Blocked() }
 
 // Busy says the session is in a turn: a message written now is queued behind it and shown when it ends.
-func (s Session) Busy() bool { return verdict.Busy(s.agentState()) }
+func (s Session) Busy() bool { return s.agentState().Busy() }
 
 func (s Session) agentState() verdict.State {
 	return verdict.AgentState(verdict.Input{Status: s.Status, WaitingFor: s.WaitingFor})

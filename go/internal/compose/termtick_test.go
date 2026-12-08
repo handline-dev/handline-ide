@@ -335,7 +335,7 @@ func TestAStopHookWritesATerminalAgentsViewIdleAtOnceThoughItsSessionFileStillSa
 	bob := teamtest.Key(t, p.home, "bob")
 	tracker := &turns.Tracker{}
 	cfg := cfgOf(p)
-	cfg.Turns = tracker
+	cfg.Turns, p.turns = tracker, tracker
 	p.Tick(cfg, TickConfig{Terminals: true}) // wires the tracker's changes to the view
 	state := func() string {
 		t.Helper()
@@ -411,7 +411,7 @@ func TestASessionReadHereNeverAsksARunner(t *testing.T) {
 	if st := (tickUsage{p: p, u: p.LC.usage, roster: p.LC.roster}).ReadForAgent(bob, "a1"); st.SessionID != "s1" {
 		t.Fatalf("session %q", st.SessionID)
 	}
-	rows := rowSessions{p, true, nil}
+	rows := rowSessions{p, true}
 	if !rows.Alive(bob) || rows.Busy(bob) {
 		t.Fatal("bob's idle session here, as the view reads it")
 	}

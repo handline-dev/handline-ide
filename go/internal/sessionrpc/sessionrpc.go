@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -72,6 +73,8 @@ type Env struct {
 	// Without Holds none of input.take, release, session.input, keys and type is served; without Term the three session ones are not.
 	Holds *inputhold.Store
 	Term  *term.Term
+	// State is the one reading of what the agent's session is doing (compose's agentState); nil reads every session as busy.
+	State func(agent string) verdict.State
 	Wall  func(agent string) string
 	// Roster registers the agent of agent.create, and Emit tells the operations topic its progress; with Controls they serve agent.create.
 	Roster *team.Roster

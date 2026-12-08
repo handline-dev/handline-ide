@@ -1,5 +1,5 @@
 {
-  "go_files_over_400_lines": 62,
+  "go_files_over_400_lines": 61,
   "go_functions_over_120_lines": 24,
   "data_db_exported_names": 527,
   "app_core_exported_names": 277,

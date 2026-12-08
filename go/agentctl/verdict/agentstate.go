@@ -45,13 +45,14 @@ type Input struct {
 	Launching          bool
 }
 
-// AgentState is the one reading of an agent's session. A known turn decides before the file does.
+// AgentState is the one reading of an agent's session. A known turn decides before the file does. A turn that has ended, by the hooks
+// or by the file (which says busy while work it started runs behind it), is IdleWithBackground when the screen shows that work.
 func AgentState(in Input) State {
 	switch in.Turn {
 	case TurnWorking:
 		return Working
 	case TurnIdle:
-		return Idle
+		return idleOr(in.Screen)
 	}
 	if in.Screen == ScreenShell {
 		return ShellLeft
@@ -63,12 +64,12 @@ func AgentState(in Input) State {
 		}
 		return Closed
 	case "busy":
-		return Working
-	case "idle":
 		if in.Screen == ScreenBackground {
 			return IdleWithBackground
 		}
-		return Idle
+		return Working
+	case "idle":
+		return idleOr(in.Screen)
 	case "waiting":
 		if strings.Contains(strings.ToLower(in.WaitingFor), "permission") {
 			return WaitingPermission
@@ -78,12 +79,29 @@ func AgentState(in Input) State {
 	return Unknown
 }
 
+func idleOr(scr Screen) State {
+	if scr == ScreenBackground {
+		return IdleWithBackground
+	}
+	return Idle
+}
+
 // Busy is the screen's word: in a turn. A permission prompt is not busy, the agent waits on a person.
-func Busy(s State) bool { return s == Working }
+func (s State) Busy() bool { return s == Working }
+
+// Engaged is a session that is not plainly idle: in a turn, past it with background work, at a prompt, or unreadable. Closed is not.
+func (s State) Engaged() bool { return s != Idle && s != Closed }
+
+// PastTurn is a turn that has ended with background work still running behind it.
+func (s State) PastTurn() bool { return s == IdleWithBackground }
+
+// Typeable is a session at its prompt, background work or not, that a typed line reaches as a message. What its screen shows over the
+// prompt is the screen's own check.
+func (s State) Typeable() bool { return s == Idle || s == IdleWithBackground }
 
 // Blocked is whether the session waits on a person.
-func Blocked(s State) bool { return s == WaitingPermission || s == Dialog }
+func (s State) Blocked() bool { return s == WaitingPermission || s == Dialog }
 
 // SafeToMove is whether a move may end the session: only an idle one. A session that is not there has nothing to end, and the caller
 // asks Closed for that.
-func SafeToMove(s State) bool { return s == Idle }
+func (s State) SafeToMove() bool { return s == Idle }

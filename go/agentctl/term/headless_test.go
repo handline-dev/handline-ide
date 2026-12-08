@@ -59,14 +59,14 @@ func TestAHeadlessSessionsStateIsWhatItsStreamSays(t *testing.T) {
 	c := &fakeChat{state: "running"}
 	tm.Chat = c
 	tm.Sleep = func(time.Duration) {}
-	if tm.IdleNow("chat") || tm.WaitIdle("chat", 0) {
+	if idle, known := tm.ChatTurn("chat"); idle || !known || tm.WaitIdle("chat", 0) {
 		t.Fatal("idle mid-turn")
 	}
 	if shown, ok := tm.TurnShown("chat"); !shown || !ok {
 		t.Fatal("the turn is not shown")
 	}
 	c.state, c.running, c.limit = "idle", "sleep 300", true
-	if !tm.IdleNow("chat") || !tm.WaitIdle("chat", 1000) || !tm.IdleWithBackground("chat") || !tm.UsageLimitOpen("chat") {
+	if idle, _ := tm.ChatTurn("chat"); !idle || !tm.WaitIdle("chat", 1000) || !tm.IdleWithBackground("chat") || !tm.UsageLimitOpen("chat") {
 		t.Fatal("idle with work behind it, at its limit")
 	}
 	if running, known := tm.BackgroundWork("chat"); running != "sleep 300" || !known {
@@ -115,7 +115,7 @@ func TestAHeadlessSessionsHooksAnswerWhileItsStreamHasNotSaid(t *testing.T) {
 	if running, known := tm.BackgroundWork("chat"); running != "sleep 300" || !known {
 		t.Fatal(running, known)
 	}
-	if !tm.IdleWithBackground("chat") || !tm.IdleNow("chat") || !tm.WaitIdle("chat", 0) {
+	if !tm.IdleWithBackground("chat") || !tm.WaitIdle("chat", 0) {
 		t.Fatal("the hooks' idle with work behind it")
 	}
 }

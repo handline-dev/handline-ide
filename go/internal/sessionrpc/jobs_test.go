@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/agentctl/verdict"
 )
 
 // pidHost is the test terminal whose pane runs this test's process, so the shells a test starts are in its tree.
@@ -209,6 +210,17 @@ func (c *headlessChat) EndInput(string) error            { return nil }
 func (c *headlessChat) Idle(string) (bool, bool)         { return !c.turn, true }
 func (c *headlessChat) Background(string) (string, bool) { return c.running, true }
 func (c *headlessChat) AtLimit(string) bool              { return false }
+
+// state is the one reading of the session as compose gives it, from this chat's own word.
+func (c *headlessChat) state(string) verdict.State {
+	switch {
+	case c.turn:
+		return verdict.Working
+	case c.running != "":
+		return verdict.IdleWithBackground
+	}
+	return verdict.Idle
+}
 func (c *headlessChat) StopBackground(_ string, ids []string) (int, error) {
 	c.stops++
 	c.ids = ids

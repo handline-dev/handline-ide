@@ -28,7 +28,13 @@ func (f *fakeTermRun) Session(string) (int, string)       { return f.pid, f.stat
 func (f *fakeTermRun) PidGone(int) bool                   { return f.status == "" }
 func (f *fakeTermRun) PidStart(int) int64                 { return f.started }
 func (f *fakeTermRun) PaneHolds(string, int) (bool, bool) { return !f.outside, true }
-func (f *fakeTermRun) IdleWithBackground(string) bool     { return f.bgIdle }
+func (f *fakeTermRun) State(string) verdict.State {
+	in := verdict.Input{Status: f.status}
+	if f.bgIdle {
+		in.Screen = verdict.ScreenBackground
+	}
+	return verdict.AgentState(in)
+}
 func (f *fakeTermRun) Tell(a, op, text string) error {
 	f.told = append(f.told, a+"|"+op+"|"+text)
 	return nil
