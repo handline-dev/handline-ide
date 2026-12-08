@@ -14,6 +14,7 @@ import { Verbs } from '#src/tools/TaskVerbs.tsx';
 import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
+import { TurnJump } from '#src/tools/TurnJump.tsx';
 import { ago } from '#src/format/time.ts';
 import { TaskAlongside } from '#src/tools/TaskAlongside.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
@@ -90,6 +91,8 @@ export function TaskTab({
   const turn = t.turns?.at(-1);
   const items = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
   const askRow = askRowOf(items, t.review?.comment);
+  // Where the founder is asked: the jump to it stands in for the state mark.
+  const askAt = mine ? '[data-turn-open]' : open && askRow?.comment != null ? `[data-comment="${askRow.comment}"]` : undefined;
   const activity = (bare = false) => (
     <Activity
       bare={bare}
@@ -140,11 +143,11 @@ export function TaskTab({
             {back && (
               <span className="-ml-2 flex items-center gap-1">
                 {back}
-                {stateMark}
+                {!askAt && stateMark}
               </span>
             )}
             <h1 className={`min-w-0 text-lg font-semibold ${back ? 'order-last basis-full' : 'flex-1'}`}>
-              {!back && stateMark}
+              {!back && !askAt && stateMark}
               <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
               <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
             </h1>
@@ -247,7 +250,7 @@ export function TaskTab({
                 {activity()}
               </Page>
             </ScrollFade>
-            <JumpDown box={scroller} />
+            {askAt ? <TurnJump box={scroller} at={askAt} look={s} /> : <JumpDown box={scroller} />}
           </div>
           {box}
         </QuoteTo.Provider>
