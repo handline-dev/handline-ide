@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import type { Outlook } from '@handline/client';
 import {
   axisTicks,
+  poolRunsOut,
+  resetAfter,
   costByAgent,
   focusAfter,
   guessLine,
@@ -168,5 +170,31 @@ describe('costByAgent', () => {
     } as unknown as Outlook;
     assert.deepEqual(costByAgent(o), { agents: ['a', 'b'], sums: [4, 2], all: 6 });
     assert.equal(costByAgent({ cost_per_day: [] } as unknown as Outlook).all, 0);
+  });
+});
+
+describe('when the week together runs out', () => {
+  const now = '2026-01-01T00:00:00Z';
+  it('is the first guessed point at 0% left after now, else none', () => {
+    const future = [
+      { at: now, left_pct: 0 },
+      { at: '2026-01-02T00:00:00Z', left_pct: 10 },
+      { at: '2026-01-03T00:00:00Z', left_pct: 0 },
+    ];
+    assert.equal(poolRunsOut({ now, future }), '2026-01-03T00:00:00Z');
+    assert.equal(poolRunsOut({ now, future: future.slice(0, 2) }), null);
+  });
+  it('waits for the first weekly reset after it', () => {
+    const by_account = [
+      {
+        account: 'a',
+        resets: [
+          { window: '7d', at: '2026-01-05T00:00:00Z' },
+          { window: '5h', at: '2026-01-04T00:00:00Z' },
+        ],
+      },
+    ];
+    assert.equal(resetAfter({ by_account } as never, '2026-01-03T00:00:00Z'), '2026-01-05T00:00:00Z');
+    assert.equal(resetAfter({ by_account } as never, '2026-01-06T00:00:00Z'), null);
   });
 });

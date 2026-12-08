@@ -235,6 +235,23 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
   );
 }
 
+const NOT_PAUSED = false;
+
+/** A paused account's own way back, in its row: new agents may start on it again. */
+export function ResumeButton({ account: a }: { account: Account }) {
+  const save = useSetOne(a.name);
+  const hello = useHello();
+  const resume = () =>
+    void save.setAsync('paused', NOT_PAUSED, { account: a.name }).catch((e: unknown) => {
+      if (!olderCall(e, hello)) toastFailed("Couldn't resume", e);
+    });
+  return (
+    <Button busy={save.isPending} icon={<Play size={13} />} onClick={resume}>
+      Continue
+    </Button>
+  );
+}
+
 /** Log in by URL and code: account.login starts the vendor's login and gives its URL, which opens in the browser with a modal for the code
  * (account.login_code). The code is never kept. A login another window started can be cancelled here. */
 export function Login({

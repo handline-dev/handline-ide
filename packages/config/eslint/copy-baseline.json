@@ -73,9 +73,6 @@
     ", then paste the code it shows here."
   ],
   "apps/web/src/usage/Outlook.tsx": ["The outlook did not load."],
-  "apps/web/src/usage/StopTime.tsx": [
-    "A guess from its use over the last day: the 5-hour window fills before it resets, and the agents on this account wait for the reset."
-  ],
   "apps/web/src/usage/Usage.tsx": ["Accounts did not load."],
   "apps/web/src/usage/UsageViews.tsx": [
     "Nothing used in this window.",

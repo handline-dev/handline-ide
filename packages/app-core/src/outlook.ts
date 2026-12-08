@@ -114,3 +114,11 @@ export function axisTicks(t0: number, t1: number): { at: number; label: string }
   const every = Math.ceil(ticks.length / 8);
   return ticks.filter((_, i) => i % every === 0);
 }
+
+/** When the accounts' week together runs out at this rate: the first guessed point at or under 0% left; null when it lasts. */
+export const poolRunsOut = (o: Pick<Outlook, 'now' | 'future'>): string | null =>
+  o.future.find((p) => p.left_pct !== null && p.left_pct <= 0 && Date.parse(p.at) > Date.parse(o.now))?.at ?? null;
+
+/** The first weekly reset after `at`, of any account; null with none in the span. */
+export const resetAfter = (o: Pick<Outlook, 'by_account'>, at: string): string | null =>
+  weekResets(o).find((r) => Date.parse(r.at) > Date.parse(at))?.at ?? null;
