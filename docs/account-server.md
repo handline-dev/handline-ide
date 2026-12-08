@@ -1,0 +1,108 @@
+# The account server
+
+The account server knows accounts, their clusters, devices and plans, and sells relay tokens. Nothing of the
+work passes it: devices talk end to end through the relay. It runs as a Cloudflare Worker with D1 from the private
+server repository; the daemon, the app and the relay are built against this page.
+
+- Production: `https://api.handline.dev`. Staging is a separate worker with its own database; its address is kept in the server repository.
+- Requests and answers are JSON. An error is a 4xx with `{"error": "<code>"}`.
+- A device call carries `Authorization: Bearer <device key>`; a missing or removed key gets `401 unauthorized`.
+- Times are unix seconds.
+
+## What it stores
+
+- Accounts: the email, and for each provider (`google` or `github`) its id for the person. The name is kept empty
+  and the provider's tokens are dropped.
+- Clusters and the account that owns each.
+- Devices: id, cluster, kind (`desktop` or `phone`), whether it is an owner machine, created, last seen, a SHA-256
+  of its device key, its public encryption key (X25519, 32 bytes, base64url).
+- Join tickets: a hash, the cluster, 15 minutes.
+- Plans: state and renewal date.
+- Relayed bytes per account per day.
+- Sign-ins in flight: a browser's session (15 minutes, with no IP or browser string), a hashed one-time code
+  (3 minutes), a device code (15 minutes).
+
+No device or cluster names, no IP log, no work, no code, no model account.
+
+## Sign-in
+
+Google or GitHub only; no passwords. Sign-in runs on better-auth; the providers call back to
+`https://<host>/auth/callback/{google|github}`. An account needs a verified email. A desktop that signs in becomes an owner machine of its account's
+cluster (the cluster is made at the account's first sign-in); a phone that signs in joins it as a device.
+
+### A desktop with a browser (loopback, RFC 8252)
+
+1. The app listens on `http://127.0.0.1:<port>/<path>` and opens the browser at
+   `GET /v1/signin/{google|github}?redirect_uri=<that address>&state=<random, at most 128 characters>`.
+   Only `http://127.0.0.1` or `http://[::1]` is taken as `redirect_uri`.
+2. After the provider, the page names the account and asks "Sign in Handline on this computer?"; its Sign in button
+   sends the browser to the listener with `?code=<code>&state=<state>`. A sign-in that did not finish comes back as
+   `?error=access_denied&state=<state>`. The code works once, for 3 minutes.
+3. `POST /v1/signin/token` `{"code", "device": {"kind", "enc_pub"}}` answers the grant below.
+
+### A machine without a browser (device code)
+
+1. `POST /v1/signin/device` `{"kind": "desktop"|"phone"}` answers
+   `{"device_code", "user_code": "FECQUKDE", "verification_uri", "verification_uri_complete", "expires_in": 900, "interval": 5}`.
+2. The machine shows `user_code` and `verification_uri` (`https://<host>/device`); the person opens it on any
+   screen, signs in, sees the code, the account and what is asking (Owner machine or Phone), and presses Sign in. Each step is a form posted from that page
+   alone, so a link on another site cannot sign a stranger's machine in to the account of whoever clicks it.
+3. The machine polls `POST /v1/signin/token` `{"device_code", "device": {"kind", "enc_pub"}}` every `interval`
+   seconds: `400 {"error": "authorization_pending"}` until the person has approved (`slow_down` when it polls
+   faster, `access_denied` when the person pressed Cancel, `expired_token` after 15 minutes), then the grant. The
+   `kind` must be the one the code was asked for, else `invalid_grant` and the code is spent.
+
+### The grant
+
+```json
+{
+  "account": { "id": "…", "email": "…" },
+  "cluster": "…",
+  "device": { "id": "…", "key": "hld_…", "owner": true }
+}
+```
+
+The device key is shown once and kept in the protected store. A used, expired or unknown code is
+`400 invalid_grant`.
+
+## Devices and tickets
+
+| Call | Who | Body | Answer |
+|---|---|---|---|
+| `GET /v1/me` | any device | | `{"cluster", "device": {"id", "kind", "owner"}}` |
+| `GET /v1/devices` | any device | | `{"devices": [{"id", "kind", "owner", "created_at", "last_seen_at", "enc_pub"}]}` |
+| `POST /v1/devices` | owner | `{"kind", "owner", "enc_pub"}` | `201 {"id", "key"}` |
+| `DELETE /v1/devices/{id}` | owner | | `204`; `404 not_found` outside the cluster |
+| `POST /v1/tickets` | owner | | `201 {"ticket", "expires_at"}`, 15 minutes |
+| `POST /v1/tickets/redeem` | anyone with the ticket | `{"ticket"}` | `{"cluster", "token", "expires_at"}`; once, else `400 invalid_ticket` |
+
+A call an owner machine alone may make gets `403 forbidden` from another device.
+
+Joining a machine elsewhere: the master's join link carries a ticket. The joining machine redeems it for a guest
+relay token, reaches the master through the relay, and the master registers it with `POST /v1/devices` and hands it
+the key over their encrypted channel. `GET /v1/devices` is how a phone that signed in learns the owner machines'
+public keys.
+
+## Relay tokens
+
+`POST /v1/relay-token` with a device key answers `{"token", "expires_at"}`, good for 24 hours, and marks the device
+seen. `GET /v1/relay-key` answers `{"alg": "Ed25519", "public_key": "<32 bytes, base64url>"}`.
+
+A token is three dot-separated parts: `v1.<payload>.<signature>`.
+
+- `payload`: base64url, no padding, of the UTF-8 JSON
+  `{"cluster": string, "device": string, "role": "owner"|"device"|"guest", "allowance": integer, "exp": integer}`.
+  `role` is `owner` for an owner machine, `device` for any other device, `guest` for a redeemed ticket (its
+  `device` is `guest-<random>`). `allowance` is the relayed bytes a month the cluster owner's
+  account may use, 0 for no limit. `exp` is unix seconds.
+- `signature`: base64url, no padding, of the Ed25519 signature over the ASCII bytes of `v1.<payload>`.
+
+A relay checks the signature with the public key alone and refuses a token whose `exp` has passed, so a relay on
+any host checks the same token unchanged. A removed device's last token works until it expires, 24 hours at most.
+
+## Allowance
+
+`GET /v1/usage` with a device key answers `{"month": "YYYY-MM", "bytes", "allowance", "over"}` for the cluster
+owner's account: `over` is true once this month's relayed bytes pass a non-zero allowance. The relay adds each account's bytes per
+day to the account server's store. The allowance without a
+plan and with an active one are settings of the server, 0 (no limit) until set.
