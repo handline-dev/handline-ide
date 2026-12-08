@@ -1,7 +1,7 @@
 // A workspace's Move to: a window with the machines switched On and their state (agents, CPU, memory), the workspace's own first, each
 // with a way to its settings; one online is picked, and Move turns until the workspace has moved or the daemon says why not.
 import { classify, sentence, useRead, useWrite } from '@handline/app-data';
-import { ArrowRight, Check, Laptop, Settings } from 'lucide-react';
+import { ArrowRight, Check, Laptop, Settings, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Bar } from '#src/settings/ClusterList.tsx';
@@ -17,18 +17,24 @@ import { toast } from '#src/ui/toast.tsx';
 
 const COLS = 'flex items-center gap-3';
 
-/** The menu's item: shown when another machine that runs agents is switched On. */
-export function MoveTo({ ws }: { ws: string }) {
+/** Opens workspace ws's Move window; null while another machine that runs agents is not switched On. */
+export function useOpenMove(ws: string): (() => void) | null {
   const w = useRead('workspaces.list', {}).data?.workspaces.find((x) => x.key === ws);
   const others = useDevices().rows.filter((r) => r.runner && r.node && r.on && r.node.id !== w?.machine);
   if (!w || !others.length) return null;
-  const open = () => {
+  return () => {
     const g = guarded((run: () => Promise<unknown>) => run());
     void openModal<string>(
       (close) => <MoveWindow ws={ws} name={w.name} from={w.machine ?? null} run={g.run!} close={close} />,
       g.options,
     ).then((to) => to && toast(`The ${w.name} workspace moved to ${to}.`));
   };
+}
+
+/** The menu's item: shown when another machine that runs agents is switched On. */
+export function MoveTo({ ws }: { ws: string }) {
+  const open = useOpenMove(ws);
+  if (!open) return null;
   return (
     <MenuItem icon={<Laptop size={14} />} onClick={open}>
       Move to…
@@ -55,6 +61,7 @@ function MoveWindow({
   const rows = [...all.filter((r) => r.node?.id === from), ...all.filter((r) => r.node?.id !== from)];
   const [picked, setPicked] = useState<string | null>(free.length === 1 ? (free[0]?.id ?? null) : null);
   const to = free.find((r) => r.id === picked) ?? null;
+  const gone = all.find((r) => r.node?.id === from && r.state === 'offline');
   const move = useWrite('workspace.move');
   const call = useAction();
   const go = () =>
@@ -111,6 +118,12 @@ function MoveWindow({
           />
         ))}
       </div>
+      {gone && to && (
+        <p className="flex items-center gap-2 pt-3 text-sm text-warning">
+          <TriangleAlert size={14} className="shrink-0" aria-hidden />
+          Unpushed work stays on {gone.name}
+        </p>
+      )}
     </ModalFrame>
   );
 }
@@ -155,12 +168,10 @@ function MachineRow({
             <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'mac']} className="shrink-0 text-muted" />
             <span className="truncate font-medium text-fg">{r.name}</span>
             <MachineMarks r={r} />
+            {here && <span className="shrink-0 whitespace-nowrap text-xs text-muted">Current</span>}
           </span>
           <span className="pl-6 text-xs text-muted">
-            <span className="flex items-center gap-1">
-              <StateWord row={r} />
-              {here && <span>· The workspace is here</span>}
-            </span>
+            <StateWord row={r} />
           </span>
         </span>
         <span className={`w-32 shrink-0 whitespace-nowrap tabular-nums text-fg ${can || here ? '' : 'opacity-50'}`}>

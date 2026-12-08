@@ -21,6 +21,8 @@ export type Lent = Partial<{
   version: string;
   /** The Mac app around it: its version and the newer one ready ('' for none). */
   app: { version: string; ready: string } | null;
+  /** The Move offer marks it: it runs full while another machine has room. */
+  move_offer: boolean;
 }>;
 
 /** The machine's own reason first (offline, another build, Off), else the seed's for that agent. */
