@@ -7,6 +7,7 @@ import type { AiRow } from '#src/onboarding/data/steps.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { InstallButton, Installing } from '#src/install/install.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
+import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
 function useVendor(vendor: string) {
   const ai = useAiTools();
@@ -46,6 +47,7 @@ function Pending({ login }: { login: { url: string; code: string | null } | null
 /** Over the Accounts list: one line when Claude Code is missing or a login of it found here is not used yet; else nothing. */
 export function ClaudeNotice() {
   const v = useVendor('claude');
+  const mac = useMasterWord();
   const r = v.row;
   if (!r) return null;
   const missing = !r.installed;
@@ -57,7 +59,7 @@ export function ClaudeNotice() {
         ? 'Claude Code is not installed'
         : r.state === 'logging_in'
           ? 'Waiting for the login in your browser…'
-          : 'Claude login found on this Mac'}
+          : `Claude login found on ${mac.inline}`}
       {missing && <InstallButton tool="claude">Install</InstallButton>}
       {missing && <Installing tool="claude" />}
       {found && (
@@ -74,13 +76,14 @@ export function ClaudeNotice() {
 /** On the codex row in Tools: its login state and the one button that fixes it. */
 export function CodexLogin() {
   const v = useVendor('codex');
+  const mac = useMasterWord();
   const r = v.row;
   if (!r?.installed) return null;
   return (
     <>
       <span className="text-xs text-muted">
         {r.state === 'ready' && (r.email ? `Logged in as ${r.email}` : 'Logged in')}
-        {r.state === 'found' && 'Login found on this Mac'}
+        {r.state === 'found' && `Login found on ${mac.inline}`}
         {r.state === 'none' && 'Not logged in'}
       </span>
       {r.state === 'logging_in' && <Spinner className="text-muted" />}

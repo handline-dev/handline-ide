@@ -15,6 +15,7 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { shell } from '#src/shell.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
+import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
 /** Makes a workspace on `path` and starts its lead there, which is what makes it a project. */
 function useStartIn() {
@@ -32,6 +33,7 @@ export function ProjectsTab() {
   const open = repos.data?.repos ?? [];
   const found = (recent.data?.folders ?? []).filter((f) => !open.some((r) => r.path === f.path));
   const here = useStartIn();
+  const mac = useMasterWord();
   const noGit = useMissing('git') !== null;
   const [mode, setMode] = useState<'folder' | 'clone' | 'new' | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function ProjectsTab() {
       </Block>
       <WorktreeSleep />
       {found.length > 0 && !noGit && (
-        <Block title="Found on this Mac">
+        <Block title={`Found on ${mac.inline}`}>
           {found.map((f) => (
             <div key={f.path} data-found={f.path} className="flex min-h-11 items-center gap-3 border-b border-border py-1.5 text-sm">
               <FolderGit2 size={14} className="shrink-0 text-muted" />

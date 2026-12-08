@@ -19,7 +19,7 @@ vi.mock('@handline/app-data', () => ({
   classify: (e: unknown) => e,
   sentence: String,
   useRead: (m: string) =>
-    m === 'run.list' ? { data: { runs: [run], presets: [] } } : { data: { workspaces: [{ key: 'w1', name: 'handline' }] } },
+    m === 'run.list' ? { data: { runs: [run], presets: [] } } : { data: { workspaces: [{ key: 'w1', name: 'handline' }], nodes: [] } },
 }));
 vi.mock('#src/settings/data/service.ts', () => ({ useService: () => null }));
 vi.mock('#src/settings/data/machine.ts', () => ({

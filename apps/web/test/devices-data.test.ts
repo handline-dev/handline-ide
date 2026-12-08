@@ -60,6 +60,20 @@ describe('deviceRows', () => {
     });
   });
 
+  it("marks the master here, not the app's own pairing, when the app runs on the master's machine", () => {
+    const app = dev('d-app', { name: 'Handline desktop' });
+    const rows = (onMaster: boolean) =>
+      deviceRows({ devices: [app], nodes: [master], agents: [], opts: { ...opts, here: 'd-app', onMaster } }).map((r) => [r.id, r.here]);
+    expect(rows(true)).toEqual([
+      ['n-master', true],
+      ['d-app', false],
+    ]);
+    expect(rows(false)).toEqual([
+      ['n-master', false],
+      ['d-app', true],
+    ]);
+  });
+
   it("lists the master's own device once, as its node row by its device id, and not at all before node.status has it", () => {
     const own = dev('d-own', { kind: 'mac', master: true });
     expect(deviceRows({ devices: [own], nodes: [master], agents: [], opts }).map((r) => r.id)).toEqual(['d-own']);

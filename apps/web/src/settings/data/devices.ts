@@ -8,6 +8,7 @@ import { useAgents, useRead, useWrite } from '@handline/app-data';
 import { useHello, useThisDevice } from '@handline/app-react';
 import { useKeyed } from '#src/settings/data/keyed.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
+import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useEffect } from 'react';
@@ -115,7 +116,8 @@ export function deviceRows({
   devices: Device[];
   nodes: Node[];
   agents: { key: string; node?: string | null }[];
-  opts: { me: string | null; here: string | null; buildAuto?: boolean; now?: number };
+  /** onMaster: the app runs on the master's machine, whatever device it paired as. */
+  opts: { me: string | null; here: string | null; onMaster?: boolean; buildAuto?: boolean; now?: number };
 }): DeviceRow[] {
   const on = (node: string) => agents.filter((a) => a.node === node).map((a) => a.key);
   const self = nodes.find((n) => n.self);
@@ -128,7 +130,7 @@ export function deviceRows({
       kind: 'mac',
       runner: true,
       master: true,
-      here: !devices.some((d) => d.id === opts.here),
+      here: opts.onMaster ?? !devices.some((d) => d.id === opts.here),
       mine: self.person === opts.me,
       on: self.on,
       blockers: self.blockers,
@@ -166,7 +168,7 @@ export function deviceRows({
       kind: d.kind ?? null,
       runner,
       master: false,
-      here: d.id === opts.here,
+      here: !opts.onMaster && d.id === opts.here,
       mine: !!d.person && d.person === opts.me,
       on: switched,
       blockers: node?.blockers ?? [],
@@ -208,6 +210,7 @@ export function useDevices() {
   const revoke = useWrite('device.revoke');
   const update = useWrite('device.update');
   const makeMaster = useWrite('device.make_master');
+  const rename = useWrite('device.rename');
   const cluster = useCluster();
   const settings = useRead('settings.get', {});
   const setSettings = useSetOne();
@@ -217,7 +220,7 @@ export function useDevices() {
     devices: list.data?.devices ?? [],
     nodes: nodes.data?.nodes ?? [],
     agents: agents.data?.agents ?? [],
-    opts: { me, here, buildAuto: values?.node_build_auto },
+    opts: { me, here, onMaster: useOnMaster(), buildAuto: values?.node_build_auto },
   });
   /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */
   const setNode = <K extends 'on' | 'cpu_limit_pct'>(row: DeviceRow, key: K, value: SettingValue<K> | null) =>
@@ -244,6 +247,9 @@ export function useDevices() {
     setCpuLimit: (row: DeviceRow, pct: CpuLimit) => setNode(row, 'cpu_limit_pct', pct),
     /** How many machines are On: switching off the last one asks as All devices does. */
     onCount: rows.filter((r) => r.on).length,
+    /** Only a row with a device of its own: the master's is keyed by its node until it has one. */
+    canRename: (row: DeviceRow) => row.node?.id !== row.id,
+    rename: (row: DeviceRow, name: string) => run(`rename:${row.id}`, () => rename.mutateAsync({ device: row.id, name })).then(() => {}),
     revoke: (id: string) => run(`revoke:${id}`, () => revoke.mutateAsync({ device: id })).then(() => {}),
     /** On, a lent Mac that goes on battery is set to Off, and back to Run when plugged in. */
     battery: values?.node_battery_switch ?? false,

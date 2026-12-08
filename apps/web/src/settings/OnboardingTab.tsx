@@ -9,6 +9,7 @@ import { Block } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
 const TITLE: Record<StepId, string> = {
   ai: 'Claude',
@@ -25,6 +26,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
   const ai = useAiTools();
   const repos = useRepos().data?.repos.length ?? 0;
   const found = useRead('repos.recent', {}).data?.folders.length ?? 0;
+  const mac = useMasterWord();
   const agents = useAgents().data?.agents.length ?? 0;
   const ready = ai.rows.filter((r) => r.state === 'ready');
   const loaded = o.loaded && !ai.loading;
@@ -32,7 +34,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
     ai: ready.length
       ? ready.map((r) => `${r.vendor === 'codex' ? 'Codex' : 'Claude Code'}${r.email ? ` · ${r.email}` : ''}`).join(', ')
       : 'No AI tool is logged in yet.',
-    project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on this Mac` : ''}`,
+    project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on ${mac.inline}` : ''}`,
     agent: agents ? `${count(agents, 'agent')}` : 'Not started',
   };
   const resumeOnboarding = () => {

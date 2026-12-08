@@ -7,6 +7,7 @@ import { useState, type RefObject } from 'react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import type { Methods } from '@handline/client';
 
@@ -42,6 +43,7 @@ export function LoadButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
 function LoadList() {
   // The daemon samples every few seconds (every_s); reading as often shows each new sample.
   const load = useRead('load.get', {}, { refetchMs: EVERY_MS }).data;
+  const mac = useMasterWord();
   if (!load) return <p className="w-80 px-2 py-1.5 text-sm text-muted">Reading…</p>;
   const m = load.machine;
   const rows = byLoad(load.agents ?? []);
@@ -56,7 +58,7 @@ function LoadList() {
   return (
     <div className="flex max-h-96 w-80 flex-col">
       <p className="flex justify-between px-2 pb-1.5 text-xs text-muted">
-        <span>This Mac</span>
+        <span>{mac.title}</span>
         <span className="tabular-nums">
           CPU {pct(cpu)} · {bytesText(rss)} of {bytesText(m.ram_total_bytes)}
         </span>

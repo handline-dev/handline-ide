@@ -46,3 +46,6 @@ export function daemonOnThisMachine(search: string, loc: { hostname: string }, o
     return false;
   }
 }
+
+/** Whether this page's own daemon runs on this Mac; fixed for the page's life. */
+export const daemonHere = daemonOnThisMachine(location.search, location, browserStorage()?.getItem('shell:own-host') || null);

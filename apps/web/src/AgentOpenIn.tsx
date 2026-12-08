@@ -7,7 +7,7 @@ import { useThisDevice } from '@handline/app-react';
 import { Bot, Code, SquareTerminal } from 'lucide-react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { useCluster } from '#src/connection/clusters.tsx';
-import { browserStorage, daemonOnThisMachine } from '#src/connection/daemon.ts';
+import { daemonHere } from '#src/connection/daemon.ts';
 import { shell } from '#src/shell.ts';
 import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -42,9 +42,6 @@ const ICONS: Record<OpenInApp, ReactNode> = {
   terminal: <SquareTerminal size={14} />,
   claude: <Bot size={14} />,
 };
-
-/** Whether this page's own daemon runs on this Mac; fixed for the page's life. */
-const daemonHere = daemonOnThisMachine(location.search, location, browserStorage()?.getItem('shell:own-host') || null);
 
 /** The apps as menu items, then a separator; nothing for an agent whose folder is not on this Mac (it lives on another machine, or in a
  *  cluster this Mac only joined) or that has no worktree, where the shell would only answer that it found none. */

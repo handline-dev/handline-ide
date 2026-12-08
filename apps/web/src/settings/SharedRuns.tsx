@@ -5,6 +5,7 @@ import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import { Bot, Check, Clock, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Block } from '#src/settings/Meter.tsx';
+import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
 import { ModalFrame, confirm, openModal, type Close } from '#src/ui/modal.tsx';
@@ -23,7 +24,8 @@ export function SharedRuns() {
   const remove = useWrite('run.remove');
   // A run's scope is mac or a workspace's key (w3); the key is sent back, the name shown.
   const named = new Map((useRead('workspaces.list', {}).data?.workspaces ?? []).map((w) => [w.key, w.name]));
-  const scopeWord = (scope: string) => (scope === MAC ? 'This Mac' : (named.get(scope) ?? scope));
+  const mac = useMasterWord();
+  const scopeWord = (scope: string) => (scope === MAC ? mac.title : (named.get(scope) ?? scope));
   const runs = list.data?.runs ?? [];
   const scopes = [MAC, ...new Set([...named.keys(), ...runs.map((r) => r.scope).filter((x) => x !== MAC)])];
   const target = (scope: string) => (scope === MAC ? { scope: 'mac' as const } : { scope: 'workspace' as const, workspace: scope });

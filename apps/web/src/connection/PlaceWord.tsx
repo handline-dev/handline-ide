@@ -2,6 +2,8 @@
 import { useRead } from '@handline/app-data';
 import { useThisDevice } from '@handline/app-react';
 import { Laptop, type LucideIcon } from 'lucide-react';
+import { useCluster } from '#src/connection/clusters.tsx';
+import { daemonHere } from '#src/connection/daemon.ts';
 
 /** An icon and a name; `warn` draws it in the warning colour. The icon goes first where there is no room. */
 export function PlaceWord({
@@ -59,4 +61,16 @@ export function MachinesOf({ ids, lead }: { ids: readonly string[]; lead?: strin
       ))}
     </span>
   );
+}
+
+/** Whether the app runs on the machine of the daemon it reads: the page's own board, served on this Mac. */
+export function useOnMaster(): boolean {
+  return useCluster() === '' && daemonHere;
+}
+
+/** The daemon's machine: "this Mac" when the app runs on it, else its name; `inline` in a sentence, `title` at a line's start. */
+export function useMasterWord(): { inline: string; title: string } {
+  const self = useRead('node.status', {}).data?.nodes.find((n) => n.self);
+  const name = self?.name ?? 'The master';
+  return useOnMaster() ? { inline: 'this Mac', title: 'This Mac' } : { inline: name, title: name };
 }
