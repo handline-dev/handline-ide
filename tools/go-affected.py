@@ -47,6 +47,9 @@ def main(paths):
         if d not in pkgs:
             return ["ALL"]
         todo.append(pkgs[d]["ImportPath"])
+    # internal/layers imports none of what it counts and reads every Go file's source: a Go change reaches it.
+    if any(p.endswith(".go") for p in paths):
+        todo.append(prefix + "/internal/layers")
     seen = set()
     while todo:
         ip = todo.pop()
