@@ -173,6 +173,24 @@ test('workspace.set renames by key or name while its agents run, and keeps the k
   client.close();
 });
 
+test('workspace.create numbers a name another folder’s workspace has, and refuses it with none or that workspace’s own folder', async () => {
+  const { client } = setup();
+  await client.start();
+  const seen: Event[] = [];
+  client.onEvent((e) => e.topic === 'operations' && seen.push(e));
+  await client.subscribe(['operations']);
+  for (const folder of [undefined, '/work/docs-site', '/work/handline/src'])
+    await assert.rejects(
+      client.call('workspace.create', { name: 'handline', folder, request_id: `wc-${folder}` }),
+      (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === 'workspace handline exists already',
+    );
+  const r = await client.call('workspace.create', { name: 'handline', folder: '/Users/me/code/garden', request_id: 'wc-2' });
+  await until(() => seen.some((e) => (e.data as { state: string }).state === 'done'), 'done');
+  assert.equal((await client.call('operation.get', { operation: r.operation })).agent, 'handline-2');
+  assert.equal((await named(client, 'handline-2')).folder, '/Users/me/code/garden');
+  client.close();
+});
+
 test('workspace.delete refuses held work, then closes a running agent, retires every agent and the workspace goes', async () => {
   const { client, daemon } = setup();
   await client.start();

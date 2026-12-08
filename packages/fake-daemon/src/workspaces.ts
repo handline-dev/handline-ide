@@ -71,6 +71,9 @@ const nameFrom = (w: string) =>
 /** The home folder or one above it: never made a git checkout. */
 const holdsHome = (f: string) => f === '/' || f === HOME || HOME.startsWith(`${f}/`);
 
+/** As the daemon's team.SameFolder: a is b, is in it or holds it. */
+const nested = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+
 const notFound = (message: string, what: string) => new Failure('not_found', message, { what });
 
 const ICON = /^[a-z0-9-]{1,32}$/;
@@ -233,10 +236,25 @@ export class FakeWorkspaces {
     return name;
   }
 
-  /** base, else base-2, base-3 and so on: the first no workspace, agent segment or handle has. */
+  /** base, else base-2, base-3 and so on, the suffix kept whole within 32 as names.Free does: the first no workspace, agent segment or
+   * handle has. */
   private freeName(base: string): string {
     const free = (n: string) => !this.list().some((w) => w.name === n) && !this.segments().has(n) && !PEOPLE.some((x) => x.handle === n);
-    for (let i = 1; ; i++) if (free(i === 1 ? base : `${base.slice(0, 28)}-${i}`)) return i === 1 ? base : `${base.slice(0, 28)}-${i}`;
+    if (free(base)) return base;
+    for (let i = 2; ; i++) {
+      const end = `-${i}`;
+      const w = (base.length > 32 - end.length ? base.slice(0, 32 - end.length).replace(/-$/, '') : base) + end;
+      if (free(w)) return w;
+    }
+  }
+
+  /** workspace.create's typed name, as the daemon's taken: a workspace's name given with another folder takes name-2, name-3 and so
+   * on; with none, or that workspace's own folder (or one in or holding it), it is refused, so a call made again makes no second one. */
+  private createName(name: unknown, at: string | undefined): string {
+    const ws = this.list().find((w) => w.name === name);
+    if (!ws) return this.checkName(name);
+    if (!at || ws.folders.some((f) => nested(f.path, at))) throw refused({ gate: 'state', reason: `workspace ${ws.name} exists already` });
+    return this.freeName(ws.name);
   }
 
   private agentsOf = (seg: string) => [...this.host.sessions.keys()].filter((k) => segment(k) === seg);
@@ -266,7 +284,7 @@ export class FakeWorkspaces {
       at = top ?? (this.plain.has(folder) || holdsHome(folder) ? folder : undefined);
       if (!at) throw notFound(`${folder} is not a folder`, 'folder');
     }
-    const name = blank(p.name) ? this.freeName(nameFrom(at?.split('/').pop() ?? '') || 'workspace') : this.checkName(p.name);
+    const name = blank(p.name) ? this.freeName(nameFrom(at?.split('/').pop() ?? '') || 'workspace') : this.createName(p.name, at);
     if (at && holdsHome(at))
       throw refused({
         gate: 'state',
@@ -275,7 +293,6 @@ export class FakeWorkspaces {
     const fresh = !at || this.plain.has(at); // a plain folder, or a new one: made a git checkout, as its lead starts only in one
     at ??= `${this.host.admin.projectsFolder()}/${name}`;
     const repo = this.repoAt(at);
-    const nested = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
     // As the daemon's roster: a folder that is, is in or holds any folder of another workspace fails the operation.
     const other = this.list().find((w) => w.folders.some((f) => nested(f.path, repo.path)))?.name;
     this.names.delete(name);
