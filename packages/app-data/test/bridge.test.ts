@@ -173,17 +173,30 @@ describe('tasks and inbox', () => {
     expect(stale(qk.inbox(D, { unread: true }))).toBe(true);
     expect(stale(qk.inbox(D))).toBe(false);
   });
-  it('an inbox event leaves the agent list alone: agent.changed brings founder_unread and last_to_founder with the row', () => {
+  it('an inbox event leaves the agent list and Requests alone: agent.changed and for_you bring what they show', () => {
     qc.setQueryData(qk.agents(D), { agents: [] });
     qc.setQueryData(qk.resource(D, 'requests.pending'), { items: [] });
     apply('inbox.changed', item(1), { topic: 'inbox' });
     expect(stale(qk.agents(D))).toBe(false);
-    expect(stale(qk.resource(D, 'requests.pending'))).toBe(true);
+    expect(stale(qk.resource(D, 'requests.pending'))).toBe(false);
   });
-  it('task.changed reads Requests again, since a task read or commented changes which rows are new', () => {
+  it('task.changed leaves Requests to for_you, and reads again only a chat with a message that names the task', () => {
     qc.setQueryData(qk.resource(D, 'requests.view'), { turn: [] });
+    qc.setQueryData(qk.resource(D, 'requests.pending'), { answer: [] });
+    const chat = (tasks: number[]) => ({
+      pages: [{ messages: [{ id: 1, tasks: tasks.map((id) => ({ id, title: '' })) }], more: false }],
+      pageParams: [undefined],
+    });
+    qc.setQueryData(qk.chatMessages(D, 'a'), chat([7]));
+    qc.setQueryData(qk.chatMessages(D, 'b'), chat([8]));
     apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
+    expect(stale(qk.resource(D, 'requests.view'))).toBe(false);
+    expect(stale(qk.resource(D, 'requests.pending'))).toBe(false);
+    expect(stale(qk.chatMessages(D, 'a'))).toBe(true);
+    expect(stale(qk.chatMessages(D, 'b'))).toBe(false);
+    apply('for_you.changed', {}, { topic: 'for_you' });
     expect(stale(qk.resource(D, 'requests.view'))).toBe(true);
+    expect(stale(qk.resource(D, 'requests.pending'))).toBe(true);
   });
   it('inbox.changed replaces the item in place', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1), item(2)], more: false });

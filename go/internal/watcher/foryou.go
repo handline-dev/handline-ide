@@ -19,7 +19,8 @@ import (
 // ForYou is the for_you topic: an item that joins the count of what waits on the founder (opened, or back from Later) and one that leaves
 // it (answered anywhere, closed, withdrawn, deferred in the founder's prefs), each with the count after it; a rewritten question opens
 // again. An item that opens carries its notice, and one that closes withdraws its notice's id unless an open item still holds it. Any
-// other change to what requests.view answers is one for_you.changed. The first look says nothing: the reads show what is there.
+// other change to what requests.view or the answer of requests.pending shows is one for_you.changed. The first look says nothing: the
+// reads show what is there.
 type ForYou struct {
 	Reads *reads.Env
 	seen  map[string]map[string]map[string]any // by person

@@ -21,7 +21,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.begin` | agent | yes | `title`, `body?`, `message`, `priority?`, `expects?`, `why?`, `request_id` | `Accepted & {task}` | `refused` |  | not from the app |
 | `task.start` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | not from the app |
 | `task.seen` | member | yes | `task`, `upto?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: mark seen |
-| `requests.pending` | member |  | none | `{answer, comments} & ReadCursor` |  |  | `requests-pending`, fed by tasks |
+| `requests.pending` | member |  | none | `{answer, comments} & ReadCursor` |  |  | `requests-pending`, fed by for_you |
 | `requests.view` | member |  | `decided_limit?` | `{turn, alerts, later, decided, decided_more, counts}` |  |  | `requests-view`, fed by for_you |
 | `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `revises?`, `turn?`, `done?`, `owner?`, `later?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |
 | `task.comment.recipients` | agent |  | `task`, `text`, `now?` | `{recipients}` | `not_found`, `bad_request` |  | `comment-recipients`, fed by tasks |
@@ -115,7 +115,7 @@ Record that the founder has a task in front of them: its comments up to a number
 
 ### `requests.pending`
 
-What waits on the founder to act, in one read. Agents' chat replies and the task board's notices are in neither list. A task the founder has read (task.seen) leaves comments on the next read and stays in answer. Refetch on the tasks, inbox, requests and for_you feed events.
+What waits on the founder to act, in one read. Agents' chat replies and the task board's notices are in neither list. A task the founder has read (task.seen) leaves comments on the next read and stays in answer. A for_you event comes with every change of answer, not of comments.
 
 ### `requests.view`
 

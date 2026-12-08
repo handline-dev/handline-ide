@@ -134,6 +134,8 @@ export class TaskStore {
   }
   protected emit(t: Task): void {
     this.host.emit('tasks', 'task.changed', { data: t });
+    // What Requests shows may move with it: the daemon tells that only when it did, the fake on every change.
+    this.host.emit('for_you', 'for_you.changed', { data: {} });
   }
 
   /** One row per id, as the daemon's key keeps it: a scene that states a task again replaces its row (keeping when it was made), and
