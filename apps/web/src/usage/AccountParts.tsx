@@ -106,11 +106,6 @@ function RenameModal({ account: a, close }: { account: Account; close: Close<voi
           onChange={(e) => setLabel(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
         />
-        {!!save.error && (
-          <p className="text-xs text-danger">
-            <Refs text={why(save.error)} />
-          </p>
-        )}
       </div>
     </ModalFrame>
   );

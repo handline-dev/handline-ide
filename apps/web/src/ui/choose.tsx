@@ -1,5 +1,5 @@
 // A modal of a few answers, each a call: the pressed button turns until the daemon answers, and a refusal stays in the modal in words.
-import { why } from '@handline/app-data';
+
 import { useState, type ReactNode } from 'react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { guarded } from '#src/ui/guard.ts';
@@ -55,12 +55,6 @@ function Choose<A>({
           ))}
         </>
       }
-    >
-      {!!call.error && (
-        <p className="text-sm text-danger" role="alert">
-          {why(call.error)}
-        </p>
-      )}
-    </ModalFrame>
+    ></ModalFrame>
   );
 }

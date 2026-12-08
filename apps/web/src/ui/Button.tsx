@@ -1,3 +1,4 @@
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 
@@ -74,19 +75,17 @@ export function Button({
 /** A call a button makes: `busy` while it runs, the refusal in words if it failed; `go` resolves true on success. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
   const go = async (call: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
-    setError(null);
     try {
       await call();
       return true;
     } catch (e) {
-      setError(e);
+      toastFailed('Not done', e);
       return false;
     } finally {
       setBusy(false);
     }
   };
-  return { busy, error, go, reset: () => setError(null) };
+  return { busy, go };
 }

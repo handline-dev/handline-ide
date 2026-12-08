@@ -1,5 +1,5 @@
 // Join with a link: the link and Join; a Mac joins On. Joined, it lands on that cluster's Cluster page with its own row lit.
-import { why } from '@handline/app-data';
+
 import { useState, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
 import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
@@ -48,11 +48,6 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
           body: (
             <form onSubmit={submit} className="flex flex-col gap-3 pb-1">
               <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} aria-label="Link" placeholder="Link" />
-              {!!call.error && (
-                <p className="text-sm text-danger" role="alert">
-                  {why(call.error)}
-                </p>
-              )}
             </form>
           ),
           next: { label: 'Join', onClick: join, disabled: !link.trim(), busy: call.busy },

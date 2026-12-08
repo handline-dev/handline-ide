@@ -2,7 +2,7 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { count } from '#src/format/count.ts';
 // A project's worktree folders: each folder, its agent, its size and its pin; and the switch that deletes an agent's folder when it sleeps.
 import { bytesText } from '@handline/app-core/devices';
-import { useDesks, useNameOf, useSettings, useWrite, why } from '@handline/app-data';
+import { useDesks, useNameOf, useSettings, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Methods, Repo } from '@handline/client';
 import { Pin } from 'lucide-react';
@@ -100,11 +100,6 @@ export function WorktreeSleep() {
           onChange={(on) => save.set('worktree_remove_on_sleep', on)}
         />
       </Setting>
-      {!!save.error && (
-        <p className="text-xs text-danger" role="alert">
-          {why(save.error)}
-        </p>
-      )}
     </Block>
   );
 }

@@ -1,6 +1,6 @@
 // Settings > Notifications: which events raise one and how (the daemon's settings, for every device), and a test.
 import { useSetOne } from '#src/settings/data/setOne.ts';
-import { useSettings, why } from '@handline/app-data';
+import { useSettings } from '@handline/app-data';
 import { Bell } from 'lucide-react';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
@@ -75,11 +75,6 @@ export function NotificationsTab() {
           </div>
         </Setting>
       </Block>
-      {!!save.error && (
-        <p className="text-xs text-danger" role="alert">
-          {why(save.error)}
-        </p>
-      )}
     </SettingsPage>
   );
 }

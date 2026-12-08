@@ -2,7 +2,7 @@ import { shownLeftOfUsed } from '@handline/app-core/usage';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toneOf } from '#src/ui/Meter.tsx';
 import { ago } from '#src/format/time.ts';
-import { useAccounts, useServes, useWrite, why } from '@handline/app-data';
+import { useAccounts, useServes, useWrite } from '@handline/app-data';
 import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, UserRound } from 'lucide-react';
 import { useAccountPin } from '#src/chat/agent/accountPin.ts';
 import { useState } from 'react';
@@ -91,7 +91,6 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
   if (!served || !others.length) return null;
   const toggleOpen = () => {
     setOpen(!open);
-    moving.reset();
   };
   return (
     <>
@@ -123,7 +122,6 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
             </button>
           );
         })}
-      {open && !!moving.error && <p className="pl-8 text-xs text-danger">{why(moving.error)}</p>}
     </>
   );
 }
