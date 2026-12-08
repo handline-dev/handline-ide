@@ -4,5 +4,3 @@
 # contract/conformance.py --skip-file reads one per line. The fixtures still run: one that passes, or a name no fixture has, fails the run.
 prefs.set.a_retired_agent_leaves_the_order
 prefs.set.stores_and_tells_the_prefs_topic
-# task.done.the_notice_names_the_agent_the_task_and_the_result waits on the watcher's task_done notice.
-task.done.the_notice_names_the_agent_the_task_and_the_result

@@ -117,7 +117,7 @@ func TestAStoryTellsTheFounderOneNoticeAndAgentsOnlyWhatTheyMustActOn(t *testing
 	}
 	founder := 0
 	for _, e := range entries {
-		if e.Type == "task_done" {
+		if e.Type == "for_you.notice" {
 			founder++
 		}
 	}
@@ -127,7 +127,7 @@ func TestAStoryTellsTheFounderOneNoticeAndAgentsOnlyWhatTheyMustActOn(t *testing
 			total += n - 1
 		}
 	}
-	t.Logf("founder task_done %d; comment notices %v; child-result notices %v; idle says %v; timeout notices %v; total %d", founder, comment, result_, idle, timeout, total)
+	t.Logf("founder done notices %d; comment notices %v; child-result notices %v; idle says %v; timeout notices %v; total %d", founder, comment, result_, idle, timeout, total)
 	if founder != 1 {
 		t.Fatalf("the founder is told once, of their task done: %d", founder)
 	}

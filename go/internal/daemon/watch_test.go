@@ -16,9 +16,9 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 )
 
-// watchedTypes are the event types the test counts, one source change each: a task, an agent view, a task-done event, a request and a
+// watchedTypes are the event types the test counts, one source change each: a task, an agent view, a task-done event (the founder's done notice), a request and a
 // proposal file.
-var watchedTypes = []string{"task.changed", "agent.changed", "task_done", "chat.message", "proposal.raised"}
+var watchedTypes = []string{"task.changed", "agent.changed", "for_you.notice", "chat.message", "proposal.raised"}
 
 // watchedRows is how many rows of each type the daemon's stream holds once the watch has had its first look and the changes are made.
 func watchedRows(t *testing.T, watch bool) map[string]int {

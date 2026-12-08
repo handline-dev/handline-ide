@@ -168,26 +168,8 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
   "attachment.removed": [
     "id"
   ],
-  "task_done": [
-    "task"
-  ],
-  "prompt_asked": [
-    "id",
-    "agent",
-    "kind",
-    "lines",
-    "options",
-    "since"
-  ],
   "stall": [
     "agent"
-  ],
-  "account_out": [
-    "account"
-  ],
-  "disk_low": [
-    "free_bytes",
-    "total_bytes"
   ],
   "chat.message": [
     "id",

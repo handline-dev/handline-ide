@@ -13,7 +13,7 @@ by default this checkout's is built.
 It answers yes to every permission prompt the agent raises outside the permission step, so the run is unattended:
 the agent works in a scratch checkout, but on this machine and with the real account's config dir.
 
-It subscribes to the agents, tasks, chat and notifications topics and waits on each step's event with a deadline; nothing
+It subscribes to the agents, tasks, chat and for_you topics and waits on each step's event with a deadline; nothing
 is polled. A step the daemon reflects within 5 s is `pass`, later is `slow`, never is `missing`; `merged` is a state the
 stream skipped because the next one came in the same scan. A step paced by the model
 (the answer, the agent's own message, the task closing) gets MODEL_S instead, and its time is mostly the model's. A missing
@@ -51,7 +51,7 @@ import tmuxsock
 DEADLINE_S = 5.0
 SLOW_S = 30.0      # how long past the deadline a step still counts as slow rather than missing
 MODEL_S = 120.0
-TOPICS = ["agents", "tasks", "chat", "notifications"]
+TOPICS = ["agents", "tasks", "chat", "for_you"]
 AGENT = "live.e2e"
 REPO = Path(__file__).resolve().parent.parent
 
@@ -97,10 +97,13 @@ class Daemon:
 
 
 class Stream:
-    """A subscribed connection: a reader thread keeps every event with its arrival time and wakes whoever waits."""
+    """A subscribed connection: a reader thread keeps every event with its arrival time and wakes whoever waits. A prompt that opens
+    (a for_you.opened of a prompt item) is read whole from prompt.list on a second connection and kept as a prompt.opened event, its
+    data the Prompt; one already gone by then is kept as nothing."""
 
     def __init__(self, sock: Path, key: str) -> None:
         self.conn = Daemon(sock, key)
+        self.reads = Daemon(sock, key)
         self.conn.call("subscribe", {"topics": TOPICS})
         self.events: list[tuple[float, dict]] = []
         self.cond = threading.Condition()
@@ -111,13 +114,25 @@ class Stream:
         try:
             while (msg := self.conn.read()) is not None:
                 if msg.get("method") == "event":
+                    got = [msg["params"], *self._opened(msg["params"])]
                     with self.cond:
-                        self.events.append((time.time(), msg["params"]))
+                        self.events.extend((time.time(), ev) for ev in got)
                         self.cond.notify_all()
         finally:
             with self.cond:
                 self.closed = True
                 self.cond.notify_all()
+
+    def _opened(self, ev: dict) -> list[dict]:
+        """The prompt a for_you.opened of a prompt item opened (its id is the prompt's), as a prompt.opened event."""
+        item = (ev.get("data") or {}).get("item") or {}
+        if ev.get("type") != "for_you.opened" or item.get("kind") != "prompt" or not item.get("agent"):
+            return []
+        try:
+            prompts = self.reads.call("prompt.list", {"agent": item["agent"]}).get("prompts") or []
+        except (Refused, OSError):  # the reader thread carries on: a step that waits on the prompt reports it missing
+            return []
+        return [{"type": "prompt.opened", "agent": p.get("agent"), "data": p} for p in prompts if p.get("id") == item.get("id")]
 
     def wait(self, since: float, pred, until: float) -> tuple[float, dict] | None:
         """The first event at or after `since` that `pred` takes, waiting until `until` for it."""
@@ -168,7 +183,7 @@ class Answerer:
     def loop(self) -> None:
         seen, since = set(), 0.0
         asks = lambda ev: (ev.get("agent") == self.agent or (ev.get("data") or {}).get("agent") == self.agent) and id(ev) not in seen \
-            and (ev["type"] == "prompt_asked" or agent_changed(self.agent, "waiting")(ev))
+            and (ev["type"] == "prompt.opened" or agent_changed(self.agent, "waiting")(ev))
         while got := self.s.wait(since, asks, time.time() + 3600):
             since, ev = got
             seen.add(id(ev))
@@ -253,7 +268,7 @@ def hook_permission(r: Run, work: Path, allow: bool) -> None:
     t = time.time()
     d.write("chat.send", {"agent": a, "body": f"Run this Bash command and nothing else: touch e2e-{word}-{nonce}.txt"})
     asked = r.step(f"{word}: permission card from the hook", t,
-                   lambda ev: ev["type"] == "prompt_asked" and ev["data"].get("agent") == a and nonce in " ".join(ev["data"].get("lines") or []),
+                   lambda ev: ev["type"] == "prompt.opened" and ev["data"].get("agent") == a and nonce in " ".join(ev["data"].get("lines") or []),
                    model=True)
     if asked:
         prompt = asked["data"]
@@ -700,8 +715,8 @@ def chat_mode(r: Run, home: Path) -> None:
 
 
 def prompts_for(r: Run, since: float, until: float) -> list[dict]:
-    """The prompts the agent's asks raised from since to until, as prompt_asked carried them."""
-    return [ev["data"] for at, ev in list(r.s.events) if since <= at <= until and ev["type"] == "prompt_asked"
+    """The prompts the agent's asks raised from since to until, as prompt.list showed them when they opened."""
+    return [ev["data"] for at, ev in list(r.s.events) if since <= at <= until and ev["type"] == "prompt.opened"
             and ev["data"].get("agent") == r.agent]
 
 
@@ -711,7 +726,7 @@ def ask_once(r: Run, name: str, body: str, nonce: str, answer, until_word: str |
     d, a = r.d, r.agent
     t = time.time()
     d.write("chat.send", {"agent": a, "body": body})
-    asked = r.step(f"{name}: one prompt, from the stream", t, lambda ev: ev["type"] == "prompt_asked" and ev["data"].get("agent") == a
+    asked = r.step(f"{name}: one prompt, from the stream", t, lambda ev: ev["type"] == "prompt.opened" and ev["data"].get("agent") == a
                    and nonce in " ".join(ev["data"].get("lines") or []), model=True,
                    judge=lambda ev: None if ev["data"].get("source") == "stream" else ("FAIL", f"source {ev['data'].get('source')}"))
     if not asked:

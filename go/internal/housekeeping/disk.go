@@ -9,21 +9,16 @@ import (
 
 const (
 	GB = int64(1) << 30
-	// DiskLow is the free space under which the founder is told once (a notifications disk_low event, which a client shows as a toast beside
-	// its status-bar warning; never a task). It is not told again until free space is back at DiskLow plus DiskMargin, so a volume that
-	// hovers at the line does not tell again and again.
-	DiskLow       = 10 * GB
-	DiskMargin    = 2 * GB
-	DiskEvery     = int64(600)
-	diskToldLevel = "disk_low_told"
+	// DiskLow is the floor the daemon gives the watch while disk_free_min_gb is unset.
+	DiskLow    = 10 * GB
+	DiskMargin = 2 * GB
+	DiskEvery  = int64(600)
 	// diskFullSince and diskFullFree are the cursors of the needs-you item kept while free space is under the floor: since when, and the
 	// free bytes at the last check.
 	diskFullSince = "disk_full_since"
 	diskFullFree  = "disk_full_free"
 	// DefaultFloor is the free space under which the founder has a needs-you item when the caller names none.
 	DefaultFloor = 5 * GB
-	// DiskLowEvent is the events row the notifications topic turns into a disk_low notification.
-	DiskLowEvent = "disk_low"
 )
 
 // DiskWatch tells the founder when the volume the home is on runs low on free space. It reads and tells; it never deletes.
@@ -44,29 +39,11 @@ func (w *DiskWatch) Check(q db.Q, now int64) error {
 		return nil
 	}
 	w.checked = now
-	free, total, err := w.free()(w.Home)
+	free, _, err := w.free()(w.Home)
 	if err != nil {
 		return err
 	}
-	if err := w.hold(q, now, free); err != nil {
-		return err
-	}
-	told, err := db.Cursor(q, diskToldLevel)
-	if err != nil {
-		return err
-	}
-	if told != 0 && free >= DiskLow+DiskMargin {
-		w.Log(fmt.Sprintf("disk: %d GB free again", free/GB))
-		return db.ClearCursor(q, diskToldLevel)
-	}
-	if told != 0 || free >= DiskLow {
-		return nil
-	}
-	if _, err := db.AddEvent(q, "", DiskLowEvent, db.KV{K: "free_bytes", V: free}, db.KV{K: "total_bytes", V: total}); err != nil {
-		return err
-	}
-	w.Log(fmt.Sprintf("disk: %d GB free - told once", free/GB))
-	return db.SetCursor(q, diskToldLevel, 1)
+	return w.hold(q, now, free)
 }
 
 func (w *DiskWatch) free() func(string) (int64, int64, error) {

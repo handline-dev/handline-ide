@@ -187,7 +187,7 @@ function inbox({ qc, d }: Ctx, e: WireEvent) {
   }
 }
 
-/** Notifications that only toast (task_done, stall, account_out) change no cache; the shell shows them from the event itself. */
+/** Applies a daemon event to the cache; one no rule names (a notifications stall) changes nothing. */
 export function applyEvent(c: Ctx, e: WireEvent): void {
   // An event that lacks a field the contract requires is not trusted: the daemon is asked again instead.
   const data = (e.data ?? {}) as Record<string, unknown>;
