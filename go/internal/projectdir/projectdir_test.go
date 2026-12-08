@@ -64,3 +64,21 @@ func TestGitRunsNoCommandAUrlNames(t *testing.T) {
 		}
 	}
 }
+
+func TestCloneableKeepsNoSecretAndNoLocalPlace(t *testing.T) {
+	cases := [][2]string{
+		{"https://tok:pw@example.com/o/r.git", "https://example.com/o/r.git"},
+		{"https://token@example.com/o/r.git", "https://example.com/o/r.git"},
+		{"ssh://git:pw@host/o/r.git", "ssh://git@host/o/r.git"},
+		{"git@github.com:o/r.git", "git@github.com:o/r.git"},
+		{"https://token@example.com:abc/r.git", "https://example.com:abc/r.git"},
+		{"https://user:pa%zz@example.com/r.git", "https://example.com/r.git"},
+		{"https://example.com/o/r.git", "https://example.com/o/r.git"},
+		{"/srv/repo", ""}, {"file:///srv/r.git", ""}, {"../r", ""}, {"", ""},
+	}
+	for _, c := range cases {
+		if got := Cloneable(c[0]); got != c[1] {
+			t.Errorf("%s: %q, want %q", c[0], got, c[1])
+		}
+	}
+}

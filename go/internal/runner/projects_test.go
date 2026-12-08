@@ -325,3 +325,28 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 		t.Fatalf("the rescue branch is at %s, not at the detached commit %s", got, detached)
 	}
 }
+
+// A heartbeat says what each folder the master listed is cloned from: a remote another machine reaches, with no password, or "".
+func TestABeatSaysWhereTheListedFoldersAreClonedFrom(t *testing.T) {
+	isolate(t)
+	_, local := origin(t)
+	web := t.TempDir()
+	gitT(t, "init", "-q", web)
+	gitT(t, "-C", web, "remote", "add", "origin", "https://user:pw@example.com/o/r.git")
+	bare := t.TempDir()
+	gitT(t, "init", "-q", bare)
+	gone := filepath.Join(t.TempDir(), "gone")
+	r := &Runner{}
+	if got := origins(r.folders); got != nil {
+		t.Fatalf("no folders asked for: %v", got)
+	}
+	r.keepFolders([]any{web, local, bare, gone})
+	got := origins(r.folders)
+	if _, said := got[bare]; len(got) != 3 || got[web] != "https://example.com/o/r.git" || got[local] != "" || !said {
+		t.Fatalf("origins %v", got)
+	}
+	r.keepFolders([]any{})
+	if got := origins(r.folders); got == nil || len(got) != 0 {
+		t.Fatalf("an empty list asks for none: %v", got)
+	}
+}
