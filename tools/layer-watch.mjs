@@ -68,10 +68,9 @@ function appCalls() {
   return [...called].sort();
 }
 
-/** Of `methods`, those the fake daemon refuses as unsupported, with the task verbs it serves on request switched on. */
+/** Of `methods`, those the fake daemon refuses as unsupported. */
 async function fakeRefuses(methods) {
   const { client, daemon } = setup({ client: 'layer-watch', reconnect: false });
-  daemon.tasks.verbs = true;
   await client.start();
   const refused = [];
   for (const m of methods) {

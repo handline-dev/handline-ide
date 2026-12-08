@@ -37,7 +37,6 @@ export const STORY_SEEDS: Record<string, Seed> = {
   /** The story and its five drafts, one with a question. */
   story: (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-    d.tasks.verbs = true; // Run is task.queue
     const story = 9400;
     const chat = [
       { id: 1, at: iso(90), author: ME, text: 'I want to find an old message in a chat without scrolling.' },
@@ -99,7 +98,6 @@ export const STORY_SEEDS: Record<string, Seed> = {
    *  its agent took your OK for from your comment. */
   'story-review': (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-    d.tasks.verbs = true;
     const [story, ready, redo, taken] = [9410, 9411, 9412, 9413];
     d.tasks.seed({
       id: story,

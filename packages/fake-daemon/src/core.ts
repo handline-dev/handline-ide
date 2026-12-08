@@ -4,7 +4,7 @@ import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import { MASTER_VERSION } from '#src/nodelacks.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
-import { badRequest, Failure, refused } from '#src/errors.ts';
+import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import type { EventLog } from '#src/eventlog.ts';
 import type { ReviewLevel, ReviewWork } from '#src/tasks.ts';
@@ -53,6 +53,7 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
     c.caller = { kind: 'device', key: OWNER, device: device.id, name: device.name };
   }
   c.helloed = true;
+  c.client = p.client;
   if (c.caller.name === 'unknown') c.caller = { ...c.caller, name: p.client };
   return {
     protocol: PROTOCOL,
@@ -186,6 +187,13 @@ export function coreCall({
       d.emit('devices', 'device.paired', { title: `${device.name} paired`, data: { ...device, pairing } });
       return ok('Paired.', { token, device: device.id });
     }
+    case 'app.state':
+      if (c.network || c.caller.kind !== 'person' || c.client !== 'electron')
+        throw refused({ gate: 'app', reason: "app.state is the Mac app's own call, on this machine's socket" });
+      if (typeof p.version !== 'string' || !p.version) throw invalidParams("version is the app's version", 'version');
+      return {};
+    case 'node.promote': // a runner's own method: a master has none
+      throw Object.assign(badRequest('no such method: node.promote', 'method'), { rpc: -32601 });
     default:
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
   }

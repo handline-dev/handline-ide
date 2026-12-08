@@ -1,4 +1,4 @@
-// The verbs of the daemon's task plan (D3), served only when the fake is asked to.
+// The verbs of the daemon's task plan (D3).
 import { TaskComments, type CommentCall } from '#src/taskcomments.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';

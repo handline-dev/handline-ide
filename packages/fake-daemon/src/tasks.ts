@@ -25,9 +25,9 @@ const FOUNDER_HEADING =
   "# The founder's preferences\nWhat the founder said they want, kept by the agents who work for them. Follow them on every task.";
 
 export class FakeTasks extends TaskReviews {
-  /** The methods this fake answers: the basic ones, and the verbs of the daemon's plan (D3) only when asked for. */
+  /** The task methods this fake answers. */
   serves(method: string): boolean {
-    return BASIC.has(method) || (this.verbs && VERBS.has(method));
+    return SERVED.has(method);
   }
   /** Whether hello lists the method: every method that is not a task one, and the task ones this serves. */
   lists(method: string): boolean {
@@ -201,7 +201,7 @@ export class FakeTasks extends TaskReviews {
 }
 
 // The task methods the fake serves; the rest (handoff) are refused as `unsupported`.
-const BASIC = new Set([
+const SERVED = new Set([
   'tasks.list',
   'task.get',
   'task.comment.recipients',
@@ -226,8 +226,6 @@ const BASIC = new Set([
   'task.core_ask',
   'task.ok',
   'task.redo',
-]);
-const VERBS = new Set([
   'task.done',
   'task.reopen',
   'task.queue',

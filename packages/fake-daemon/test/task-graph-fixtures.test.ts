@@ -15,7 +15,6 @@ test('every case of task_graph.json and tasks_closed_order.json passes on the fa
   const dir = mkdtempSync(join(tmpdir(), 'fk-'));
   const sock = join(dir, 's');
   const daemon = new FakeDaemon();
-  daemon.tasks.verbs = true; // the fixtures close a task with task.done
   const server = serveSocket(daemon, sock);
   try {
     await once(server, 'listening');

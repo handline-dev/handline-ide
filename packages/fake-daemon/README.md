@@ -19,6 +19,6 @@ not exist is an error. The names and what each adds are the commented entries of
 
 Switch on:
 
-- **Vite:** `HANDLINE_FAKE=1 HANDLINE_FAKE_VERBS=1 HANDLINE_FAKE_SEEDS=proposals,tasks-200 vite` (the actions call task verbs, so add `HANDLINE_FAKE_VERBS=1`).
+- **Vite:** `HANDLINE_FAKE=1 HANDLINE_FAKE_SEEDS=proposals,tasks-200 vite`.
 - **serve.ts:** `node src/serve.ts --seed all`, or `HANDLINE_FAKE_SEEDS=all`.
 - **A test:** `applySeeds(daemon, 'chat-actions')` from `src/seeds.ts`, before the client connects.

@@ -6,7 +6,6 @@ const AGENT = 'handline.architect'; // local-ref-ok: the fake's seeded agents
 
 test("a comment revises only its author's own comment on the task, and only its newest version", async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const worker = second(s.daemon, s.net, { client: AGENT });
   await worker.start();

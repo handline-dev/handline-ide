@@ -3,6 +3,6 @@
   "go_functions_over_120_lines": 30,
   "data_db_exported_names": 552,
   "app_core_exported_names": 275,
-  "app_calls_the_fake_refuses": 8,
+  "app_calls_the_fake_refuses": 0,
   "settings_keys_unread": 1
 }
