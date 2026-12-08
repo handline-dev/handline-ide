@@ -1,15 +1,17 @@
 import { ArrowDown } from 'lucide-react';
 import { NEAR } from '#src/chat/useChatScroll.ts';
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 
-/** The round button centred over a scroll area's bottom while the reader is above its end. */
+/** The round button centred over a scroll area's bottom while the reader is above its end, with `beside` next to it. */
 export function JumpDown({
   box,
   onDown,
+  beside,
 }: {
   box: RefObject<HTMLElement | null>;
   /** Down to the end; a plain glide when not given. */
   onDown?: () => void;
+  beside?: ReactNode;
 }) {
   const [away, setAway] = useState(false);
   useEffect(() => {
@@ -26,16 +28,21 @@ export function JumpDown({
       grow.disconnect();
     };
   }, [box]);
-  if (!away) return null;
+  if (!away && !beside) return null;
   return (
-    <button
-      type="button"
-      aria-label="Go to the latest"
-      title="Go to the latest"
-      onClick={onDown ?? (() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }))}
-      className="absolute bottom-3 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-border bg-surface text-fg hover:bg-hover"
-    >
-      <ArrowDown size={16} strokeWidth={2.5} />
-    </button>
+    <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
+      {beside}
+      {away && (
+        <button
+          type="button"
+          aria-label="Go to the latest"
+          title="Go to the latest"
+          onClick={onDown ?? (() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }))}
+          className="grid size-9 place-items-center rounded-full border border-border bg-surface text-fg hover:bg-hover"
+        >
+          <ArrowDown size={16} strokeWidth={2.5} />
+        </button>
+      )}
+    </div>
   );
 }
