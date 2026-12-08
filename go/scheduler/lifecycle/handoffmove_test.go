@@ -29,10 +29,20 @@ type moveLaunch struct {
 	lastWhy         string // the start's cause, as CommandFor was given it
 	q               db.Q
 	asked           int
-	fitOnly         []bool // what each RoomElsewhere was asked
+	fitOnly         []bool // whether each pick was PlaceFit
 }
 
-func (l *moveLaunch) RoomElsewhere(_ db.Q, _ string, ex map[string]string, fitOnly bool) (string, string) {
+func (l *moveLaunch) Place(_ string, ex map[string]string, _ Asker) (string, string) {
+	return l.place(ex, anyRoom)
+}
+func (l *moveLaunch) PlaceFit(_ string, ex map[string]string) (string, string) {
+	return l.place(ex, fitsOnly)
+}
+
+// anyRoom and fitsOnly say which pick the mover asked: Place, or PlaceFit.
+const anyRoom, fitsOnly = false, true
+
+func (l *moveLaunch) place(ex map[string]string, fitOnly bool) (string, string) {
 	l.excluded = ex
 	l.fitOnly = append(l.fitOnly, fitOnly)
 	if l.asked++; l.asked > 1 && l.next != nil {
@@ -40,18 +50,21 @@ func (l *moveLaunch) RoomElsewhere(_ db.Q, _ string, ex map[string]string, fitOn
 	}
 	return l.dest, l.why
 }
-func (l *moveLaunch) ClosestRoom(_ db.Q, _ string, _ *db.AgentState, ex map[string]string) string {
+func (l *moveLaunch) Closest(_ string, ex map[string]string) string {
 	l.excludedClosest = ex
 	return l.closest
 }
-func (l *moveLaunch) RoomPastFit(db.Q, string, *db.AgentState, string) string { return l.pastFit }
-func (l *moveLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait         { return l.wait }
-func (l *moveLaunch) DescribeWakeWait(*WakeWait) string                       { return "held back" }
+func (l *moveLaunch) CanChoose(string, string) Verdict                { return verdictOf(l.roomOn + l.pastFit) }
+func (l *moveLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait { return l.wait }
+func (l *moveLaunch) DescribeWakeWait(*WakeWait) string               { return "held back" }
 func (l *moveLaunch) CommandFor(agent, account, why, by string) (string, error) {
 	l.lastAccount, l.lastWhy = account, why
 	return l.fakeLaunch.CommandFor(agent, account, why, by)
 }
-func (l *moveLaunch) RoomOn(db.Q, string, *db.AgentState, string) string { return l.roomOn }
+func (l *moveLaunch) CanTake(string, string, Asker) Verdict { return verdictOf(l.roomOn) }
+
+// verdictOf is a CanTake answer from a fake's why, OK when it is "".
+func verdictOf(why string) Verdict { return Verdict{OK: why == "", Why: why} }
 
 type moveRig struct {
 	m      *Manager
@@ -159,7 +172,7 @@ func TestAWakeWaitsOnItsWallOnlyForAResetWithinThePromptCachesLife(t *testing.T)
 	}
 }
 
-func TestAMoveLeavesOutTheAccountItIsAtAndTheOneItJustLeftUntilItResets(t *testing.T) {
+func TestAMoveLeavesOutTheAccountItJustLeftUntilItResets(t *testing.T) {
 	g := newTermMoveRig(t)
 	db.AddEvent(g.m.Q, "a", "moved_account", db.KV{K: "from", V: "gamma"}, db.KV{K: "to", V: "acct"})
 	g.v.E.Windows = func(acct, _ string) Windows {
@@ -170,9 +183,6 @@ func TestAMoveLeavesOutTheAccountItIsAtAndTheOneItJustLeftUntilItResets(t *testi
 	}
 	if dest, _, err := g.v.MovePlan("a", "usage", false); err != nil || dest != "beta" {
 		t.Fatalf("%q %v", dest, err)
-	}
-	if _, here := g.l.excluded["acct"]; !here {
-		t.Fatalf("its own account was a candidate: %v", g.l.excluded)
 	}
 	if _, left := g.l.excluded["gamma"]; !left {
 		t.Fatalf("the account it just left was a candidate: %v", g.l.excluded)
@@ -344,5 +354,16 @@ func TestAUsageMoveGoesOnlyWhereItFitsAndAMoveOffAnUnusableAccountTakesTheMostRo
 func TestAPauseIsAMoveOffAnAccountThatCannotBeUsed(t *testing.T) {
 	if !MovableTrigger(PausedTrigger) || !outTrigger(PausedTrigger) || outTrigger("usage") {
 		t.Fatal("a pause moves its agents at once, with no stay-or-move weighing and no handoff interval")
+	}
+}
+
+// A move whose pick names the account it is on stays there, and no switch offer is due.
+func TestAMoveThePickKeepsOnItsAccountStays(t *testing.T) {
+	g := newTermMoveRig(t)
+	g.l.dest = "acct"
+	const starting = true
+	dest, why, err := g.v.MovePlan("a", "usage", starting)
+	if err != nil || dest != "" || !strings.Contains(why, "still the place for it") {
+		t.Fatalf("%q %q %v", dest, why, err)
 	}
 }

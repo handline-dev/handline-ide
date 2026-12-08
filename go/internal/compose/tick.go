@@ -107,7 +107,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		QueuedOrIdle: func(q db.Q, agent, why string) (string, error) { return tick.QueuedOrIdle(q, agent, why) },
 		RefreshView:  func(_ db.Q, agent string) { view.RefreshOne(agent) },
 		LiftLogin: liftLogin(team.Accounts{Home: home}, func(q db.Q, agent, acct string) bool {
-			to, _ := lc.Launch.RoomElsewhere(q, agent, map[string]string{acct: ""}, false)
+			to, _ := lc.Launch.Place(agent, map[string]string{acct: "is logged out"}, lifecycle.ForTheDaemon)
 			return to != ""
 		}),
 		StillDrawn:       func(string) bool { return false },

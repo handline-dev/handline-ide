@@ -223,11 +223,11 @@ func (l *Launcher) StartsOn(agent, node string) bool {
 		return false
 	}
 	m := l.machineAt(node)
-	if pin := l.heldTo(m, agent); pin != "" {
-		return !l.unusable(m, agent, pin)
+	if pin := l.heldTo(m, agent, ForTheDaemon); pin != "" {
+		return l.usableWhy(m, agent, pin) == ""
 	}
 	for _, a := range l.mayStartOn(m, agent) {
-		if !l.unusable(m, agent, a) {
+		if l.usableWhy(m, agent, a) == "" {
 			return true
 		}
 	}
@@ -320,69 +320,188 @@ func (l *Launcher) ManualSplit(agent string) bool {
 	return l.Ports.Usage.ManualSplit()
 }
 
-// heldTo is the one account the agent may start on, "" for any: its pin, else with account_split manual the account it is on. An agent
-// on no account yet, or on one it cannot use at all (another vendor's, left out, logged out or paused), is placed as in auto.
-func (l *Launcher) heldTo(m machine, agent string) string {
-	if pin := l.PinOf(agent); pin != "" || !l.ManualSplit(agent) {
+// Asker is who a placement is for: a person's own choice passes account_split manual's hold, never a pin.
+type Asker int
+
+const (
+	ForTheDaemon Asker = iota
+	ForAPerson
+)
+
+// heldTo is the one account the agent may start on, "" for any: its pin, else with account_split manual the account it is on, unless a
+// person asks. An agent on no account yet, or on one it cannot use at all (another vendor's, left out, logged out or paused), is placed as
+// in auto.
+func (l *Launcher) heldTo(m machine, agent string, by Asker) string {
+	if pin := l.PinOf(agent); pin != "" || by == ForAPerson || !l.ManualSplit(agent) {
 		return pin
 	}
 	own := l.Ports.CurrentAccount(l.Q, agent)
-	if own == "" || l.unusable(m, agent, own) {
+	if own == "" || l.usableWhy(m, agent, own) != "" {
 		return ""
 	}
 	return own
 }
 
-// unusable is whether agent cannot run on acct whatever its room: another vendor's, left out by its workspace, logged out or paused.
-func (l *Launcher) unusable(m machine, agent, acct string) bool {
-	return l.Ports.Vendors.AccountVendor(acct) != l.Ports.Vendors.AgentVendor(agent) || l.leftOut(agent, acct) != "" ||
-		!slices.Contains(l.mayStartOn(m, agent), acct) || l.Ports.Usage.Read(acct).Paused
+// Verdict is CanTake's answer: OK, or Why not, said of the account ("is paused"); HeldTo is the one account the agent may go on, "" for any.
+type Verdict struct {
+	OK     bool
+	Why    string
+	HeldTo string
 }
 
-// pinnedWhy is why the account the agent is pinned to cannot take it now, "" when it can. The account must be the agent's vendor's and
-// logged in. One whose vendor reports no usage takes it with no room test; one that reports usage is held to its room as any account is.
-func (l *Launcher) pinnedWhy(m machine, agent, pin string) string {
-	vendor, theirs := l.Ports.Vendors.AgentVendor(agent), l.Ports.Vendors.AccountVendor(pin)
-	switch out := l.leftOut(agent, pin); {
-	case theirs != vendor:
-		return fmt.Sprintf("it is pinned to %s, a %s account, but it runs %s", l.Ports.Usage.Label(pin), theirs, vendor)
-	case out != "":
-		return fmt.Sprintf("it is pinned to %s, which %s", l.Ports.Usage.Label(pin), out)
-	case !slices.Contains(l.mayStartOn(m, agent), pin):
-		return fmt.Sprintf("it is pinned to %s, which is not logged in or may not start", l.Ports.Usage.Label(pin))
-	case l.Ports.Usage.Read(pin).Paused:
-		return fmt.Sprintf("it is pinned to %s, which is paused", l.Ports.Usage.Label(pin))
-	case l.Ports.Usage.Read(pin).Unmetered:
-		return ""
+// admission is how much of the usage test an account must pass beyond being usable at all.
+type admission int
+
+const (
+	pickAdmits admission = iota // usage.Pick takes it: walled, stale or unknown use refused as the pick refuses them
+	notWalled                   // only no wall: what a person may choose past the pick
+)
+
+// CanTake is whether agent may run on acct now: the one check every start, wake, move, switch offer and handoff asks. Its vendor's, not
+// left out by its workspace's accounts rule, logged in and allowed to start on the agent's machine, not paused, and taken by usage.Pick
+// (an account that reports no usage takes it with no room test). A pin, or account_split manual with the agent on a usable account, is
+// one answer: held to that account.
+func (l *Launcher) CanTake(agent, acct string, by Asker) Verdict {
+	return l.canTake(l.machineOf(agent), agent, acct, pickAdmits, by)
+}
+
+func (l *Launcher) canTake(m machine, agent, acct string, adm admission, by Asker) Verdict {
+	held := l.heldTo(m, agent, by)
+	no := func(why string) Verdict { return Verdict{Why: why, HeldTo: held} }
+	if held != "" && acct != held {
+		return no("is not " + l.Ports.Usage.Label(held) + ", the account it is " + l.heldWord(agent))
 	}
-	if adm := l.Ports.Usage.Admit(pin, agent, vendor); !adm.Fits {
-		return fmt.Sprintf("it is pinned to %s, which cannot take it: %s", l.Ports.Usage.Label(pin), strings.Join(adm.Reasons, ", "))
+	if why := l.usableWhy(m, agent, acct); why != "" {
+		return no(why)
+	}
+	if l.Ports.Usage.Read(acct).Unmetered {
+		return Verdict{OK: true, HeldTo: held}
+	}
+	if a := l.Ports.Usage.Admit(acct, agent, l.Ports.Vendors.AgentVendor(agent)); !a.Fits {
+		return no("cannot take it: " + strings.Join(a.Reasons, ", "))
+	}
+	if adm == pickAdmits && l.Ports.Usage.PickAccount([]string{acct}, agent) != acct {
+		return no("cannot take it: " + l.pickWhy(agent, acct))
+	}
+	return Verdict{OK: true, HeldTo: held}
+}
+
+// heldWord is how the account an agent is held to holds it: its pin, or account_split manual.
+func (l *Launcher) heldWord(agent string) string {
+	if l.PinOf(agent) != "" {
+		return "pinned to"
+	}
+	return "kept on by account_split manual"
+}
+
+// usableWhy is why agent cannot run on acct whatever its room, "" when it can: another vendor's, left out by its workspace, logged out
+// or not allowed to start on the agent's machine, or paused.
+func (l *Launcher) usableWhy(m machine, agent, acct string) string {
+	vendor, theirs := l.Ports.Vendors.AgentVendor(agent), l.Ports.Vendors.AccountVendor(acct)
+	switch out := l.leftOut(agent, acct); {
+	case theirs != vendor:
+		return fmt.Sprintf("is a %s account, but it runs %s", theirs, vendor)
+	case out != "":
+		return out
+	case !slices.Contains(l.mayStartOn(m, agent), acct):
+		return "is not logged in or may not start"
+	case l.Ports.Usage.Read(acct).Paused:
+		return "is paused"
 	}
 	return ""
 }
 
-// FindRoom is the account that can take this agent's next session, "" for none: the account it is pinned to, else the best of the
-// logged-in ones, and failing that one nothing says is a bad place to start. An account whose vendor reports no usage is never picked here.
-func (l *Launcher) FindRoom(agent string) string { return l.findRoom(l.machineOf(agent), agent) }
-
-func (l *Launcher) findRoom(m machine, agent string) string {
-	if pin := l.heldTo(m, agent); pin != "" {
-		if l.pinnedWhy(m, agent, pin) != "" {
-			return ""
+// pickWhy is the pick's own line for acct, the reason it refused it.
+func (l *Launcher) pickWhy(agent, acct string) string {
+	for _, r := range l.Ports.Usage.PickReasons([]string{acct}, agent) {
+		if r.Account == acct && r.Why != "" {
+			return r.Why
 		}
-		return pin
 	}
-	candidates := l.mayStartOn(m, agent)
+	return "the usage pick refuses it"
+}
+
+// Place is the account agent goes on, the one ranking: its held-to account when CanTake takes it there, else usage.Pick over the accounts
+// it may use, less exclude (account -> why: one this attempt found failing). "" and why when none can.
+func (l *Launcher) Place(agent string, exclude map[string]string, by Asker) (acct, why string) {
+	return l.placeOn(l.machineOf(agent), agent, exclude, by)
+}
+
+func (l *Launcher) placeOn(m machine, agent string, exclude map[string]string, by Asker) (string, string) {
+	if held := l.heldTo(m, agent, by); held != "" {
+		if why, out := exclude[held]; out {
+			return "", l.heldWhy(agent, held, why)
+		}
+		if v := l.canTake(m, agent, held, pickAdmits, by); !v.OK {
+			return "", l.heldWhy(agent, held, v.Why)
+		}
+		return held, ""
+	}
+	var candidates []string
+	for _, a := range l.mayStartOn(m, agent) {
+		if _, out := exclude[a]; !out && l.usableWhy(m, agent, a) == "" && !l.Ports.Usage.Read(a).Unmetered {
+			candidates = append(candidates, a)
+		}
+	}
+	if picked := l.Ports.Usage.PickAccount(candidates, agent); picked != "" {
+		return picked, ""
+	}
+	return "", l.noRoom(m, agent)
+}
+
+// heldWhy is why the account agent is held to cannot take it, said of the agent.
+func (l *Launcher) heldWhy(agent, held, why string) string {
+	if l.PinOf(agent) != "" {
+		return fmt.Sprintf("it is pinned to %s, which %s", l.Ports.Usage.Label(held), why)
+	}
+	label := l.Ports.Usage.Label(held)
+	return fmt.Sprintf("it is kept on %s by account_split manual, and %s %s", label, label, why)
+}
+
+// PlaceFit is Place held to an account a new start fits on: none when the pick would only go where the most is left under a wall.
+func (l *Launcher) PlaceFit(agent string, exclude map[string]string) (string, string) {
+	acct, why := l.Place(agent, exclude, ForTheDaemon)
+	if acct == "" {
+		return "", why
+	}
+	if unfit, _ := l.Ports.Usage.StartFit(acct, agent); unfit != "" {
+		return "", "no account can take one more agent (" + l.Ports.Usage.Label(acct) + ": " + unfit + ")"
+	}
+	return acct, ""
+}
+
+// Closest is what a person is offered when no account has room: Place's ranking over the accounts CanTake passes with only the wall
+// tested, the most weekly headroom where the pick takes none of them. "" for a held agent, or when a wall or a pause rules them all out.
+func (l *Launcher) Closest(agent string, exclude map[string]string) string {
+	m := l.machineOf(agent)
+	if l.heldTo(m, agent, ForAPerson) != "" {
+		return ""
+	}
+	var candidates []string
+	for _, a := range l.mayStartOn(m, agent) {
+		if _, out := exclude[a]; !out && l.canTake(m, agent, a, notWalled, ForAPerson).OK {
+			candidates = append(candidates, a)
+		}
+	}
 	if picked := l.Ports.Usage.PickAccount(candidates, agent); picked != "" {
 		return picked
 	}
-	vendor := l.Ports.Vendors.AgentVendor(agent)
+	best, most := "", math.Inf(-1)
 	for _, a := range candidates {
-		if l.Ports.Usage.Admit(a, agent, vendor).Fits && l.paused(a, false) == nil {
-			return a
+		h, ok := l.Ports.Usage.Headroom(a)
+		if !ok {
+			h = 0
+		}
+		if h > most {
+			best, most = a, h
 		}
 	}
-	return ""
+	return best
+}
+
+// CanChoose is CanTake for an account a person chose past the pick: only its wall is tested.
+func (l *Launcher) CanChoose(agent, acct string) Verdict {
+	return l.canTake(l.machineOf(agent), agent, acct, notWalled, ForAPerson)
 }
 
 // ChooseAccount is which account this launch runs on, "" when there is none. The moment a session is made is the only moment its
@@ -410,7 +529,8 @@ func (l *Launcher) chooseOn(m machine, agent string, resuming bool, account stri
 	case resuming && !outside(l.Ports.CurrentAccount(l.Q, agent)):
 		return l.Ports.CurrentAccount(l.Q, agent)
 	}
-	return l.findRoom(m, agent) // a session on an account the rule leaves out is carried to one it names
+	acct, _ := l.placeOn(m, agent, nil, ForTheDaemon) // a session on an account the rule leaves out is carried to one it names
+	return acct
 }
 
 // WakeWait is a closed agent's wake walled behind an account's 5h or weekly wall, its slots, or its workspace's agent_cap.
@@ -475,156 +595,12 @@ func (l *Launcher) pausedOf(acct string, assumed bool) *WakeWait {
 	return nil
 }
 
-// SlowestPaced is the account a closed agent moves to when its own (skip) cannot take it: of the other accounts that may start, take this
-// vendor, fit and are not paused, the one whose week runs out soonest. "" when none can.
-func (l *Launcher) SlowestPaced(q db.Q, agent string, skip string) string {
-	if l.ManualSplit(agent) && !l.Ports.Usage.Read(skip).Paused {
-		return ""
-	}
-	best, _ := l.RoomElsewhere(q, agent, map[string]string{skip: ""}, false)
-	return best
-}
-
-// RoomElsewhere is SlowestPaced with a reason for each account passed over: exclude names the accounts left out and why. The second result
-// is why no account has room, "" when one does. A move to an account is held to this same test, so a wake and a handoff cannot disagree.
-func (l *Launcher) RoomElsewhere(q db.Q, agent string, exclude map[string]string, fitOnly bool) (string, string) {
-	return l.roomElsewhere(q, agent, exclude, fitOnly)
-}
-
-// ClosestRoom is the account with the most headroom of those a person may choose: what a person is offered when no account has room. ""
-// when a wall, a paused account or a pin rules them all out.
-func (l *Launcher) ClosestRoom(q db.Q, agent string, row *db.AgentState, exclude map[string]string) string {
-	if l.PinOf(agent) != "" {
-		return ""
-	}
-	best, most := "", math.Inf(-1)
-	for _, a := range l.mayStartAccounts(agent) {
-		if _, skip := exclude[a]; skip || !l.pastFit(agent, a) {
-			continue
-		}
-		h, ok := l.Ports.Usage.Headroom(a)
-		if !ok {
-			h = 0
-		}
-		if h > most {
-			best, most = a, h
-		}
-	}
-	return best
-}
-
-// pastFit is whether a person may put agent on acct: no wall, nothing outright against it, and not paused.
-func (l *Launcher) pastFit(agent, acct string) bool {
-	return l.Ports.Usage.Admit(acct, agent, l.Ports.Vendors.AgentVendor(agent)).Fits && l.paused(acct, false) == nil
-}
-
-// RoomPastFit is why agent cannot go on acct by a person's choice past the room test, "" when it can.
-func (l *Launcher) RoomPastFit(q db.Q, agent string, row *db.AgentState, acct string) string {
-	if pin := l.PinOf(agent); pin != "" && acct != pin {
-		return "is not " + pin + ", the account it is pinned to"
-	}
-	if why := l.leftOut(agent, acct); why != "" {
-		return why
-	}
-	if !slices.Contains(l.mayStartAccounts(agent), acct) {
-		return "is not logged in or may not start"
-	}
-	if !l.pastFit(agent, acct) {
-		return "is at a limit or paused"
-	}
-	return ""
-}
-
 // WorthRepick is whether a cold wake on own is better put on to: the week that runs out faster, by usage.RepickGain points per hour; with
 // either week unreadable the pick stands, as it did before the weekly ranking.
 func (l *Launcher) WorthRepick(own, to string) bool {
 	a, okA := l.Ports.Usage.Urgency(own)
 	b, okB := l.Ports.Usage.Urgency(to)
 	return !okA || !okB || b-a >= usage.RepickGain
-}
-
-// RoomNow is a person's start off skip: RoomElsewhere.
-func (l *Launcher) RoomNow(q db.Q, agent string, skip string) (string, string) {
-	return l.roomElsewhere(q, agent, map[string]string{skip: ""}, false)
-}
-
-func (l *Launcher) roomElsewhere(q db.Q, agent string, exclude map[string]string, fitOnly bool) (string, string) {
-	if pin := l.PinOf(agent); pin != "" {
-		return "", "it is pinned to " + pin
-	}
-	vendor := l.Ports.Vendors.AgentVendor(agent)
-	best, most := "", math.Inf(-1)
-	roomiest, roomMost := "", -1
-	var passed []string
-	var ranked []usage.Ranked
-	for _, a := range l.mayStartAccounts(agent) {
-		if _, skip := exclude[a]; skip {
-			continue
-		}
-		if adm := l.Ports.Usage.Admit(a, agent, vendor); !adm.Fits {
-			passed = append(passed, a+": "+strings.Join(adm.Reasons, ", "))
-			continue
-		}
-		if l.paused(a, false) != nil {
-			passed = append(passed, a+": paused")
-			continue
-		}
-		// As the pick: an account that fits first; where none does, the one with the most room under its wall (not for fitOnly).
-		if unfit, room := l.Ports.Usage.StartFit(a, agent); unfit != "" {
-			passed = append(passed, a+": "+unfit)
-			if !fitOnly && room > roomMost {
-				roomiest, roomMost = a, room
-			}
-			continue
-		}
-		h, ok := l.Ports.Usage.Headroom(a)
-		if !ok {
-			h = 0 // a pace nobody can read is not evidence of room beyond the burst
-		}
-		if h > most {
-			best, most = a, h
-		}
-		active, err := l.Ports.Usage.ActiveOn(q, a, agent)
-		if err != nil {
-			return "", "the agents mid-turn cannot be read: " + err.Error()
-		}
-		u, known := l.Ports.Usage.Urgency(a)
-		ranked = append(ranked, usage.Ranked{Name: a, Urgency: u, Known: known, Active: active})
-	}
-	// The week that runs out soonest first, similar ones spread by agents mid-turn; the most headroom only where no week can be read.
-	if b, ok := usage.BestByUrgency(ranked); ok {
-		best = b.Name
-	}
-	if best == "" {
-		best = roomiest
-	}
-	if best == "" {
-		return "", "no account can take one more agent (" + strings.Join(passed, "; ") + ")"
-	}
-	return best, ""
-}
-
-// RoomOn is the same test for one account a person chose: why it cannot take the agent, "" when it can.
-func (l *Launcher) RoomOn(q db.Q, agent string, row *db.AgentState, acct string) string {
-	if pin := l.PinOf(agent); pin != "" && acct != pin {
-		return "is not " + pin + ", the account it is pinned to"
-	}
-	if why := l.leftOut(agent, acct); why != "" {
-		return why
-	}
-	for _, a := range l.mayStartAccounts(agent) {
-		if a != acct {
-			continue
-		}
-		if adm := l.Ports.Usage.Admit(a, agent, l.Ports.Vendors.AgentVendor(agent)); !adm.Fits {
-			return "is not a place for it: " + strings.Join(adm.Reasons, ", ")
-		}
-		if l.paused(a, false) != nil {
-			return "is paused"
-		}
-		return ""
-	}
-	return "is not logged in or may not start"
 }
 
 // FreesFirst is, for an agent no account has room for, the walled account whose wall lifts first, else a paused one (when it is resumed
@@ -662,9 +638,9 @@ func (l *Launcher) freesFirst(m machine, agent string) *WakeWait {
 func (l *Launcher) NoRoom(agent string) string { return l.noRoom(l.machineOf(agent), agent) }
 
 func (l *Launcher) noRoom(m machine, agent string) string {
-	if pin := l.PinOf(agent); pin != "" {
-		if why := l.pinnedWhy(m, agent, pin); why != "" {
-			return why
+	if held := l.heldTo(m, agent, ForTheDaemon); held != "" {
+		if v := l.canTake(m, agent, held, pickAdmits, ForTheDaemon); !v.OK {
+			return l.heldWhy(agent, held, v.Why)
 		}
 	}
 	named := paths.ListAccounts(l.Home)
@@ -746,7 +722,7 @@ func (l *Launcher) RoomBeside(q db.Q, agent string) string {
 	}
 	m := l.machineAt("")
 	candidates := l.mayStartOn(m, agent)
-	if pin := l.heldTo(m, agent); pin != "" {
+	if pin := l.heldTo(m, agent, ForTheDaemon); pin != "" {
 		candidates = []string{pin}
 	}
 	if l.Ports.Usage.PickBeside(candidates, agent) == "" {
@@ -1799,30 +1775,24 @@ func (p LaunchPort) AccountUsage(acct string) AccountStatus { return p.L.Ports.U
 
 func (p LaunchPort) AccountLabel(acct string) string { return p.L.Ports.Usage.Label(acct) }
 
-func (p LaunchPort) SlowestPaced(q db.Q, agent string, skip string) string {
-	return p.L.SlowestPaced(q, agent, skip)
-}
-
-func (p LaunchPort) RoomElsewhere(q db.Q, agent string, exclude map[string]string, fitOnly bool) (string, string) {
-	return p.L.RoomElsewhere(q, agent, exclude, fitOnly)
-}
-
-func (p LaunchPort) ClosestRoom(q db.Q, agent string, row *db.AgentState, exclude map[string]string) string {
-	return p.L.ClosestRoom(q, agent, row, exclude)
-}
-
-func (p LaunchPort) RoomPastFit(q db.Q, agent string, row *db.AgentState, acct string) string {
-	return p.L.RoomPastFit(q, agent, row, acct)
-}
-
-func (p LaunchPort) RoomOn(q db.Q, agent string, row *db.AgentState, acct string) string {
-	return p.L.RoomOn(q, agent, row, acct)
-}
-
 func (p LaunchPort) WorthRepick(own, to string) bool { return p.L.WorthRepick(own, to) }
 
-func (p LaunchPort) RoomNow(q db.Q, agent string, skip string) (string, string) {
-	return p.L.RoomNow(q, agent, skip)
+func (p LaunchPort) CanTake(agent, acct string, by Asker) Verdict {
+	return p.L.CanTake(agent, acct, by)
+}
+
+func (p LaunchPort) CanChoose(agent, acct string) Verdict { return p.L.CanChoose(agent, acct) }
+
+func (p LaunchPort) Place(agent string, exclude map[string]string, by Asker) (string, string) {
+	return p.L.Place(agent, exclude, by)
+}
+
+func (p LaunchPort) PlaceFit(agent string, exclude map[string]string) (string, string) {
+	return p.L.PlaceFit(agent, exclude)
+}
+
+func (p LaunchPort) Closest(agent string, exclude map[string]string) string {
+	return p.L.Closest(agent, exclude)
 }
 
 var _ Launch = LaunchPort{}

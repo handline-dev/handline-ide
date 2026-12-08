@@ -115,14 +115,15 @@ func (f *fakeTerm) Relaunch(_, cmd string, started func() bool) (bool, string) {
 
 type fakeLaunch struct{ Launch }
 
-func (fakeLaunch) ManualSplit(string) bool                            { return false }
-func (fakeLaunch) AccountUsage(string) AccountStatus                  { return AccountStatus{} }
-func (fakeLaunch) AccountLabel(acct string) string                    { return acct }
-func (fakeLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait    { return nil }
-func (fakeLaunch) WorkspaceWait(db.Q, string) *WakeWait               { return nil }
-func (fakeLaunch) RoomOn(db.Q, string, *db.AgentState, string) string { return "" }
-func (fakeLaunch) ChooseAccount(db.Q, string) bool                    { return true }
-func (fakeLaunch) RoomElsewhere(db.Q, string, map[string]string, bool) (string, string) {
+func (fakeLaunch) ManualSplit(string) bool                         { return false }
+func (fakeLaunch) AccountUsage(string) AccountStatus               { return AccountStatus{} }
+func (fakeLaunch) AccountLabel(acct string) string                 { return acct }
+func (fakeLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait { return nil }
+func (fakeLaunch) WorkspaceWait(db.Q, string) *WakeWait            { return nil }
+func (fakeLaunch) CanTake(string, string, Asker) Verdict           { return Verdict{OK: true} }
+func (fakeLaunch) CanChoose(string, string) Verdict                { return Verdict{OK: true} }
+func (fakeLaunch) ChooseAccount(db.Q, string) bool                 { return true }
+func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {
 	return "", "no account can take one more agent"
 }
 func (fakeLaunch) WorthRepick(string, string) bool { return true }

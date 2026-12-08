@@ -151,7 +151,7 @@ func lastLeft(q db.Q, agent string) string {
 
 // MovePlan is an agent at the wall: stay, or move and where to. (destination, why). Stay when nothing waits for it (a wake, starting, is
 // itself the work) or its own account resets before a cold start would pay back and within the prompt cache's life, past which a resume
-// pays for its context in full anyway; otherwise the room test the closed-agent wake already uses (Launcher.RoomElsewhere over the other accounts),
+// pays for its context in full anyway; otherwise the room test the closed-agent wake already uses (Launcher.Place),
 // never back to the account it just left before that resets, so one wall is one move.
 func (v *Mover) MovePlan(agent, kind string, starting bool) (dest, why string, err error) {
 	defer catch(&err)
@@ -194,17 +194,28 @@ func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, rooml
 	}
 	// A usage move goes only where the agent fits; with none an early move stays and a walled agent waits for its reset, at most the
 	// soonest 5-hour reset. A move off an account it cannot run on takes the most room.
-	dest, why = m.Launch.RoomElsewhere(m.Q, agent, v.moveExclude(agent, here), !outTrigger(kind))
+	dest, why = v.place(agent, kind, v.moveExclude(agent, here))
 	if dest == "" {
 		return "", why, true
+	}
+	if dest == here {
+		return "", m.name(here) + " is still the place for it", false
 	}
 	return dest, "it has room", false
 }
 
-// moveExclude is the accounts a move never goes to: the one at the wall, and the one it just left until that resets.
+// place is where a move of kind goes: a usage move only where the agent fits, a move off an account it cannot run on where Place says.
+func (v *Mover) place(agent, kind string, exclude map[string]string) (string, string) {
+	if outTrigger(kind) {
+		return v.M.Launch.Place(agent, exclude, ForTheDaemon)
+	}
+	return v.M.Launch.PlaceFit(agent, exclude)
+}
+
+// moveExclude is the accounts a move never goes to: the one it just left, until that resets. The one it is on is left to CanTake.
 func (v *Mover) moveExclude(agent, here string) map[string]string {
 	m := v.M
-	exclude := map[string]string{here: "the account it is at the wall on"}
+	exclude := map[string]string{}
 	if left := lastLeft(m.Q, agent); left != "" && left != here {
 		if r := v.E.Windows(left, agent).ShortReset; r > m.now() {
 			exclude[left] = "the account it just left, until it resets"
@@ -225,9 +236,8 @@ func (v *Mover) closePlan(agent, kind, dest string) (string, string) {
 // forcedPlan holds a person's chosen destination to the same room test.
 func (v *Mover) forcedPlan(agent, dest string) (string, string) {
 	m := v.M
-	row := must(db.GetAgentState(m.Q, agent))
-	if why := m.Launch.RoomOn(m.Q, agent, row, dest); why != "" {
-		return "", m.name(dest) + " " + why
+	if can := m.Launch.CanChoose(agent, dest); !can.OK {
+		return "", m.name(dest) + " " + can.Why
 	}
 	return dest, "it has room"
 }
@@ -309,7 +319,7 @@ func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string) (moved, 
 		failed[there] = wakeWhy
 		exclude := v.moveExclude(agent, here)
 		maps.Copy(exclude, failed)
-		if there, _ = m.Launch.RoomElsewhere(m.Q, agent, exclude, !outTrigger(t.Kind)); there == "" {
+		if there, _ = v.place(agent, t.Kind, exclude); there == "" || there == here {
 			return false, true
 		}
 	}

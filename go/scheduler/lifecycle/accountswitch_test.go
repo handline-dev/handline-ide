@@ -261,9 +261,6 @@ func TestAnAccountASessionCannotStartOnIsLeftOutAndTheNextTriedAtOnce(t *testing
 	if !slices.Equal(sp.tried, []string{"beta", "beta", "gamma"}) || left["beta"] == "" {
 		t.Fatalf("tried %v left %v", sp.tried, left)
 	}
-	if _, ok := left["acct"]; !ok {
-		t.Fatalf("the account at the wall came back in: %v", left)
-	}
 	if !slices.Contains(*seen, "starting:gamma") || g.row(t).Account.String != "gamma" {
 		t.Fatalf("%v %+v", *seen, g.row(t))
 	}
@@ -349,7 +346,7 @@ func TestAWaitWithNoRoomOffersTheClosestAccount(t *testing.T) {
 		t.Fatalf("%q %d %v", to, since, err)
 	}
 	if _, ok := g.l.excludedClosest["acct"]; !ok {
-		t.Fatalf("the offer may name the account at the wall: %v", g.l.excludedClosest)
+		t.Fatalf("the offer may name the account it waits on: %v", g.l.excludedClosest)
 	}
 }
 

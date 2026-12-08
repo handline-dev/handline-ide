@@ -87,7 +87,14 @@ func (v *Mover) SwitchOffer(agent string) (to string, since int64, err error) {
 	if _, _, roomless := v.plan(agent, wait.Cause, false); !roomless {
 		return "", 0, nil
 	}
-	return m.Launch.ClosestRoom(m.Q, agent, row, v.moveExclude(agent, wait.From)), wait.Since, nil
+	return m.Launch.Closest(agent, v.waitExclude(agent, wait.From)), wait.Since, nil
+}
+
+// waitExclude is moveExclude with the account the agent waits on, which this wait found cannot take it.
+func (v *Mover) waitExclude(agent, from string) map[string]string {
+	exclude := v.moveExclude(agent, from)
+	exclude[from] = "the account it waits on"
+	return exclude
 }
 
 // OfferWords is the switch offer's line for a person, to named as they see it.
@@ -113,15 +120,15 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 		return false, agent + " is not waiting for an account", nil
 	}
 	if dest == "" {
-		if dest = m.Launch.ClosestRoom(m.Q, agent, row, v.moveExclude(agent, wait.From)); dest == "" {
+		if dest = m.Launch.Closest(agent, v.waitExclude(agent, wait.From)); dest == "" {
 			return false, "no account can take " + addr.Ref(agent) + " now", nil
 		}
 	}
 	if dest == wait.From {
 		return false, fmt.Sprintf("%s is already on %s", addr.Ref(agent), m.name(dest)), nil
 	}
-	if why := m.Launch.RoomPastFit(m.Q, agent, row, dest); why != "" {
-		return false, fmt.Sprintf("%s %s - not moving %s there", m.name(dest), why, addr.Ref(agent)), nil
+	if can := m.Launch.CanChoose(agent, dest); !can.OK {
+		return false, fmt.Sprintf("%s %s - not moving %s there", m.name(dest), can.Why, addr.Ref(agent)), nil
 	}
 	alive := m.sessionAlive(agent)
 	if !alive && !isClosed(row) {

@@ -82,6 +82,7 @@ type fakeUsage struct {
 	unfit   map[string]int     // StartFit: room of each account that does not fit
 	asked   *[]string          // the candidates PickAccount was given
 	names   map[string]string  // Label by account; unlisted is its key
+	refuse  map[string]bool    // accounts the pick refuses whatever their wall (a stale or unknown reading)
 }
 
 func (u fakeUsage) ManualSplit() bool { return u.manual }
@@ -128,11 +129,22 @@ func (u fakeUsage) Label(acct string) string {
 	return acct
 }
 func (fakeUsage) LongBlock() int { return 98 }
-func (u fakeUsage) PickAccount(c []string, _ string) string {
+
+// PickAccount takes pick when it is a candidate, else the first candidate under its wall that fits a start.
+func (u fakeUsage) PickAccount(c []string, a string) string {
 	if u.asked != nil {
 		*u.asked = c
 	}
-	return u.pick
+	c = slices.DeleteFunc(slices.Clone(c), func(acct string) bool { return u.refuse[acct] })
+	if slices.Contains(c, u.pick) {
+		return u.pick
+	}
+	for _, acct := range c {
+		if unfit, _ := u.StartFit(acct, a); unfit == "" && u.Admit(acct, a, "").Fits {
+			return acct
+		}
+	}
+	return ""
 }
 func (u fakeUsage) PickBeside(c []string, a string) string      { return u.PickAccount(c, a) }
 func (u fakeUsage) PickReasons([]string, string) []usage.Reason { return u.reasons }
@@ -376,7 +388,7 @@ func TestRoomIsTheLoggedInAccountNothingSaysIsBad(t *testing.T) {
 		t.Fatal(got)
 	}
 	r.l.Ports.Accounts = fakeAccounts{true}
-	if got := r.l.FindRoom("ann"); got != "a" {
+	if got := r.l.placed("ann"); got != "a" {
 		t.Fatalf("first fit: %q", got)
 	}
 	r.l.Ports.Usage = fakeUsage{pick: "b"}
@@ -402,7 +414,7 @@ func TestAWalledWakeNamesTheAccountThatFreesFirst(t *testing.T) {
 		return AccountStatus{Exists: true, ShortTrusted: &pct, ShortLabel: "5h", ShortReset: reset}
 	}
 	r.l.Ports.Usage = fakeUsage{by: map[string]AccountStatus{"a": walled(97, 2000), "b": walled(99, 1000)}}
-	if r.l.FindRoom("ann") != "" {
+	if r.l.placed("ann") != "" {
 		t.Fatal("a full account has no room")
 	}
 	row := &db.AgentState{Agent: "ann", ClosedAt: sql.NullInt64{Int64: 5, Valid: true}}
@@ -423,7 +435,7 @@ func TestAWalledWakeNamesTheAccountThatFreesFirst(t *testing.T) {
 		t.Fatal(got)
 	}
 	// One person-chosen account says what stands against it.
-	if got := r.l.RoomOn(r.l.Q, "ann", row, "a"); got != "is not a place for it: 5h usage at the wall (97%)" {
+	if got := r.l.CanTake("ann", "a", ForAPerson).Why; got != "cannot take it: 5h usage at the wall (97%)" {
 		t.Fatal(got)
 	}
 	// A start with every account paused waits on one, as at a wall, rather than being refused at the launch.
@@ -564,38 +576,30 @@ func TestAResumeWaitsOnItsOwnAccountOnlyWhileItIsPaused(t *testing.T) {
 	}
 }
 
-// A move off its own account goes to the other account with the most headroom (no week can be read here), never a walled or paused one;
-// no older waiter is counted ahead, and how many are on an account holds nothing.
-func TestAMoveGoesToTheMostHeadroomPastWallsAndPausesNotPastAnyCount(t *testing.T) {
+// Place hands the pick every account the agent may use, less a paused one and those this attempt left out, and goes where it says; a
+// walled account is the pick's to refuse.
+func TestPlaceGoesWhereThePickSaysOverTheAccountsItMayUse(t *testing.T) {
 	r := newLaunchRig(t)
 	pct := 10
 	ok := AccountStatus{Exists: true, ShortTrusted: &pct}
-	hot := AccountStatus{Exists: true, ShortTrusted: func() *int { n := 99; return &n }()}
-	r.l.Ports.Accounts = fakeAccounts{true}
+	var asked []string
 	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
-	r.l.Ports.WaitingFor = func(db.Q, string) bool { return true }
-	r.l.Ports.Usage = fakeUsage{st: ok, by: map[string]AccountStatus{"walled": hot, "paused": {Exists: true, ShortTrusted: &pct, Paused: true}},
-		head: map[string]float64{"a": 0.99, "walled": 0.95, "paused": 0.95, "b": 0.9, "c": 0.5}, others: 9}
+	r.l.Ports.Usage = fakeUsage{st: ok, by: map[string]AccountStatus{"paused": {Exists: true, ShortTrusted: &pct, Paused: true}}, pick: "b",
+		asked: &asked}
 	home, q := r.l.Home, r.l.Q
-	for _, a := range []string{"a", "b", "c", "walled", "paused"} {
+	for _, a := range []string{"a", "b", "c", "paused"} {
 		os.MkdirAll(teamtest.AccountDir(t, home, a), 0o755)
 	}
 	db.SetAgentState(q, "ann", states.Idle, 0, "")
-	db.SetClosed(q, "ann", "s-ann")
-	row, _ := db.GetAgentState(q, "ann")
-	if got := r.l.SlowestPaced(q, "ann", "a"); got != "b" {
-		t.Fatalf("the most headroom among the others that can take it: %q", got)
+	if got, why := r.l.Place("ann", map[string]string{"c": "did not start"}, ForTheDaemon); got != "b" || !slices.Equal(asked, []string{"a", "b"}) {
+		t.Fatalf("%q %q, the pick asked over %v", got, why, asked)
 	}
-	if got, why := r.l.RoomNow(q, "ann", "a"); got != "b" {
-		t.Fatalf("a person's start: %q %s", got, why)
-	}
-	if why := r.l.RoomOn(q, "ann", row, "paused"); why != "is paused" {
+	if why := r.l.CanTake("ann", "paused", ForAPerson).Why; why != "is paused" {
 		t.Fatalf("a move onto a paused account: %q", why)
 	}
-	for _, a := range []string{"b", "c"} {
-		os.RemoveAll(teamtest.AccountDir(t, home, a))
-	}
-	if got, why := r.l.RoomElsewhere(q, "ann", map[string]string{"a": ""}, false); got != "" || !strings.HasPrefix(why, "no account can take one more agent") {
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, ShortTrusted: func() *int { n := 99; return &n }()},
+		by: map[string]AccountStatus{"paused": {Exists: true, Paused: true}}}
+	if got, why := r.l.Place("ann", nil, ForTheDaemon); got != "" || !strings.HasPrefix(why, "no account can take one more agent") {
 		t.Fatalf("only walled and paused left: %q %s", got, why)
 	}
 }
@@ -847,40 +851,22 @@ func TestAFreshStartListsMessagesWithItsTasksOpener(t *testing.T) {
 	}
 }
 
-func TestAMoveGoesWhereTheWeekRunsOutFirstAndAColdRepickNeedsAClearGain(t *testing.T) {
+func TestAUsageMoveGoesOnlyWhereANewStartFitsAndAColdRepickNeedsAClearGain(t *testing.T) {
 	r := newLaunchRig(t)
-	for _, a := range []string{"a", "b", "c"} {
+	for _, a := range []string{"a", "b"} {
 		if err := os.MkdirAll(teamtest.AccountDir(t, r.l.Home, a), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	q := r.l.Q
-	db.SetAgentState(q, "ann", states.Idle, 0, "")
-	db.SetClosed(q, "ann", "s-ann")
-	// a has the most headroom against its pace line but its week lasts longest; c's week runs out first.
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, head: map[string]float64{"a": 0.3, "b": 0.1, "c": 0.05},
-		urgent: map[string]float64{"a": 0.8, "b": 1.5, "c": 2.4}}
-	if got, why := r.l.RoomElsewhere(q, "ann", map[string]string{"x": "not here"}, false); got != "c" {
-		t.Errorf("the account whose unused week runs out first: %q %q", got, why)
+	if err := db.SetAgentState(r.l.Q, "ann", states.Idle, 0, ""); err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := r.l.RoomElsewhere(q, "ann", map[string]string{"c": "full"}, false); got != "b" {
-		t.Errorf("then the next: %q", got)
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "a", unfit: map[string]int{"a": 20}}
+	if got, _ := r.l.Place("ann", nil, ForTheDaemon); got != "a" {
+		t.Errorf("a start goes where the pick says: %q", got)
 	}
-	// As a new start: c's week is the most urgent, but past the move lines it is not a first choice while b fits.
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, urgent: map[string]float64{"a": 0.8, "b": 1.5, "c": 2.4},
-		unfit: map[string]int{"a": 20, "c": 5}}
-	if got, why := r.l.RoomElsewhere(q, "ann", nil, false); got != "b" {
-		t.Errorf("the one that fits, before a more urgent one that does not: %q %q", got, why)
-	}
-	if got, _ := r.l.RoomElsewhere(q, "ann", map[string]string{"b": "full"}, false); got != "a" {
-		t.Errorf("none fits: the most room under its wall: %q", got)
-	}
-	if got, why := r.l.RoomElsewhere(q, "ann", map[string]string{"b": "full"}, true); got != "" || !strings.Contains(why, "a: unfit") {
+	if got, why := r.l.PlaceFit("ann", nil); got != "" || !strings.Contains(why, "a: unfit") {
 		t.Errorf("a usage move with none that fits goes nowhere: %q %q", got, why)
-	}
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, head: map[string]float64{"a": 0.3, "b": 0.1}}
-	if got, _ := r.l.RoomElsewhere(q, "ann", nil, false); got != "a" {
-		t.Errorf("with no week readable, the most headroom as before: %q", got)
 	}
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, urgent: map[string]float64{"a": 1.0, "b": 1.4, "c": 1.6}}
 	for to, want := range map[string]bool{"b": false, "c": true, "x": true} {
@@ -1081,7 +1067,7 @@ func TestAStartKeepsWhatItsSettingsChanged(t *testing.T) {
 
 // pastFitRig has five accounts: c with the most headroom of those a person may choose; d with less; walled at its wall, with the most
 // headroom of all; paused; own, the one left out.
-func pastFitRig(t *testing.T) (*launchRig, *db.AgentState) {
+func pastFitRig(t *testing.T) *launchRig {
 	t.Helper()
 	r := newLaunchRig(t)
 	hot := AccountStatus{Exists: true, ShortTrusted: func() *int { n := 99; return &n }()}
@@ -1095,35 +1081,34 @@ func pastFitRig(t *testing.T) (*launchRig, *db.AgentState) {
 		os.MkdirAll(teamtest.AccountDir(t, r.l.Home, a), 0o755)
 	}
 	db.SetAgentState(r.l.Q, "ann", states.Idle, 0, "")
-	row, _ := db.GetAgentState(r.l.Q, "ann")
-	return r, row
+	return r
 }
 
 func TestTheClosestAccountIsTheMostHeadroomAPersonMayChoose(t *testing.T) {
-	r, row := pastFitRig(t)
-	if got := r.l.ClosestRoom(r.l.Q, "ann", row, map[string]string{"own": ""}); got != "c" {
+	r := pastFitRig(t)
+	if got := r.l.Closest("ann", map[string]string{"own": ""}); got != "c" {
 		t.Fatalf("most headroom past a wall, a paused account and the one left out: %q", got)
 	}
-	if got := r.l.ClosestRoom(r.l.Q, "ann", row, map[string]string{"own": "", "c": "", "d": ""}); got != "" {
+	if got := r.l.Closest("ann", map[string]string{"own": "", "c": "", "d": ""}); got != "" {
 		t.Fatalf("nothing past a wall or a paused account: %q", got)
 	}
 }
 
 func TestAPinOffersNothingAndRefusesAnotherAccount(t *testing.T) {
-	r, row := pastFitRig(t)
+	r := pastFitRig(t)
 	teamtest.Set(t, r.l.Home, "ann", "account", "own")
-	if got := r.l.ClosestRoom(r.l.Q, "ann", row, nil); got != "" {
+	if got := r.l.Closest("ann", nil); got != "" {
 		t.Fatalf("a pinned agent goes nowhere: %q", got)
 	}
-	if why := r.l.RoomPastFit(r.l.Q, "ann", row, "c"); !strings.Contains(why, "pinned") {
+	if why := r.l.CanChoose("ann", "c").Why; !strings.Contains(why, "pinned") {
 		t.Fatalf("%q", why)
 	}
 }
 
 func TestAPersonsChoiceStillMeetsTheWallAndThePause(t *testing.T) {
-	r, row := pastFitRig(t)
+	r := pastFitRig(t)
 	for acct, ok := range map[string]bool{"c": true, "walled": false, "paused": false, "nowhere": false} {
-		if why := r.l.RoomPastFit(r.l.Q, "ann", row, acct); (why == "") != ok {
+		if why := r.l.CanChoose("ann", acct).Why; (why == "") != ok {
 			t.Errorf("%s: %q", acct, why)
 		}
 	}
@@ -1216,12 +1201,12 @@ func TestAnAgentOnARunnerIsChosenAnAccountLoggedInThere(t *testing.T) {
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, asked: &asked}
 	devices := fakeDevices{"on": {"ann": "box"}, "box": {"main": "/r/main", "far": "/r/far"}}
 	r.l.Ports.Devices = devices
-	r.l.FindRoom("ann")
+	r.l.placed("ann")
 	if slices.Sort(asked); !slices.Equal(asked, []string{"far", "main"}) {
 		t.Fatalf("on box the pick is among %v", asked)
 	}
 	r.l.Ports.Devices = fakeDevices{"on": {}}
-	r.l.FindRoom("ann")
+	r.l.placed("ann")
 	if slices.Sort(asked); !slices.Equal(asked, []string{"far", "main", "spare"}) {
 		t.Fatalf("on this machine the pick is among %v", asked)
 	}

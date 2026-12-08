@@ -116,17 +116,17 @@ type Launch interface {
 	// Placing holds every other placement off until the returned func is called: the choice and its wake_reserved are one step.
 	Placing() func()
 	NoRoom(agent string) string
-	// SlowestPaced is the account other than skip that can take the agent and whose week runs out soonest, "" when none can.
-	SlowestPaced(q db.Q, agent string, skip string) string
-	// RoomElsewhere is the same pick with every account in exclude left out (name -> why); the second result says why none has room.
-	// fitOnly takes only an account that fits, with no most-room fallback: a usage move does not go where it would not last.
-	RoomElsewhere(q db.Q, agent string, exclude map[string]string, fitOnly bool) (account, why string)
-	// RoomOn is why acct cannot take the agent, "" when it can.
-	RoomOn(q db.Q, agent string, row *db.AgentState, acct string) string
-	// ClosestRoom is, when no account has room, the account closest to it: no wall and not paused, only short of the room test. "" for none.
-	ClosestRoom(q db.Q, agent string, row *db.AgentState, exclude map[string]string) string
-	// RoomPastFit is RoomOn for a person who chose acct knowing it has little room: it still refuses a wall, a paused account and a pin.
-	RoomPastFit(q db.Q, agent string, row *db.AgentState, acct string) string
+	// CanTake is whether agent may run on acct now: the one check a start, a wake, a move and a handoff share.
+	CanTake(agent, acct string, by Asker) Verdict
+	// CanChoose is CanTake for an account a person chose knowing it has little room: only its wall is tested.
+	CanChoose(agent, acct string) Verdict
+	// Place is the account agent goes on, the one ranking, with the accounts this attempt found failing in exclude (name -> why); the
+	// second result says why none can take it.
+	Place(agent string, exclude map[string]string, by Asker) (account, why string)
+	// PlaceFit is Place held to an account a new start fits on: a usage move does not go where it would not last.
+	PlaceFit(agent string, exclude map[string]string) (account, why string)
+	// Closest is, when no account has room, the account a person is offered: Place's ranking over those with no wall and not paused.
+	Closest(agent string, exclude map[string]string) string
 	// WorthRepick is whether a closed agent's cold wake should land on to instead of its own account: to's unused week runs out faster by
 	// usage.RepickGain, or one of them cannot be read.
 	WorthRepick(own, to string) bool
@@ -136,8 +136,6 @@ type Launch interface {
 	AccountUsage(acct string) AccountStatus
 	// AccountLabel is the account's name as a person sees it, the key when it has none.
 	AccountLabel(acct string) string
-	// RoomNow is a person's start off skip: the account with the most headroom, no older waiter ahead of it.
-	RoomNow(q db.Q, agent string, skip string) (account, why string)
 }
 
 // Spawner starts an agent in a worktree.
