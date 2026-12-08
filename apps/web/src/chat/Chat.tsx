@@ -1,4 +1,5 @@
 import { LinesLoading, Spinner } from '#src/ui/Loading.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
 import { knownUpTo, screenToOpen } from '@handline/app-core/chat';
@@ -41,7 +42,6 @@ import { useChatScroll } from '#src/chat/useChatScroll.ts';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
 import { Boundary } from '#src/ui/Boundary.tsx';
-import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
@@ -130,10 +130,7 @@ export function Chat({ agent }: { agent: string }) {
           loading={loading}
           failed={(retry) => (
             <Shell>
-              <div className="flex items-center gap-3 text-sm text-danger">
-                Chat did not load.
-                <Button onClick={retry}>Retry</Button>
-              </div>
+              <LoadFailed what="Chat" retry={retry} layout="page" className="mx-auto" />
             </Shell>
           )}
         >

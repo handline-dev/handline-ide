@@ -1,6 +1,7 @@
 // Settings > Cluster: its name, then every device in one list with its load and version (ClusterList), this Mac first; a row opens its
 // page. Under it, where agents run; at the foot, the battery switch, Auto or Manual for a lent Mac taking the master's build, and the
 // reclaim time.
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useSettings, useWrite } from '@handline/app-data';
@@ -175,7 +176,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
         )}
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
-      {q.error && <p className="text-sm text-danger">Devices did not load.</p>}
+      {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}
       {recent.length > 0 && list(recent)}
       {old.length > 0 && (
         <div className="flex flex-col gap-2">

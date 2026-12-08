@@ -285,7 +285,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
                   ))}
                 </div>
               )}
-              {i === 0 && list.isError && <LoadFailed what="Agents" retry={list.refetch} className="px-2" />}
+              {i === 0 && list.isError && <LoadFailed what="Agents" retry={list.refetch} busy={list.isFetching} className="px-2" />}
               <AgentRows
                 agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
                 pick={pick}

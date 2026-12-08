@@ -230,6 +230,9 @@ export function useDevices() {
   return {
     loading: list.isPending || nodes.isPending || status.isPending,
     error: list.isError,
+    failure: list.error,
+    retry: list.refetch,
+    retrying: list.isFetching,
     rows,
     /** The cluster's newest version when newer than the master's build, else ''. */
     newest: nodes.data?.newest ?? '',

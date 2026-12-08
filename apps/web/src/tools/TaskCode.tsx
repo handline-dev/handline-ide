@@ -1,4 +1,5 @@
 import type { Methods } from '@handline/client';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { FileDiff } from 'lucide-react';
 import { count } from '#src/format/count.ts';
@@ -108,7 +109,8 @@ export function TaskCode({ task }: { task: number }) {
   const all = useRead('task.changes', { task });
   const one = useRead('task.changes', { task, commit: commit ?? undefined }, { enabled: !!commit });
   if (all.isPending) return <LinesLoading label="Loading the changes" />;
-  if (all.isError || !all.data) return <p className="p-4 text-sm text-danger">The changes did not load.</p>;
+  if (all.isError || !all.data)
+    return <LoadFailed what="Changes" retry={all.refetch} error={all.error} busy={all.isFetching} layout="page" className="m-auto" />;
   if (!all.data.commits.length) return <p className="p-4 text-sm text-muted">No commits on this task yet.</p>;
   const shown = commit ? one.data : all.data;
   return (
