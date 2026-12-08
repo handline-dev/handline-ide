@@ -1,12 +1,13 @@
-import { ChevronRight, Download, Play, RotateCw } from 'lucide-react';
+import { ChevronRight, Download, LogOut, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
+import type { ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { failureOf, updateStep } from '#src/connection/failure.ts';
 import { useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { leave } from '#src/sidebar/ClusterButton.tsx';
 import { ModalFrame, StandingModal } from '#src/ui/modal.tsx';
 
 /** The desktop app's daemon, as its shell says it; null outside the shell. While `reloadWhenUp`, the page loads again once the daemon
@@ -61,12 +62,12 @@ export function Stopped({
         footer={
           said.newer ? (
             <UpdateNow u={u} onLooked={setLooked} />
+          ) : retry ? (
+            <Button variant="primary" icon={failed ? <Play /> : <RotateCw />} autoFocus onClick={retry}>
+              Try again
+            </Button>
           ) : (
-            retry && (
-              <Button variant="primary" icon={failed ? <Play /> : <RotateCw />} autoFocus onClick={retry}>
-                Try again
-              </Button>
-            )
+            <WayOut u={u} onLooked={setLooked} />
           )
         }
       >
@@ -107,6 +108,22 @@ function UpdateNow({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looke
     <Button variant="primary" icon={<Download />} autoFocus busy={looking || step === 'wait'} onClick={press}>
       Update
     </Button>
+  );
+}
+
+/** Nothing to try again: Leave when this Mac's board is a cluster it joined, and Update. */
+function WayOut({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looked) => void }) {
+  const [own, setOwn] = useState<ShellCluster | null>(null);
+  useEffect(() => shell()?.onClusters?.((list) => setOwn(list.find((c) => c.id === '') ?? null)), []);
+  return (
+    <>
+      {own && (
+        <Button icon={<LogOut />} onClick={() => void leave('', own.name)}>
+          Leave {own.name}
+        </Button>
+      )}
+      <UpdateNow u={u} onLooked={onLooked} />
+    </>
   );
 }
 
