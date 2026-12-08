@@ -16,7 +16,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
-	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // Before a machine has an open session to average, a session picked for it counts as one core busy and this much memory.
@@ -342,12 +341,7 @@ func (p *Placer) room(node string) (Room, error) {
 	return r, nil
 }
 
-func (p *Placer) name(node string) string {
-	if name, err := db.NodeName(p.DB, node, sysres.MachineName()); err == nil && name != "" {
-		return name
-	}
-	return node
-}
+func (p *Placer) name(node string) string { return p.Reg.NodeName(node) }
 
 // needOf is what agent's session needs: its machine, the master's for one on no roster or whose workspace names none, and its vendor's CLI.
 func (p *Placer) needOf(agent string) (need, error) {
