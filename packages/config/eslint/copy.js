@@ -36,6 +36,7 @@ export const BANNED = [
   'Founder',
   'Add workspace',
   'Make your workspace',
+  'HR',
 ];
 const bannedRe = new RegExp(`\\b(?<word>${BANNED.join('|')})\\b`, 'i');
 export const bannedWord = (s) => s.match(bannedRe)?.groups?.word ?? null;

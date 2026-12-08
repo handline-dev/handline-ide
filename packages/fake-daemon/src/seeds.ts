@@ -291,7 +291,7 @@ export const SEEDS: Record<string, Seed> = {
       d,
       kind: 'no_session',
       title: "Woke but didn't start",
-      text: 'Could not start: no session came up after 3 wakes.',
+      text: "Couldn't start after 3 tries",
       detail: 'terminal %91 exited before claude printed its prompt',
     }),
   'stall-trust': (d) =>

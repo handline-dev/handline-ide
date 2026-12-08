@@ -99,7 +99,7 @@ const MARKED: {
   {
     name: inOffice('checker'),
     state: 'stalled',
-    status: { state: 'stopped', reason: 'stalled', text: 'Start failed: no session came up' },
+    status: { state: 'stopped', reason: 'stalled', text: "Couldn't start" },
   },
   { name: inOffice('sleeper'), state: 'closed', status: { state: 'off', reason: '', text: '' } },
 ];
