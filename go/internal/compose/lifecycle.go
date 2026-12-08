@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/handline/handline/go/internal/placement"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	cli "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/peerinbox"
-	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/claudetrust"
+	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/lock"
@@ -50,8 +51,10 @@ type Lifecycle struct {
 	// Desks is the worktree pool a start or a wake takes a desk from.
 	Desks *worktreepool.Pool
 
-	// Gate holds the daemon's own starts while the machine is over a load limit (agent.force_start passes it).
+	// Gate holds the daemon's own starts while new work is paused or the agent's machine cannot take it (agent.force_start passes a CPU limit).
 	Gate *loadgate.Gate
+	// Active is how many agents are mid-turn now.
+	Active func() int
 
 	usage  *usage.Env
 	roster *team.Roster
@@ -172,16 +175,16 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	launcher.Ports.WaitingFor = waiting
 	startsHeld := func() string { _, why := pause.StartsHeld(q, nowOf(cfg.Now)()); return why }
-	gate := &loadgate.Gate{Limits: func() loadgate.Limits { return loadgate.LimitsOf(usage.LoadConfig(home)) },
-		// A read that fails counts none mid-turn, which holds nothing: the gate must never be what stalls work.
-		Active: func() int {
-			by, _ := uenv.ActiveByAccount(q)
-			n := 0
-			for _, agents := range by {
-				n += len(agents)
-			}
-			return n
-		}, Machine: cfg.Machine, Now: cfg.Now,
+	// A read that fails counts none mid-turn.
+	active := func() int {
+		by, _ := uenv.ActiveByAccount(q)
+		n := 0
+		for _, agents := range by {
+			n += len(agents)
+		}
+		return n
+	}
+	gate := &loadgate.Gate{Now: cfg.Now,
 		Paused: func(agent string) string {
 			if why := startsHeld(); why != "" {
 				return why
@@ -191,16 +194,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			}
 			return ""
 		}}
-	// The start and delivery paths hold work with the ceiling on it; the agent view shows the hold as it stands (gate.Held).
-	forWork := func(agent string) string {
-		return gate.ForWork(agent, func(why string) {
-			if _, err := db.AddEvent(q, agent, "load_limit_passed", db.KV{K: "held", V: why}, db.KV{K: "by", V: "ceiling"}); err != nil {
-				cfg.Log("%s: load ceiling pass not recorded: %v", agent, err)
-			}
-			cfg.Log("  %s: held %s by the load, now let go once - %s", agent, loadgate.Ceiling, why)
-		})
-	}
-	lc.Env.LoadHeld = forWork
+	lc.Env.LoadHeld = gate.Held
 	lc.Env.Paused = startsHeld
 	freshCfg := tickConfig{roster: roster, set: settings}
 	lc.Env.FreshHeld = func(q db.Q, agent string, rid int64) (bool, error) {
@@ -232,12 +226,21 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		Delivery: lc.Env, Handoff: hp, Term: termPort{tm}, Blocked: noBlocked{}, Launch: launchPort, Spawn: spawns,
 		Agents: agentsPort{home: home, roster: roster, accounts: accounts, env: lc.Env, usage: uenv}, Status: &lifecycle.StatusAdapter{Env: uenv, Q: q},
 		Observe: observer{p: p}, Typing: terminalLock{home: p.home}, TermRun: termRun{p}, Desks: desks, Locks: p.Locks, OnLaunch: onLaunch,
-		LoadHeld: forWork, FreshOwed: func(q db.Q, agent string) (bool, error) { return tick.FreshOwed(q, freshCfg, agent) },
+		LoadHeld: gate.Held, FreshOwed: func(q db.Q, agent string) (bool, error) { return tick.FreshOwed(q, freshCfg, agent) },
 		OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged,
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() }}
-	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, usage: uenv, roster: roster, term: tm,
-		runsClaude: func(agent string) bool { return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor }}
+	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, Active: active, usage: uenv, roster: roster, term: tm,
+		runsClaude: func(agent string) bool {
+			return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor
+		}}
 	hp.limit = tickUsage{roster: roster}.ContextLimit
+	if pl, ok := placerOf(cfg); ok {
+		// A person's force start or message passes the CPU limit; a read that fails passes nothing.
+		pl.Passes = func(agent string) bool {
+			waits, _ := m.PersonWaits(agent)
+			return gate.Passed(agent) || waits
+		}
+	}
 	hp.mover = func() *lifecycle.Mover { return p.LC.Mover }
 	m.RefreshView = func(agent string) {
 		if v := p.view.Load(); v != nil {
@@ -434,6 +437,15 @@ func homeShort(path string) string {
 		return "~/" + rest
 	}
 	return path
+}
+
+// placerOf is the placer the runners place sessions with, false when there is none.
+func placerOf(cfg Config) (*placement.Placer, bool) {
+	if cfg.Nodes == nil {
+		return nil, false
+	}
+	pl, ok := cfg.Nodes.Placer.(*placement.Placer)
+	return pl, ok && pl != nil
 }
 
 func nowOf(f func() time.Time) func() time.Time {

@@ -117,7 +117,7 @@
   {
    "name": "agent.force_start.state_gate_refuses_an_agent_the_load_does_not_hold",
    "spec": "agent.force_start",
-   "about": "An agent the machine's load holds nothing of is refused with gate state, the action's own words kept. Needs --var running_agent: an agent with a session in a turn.",
+   "about": "An agent its machine's CPU limit holds nothing of is refused with gate state, the action's own words kept. Needs --var running_agent: an agent with a session in a turn.",
    "as": "founder",
    "steps": [
     {

@@ -227,11 +227,11 @@ export type DaemonKeepAwake = {
   since?: Timestamp;
 };
 
-/** The machine's state in one line. held, the first that applies: the founder's pause (daemon.pause); the load holding starts (Resources.start_hold, by its own rules); any needs_you item; any agent whose status reason is full or wall, with the count in text. near, when nothing holds: the load per core at least its limit less 10 percentage points (load_per_core_pct), or free memory less than its limit plus 10 (ram_free_min_pct), when that limit is set; never before the first measure. host_active_cap is never near: at it, starts are held. status.changed is told within 10 s of a change of level or text. */
+/** The machine's state in one line. held, the first that applies: the founder's pause (daemon.pause); this machine at its CPU limit (Resources.start_hold); any needs_you item; any agent whose status reason is full or wall, with the count in text. ok when nothing holds. status.changed is told within 10 s of a change of level or text. */
 export type DaemonHealth = {
-  /** held: something holds new work back now. near: nothing does, but a machine limit that is set is close. ok: neither. A client with no connection shows down itself; the daemon never says it. */
-  level: "ok" | "near" | "held";
-  /** One line for a person naming what set the level, for held and near; empty for ok. */
+  /** held: something holds new work back now. ok: nothing does. A client with no connection shows down itself; the daemon never says it. */
+  level: "ok" | "held";
+  /** One line for a person naming what set the level, for held; empty for ok. */
   text: string;
   /** When this level began; started_at when it has not changed since the start. */
   since: Timestamp;
@@ -416,14 +416,6 @@ export type SettingsValues = {
   push_by_hand?: boolean;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. */
   push_sound?: boolean;
-  /** Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load). */
-  host_active_cap?: number;
-  /** Most 1-minute load per core, in percent (150 is 1.5 per core); 0 is off, the default (the limits wait for a limit based on what an agent's processes use). Over it the daemon starts no new work. */
-  load_per_core_pct?: number;
-  /** Least free memory, in percent of all; 0 is off, the default. Under it the daemon starts no new work. */
-  ram_free_min_pct?: number;
-  /** Least free disk on the volume the daemon home is on, in GB; 0 is off, the default. The disk needs-you item uses it as its floor when it is set, else 10 GB. */
-  disk_free_min_gb?: number;
   /** Where each account's pace line ends: its weekly usage, in percent, at the end of its week (its weekly reset, or its subscription end when that comes first). Under 100 because a reading lags by minutes. */
   pace_target_pct?: number;
   /** How far, in points of the week, an account may run ahead of its pace line and read as ahead rather than over (Account.pace.state). It holds no start. */
@@ -542,14 +534,6 @@ export type SettingsChanges = {
   push_by_hand?: boolean | null;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default). */
   push_sound?: boolean | null;
-  /** Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load). null removes the key (back to the default). */
-  host_active_cap?: number | null;
-  /** Most 1-minute load per core, in percent (150 is 1.5 per core); 0 is off, the default (the limits wait for a limit based on what an agent's processes use). Over it the daemon starts no new work. null removes the key (back to the default). */
-  load_per_core_pct?: number | null;
-  /** Least free memory, in percent of all; 0 is off, the default. Under it the daemon starts no new work. null removes the key (back to the default). */
-  ram_free_min_pct?: number | null;
-  /** Least free disk on the volume the daemon home is on, in GB; 0 is off, the default. The disk needs-you item uses it as its floor when it is set, else 10 GB. null removes the key (back to the default). */
-  disk_free_min_gb?: number | null;
   /** Where each account's pace line ends: its weekly usage, in percent, at the end of its week (its weekly reset, or its subscription end when that comes first). Under 100 because a reading lags by minutes. null removes the key (back to the default). */
   pace_target_pct?: number | null;
   /** How far, in points of the week, an account may run ahead of its pace line and read as ahead rather than over (Account.pace.state). It holds no start. null removes the key (back to the default). */
@@ -722,7 +706,7 @@ export type Resources = {
     /** Free space of the volume the daemon home is on. */
     disk_free_bytes: number;
     disk_total_bytes: number;
-    /** load_1m divided by cores; the load limit is compared with this (150 percent is 1.5). */
+    /** load_1m divided by cores (150 percent is 1.5). */
     load_per_core: number;
     /** ram_free_bytes in percent of ram_total_bytes; the free-memory floor is compared with this. */
     ram_free_pct: number;
@@ -734,7 +718,7 @@ export type Resources = {
     /** Resident memory summed over every agent's tree. */
     rss_bytes: number;
   };
-  /** Why the daemon starts no new work now (the machine is over a load limit: text names the limit, as the status reason load does), null when starts may go. Level-triggered on the same measure; a machine with no agent mid-turn never holds. */
+  /** Why this machine holds new sessions now (it is at its CPU limit while an agent on it is mid-turn: text names the machine, as the status reason load does), null when starts may go. Level-triggered on the latest measure. */
   start_hold: string | null;
 };
 
@@ -786,7 +770,7 @@ export type ReadCursor = {
 
 /** Something the machine needs of the founder, which no agent has: not a task and not an inbox message. */
 export type MachineNeed = {
-  /** disk: free space is under the floor (config disk_free_min_gb, else 10 GB). It stays until space is back over the floor plus 2 GB. */
+  /** disk: free space is under 10 GB. It stays until space is back over the floor plus 2 GB. */
   kind: "disk";
   since: Timestamp;
   /** The item in plain words, with the free space in it. */

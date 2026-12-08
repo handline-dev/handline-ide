@@ -1,41 +1,37 @@
 package compose
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/internal/housekeeping"
+	"github.com/handline/handline/go/internal/sessionrpc"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
-	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
-func TestForceStartPassesOnlyWorkTheLoadHolds(t *testing.T) {
-	machine := &sysres.Machine{Cores: 4, Load1: 2, RAMTotal: 100, RAMFree: 50}
-	p, home := rigWith(t, func(c *Config) { c.Machine = func() *sysres.Machine { return machine } })
+func TestForceStartPassesOnlyWorkACPULimitHolds(t *testing.T) {
+	p, home := rigWith(t, func(*Config) {})
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
 	c := controls{p: p, lc: lc}
-	os.WriteFile(filepath.Join(home, "config.yaml"), []byte("load_per_core_pct: 150\n"), 0o644)
-	db.SetAgentState(p.db, "alice", states.Running, 0, "") // one mid-turn, so a start may be held
-	p.db.Exec("UPDATE agent_state SET account = 'a' WHERE agent = 'alice'")
+	machine := ""
+	lc.Gate.Paused = func(string) string { return machine }
 	db.AddPending(p.db, "bob", "job", 1)
 	if ok, said, _ := c.ForceStart("bob"); ok || said != "Nothing holds bob back: it starts by itself." {
-		t.Fatalf("under the limits: %v %q", ok, said)
+		t.Fatalf("nothing holds: %v %q", ok, said)
 	}
-	machine.Load1 = 8 // 2.00 per core
-	if lc.Gate.Held("bob") == "" {
-		t.Fatal("over the load limit and not held")
+	machine = pause.MachineHeld("Mac mini is set to Off")
+	if ok, said, _ := c.ForceStart("bob"); ok || said != "A force start does not pass this: Mac mini is set to Off. It starts when its machine can take it." {
+		t.Fatalf("a machine that cannot run it: %v %q", ok, said)
 	}
+	machine = loadgate.Busy("Mac mini is at its CPU limit")
 	if ok, said, _ := c.ForceStart("carol"); ok || said != "Nothing to start: carol has no work waiting." {
 		t.Fatalf("nothing waits for carol: %v %q", ok, said)
 	}
 	ok, said, err := c.ForceStart("bob")
-	if err != nil || !ok || said != "Starting bob now, even though the computer is busy right now." {
+	if err != nil || !ok || said != "Starting bob now, even though Mac mini is at its CPU limit." {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if lc.Gate.Held("bob") != "" || lc.Gate.Held("carol") == "" {
@@ -46,14 +42,9 @@ func TestForceStartPassesOnlyWorkTheLoadHolds(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("the force start is not on the timeline: %d", n)
 	}
-}
-
-func TestTheDiskWarningFloorStaysWhileTheHoldIsOff(t *testing.T) {
-	if got := diskWarnFloor(0); got != housekeeping.DiskLow {
-		t.Errorf("hold off: warns under %d, want %d", got, housekeeping.DiskLow)
-	}
-	if got := diskWarnFloor(20); got != 20*housekeeping.GB {
-		t.Errorf("hold set: warns under %d", got)
+	c.Unpass("bob")
+	if lc.Gate.Held("bob") == "" {
+		t.Fatal("a pass taken back still lets bob past")
 	}
 }
 
@@ -83,5 +74,21 @@ func TestThePauseHoldsThroughTheGateAndAForceStartDoesNotPassIt(t *testing.T) {
 	pause.Clear(p.db)
 	if lc.Gate.Held("bob") != "" {
 		t.Fatal("held after the pause ended")
+	}
+}
+
+// A person's own wake passes its machine's CPU limit as a force start does; the daemon's or an agent's does not.
+func TestAPersonsWakePassesTheCPULimit(t *testing.T) {
+	p, home := rigWith(t, func(*Config) {})
+	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
+	c := controls{p: p, lc: lc}
+	lc.Gate.Paused = func(string) string { return loadgate.Busy("Mac mini is at its CPU limit") }
+	_, _, _ = c.Wake(sessionrpc.Call{By: "carol"}, "bob")
+	if lc.Gate.Passed("bob") {
+		t.Fatal("an agent's wake passed the CPU limit")
+	}
+	_, _, _ = c.Wake(sessionrpc.Call{Person: true, By: "founder"}, "bob")
+	if !lc.Gate.Passed("bob") || lc.Gate.Held("bob") != "" {
+		t.Fatal("a person's wake did not pass the CPU limit")
 	}
 }

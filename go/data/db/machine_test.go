@@ -78,3 +78,40 @@ func TestANodeIsNamedByItsDevice(t *testing.T) {
 		t.Fatalf("no row: %q %v", got, err)
 	}
 }
+
+// An agent mid-turn counts on the machine its session was placed on; one placed on none counts on this machine only.
+func TestMidTurnOnCountsOpenRunningSessionsByMachine(t *testing.T) {
+	q := open(t)
+	on := func(node string, self bool) bool {
+		t.Helper()
+		got, err := MidTurnOn(q, node, self)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	const here, elsewhere = true, false
+	if on("m0", here) {
+		t.Fatal("no agent at all")
+	}
+	if _, err := q.Exec("INSERT INTO agent_state(agent, state, updated) VALUES('a1', 'RUNNING', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if !on("m0", here) || on("r1", elsewhere) {
+		t.Fatal("a session placed on no machine runs on this one only")
+	}
+	if _, err := q.Exec("UPDATE agent_state SET node = 'r1'"); err != nil {
+		t.Fatal(err)
+	}
+	if on("m0", here) || !on("r1", elsewhere) {
+		t.Fatal("a session on r1")
+	}
+	for _, change := range []string{"UPDATE agent_state SET state = 'IDLE'", "UPDATE agent_state SET state = 'RUNNING', closed_at = 5"} {
+		if _, err := q.Exec(change); err != nil {
+			t.Fatal(err)
+		}
+		if on("r1", elsewhere) {
+			t.Fatalf("after %s", change)
+		}
+	}
+}

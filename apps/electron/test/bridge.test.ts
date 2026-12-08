@@ -272,7 +272,7 @@ test('settings: the status bar resource area keys reach the daemon', async () =>
       return { accepted: true } as never;
     },
   });
-  const changes = { keep_awake: 'on', load_per_core_pct: 200, ram_free_min_pct: 5 };
+  const changes = { keep_awake: 'on' };
   for (const [key, value] of Object.entries(changes)) assert.equal((await s.set(top, { key, value })).ok, true, key);
   assert.deepEqual(
     sent,

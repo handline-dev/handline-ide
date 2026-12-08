@@ -13,14 +13,6 @@ export function bytesText(n: number): string {
   return `${Math.round(n / MB)} MB`;
 }
 
-/** The limits the daemon holds new starts at, as settings.get keeps them: 150 is 1.5 load per core, 10 is 10% memory free, 0 is never. */
-export type Limits = { load_per_core_pct: number; ram_free_min_pct: number };
-export const DEFAULT_LIMITS: Limits = { load_per_core_pct: 0, ram_free_min_pct: 0 };
-
-/** Whether the load is at the limit where the daemon holds new starts; a limit of 0 never holds. */
-export const loadFull = (r: Resources, limitPct: number): boolean => limitPct > 0 && r.machine.load_per_core * 100 >= limitPct;
-export const memoryLow = (r: Resources, floorPct: number): boolean => floorPct > 0 && r.machine.ram_free_pct < floorPct;
-
 export type UseRow = { agent: string; cpu: string; memory: string; cpuPct: number; rss: number };
 
 /** One row per agent, the heaviest first (CPU, then memory, then name), and the totals line over them. */

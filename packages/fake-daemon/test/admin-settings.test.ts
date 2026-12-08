@@ -36,10 +36,6 @@ const KEYS = [
   'landed_deadline_s',
   'pace_target_pct',
   'pace_burst_pct',
-  'host_active_cap',
-  'load_per_core_pct',
-  'ram_free_min_pct',
-  'disk_free_min_gb',
   'worktree_remove_on_sleep',
   'agents_memory_max_gb',
   'node_battery_switch',
@@ -58,22 +54,18 @@ const KEYS = [
   'undo_s',
 ];
 
-test('settings.get serves every SettingsValues key, a load limit reads back, and null restores the default', async () => {
+test('settings.get serves every SettingsValues key, a setting reads back, and null restores the default', async () => {
   const { client } = setup();
   await client.start();
   const first = await client.call('settings.get', {});
   assert.deepEqual(Object.keys(first.values).sort(), [...KEYS].sort());
-  assert.deepEqual(
-    [first.values.host_active_cap, first.values.load_per_core_pct, first.values.ram_free_min_pct, first.values.disk_free_min_gb],
-    [0, 0, 0, 0],
-  );
   assert.equal(first.timings.bg_grace_s, 300);
-  await client.call('setting.set', { key: 'load_per_core_pct', value: 200, request_id: 'l1-a' });
+  await client.call('setting.set', { key: 'pace_burst_pct', value: 20, request_id: 'l1-a' });
   await client.call('setting.set', { key: 'push_done', value: false, request_id: 'l1-a2' });
   const set = await client.call('settings.get', {});
-  assert.deepEqual([set.values.load_per_core_pct, set.values.push_done], [200, false]);
-  await client.call('setting.set', { key: 'load_per_core_pct', reset: true, request_id: 'l1-b' });
-  assert.equal((await client.call('settings.get', {})).values.load_per_core_pct, 0);
+  assert.deepEqual([set.values.pace_burst_pct, set.values.push_done], [20, false]);
+  await client.call('setting.set', { key: 'pace_burst_pct', reset: true, request_id: 'l1-b' });
+  assert.equal((await client.call('settings.get', {})).values.pace_burst_pct, 10);
   // how long a gate waits for a pull request to land: a week, until it is set
   assert.equal(first.values.landed_deadline_s, 604800);
   await client.call('setting.set', { key: 'landed_deadline_s', value: 172800, request_id: 'l1-f' });

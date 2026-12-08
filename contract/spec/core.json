@@ -328,7 +328,7 @@
    "owner": "Waits on its owner, busy with something text names.",
    "clock": "Waits for a time: until says when.",
    "move": "An account move is settling.",
-   "load": "The machine is over a load limit (host_active_cap, load_per_core_pct, ram_free_min_pct): the daemon starts none of its work until it is under, by itself; text names the limit that tripped. agent.force_start lets it go once. A message the person sends (the founder's or a paired device's) is never held by it: its agent wakes at once, and load_limit_passed is recorded in agent.timeline within 10 s of the send; the limit holds only agents' work and the daemon's own, and for at most 10 minutes: work held that long goes once, and load_limit_passed (by: ceiling) is recorded. A message held by the load is not a stuck delivery: no heal step or stuck card is made for it.",
+   "load": "The agent's machine is at its CPU limit (the machine's cpu_limit_pct) while an agent on it is mid-turn: the daemon opens no new session for the agent until it is under, by itself; text names the machine. A turn delivered to a session already open is not held. agent.force_start lets it past for its next start. A message the person sends (the founder's or a paired device's) is never held by it: its agent wakes at once, and load_limit_passed is recorded in agent.timeline within 10 s of the send. A message held by the load is not a stuck delivery: no heal step or stuck card is made for it.",
    "paused": "Paused (daemon.pause): the daemon starts none of an agent's work and none of its own; a turn already running goes to its end. A turn a person starts (a message a person sends, a person's own start or wake) and a restart are never held. A message an agent or the daemon sends waits too, unless its agent is mid-turn. Clocks keep running: a task's timeout and a gate's watch go on while paused, and only the turns they would start wait. It goes on at daemon.resume, or by itself at the pause's until; until is that time, null when there is none. agent.force_start does not pass it. A task is held the same way, mid-turn too, unless the founder sent it. When the pause is what keeps queued tasks from their agent, the agent's status is waiting, reason paused, with those tasks in tasks, oldest first, whether its session is up or not: task.send_now lets one of them go while the pause stays, daemon.resume lets everything go.",
    "wall": "The account it would run on is at a usage limit; until is when the window rolls over, null when not known.",
    "full": "Nothing may start where it would run: its workspace has its agent_cap mid-turn, or its account is paused; it starts when a turn there ends or the account is resumed.",
@@ -1841,14 +1841,13 @@
       "type": "string",
       "enum": [
        "ok",
-       "near",
        "held"
       ],
-      "description": "held: something holds new work back now. near: nothing does, but a machine limit that is set is close. ok: neither. A client with no connection shows down itself; the daemon never says it."
+      "description": "held: something holds new work back now. ok: nothing does. A client with no connection shows down itself; the daemon never says it."
      },
      "text": {
       "type": "string",
-      "description": "One line for a person naming what set the level, for held and near; empty for ok."
+      "description": "One line for a person naming what set the level, for held; empty for ok."
      },
      "since": {
       "$ref": "#/components/schemas/Timestamp",
@@ -1860,7 +1859,7 @@
      "text",
      "since"
     ],
-    "description": "The machine's state in one line. held, the first that applies: the founder's pause (daemon.pause); the load holding starts (Resources.start_hold, by its own rules); any needs_you item; any agent whose status reason is full or wall, with the count in text. near, when nothing holds: the load per core at least its limit less 10 percentage points (load_per_core_pct), or free memory less than its limit plus 10 (ram_free_min_pct), when that limit is set; never before the first measure. host_active_cap is never near: at it, starts are held. status.changed is told within 10 s of a change of level or text."
+    "description": "The machine's state in one line. held, the first that applies: the founder's pause (daemon.pause); this machine at its CPU limit (Resources.start_hold); any needs_you item; any agent whose status reason is full or wall, with the count in text. ok when nothing holds. status.changed is told within 10 s of a change of level or text."
    },
    "Repo": {
     "type": "object",
@@ -2491,31 +2490,6 @@
       "default": true,
       "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this."
      },
-     "host_active_cap": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0,
-      "description": "Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load)."
-     },
-     "load_per_core_pct": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0,
-      "description": "Most 1-minute load per core, in percent (150 is 1.5 per core); 0 is off, the default (the limits wait for a limit based on what an agent's processes use). Over it the daemon starts no new work."
-     },
-     "ram_free_min_pct": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 100,
-      "default": 0,
-      "description": "Least free memory, in percent of all; 0 is off, the default. Under it the daemon starts no new work."
-     },
-     "disk_free_min_gb": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0,
-      "description": "Least free disk on the volume the daemon home is on, in GB; 0 is off, the default. The disk needs-you item uses it as its floor when it is set, else 10 GB."
-     },
      "pace_target_pct": {
       "type": "integer",
       "minimum": 50,
@@ -3016,55 +2990,6 @@
        }
       ],
       "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default)."
-     },
-     "host_active_cap": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load). null removes the key (back to the default)."
-     },
-     "load_per_core_pct": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Most 1-minute load per core, in percent (150 is 1.5 per core); 0 is off, the default (the limits wait for a limit based on what an agent's processes use). Over it the daemon starts no new work. null removes the key (back to the default)."
-     },
-     "ram_free_min_pct": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 100
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Least free memory, in percent of all; 0 is off, the default. Under it the daemon starts no new work. null removes the key (back to the default)."
-     },
-     "disk_free_min_gb": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Least free disk on the volume the daemon home is on, in GB; 0 is off, the default. The disk needs-you item uses it as its floor when it is set, else 10 GB. null removes the key (back to the default)."
      },
      "pace_target_pct": {
       "oneOf": [
@@ -3761,7 +3686,7 @@
        },
        "load_per_core": {
         "type": "number",
-        "description": "load_1m divided by cores; the load limit is compared with this (150 percent is 1.5)."
+        "description": "load_1m divided by cores (150 percent is 1.5)."
        },
        "ram_free_pct": {
         "type": "integer",
@@ -3807,7 +3732,7 @@
         "type": "null"
        }
       ],
-      "description": "Why the daemon starts no new work now (the machine is over a load limit: text names the limit, as the status reason load does), null when starts may go. Level-triggered on the same measure; a machine with no agent mid-turn never holds."
+      "description": "Why this machine holds new sessions now (it is at its CPU limit while an agent on it is mid-turn: text names the machine, as the status reason load does), null when starts may go. Level-triggered on the latest measure."
      }
     },
     "required": [
@@ -3996,7 +3921,7 @@
       "enum": [
        "disk"
       ],
-      "description": "disk: free space is under the floor (config disk_free_min_gb, else 10 GB). It stays until space is back over the floor plus 2 GB."
+      "description": "disk: free space is under 10 GB. It stays until space is back over the floor plus 2 GB."
      },
      "since": {
       "$ref": "#/components/schemas/Timestamp"

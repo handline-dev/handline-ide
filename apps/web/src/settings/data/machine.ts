@@ -1,6 +1,6 @@
 // Settings > This Mac. Write keys: 'agents_memory_max_gb', 'awake', 'stop:<name>'.
 import { useSetOne } from '#src/settings/data/setOne.ts';
-import { DEFAULT_LIMITS, useRows, type Limits } from '@handline/app-core/devices';
+import { useRows } from '@handline/app-core/devices';
 import { useRead, useWrite } from '@handline/app-data';
 import type { SettingKey, SettingValue } from '@handline/client';
 import { useKeyed } from '#src/settings/data/keyed.ts';
@@ -15,10 +15,6 @@ export function useMachine() {
   const { pending, run } = useKeyed();
   const resources = status.data?.resources ?? null;
   const values = settings.data?.values;
-  const limits: Limits = {
-    load_per_core_pct: values?.load_per_core_pct ?? DEFAULT_LIMITS.load_per_core_pct,
-    ram_free_min_pct: values?.ram_free_min_pct ?? DEFAULT_LIMITS.ram_free_min_pct,
-  };
   const change = <K extends SettingKey>(key: string, setting: K, value: SettingValue<K>) =>
     run(key, () => set.setAsync(setting, value)).then(() => {});
   return {
@@ -27,7 +23,6 @@ export function useMachine() {
     resources,
     /** Why the daemon starts no new work now, or null. */
     startHold: resources?.start_hold ?? null,
-    limits,
     awake: values?.keep_awake ?? 'off',
     /** Agents mid-turn: what keep-awake "working" holds the machine for. */
     working: status.data?.agents.by_state.running ?? 0,

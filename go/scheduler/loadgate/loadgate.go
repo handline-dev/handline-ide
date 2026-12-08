@@ -1,65 +1,21 @@
-// Package loadgate says whether the machine is too loaded to start more work. It is level-triggered
-// on the latest measure and has no model: over a limit a new start waits, and it goes once a later measure is under. Running agents are
-// never stopped, and a machine with no agent mid-turn never holds a start, so work never stalls on the load alone.
+// Package loadgate says whether a new start may go now: the pause first, then the agent's machine (Gate.Paused). A machine at its CPU
+// limit holds a start only while an agent on it is mid-turn, and a person's force start passes that hold for a while; nothing passes a
+// machine that cannot run the agent at all. Running agents are never stopped.
 package loadgate
 
 import (
-	"fmt"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// The limits' config.yaml keys and their defaults. Every limit is off by default (0): they were not measuring what an agent's work costs,
-// and stay off until a limit based on the processes an agent starts replaces them. A value set in config.yaml still holds.
-const (
-	AgentCapKey       = "host_active_cap"
-	LoadPctKey        = "load_per_core_pct"
-	RAMFreePctKey     = "ram_free_min_pct"
-	DiskFreeGBKey     = "disk_free_min_gb"
-	DefaultLoadPct    = 0
-	DefaultRAMFreePct = 0
-	DefaultDiskFreeGB = 0
-)
-
-// Limits are the machine's limits; 0 turns one off.
-type Limits struct {
-	Agents     int // most agents mid-turn on the machine
-	LoadPct    int // most 1-minute load per core, in percent
-	RAMFreePct int // least free memory, in percent of all
-	DiskFreeGB int // least free disk on the home's volume, in GB
-}
-
-// LimitsOf reads the limits from config, each at its default when it is not set to a whole number of at least 0.
-func LimitsOf(cfg usage.Config) Limits {
-	return Limits{Agents: setting(cfg, AgentCapKey, 0), LoadPct: setting(cfg, LoadPctKey, DefaultLoadPct),
-		RAMFreePct: setting(cfg, RAMFreePctKey, DefaultRAMFreePct), DiskFreeGB: setting(cfg, DiskFreeGBKey, DefaultDiskFreeGB)}
-}
-
-func setting(cfg usage.Config, key string, def int) int {
-	switch n := cfg[key].(type) {
-	case int:
-		if n >= 0 {
-			return n
-		}
-	case int64:
-		if n >= 0 {
-			return int(n)
-		}
-	}
-	return def
-}
-
-// HeldPrefix starts every reason Held gives, so a caller can tell a load hold from any other refusal (IsHeld).
+// HeldPrefix starts every reason a hold gives, so a caller can tell a hold from any other refusal (IsHeld).
 const HeldPrefix = "Waiting: "
 
-// IsHeld is whether why is a reason Held gave.
+// IsHeld is whether why is a hold's reason.
 func IsHeld(why string) bool { return strings.HasPrefix(why, HeldPrefix) }
 
-// Cause is the clause of a Held reason that names what holds it: "the computer is busy right now", "3 of 3 agents are working".
+// Cause is the clause of a hold's reason that names what holds it: "Mac mini is at its CPU limit".
 func Cause(why string) string {
 	s := strings.TrimPrefix(why, HeldPrefix)
 	if i := strings.IndexAny(s, "(."); i > 0 {
@@ -68,48 +24,27 @@ func Cause(why string) string {
 	return strings.TrimSpace(s)
 }
 
-// Held is why a new start must wait, "" when it may go. active is the agents mid-turn on the machine; m is the latest measure, nil
-// before the first, when only the agent cap is checked.
-func Held(l Limits, active int, m *sysres.Machine) string {
-	if active == 0 {
-		return ""
-	}
-	if l.Agents > 0 && active >= l.Agents {
-		return fmt.Sprintf(HeldPrefix+"%d of %d agents are working. It starts by itself when one finishes.", active, l.Agents)
-	}
-	if m == nil {
-		return ""
-	}
-	if l.LoadPct > 0 && m.Cores > 0 {
-		if pct := int(m.Load1 * 100 / float64(m.Cores)); pct > l.LoadPct {
-			return HeldPrefix + "the computer is busy right now. It starts by itself when it calms down."
-		}
-	}
-	if l.RAMFreePct > 0 && m.RAMTotal > 0 {
-		if pct := int(m.RAMFree * 100 / m.RAMTotal); pct < l.RAMFreePct {
-			return HeldPrefix + "the computer is under heavy memory load right now. It starts by itself when the load drops."
-		}
-	}
-	return ""
-}
+// busyEnd ends the reason a start waits while its machine is at its CPU limit (Busy).
+const busyEnd = " It starts by itself when it calms down."
 
-// PassFor is how long a force start lets an agent past the limits: long enough for the start it asked for, after which the agent counts
-// as mid-turn like any other.
+// Busy is the reason a start waits while its machine is at its CPU limit, why said of the machine by name: "Waiting: Mac mini is at its
+// CPU limit. It starts by itself when it calms down."
+func Busy(why string) string { return HeldPrefix + strings.TrimRight(why, ".") + "." + busyEnd }
+
+// IsBusy is whether why is a Busy reason: the one hold a person's force start and a person's message pass.
+func IsBusy(why string) bool { return IsHeld(why) && strings.HasSuffix(why, busyEnd) }
+
+// PassFor is how long a force start lets an agent past its machine's CPU limit: long enough for the start it asked for.
 const PassFor = 2 * time.Minute
 
-// Gate is Held over the machine as it stands. Limits, Active and Machine are read at each ask; Machine may be nil (no measure).
-// Paused, when set, is what holds agent's start whatever the load (package pause: the hold, no device On, or none On that can take it): a
-// reason it gives holds the start, before any pass or limit, and with no ceiling.
+// Gate is the hold on an agent's next start. Paused is what holds it (package pause: the pause, no device On; then its machine): a nil
+// Paused holds nothing.
 type Gate struct {
-	Limits  func() Limits
-	Active  func() int
-	Machine func() *sysres.Machine
-	Now     func() time.Time
-	Paused  func(agent string) string
+	Now    func() time.Time
+	Paused func(agent string) string
 
 	mu     sync.Mutex
 	passed map[string]time.Time
-	since  map[string]time.Time // when ForWork first found the agent's work held
 }
 
 func (g *Gate) now() time.Time {
@@ -121,90 +56,40 @@ func (g *Gate) now() time.Time {
 
 // Held is why a new start for agent must wait, "" when it may go: a nil gate holds nothing.
 func (g *Gate) Held(agent string) string {
-	if g == nil {
+	if g == nil || g.Paused == nil {
 		return ""
 	}
-	if why := g.paused(agent); why != "" {
-		return why
+	why := g.Paused(agent)
+	if IsBusy(why) && g.Passed(agent) {
+		return ""
+	}
+	return why
+}
+
+// Passed is whether a force start lets agent past its machine's CPU limit now.
+func (g *Gate) Passed(agent string) bool {
+	if g == nil {
+		return false
 	}
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	until, ok := g.passed[agent]
-	g.mu.Unlock()
-	if ok && g.now().Before(until) {
-		return ""
-	}
-	var m *sysres.Machine
-	if g.Machine != nil {
-		m = g.Machine()
-	}
-	return Held(g.Limits(), g.Active(), m)
+	return ok && g.now().Before(until)
 }
 
-func (g *Gate) paused(agent string) string {
-	if g.Paused == nil {
-		return ""
-	}
-	return g.Paused(agent)
-}
-
-// Ceiling is the longest the load holds an agent's waiting work: past it the work goes once, as a force start would.
-const Ceiling = 10 * time.Minute
-
-// ForWork is Held for an agent with work waiting, with Ceiling on it: the first ask held Ceiling ago lets the agent past once and calls
-// onCeiling with why it had been held. Only the start and delivery paths ask it, so an agent with nothing waiting starts no clock. A nil
-// gate holds nothing.
-func (g *Gate) ForWork(agent string, onCeiling func(why string)) string {
-	if g == nil {
-		return ""
-	}
-	if why := g.paused(agent); why != "" {
-		g.Forget(agent) // the load's clock starts over once the pause ends
-		return why
-	}
-	why := g.Held(agent)
-	now := g.now()
-	g.mu.Lock()
-	if why == "" {
-		delete(g.since, agent)
-		g.mu.Unlock()
-		return ""
-	}
-	if g.since == nil {
-		g.since = map[string]time.Time{}
-	}
-	since, ok := g.since[agent]
-	if !ok {
-		g.since[agent] = now
-		since = now
-	}
-	if now.Sub(since) < Ceiling {
-		g.mu.Unlock()
-		return why
-	}
-	delete(g.since, agent)
-	g.pass(agent)
-	g.mu.Unlock()
-	if onCeiling != nil {
-		onCeiling(why)
-	}
-	return ""
-}
-
-// Forget drops agent's hold clock: its caller found nothing waiting for it, so the next work it gets starts a clock of its own.
-func (g *Gate) Forget(agent string) {
-	if g == nil {
-		return
-	}
-	g.mu.Lock()
-	delete(g.since, agent)
-	g.mu.Unlock()
-}
-
-// Pass lets agent's next start past the limits (a person's force start).
+// Pass lets agent's next start past its machine's CPU limit (a person's force start).
 func (g *Gate) Pass(agent string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.pass(agent)
+	if g.passed == nil {
+		g.passed = map[string]time.Time{}
+	}
+	for a, until := range g.passed {
+		if !g.now().Before(until) {
+			delete(g.passed, a)
+		}
+	}
+	g.passed[agent] = g.now().Add(PassFor)
 }
 
 // Unpass takes back a Pass the start has not used yet: a force start whose caller gave up waiting for it.
@@ -215,16 +100,4 @@ func (g *Gate) Unpass(agent string) {
 	g.mu.Lock()
 	delete(g.passed, agent)
 	g.mu.Unlock()
-}
-
-func (g *Gate) pass(agent string) {
-	if g.passed == nil {
-		g.passed = map[string]time.Time{}
-	}
-	for a, until := range g.passed {
-		if !g.now().Before(until) {
-			delete(g.passed, a)
-		}
-	}
-	g.passed[agent] = g.now().Add(PassFor)
 }

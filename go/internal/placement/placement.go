@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -29,19 +30,14 @@ type Room struct {
 	AgentsRSS, RAMFree, RAMTotal int64
 }
 
-// Limits are what a runner is full at; 0 turns one off. On the master the load gate holds by them. A machine's CPU limit is its own
-// (nodes.cpu_limit_pct).
-type Limits struct {
-	Sessions   int // most sessions on one machine (host_active_cap)
-	RAMFreePct int // least free memory, in percent of all (ram_free_min_pct)
-}
-
-// Placer places agents. Here is the master's own room; Limits the caps.
+// Placer places agents. Here is the master's own room.
 type Placer struct {
-	DB     *sql.DB
-	Reg    *nodes.Registry
-	Here   func() (Room, error)
-	Limits func() Limits
+	DB   *sql.DB
+	Reg  *nodes.Registry
+	Here func() (Room, error)
+	// Passes is whether a person passes agent's start past its machine's CPU limit now (a force start, a message of theirs waiting); nil
+	// is never.
+	Passes func(agent string) bool
 	// Linked is whether the master holds a link to a machine now (Registry.IsLinked); nil checks none beyond its heartbeat (Takes).
 	Linked func(node string) bool
 	Log    func(format string, a ...any)
@@ -82,6 +78,7 @@ type need struct {
 // machine cannot take it. The pick holds a slot there until Placed.
 func (p *Placer) Where(agent string) (node, held string) {
 	n, err := p.needOf(agent) // read before the lock: a load read is not quick
+	passes := p.passes(agent)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.reserved == nil {
@@ -92,9 +89,9 @@ func (p *Placer) Where(agent string) (node, held string) {
 		p.log("placement: %s: %v - it waits", agent, err)
 		return "", pause.MachineHeld("where it starts could not be read")
 	}
-	if why := p.lacks(n); why != "" {
+	if why, busy := p.lacks(n); why != "" && (!busy || !passes) {
 		p.log("placement: %s: %s - it waits", agent, why)
-		return "", pause.MachineHeld(why)
+		return "", heldFor(why, busy)
 	}
 	p.reserved[n.machine]++
 	p.picked[agent] = n.machine
@@ -124,11 +121,22 @@ func (p *Placer) Held(agent string) string {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if why := p.lacksBut(agent, n); why != "" {
-		return pause.MachineHeld(why)
+	if why, busy := p.lacksBut(agent, n); why != "" {
+		return heldFor(why, busy)
 	}
 	return ""
 }
+
+// heldFor is the hold's reason for why: a machine at its CPU limit is a load a person passes (loadgate.Busy), any other a machine that
+// cannot run the agent (pause.MachineHeld).
+func heldFor(why string, busy bool) string {
+	if busy {
+		return loadgate.Busy(why)
+	}
+	return pause.MachineHeld(why)
+}
+
+func (p *Placer) passes(agent string) bool { return p.Passes != nil && p.Passes(agent) }
 
 // Next is the runner agent's next session would open on, "" for this machine; it holds nothing (nodes.Registry.DeviceOf).
 func (p *Placer) Next(agent string) string {
@@ -180,11 +188,31 @@ func (p *Placer) Lacks(agent, node string) string {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.lacksBut(agent, n)
+	why, _ := p.lacksBut(agent, n)
+	return why
+}
+
+// Busy is why node holds new starts at its CPU limit now (loadgate.Busy), "" when it does not.
+func (p *Placer) Busy(node string) string {
+	p.mu.Lock()
+	why := p.full(node)
+	p.mu.Unlock()
+	if why == "" {
+		return ""
+	}
+	return loadgate.Busy(p.said(node, why))
+}
+
+// said is why said of node by name: "Mac mini is set to Off", "MacBook Air: codex not installed".
+func (p *Placer) said(node, why string) string {
+	if rest, ok := cutIt(why); ok {
+		return p.name(node) + rest
+	}
+	return p.name(node) + ": " + why
 }
 
 // lacksBut is lacks without agent's own pick, which its terminal has not said of yet.
-func (p *Placer) lacksBut(agent string, n need) string {
+func (p *Placer) lacksBut(agent string, n need) (string, bool) {
 	if node, had := p.picked[agent]; had {
 		p.reserved[node]--
 		defer func() { p.reserved[node]++ }()
@@ -193,29 +221,27 @@ func (p *Placer) lacksBut(agent string, n need) string {
 }
 
 // lacks is why n's machine cannot take its session now, said of the machine by name ("Mac mini is set to Off", "MacBook Air is
-// offline", "Mac mini is at its CPU limit"), "" when it can.
-func (p *Placer) lacks(n need) string {
+// offline", "Mac mini is at its CPU limit"), "" when it can; busy when only its CPU limit holds it.
+func (p *Placer) lacks(n need) (why string, busy bool) {
 	if n.agent == "" {
-		return "" // not on the roster: on the master, as before runners
+		return "", false // not on the roster: on the master, as before runners
 	}
 	if why := p.holds[n.workspace]; why != "" && n.workspace != "" {
-		return why
+		return why, false
 	}
 	node := p.Reg.Self
 	if n.machine != "" {
 		node = n.machine
 	}
-	why := p.unfit(node, n)
+	why = p.unfit(node, n)
 	if why == "" {
 		why = p.full(node)
+		busy = why != ""
 	}
 	if why == "" {
-		return ""
+		return "", false
 	}
-	if rest, ok := cutIt(why); ok {
-		return p.name(node) + rest
-	}
-	return p.name(node) + ": " + why
+	return p.said(node, why), busy
 }
 
 // cutIt is why's rest after a leading "it" (" is set to Off"), for the machine's name to go first.
@@ -249,32 +275,23 @@ func (p *Placer) unfit(node string, n need) string {
 	return n.cli + " not installed"
 }
 
-// full is why node is at its CPU limit, or for a runner at the session cap or memory floor, "" when it has room. On the master only its
-// CPU limit is read here: the load gate holds by the others, and lets a long wait pass once.
+// full is why node is at its CPU limit, "" when it has room or none of its agents is mid-turn: a machine with no agent working never holds
+// a start, so a program of the person's own never stalls the agents alone.
 func (p *Placer) full(node string) string {
 	cpu := p.cpuLimit(node)
-	if node == p.Reg.Self && cpu == 0 {
+	if cpu == 0 {
+		return ""
+	}
+	working, _ := db.MidTurnOn(p.DB, node, node == p.Reg.Self) // a read that fails counts none working, which holds nothing
+	if !working && p.reserved[node] == 0 {
 		return ""
 	}
 	r, err := p.room(node)
 	if err != nil {
 		return "its load could not be read: " + err.Error()
 	}
-	if cpu > 0 && r.CPU >= float64(cpu) {
+	if r.CPU >= float64(cpu) {
 		return "it is at its CPU limit"
-	}
-	if node == p.Reg.Self {
-		return ""
-	}
-	var l Limits
-	if p.Limits != nil {
-		l = p.Limits()
-	}
-	switch {
-	case l.Sessions > 0 && r.Sessions >= l.Sessions:
-		return fmt.Sprintf("it is full: %d of %d sessions", r.Sessions, l.Sessions)
-	case l.RAMFreePct > 0 && r.RAMTotal > 0 && r.RAMFree*100 < int64(l.RAMFreePct)*r.RAMTotal:
-		return fmt.Sprintf("it is low on memory: %d%% free", r.RAMFree*100/r.RAMTotal)
 	}
 	return ""
 }

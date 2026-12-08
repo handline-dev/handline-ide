@@ -40,9 +40,9 @@ export type Device = {
     /** Its agents with a session there. */
     total: number;
   } | null;
-  /** A machine's 1-minute load per core in percent, as the load limit (load_per_core_pct) reads it: the master's own sampler, a lent machine's newest heartbeat. More than 100 when more work waits than it has cores. null while offline or not measured, and for a phone or a browser. */
+  /** A machine's 1-minute load per core in percent: the master's own sampler, a lent machine's newest heartbeat. More than 100 when more work waits than it has cores. null while offline or not measured, and for a phone or a browser. */
   cpu_pct?: number | null;
-  /** A machine's memory in use in percent (all but ram_free_min_pct's free memory), from where cpu_pct is. null as cpu_pct is. */
+  /** A machine's memory in use in percent, from where cpu_pct is. null as cpu_pct is. */
   mem_pct?: number | null;
   /** A machine's Handline version: the master's own, a lent machine's from its newest heartbeat (null before its first since the master started). null for a phone or a browser. */
   version?: string | null;

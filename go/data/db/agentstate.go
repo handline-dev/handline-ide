@@ -568,6 +568,15 @@ func AgentNode(q Q, agent string) (string, error) {
 	return textOf(q, "SELECT node FROM agent_state WHERE agent = ?", agent)
 }
 
+// MidTurnOn is whether an agent's open session on node is mid-turn; self also counts the sessions placed on no machine, which run on
+// this one.
+func MidTurnOn(q Q, node string, self bool) (bool, error) {
+	var on bool
+	err := q.QueryRow("SELECT EXISTS (SELECT 1 FROM agent_state WHERE state = 'RUNNING' AND closed_at IS NULL "+
+		"AND (node = ? OR (? AND COALESCE(node, '') = '')))", node, self).Scan(&on)
+	return on, err
+}
+
 // ClearNode forgets the machine agent's session was placed on.
 func ClearNode(q Q, agent string) error {
 	_, err := q.Exec("UPDATE agent_state SET node = NULL WHERE agent = ?", agent)

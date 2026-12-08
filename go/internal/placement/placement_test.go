@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -69,7 +70,6 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 	here := &Room{Cores: 4, CPU: 20, RAMFree: 8 * gb, RAMTotal: 16 * gb}
 	p := &Placer{DB: d, Reg: reg,
 		Here:   func() (Room, error) { return *here, nil },
-		Limits: func() Limits { return Limits{Sessions: 4} },
 		Linked: func(string) bool { return true }}
 	return p, here, hear
 }
@@ -78,6 +78,15 @@ func limit(t *testing.T, p *Placer, node string, pct any) {
 	t.Helper()
 	if _, err := p.DB.Exec("UPDATE nodes SET cpu_limit_pct = ? WHERE id = ?", pct, node); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// working puts another agent mid-turn on node, which a CPU limit needs before it holds anything; "" ends it.
+func working(t *testing.T, p *Placer, node string) {
+	t.Helper()
+	storetest.Exec(t, p.DB, "DELETE FROM agent_state WHERE agent = 'a9'")
+	if node != "" {
+		storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, node) VALUES('a9', 'RUNNING', 1, '"+node+"')")
 	}
 }
 
@@ -114,19 +123,23 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	p, here, hear := rig(t)
 	linked := true
 	p.Linked = func(string) bool { return linked }
-	waits := func(want string) {
+	check := func(want string, holdsAll bool) {
 		t.Helper()
 		node, held := p.Where("bob")
-		if node != "" || held != pause.MachineHeld(want) || p.Held("bob") != held || !pause.HoldsAll(held) {
+		if node != "" || held != want || p.Held("bob") != held || pause.HoldsAll(held) != holdsAll {
 			t.Fatalf("want %q: node %q, held %q, Held %q", want, node, held, p.Held("bob"))
 		}
 		if p.reserved["m0"] != 0 || p.reserved["r1"] != 0 || p.picked["bob"] != "" {
 			t.Fatalf("a held start kept a slot: %v %v", p.reserved, p.picked)
 		}
 	}
+	const nothingPasses, aPersonPasses = true, false
+	waits := func(why string) { t.Helper(); check(pause.MachineHeld(why), nothingPasses) }
+	busy := func(why string) { t.Helper(); check(loadgate.Busy(why), aPersonPasses) }
 	limit(t, p, "m0", 50)
 	here.CPU = 60
-	waits("Mac mini is at its CPU limit")
+	working(t, p, "m0")
+	busy("Mac mini is at its CPU limit")
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
 	waits("Mac mini is set to Off")
 
@@ -139,7 +152,8 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	linked = true
 	limit(t, p, "r1", 25)
 	hear("r1", heard{cpu: 30})
-	waits("MacBook Air is at its CPU limit")
+	working(t, p, "r1")
+	busy("MacBook Air is at its CPU limit")
 	if why := p.Lacks("bob", "r1"); why != "MacBook Air is at its CPU limit" {
 		t.Fatalf("r1's row: %q", why)
 	}
@@ -172,7 +186,6 @@ func TestAPickHoldsItsSlotAndIsKeptOnlyOnceItsTerminalOpens(t *testing.T) {
 	p, _, hear := rig(t)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
 	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(2, 1, 'ann', 'p1', 1)")
-	p.Limits = func() Limits { return Limits{Sessions: 2} }
 	if got, _ := p.Where("bob"); got != "r1" {
 		t.Fatalf("bob went to %q", got)
 	}
@@ -184,11 +197,8 @@ func TestAPickHoldsItsSlotAndIsKeptOnlyOnceItsTerminalOpens(t *testing.T) {
 	}
 	storetest.Exec(t, p.DB, "INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('x', 'r1', '%1', 1)")
 	hear("r1", heard{cpu: 10, sessions: 1})
-	if got, _ := p.Where("bob"); got != "r1" { // the last of r1's two slots, held while it opens
-		t.Fatalf("bob went to %q", got)
-	}
-	if got, held := p.Where("ann"); got != "" || held != pause.MachineHeld("MacBook Air is full: 2 of 2 sessions") {
-		t.Fatalf("ann while bob's start held r1's last slot: %q %q", got, held)
+	if got, _ := p.Where("bob"); got != "r1" || p.reserved["r1"] != 1 {
+		t.Fatalf("bob went to %q, held %v", got, p.reserved)
 	}
 }
 
@@ -202,7 +212,7 @@ func TestAPickCountsAsAnAverageSessionOrOneCore(t *testing.T) {
 	if got, _ := p.Where("bob"); got != "" { // then 30% and bob's core of four: 55%
 		t.Fatalf("bob went to %q", got)
 	}
-	if _, held := p.Where("ann"); held != pause.MachineHeld("Mac mini is at its CPU limit") {
+	if _, held := p.Where("ann"); held != loadgate.Busy("Mac mini is at its CPU limit") {
 		t.Fatalf("ann with bob's pick on an idle master: %q", held)
 	}
 	p.Placed("bob", !opened)
@@ -261,5 +271,37 @@ func TestAHoldOnTheWorkspaceHoldsItsStartsAndTheWorkOfASessionItHas(t *testing.T
 	}
 	if _, held := p.Where("a1"); held != "" {
 		t.Fatalf("start held %q", held)
+	}
+}
+
+// A CPU limit holds a start only while an agent on that machine is mid-turn or a start picked it, and a person passes it.
+func TestACPULimitHoldsOnlyWhileAnAgentWorksThereAndAPersonPassesIt(t *testing.T) {
+	p, here, _ := rig(t)
+	limit(t, p, "m0", 50)
+	here.CPU = 90
+	if node, held := p.Where("bob"); node != "" || held != "" {
+		t.Fatalf("no agent works on the master, a program of the person's own does: %q %q", node, held)
+	}
+	p.Placed("bob", !opened)
+	working(t, p, "r1")
+	if held := p.Held("bob"); held != "" {
+		t.Fatalf("an agent working on another machine held the master: %q", held)
+	}
+	working(t, p, "m0")
+	if held := p.Held("bob"); !loadgate.IsBusy(held) {
+		t.Fatalf("an agent works on the master: %q", held)
+	}
+	passes := false
+	p.Passes = func(agent string) bool { return passes && agent == "bob" }
+	if _, held := p.Where("bob"); held == "" {
+		t.Fatal("started with no pass")
+	}
+	passes = true
+	if node, held := p.Where("bob"); node != "" || held != "" {
+		t.Fatalf("a person's pass: %q %q", node, held)
+	}
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
+	if _, held := p.Where("bob"); held != pause.MachineHeld("Mac mini is set to Off") {
+		t.Fatalf("a pass went past a machine set to Off: %q", held)
 	}
 }

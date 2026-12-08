@@ -88,7 +88,7 @@ Clear a STALLED agent: it goes to queued with its failure counters reset, as hl 
 
 ### `agent.force_start`
 
-Let work that the machine's load or an account's pace holds for an agent (status reason load or pace) go past them once, and agent.timeline records it (load_limit_passed, or pace_passed). The call answers once the start has begun at the next tick (a launch or a wake), or is refused with why it failed; other calls on the connection are answered meanwhile. Past 10 minutes what let it past is taken back, nothing is started and the call is refused (gate state). Refused (gate state) when neither holds anything of the agent's.
+Let work that its machine's CPU limit or an account's pace holds for an agent (status reason load or pace) go past them once, and agent.timeline records it (load_limit_passed, or pace_passed). The call answers once the start has begun at the next tick (a launch or a wake), or is refused with why it failed; other calls on the connection are answered meanwhile. Past 10 minutes what let it past is taken back, nothing is started and the call is refused (gate state). Refused (gate state) when neither holds anything of the agent's.
 
 ### `agent.retire`
 
