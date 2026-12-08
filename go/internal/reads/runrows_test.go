@@ -114,3 +114,32 @@ func TestARunWrittenAfterATaskWasReadShowsOnItsNextRead(t *testing.T) {
 		t.Fatalf("after the writes: %s", got)
 	}
 }
+
+// A run proposal that ended keeps its window's last rows, and proposal.list serves them; its agent is still told.
+func TestAnEndedRunProposalKeepsItsRows(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	now := time.Now().Unix()
+	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: applied\napplied: %d\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5, now-4))
+	r, err := cmdruns.Start(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail := func(string, int) []string { return []string{"Build settings", "** BUILD FAILED **"} }
+	if err := cmdruns.Replaced(e.DB, r, term.PaneRun{Dead: true, Status: 65, DeadTime: now - 1}, now-1, cmdruns.Telling(tail)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.proposalList(nil, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := got.(map[string]any)["proposals"].([]any)[0].(map[string]any)["run"].(map[string]any)
+	var told int
+	if err := e.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND body LIKE '%BUILD FAILED%'").Scan(&told); err != nil {
+		t.Fatal(err)
+	}
+	if run["output"] != "Build settings\n** BUILD FAILED **" || run["exit"] != 65 || told != 1 {
+		t.Fatalf("run %v, told %d", run, told)
+	}
+}

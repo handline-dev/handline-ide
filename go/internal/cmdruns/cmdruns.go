@@ -79,7 +79,8 @@ type Run struct {
 	Ended    int64  `json:"ended,omitempty"`
 	State    string `json:"state"`
 	Exit     *int   `json:"exit,omitempty"`
-	// Output and Carried are a founder's command's (bang.go): its window's last rows once it ended, and the message that carries its end.
+	// Output is a founder's command's (bang.go) or a run proposal's: its window's last rows once it ended. Carried is a founder's command's:
+	// the message that carries its end.
 	Output  string `json:"output,omitempty"`
 	Carried int64  `json:"carried,omitempty"`
 }
@@ -278,7 +279,8 @@ func Replaced(d *sql.DB, r Run, p term.PaneRun, now int64, ended Ended) error {
 type Ended func(r *Run) func(db.Q) error
 
 // Telling is the ended hook that tells a run's agent how it ended, with the last rows tail reads of its window; tail nil reads none. A
-// founder's command is not told: it keeps its rows, and his next message carries its end (Carry).
+// founder's command is not told: it keeps its rows, and his next message carries its end (Carry). A run proposal is told and keeps its
+// rows too, for the founder who ran it.
 func Telling(tail func(handle string, rows int) []string) Ended {
 	return func(r *Run) func(db.Q) error {
 		var rows []string
@@ -293,6 +295,9 @@ func Telling(tail func(handle string, rows int) []string) Ended {
 			if who != "" {
 				r.Output = kept(rows)
 				return nil
+			}
+			if b, ok := ParseBlock(r.Block); ok && b.Owner == ByProposal {
+				r.Output = kept(rows)
 			}
 			return Tell(tx, *r, rows[max(len(rows)-TailRows, 0):])
 		}

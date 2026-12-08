@@ -18,7 +18,7 @@ import (
 // not told to the agent: the run keeps its window's last rows, and his next message to the agent carries it, as Claude Code's own
 // `!` puts a command's output into the context without a turn.
 
-// OutputRows and maxOutput bound what a founder's command keeps of its window.
+// OutputRows and maxOutput bound what a founder's command or a run proposal keeps of its window.
 const (
 	OutputRows = 200
 	maxOutput  = 20000
@@ -50,7 +50,7 @@ func commandBy(q db.Q, r Run) (string, error) {
 	return requester, nil
 }
 
-// kept is what a founder's command keeps of its window's rows: their end, up to maxOutput characters.
+// kept is what a founder's command or a run proposal keeps of its window's rows: their end, up to maxOutput characters.
 func kept(rows []string) string {
 	out := strings.TrimRight(textsafe.Lines(strings.Join(rows, "\n")), "\n ")
 	if rs := []rune(out); len(rs) > maxOutput {

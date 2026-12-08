@@ -213,7 +213,7 @@
      },
      "run": {
       "type": "object",
-      "description": "Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press.",
+      "description": "Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press. Its last rows stay here too, as output, for the person who ran it.",
       "properties": {
        "command": {
         "type": "string",
@@ -247,6 +247,10 @@
        "exit": {
         "type": "integer",
         "description": "The exit status once done or failed."
+       },
+       "output": {
+        "type": "string",
+        "description": "Once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so a card shows them after the window is gone. Absent when it kept none."
        }
       },
       "required": [

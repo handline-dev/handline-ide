@@ -231,7 +231,7 @@ func (e *Env) instructionNow(agent, part string) (string, bool) {
 	return text, err == nil
 }
 
-// runView is a run proposal's run: its command, cwd and risk marks, and once the approve started it, the run.
+// runView is a run proposal's run: its command, cwd and risk marks, and once the approve started it, the run, with its last rows once it ended.
 func (e *Env) runView(p proposal) map[string]any {
 	command, cwd := p.runCommand()
 	home, _ := os.UserHomeDir()
@@ -247,6 +247,9 @@ func (e *Env) runView(p proposal) map[string]any {
 		}
 		if r.Exit != nil {
 			v["exit"] = *r.Exit
+		}
+		if r.Output != "" {
+			v["output"] = r.Output
 		}
 	}
 	return v

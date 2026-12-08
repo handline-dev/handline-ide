@@ -79,7 +79,7 @@ export type Proposal = {
   }[];
   /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text. */
   kind?: string;
-  /** Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press. */
+  /** Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press. Its last rows stay here too, as output, for the person who ran it. */
   run?: {
     /** The command in full, as it will run; text from an agent: draw it as text, never cut. */
     command: string;
@@ -95,6 +95,8 @@ export type Proposal = {
     ended?: Timestamp;
     /** The exit status once done or failed. */
     exit?: number;
+    /** Once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so a card shows them after the window is gone. Absent when it kept none. */
+    output?: string;
   };
 };
 
