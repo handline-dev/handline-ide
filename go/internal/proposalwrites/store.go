@@ -167,7 +167,8 @@ func (p *Prop) subject() string {
 	}
 	for _, x := range p.pairs {
 		shown := strings.HasPrefix(x.Key, "was.") || p.kind() == "rules" && strings.HasPrefix(x.Key, "then.") // what the card says
-		if shown || strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || itemKey.MatchString(x.Key) {
+		where := p.kind() == "settings" && (x.Key == "scope" || x.Key == "name") // which agent, workspace, device or account it sets
+		if shown || where || strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || itemKey.MatchString(x.Key) {
 			fields[x.Key] = x.Val
 		}
 	}

@@ -290,7 +290,8 @@ func (f flat) subject() string {
 	}
 	for _, k := range f.keys {
 		shown := strings.HasPrefix(k, "was.") || f.text("kind") == "rules" && strings.HasPrefix(k, "then.")
-		if shown || strings.HasPrefix(k, "repo.") || strings.HasPrefix(k, "set.") || itemKey.MatchString(k) {
+		where := f.text("kind") == "settings" && (k == "scope" || k == "name")
+		if shown || where || strings.HasPrefix(k, "repo.") || strings.HasPrefix(k, "set.") || itemKey.MatchString(k) {
 			fields[k] = f.get(k)
 		}
 	}

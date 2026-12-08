@@ -489,3 +489,46 @@ func TestAWideningChangeIsAskedAsTheRefusalSaysAndSetByTheFoundersAllow(t *testi
 		t.Fatalf("%v", m)
 	}
 }
+
+// Where a settings proposal sets is part of what the founder approves: a draft whose scope or name is edited after the card was read is
+// refused, and nothing is set.
+func TestAnAllowSetsOnlyWhereTheCardSaid(t *testing.T) {
+	t.Parallel()
+	for i, edit := range []func(p *Prop){
+		func(p *Prop) { p.set("name", "alice") },
+		func(p *Prop) { p.set("scope", settingsreg.Cluster); p.pop("name") },
+	} {
+		r := newRig(t)
+		accepted(t, r.settingSet("", `"key":"block_screen_capture","value":true`, "f"))
+		for j, who := range []string{"bob", "alice"} {
+			accepted(t, r.settingSet("", fmt.Sprintf(`"key":"block_screen_capture","agent":%q,"value":true`, who), fmt.Sprintf("f%d", j)))
+		}
+		m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"block_screen_capture":"off"}},"why":"w","request_id":"p0"}`)
+		res, _ := m["result"].(map[string]any)
+		if res == nil {
+			t.Fatalf("not raised: %v", m)
+		}
+		n, _ := res["proposal"].(float64)
+		pid := fmt.Sprintf("%08x", int64(n))
+		v := r.e.ProposalView(pid)
+		p, err := r.e.load(pid)
+		if err != nil || p.subject() != v["subject"] {
+			t.Fatalf("the card's subject is not the draft's: %v", err)
+		}
+		edit(p)
+		if err := r.e.save(p); err != nil {
+			t.Fatal(err)
+		}
+		if out := r.decide(int64(n), "approve", fmt.Sprint(v["subject"]), fmt.Sprintf("a%d", i)); !strings.Contains(fmt.Sprint(out), "changed after you read it") {
+			t.Errorf("edit %d: approved: %v", i, out)
+		}
+		for _, who := range []string{"bob", "alice"} {
+			if it := r.item("block_screen_capture", settingsreg.Agent, who); it.Value != true {
+				t.Errorf("edit %d: %s set: %+v", i, who, it)
+			}
+		}
+		if it := r.item("block_screen_capture", settingsreg.Cluster, ""); it.Value != true {
+			t.Errorf("edit %d: the cluster set: %+v", i, it)
+		}
+	}
+}
