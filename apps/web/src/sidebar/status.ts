@@ -2,8 +2,8 @@
 import { useRead } from '@handline/app-data';
 import { useMachine } from '#src/settings/data/machine.ts';
 
-export type Level = 'ok' | 'near' | 'held' | 'down';
-const LEVELS: readonly Level[] = ['ok', 'near', 'held', 'down'];
+export type Level = 'ok' | 'held' | 'down';
+const LEVELS: readonly Level[] = ['ok', 'held', 'down'];
 const levelOf = (v: string | undefined): Level => LEVELS.find((l) => l === v) ?? 'ok';
 
 export function useStatusRow() {
