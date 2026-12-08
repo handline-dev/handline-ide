@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/timefmt"
+	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 // Background work behind a session's prompt, and a resolve nobody wrote.
@@ -17,11 +18,6 @@ const (
 	NudgeAfterS = 600
 	// NudgeRetryS: a nudge that could not be typed is not asked again for this long, because the idle probe that says no costs its whole timeout.
 	NudgeRetryS = 60
-	// StaleBgVetoS: once the supervisor has been told, this long passes before the work may be stopped.
-	StaleBgVetoS = 600
-	// StaleBgLeadS: background work is stale this long before the agent's prompt cache lapses, so a stop after the veto still lands five
-	// minutes before the cache does, and the work's end is never sent to a cold cache.
-	StaleBgLeadS = StaleBgVetoS + 300
 )
 
 // NudgeScheduleS is how many times a forgotten head is nudged, and how long it must have sat idle for each: ten minutes, thirty, then two
@@ -35,7 +31,7 @@ func (e *Env) TrackBackgroundWork(q db.Q, agent string, row *db.AgentState) (err
 	key := "bgwork:" + agent
 	if row != nil && (row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 || row.Terminal.String == "") {
 		check(db.ClearCursor(q, key)) // the session is gone, and so is what ran behind its prompt
-		check(db.ClearCursor(q, "bgcount:"+agent))
+		e.endStretch(q, agent)
 		return nil
 	}
 	if row == nil || row.State == states.Handoff || row.State == states.Stalled || !e.Terminal.Available() {
@@ -57,10 +53,17 @@ func (e *Env) TrackBackgroundWork(q db.Q, agent string, row *db.AgentState) (err
 		check(db.SetCursor(q, key, 1))
 	} else if running == "" && have {
 		check(db.ClearCursor(q, key))
-		check(db.ClearCursor(q, "bgcount:"+agent))
+		e.endStretch(q, agent)
 		must(db.AddEvent(q, agent, "background_work_ended"))
 	}
 	return nil
+}
+
+// endStretch forgets what was counted and said about a stretch of background work that is over.
+func (e *Env) endStretch(q db.Q, agent string) {
+	for _, key := range []string{"bgcount:" + agent, db.BgToldKey(agent), "stale_bg_told:" + agent, "stale_bg_untold:" + agent, "bg_stop_noted:" + agent} {
+		check(db.ClearCursor(q, key))
+	}
 }
 
 // IdleSince is when the agent last did anything, its background work last ended, or its session was last brought back.
@@ -93,8 +96,8 @@ func (e *Env) bgOwesNothing(q db.Q, agent string) bool {
 	return !(ok && must(db.ReadsDoing(q, tid)))
 }
 
-// BgPromptedAt is when the agent was told to finish or stop its background work, in this stretch.
-func (e *Env) bgPromptedAt(q db.Q, agent string) int64 { return must(db.Cursor(q, "bg_prompt:"+agent)) }
+// BgToldAt is when the agent was told, once for this stretch of background work, that the work ends one grace later (db.BgToldKey).
+func (e *Env) bgToldAt(q db.Q, agent string) int64 { return must(db.Cursor(q, db.BgToldKey(agent))) }
 
 // BgSince is when the daemon first saw this agent's session report background work in this stretch.
 func (e *Env) bgSince(q db.Q, agent string) (int64, bool) {
@@ -104,67 +107,13 @@ func (e *Env) bgSince(q db.Q, agent string) (int64, bool) {
 	return ok2(db.CursorUpdated(q, "bgwork:"+agent))
 }
 
-// bgLastShown is when the agent last showed anything, not counting the turns that answered a background check: each check asks for an answer,
-// and an agent that gives one every N minutes would otherwise never be silent long enough to be told to stop, or to be stale.
-func (e *Env) bgLastShown(q db.Q, agent string) (int64, bool) {
-	since, _ := e.bgSince(q, agent)
-	checks := must(db.IDs(q, "SELECT id FROM events WHERE agent = ? AND kind = 'background_checked' AND ts >= ? ORDER BY id", agent, since))
-	if len(checks) == 0 {
-		return ok2(db.LastActivity(q, agent))
-	}
-	args := []any{agent, checks[0]}
-	for _, k := range db.ActivityKinds {
-		args = append(args, k)
-	}
-	marks := "?"
-	for i := 1; i < len(db.ActivityKinds); i++ {
-		marks += ",?"
-	}
-	rs, err := q.Query("SELECT id, ts, kind FROM events WHERE agent = ? AND id > ? AND kind IN ("+marks+") ORDER BY id", args...)
-	check(err)
-	type ev struct {
-		id, ts int64
-		kind   string
-	}
-	var rows []ev
-	for rs.Next() {
-		var r ev
-		check(rs.Scan(&r.id, &r.ts, &r.kind))
-		rows = append(rows, r)
-	}
-	rs.Close()
-	args = []any{agent, checks[0]}
-	for _, k := range db.ActivityKinds {
-		args = append(args, k)
-	}
-	var f any
-	err = q.QueryRow("SELECT MAX(ts) FROM events WHERE agent = ? AND id < ? AND kind IN ("+marks+")", args...).Scan(&f)
-	check(err)
-	shown, have := int64(0), false
-	if f != nil {
-		shown, have = f.(int64), true
-	}
-	answering, i := false, 0
-	for _, r := range rows {
-		for i < len(checks) && checks[i] < r.id { // by event order, not by clock
-			answering, i = true, i+1
-		}
-		if !answering {
-			shown, have = r.ts, true
-		} else if r.kind == "Stop" || r.kind == "StopFailure" {
-			answering = false
-		}
-	}
-	return shown, have
-}
-
 // BgSilentS is how long this agent has shown nothing while its session reports background work, ok false without any.
 func (e *Env) bgSilentS(q db.Q, agent string, now int64) (int64, bool) {
 	since, ok := e.bgSince(q, agent)
 	if !ok {
 		return 0, false
 	}
-	last, shown := e.bgLastShown(q, agent)
+	last, shown := ok2(db.LastActivity(q, agent))
 	if !shown || last == 0 {
 		last = since
 	}
@@ -174,8 +123,8 @@ func (e *Env) bgSilentS(q db.Q, agent string, now int64) (int64, bool) {
 	return 0, true
 }
 
-// BgStale: background work whose agent's prompt cache has StaleBgLeadS or less left - by the session's own TTL, else an hour from what the
-// agent last showed beside the work. Never while the agent is RUNNING: one foreground step can run that long with no hook event, and a
+// BgStale: background work whose agent's prompt cache has the grace and a resume's margin or less left - by the session's own TTL, else
+// an hour from what the agent last showed beside the work - so the work ended one grace after the notice ends before the cache lapses. Never while the agent is RUNNING: one foreground step can run that long with no hook event, and a
 // turn stuck that long is reported elsewhere.
 func (e *Env) bgStale(q db.Q, agent string, now int64) bool {
 	if row := stateOf(q, agent); row != nil && row.State == states.Running {
@@ -189,22 +138,23 @@ func (e *Env) bgStale(q db.Q, agent string, now int64) bool {
 	if !known {
 		left = states.PromptCacheS - silent
 	}
-	return left <= StaleBgLeadS
+	return left <= e.Idle.BgGraceS(agent)+int64(handoff.Margin(states.PromptCacheS))
 }
 
-// BgMayStop: an agent that owes nothing is told to finish or stop the work, and shown nothing for its grace window since. Any other: stale, and
-// told to its supervisor at least StaleBgVetoS ago. Never an agent whose close timeout is never, the veto.
+// BgMayStop: the agent was told its work ends, and its grace is over: for one that owes nothing, a grace with nothing shown since the
+// notice; for any other, a grace since its supervisor was told, its work still stale. Never an agent whose close timeout is never, the veto.
 func (e *Env) bgMayStop(q db.Q, agent string, now int64) bool {
 	if e.Idle.CloseTimeoutS(agent) == e.Idle.Never() {
 		return false
 	}
+	grace := e.Idle.BgGraceS(agent)
 	if e.bgOwesNothing(q, agent) {
-		prompted := e.bgPromptedAt(q, agent)
+		told := e.bgToldAt(q, agent)
 		last, _ := ok2(db.LastActivity(q, agent))
-		return prompted != 0 && e.hasBackgroundWork(q, agent) && now-max(prompted, last) >= e.Idle.BgGraceS(agent)
+		return told != 0 && e.hasBackgroundWork(q, agent) && now-max(told, last) >= grace
 	}
-	told := must(db.Cursor(q, db.StaleBgToldKey(agent)))
-	return told != 0 && now-told >= StaleBgVetoS && e.bgStale(q, agent, now)
+	told := must(db.Cursor(q, "stale_bg_told:"+agent))
+	return told != 0 && now-told >= grace && e.bgStale(q, agent, now)
 }
 
 // BgHolds: does background work keep this agent from being closed or typed past?

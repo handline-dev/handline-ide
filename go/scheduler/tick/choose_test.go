@@ -36,4 +36,3 @@ func TestChooseTriggerWeighsTheReasonsInOrder(t *testing.T) {
 		}
 	}
 }
-

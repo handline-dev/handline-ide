@@ -116,7 +116,7 @@ func TestAnAgentNoticeIsOverWhenTheAgentActsNotWhenTheBoardWritesAboutIt(t *test
 		}
 		return o
 	}
-	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(1005, 'bob', 'background_checked', '{}')`); err != nil {
+	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(1005, 'bob', 'stale_background', '{}')`); err != nil {
 		t.Fatal(err)
 	}
 	if over() {

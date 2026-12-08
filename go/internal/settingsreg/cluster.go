@@ -27,10 +27,6 @@ func ClusterValues(home string, q *sql.DB) map[string]any {
 		}
 		out[d.ClusterKey()] = d.valueIn(cfg)
 	}
-	if out["bg_notice_s"] == nil { // it follows idle close, at least a second
-		park, _ := asInt(out["park_timeout_s"])
-		out["bg_notice_s"] = max(park, 1)
-	}
 	return out
 }
 

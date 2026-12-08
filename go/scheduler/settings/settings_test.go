@@ -29,20 +29,20 @@ func settingsWith(t *testing.T, config string, ann ...any) *Settings {
 }
 
 func TestSettingsReadTheAgentsOwnThenTheGlobalThenTheDefault(t *testing.T) {
-	s := settingsWith(t, "bg_notice_s: 100\nbg_check_s: 0\nnotice_digest_s: 40\npark_timeout_s: 7\n", "bg_grace_s", 9, "park_timeout_s", 0)
+	s := settingsWith(t, "notice_digest_s: 0\nmove_background_wait_s: 100\npark_timeout_s: 7\n", "bg_grace_s", 9, "park_timeout_s", 0)
 	if s.BgGraceS("ann") != 9 || s.BgGraceS("bob") != BgGraceS {
 		t.Fatal("grace")
 	}
-	if s.BgNoticeS("ann") != 100 || s.NoticeDigestS("ann") != 40 {
+	if s.MoveBackgroundWaitS("ann") != 100 {
 		t.Fatal("global")
 	}
-	if s.BgCheckS("ann") != BgCheckS {
+	if s.NoticeDigestS("ann") != NoticeDigestS {
 		t.Fatal("a zero is not a positive number of seconds")
 	}
 	if s.CloseTimeoutS("ann") != 0 || s.CloseTimeoutS("bob") != 7 || s.Never() != Never {
 		t.Fatal("park timeout: the agent's zero means never")
 	}
-	if got := s.ConfigSeconds("bg_notice_s", 5); got != 100 {
+	if got := s.ConfigSeconds("move_background_wait_s", 5); got != 100 {
 		t.Fatal(got)
 	}
 	if got := s.ConfigSeconds("missing", 5); got != 5 {

@@ -227,9 +227,7 @@ type timeboxPorts struct {
 	set interface {
 		CloseTimeoutS(agent string) int64
 		Never() int64
-		BgNoticeS(agent string) int64
 		BgGraceS(agent string) int64
-		BgCheckS(agent string) int64
 		BlockerAlarm() (on bool, holderS, openerS int64)
 	}
 	home string
@@ -247,7 +245,9 @@ func (t timeboxPorts) SendNotice(q db.Q, agent, text string) bool {
 func (t timeboxPorts) TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) error {
 	return t.env.TellAbout(q, to, agent, tid, text, reason, now)
 }
-func (t timeboxPorts) NoticeTarget(q db.Q, to, agent string) string { return t.env.NoticeTarget(q, to, agent) }
+func (t timeboxPorts) NoticeTarget(q db.Q, to, agent string) string {
+	return t.env.NoticeTarget(q, to, agent)
+}
 func (t timeboxPorts) SendBatch(q db.Q, agent, text string) error {
 	_, err := t.env.AskNotice(q, agent, text, "timebox")
 	return err
@@ -274,11 +274,6 @@ func (t timeboxPorts) BgSince(q db.Q, agent string) (int64, bool) {
 	s, ok, _ := t.env.BgSince(q, agent)
 	return s, ok
 }
-func (t timeboxPorts) BgPromptedAt(q db.Q, agent string) int64 {
-	at, _ := t.env.BgPromptedAt(q, agent)
-	return at
-}
-func (t timeboxPorts) StaleBgVetoS() int64 { return supervisor.StaleBgVetoS }
 func (t timeboxPorts) ForgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) *tick.Forgotten {
 	f, err := t.env.ForgottenResolve(q, agent, row, now)
 	if err != nil || f == nil {
@@ -296,9 +291,8 @@ func (t timeboxPorts) NudgeScheduleLen() int { return len(supervisor.NudgeSchedu
 func (t timeboxPorts) NeverCloses(agent string) bool {
 	return t.set.CloseTimeoutS(agent) == t.set.Never()
 }
-func (t timeboxPorts) BgNoticeS(agent string) int64       { return t.set.BgNoticeS(agent) }
+func (t timeboxPorts) CloseTimeoutS(agent string) int64   { return t.set.CloseTimeoutS(agent) }
 func (t timeboxPorts) BgGraceS(agent string) int64        { return t.set.BgGraceS(agent) }
-func (t timeboxPorts) BgCheckS(agent string) int64        { return t.set.BgCheckS(agent) }
 func (t timeboxPorts) BlockerAlarm() (bool, int64, int64) { return t.set.BlockerAlarm() }
 
 // BgJobs is what the agent's last Stop said still runs, the last count of them when count is set, each started when this session first

@@ -226,9 +226,7 @@ var Defs = []Def{
 	// Sessions
 	num("park_timeout_s", "Idle close", "Sessions", both, 0, int64(states.IdleCloseS)),
 	cfg("ignore_cache_expiry", "Resume past cache expiry", "Sessions", both, Bool, false),
-	num("bg_notice_s", "Background work notice", "Sessions", both, 1, nil),
 	num("bg_grace_s", "Background work grace", "Sessions", both, 1, int64(settings.BgGraceS)),
-	num("bg_check_s", "Background work check", "Sessions", both, 1, int64(settings.BgCheckS)),
 	num("notice_digest_s", "Notice digest", "Sessions", both, 1, int64(settings.NoticeDigestS)),
 	num(settings.MoveBackgroundWaitKey, "Move waits on background work", "Sessions", both, 0, int64(0)),
 	{Key: "session_mode", Label: "Session mode", Group: "Sessions", Scopes: []string{Workspace, Agent}, Kind: Choice, Choices: team.SessionModes,

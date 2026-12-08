@@ -348,7 +348,7 @@ func (m *Manager) noteAbandoned(agent string, now int64) {
 	}
 	check(db.SetCursor(m.Q, "bg_stop_noted:"+agent, now))
 	grace := m.Settings.BgGraceS(agent)
-	prompted := must(m.Delivery.BgPromptedAt(m.Q, agent))
+	prompted := max(must(m.Delivery.BgToldAt(m.Q, agent)), must(db.Cursor(m.Q, "stale_bg_told:"+agent)))
 	silent, _ := must2(m.Delivery.BgSilentS(m.Q, agent, now))
 	must(db.AddEvent(m.Q, agent, "background_abandoned",
 		db.KV{K: "prompted_s", V: now - prompted}, db.KV{K: "silent_s", V: silent},

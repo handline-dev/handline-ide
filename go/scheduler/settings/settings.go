@@ -75,11 +75,9 @@ const TranscriptRowsKey = "chat_transcript_rows"
 const RefsNeedGrantKey = "chat_refs_need_grant"
 
 const (
-	// BgGraceS: an agent still running background work when its idle window is over is told to finish or stop it, and is stopped this
-	// long after that if it shows nothing more.
+	// BgGraceS is the one background clock: an agent whose background work holds something (its idle close, its prompt cache's lead, a
+	// context clear) is told once, and the work ends this long after.
 	BgGraceS = 300
-	// BgCheckS is how often an agent with background work is asked which of it to stop.
-	BgCheckS = 600
 	// NoticeDigestS: notices to an agent are held this long after the first, then typed once as a digest at its prompt (supervisor.SweepDigests).
 	NoticeDigestS = 300
 )
@@ -283,20 +281,9 @@ func (s *Settings) TextSetting(agent, key string) string {
 	return t
 }
 
-// BgNoticeS is how long an agent with background work may show nothing before it is told to finish or stop it: its idle-close window
-// unless bg_notice_s says otherwise.
-func (s *Settings) BgNoticeS(agent string) int64 {
-	return s.SecondsSetting(agent, "bg_notice_s", s.CloseTimeoutS(agent))
-}
-
-// BgGraceS is how long after that notice its work is stopped if it still shows nothing.
+// BgGraceS is how long after the one background notice the work ends.
 func (s *Settings) BgGraceS(agent string) int64 {
 	return s.SecondsSetting(agent, "bg_grace_s", BgGraceS)
-}
-
-// BgCheckS is how long a background job runs before its agent is asked whether to stop it.
-func (s *Settings) BgCheckS(agent string) int64 {
-	return s.SecondsSetting(agent, "bg_check_s", BgCheckS)
 }
 
 // NoticeDigestS is how long after its first waiting notice the agent is typed one digest, at its prompt.

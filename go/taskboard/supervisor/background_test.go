@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 func TestTrackBackgroundWorkFollowsTheFooterAndEndsTheSpell(t *testing.T) {
@@ -50,12 +51,13 @@ func TestBackgroundWorkGoesStaleBeforeThePromptCacheLapses(t *testing.T) {
 	r.term.background = "1 monitor"
 	r.TrackBackgroundWork(r.DB, r.k("bob"), row)
 	start := r.clock
-	// The session's own TTL: stale once StaleBgLeadS or less is left, whatever the silence.
-	r.sessions.cacheLeft = map[string]int64{r.k("bob"): StaleBgLeadS + 1}
+	lead := staleLead(r)
+	// The session's own TTL: stale once the grace and a resume's margin or less is left, whatever the silence.
+	r.sessions.cacheLeft = map[string]int64{r.k("bob"): lead + 1}
 	if r.bgStale(r.DB, r.k("bob"), start+10) {
 		t.Fatal("stale too soon")
 	}
-	r.sessions.cacheLeft[r.k("bob")] = StaleBgLeadS
+	r.sessions.cacheLeft[r.k("bob")] = lead
 	if !r.bgStale(r.DB, r.k("bob"), start+10) {
 		t.Fatal("not stale with the cache about to lapse")
 	}
@@ -67,7 +69,7 @@ func TestBackgroundWorkGoesStaleBeforeThePromptCacheLapses(t *testing.T) {
 	db.SetAgentState(r.DB, r.k("bob"), "IDLE", 0, "")
 	// No TTL known: an hour from what the agent last showed beside the work.
 	r.sessions.cacheLeft = nil
-	edge := start + states.PromptCacheS - StaleBgLeadS
+	edge := start + states.PromptCacheS - lead
 	if r.bgStale(r.DB, r.k("bob"), edge-1) || !r.bgStale(r.DB, r.k("bob"), edge) {
 		t.Fatal("the fallback clock is not an hour from the silence")
 	}
@@ -80,30 +82,14 @@ func TestBackgroundWorkGoesStaleBeforeThePromptCacheLapses(t *testing.T) {
 	}
 }
 
-func TestACheckAnswerTurnDoesNotCountAsShownActivity(t *testing.T) {
-	r := newRig(t)
-	r.agentUp("bob")
-	row, _ := db.GetAgentState(r.DB, r.k("bob"))
-	r.term.background = "1 monitor"
-	r.TrackBackgroundWork(r.DB, r.k("bob"), row)
-	t0 := r.clock
-	db.AddEventAt(r.DB, t0+10, r.k("bob"), "Stop")
-	db.AddEventAt(r.DB, t0+20, r.k("bob"), "background_checked")
-	db.AddEventAt(r.DB, t0+25, r.k("bob"), "UserPromptSubmit")
-	db.AddEventAt(r.DB, t0+30, r.k("bob"), "Stop") // the check's answer turn ends here
-	db.AddEventAt(r.DB, t0+40, r.k("bob"), "UserPromptSubmit")
-	last, ok := r.bgLastShown(r.DB, r.k("bob"))
-	if !ok || last != t0+40 {
-		t.Fatalf("%d %v", last, ok)
-	}
-	db.AddEventAt(r.DB, t0+50, r.k("bob"), "background_checked")
-	db.AddEventAt(r.DB, t0+55, r.k("bob"), "UserPromptSubmit")
-	if last, _ := r.bgLastShown(r.DB, r.k("bob")); last != t0+40 {
-		t.Fatalf("the answer turn counted: %d", last)
-	}
+// staleLead is how long before its prompt cache lapses an agent's background work goes stale: its grace and a resume's margin.
+func staleLead(r *rig) int64 {
+	return r.Idle.BgGraceS(r.k("bob")) + int64(handoff.Margin(states.PromptCacheS))
 }
 
-func TestBgMayStopAnAgentThatOwesNothingAfterItsGraceOrAStaleOneAfterTheVeto(t *testing.T) {
+// One notice, one clock: an agent that owes nothing may be stopped a grace after it was told with nothing shown since; one that owes
+// something a grace after it, once its work is stale.
+func TestBgMayStopAGraceAfterTheOneNotice(t *testing.T) {
 	r := newRig(t)
 	r.agentUp("bob")
 	row, _ := db.GetAgentState(r.DB, r.k("bob"))
@@ -113,24 +99,70 @@ func TestBgMayStopAnAgentThatOwesNothingAfterItsGraceOrAStaleOneAfterTheVeto(t *
 	if r.bgMayStop(r.DB, r.k("bob"), now) {
 		t.Fatal("stopped before it was told")
 	}
-	db.SetCursor(r.DB, "bg_prompt:"+r.k("bob"), r.clock)
+	if err := db.SetCursor(r.DB, db.BgToldKey(r.k("bob")), r.clock); err != nil {
+		t.Fatal(err)
+	}
 	if !r.bgMayStop(r.DB, r.k("bob"), now) {
 		t.Fatal("told and silent past the grace, but not stoppable")
 	}
 	if r.bgHolds(r.DB, r.k("bob"), now) {
 		t.Fatal("still holds")
 	}
-	// something owed: only stale work told to the supervisor and past the veto
+	// something owed: only once its work is stale, a grace after the notice
 	r.ask("alice", r.k("bob"), "waiting", "ask")
 	if r.bgMayStop(r.DB, r.k("bob"), now) {
-		t.Fatal("stopped while it owes an answer")
+		t.Fatal("stopped while it owes an answer and its work is not stale")
 	}
-	db.SetCursor(r.DB, "stale_bg_told:"+r.k("bob"), now-StaleBgVetoS)
-	if r.bgMayStop(r.DB, r.k("bob"), now) {
-		t.Fatal("not stale yet")
+	if r.bgMayStop(r.DB, r.k("bob"), r.clock+states.PromptCacheS-staleLead(r)) {
+		t.Fatal("stopped on the agent's own notice: its supervisor was never told")
 	}
-	if !r.bgMayStop(r.DB, r.k("bob"), r.clock+states.PromptCacheS-StaleBgLeadS+StaleBgVetoS) {
-		t.Fatal("stale and vetoed past its window, but not stoppable")
+	if err := db.SetCursor(r.DB, "stale_bg_told:"+r.k("bob"), r.clock); err != nil {
+		t.Fatal(err)
+	}
+	if !r.bgMayStop(r.DB, r.k("bob"), r.clock+states.PromptCacheS-staleLead(r)) {
+		t.Fatal("stale and a grace past the notice, but not stoppable")
+	}
+	if err := db.SetCursor(r.DB, "stale_bg_told:"+r.k("bob"), r.clock+states.PromptCacheS-staleLead(r)); err != nil {
+		t.Fatal(err)
+	}
+	if r.bgMayStop(r.DB, r.k("bob"), r.clock+states.PromptCacheS-staleLead(r)+r.Idle.BgGraceS(r.k("bob"))-1) {
+		t.Fatal("stopped within its grace")
+	}
+	// The work ends: what was said about its stretch goes with it.
+	for _, key := range []string{"stale_bg_untold:", "bg_stop_noted:"} {
+		if err := db.SetCursor(r.DB, key+r.k("bob"), 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.term.background = ""
+	if err := r.TrackBackgroundWork(r.DB, r.k("bob"), row); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{db.BgToldKey(r.k("bob")), "stale_bg_told:" + r.k("bob"), "stale_bg_untold:" + r.k("bob"), "bg_stop_noted:" + r.k("bob")} {
+		if v, _ := db.Cursor(r.DB, key); v != 0 {
+			t.Fatal(key, v)
+		}
+	}
+}
+
+// The agent's reply to the notice holds its work one grace more, and no longer.
+func TestBgMayStopAGraceAfterTheReply(t *testing.T) {
+	r := newRig(t)
+	r.agentUp("bob")
+	row, _ := db.GetAgentState(r.DB, r.k("bob"))
+	r.term.background = "1 monitor"
+	if err := r.TrackBackgroundWork(r.DB, r.k("bob"), row); err != nil {
+		t.Fatal(err)
+	}
+	reply, grace := r.clock+1000, r.Idle.BgGraceS(r.k("bob"))
+	if err := db.SetCursor(r.DB, db.BgToldKey(r.k("bob")), r.clock); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddEventAt(r.DB, reply, r.k("bob"), "Stop"); err != nil {
+		t.Fatal(err)
+	}
+	if r.bgMayStop(r.DB, r.k("bob"), reply+grace-1) || !r.bgMayStop(r.DB, r.k("bob"), reply+grace) {
+		t.Fatal("the reply does not hold the work exactly one grace")
 	}
 }
 

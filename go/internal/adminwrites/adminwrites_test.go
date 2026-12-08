@@ -149,15 +149,15 @@ func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.home, "config.yaml"), []byte("push_done: true\ndev_mode: true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res := r.result(r.one("config.set", `{"changes":{"bg_notice_s":120,"dev_mode":null},"request_id":"t1"}`))
-	if res["said"] != "bg_notice_s set, dev_mode cleared" {
+	res := r.result(r.one("config.set", `{"changes":{"bg_grace_s":120,"dev_mode":null},"request_id":"t1"}`))
+	if res["said"] != "bg_grace_s set, dev_mode cleared" {
 		t.Fatalf("%v", res)
 	}
-	if got := r.file("config.yaml"); !strings.Contains(got, "push_done: true") || !strings.Contains(got, "bg_notice_s: 120") || strings.Contains(got, "dev_mode") {
+	if got := r.file("config.yaml"); !strings.Contains(got, "push_done: true") || !strings.Contains(got, "bg_grace_s: 120") || strings.Contains(got, "dev_mode") {
 		t.Fatalf("the other settings stay: %q", got)
 	}
 	before := r.file("config.yaml")
-	if r.code(r.one("config.set", `{"changes":{"bg_notice_s":5,"input_hold_idle_s":0},"request_id":"t2"}`)) != "bad_request" || r.file("config.yaml") != before {
+	if r.code(r.one("config.set", `{"changes":{"bg_grace_s":5,"input_hold_idle_s":0},"request_id":"t2"}`)) != "bad_request" || r.file("config.yaml") != before {
 		t.Fatal("nothing is written if any key is refused")
 	}
 	if r.code(r.one("config.set", `{"changes":{"input_hold_idle_s":2},"agent":"alice","request_id":"t3"}`)) != "bad_request" {
@@ -426,7 +426,7 @@ func TestASettingNodeStatusShowsTellsTheNodesTopic(t *testing.T) {
 	r := newRig(t)
 	told := 0
 	r.e.NodesChanged = func() { told++ }
-	r.result(r.one("config.set", `{"changes":{"bg_notice_s":120},"request_id":"p1"}`))
+	r.result(r.one("config.set", `{"changes":{"bg_grace_s":120},"request_id":"p1"}`))
 	if told != 0 {
 		t.Fatal("another setting told the nodes topic")
 	}

@@ -126,8 +126,8 @@ func TestAClusterValueIsConfigsElseTheDefault(t *testing.T) {
 	if v["input_hold_idle_s"] != int64(600) || v["undo_s"] != int64(9) || v["keep_awake"] != "off" || v["bg_grace_s"] != int64(300) {
 		t.Fatalf("%v %v %v %v", v["input_hold_idle_s"], v["undo_s"], v["keep_awake"], v["bg_grace_s"])
 	}
-	if v["bg_notice_s"] != int64(120) || v["handoff_prompt"] != handoff.AskTemplate {
-		t.Fatalf("a value that follows another, and a blank prompt: %v %q", v["bg_notice_s"], v["handoff_prompt"])
+	if v["handoff_prompt"] != handoff.AskTemplate {
+		t.Fatalf("a blank prompt: %q", v["handoff_prompt"])
 	}
 	if n := ClusterInt(home, "input_hold_idle_s"); n != 600 {
 		t.Fatalf("%d", n)
