@@ -1,6 +1,6 @@
 // The founder's verdict on a story's sub-task that is Ready (TaskDetail.review): Approve hands it to the land_by agent it waited for,
 // Send back returns it to its assignee with a note. The fake serves no agent's handoff, so a seed makes a task Ready.
-import { invalidParams } from '#src/errors.ts';
+import { Failure, invalidParams } from '#src/errors.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskPlans } from '#src/taskplans.ts';
 
@@ -33,7 +33,8 @@ export class TaskReviews extends TaskPlans {
     const t = this.readyTask(p);
     const pick = typeof p.to === 'string' && p.to && p.to !== t.to ? p.to : undefined;
     if (pick === t.review.land_by) throw new TaskFailure('refused', `T${t.id}: Approve hands it to ${pick}`);
-    if (pick && !this.isAgent(pick)) throw new TaskFailure('bad_request', `no agent ${pick}`);
+    if (pick && /^p[1-9]\d*$/.test(pick)) throw invalidParams('to is an agent', 'to'); // a person key, as actor.IsPerson reads it
+    if (pick && !this.isAgent(pick)) throw new Failure('not_found', `no agent named ${pick}`, { what: 'agent', name: pick });
     const redo = t.review.redo + 1;
     this.change(t, { review: { ...t.review, ready: false, redo } });
     const comment = this.comment({ p: { task: t.id, text: p.note }, op: 'add', person }); // no longer Ready, the founder's comment passes their turn back

@@ -160,6 +160,14 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
     client.call('task.comment.add', { task: 9411, text: 'Land it.', owner: 'handline.architect', request_id: 'give-land' }), // local-ref-ok
     /Approve hands it to/,
   );
+  await assert.rejects(client.call('task.redo', { task: 9411, note: 'x', to: 'p1', request_id: 'redo-person' }), {
+    message: 'to is an agent',
+    data: { code: 'bad_request', field: 'to' },
+  });
+  await assert.rejects(client.call('task.redo', { task: 9411, note: 'x', to: 'nobody', request_id: 'redo-nobody' }), {
+    message: 'no agent named nobody',
+    data: { code: 'not_found', what: 'agent', name: 'nobody' },
+  });
   const sent = await client.call('task.redo', { task: 9411, ready: shown, note: 'Make the badge round.', request_id: 'redo-9411' });
   assert.match(sent.said, /^T9411 sent back to \S+ \(1×\)$/);
   const back = await client.call('task.get', { task: 9411 });
