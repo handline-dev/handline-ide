@@ -1,5 +1,4 @@
 // The town's people sheet and which person each agent is, apart from the 3D room, so any screen can draw an agent's face cheaply.
-export const PEOPLE_SHEET = `${import.meta.env.BASE_URL}town/people.png`;
 /** A person's speech bubble, and the same bubble in blue with three dots: one with messages to the founder unread. */
 export const BUBBLE = `${import.meta.env.BASE_URL}town/bubble.png`;
 export const MAIL_BUBBLE = `${import.meta.env.BASE_URL}town/mail.png`;
@@ -13,12 +12,12 @@ export const hashOf = (key: string) => [...key].reduce((n, ch) => (n * 31 + ch.c
 
 /** A sheet row per person from its key, so it keeps it: the first from there on that no teammate has yet, someone in their own clothes
  *  while any is left. The team chooses in the order of its names, whatever order it comes in (an office puts its lead first), so every
- *  screen gives an agent the same face; `temps`, after it, never take a teammate's. */
-export function figuresOf(people: readonly { key: string; name?: string }[], temps: readonly { key: string }[] = []): Map<string, number> {
+ *  screen gives an agent the same face. */
+export function figuresOf(people: readonly { key: string; name?: string }[]): Map<string, number> {
   const taken = new Set<number>();
   const round = (from: number, n: number, h: number) => Array.from({ length: n }, (_, i) => from + ((h + i) % n));
   const byName = (p: { key: string; name?: string }) => p.name ?? p.key;
-  const ordered = [...[...people].sort((a, b) => byName(a).localeCompare(byName(b)) || a.key.localeCompare(b.key)), ...temps];
+  const ordered = [...people].sort((a, b) => byName(a).localeCompare(byName(b)) || a.key.localeCompare(b.key));
   return new Map(
     ordered.map((p) => {
       const h = hashOf(p.key);

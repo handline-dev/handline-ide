@@ -1,51 +1,70 @@
-// A person's face for a tab: the head of their front-facing figure on the town's people sheet (people.ts), as their office draws them.
-import { PEOPLE_SHEET, SHEET } from '#src/town/sheet.ts';
+// A person's face for a tab or a card: the head of their figure walking toward the viewer, dressed as their office draws them (dress.ts),
+// so a face and a figure are one picture.
+import { useEffect, useState } from 'react';
+import { DIR, dressed, UP } from '#src/town/dress.ts';
 
-/** The sheet's column of the figure walking toward the viewer, and per person the square (x, y, side) round its face in a cell, brow to
- *  chin, so even a face under a big head of dark hair reads at a tab's size, and the square round the whole head, hair and chin, for a
- *  face drawn large enough to show it. Measured on the sheet. */
-const FRONT = 2;
-const HEADS: { whole: [number, number, number]; face: [number, number, number] }[] = [
-  { whole: [23, 36, 99], face: [37, 64, 71] },
-  { whole: [18, 15, 111], face: [33, 46, 80] },
-  { whole: [12, 21, 123], face: [29, 55, 89] },
-  { whole: [21, 36, 105], face: [35, 65, 76] },
-  { whole: [27, 27, 93], face: [40, 53, 67] },
-  { whole: [27, 45, 93], face: [40, 71, 67] },
-  { whole: [33, 60, 78], face: [44, 82, 56] },
-  { whole: [27, 42, 90], face: [40, 67, 65] },
-  { whole: [33, 57, 81], face: [44, 80, 58] },
-  { whole: [29, 45, 87], face: [41, 69, 63] },
-  { whole: [33, 54, 81], face: [44, 77, 58] },
-  { whole: [27, 39, 93], face: [40, 65, 67] },
-  { whole: [30, 57, 84], face: [42, 81, 60] },
-  { whole: [23, 39, 99], face: [37, 67, 71] },
-  { whole: [27, 27, 93], face: [40, 53, 67] },
-  { whole: [33, 63, 78], face: [44, 85, 56] },
-  { whole: [30, 60, 84], face: [42, 84, 60] },
-  { whole: [27, 45, 90], face: [40, 70, 65] },
-  { whole: [33, 51, 81], face: [44, 74, 58] },
-  { whole: [27, 48, 93], face: [40, 74, 67] },
-  { whole: [21, 27, 105], face: [35, 56, 76] },
-  { whole: [33, 51, 81], face: [44, 74, 58] },
-  { whole: [29, 51, 87], face: [41, 75, 63] },
-  { whole: [18, 27, 111], face: [33, 58, 80] },
-  { whole: [12, 3, 123], face: [29, 37, 89] },
-];
+const SHEET = `${DIR}walk-front.png`;
+/** In the sheet's first 48x80 cell: the whole head's middle column and side (every look's head layer lies within them), and the square
+ *  round the face, from the hair over the brow to the chin, that reads at a tab's size. */
+const HEAD_MID = 23.5;
+const HEAD_SIDE = 31;
+const FACE: [number, number, number] = [14, 27, 20];
+
+type Head = { url: string; top: number };
+const heads = new Map<number, Promise<Head>>();
+/** The heads made so far, so a face mounted after its look is made draws at once. */
+const made = new Map<number, Head>();
+
+/** Look `look`'s dressed first cell as an image, and the top row of its head. */
+function headOf(look: number): Promise<Head> {
+  let head = heads.get(look);
+  if (!head) {
+    head = dressed(SHEET, look).then((sheet) => {
+      const [w, h] = [48 * UP, 80 * UP];
+      const cell = document.createElement('canvas');
+      [cell.width, cell.height] = [w, h];
+      const g = cell.getContext('2d');
+      if (!g) throw new Error('no 2d canvas');
+      g.drawImage(sheet, 0, 0, w, h, 0, 0, w, h);
+      const alpha = g.getImageData(0, 0, w, h).data;
+      let top = 0;
+      while (top < h && !rowInked(alpha, w, top)) top += 1;
+      const done = { url: cell.toDataURL(), top: Math.floor(top / UP) };
+      made.set(look, done);
+      return done;
+    });
+    head.catch(() => heads.delete(look));
+    heads.set(look, head);
+  }
+  return head;
+}
+
+const rowInked = (px: Uint8ClampedArray, w: number, y: number) => {
+  for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3]) return true;
+  return false;
+};
 
 /** `whole`: the whole head, not only the face a tab's small mark has room for. */
 export function Face({ row, size = 16, whole = false }: { row: number; size?: number; whole?: boolean }) {
-  const [cw, ch] = SHEET.cell;
-  const [x, y, side] = whole ? HEADS[row].whole : HEADS[row].face;
+  const [head, setHead] = useState<{ row: number; head: Head } | null>(() => {
+    const h = made.get(row);
+    return h ? { row, head: h } : null;
+  });
+  useEffect(() => {
+    let live = true;
+    headOf(row).then(
+      (h) => live && setHead({ row, head: h }),
+      (e: unknown) => console.error('town face', e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [row]);
+  const shown = head?.row === row ? head.head : (made.get(row) ?? null);
+  const [x, y, side] = whole ? [HEAD_MID - HEAD_SIDE / 2, (shown?.top ?? 0) - 1, HEAD_SIDE] : FACE;
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`${FRONT * cw + x} ${row * ch + y} ${side} ${side}`}
-      className="shrink-0 rounded-sm"
-      aria-hidden
-    >
-      <image href={PEOPLE_SHEET} width={SHEET.size[0]} height={SHEET.size[1]} />
+    <svg width={size} height={size} viewBox={`${x * UP} ${y * UP} ${side * UP} ${side * UP}`} className="shrink-0 rounded-sm" aria-hidden>
+      {shown && <image href={shown.url} width={48 * UP} height={80 * UP} />}
     </svg>
   );
 }

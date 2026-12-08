@@ -1,6 +1,7 @@
 // The agents' people (tools/sprites/looks.py): the one figure of the pose sheets in a person's skin tone, with their clothes and hair over
 // it, made once per sheet and look as one picture.
-const DIR = `${import.meta.env.BASE_URL}town/agents/`;
+/** Where the pose sheets and their layers are. */
+export const DIR = `${import.meta.env.BASE_URL}town/agents/`;
 
 /** How many times a dressed sheet is enlarged, square pixels kept, before the graphics card scales it smoothly: a whole number, so
  *  its lines keep one width. */

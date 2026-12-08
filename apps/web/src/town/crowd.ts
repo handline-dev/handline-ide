@@ -32,12 +32,15 @@ export type Stage = {
   looks?: ReadonlyMap<string, string>;
   layout: string;
 };
-/** Each person's sheet row on `stage`: the team's as every screen gives them, its temps' after, a visitor its own office's. */
-export const stageRows = ({ people, looks }: Pick<Stage, 'people' | 'looks'>) =>
-  rowsHere(
-    people.filter((p) => !looks?.has(p.key)),
-    people.filter((p) => looks?.has(p.key)),
-  );
+/** Each person's sheet row on `stage`: the team's as every screen gives them, a temp its agent's, a visitor its own office's. */
+export function stageRows({ people, looks }: Pick<Stage, 'people' | 'looks'>): Map<string, number> {
+  const rows = rowsHere(people.filter((p) => !looks?.has(p.key)));
+  for (const [temp, agent] of looks ?? []) {
+    const row = rows.get(agent);
+    if (row !== undefined) rows.set(temp, row);
+  }
+  return rows;
+}
 export type Movers = ReadonlyMap<string, Mover>;
 export type Crowd = {
   get: () => Movers;

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { stageRows } from '#src/town/crowd.ts';
+import type { Person } from '#src/town/model.ts';
 import { figureRows, figuresOf, OWN_CLOTHES, PEOPLE } from '#src/town/sheet.ts';
 
 describe('figureRows', () => {
@@ -29,11 +31,11 @@ describe('figureRows', () => {
     expect(figureRows(team.map((p) => ({ ...p, workspace: 'w' })))).toEqual(listed);
   });
 
-  it('gives the team the same people whatever temps are at work, the temps choosing after it', () => {
-    const team = Array.from({ length: OWN_CLOTHES + 3 }, (_, i) => ({ key: `a${i}`, name: `agent-${String(i).padStart(2, '0')}` }));
-    const temps = [{ key: 'a0-2' }, { key: 'a5-1' }];
-    const rows = figuresOf(team, temps);
+  it('draws a temp as its agent: the card and the figure read one row', () => {
+    const person = (key: string, name: string) => ({ key, name }) as Person;
+    const team = [person('a0', 'agent-a'), person('a1', 'agent-b'), person('a2', 'agent-c')];
+    const rows = stageRows({ people: [...team, person('a1-2', 'agent-b-2')], looks: new Map([['a1-2', 'a1']]) });
+    expect(rows.get('a1-2')).toBe(rows.get('a1'));
     for (const p of team) expect(rows.get(p.key)).toBe(figuresOf(team).get(p.key));
-    expect(temps.every((t) => rows.has(t.key))).toBe(true);
   });
 });

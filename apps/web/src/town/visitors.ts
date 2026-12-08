@@ -43,12 +43,9 @@ export function inLine(room: Room, visitors: readonly Person[]): Room {
   return { ...room, people: [...room.people, ...visitors], places: [...room.places, ...places] };
 }
 
-/** Each person's sheet row in a room: its own people's as every screen gives them, `temps` after them, and each visitor its own office's. */
-export function rowsHere(people: readonly Person[], temps: readonly Person[] = []): Map<string, number> {
-  const rows = figuresOf(
-    people.filter((p) => !p.visit),
-    temps,
-  );
+/** Each person's sheet row in a room: its own people's as every screen gives them, and each visitor its own office's. */
+export function rowsHere(people: readonly Person[]): Map<string, number> {
+  const rows = figuresOf(people.filter((p) => !p.visit));
   for (const p of people) if (p.visit) rows.set(p.key, p.visit.row);
   return rows;
 }
