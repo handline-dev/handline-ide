@@ -69,7 +69,13 @@ export function ClusterRow({
           {r.name}
         </span>
         <MachineMarks r={r} />
-        {l && !on && <span className="shrink-0 text-muted">offline</span>}
+        {l && !on && (
+          <span className="flex shrink-0 items-center gap-1 text-warning">
+            <TriangleAlert size={12} />
+            offline
+          </span>
+        )}
+        {r.runner && on && r.on === false && <span className="shrink-0 text-muted">off</span>}
         {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
