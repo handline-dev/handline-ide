@@ -74,7 +74,7 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
         <Input autoFocus value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={defaultName} />
       </Field>
       <Field label="Role">
-        <Input value={f.role} onChange={(e) => set('role', e.target.value)} placeholder="Helps with anything in this workspace." />
+        <Input value={f.role} onChange={(e) => set('role', e.target.value)} placeholder="Anything in this workspace" />
       </Field>
       <Field label="Folder">
         <Folders wsKey={ws.key} picked={f.folder} pick={(p) => set('folder', p)} />

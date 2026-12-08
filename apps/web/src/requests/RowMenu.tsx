@@ -222,7 +222,7 @@ export function BulkButtons() {
     onFocus: () => setPointed(on),
     onBlur: () => setPointed(null),
   });
-  if (!b.later && !b.giveBack && !b.allow) return <span className="px-2 whitespace-nowrap text-muted">Nothing to do to all of these</span>;
+  if (!b.later && !b.giveBack && !b.allow) return <span className="px-2 whitespace-nowrap text-muted">No shared action</span>;
   return (
     <>
       {b.later && (

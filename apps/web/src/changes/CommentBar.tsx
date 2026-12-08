@@ -90,7 +90,7 @@ export function ChatCommentBar({ agent }: { agent: string }) {
       count={n}
       says={
         <>
-          Sent as one message to <Who k={agent} />; one that does not go waits in the chat to be tried again
+          Sent as one message to <Who k={agent} />
         </>
       }
       label="Send to chat"

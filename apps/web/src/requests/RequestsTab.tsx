@@ -281,7 +281,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                 back={alone ? <BackToList onBack={close} inline /> : undefined}
               />
             ) : (
-              r.loaded && <p className="m-auto text-sm text-muted">No task to show.</p>
+              r.loaded && <p className="m-auto text-sm text-muted">No tasks</p>
             )}
           </DetailOpens>
         </InCluster>

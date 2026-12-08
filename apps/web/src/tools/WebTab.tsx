@@ -205,7 +205,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
           {failed && <WebFailed failed={failed} machine={remote ? machine : null} loading={!!live?.loading} onLoad={(u) => page.load(u)} />}
         </WebSlot>
       ) : (
-        <p className="m-auto text-sm text-muted">Type an address to open a page.</p>
+        <p className="m-auto text-sm text-muted">Type an address</p>
       )}
       {shot && agent && (
         <ImageViewer

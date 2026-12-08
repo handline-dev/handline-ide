@@ -82,7 +82,7 @@ export function Memory({ agent }: { agent: string }) {
   if (!notes) return null;
   return (
     <Block title={`Memory · ${notes.length}`}>
-      {!notes.length && <p className="text-sm text-muted">Nothing yet.</p>}
+      {!notes.length && <p className="text-sm text-muted">None yet</p>}
       {!!notes.length && (
         <ul className="-mx-2 flex flex-col">
           {notes.map((n) => {

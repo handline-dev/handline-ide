@@ -132,7 +132,7 @@ export function MachineSections() {
             />
           </div>
         ) : (
-          <p className="text-sm text-muted">The daemon has not reported this device yet.</p>
+          <p className="text-sm text-muted">Not reported yet</p>
         )}
       </Block>
 
@@ -146,7 +146,7 @@ export function MachineSections() {
         }
       >
         <div className="flex flex-col gap-2">
-          {m.agents.length === 0 && <p className="text-sm text-muted">No agent is running.</p>}
+          {m.agents.length === 0 && <p className="text-sm text-muted">No agents running</p>}
           {m.agents.map((a) => {
             const key = `stop:${a.name}`;
             return (

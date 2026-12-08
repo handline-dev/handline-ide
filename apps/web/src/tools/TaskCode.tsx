@@ -111,7 +111,7 @@ export function TaskCode({ task }: { task: number }) {
   if (all.isPending) return <LinesLoading label="Loading the changes" />;
   if (all.isError || !all.data)
     return <LoadFailed what="Changes" retry={all.refetch} error={all.error} busy={all.isFetching} layout="page" className="m-auto" />;
-  if (!all.data.commits.length) return <p className="p-4 text-sm text-muted">No commits on this task yet.</p>;
+  if (!all.data.commits.length) return <p className="p-4 text-sm text-muted">No commits yet</p>;
   const shown = commit ? one.data : all.data;
   return (
     <div className="flex flex-col gap-3 p-4">

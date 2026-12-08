@@ -35,7 +35,7 @@ describe('NeedsGit', () => {
   it('says git is needed with Install, which asks the daemon to install it', async () => {
     machine.missing = [GIT];
     await mount(<NeedsGit>the picker</NeedsGit>);
-    expect(el.textContent).toContain('git is needed for a workspace.');
+    expect(el.textContent).toContain('Workspaces need git');
     expect(el.textContent).not.toContain('the picker');
     await act(async () => button('Install git')!.click());
     expect(install).toHaveBeenCalledWith({ tool: 'git' });

@@ -119,8 +119,8 @@ function Panel({ narrow }: { narrow: boolean }) {
           role="combobox"
           aria-expanded
           aria-controls="palette-list"
-          aria-label="Go to a place, a task number, or search"
-          placeholder="Go to, a task number, or search"
+          aria-label="Go to or search"
+          placeholder="Go to, task number, or search"
           maxLength={200}
           spellCheck={false}
           autoComplete="off"

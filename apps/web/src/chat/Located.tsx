@@ -81,9 +81,9 @@ function Window({ at, request }: { at: Located; request: number }) {
       </div>
       <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
         <Page className="flex flex-col py-4">
-          {(at.more_older || at.transcript_more_older) && <Edge>Earlier messages are in the chat.</Edge>}
+          {(at.more_older || at.transcript_more_older) && <Edge>Earlier messages in chat</Edge>}
           <ChatRows lines={lines} agent={at.agent} />
-          {(at.more_newer || at.transcript_more_newer) && <Edge>Later messages are in the chat.</Edge>}
+          {(at.more_newer || at.transcript_more_newer) && <Edge>Later messages in chat</Edge>}
         </Page>
       </div>
     </div>

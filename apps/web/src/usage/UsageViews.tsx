@@ -163,7 +163,7 @@ export function ByAgent({ win }: { win: Win }) {
   return (
     <div className="flex flex-col gap-2">
       {!loaded && <RowsLoading />}
-      {loaded && !use.length && <p className="text-sm text-muted">Nothing used in this window.</p>}
+      {loaded && !use.length && <p className="text-sm text-muted">Nothing used yet</p>}
       <div className="flex flex-col">
         {ordered.map(([team, t]) => {
           const open = !shut.includes(team);
@@ -213,7 +213,7 @@ export function ByAgent({ win }: { win: Win }) {
         </div>
       )}
       {mine && (
-        <div className="pl-5" title="Your Claude sessions outside any agent, and the usage poll">
+        <div className="pl-5" title="Claude outside agents, and usage poll">
           <Ranked
             name={NO_AGENT}
             sub="Outside any agent, and the usage poll"
@@ -263,7 +263,7 @@ export function ByModel({ win }: { win: Win }) {
           />
         ))}
       </div>
-      <p className="text-xs text-muted">Each agent counts under the model it runs on now.</p>
+      <p className="text-xs text-muted">Counted under each agent's current model</p>
     </div>
   );
 }
@@ -305,7 +305,7 @@ function Unmatched() {
           </button>
         }
       >
-        <p className="w-56 p-2 text-sm">Removed agents, moved worktrees, or Claude used outside Handline.</p>
+        <p className="w-56 p-2 text-sm">Removed agents, moved folders, outside Claude</p>
       </HoverCard>
     </span>
   );

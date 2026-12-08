@@ -45,9 +45,7 @@ export function TaskSpend({ spend }: { spend: TaskDetail['spend'] }) {
           </span>
           {spend.minutes > 0 && <span className="text-muted">{timeLength(spend.minutes * 60)} of calls</span>}
         </div>
-        <p className="text-xs text-muted">
-          What the model calls of this task and its sub-tasks cost at list price. A subscription is not billed for them.
-        </p>
+        <p className="text-xs text-muted">List price · subscriptions not billed</p>
         <Shares title="By agent" by={spend.by_agent} word={(k) => (k ? nameOf(k) : 'No agent')} />
         <Shares title="By model" by={spend.by_model} word={(k) => k || 'Unknown model'} />
       </div>

@@ -88,7 +88,7 @@ function History({
     return (
       <figure className="flex min-w-0 flex-col gap-1">
         <figcaption className="text-xs text-muted">{title}</figcaption>
-        <p className="flex h-20 items-center text-sm text-muted">This account has no 5-hour limit.</p>
+        <p className="flex h-20 items-center text-sm text-muted">No 5-hour limit</p>
       </figure>
     );
   const from = Date.parse(mine.past[0].at);
