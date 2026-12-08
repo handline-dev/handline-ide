@@ -401,6 +401,7 @@ export const BY_NAME = [
   'web-tab',
   'second-cluster',
   'empty-board',
+  'fresh',
   'no-git',
   'installing-git',
   'git-install-failed',

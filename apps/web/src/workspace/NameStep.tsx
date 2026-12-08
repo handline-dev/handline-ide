@@ -13,9 +13,8 @@ import { useProjectsFolder } from '#src/workspace/projectsFolder.ts';
 import { MachinePick, useMachines } from '#src/workspace/MachinePick.tsx';
 import { prompt } from '#src/ui/modal.tsx';
 
-/** A team about to be made: its tile's icon and word, the name offered, and its folder (`here`: opened on this Mac), the repository to
- *  clone, or its lead's role. */
-export type Draft = { icon: ReactNode; word?: string; base: string; folder?: string; here?: boolean; url?: string; role?: string };
+/** A team about to be made: its icon, the name offered, and its folder (`here`: opened on this Mac) or the repository to clone. */
+export type Draft = { icon: ReactNode; base: string; folder?: string; here?: boolean; url?: string };
 
 /** What New workspace resolves with: the new workspace's name and its lead's key, whose chat opens. */
 export type Made = { name: string; lead: string };
@@ -126,7 +125,6 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted [&>svg]:size-4 [&>svg]:shrink-0">
         {draft.icon}
         <span className="min-w-0 truncate" title={draft.folder}>
-          {draft.word && `${draft.word} · `}
           {draft.folder ??
             draft.url ??
             typedFolder ??
