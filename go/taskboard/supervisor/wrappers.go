@@ -39,10 +39,10 @@ func (e *Env) BgOwesNothing(q db.Q, agent string) (r0 bool, err error) {
 	return r0, nil
 }
 
-// BgPromptedAt is bgPromptedAt with a failed statement returned as the error.
-func (e *Env) BgPromptedAt(q db.Q, agent string) (r0 int64, err error) {
+// BgToldAt is bgToldAt with a failed statement returned as the error.
+func (e *Env) BgToldAt(q db.Q, agent string) (r0 int64, err error) {
 	defer Catch(&err)
-	r0 = e.bgPromptedAt(q, agent)
+	r0 = e.bgToldAt(q, agent)
 	return r0, nil
 }
 

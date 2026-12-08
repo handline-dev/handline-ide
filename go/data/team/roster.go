@@ -61,8 +61,8 @@ func NewRoster(home string) *Roster {
 var settingKinds = map[string]byte{
 	"vendor": 's', "model": 's', "effort": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
 	"handoff_note": 'b', "park_timeout_s": 'i', "sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
-	"mcp_config": 's', "schedules": 's', "account": 's', "ignore_cache_expiry": 'b', "bg_notice_s": 'i',
-	"bg_grace_s": 'i', "bg_check_s": 'i', "notice_digest_s": 'i', "handoff_prompt": 's',
+	"mcp_config": 's', "schedules": 's', "account": 's', "ignore_cache_expiry": 'b',
+	"bg_grace_s": 'i', "notice_digest_s": 'i', "handoff_prompt": 's',
 	"fresh_after_task": 'b', "account_split": 's', "block_screen_capture": 'b',
 	"session_mode":           's',
 	"move_background_wait_s": 'i',

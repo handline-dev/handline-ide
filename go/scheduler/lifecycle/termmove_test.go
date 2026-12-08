@@ -297,7 +297,7 @@ func TestATerminalClearThatBackgroundWorkHoldsOffIsToldThroughItsSessionAndSettl
 	if ok, _ := g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, ""); !ok {
 		t.Fatal("degraded")
 	}
-	if len(g.run.told) != 1 || !strings.Contains(g.run.told[0], "will be cleared in 5 minutes") || len(g.pane.handles) != 0 {
+	if len(g.run.told) != 1 || !strings.Contains(g.run.told[0], "will be cleared in 5m") || len(g.pane.handles) != 0 {
 		t.Fatalf("told %v closed %v", g.run.told, g.pane.handles)
 	}
 	if owed, _ := g.v.SettleOwedClear("a"); !owed || len(g.pane.handles) != 0 || len(g.run.told) != 1 {
@@ -330,7 +330,7 @@ func TestAClearPastBackgroundWorkGoesOnlyWithTheSettingAndOnlyWhenTheTurnHasEnde
 		if ok, _ := g.v.PerformHandoff("a", HandoffTrigger{Kind: c.kind, Reason: "full"}, ""); !ok {
 			t.Fatalf("%s: degraded", c.name)
 		}
-		if told := len(g.run.told) == 1 && strings.Contains(g.run.told[0], "will be cleared in 5 minutes"); told != c.toldAndClose || len(g.pane.handles) != 0 {
+		if told := len(g.run.told) == 1 && strings.Contains(g.run.told[0], "will be cleared in 5m"); told != c.toldAndClose || len(g.pane.handles) != 0 {
 			t.Fatalf("%s: told %v closed %v", c.name, g.run.told, g.pane.handles)
 		}
 		if !c.toldAndClose {
@@ -342,7 +342,9 @@ func TestAClearPastBackgroundWorkGoesOnlyWithTheSettingAndOnlyWhenTheTurnHasEnde
 		if owed, _ := g.v.SettleOwedClear("a"); !owed || len(g.pane.handles) != 0 {
 			t.Fatalf("%s: closed before its time: %v", c.name, g.pane.handles)
 		}
-		db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-ClearWaitS-1)
+		if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-settings.BgGraceS-1); err != nil {
+			t.Fatal(err)
+		}
 		if owed, _ := g.v.SettleOwedClear("a"); !owed || len(g.pane.handles) != 1 {
 			t.Fatalf("%s: not closed when its time was up: %v", c.name, g.pane.handles)
 		}
@@ -373,7 +375,9 @@ func TestAnOwedClearAtTheWallComesWhenItsMinutesAreUp(t *testing.T) {
 		}
 		g.run.bgIdle = c.bgIdle
 		g.v.E.LimitDialogOpen = func(string) bool { return c.dialog }
-		db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-ClearWaitS)
+		if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-settings.BgGraceS); err != nil {
+			t.Fatal(err)
+		}
 		if owed, _ := g.v.SettleOwedClear("a"); !owed || (len(g.pane.handles) == 1) != c.closes {
 			t.Fatalf("%s: closed %v", c.name, g.pane.handles)
 		}
@@ -470,7 +474,9 @@ func TestAnOwedClearWhoseOrphanExitsEndsLikeANormalClear(t *testing.T) {
 	g.bg = "npm test"
 	g.run.survives = true
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
-	db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-ClearWaitS-1)
+	if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-settings.BgGraceS-1); err != nil {
+		t.Fatal(err)
+	}
 	g.v.SettleOwedClear("a") // times out: the pane closes, the session stays
 	if row := g.row(t); isClosed(row) || row.State == states.Parked {
 		t.Fatalf("%+v", row)

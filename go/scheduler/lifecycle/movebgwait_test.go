@@ -65,13 +65,16 @@ func TestAWallMoveGoesPastBackgroundWorkOnlyPastTheSettingsLimit(t *testing.T) {
 		*clock += 2
 		g.v.PerformHandoff("a", wall, "")
 		if waitS != "600" {
-			if len(g.sp.startedIn) != 0 || len(asked) != 0 || len(pastBackgroundEvents(t, g)) != 0 {
+			if len(g.sp.startedIn) != 0 || len(asked) != 0 || len(pastBackgroundEvents(t, g)) != 0 || len(g.run.told) != 0 {
 				t.Fatalf("%q: went past the work with no limit set: asked %v", waitS, asked)
 			}
 			continue
 		}
 		if len(g.sp.startedIn) != 1 || g.row(t).Account.String != "beta" {
 			t.Fatalf("did not move past the limit: %v %+v", g.sp.startedIn, g.row(t))
+		}
+		if len(g.run.told) != 1 || !strings.Contains(g.run.told[0], "moves to another account in 10m") {
+			t.Fatalf("told once a wait, when it ends: %v", g.run.told)
 		}
 		if len(asked) != 1 || asked[0] != states.EarlyUsageTrigger {
 			t.Fatalf("the note was asked as %v", asked)

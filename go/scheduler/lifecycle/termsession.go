@@ -45,6 +45,14 @@ func (m *Manager) agentState(agent string) verdict.State {
 	return m.TermRun.State(agent)
 }
 
+// bgGraceS is the one background clock: how long after the agent is told its background work ends that it does (bg_grace_s).
+func (m *Manager) bgGraceS(agent string) int64 {
+	if m.Settings == nil {
+		return settings.BgGraceS
+	}
+	return m.Settings.BgGraceS(agent)
+}
+
 // sessionBusy: a session that is not plainly idle is busy, a permission prompt, an unreadable file and background work included.
 func (m *Manager) sessionBusy(agent string) bool { return m.agentState(agent).Engaged() }
 

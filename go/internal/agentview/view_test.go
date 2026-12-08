@@ -35,7 +35,7 @@ func (f fakeBackground) HasBackgroundWork(_ db.Q, a string) (bool, error) { retu
 func (f fakeBackground) BgOwesNothing(_ db.Q, a string) (bool, error)     { return !f.owes[a], nil }
 func (fakeBackground) BgSince(db.Q, string) (int64, bool, error)          { return 0, false, nil }
 func (fakeBackground) BgStale(db.Q, string, int64) (bool, error)          { return false, nil }
-func (fakeBackground) BgPromptedAt(db.Q, string) (int64, error)           { return 0, nil }
+func (fakeBackground) BgToldAt(db.Q, string) (int64, error)               { return 0, nil }
 func (f fakeBackground) WallReason(_ db.Q, a string, _ *db.AgentState) (string, error) {
 	return f.wall[a], f.wallErr[a]
 }

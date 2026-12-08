@@ -82,10 +82,8 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `handoff_note` | on | Whether closing an agent first asks it to write a handoff note. |
 | `handoff_prompt` | built in | Per agent. The text of that ask; blank or under 20 characters falls back to the built-in. |
 | `ignore_cache_expiry` | off | Per agent. Resume the old session even after the prompt cache has expired, instead of starting fresh. |
-| `bg_notice_s` | the park timeout | Per agent. How long an agent with background work may show nothing before it is told to finish or stop it. |
-| `bg_grace_s` | 300 | Per agent. After that notice, how long before the work is stopped if the agent shows nothing more. |
-| `bg_check_s` | 600 | Per agent. How often an agent with background work is asked which of it to stop. |
-| `move_background_wait_s` | 0 | Per agent. How long a usage move waits on the agent's background work before it goes past it, which ends the work; the agent's note says what ran. 0 waits as long as the work runs. |
+| `bg_grace_s` | 300 | Per agent. The one clock for background work: when it holds something (the agent's idle close, its prompt cache running out, a context clear), the agent is told once, with what runs, and the work is stopped this long after if the agent shows nothing more. |
+| `move_background_wait_s` | 0 | Per agent. How long a usage move waits on the agent's background work before it goes past it, which ends the work; the agent's note says what ran. 0 waits as long as the work runs; a set time tells the agent once, as the clock's notice does. |
 | `notice_digest_s` | 300 | Per agent. Notices to an agent are held this long after the first, then typed once as a digest; an agent idle since they landed gets them with its next delivery instead, unless one asks it to act. |
 | `input_hold_idle_s` | 600 | A person who holds an agent's terminal loses the hold after this long without typing. |
 | `blocker_alarm` | off | A queued task other open tasks wait on tells its holder after `blocker_alarm_s` (3600) and its opener after `blocker_alarm_opener_s` (14400), once each. |

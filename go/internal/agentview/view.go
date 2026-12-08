@@ -44,7 +44,7 @@ type Background interface {
 	HasBackgroundWork(q db.Q, agent string) (bool, error)
 	BgSince(q db.Q, agent string) (int64, bool, error)
 	BgStale(q db.Q, agent string, now int64) (bool, error)
-	BgPromptedAt(q db.Q, agent string) (int64, error)
+	BgToldAt(q db.Q, agent string) (int64, error)
 	// BgOwesNothing: no queued request, no open ask, no task it is doing. Background work then leaves it idle, else it is working.
 	BgOwesNothing(q db.Q, agent string) (bool, error)
 	WallReason(q db.Q, agent string, row *db.AgentState) (string, error)
@@ -269,7 +269,7 @@ func (e *Env) backgroundDetail(agent string, now int64) string {
 	if must(e.BgStale(e.Q, agent, now)) {
 		out += ", stale"
 	}
-	if must(e.BgPromptedAt(e.Q, agent)) != 0 {
+	if must(e.BgToldAt(e.Q, agent)) != 0 {
 		out += ", told to finish or stop it"
 	}
 	return out

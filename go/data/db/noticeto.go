@@ -138,8 +138,8 @@ func TaskMovedSince(q Q, tid, at int64) (bool, error) {
 	return moved, err
 }
 
-// StaleBgToldKey is the cursor holding when an agent's background work going stale was told, cleared once it no longer is.
-func StaleBgToldKey(agent string) string { return "stale_bg_told:" + agent }
+// BgToldKey is the cursor holding when an agent was told, once for this stretch of background work, that the work ends one grace later.
+func BgToldKey(agent string) string { return "bg_told:" + agent }
 
 // FounderNoticeOver is whether what n says is over: its task moved or ended; with no task, a message or comment of the agent's own since.
 func FounderNoticeOver(q Q, n FounderNotice) (bool, error) {

@@ -378,12 +378,8 @@ export type SettingsValues = {
   ignore_cache_expiry?: boolean;
   /** The daemon restarts itself when its own code changed (hl dev-mode). */
   dev_mode?: boolean;
-  /** Seconds of nothing shown before an idle agent with background work is told to finish or stop it; default follows park_timeout_s. Per agent with `agent`. */
-  bg_notice_s?: number;
-  /** Seconds after that notice before the work is stopped. Per agent. */
+  /** Seconds after the one notice about background work that holds something (the idle close, the prompt cache running out, a context clear) before the work is stopped. Per agent. */
   bg_grace_s?: number;
-  /** How long a background job runs before its agent is asked whether to stop it. Per agent. */
-  bg_check_s?: number;
   /** How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. */
   move_background_wait_s?: number;
   /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent. */
@@ -496,12 +492,8 @@ export type SettingsChanges = {
   ignore_cache_expiry?: boolean | null;
   /** The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default). */
   dev_mode?: boolean | null;
-  /** Seconds of nothing shown before an idle agent with background work is told to finish or stop it; default follows park_timeout_s. Per agent with `agent`. null removes the key (back to the default). */
-  bg_notice_s?: number | null;
-  /** Seconds after that notice before the work is stopped. Per agent. null removes the key (back to the default). */
+  /** Seconds after the one notice about background work that holds something (the idle close, the prompt cache running out, a context clear) before the work is stopped. Per agent. null removes the key (back to the default). */
   bg_grace_s?: number | null;
-  /** How long a background job runs before its agent is asked whether to stop it. Per agent. null removes the key (back to the default). */
-  bg_check_s?: number | null;
   /** How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. null removes the key (back to the default). */
   move_background_wait_s?: number | null;
   /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default). */

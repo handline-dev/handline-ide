@@ -23,7 +23,7 @@ func TestAFailedStatementComesBackAsAnErrorFromEveryExportedReader(t *testing.T)
 		"BgHolds":            func() error { _, err := r.BgHolds(q, r.k(("bob")), 1); return err },
 		"BgMayStop":          func() error { _, err := r.BgMayStop(q, r.k(("bob")), 1); return err },
 		"BgOwesNothing":      func() error { _, err := r.BgOwesNothing(q, r.k(("bob"))); return err },
-		"BgPromptedAt":       func() error { _, err := r.BgPromptedAt(q, r.k(("bob"))); return err },
+		"BgToldAt":           func() error { _, err := r.BgToldAt(q, r.k(("bob"))); return err },
 		"BgSilentS":          func() error { _, _, err := r.BgSilentS(q, r.k(("bob")), 1); return err },
 		"BgSince":            func() error { _, _, err := r.BgSince(q, r.k(("bob"))); return err },
 		"BgStale":            func() error { _, err := r.BgStale(q, r.k(("bob")), 1); return err },

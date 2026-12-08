@@ -33,10 +33,8 @@ type tbPorts struct {
 	haveSilent bool
 	since      int64
 	haveSince  bool
-	prompted   int64
-	noticeS    int64
+	closeS     int64
 	graceS     int64
-	checkS     int64
 	jobs       []BgJob
 	forgotten  *Forgotten
 	alarmOn    bool   // blocker_alarm, with 100 s for the holder and 400 s for the founder
@@ -67,11 +65,8 @@ func (p *tbPorts) BgOwesNothing(db.Q, string) bool             { return p.bgOwes
 func (p *tbPorts) NeverCloses(string) bool                     { return p.never }
 func (p *tbPorts) BgSilentS(db.Q, string, int64) (int64, bool) { return p.silent, p.haveSilent }
 func (p *tbPorts) BgSince(db.Q, string) (int64, bool)          { return p.since, p.haveSince }
-func (p *tbPorts) BgPromptedAt(db.Q, string) int64             { return p.prompted }
-func (p *tbPorts) StaleBgVetoS() int64                         { return 600 }
-func (p *tbPorts) BgNoticeS(string) int64                      { return p.noticeS }
+func (p *tbPorts) CloseTimeoutS(string) int64                  { return p.closeS }
 func (p *tbPorts) BgGraceS(string) int64                       { return p.graceS }
-func (p *tbPorts) BgCheckS(string) int64                       { return p.checkS }
 func (p *tbPorts) BgJobs(db.Q, string, int, int64) []BgJob     { return p.jobs }
 func (p *tbPorts) JobsCPU(_ db.Q, _ string, jobs []BgJob) []BgJob {
 	for i, j := range jobs {
@@ -319,195 +314,111 @@ func TestATaskOpenedByTheFounderTellsOnlyItsHolderAndLogsAnEvent(t *testing.T) {
 	}
 }
 
-func TestStaleBackgroundWorkIsToldOnceAndClearsWhenItIsNoLongerStale(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	p.bgStale, p.silent, p.since, p.haveSince, p.contact = true, 700, 100, true, "lead"
-	b.SweepStaleBackground(tk, 1000)
-	b.SweepStaleBackground(tk, 1100)
-	if len(p.sent) != 1 || !strings.HasPrefix(p.sent[0], "lead: a has had background work") || countEvents(t, tk, "a", "stale_background") != 1 {
-		t.Fatalf("the contact is told once, never the founder: %v", p.sent)
-	}
-	p.bgStale = false
-	b.SweepStaleBackground(tk, 1200)
-	p.bgStale = true
-	b.SweepStaleBackground(tk, 1300+NoticeRetryS)
-	if n := countEvents(t, tk, "a", "stale_background"); n != 2 {
-		t.Fatalf("a later stretch is told again: %d", n)
-	}
-	// With no one to tell, the veto window never starts: no mark that lets the session close, and the event is kept once.
-	tk, _, b, p = timebox(t)
-	p.bgStale, p.silent, p.since, p.haveSince = true, 700, 100, true
-	b.SweepStaleBackground(tk, 1000)
-	b.SweepStaleBackground(tk, 1100)
-	if told, _ := db.Cursor(tk.Q, db.StaleBgToldKey("a")); told != 0 || len(p.toldAbout) != 1 || !strings.HasPrefix(p.toldAbout[0], " stale_background a: ") {
-		t.Fatalf("untold stale work: mark %d, %v", told, p.toldAbout)
-	}
-	// An agent set to never close is not told.
-	tk, _, b, p = timebox(t)
-	p.bgStale, p.never = true, true
-	b.SweepStaleBackground(tk, 1000)
-	if len(p.sent) != 0 {
-		t.Fatalf("%v", p.sent)
-	}
-}
-
-func TestForgottenBackgroundWorkIsToldToFinishOnceItsIdleWindowIsOver(t *testing.T) {
+// Work an agent that owes nothing forgot is told once its idle window is over: to the agent, with what runs and when it ends.
+func TestForgottenBackgroundWorkIsToldOnceItsIdleWindowIsOver(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
-	p.bgOwes, p.noticeS, p.graceS, p.haveSilent, p.silent = true, 600, 300, true, 599
-	b.SweepForgottenBackground(tk, 1000)
+	p.bgOwes, p.closeS, p.graceS, p.haveSilent, p.silent = true, 600, 300, true, 599
+	p.since, p.haveSince, p.jobs = 100, true, []BgJob{{Name: "npm run dev", Started: 100}}
+	b.SweepBackground(tk, 1000)
 	if len(p.sent) != 0 {
 		t.Fatalf("%v", p.sent)
 	}
 	p.silent = 700
-	b.SweepForgottenBackground(tk, 1100)
-	if len(p.sent) != 1 || !strings.HasPrefix(p.sent[0], "a: You have shown nothing") || countEvents(t, tk, "a", "background_prompted") != 1 {
-		t.Fatalf("%v", p.sent)
+	if !toldOnce(b, tk, p, 1100, 1, "a: You have shown nothing", "1. npm run dev: 16m") || !strings.Contains(p.sent[0], "in 5m") || countEvents(t, tk, "a", "background_prompted") != 1 {
+		t.Fatalf("told once, with the work and its end: %v", p.sent)
 	}
-	// Work that is owed (a request open) is not forgotten work.
+	if told, _ := db.Cursor(tk.Q, db.BgToldKey("a")); told != 1100 {
+		t.Fatalf("the one mark: %d", told)
+	}
+	// Its reply to the notice does not start a second one: the mark lasts the stretch, and the work ends a grace after the reply.
+	p.silent = 50
+	b.SweepBackground(tk, 1300)
+	p.silent = 700
+	b.SweepBackground(tk, 1400+NoticeRetryS)
+	if told, _ := db.Cursor(tk.Q, db.BgToldKey("a")); told != 1100 || len(p.sent) != 1 {
+		t.Fatalf("one notice a stretch: %d %v", told, p.sent)
+	}
+	// Owed work is not forgotten work until it is stale; an agent set to never close is not told.
 	tk, w, b, p = timebox(t)
-	w.bgWork, p.bgOwes, p.haveSilent, p.silent, p.noticeS = true, false, true, 9999, 600
-	b.SweepForgottenBackground(tk, 1000)
+	w.bgWork, p.bgOwes, p.closeS, p.haveSilent, p.silent = true, false, 600, true, 9999
+	b.SweepBackground(tk, 1000)
+	p.bgOwes, p.never = true, true
+	b.SweepBackground(tk, 1100)
 	if len(p.sent) != 0 {
 		t.Fatalf("%v", p.sent)
 	}
 }
 
-func TestTheBackgroundCheckAsksAnIdleAgentWhichJobsToStopOnceTheyHaveRunTheCheckInterval(t *testing.T) {
+// Stale work an agent owes something with is told once, to its supervisor, never the founder; the mark clears when the work is no
+// longer stale, so a later stretch is told again.
+func TestStaleBackgroundWorkIsToldOnceToItsSupervisor(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
-	setState(t, tk, "a", states.Idle, 0)
-	p.since, p.haveSince, p.checkS, p.jobs = 100, true, 600, []BgJob{{Name: "npm test"}} // no start recorded: counts from the stretch's start
-	b.SweepBackgroundCheck(tk, 500)
-	if len(p.sent) != 0 {
-		t.Fatalf("asked before the interval: %v", p.sent)
+	p.bgStale, p.closeS, p.graceS, p.haveSilent, p.silent, p.since, p.haveSince, p.contact = true, 600, 300, true, 700, 100, true, "lead"
+	if !toldOnce(b, tk, p, 1000, 1, "lead: a has had background work", "In 5m its session may be closed") ||
+		countEvents(t, tk, "a", "stale_background") != 1 {
+		t.Fatalf("its contact is told once: %v", p.sent)
 	}
-	b.SweepBackgroundCheck(tk, 800)
-	if len(p.sent) != 1 || !strings.Contains(p.sent[0], "1. npm test") || !strings.Contains(p.sent[0], "a process you detached (nohup, &, PPID 1) is not asked about") || countEvents(t, tk, "a", "background_checked") != 1 {
-		t.Fatalf("%v", p.sent)
+	p.bgStale = false
+	b.SweepBackground(tk, 1200)
+	p.bgStale = true
+	if b.SweepBackground(tk, 1300+NoticeRetryS); len(p.sent) != 2 {
+		t.Fatalf("a later stretch is told again: %v", p.sent)
 	}
-	b.SweepBackgroundCheck(tk, 900)
-	if len(p.sent) != 1 {
-		t.Fatalf("asked again inside the interval: %v", p.sent)
-	}
-	// A notice that could not be sent leaves no check behind.
+	// With no one to tell, the event is kept once and no mark is set, so the work is never stopped unwarned.
 	tk, w, b, p = timebox(t)
-	w.bgWork, p.sendOK = true, false
-	setState(t, tk, "a", states.Idle, 0)
-	p.since, p.haveSince, p.checkS = 100, true, 600
-	b.SweepBackgroundCheck(tk, 800)
-	if countEvents(t, tk, "a", "background_checked") != 0 {
-		t.Fatal("an ask that was not sent is recorded as asked")
+	w.bgWork, p.bgStale, p.haveSilent, p.silent = true, true, true, 700
+	if b.SweepBackground(tk, 1000); len(p.toldAbout) != 1 || len(p.sent) != 0 {
+		t.Fatalf("%v %v", p.toldAbout, p.sent)
+	}
+	if b.SweepBackground(tk, 1100); len(p.toldAbout) != 1 {
+		t.Fatalf("kept once: %v", p.toldAbout)
+	}
+	if told, _ := db.Cursor(tk.Q, "stale_bg_told:a"); told != 0 {
+		t.Fatalf("no mark untold: %d", told)
 	}
 }
 
-func TestTheBackgroundCheckAsksAboutEachJobOnceAStretchAndAgainOnlyAboutNewWork(t *testing.T) {
+// Each notice is its own side's: an agent whose supervisor was told and that then owes nothing is told itself before its work ends, and
+// one told itself that then owes something waits for its supervisor to be told.
+func TestABackgroundMarkClearsWhenTheAgentChangesSides(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
-	setState(t, tk, "a", states.Idle, 0)
-	p.since, p.haveSince, p.checkS, p.jobs = 100, true, 600, []BgJob{{Name: "npm run dev", Started: 100}}
-	b.SweepBackgroundCheck(tk, 800)
-	if len(p.sent) != 1 || !strings.Contains(p.sent[0], "1. npm run dev") || !strings.Contains(p.sent[0], "asked again only about work started later") {
-		t.Fatalf("%v", p.sent)
+	p.bgStale, p.closeS, p.haveSilent, p.silent, p.contact = true, 600, true, 700, "lead"
+	b.SweepBackground(tk, 1000)
+	p.bgOwes = true
+	if b.SweepBackground(tk, 1000+NoticeRetryS); len(p.sent) != 2 || !strings.HasPrefix(p.sent[1], "a: You have shown nothing") {
+		t.Fatalf("told itself once it owes nothing: %v", p.sent)
 	}
-	// The kept job is not asked about at the next due check: no message, no event.
-	b.SweepBackgroundCheck(tk, 1500)
-	if len(p.sent) != 1 || countEvents(t, tk, "a", "background_checked") != 1 {
-		t.Fatalf("a kept job was asked about again: %v", p.sent)
+	if stale, _ := db.Cursor(tk.Q, "stale_bg_told:a"); stale != 0 {
+		t.Fatalf("the supervisor's mark stayed: %d", stale)
 	}
-	// A job that starts beside it is asked about, alone, once it has itself run the interval.
-	p.jobs = []BgJob{{Name: "npm run dev", Started: 100}, {Name: "go test ./...", Started: 1550}}
-	b.SweepBackgroundCheck(tk, 2100)
-	if len(p.sent) != 1 {
-		t.Fatalf("asked about a job younger than the interval: %v", p.sent)
-	}
-	b.SweepBackgroundCheck(tk, 2200)
-	if len(p.sent) != 2 || !strings.Contains(p.sent[1], "1. go test ./...") || strings.Contains(p.sent[1], "npm run dev") {
-		t.Fatalf("%v", p.sent)
-	}
-	b.SweepBackgroundCheck(tk, 2900)
-	if len(p.sent) != 2 {
-		t.Fatalf("%v", p.sent)
-	}
-	// A new stretch (the work ended and began again) asks about the same job again.
-	p.since, p.jobs = 3000, []BgJob{{Name: "npm run dev", Started: 3000}, {Name: "go test ./...", Started: 3000}}
-	b.SweepBackgroundCheck(tk, 3700)
-	if len(p.sent) != 3 || !strings.Contains(p.sent[2], "1. npm run dev") || !strings.Contains(p.sent[2], "2. go test ./...") {
-		t.Fatalf("%v", p.sent)
+	p.bgOwes = false
+	b.SweepBackground(tk, 1000+2*NoticeRetryS)
+	if told, _ := db.Cursor(tk.Q, db.BgToldKey("a")); told != 0 || len(p.sent) != 3 || !strings.HasPrefix(p.sent[2], "lead: ") {
+		t.Fatalf("the agent's own mark stayed, or its supervisor was not told: %d %v", told, p.sent)
 	}
 }
 
-func TestTheBackgroundCheckAsksAboutUnnamedWorkOnceAndAgainOnlyWhenThereIsMore(t *testing.T) {
-	tk, w, b, p := timebox(t)
-	w.bgWork = true
-	setState(t, tk, "a", states.Idle, 0)
-	p.since, p.haveSince, p.checkS = 100, true, 600
-	b.SweepBackgroundCheck(tk, 800)
-	if len(p.sent) != 1 || !strings.Contains(p.sent[0], "something Handline cannot name") {
-		t.Fatalf("%v", p.sent)
-	}
-	b.SweepBackgroundCheck(tk, 1500)
-	if len(p.sent) != 1 {
-		t.Fatalf("nameless work was asked about again: %v", p.sent)
-	}
-	// Two jobs counted, none named: more than was asked about, so it is asked again.
-	if err := db.SetCursor(tk.Q, "bgcount:a", 2); err != nil {
-		t.Fatal(err)
-	}
-	b.SweepBackgroundCheck(tk, 2200)
-	if len(p.sent) != 2 || !strings.Contains(p.sent[1], "2 that Handline cannot name") {
-		t.Fatalf("%v", p.sent)
-	}
-	// A named job beside them is asked about alone, and the unnamed two are still not asked about after it.
-	p.jobs = []BgJob{{Name: "npm run dev", Started: 2250}}
-	if err := db.SetCursor(tk.Q, "bgcount:a", 3); err != nil {
-		t.Fatal(err)
-	}
-	b.SweepBackgroundCheck(tk, 2900)
-	if len(p.sent) != 3 || !strings.Contains(p.sent[2], "1. npm run dev") || strings.Contains(p.sent[2], "cannot name") {
-		t.Fatalf("%v", p.sent)
-	}
-	b.SweepBackgroundCheck(tk, 3600)
-	if len(p.sent) != 3 {
-		t.Fatalf("%v", p.sent)
-	}
+// toldOnce sweeps at at and once more after it, and is whether n notices went in all, the first starting with prefix and holding want.
+func toldOnce(b *Timebox, tk *Tick, p *tbPorts, at int64, n int, prefix, want string) bool {
+	b.SweepBackground(tk, at)
+	b.SweepBackground(tk, at+100)
+	return len(p.sent) == n && strings.HasPrefix(p.sent[0], prefix) && strings.Contains(p.sent[0], want)
 }
 
-// T9309: a stretch days old, one short job after another. A job is asked about only once it has itself run the interval, and "running for"
-// is that job's age, not the stretch's.
-func TestTheBackgroundCheckWaitsForAJobToRunTheIntervalInADaysOldStretch(t *testing.T) {
+// The one notice lists each job with how long it has run and its CPU time.
+func TestTheBackgroundNoticeSaysEachJobsRunAndCPUTime(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
-	setState(t, tk, "a", states.Idle, 0)
-	now := int64(200_000)
-	p.since, p.haveSince, p.checkS, p.jobs = now-2*86400, true, 600, []BgJob{{Name: "tools/check.sh", Started: now - 420}}
-	b.SweepBackgroundCheck(tk, now)
-	if len(p.sent) != 0 || countEvents(t, tk, "a", "background_checked") != 0 {
-		t.Fatalf("a 7-min job was asked about: %v", p.sent)
-	}
-	b.SweepBackgroundCheck(tk, now+180)
-	if len(p.sent) != 1 || !strings.Contains(p.sent[0], "running for 10m: 1. tools/check.sh") {
-		t.Fatalf("the job at 10 min: %v", p.sent)
-	}
-}
-
-// Each job is named as a person reads it, with how long it has run and, where it was read, the CPU time it used: a hung job reads as one.
-func TestTheBackgroundCheckSaysEachJobsRunAndCPUTime(t *testing.T) {
-	tk, w, b, p := timebox(t)
-	w.bgWork = true
-	setState(t, tk, "a", states.Idle, 0)
 	line := `W=/x; xcodebuild test -project $W/a.xcodeproj > $L 2>&1`
-	p.since, p.haveSince, p.checkS = 100, true, 600
+	p.bgOwes, p.closeS, p.haveSilent, p.silent, p.since, p.haveSince = true, 600, true, 700, 100, true
 	p.jobs = []BgJob{{Name: "shell: " + line, Words: "xcodebuild test", Started: 100}, {Name: "shell: vite dev", Started: 200}}
 	p.cpu = map[string]float64{"shell: " + line: 4.2}
-	b.SweepBackgroundCheck(tk, 100+45*60)
+	b.SweepBackground(tk, 100+45*60)
 	if len(p.sent) != 1 || !strings.Contains(p.sent[0], "1. xcodebuild test: 45m, 4s of CPU; 2. shell: vite dev: 43m.") {
 		t.Fatalf("%v", p.sent)
-	}
-	var names string
-	tk.Q.QueryRow("SELECT json_extract(payload, '$.names') FROM events WHERE kind = 'background_checked'").Scan(&names)
-	if !strings.Contains(names, "xcodebuild test -project") {
-		t.Fatalf("the check keeps each job by its whole line: %s", names)
 	}
 }
 
@@ -548,7 +459,8 @@ func TestAHeadNobodyResolvedTellsItsTasksOpenerOnceItsNudgeScheduleIsUsedUp(t *t
 }
 
 func TestOneNoticesFailureStopsTheRestAsAnExceptionDid(t *testing.T) {
-	tk, _, b, p := timebox(t)
+	tk, w, b, p := timebox(t)
+	w.bgWork = true
 	setState(t, tk, "a", states.Idle, 0)
 	p.forgotten = &Forgotten{HeadID: 1}
 	// BgStale panics through the guard: Sweep returns that as its error and the later notice does not run.

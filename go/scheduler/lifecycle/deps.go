@@ -32,7 +32,7 @@ type Delivery interface {
 	// BgSince is when the agent's current stretch of background work began; ok false when it runs none.
 	BgSince(q db.Q, agent string) (int64, bool, error)
 	BgMayStop(q db.Q, agent string, now int64) (bool, error)
-	BgPromptedAt(q db.Q, agent string) (int64, error)
+	BgToldAt(q db.Q, agent string) (int64, error)
 	BgSilentS(q db.Q, agent string, now int64) (int64, bool, error)
 	HeadTaskBlocked(q db.Q, agent string, head *db.Request) (bool, error)
 	EffectiveHead(q db.Q, agent string) (*db.Request, error)

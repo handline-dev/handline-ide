@@ -22,7 +22,6 @@ const (
 	PausedTrigger = "paused"
 	// CreditsTrigger is an account that refused the agent's model for want of usage credits.
 	CreditsTrigger = "credits"
-	ClearWaitS     = 300
 )
 
 // MovableTrigger is whether a trigger of this kind may be answered by a move to another account: a usage wall, a person's order,
@@ -509,9 +508,25 @@ func (v *Mover) backgroundWaitOver(agent, kind string, bg Background, now int64)
 	if m.Settings != nil {
 		limit = m.Settings.MoveBackgroundWaitS(agent)
 	}
-	if limit <= 0 || now-since < limit {
+	if limit <= 0 {
 		return false
 	}
+	left := limit - (now - since)
+	if left <= 0 {
+		return v.movedPastBackground(agent, kind, bg, since, now)
+	}
+	if told := must(db.Cursor(m.Q, "move_bg_told:"+agent)); told < since {
+		// Told once a wait: the move ends the work when its wait is up.
+		err := m.tellSession(agent, "move_notice:"+fmt.Sprint(now), fmt.Sprintf(MoveNotice, timefmt.Ago(left), bg.Words))
+		check(db.SetCursor(m.Q, "move_bg_told:"+agent, now)) // told even if the notice did not go, as the clear's is
+		v.log("  %s: background work is running (%s); told the move ends it in %s%s", agent, bg.Words, timefmt.Ago(left), ifTrue(err != nil, " (the notice failed)"))
+	}
+	return false
+}
+
+// movedPastBackground says once a wait, in the log and a MovedPastBackgroundKind event, that the move goes past the work, which ends it.
+func (v *Mover) movedPastBackground(agent, kind string, bg Background, since, now int64) bool {
+	m := v.M
 	if said, ok := must2(db.LastEventOfTS(m.Q, agent, []string{MovedPastBackgroundKind})); !ok || said < since {
 		must(db.AddEventAt(m.Q, now, agent, MovedPastBackgroundKind, db.KV{K: "kind", V: kind}, db.KV{K: "jobs", V: bg.Words},
 			db.KV{K: "waited_s", V: now - since}))
@@ -595,8 +610,11 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 
 func (v *Mover) clearOwed(agent string) int64 { return must(db.Cursor(v.M.Q, "clear_owed:"+agent)) }
 
+// MoveNotice is what the agent is told when a move at its account's limit waits a set time for its background work.
+const MoveNotice = "handline: your account is at its usage limit, so this session moves to another account in %s. No reply is needed. Before then: stop your background work (%s); anything still running at that time is cut off. If you were waiting on a result, write what was running and what is left in: hl progress \"done: ... left: ...\" - the next session starts from that note."
+
 // ClearNotice is what the agent is told when its clear waits for background work.
-const ClearNotice = "handline: your context is full (%s), so this session will be cleared in %d minutes. No reply is needed. Before then: 1. Stop your background shells. Anything still running at that time is cut off. 2. If you were waiting on a result, write what was running and what is left in: hl progress \"done: ... left: ...\" - the next session starts from that note. 3. Do not start new work or new background jobs. When your background work has ended, the clear happens at once."
+const ClearNotice = "handline: your context is full (%s), so this session will be cleared in %s. No reply is needed. Before then: 1. Stop your background shells. Anything still running at that time is cut off. 2. If you were waiting on a result, write what was running and what is left in: hl progress \"done: ... left: ...\" - the next session starts from that note. 3. Do not start new work or new background jobs. When your background work has ended, the clear happens at once."
 
 // reclaim returns the context: the session is closed (closeFor kind) and the park's wake starts the next one. Work the session still runs
 // is cut off by the close, so it is owed: the agent is told once and the close comes when the work ends or its time is up.
@@ -616,21 +634,22 @@ func (v *Mover) reclaim(agent, kind string) (bool, string) {
 		return v.closeNow(agent, kind)
 	}
 	owed := fmt.Sprintf("background work is running (%s); the close is owed", running)
+	grace := m.bgGraceS(agent)
 	if since == 0 {
 		used, limit := v.E.ContextUse(m.Q, agent)
 		usedText := "?"
 		if used >= 0 {
 			usedText = fmt.Sprint(used)
 		}
-		err := m.tellSession(agent, "clear_notice:"+fmt.Sprint(now), fmt.Sprintf(ClearNotice, usedText+" of "+fmt.Sprint(limit), ClearWaitS/60))
+		err := m.tellSession(agent, "clear_notice:"+fmt.Sprint(now), fmt.Sprintf(ClearNotice, usedText+" of "+fmt.Sprint(limit), timefmt.Ago(grace)))
 		check(db.SetCursor(m.Q, "clear_owed:"+agent, now)) // owed even if the notice did not go
-		v.log("  %s: background work is running (%s); told it will be cleared in %d min%s", agent, running, ClearWaitS/60, ifTrue(err != nil, " (the notice failed)"))
+		v.log("  %s: background work is running (%s); told it will be cleared in %s%s", agent, running, timefmt.Ago(grace), ifTrue(err != nil, " (the notice failed)"))
 		return false, owed
 	}
-	if now-since < ClearWaitS {
+	if now-since < grace {
 		return false, owed
 	}
-	v.log("  %s: %d min are up with background work still running (%s) - closing", agent, ClearWaitS/60, running)
+	v.log("  %s: %s is up with background work still running (%s) - closing", agent, timefmt.Ago(grace), running)
 	ok, why := v.closeNow(agent, kind)
 	if ok || must(db.Cursor(m.Q, orphanKey(agent))) != 0 { // a session that outlives its pane is cut off when it ends
 		rec := must(db.GetHandoff(m.Q, agent))
@@ -686,9 +705,9 @@ func (v *Mover) SettleOwedClear(agent string) (owed bool, err error) {
 	kind, now := must(db.LastHandoffTrigger(m.Q, agent)), m.now()
 	busy := m.sessionBusy
 	switch {
-	case now-v.clearOwed(agent) >= ClearWaitS && v.turnOverAtLimit(agent, kind, now):
+	case now-v.clearOwed(agent) >= m.bgGraceS(agent) && v.turnOverAtLimit(agent, kind, now):
 		busy = func(string) bool { return false }
-	case now-v.clearOwed(agent) >= ClearWaitS:
+	case now-v.clearOwed(agent) >= m.bgGraceS(agent):
 		busy = m.turnRunning
 	case kind == "context":
 		busy = m.turnBusy // only a context clear waits past background work
