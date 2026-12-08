@@ -240,8 +240,8 @@ func TestAnAgentSessionIsSentWhatItsRoleMayRead(t *testing.T) {
 	i := add(t, h, "inbox", "inbox.added", "bob")
 	add(t, h, "tasks", "task.changed", "dave") // another's task
 	k := add(t, h, "tasks", "task.changed", "bob")
-	add(t, h, "chat", "chat.message", "bob") // a member's topic
-	add(t, h, "notifications", "prompt_asked", "bob")
+	add(t, h, "chat", "chat.message", "bob")       // a member's topic
+	add(t, h, "notifications", "task_done", "bob") // a kind the topic no longer carries
 	add(t, h, "notifications", "stall", "carol")
 	n := add(t, h, "notifications", "stall", "bob")
 	if err := h.poll(); err != nil {

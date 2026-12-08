@@ -450,15 +450,6 @@ func (e *Env) openPrompt(name string) (any, error) {
 	return promptOf(name, r), nil
 }
 
-// PromptOf is the spec's Prompt of the prompt row id of agent, and when it was first seen: what a prompt_asked notification carries.
-func (e *Env) PromptOf(agent string, id int64) (map[string]any, int64, bool) {
-	r, err := queryOne(e.DB, "SELECT * FROM prompt_blocks WHERE id = ? AND agent = ?", id, agent)
-	if err != nil || r == nil {
-		return nil, 0, false
-	}
-	return promptOf(agent, r), r.i("first_seen"), true
-}
-
 // promptOf is a prompt_blocks row as the spec's Prompt.
 func promptOf(name string, r row) map[string]any {
 	detail := decodeObject(r.str("detail"))

@@ -632,7 +632,7 @@ func AgentMay(name, topic, typ, who string) bool {
 	case "tasks":
 		return who == name
 	case "notifications":
-		return (typ == "account_out" || typ == "stall" || typ == "task_done") && who == name
+		return typ == "stall" && who == name
 	}
 	return false
 }

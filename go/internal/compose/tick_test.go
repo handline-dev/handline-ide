@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/keepawake"
@@ -398,31 +399,25 @@ func TestTheDiskWatchEntryRaisesOneCardFromTheTaskBoard(t *testing.T) {
 	if watch == nil {
 		t.Fatal("the loop has no disk watch")
 	}
-	told := func() int {
-		var n int
-		if err := p.db.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'disk_low'").Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
 	now := time.Now().Unix()
 	if err := watch.Run(p.db, now); err != nil {
 		t.Fatal(err)
 	}
-	if told() != 1 {
-		t.Fatalf("one disk_low event after a low volume: %d", told())
+	since, _, ok := housekeeping.DiskNeed(p.db)
+	if !ok {
+		t.Fatal("no disk item after a volume under the default floor")
 	}
 	var inbox, tasks int
 	p.db.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ?", actor.OwnerKey).Scan(&inbox)
 	p.db.QueryRow("SELECT COUNT(*) FROM tasks WHERE owner = ?", actor.OwnerKey).Scan(&tasks)
 	if inbox != 0 || tasks != 0 {
-		t.Fatalf("a low volume is a notification, not a message (%d) or a task (%d)", inbox, tasks)
+		t.Fatalf("a low volume is a founder alert, not a message (%d) or a task (%d)", inbox, tasks)
 	}
 	if err := watch.Run(p.db, now+601); err != nil {
 		t.Fatal(err)
 	}
-	if told() != 1 {
-		t.Fatalf("a second check at the same level told again: %d", told())
+	if again, _, _ := housekeeping.DiskNeed(p.db); again != since {
+		t.Fatalf("a second check at the same level raised it again: %d, was %d", again, since)
 	}
 }
 
