@@ -24,7 +24,12 @@ POSES = {
     'sit': dict(clip='sit', seated=True),
     'type': dict(clip='sit', seated=True, arms='type'),
     'drink': dict(clip='drink', arms='drink', views=('front', 'side')),
-    'sofa': dict(clip='sit', seated=True, arms='drink', hold=12, views=('front', 'side')),  # seated, a mug held
+    # seated, a mug held at the belly: face on, the upper arm goes in 30 deg off plumb (1 px in per 2 down), the
+    # forearm level across the body, each `n` such steps; the mug's centre `grip` px in from the hand; the arm's root
+    # `out` px out, so it leaves the sleeve along its outer edge
+    'sofa': dict(clip='sit', seated=True, arms='drink',
+                 hold=dict(upper=((1, 2), 2), fore=((1, 0), 9), grip=(1, -1), out=1),
+                 views=('front', 'side')),
 }
 VIEWS = ('front', 'side', 'back')  # the back is the front's motion mirrored, drawn with the back row's pieces
 # swing: the upper arm swings `reach` degrees each way around its rest, as far back as forward, and the elbow
@@ -40,9 +45,10 @@ CUP = dict(hold=7, beside=4, below=4)  # front: hand held 7 px in across the che
 MOUTH = (23, 39)  # the front head's mouth in the base sheet
 MUG_GRIP = {'side': (2, 0), 'front': (0, -1)}  # the mug's centre from the hand; in front it slides inward as it rises
 DESK_REACH = 4  # front, at a desk: the forearm shows this many px over the desk's back edge
-# Seated, face on: the thighs point at us, so they show only as a short lap wider than the hips, lit on top and
-# rounded at the knees, and the shins hang narrower in its shadow: `seat` in a build. px from the hip joint; the lap's
-# lowest `lit` rows (the knees' front) stay unlit; `spread` moves each knee out from the hip joint.
+# Seated, face on: the thighs point at us, so they show only as a short lap, lit on top and rounded at the knees, and
+# the shins hang in its shadow: `seat` in a build. px from the hip joint; the lap's lowest `lit` rows (the knees'
+# front) stay unlit; `spread` moves each knee out from the hip joint. Lap and shin as wide as the hips' legs read as
+# one straight leg down from the hips.
 PANTS_L = (62, 86, 138)  # trousers catching the light: a lap's top, a leg's lit edge
 # A body build: its base sheet, its people's pictures' folder, and where the gen draws from it, px in the 48x80 cell. Face on: the torso piece's rows
 # and columns (its arms and the legs under the crotch are limbs), each limb's root, width and two lengths, the hanging
@@ -54,7 +60,7 @@ BUILDS = {
                  hand=(58, (11, 30), 6), shoe=(74, ((15, 23), (24, 32)), (19, 27)),
                  side=dict(torso=((43, 62), (18, 27)), waist=55, shoulder=44, arm=((21, 46), 4, (6, 8)),
                            leg=((23, 59), 5, (8, 7)), shoe=(6, 3, 180)),
-                 seat=dict(lap=4, shin=3, lap_w=7, shin_w=3, lit=2, spread=0)),
+                 seat=dict(lap=5, shin=4, lap_w=5, shin_w=5, lit=3, spread=0)),
     # a sturdier body: torso with arms wider than the head and longer, legs about a fifth of the height
     'sturdy': dict(sheet='base-sturdy.png', people='people-sturdy', torso=((43, 67), (7, 40)), arms_from=(52, 13, 34), crotch=65,
                    arm=(((10, 52), (36, 52)), 5, (2, 10)), leg=(((19, 65), (27, 65)), 7, (4, 4)),
@@ -279,7 +285,7 @@ class View:
             top = min(ys[self.cup_arm])
             self.raise_ = [min(1, max(0, (r0 - y) / max(1e-6, r0 - top))) for y in ys[self.cup_arm]]
             self.hold = pose.get('hold')
-            if self.hold:  # the mug only held, this many px in from the elbow, in front of the belly
+            if self.hold:  # the mug only held, in front of the belly
                 self.cup_arm, self.raise_ = 'arm_r', [0.0] * len(self.frames)
             mug = np.zeros_like(self.drink_cell)
             box = self.drink_cell[48:54, 23:30]
@@ -370,9 +376,12 @@ class View:
             d = snapdir(math.cos(a), math.sin(a))
             if front and straight and kind == 'arm' and goal != 'reach':
                 d = (0, 1)  # hanging arms are plumb
-            if ci == 1 and goal == 'cup':  # the hand goes to where the mug must be: chest, then beside the mouth
+            if goal == 'cup' and self.hold:  # the mug only held: each segment a set pixel step, inward
+                (hx, hy), n = self.hold[('upper', 'fore')[ci]]
+                d = (sd * hx, hy); L = n * math.hypot(*d)
+            elif ci == 1 and goal == 'cup':  # the hand goes to where the mug must be: chest, then beside the mouth
                 f = self.raise_[fi]
-                t0 = (x + sd * (self.hold or CUP['hold']), y)
+                t0 = (x + sd * CUP['hold'], y)
                 t1 = (MOUTH[0] + self.nx - sd * CUP['beside'], MOUTH[1] + self.ny + CUP['below'])
                 tx, ty = t0[0] + f * (t1[0] - t0[0]), t0[1] + f * (t1[1] - t0[1])
                 d = snapdir(tx - x, ty - y); L = math.hypot(tx - x, ty - y)
@@ -401,6 +410,9 @@ class View:
         x0, y0 = root[0] + off[0], root[1] + off[1]
         if kind == 'leg' and front and self.seated:
             x0 -= (1 if name in self.on_left else -1) * B['seat']['spread']
+        hold = self.hold if kind == 'arm' and self.arms == 'drink' and front and name == self.cup_arm else None
+        if hold:  # the held arm comes out of its sleeve's outer edge, then turns in
+            x0 -= (1 if name in self.on_left else -1) * hold.get('out', 0)
         segs = self.chain_dirs(J, fi, name, chain, (x0, y0))
         PT = [(x0 + o, y0 + o)] + [(p[0] + o, p[1] + o) for p, _ in segs]
         (ex, ey), d = segs[-1]
@@ -543,7 +555,9 @@ class View:
             (ex, ey), _, dz = self.hands[self.cup_arm]
             f = self.raise_[fi]; sd = 1 if self.cup_arm in self.on_left else -1
             gx, gy_ = MUG_GRIP[self.view]
-            if self.view == 'front':
+            if self.view == 'front' and self.hold:  # held: the hand on the mug's outer side
+                gx, gy_ = sd * self.hold['grip'][0], self.hold['grip'][1]
+            elif self.view == 'front':
                 gx, gy_ = gx + f * sd * CUP['beside'], gy_ - f
             at = (round(ex + gx) - 26, round(ey + gy_) - 51)  # 26, 51: the mug's centre in the drink cell
             parts.append(Part('mug', -1e6, shift(self.mug, *at)))  # what is held is always seen
