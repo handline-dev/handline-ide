@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
 import { useMe, useStore } from '@handline/app-react';
-import type { CallParams, InboxItem, Methods, WorkspaceRule } from '@handline/client';
+import type { CallParams, InboxItem, Methods } from '@handline/client';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { keyOf, qk, reads, type ReadMethod, type ReadSpec } from '#src/reads.ts';
 import { useReading } from '#src/reading.ts';
@@ -123,50 +123,6 @@ export function useFoundLogins() {
     enabled: served && open,
     gcTime: 0,
     select: (r) => r.found,
-  });
-}
-/** Each kept rule's place in the rules column; a Record, so a key the contract adds fails to compile until it has one. */
-const RULE_ORDER: Record<WorkspaceRule['key'], number> = {
-  accounts: 0,
-  agent_cap: 1,
-  mode_max: 2,
-  tools_deny: 3,
-  review_required: 4,
-  summary_required: 5,
-  fold_required: 6,
-  land_by: 7,
-  land_check: 8,
-  office_arrange: 9,
-  office_hang: 10,
-};
-/** Every kept rule's key, in the order the rules column lists them. */
-export const RULE_KEYS = (Object.keys(RULE_ORDER) as WorkspaceRule['key'][]).sort((a, b) => RULE_ORDER[a] - RULE_ORDER[b]);
-
-/** A kept rule as the rules column shows it: one never set on the workspace or the machine has no value and no source. */
-export type RuleRow = { key: WorkspaceRule['key'] } & (
-  (Omit<WorkspaceRule, 'key'> & { set: true }) | { set: false; on: false; value: null; source: null }
-);
-
-/** Each key's row from the rules in force: the daemon lists only the keys set somewhere. */
-export function ruleRows(rules: readonly WorkspaceRule[]): RuleRow[] {
-  const byKey = new Map(rules.map((r) => [r.key, r]));
-  return RULE_KEYS.map((key) => {
-    const r = byKey.get(key);
-    return r ? { ...r, set: true } : { key, set: false, on: false, value: null, source: null };
-  });
-}
-
-/** A workspace's kept rules, every key (ruleRows), and its rules text's size and limit in bytes; without a workspace the machine
- * default's rules and no size. No topic feeds them: read when the screen opens and again after workspace.rule.set. */
-export function useWorkspaceRules(workspace?: string) {
-  const store = useStore();
-  const { daemon } = useData();
-  const { served, open } = useServes('workspace.rules');
-  return useQuery({
-    queryKey: qk.rules(daemon, workspace ?? null),
-    queryFn: () => store.client.call('workspace.rules', workspace === undefined ? {} : { workspace }),
-    enabled: served && open,
-    select: (r) => ({ rules: ruleRows(r.rules), textBytes: r.text_bytes ?? null, limitBytes: r.limit_bytes ?? null }),
   });
 }
 /** An agent's lessons, oldest first, as lessons.list gives them. No topic feeds them: read when the screen opens and after lesson.remove. */
