@@ -3,9 +3,12 @@ import type { InboxItem, Timestamp } from '@handline/contract';
 import { Failure, refused } from '#src/errors.ts';
 import { seedInbox } from '#src/fixtures.ts';
 
-/** What the inbox needs of the daemon that hosts it: to emit on its topic. */
+/** The item kinds requests.pending answers from. */
+const PENDING = new Set(['ask', 'decision', 'prompt']);
+
+/** What the inbox needs of the daemon that hosts it: to emit on its topic, and on for_you when Requests may move. */
 interface Host {
-  emit(topic: 'inbox', type: string, f: { agent?: string; title?: string; data: Record<string, unknown> }): void;
+  emit(topic: 'inbox' | 'for_you', type: string, f: { agent?: string; title?: string; data: Record<string, unknown> }): void;
   /** The tasks, where the founder's reply to an ask a comment raised goes: a comment on that task, a reply to the comment. */
   tasks: { comment(p: Record<string, unknown>, op: 'add', person: string): number };
 }
@@ -30,6 +33,7 @@ export class FakeInbox {
 
   private emit(type: 'inbox.added' | 'inbox.changed', item: InboxItem) {
     this.host.emit('inbox', type, { agent: item.agent ?? undefined, title: item.title, data: item });
+    if (PENDING.has(item.kind)) this.host.emit('for_you', 'for_you.changed', { data: {} });
   }
 
   /** One inbox method; `accepted` makes the reply of a write. */
