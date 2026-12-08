@@ -172,8 +172,8 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		return e.holdBack(agent, head, "no live session"), nil
 	}
 	// The founder's pause holds every task but those that pass it (db.PassesPause), mid-turn too: told, it is new work. Only those are
-	// told, and the load gate's word for the pause does not hold them; the gate says the pause before the load, so they skip the load
-	// limits too, as a person's message does.
+	// told, and the gate's word for the pause does not hold them; the gate says the pause before the machine, so they skip its CPU
+	// limit too, as a person's message does.
 	paused := ""
 	if e.Paused != nil {
 		paused = e.Paused()
@@ -190,7 +190,8 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		}
 		batch, head = going, going[0]
 	}
-	// A task starts a turn in an agent at its prompt, which the load holds; one mid-turn adds no load by being told.
+	// A task for an agent at its prompt waits while the gate holds it (the pause, a workspace hold, or its machine for a new session); one
+	// mid-turn is told.
 	if e.LoadHeld != nil {
 		if st := stateOf(q, agent); st == nil || st.State != states.Running {
 			if why := e.LoadHeld(agent); why != "" && why != paused {

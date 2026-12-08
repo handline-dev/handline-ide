@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Resources } from '@handline/client';
-import { byLoad, bytesText, loadFull, memoryLow, useRows } from '#src/resources.ts';
+import { byLoad, bytesText, useRows } from '#src/resources.ts';
 
 const GB = 2 ** 30;
 const res = (m: Partial<Resources['machine']> = {}, agents: Resources['agents'] = {}): Resources => ({
@@ -43,14 +43,6 @@ test('agents are heaviest first with a totals line', () => {
     ['b', 'c', 'a'],
   );
   assert.equal(total, '3 agents · CPU 97% · memory 800 MB');
-});
-
-test('a limit of never holds nothing, and the memory floor holds under it', () => {
-  const r = res({ load_per_core: 5, ram_free_pct: 8 });
-  assert.equal(loadFull(r, 0), false);
-  assert.equal(loadFull(r, 150), true);
-  assert.equal(memoryLow(r, 10), true);
-  assert.equal(memoryLow(r, 0), false);
 });
 
 test('agents are listed heaviest first: CPU, then memory, then name', () => {

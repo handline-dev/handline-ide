@@ -92,6 +92,8 @@ type Env struct {
 	NodeLoggedIn func() map[string][]string
 	// NodeBlockers is what stops a machine taking work (nodes.Registry.Blockers), given the agent CLIs the roster runs; nil shows none.
 	NodeBlockers func(node string, clis []string) any
+	// MachineBusy is why this machine holds new starts at its CPU limit now (placement.Placer.Busy), "" when it does not; nil holds none.
+	MachineBusy func() string
 	// NodeLacks is why an agent cannot start on a machine now (placement.Placer.Lacks), "" when it can; nil shows none.
 	NodeLacks func(agent, node string) string
 	// Headless is whether agent's terminal runs its session under a Chat holder now (term.Term.Headless), for AgentView.session_mode_now;

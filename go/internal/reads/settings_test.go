@@ -169,20 +169,20 @@ func TestTheLandedDeadlineIsShownAsAWeekUntilItIsSet(t *testing.T) {
 	}
 }
 
-func TestTheLoadLimitsShowTheirDefaultsAndWhatIsSet(t *testing.T) {
+func TestTheLeaseSettingsShowTheirDefaultsAndWhatIsSet(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	e := &Env{Home: home}
 	v := settingsreg.ClusterValues(e.Home, e.DB)
-	if v["host_active_cap"] != int64(0) || v["load_per_core_pct"] != int64(0) || v["ram_free_min_pct"] != int64(0) || v["disk_free_min_gb"] != int64(0) {
-		t.Fatalf("defaults: %v %v %v", v["host_active_cap"], v["load_per_core_pct"], v["ram_free_min_pct"])
-	}
 	if _, ok := v["browser_max"]; ok || v["port_range"] != nil {
 		t.Fatalf("lease defaults: %v %v", v["browser_max"], v["port_range"])
 	}
-	os.WriteFile(filepath.Join(home, "config.yaml"), []byte("host_active_cap: 4\nload_per_core_pct: 150\nbrowser_max: 1\nport_range: 4000-4999\n"), 0o644)
-	if v = settingsreg.ClusterValues(e.Home, e.DB); v["host_active_cap"] != int64(4) || v["load_per_core_pct"] != int64(150) || v["browser_max"] != nil || v["port_range"] != "4000-4999" {
-		t.Fatalf("set: %v %v %v %v", v["host_active_cap"], v["load_per_core_pct"], v["browser_max"], v["port_range"])
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("load_per_core_pct: 150\nbrowser_max: 1\nport_range: 4000-4999\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v = settingsreg.ClusterValues(e.Home, e.DB)
+	if _, ok := v["load_per_core_pct"]; ok || v["browser_max"] != nil || v["port_range"] != "4000-4999" {
+		t.Fatalf("set: %v %v %v", v["load_per_core_pct"], v["browser_max"], v["port_range"])
 	}
 }
 

@@ -75,7 +75,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		}, Log: cfg.Log}}
 	return []tick.NamedSweep{
 		{Name: "keep-awake", Run: func(q db.Q, now int64) error {
-			p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(cfg.Home)), lc.Gate.Active() > 0)
+			p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(cfg.Home)), lc.Active() > 0)
 			return nil
 		}},
 		{Name: "timebox", Run: func(q db.Q, now int64) error { return timebox.Sweep(tk, now) }},

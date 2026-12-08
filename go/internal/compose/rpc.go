@@ -124,6 +124,13 @@ func (c controls) StartOwed(agent string) bool {
 	return err == nil && kind != ""
 }
 
+// passPerson lets a person's own start or wake of agent past its machine's CPU limit, as a force start does.
+func (c controls) passPerson(call sessionrpc.Call, agent string) {
+	if call.Person {
+		c.lc.Gate.Pass(agent)
+	}
+}
+
 // Unpass takes back what ForceStart let past, for a start that has not come by the time its caller stopped waiting.
 func (c controls) Unpass(agent string) { c.lc.Gate.Unpass(agent) }
 
@@ -144,6 +151,7 @@ func (c controls) status(agent string) lifecycle.SessionStatus {
 // new one branched from base.
 func (c controls) Start(call sessionrpc.Call, agent, repo, base string) (bool, string, error) {
 	m := c.lc.Manager
+	c.passPerson(call, agent)
 	row, err := db.GetAgentState(m.Q, agent)
 	if err != nil {
 		return false, "", err
@@ -162,6 +170,7 @@ func (c controls) Start(call sessionrpc.Call, agent, repo, base string) (bool, s
 }
 
 func (c controls) Wake(call sessionrpc.Call, agent string) (bool, string, error) {
+	c.passPerson(call, agent)
 	return c.lc.Manager.WakeAgent(agent, lifecycle.WakeOpts{Force: call.Person, Person: call.Person})
 }
 

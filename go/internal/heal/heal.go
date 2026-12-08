@@ -39,7 +39,7 @@ type Ports interface {
 	Agents() []string
 	// NeedsPerson is a prompt or dialog waiting on a person: it already has its own card, and a restart would throw the answer away.
 	NeedsPerson(agent string) bool
-	// LoadHeld is why the machine's load holds the agent's waiting work, "" when it does not: a hold is the reason, not trouble.
+	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the agent's waiting work, "" when it does not: a hold is the reason, not trouble.
 	LoadHeld(agent string) string
 	// Interrupt presses Esc on the agent's terminal.
 	Interrupt(agent string) (ok bool, why string)

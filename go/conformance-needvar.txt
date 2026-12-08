@@ -91,4 +91,3 @@ terminal.history.bytes_lines_are_strings
 terminal.input.refused_to_a_non_holder
 terminal.open.says_where_the_terminal_is
 terminal.resize.unattached_is_refused_when_nobody_holds
-x-status.load_never_holds_the_persons_message

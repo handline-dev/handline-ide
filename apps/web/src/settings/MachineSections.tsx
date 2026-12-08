@@ -4,7 +4,7 @@ import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useNameOf } from '@handline/app-data';
 import { Bot, Cpu, HardDrive, MemoryStick, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { bytesText, loadFull, LOW_DISK_BYTES, memoryLow } from '@handline/app-core/devices';
+import { bytesText, LOW_DISK_BYTES } from '@handline/app-core/devices';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Bar, toneOf } from '#src/ui/Meter.tsx';
 import { SharedRuns } from '#src/settings/SharedRuns.tsx';
@@ -28,7 +28,7 @@ function Row({
   label: string;
   pct: number;
   low?: boolean;
-  lowWord: string;
+  lowWord?: string;
   children: ReactNode;
 }) {
   return (
@@ -86,8 +86,6 @@ export function MachineSections() {
   const mc = r?.machine;
   const diskUsed = mc ? pct(mc.disk_total_bytes - mc.disk_free_bytes, mc.disk_total_bytes) : 0;
   const diskLow = !!mc && mc.disk_free_bytes < LOW_DISK_BYTES;
-  const load = m.limits.load_per_core_pct;
-  const free = m.limits.ram_free_min_pct;
   return (
     <>
       <Block
@@ -97,22 +95,10 @@ export function MachineSections() {
       >
         {mc && r ? (
           <div className="flex flex-col gap-3">
-            <Row
-              icon={<Cpu size={16} />}
-              label="CPU"
-              pct={Math.min(100, Math.round(mc.load_per_core * 100))}
-              low={loadFull(r, load)}
-              lowWord="Load full"
-            >
+            <Row icon={<Cpu size={16} />} label="CPU" pct={Math.min(100, Math.round(mc.load_per_core * 100))}>
               {Math.round(mc.load_per_core * 100)}% busy <span className="text-muted">· {mc.cores} cores</span>
             </Row>
-            <Row
-              icon={<MemoryStick size={16} />}
-              label="Memory"
-              pct={Math.round(100 - mc.ram_free_pct)}
-              low={memoryLow(r, free)}
-              lowWord="Memory low"
-            >
+            <Row icon={<MemoryStick size={16} />} label="Memory" pct={Math.round(100 - mc.ram_free_pct)}>
               {bytesText(mc.ram_used_bytes)} used <span className="text-muted">of {bytesText(mc.ram_total_bytes)}</span>
             </Row>
             <Row icon={<HardDrive size={16} />} label="Disk" pct={diskUsed} low={diskLow} lowWord="Disk low">

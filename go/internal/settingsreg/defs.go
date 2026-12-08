@@ -22,7 +22,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/leases"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/handoff"
@@ -254,10 +253,6 @@ var Defs = []Def{
 	cfg(usage.SubagentGuardKey, "Subagent pace guard", "Accounts", only, Bool, false),
 	widens(rule(team.RuleAccounts, "Accounts", "Accounts", List), Add),
 	// Load
-	num(loadgate.AgentCapKey, "Agents at once", "Load", only, 0, int64(0)),
-	num(loadgate.LoadPctKey, "Load per core", "Load", only, 0, int64(0)),
-	ranged(cfg(loadgate.RAMFreePctKey, "Least free memory", "Load", only, Int, int64(0)), 0, 100),
-	num(loadgate.DiskFreeGBKey, "Least free disk", "Load", only, 0, int64(0)),
 	num(worktreepool.AgentsMemoryMaxKey, "Agents' memory", "Load", only, 0, int64(0)),
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
 	choice(cfg(temps.Key, "Seats", "Load", only, Choice, temps.Auto), temps.Auto, temps.Manual),

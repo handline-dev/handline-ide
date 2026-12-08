@@ -9,7 +9,6 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/keepawake"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -125,15 +124,10 @@ func (e *Env) resources() map[string]any {
 	if r == nil {
 		return nil
 	}
-	// Whether new starts are held now, and why: the load gate's own answer on the same measure and limits.
+	// Whether this machine holds new starts at its CPU limit now, and why: placement's own answer.
 	var hold any
-	if e.Machine != nil {
-		by, _ := (&usage.Env{Home: e.Home}).ActiveByAccount(e.DB)
-		active := 0
-		for _, agents := range by {
-			active += len(agents)
-		}
-		if why := loadgate.Held(loadgate.LimitsOf(usage.LoadConfig(e.Home)), active, e.Machine()); why != "" {
+	if e.MachineBusy != nil {
+		if why := e.MachineBusy(); why != "" {
 			hold = why
 		}
 	}

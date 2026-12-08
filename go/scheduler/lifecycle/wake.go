@@ -375,6 +375,12 @@ func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
 	return false, "its session is still running; a handoff closes it and the wake starts a new one"
 }
 
+// PersonWaits is whether a person's message waits for agent: it passes its machine's CPU limit (Holds).
+func (m *Manager) PersonWaits(agent string) (waits bool, err error) {
+	defer catch(&err)
+	return m.personHead(agent) != nil, nil
+}
+
 // personHead is the person's message the agent would wake for, else nil: the head of its queue when it passes the pause (the founder's, or
 // a task task.send_now let go), or else the founder's oldest message not yet shown to it (a say is never a head, so it is looked for on
 // its own).

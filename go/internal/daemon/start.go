@@ -32,7 +32,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/leasestore"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
@@ -201,11 +200,7 @@ func (d *Daemon) wireNodes() error {
 		}
 	}
 	d.wireNodeReports()
-	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked,
-		Limits: func() placement.Limits {
-			l := loadgate.LimitsOf(usage.LoadConfig(cfg.Home))
-			return placement.Limits{Sessions: l.Agents, RAMFreePct: l.RAMFreePct}
-		}}
+	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked}
 	d.nodes.Placer = placer
 	d.placer = placer
 	d.nodes.Turns = cfg.Turns

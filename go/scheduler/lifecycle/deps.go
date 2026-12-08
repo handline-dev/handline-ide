@@ -222,7 +222,8 @@ type Manager struct {
 	// WhatChanged is what the next launch's settings change from the session before, as a person reads it ("model changed (opus-5-5 ->
 	// sonnet-5-5)"), for a restart's first line; nil or "" says nothing.
 	WhatChanged func(agent string) string
-	// LoadHeld is why the machine's load holds the daemon's own start of an agent, "" when it does not (loadgate); nil holds nothing.
+	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, "" when it does not
+	// (loadgate); nil holds nothing.
 	LoadHeld func(agent string) string
 	// FreshOwed is whether agent's wake starts a new session rather than resume the one that closed its last task (fresh_after_task);
 	// nil is never.
@@ -252,7 +253,7 @@ func (m *Manager) sleep(d time.Duration) {
 
 var _ Delivery = (*supervisor.Env)(nil)
 
-// loadHeld is why the machine's load holds a start of agent the daemon makes on its own, "" when nothing does (Holds), the pass of a
+// loadHeld is why the start gate holds a start of agent the daemon makes on its own, "" when nothing does (Holds), the pass of a
 // person's message recorded once for that message (load_limit_passed); a pass of the founder's pause records nothing.
 func (m *Manager) loadHeld(agent string) string {
 	if m.LoadHeld == nil {

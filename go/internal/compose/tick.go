@@ -19,7 +19,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/dangling"
 	"github.com/handline/handline/go/scheduler/lifecycle"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
@@ -132,7 +131,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		Usage:     tu,
 		Delivery:  tickDelivery{env: env},
 		Messaging: tickMessaging{env: env},
-		Lifecycle: tickLifecycle{m: lc.Manager, gate: lc.Gate},
+		Lifecycle: tickLifecycle{m: lc.Manager},
 		Handoff:   tickHandoff{ho: lc.Handoff, mv: lc.Mover},
 		Login:     loginPorts(team.Accounts{Home: home}, uenv.EndedWhy, uenv.PausedWhy),
 		Reconcile: tickReconciler{r: reconciler},
@@ -180,7 +179,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		{Name: "handoff archive", Run: func(_ db.Q, now int64) error { return handoff.SweepArchive(home, time.Unix(now, 0)) }},
 		{Name: "worktree locks", Run: func(q db.Q, _ int64) error { return releaseWorktreeLocks(q, home, lc.Desks.Disk) }},
 		{Name: "disk watch", Run: (&housekeeping.DiskWatch{Home: home, Log: logLine, Free: cfg.DiskFree,
-			Floor: func() int64 { return diskWarnFloor(loadgate.LimitsOf(usage.LoadConfig(home)).DiskFreeGB) }}).Check},
+			Floor: func() int64 { return housekeeping.DiskLow }}).Check},
 		{Name: "login watch", Run: (&housekeeping.LoginWatch{Home: home}).Check},
 		{Name: "worktree sizes", Run: (&housekeeping.WorktreeSizes{Log: logLine}).Check},
 		{Name: "orphans", Run: (&housekeeping.Orphans{Log: logLine, Scratch: paths.ScratchRoot(),
@@ -509,11 +508,8 @@ func (m tickMessaging) DeliverPending(q db.Q, agent string)  { m.env.DeliverPend
 
 // tickLifecycle is tick.Lifecycle over the lifecycle manager.
 type tickLifecycle struct {
-	m    *lifecycle.Manager
-	gate *loadgate.Gate
+	m *lifecycle.Manager
 }
-
-func (l tickLifecycle) ForgetLoadHold(agent string) { l.gate.Forget(agent) }
 
 func sessionOf(st tick.Status) lifecycle.SessionStatus {
 	return lifecycle.SessionStatus{SessionID: st.SessionID}
@@ -764,15 +760,6 @@ func releaseWorktreeLocks(q db.Q, home string, diskOf func(agent string) (worktr
 		}
 	}
 	return nil
-}
-
-// diskWarnFloor is the free bytes under which the founder is warned: disk_free_min_gb when it is set, else housekeeping.DiskLow, so the
-// warning stays on while that hold is off by default.
-func diskWarnFloor(gb int) int64 {
-	if gb > 0 {
-		return int64(gb) * housekeeping.GB
-	}
-	return housekeeping.DiskLow
 }
 
 // memoryCooldown is how long after a close for memory the next reading must be taken: the closed session's processes take a moment to go.

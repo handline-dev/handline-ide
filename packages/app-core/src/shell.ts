@@ -36,10 +36,7 @@ export const PAGE_SETTINGS = [
   'push_by_hand',
   'push_sound',
   // the status bar's resource area
-  'host_active_cap',
   'keep_awake',
-  'load_per_core_pct',
-  'ram_free_min_pct',
 ] as const satisfies readonly (keyof SettingsChanges & RegistryKey)[];
 export type PageSettings = Pick<SettingsChanges, (typeof PAGE_SETTINGS)[number]>;
 
