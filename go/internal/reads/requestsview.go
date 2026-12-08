@@ -91,11 +91,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	}
 	workspaces := map[string]any{}
 	for _, r := range turn {
-		ws, err := e.rowWorkspace(r)
-		if err != nil {
-			return nil, err
-		}
-		if ws != "" {
+		if ws, ok := r["workspace"].(string); ok {
 			n, _ := workspaces[ws].(int)
 			workspaces[ws] = n + 1
 		}
@@ -108,21 +104,34 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	return out, nil
 }
 
-// rowWorkspace is the workspace a row of the turn counts in: its task's (taskNotice), else its asking agent's; "" for none.
-func (e *Env) rowWorkspace(r map[string]any) (string, error) {
+// rowWorkspace is the key of the workspace a row is in: its task's (taskSpace), else its asking agent's; nil for none.
+func (e *Env) rowWorkspace(r map[string]any) (any, error) {
 	agent, _ := r["agent"].(string)
+	var where space
 	if tid, ok := r["task"].(int64); ok {
-		ws, _, err := e.taskNotice(tid, agent)
-		return ws, err
+		var err error
+		if where, _, err = e.taskSpace(tid, agent); err != nil {
+			return nil, err
+		}
+	} else {
+		where = e.agentSpace(agent)
 	}
-	return e.agentWorkspace(agent), nil
+	if where.key == "" {
+		return nil, nil
+	}
+	return where.key, nil
 }
 
-// viewRow adds what a row draws beyond requests.pending: its task's state and whether the founder holds its top turn, the proposal it is,
+// viewRow adds what a row draws beyond requests.pending: the workspace it is in, its task's state and whether the founder holds its top turn, the proposal it is,
 // and whether it is new: its task has comments the founder has not read. Its need is turnRows'.
 func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[string]any) error {
 	_, onTask := r["task"].(int64)
 	r["state"], r["my_turn"], r["proposal"], r["new"] = nil, false, nil, onTask && num(r["unread"]) > 0
+	ws, err := e.rowWorkspace(r)
+	if err != nil {
+		return err
+	}
+	r["workspace"] = ws
 	if r["source"] == "proposal" {
 		if x := proposals[fmt.Sprint(r["id"])]; x != nil {
 			r["proposal"] = x

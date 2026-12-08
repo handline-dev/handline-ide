@@ -2602,6 +2602,17 @@
        "later": {
         "$ref": "#/components/schemas/Later",
         "description": "Only in later: when the row comes back."
+       },
+       "workspace": {
+        "oneOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The key of the workspace the row is in, as workspaces.list keys it: its task's (the owner's, else the agent's that asks, else the opener's), else the asking agent's; null for a row of no workspace (the machine's, a person's). counts.workspaces counts turn by it."
        }
       },
       "required": [
@@ -2609,7 +2620,8 @@
        "my_turn",
        "need",
        "proposal",
-       "new"
+       "new",
+       "workspace"
       ]
      }
     ],
@@ -4729,7 +4741,7 @@
         },
         "workspaces": {
          "type": "object",
-         "description": "turn counted by the workspace of each row's task (its owner's), else of the agent that asks; a row of no workspace (the machine's, a person's) is in none. Only workspaces with a row are present.",
+         "description": "turn counted by RequestsViewRow.workspace, by workspace key; a row whose workspace is null is in none. Only workspaces with a row are present: a missing key is 0.",
          "additionalProperties": {
           "type": "integer"
          }

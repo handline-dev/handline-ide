@@ -2,7 +2,7 @@
 import type { Prefs, Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
-import { identOf, segment } from '#src/names.ts';
+import { identOf } from '#src/names.ts';
 import type { Pending } from '#src/taskcomments.ts';
 
 const SETTLED = new Set(['approved', 'rejected']);
@@ -57,6 +57,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       need: needOf(r, r.task !== null && ready.has(r.task)),
       proposal: (r.source === 'proposal' && proposals.find((x) => String(x.id) === r.id)) || null,
       new: r.task !== null && r.unread > 0,
+      workspace: workspaceOf(d, r, t),
       ...(back && { later: back }),
     };
   };
@@ -103,22 +104,24 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       turn: turn.length,
       by: Object.fromEntries(NEEDS.map((n) => [n, turn.filter((r) => r.need === n).length])),
       new: [...rows, ...put].filter((r) => r.new).length + freshDecided,
-      workspaces: byWorkspace(d, turn, tasks),
+      workspaces: byWorkspace(turn),
     },
   };
 }
 
-/** counts.workspaces: the rows by the name of the workspace of their task's agent, else of the agent that asks; a person's or the
- * machine's in none, nor a retired agent's, as the daemon has no agent row for it. */
-function byWorkspace(d: ModuleHost, turn: Pending[], tasks: Task[]): Record<string, number> {
-  const spaces = d.spaces.list();
+/** RequestsViewRow.workspace: the key of the workspace of the first known of the row's task's owner, the agent that asks and the
+ * task's opener; null for a person's or the machine's, or a retired agent's, as the daemon has no agent row for it. */
+function workspaceOf(d: ModuleHost, r: Pending, t: Task | undefined): string | null {
+  const asker = typeof r.agent === 'string' ? r.agent : '';
+  const key = (t ? [t.to, asker, t.from] : [asker]).find((a) => d.sessions.has(a));
+  const ws = key === undefined ? undefined : identOf(key).workspace;
+  return ws !== undefined && d.spaces.list().some((w) => w.key === ws) ? ws : null;
+}
+
+/** counts.workspaces: the turn rows by their workspace; a row of none is in none. */
+function byWorkspace(turn: { workspace: string | null }[]): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const r of turn) {
-    const key = (r.task === null ? undefined : tasks.find((t) => t.id === r.task)?.to) ?? (typeof r.agent === 'string' ? r.agent : '');
-    if (!d.sessions.has(key)) continue;
-    const name = spaces.find((w) => w.key === identOf(key).workspace)?.name ?? segment(key);
-    out[name] = (out[name] ?? 0) + 1;
-  }
+  for (const r of turn) if (r.workspace !== null) out[r.workspace] = (out[r.workspace] ?? 0) + 1;
   return out;
 }
 

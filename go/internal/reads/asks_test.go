@@ -10,7 +10,7 @@ import (
 )
 
 // Every reader of the founder's turn gives one answer: the for_you count, requests.view's turn and counts, the need of an item and of its
-// row, the notice's word, and "needs you" on the task.
+// row, the notice's word, "needs you" on the task, and the workspace of the row and its count.
 func TestEveryReaderOfTheTurnGivesOneAnswer(t *testing.T) {
 	t.Parallel()
 	now := time.Now().Unix()
@@ -41,16 +41,20 @@ func TestEveryReaderOfTheTurnGivesOneAnswer(t *testing.T) {
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(5, 1, 'a8', 'Ready: look', 20)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, comment) VALUES(1, 1, 'p1', '', 'a8', 20, 5)",
 			"INSERT INTO events(ts, agent, kind, payload) VALUES(20, 'a8', '" + db.ReadyKind + `', '{"task_id": 1, "comment": 5}')`,
-		}, NeedApproval, "Approve · handline", true, "map[handline:1]"},
+		}, NeedApproval, "Approve · handline", true, "map[w1:1]"},
 		"a turn on a task tagged review, which is no Ready": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'a8', 'a8', 10, 'a8')",
 			"INSERT INTO task_tags(task_id, tag) VALUES(1, 'review')",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'A or B?', 'a8', 20)",
-		}, NeedDecision, "Decide · handline", true, "map[handline:1]"},
+		}, NeedDecision, "Decide · handline", true, "map[w1:1]"},
+		"a turn on a task of an agent no longer known, which is in no workspace": {[]string{
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'gone', 'a99', 'a99', 10, 'a99')",
+			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'A or B?', 'a99', 20)",
+		}, NeedDecision, "Decide", true, "map[]"},
 		"a permission prompt": {[]string{
 			"INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a8', 'permission', 'fp1', 't', '[]', " +
 				`'{"tool":"Bash","command":"ls"}', ` + strconv.FormatInt(now-10, 10) + ", " + strconv.FormatInt(now, 10) + ")",
-		}, NeedPermission, "Allow a command · handline", false, "map[handline:1]"},
+		}, NeedPermission, "Allow a command · handline", false, "map[w1:1]"},
 	} {
 		e := testEnv(t)
 		for _, q := range append([]string{
@@ -81,6 +85,13 @@ func TestEveryReaderOfTheTurnGivesOneAnswer(t *testing.T) {
 			}
 			if items[0]["need"] != c.need || turn[0]["need"] != c.need || by[c.need] != 1 || n["title"] != c.verb {
 				t.Errorf("%s: item %v, row %v, by %v, notice %v; want %s", name, items[0]["need"], turn[0]["need"], by, n["title"], c.need)
+			}
+			space := any(nil)
+			if c.spaces != "map[]" {
+				space = "w1"
+			}
+			if turn[0]["workspace"] != space {
+				t.Errorf("%s: row workspace %v, counts %s", name, turn[0]["workspace"], c.spaces)
 			}
 		}
 		if _, asked, err := e.personAsked(1, e.person()); err != nil || asked != c.asked {

@@ -669,6 +669,8 @@ export type RequestsViewRow = PendingRequest & {
   new: boolean;
   /** Only in later: when the row comes back. */
   later?: Later;
+  /** The key of the workspace the row is in, as workspaces.list keys it: its task's (the owner's, else the agent's that asks, else the opener's), else the asking agent's; null for a row of no workspace (the machine's, a person's). counts.workspaces counts turn by it. */
+  workspace: string | null;
 };
 
 /** One decision of the founder's, in requests.view decided. */
@@ -1052,7 +1054,7 @@ export interface TasksMethods {
       };
       /** How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
       new: number;
-      /** turn counted by the workspace of each row's task (its owner's), else of the agent that asks; a row of no workspace (the machine's, a person's) is in none. Only workspaces with a row are present. */
+      /** turn counted by RequestsViewRow.workspace, by workspace key; a row whose workspace is null is in none. Only workspaces with a row are present: a missing key is 0. */
       workspaces: { [key: string]: number };
     };
   } };

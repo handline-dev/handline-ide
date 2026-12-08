@@ -95,7 +95,9 @@ test('requests.view answers the turn, the alerts, the rows put off and the count
     Object.values(view.counts.by).reduce((n, k) => n + k, 0),
     view.counts.turn,
   );
-  assert.deepEqual(view.counts.workspaces, { handline: view.counts.turn });
+  const handline = s.daemon.spaces.list().find((w) => w.name === 'handline')!.key;
+  assert.deepEqual(view.counts.workspaces, { [handline]: view.counts.turn });
+  assert.ok(view.turn.every((r) => r.workspace === handline));
   assert.ok(view.alerts.every((r) => r.need === 'alert') && view.turn.every((r) => r.need !== 'alert'));
   assert.deepEqual([view.later, typeof view.decided_more], [[], 'boolean']);
   const first = view.turn.find((r) => r.source && r.source !== 'proposal' && r.source !== 'prompt' && r.id);
@@ -155,7 +157,7 @@ test('an agent’s note on a draft waits on the draft: no note row until it is q
   s.client.close();
 });
 
-test("requests.view counts a workspace lead's row under its workspace's shown name", async () => {
+test("requests.view puts a workspace lead's row in its workspace by key, which a rename keeps", async () => {
   const s = setup({ client: 'boss' });
   s.daemon.tasks.verbs = true;
   await s.client.start();
@@ -166,11 +168,14 @@ test("requests.view counts a workspace lead's row under its workspace's shown na
   const task = (await s.client.call('task.new', { owner: 'garden', title: 'a task', body: 'b', request_id: 'cw2' })).task;
   await lead.call('task.comment.add', { task, text: 'A or B?', turn: 'human', request_id: 'cw3' });
   await s.client.call('workspace.set', { workspace: 'garden', name: 'orchard', request_id: 'cw4' });
+  const garden = s.daemon.spaces.list().find((w) => w.name === 'orchard')!.key;
   const view = await s.client.call('requests.view', {});
-  assert.equal(view.counts.workspaces.orchard, 1);
-  assert.equal(view.counts.workspaces.garden, undefined);
+  assert.equal(view.counts.workspaces[garden], 1);
+  assert.equal(view.turn.find((r) => r.task === task)?.workspace, garden);
   s.daemon.sessions.delete('garden'); // retired: the daemon keeps no agent row to place it by
-  assert.equal((await s.client.call('requests.view', {})).counts.workspaces.orchard, undefined);
+  const gone = await s.client.call('requests.view', {});
+  assert.equal(gone.counts.workspaces[garden], undefined);
+  assert.equal(gone.turn.find((r) => r.task === task)?.workspace, null);
   lead.close();
   s.client.close();
 });
