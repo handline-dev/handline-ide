@@ -375,3 +375,30 @@ func TestARetryIsTheCallAsSentThoughItsWhoNowResolvesOtherwise(t *testing.T) {
 		t.Fatalf("a retry after its word changed meaning: %v ran %d", r, *ran)
 	}
 }
+
+// A handler may dispatch writes of its own: none of them waits on the lock of the write it runs in, whatever its request id.
+func TestAWriteDispatchedFromAWriteNeverWaitsOnTheOuterWritesLock(t *testing.T) {
+	db, ran := storetest.Open(t), new(int)
+	srv := writeServer(t, db, ran, nil)
+	srv.Register("test.nest", Method{Role: "member", Write: true, Handler: func(c *Conn, _ map[string]any) (any, error) {
+		for i := range 500 {
+			if _, err := c.srv.Dispatch(c.Caller, "t", "", "test.effect", map[string]any{"request_id": "inner-" + strconv.Itoa(i)}); err != nil {
+				return nil, err
+			}
+		}
+		return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"done": true}, nil })
+	}})
+	errs := make(chan error, 1)
+	go func() {
+		_, err := srv.Dispatch(srv.keyed(Caller{Kind: "person", Key: actor.OwnerKey, Role: "owner"}), "t", "", "test.nest", map[string]any{"request_id": "outer"})
+		errs <- err
+	}()
+	select {
+	case err := <-errs:
+		if err != nil || *ran != 500 {
+			t.Fatalf("err %v, ran %d", err, *ran)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("a dispatched write waited on the lock of the write that dispatched it")
+	}
+}

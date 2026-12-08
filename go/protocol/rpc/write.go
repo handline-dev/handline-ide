@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"hash/fnv"
 	"strings"
 	"sync"
 	"time"
@@ -21,13 +20,39 @@ const (
 	requestIDMax = 128
 )
 
-// retryLocks are striped by request id: a few unrelated writes may wait for each other, none runs twice.
-var retryLocks [64]sync.Mutex
+// retryLocks hold one lock per writer and request id while a write with it runs, so a retry waits for the first and none runs twice.
+// Unrelated writes never share one: a handler that holds a lock of its own and dispatches a write would otherwise deadlock with a
+// write that shares the dispatched write's lock and waits for that handler's lock.
+var (
+	retryMu    sync.Mutex
+	retryLocks = map[string]*retryLock{}
+)
 
-func requestKey(actor, rid string) *sync.Mutex {
-	h := fnv.New32a()
-	h.Write([]byte(actor + "\x00" + rid))
-	return &retryLocks[h.Sum32()%uint32(len(retryLocks))]
+type retryLock struct {
+	sync.Mutex
+	users int
+}
+
+// lockRequest takes the lock of writer's request rid; the func it returns gives it back.
+func lockRequest(writer, rid string) (unlock func()) {
+	key := writer + "\x00" + rid
+	retryMu.Lock()
+	l := retryLocks[key]
+	if l == nil {
+		l = &retryLock{}
+		retryLocks[key] = l
+	}
+	l.users++
+	retryMu.Unlock()
+	l.Lock()
+	return func() {
+		l.Unlock()
+		retryMu.Lock()
+		if l.users--; l.users == 0 {
+			delete(retryLocks, key)
+		}
+		retryMu.Unlock()
+	}
 }
 
 // paramsKey is a digest of the params without their request id: a retry is told apart by it, and a hook's payload of hundreds of
@@ -76,9 +101,7 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 		}
 		return out, err
 	}
-	mu := requestKey(writer, rid)
-	mu.Lock()
-	defer mu.Unlock()
+	defer lockRequest(writer, rid)()
 	cutoff := time.Now().Add(-ReplyKeep).Unix()
 	pkey := sentKey
 	var method, kept, reply string
