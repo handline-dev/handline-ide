@@ -121,11 +121,10 @@ agent from the daemon's database; this file does not repeat them.
 
 - Tests: write unit tests for logic (Go, contract, app-core, app-data, electron main) in the same
   commit as the change. A screen change posts pictures and adds no render test; if it changes a kept
-  test file, update that file (`apps/web/test/<name>.test.tsx`, `apps/mobile/test/<name>.test.tsx`).
+  test file, update that file (`apps/web/test/<name>.test.tsx`).
   To see or press a screen in the desktop app, `node tools/app.mjs start|shot|click|hover|key|type|text|eval|drag-check|stop` runs a separate test instance (never the user's window); `stop` it when done.
   Kept test files, web: app, chat-markdown, terminal-xterm-wiring, terminal-copy-paste, route-leave, task-refs, spans,
-  command-card, resolve-images, sendKey, by-team, team, chat-fold, screenKeys, solved-stall. Mobile: dev-pair,
-  termspans, app-update, scan-pair, chat-scroll. Work is not done until the tests pass. While iterating, run only the
+  command-card, resolve-images, sendKey, by-team, team, chat-fold, screenKeys, solved-stall. Work is not done until the tests pass. While iterating, run only the
   tests you touched (`cd go && go test ./internal/<pkg> -run <name>`; for an app, the test files you touched and
   the package typecheck); run the whole suite only through `tools/check.sh` before the push. For a Go change, also run Go with `-race` at the exact sha
   (`HANDLINE_GO_RACE=1 tools/test-go.sh`: the variable adds `-race` to the Go tests, and only this run sets it; in the foreground with a 600000 ms Bash timeout, never in the
