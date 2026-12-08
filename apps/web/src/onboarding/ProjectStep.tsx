@@ -7,6 +7,7 @@ import { Installing, useInstall, useMissing } from '#src/install/install.tsx';
 import { setPicked, usePicked, type Picked } from '#src/onboarding/data/picked.ts';
 import { Choice, StepView, useStepNav } from '#src/onboarding/StepView.tsx';
 import { checkName } from '#src/newTeam.ts';
+import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { shell } from '#src/shell.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -18,6 +19,7 @@ export function ProjectStep() {
   const nav = useStepNav();
   const was = usePicked();
   const recent = useRead('repos.recent', {});
+  const place = useMasterWord();
   const repos = useRepos().data?.repos ?? [];
   const folders = [...repos.map((r) => ({ path: r.path, name: r.name })), ...(recent.data?.folders ?? [])];
   const [kind, setKind] = useState<Kind>(was?.kind ?? 'folder');
@@ -58,7 +60,7 @@ export function ProjectStep() {
           picked={kind === 'folder'}
           onPick={() => setKind('folder')}
           icon={<Folder />}
-          name="A folder on this Mac"
+          name={`A folder on ${place.inline}`}
           note={sel && kind !== 'folder' ? tilde(sel.path) : undefined}
         >
           {recent.isPending && <Spinner size={14} className="text-muted" />}
