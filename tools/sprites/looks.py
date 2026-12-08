@@ -22,6 +22,9 @@ MOUTH_ROWS = np.s_[36:42, 17:31]  # where a front face's mouth is
 CROWN = 28  # the front head's rows above the forehead: hair and what is worn there
 CHIN = np.s_[38:44, 14:34]  # under the front face's mouth: a beard
 EYES = 30  # from the eyes' row down a mark on the back of a head reads as a face
+EYE = (2, 3)  # an eye's width and height, front and side
+EYE_ROWS = (29, 40)  # where an eye's middle may be on a front face
+BASE_EYE = (34, 19, 47)  # the base face's eyes: top row, the left one's left column, twice the face's middle column
 # each person's skin tone, the base's main skin tone becomes this
 LOOKS = [dict(skin=c) for c in (
     (254, 200, 167), (171, 111, 77), (172, 110, 77), (250, 222, 200), (254, 209, 162), (254, 209, 164),
@@ -31,6 +34,7 @@ LOOKS[0].update(drape=1)  # a beard ends at the collar
 LOOKS[3].update(drape=0)  # a bob ends at the jaw; the jacket under it is its grey
 LOOKS[11].update(drape=0)  # short curls end at the nape; the sweater's collar is the torso's
 LOOKS[2].update(cap=(6, 3))  # an afro: the head with its hair a little rounder than a cap
+LOOKS[10].update(glasses=True)  # drawn round the eyes: the picture's are uneven
 
 
 def dark(c, k=0.72):
@@ -119,8 +123,8 @@ def mode(a, m):
     return max(set(px), key=px.count) if px else None
 
 
-def components(m):
-    """Each 8-connected group of a mask, as a list of masks."""
+def components(m, diag=True):
+    """Each 8-connected (4-connected, without diag) group of a mask, as a list of masks."""
     seen = np.zeros_like(m)
     out = []
     for y, x in zip(*np.nonzero(m)):
@@ -134,6 +138,8 @@ def components(m):
             comp[cy, cx] = True
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1):
+                    if not diag and dx and dy:
+                        continue
                     ny, nx = cy + dy, cx + dx
                     if 0 <= ny < H_ and 0 <= nx < W_ and m[ny, nx] and not seen[ny, nx]:
                         seen[ny, nx] = True
@@ -213,6 +219,8 @@ def person(n):
                                          LOOKS[n].get('cap', (RISE, SIDE))),
                          torso=torso_layer(Bd, B, skin), body=Bd)
     out['back']['hair'] = back_head(out['back']['hair'], out['front']['hair'], base_cell('back'), tone)
+    out['front']['hair'], eye = front_eyes(out['front']['hair'], tone, LOOKS[n].get('glasses', False))
+    out['side']['hair'] = side_eye(out['side']['hair'], tone, eye, LOOKS[n].get('glasses', False))
     Bf, Cf = base_cell('front'), out['front']['body']
     arm = np.zeros((H_, W_), bool)
     (roots, aw, _), r0 = g.B['arm'], g.B['shoe'][0]
@@ -471,6 +479,136 @@ def back_head(out, front, B, tone):
             break
         out[lone] = 0
         on = out[..., 3] > 0
+    return out
+
+
+def skin_fill(out, m, S):
+    """The pixels of m in the face colour most common round them, from the skin inward."""
+    S = S & ~m
+    for _ in range(6):
+        todo = m & neighbours(S)
+        if not todo.any():
+            break
+        for y, x in zip(*np.nonzero(todo)):
+            c = mode(out[y - 1:y + 2, x - 1:x + 2], S[y - 1:y + 2, x - 1:x + 2])
+            out[y, x] = (*c, 255)
+        S |= todo
+        m &= ~todo
+
+
+def front_eyes(out, tone, glasses=False):
+    """A face seen from the front has two eyes of one shape, EYE wide and tall, the right the left's mirror, on the
+    same rows: the image model draws them uneven (a notch, a tail, one a pixel wider). The picture's own eyes (small
+    marks closed in by skin, as high and as far apart as eyes) give where they go and their colour. A look with
+    `glasses` has its eyes where the base's are, and the glasses drawn round them."""
+    out = out.copy()
+    on = out[..., 3] > 0
+    S = on & near(out, sorted(set(tone.values())), 2)
+    marks = []
+    for comp in components(on & ~S, diag=False):  # an eye may touch a strand of hair at a corner
+        ys, xs = np.nonzero(comp)
+        if EYE_ROWS[0] <= ys.mean() <= EYE_ROWS[1] and np.ptp(ys) >= 1 and np.ptp(xs) <= 3 and comp.sum() <= 16 \
+                and not (neighbours(comp) & ~comp & ~S).any():
+            marks.append((comp, ys.mean(), xs.mean()))
+    pairs = [(a, b) for a in marks for b in marks if 5 <= b[2] - a[2] <= 12 and abs(a[1] - b[1]) <= 1.5]
+    w, h = EYE
+    if not (pairs or glasses):
+        raise SystemExit('no two eyes on a front face: a look in glasses sets glasses, else redraw its picture')
+    if not glasses:
+        a, b = max(pairs, key=lambda p: p[0][0].sum() + p[1][0].sum())
+        axis2 = int(round(a[2] + b[2]))  # twice the face's middle column
+        left = int(round((axis2 - (b[2] - a[2]) - (w - 1)) / 2))
+        top = int(round((a[1] + b[1]) / 2 - (h - 1) / 2))
+        colour = mode(out, a[0])
+        skin_fill(out, a[0] | b[0], S)
+    else:
+        top, left, axis2, colour = *BASE_EYE, K
+        top -= 1  # a row of skin under the eye inside the lens, and the lens's rim still clear of the mouth
+    right = axis2 - left - w + 1
+    eye = np.zeros((H_, W_), bool)
+    eye[top:top + h, left:left + w] = True
+    eye[top:top + h, right:right + w] = True
+    if glasses:
+        # the picture's glasses and eyes go; each lens a ring round its eye, a pixel of skin beside it, a bridge
+        # between them and a temple out to the hair or the face's edge, all on the eyes' top row
+        band = np.zeros((H_, W_), bool)
+        band[top - 2:top + h + 2, left - 3:right + w + 3] = True
+        skin_fill(out, band & on & ~S & is_dark(out) & ~neighbours(~on), S)
+        S = on & near(out, sorted(set(tone.values())), 2)
+        frame = lens(top, left - 2, left + w + 1) | lens(top, right - 2, right + w + 1)
+        frame[top, left + w + 2:right - 2] = True
+        for x, step in ((left - 3, -1), (right + w + 2, 1)):
+            frame |= temple(S, top, x, step)
+        out[frame] = (*K, 255)
+    out[eye] = (*colour, 255)
+    return out, dict(top=top, colour=colour)
+
+
+def lens(top, x0, x1):
+    """A lens of glasses round an eye whose top row is top: a one-line ring from column x0 to x1, a pixel of skin
+    over the eye and one under it, so the eye stands inside the lens, its corners cut so it reads round."""
+    h = EYE[1]
+    ring = np.zeros((H_, W_), bool)
+    ring[top - 2:top + h + 2, x0:x1 + 1] = True
+    ring &= ~(shift(ring, 1, 0) & shift(ring, -1, 0) & shift(ring, 0, 1) & shift(ring, 0, -1))
+    for y in (top - 2, top + h + 1):
+        ring[y, x0] = ring[y, x1] = False
+    return ring
+
+
+def temple(S, y, x, step):
+    """A temple of glasses from column x along row y, over the skin, to the hair or the face's edge."""
+    m = np.zeros((H_, W_), bool)
+    while 0 <= x < W_ and S[y, x]:
+        m[y, x] = True
+        x += step
+    return m
+
+
+def side_eye(out, tone, eye, glasses=False):
+    """A face seen from the side has one eye of the front's shape, on its rows, a pixel of skin behind the face's
+    front line; what the picture drew there (an eye of another shape, glasses) takes the skin's colour. Glasses are
+    a lens round the eye closed by the face's line, and a temple back to the hair."""
+    out = out.copy()
+    on = out[..., 3] > 0
+    S = on & near(out, sorted(set(tone.values())), 2)
+    w, h = EYE
+    top = eye['top']
+    front = min(int(np.nonzero(on[y])[0].max()) for y in range(top, top + h))
+    lum = out[..., :3].astype(int).sum(-1)
+    skin_lum = sum(mode(out, S))
+    box = np.zeros((H_, W_), bool)
+    if glasses:
+        box[top - 2:top + h + 2, front - w - 5:front] = True
+    else:
+        box[top:top + h + 1, front - w - 4:front] = True
+    rim = on & neighbours(~on | on & ~S & ~is_dark(out))  # the face's own line: by the background, hair or a hood
+    marks = box & on & ~S & ~rim & (lum < 0.6 * skin_lum)
+    skin_fill(out, marks, S | marks)
+    S = on & near(out, sorted(set(tone.values())), 2)
+
+    # the side view's face may sit a little lower than the front's, and hair may hang at its front: the eye goes
+    # down onto skin, or back behind the strand, with skin in front of it
+    def at(t, k):
+        f = min(int(np.nonzero(on[y])[0].max()) for y in range(t, t + h))
+        r = np.zeros((H_, W_), bool)
+        r[t:t + h, f - w - 1 - k:f - k] = True  # the eye and the skin pixel in front of it
+        return r
+    tries = [at(t, k) for k in range(4) for t in range(top, top + 3)]
+    r = next((r for r in tries if not (r & ~S).any()), at(top, 0))
+    m = r & shift(r, -1, 0)  # less the skin in front
+    # the eye stands apart: by hair or a beard of its own colour it is black
+    near_eye = around(around(r)) & on & ~S & ~is_dark(out)
+    colour = K if any(kin(tuple(int(v) for v in p[:3]), eye['colour']) for p in out[near_eye]) else eye['colour']
+    if glasses:
+        xs = np.nonzero(m.any(0))[0]
+        t = int(np.nonzero(m.any(1))[0][0])
+        # a lens seen edge on, its front the face's line: the rims run out to it over the skin and a strand of hair;
+        # a temple back to the hair
+        ring = temple(on & ~is_dark(out), t - 2, xs[0] - 1, 1) | temple(on & ~is_dark(out), t + h + 1, xs[0] - 1, 1)
+        ring[t - 1:t + h + 1, xs[0] - 2] = True
+        out[ring | temple(S, t + 1, xs[0] - 3, -1)] = (*K, 255)  # on the line the picture drew it, by the ear
+    out[m] = (*colour, 255)
     return out
 
 

@@ -26,7 +26,9 @@ takes from it:
   head and hidden behind a hand or mug. What is worn on the head stays within a rounded cap 4 px over the bare skull
   and 2 px beside it (4 behind it, seen from the side); a look's `cap` may set its own (an afro). Seen from behind
   a head has no face: a beard (the front chin's own colours) becomes the bare nape, and small dark marks low on the
-  head that join no line of the drawing take the colour round them.
+  head that join no line of the drawing take the colour round them. A face has eyes of one shape (`EYE`, 2x3): from
+  the front two, the right the left's mirror, where the picture's eyes are (the base's, for a look in `glasses`,
+  which are drawn round them); from the side one, on skin a pixel behind the face's front line.
 - Limbs have three tones (lit edge, middle, shaded edge), kept by the clothes' colours; a line inside the figure takes
   the dark tone of the cloth beside it, so black is only the figure's outside edge.
 - `clothes-<n>-<pose>-<view>.png`: the picture's shirt on the base torso, its sleeve, trouser and shoe colours on the
