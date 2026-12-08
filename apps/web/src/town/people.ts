@@ -238,7 +238,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       const at = table
         ? { at: [place.x, place.z - TABLE_UP] as [number, number] }
         : { at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') };
-      cast.spots.push({ person: p, ...seen, ...at, where: [place.x, place.z] });
+      cast.spots.push({ person: p, ...figureSpan(seen), ...at, where: [place.x, place.z] });
       bubble(p, seen);
       const x = seen.x + seen.w / 2;
       cast.names.push(table || place.down ? { person: p, x, y: seen.y - NAME_OVER, up: true } : { person: p, x, y: seen.y + seen.h + 1 });
@@ -270,7 +270,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       : draw({ name: 'walk', pose: STANDING, at: frame.toPixel(place.x, 0, place.z), rule: { a: body, b: 0, skip: IS.flat } });
     cast.spots.push({
       person: p,
-      ...seen,
+      ...figureSpan(seen),
       ...(sofa ? { ...inFrontOf(place), face: 'up' } : besideStanding(place)),
       where: [place.x, place.z],
     });
