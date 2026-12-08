@@ -89,6 +89,8 @@ export type Node = {
   cpu_limit_pct?: (25 | 50 | 75) | null;
   /** A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release. */
   updating?: boolean;
+  /** The Move offer is on (the move_offer setting) and this machine was at or over its CPU limit for 30 of the last 60 minutes while another machine, On and online, was not: its projects' rows offer a move. Nothing moves by itself. */
+  move_offer?: boolean;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
   /** The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured. */

@@ -266,6 +266,7 @@ var Defs = []Def{
 	{Key: settings.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
 	cfg(nodes.BuildAutoKey, "Update lent machines", "Cluster", only, Bool, true),
 	cfg(nodes.BatteryKey, "Battery switch", "Cluster", only, Bool, false),
+	cfg(nodes.MoveOfferKey, "Move offer", "Cluster", only, Bool, nodes.MoveOfferDefault),
 	num(nodes.ReclaimKey, "Take back sessions after", "Cluster", only, 1, int64(nodes.ReclaimS)),
 	checked(cfg(usage.NetworkAddressesKey, "Network addresses", "Cluster", only, List, nil), "hosts"),
 	checked(cfg(leases.PortRangeKey, "Port range", "Cluster", only, Text, nil), "lo-hi"),
