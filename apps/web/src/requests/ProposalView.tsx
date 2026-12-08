@@ -15,7 +15,7 @@ export function ProposalView({ id }: { id: number }) {
   // The answer buttons are the row's own, from the founder's turn for this proposal.
   const turn = useRequests().turn.find((x) => x.source === 'proposal' && x.id === String(id));
   if (!list.data) return null;
-  if (!p) return <p className="m-auto text-sm text-muted">This proposal is not listed.</p>;
+  if (!p) return <p className="m-auto text-sm text-muted">Proposal not found</p>;
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-5 text-sm">

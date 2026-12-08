@@ -46,7 +46,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
         <h3 className="text-sm font-medium text-fg">Worktrees</h3>
       </div>
       {read.isError && <p className="text-xs text-danger">Could not read the folders: {String(read.error)}</p>}
-      {read.data && !desks.length && <p className="text-xs text-muted">No folders yet: the first agent to start work here makes one.</p>}
+      {read.data && !desks.length && <p className="text-xs text-muted">No folders yet</p>}
       {desks.length > 0 && (
         <div className="max-h-96 overflow-auto rounded-md border border-border">
           <div className="sticky top-0 border-b border-border bg-surface px-3 py-1.5 text-xs font-medium tracking-wide text-muted uppercase">
@@ -92,9 +92,9 @@ export function WorktreeSleep() {
   if (!values) return null;
   return (
     <Block title="Every folder">
-      <Setting title="Delete an agent's worktree when it sleeps">
+      <Setting title="Delete folder when agent sleeps">
         <Toggle
-          label="Delete an agent's worktree when it sleeps"
+          label="Delete folder when agent sleeps"
           on={values.worktree_remove_on_sleep === true}
           disabled={save.isPending}
           onChange={(on) => save.set('worktree_remove_on_sleep', on)}

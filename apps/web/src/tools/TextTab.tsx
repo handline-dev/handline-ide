@@ -11,7 +11,7 @@ export function TextTab({ id }: { id: string }) {
   return (
     <ScrollFade keep={`text:${id}`} className="h-full">
       <div className="mx-auto max-w-3xl px-6 py-5 text-sm text-fg">
-        {text == null ? <p className="text-muted">This text is no longer kept in this browser.</p> : <Markdown text={text} />}
+        {text == null ? <p className="text-muted">Text no longer kept</p> : <Markdown text={text} />}
       </div>
     </ScrollFade>
   );

@@ -49,7 +49,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
     >
       <div className="flex min-w-64 flex-col gap-2 px-2 pt-1 pb-2">
         {login && <p className="text-xs text-danger">Needs login</p>}
-        {moving && <p className="text-xs text-warning">Near its limit: moves to another account soon</p>}
+        {moving && <p className="text-xs text-warning">Near limit · switching account soon</p>}
         <UsageBar name="5-hour" span={FIVE_HOURS} w={mine?.five_hour ?? null} age={mine?.age_s} />
         <UsageBar name="Week" span={WEEK} w={mine?.weekly ?? null} age={mine?.age_s} />
       </div>

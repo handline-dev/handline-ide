@@ -55,11 +55,7 @@ export function Sandbox({ agent }: { agent: string }) {
       <Setting title="Run in a sandbox">
         <Toggle label="Run in a sandbox" on={on} disabled={set.isPending} onChange={(v) => set.set('sandbox', v, { agent })} />
       </Setting>
-      {on && !allowed.length && (
-        <p className="text-sm text-muted">
-          Nothing beyond package registries. When its work needs more, it asks you, and what you allow shows here.
-        </p>
-      )}
+      {on && !allowed.length && <p className="text-sm text-muted">Package registries only</p>}
       {allowed.length > 0 && (
         <ul className={`-mx-2 flex flex-col border-t border-border ${on ? '' : 'opacity-60'}`}>
           {allowed.map((a) => {

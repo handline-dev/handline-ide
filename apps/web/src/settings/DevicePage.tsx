@@ -21,7 +21,7 @@ function AgentsHere({ row }: { row: DeviceRow }) {
   const nameOf = useNameOf();
   return (
     <Block title="Agents here">
-      {row.agents.length === 0 && <p className="text-sm text-muted">No agent stays here.</p>}
+      {row.agents.length === 0 && <p className="text-sm text-muted">No agents</p>}
       {row.agents.map((a) => (
         <div key={a} className="flex items-center gap-2 text-sm">
           <Bot size={14} className="text-muted" />
@@ -80,7 +80,7 @@ function Resources({ row }: { row: DeviceRow }) {
           )}
         </>
       ) : (
-        <p className="text-sm text-muted">Not heard from yet.</p>
+        <p className="text-sm text-muted">Not seen yet</p>
       )}
     </Block>
   );

@@ -68,7 +68,7 @@ function LoadList() {
           <span className="w-16 text-right">Memory</span>
         </p>
       )}
-      {rows.length === 0 && <p className="px-2 py-1.5 text-sm text-muted">No agent is running.</p>}
+      {rows.length === 0 && <p className="px-2 py-1.5 text-sm text-muted">No agents running</p>}
       {/* The agents scroll; Handline and the rest stay in view under them. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {rows.map((r) => (

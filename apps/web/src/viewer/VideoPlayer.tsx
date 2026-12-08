@@ -12,7 +12,7 @@ export function playVideo(id: string, name: string) {
 
 function Player({ id }: { id: string }) {
   const { url, failed } = useAttachmentUrl(id, { thumb: false });
-  if (failed) return <p className="pb-4 text-sm text-danger">The video did not load.</p>;
+  if (failed) return <p className="pb-4 text-sm text-danger">Video didn't load</p>;
   return url ? (
     <video src={url} controls autoPlay className="mb-4 w-full rounded-md bg-fg" />
   ) : (

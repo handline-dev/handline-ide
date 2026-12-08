@@ -333,7 +333,7 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
       title={`Log in to ${a?.label ?? name}`}
       description={
         <>
-          Finish in the browser tab that opened{a?.email ? ` as ${a.email}` : ''}, then paste the code it shows here.{' '}
+          Finish in the opened browser tab{a?.email ? ` as ${a.email}` : ''}, then paste its code{' '}
           <a className="text-accent" href={url} target="_blank" rel="noreferrer">
             Open the login page again
           </a>

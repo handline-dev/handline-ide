@@ -40,12 +40,10 @@ export function Schedules({ agent }: { agent?: string }) {
   const count = schedules.length ? ` · ${schedules.length}` : '';
   return (
     <Block title={`${agent ? 'Schedules' : 'Scheduled messages'}${count}`} note={schedules.length ? zoneNote(zone) : undefined}>
-      {!schedules.length && !unreadable.length && (
-        <p className="text-sm text-muted">None yet. An agent asks for a schedule, and it starts when you allow it.</p>
-      )}
+      {!schedules.length && !unreadable.length && <p className="text-sm text-muted">None yet</p>}
       {unreadable.map((u) => (
         <p key={u.agent} role="alert" className="text-xs text-warning">
-          {nameOf(u.agent)}&apos;s schedules cannot be read, so none of them is sent: {u.why}.
+          {nameOf(u.agent)}&apos;s schedules unreadable, none sent: {u.why}
         </p>
       ))}
       {!!schedules.length && (
@@ -79,7 +77,7 @@ function Row({ s, named }: { s: Schedule; named: boolean }) {
             {s.message}
             {s.message_more && '…'}
           </p>
-          {s.due && <p className="text-xs text-warning">It is sent when {name} stops working.</p>}
+          {s.due && <p className="text-xs text-warning">Sent when {name} stops</p>}
         </div>
       </div>
       {/* A fixed width, so Next and Last stand in one column down the list whatever the times are. */}

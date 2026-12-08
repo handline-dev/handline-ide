@@ -76,7 +76,7 @@ function RunWindow({
       footer={
         <>
           <span className="mr-auto self-center text-sm text-muted">
-            {now} start now, {drafts.length - now} wait.
+            {now} start now · {drafts.length - now} wait
           </span>
           <Button onClick={() => close()}>Cancel</Button>
           <Button variant="primary" icon={<Play />} autoFocus disabled={queue.isPending} onClick={go}>

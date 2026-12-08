@@ -27,7 +27,7 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
       title={`Remove ${a.label}?`}
       description={
         <>
-          Type <b className="text-fg">{a.name}</b> to confirm.
+          Type <b className="text-fg">{a.name}</b> to confirm
         </>
       }
       size="sm"
@@ -54,7 +54,7 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
         />
         {plan.isPending && <p className="text-muted">Checking what removing it would do…</p>}
         {a.agents.length > 0 && (
-          <p className="text-warning">On it now: {[...new Set(a.agents.map(nameOf))].join(', ')}. Move them off first.</p>
+          <p className="text-warning">On it now: {[...new Set(a.agents.map(nameOf))].join(', ')} · move them off first</p>
         )}
         {!!(remove.error || (plan.error && !a.agents.length)) && (
           <p className="text-danger">

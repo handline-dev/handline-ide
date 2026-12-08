@@ -39,7 +39,7 @@ export const brokenView =
   (retry) => (
     <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
       <TriangleAlert size={40} className="text-danger" />
-      <p className="text-base text-fg">{what} stopped working.</p>
+      <p className="text-base text-fg">{what} stopped working</p>
       <div className="flex gap-3">
         <Button size="lg" variant="primary" icon={<RotateCw />} onClick={retry}>
           Retry

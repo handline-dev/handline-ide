@@ -51,7 +51,7 @@ export function Changes({ agent }: { agent: string }) {
   // The worktree changes under the drafts: one whose line is not there as written any more is marked, and sent on its file.
   useMovedMarked(drafts, commenting.view, diff.data ? files : null);
   if (!detail) return <p className="p-4 text-sm text-muted">Loading…</p>;
-  if (!detail.worktree) return <p className="p-4 text-sm text-muted">This agent has no worktree.</p>;
+  if (!detail.worktree) return <p className="p-4 text-sm text-muted">No working folder</p>;
   return (
     // No top fade: the file index and the file headers stick there.
     <ScrollFade keep={`changes:${agent}`} fadeTop={false} className="min-h-0 flex-1">
@@ -76,7 +76,7 @@ export function Changes({ agent }: { agent: string }) {
         </div>
         {diff.isPending && <LinesLoading label="Loading the diff" />}
         {diff.isError && <LoadFailed what="Diff" retry={diff.refetch} error={diff.error} busy={diff.isFetching} />}
-        {diff.data && !files.length && <p className="text-sm text-muted">No changes.</p>}
+        {diff.data && !files.length && <p className="text-sm text-muted">No changes</p>}
         {files.length > 0 && (
           <DiffView
             files={files.map((f) => ({
@@ -103,7 +103,7 @@ export function Changes({ agent }: { agent: string }) {
             }}
           />
         )}
-        {diff.data?.truncated && <p className="text-xs text-warning">The diff is longer than this; the rest is cut off.</p>}
+        {diff.data?.truncated && <p className="text-xs text-warning">Diff cut off here</p>}
       </div>
     </ScrollFade>
   );

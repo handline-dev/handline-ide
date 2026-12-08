@@ -82,9 +82,9 @@ function PairForm({
   return (
     <form className="mx-auto mt-32 flex max-w-sm flex-col gap-3 px-4 text-sm text-fg" onSubmit={submitCode}>
       <h1 className="text-lg font-semibold">Pair this browser</h1>
-      {lost && <p className="text-muted">This browser is no longer paired.</p>}
+      {lost && <p className="text-muted">No longer paired</p>}
       <p className="text-muted">
-        In a terminal run <code>hl device pair</code> and paste the code or the link here.
+        In a terminal run <code>hl device pair</code> and paste the code or link
       </p>
       <input
         autoFocus

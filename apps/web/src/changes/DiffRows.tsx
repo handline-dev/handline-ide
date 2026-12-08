@@ -135,7 +135,7 @@ function Gutter({ row, at, onPick, onDown }: { row: DiffRow; at: number; onPick?
     <button
       type="button"
       aria-label={`Comment on line ${no}`}
-      title="Comment on this line · Shift-click or drag for more lines"
+      title="Comment · Shift-click or drag: lines"
       onClick={(e) => onPick(at, e.shiftKey)}
       onPointerDown={(e) => onDown?.(at, e)}
       className={`${GUTTER} relative cursor-pointer align-top outline-none hover:text-accent focus-visible:text-accent`}

@@ -57,7 +57,7 @@ export function TaskPull({ t }: { t: TaskDetail }) {
             ))}
           </p>
         )}
-        {pr?.closes_task && pr.state === 'open' && <p className="text-muted">This task closes when it merges.</p>}
+        {pr?.closes_task && pr.state === 'open' && <p className="text-muted">Merging closes this task</p>}
         {pr?.unavailable && !offHost && <p className="text-muted">{pullUnavailableText(pr.unavailable)}</p>}
         {failed && <p className="text-danger">Not read: {failed}</p>}
         {read.isLoading && <p className="text-muted">Reading it…</p>}

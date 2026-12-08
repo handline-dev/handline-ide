@@ -54,7 +54,7 @@ export function SharedRuns() {
     });
   return (
     <Block title="Shared runs">
-      {list.data && !runs.length && <p className="text-sm text-muted">None.</p>}
+      {list.data && !runs.length && <p className="text-sm text-muted">None</p>}
       {scopes
         .filter((sc) => runs.some((r) => r.scope === sc))
         .map((sc) => (

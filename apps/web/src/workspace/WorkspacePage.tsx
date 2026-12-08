@@ -71,7 +71,7 @@ function Overview({ ws }: { ws: Workspace }) {
             </div>
           </PickProvider>
         ) : (
-          <p className="py-2 text-sm text-muted">Nothing waits on you here.</p>
+          <p className="py-2 text-sm text-muted">Nothing for you here</p>
         )}
       </section>
     </div>
@@ -82,7 +82,7 @@ export function WorkspacePage({ ws }: { ws: string }) {
   const list = useRead('workspaces.list', {}).data;
   const w = list?.workspaces.find((x) => x.key === ws);
   if (!list) return null;
-  if (!w) return <p className="p-6 text-sm text-muted">This workspace is gone.</p>;
+  if (!w) return <p className="p-6 text-sm text-muted">Workspace not found</p>;
   return (
     <ScrollFade keep={`ws:${ws}`} className="h-full w-full">
       <Page className="flex flex-col gap-4 pt-3 pb-8">
