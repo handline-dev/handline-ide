@@ -37,7 +37,6 @@ const KEYS = [
   'pace_target_pct',
   'pace_burst_pct',
   'worktree_remove_on_sleep',
-  'agents_memory_max_gb',
   'node_battery_switch',
   'move_offer',
   'node_build_auto',

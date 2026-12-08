@@ -10,7 +10,6 @@ import { Bar, toneOf } from '#src/ui/Meter.tsx';
 import { SharedRuns } from '#src/settings/SharedRuns.tsx';
 import { useMachine } from '#src/settings/data/machine.ts';
 import { Button } from '#src/ui/Button.tsx';
-import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 
 const AWAKE = ['off', 'on', 'working'] as const;
@@ -49,30 +48,6 @@ function Row({
   );
 }
 
-/** A GB target under the bars; 0 is Off. */
-function Target({
-  title,
-  note,
-  value,
-  disabled,
-  onCommit,
-}: {
-  title: string;
-  note: string;
-  value: number;
-  disabled: boolean;
-  onCommit: (n: number) => Promise<unknown>;
-}) {
-  return (
-    <Setting title={title} note={note}>
-      <span className="flex items-center gap-2 text-sm">
-        <NumberStepper value={value} max={4096} label={title} zeroWord="Off" disabled={disabled} onCommit={onCommit} />
-        GB
-      </span>
-    </Setting>
-  );
-}
-
 export function MachineSections() {
   const nameOf = useNameOf();
   const m = useMachine();
@@ -105,17 +80,6 @@ export function MachineSections() {
               {bytesText(mc.disk_total_bytes - mc.disk_free_bytes)} used{' '}
               <span className="text-muted">of {bytesText(mc.disk_total_bytes)}</span>
             </Row>
-            <Target
-              title="Memory: agents use at most"
-              note={
-                m.agentsMemoryMax
-                  ? `Over ${m.agentsMemoryMax} GB together, Handline closes the longest-idle agent, never one mid-turn; it wakes later from its handoff.`
-                  : 'Off: Handline closes no agent for memory.'
-              }
-              value={m.agentsMemoryMax}
-              disabled={m.pending !== null}
-              onCommit={(n) => send('agents_memory_max_gb', () => m.setMemoryMax(n))}
-            />
           </div>
         ) : (
           <p className="text-sm text-muted">Not reported yet</p>

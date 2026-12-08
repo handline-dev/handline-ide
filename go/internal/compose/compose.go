@@ -50,9 +50,6 @@ type Config struct {
 	DiskFree func(path string) (free, total int64, err error)
 	// Machine is the machine's latest measure for the load gate (procload.Tracker.LatestMachine); nil checks only the agent cap.
 	Machine func() *sysres.Machine
-	// AgentsMemory is when the agents' memory was last read and each agent's resident bytes (procload.Tracker.AgentsMemory), for the
-	// founder's cap on it (agents_memory_max_gb); nil leaves the cap unchecked.
-	AgentsMemory func() (at int64, rss map[string]int64)
 	// Servers is the TCP servers an agent's processes listen on (procload.Tracker.ServersOf); nil is none.
 	Servers func(agent string) []procload.Server
 	// Screens is an agent's open screen sources (screenpipe.Hub.Sources); nil is none.

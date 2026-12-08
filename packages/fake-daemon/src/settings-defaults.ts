@@ -38,7 +38,6 @@ export const DEFAULTS: Settings['values'] = {
   pace_target_pct: 98,
   pace_burst_pct: 10,
   worktree_remove_on_sleep: false,
-  agents_memory_max_gb: 0,
   node_battery_switch: false,
   move_offer: false,
   node_reclaim_s: 1800,

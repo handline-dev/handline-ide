@@ -38,7 +38,6 @@ type Tick struct {
 	Passes    []NamedSweep // the guarded passes after the per-agent turns, in order
 	Observe   Observe
 	Config    Config
-	Memory    Memory // nil: no cap on the agents' memory
 	// View stores an agent's view at once, after SuperviseNow; nil leaves it to the next agent-view pass.
 	View func(agent string)
 	// Hold keeps what the tick reads of the machine (its terminals, its process table) for one Run, so its phases share one read; nil
@@ -48,9 +47,6 @@ type Tick struct {
 	Load func() float64
 
 	said, saidClose map[string]string
-	memOver         bool // this tick's reading of the agents' memory is over the cap and not yet acted on
-	memUsed, memCap int64
-	memCands        []memoryCandidate
 	closedIdle      bool   // this tick closed a session idle past its window
 	spans           []span // this tick's stages and what each took (timed)
 }
@@ -344,10 +340,6 @@ func (t *Tick) Run() (Result, error) {
 		return nil
 	})
 
-	t.memCands, t.memOver = nil, false
-	if t.Memory != nil {
-		t.memUsed, t.memCap, t.memOver = t.Memory.Over(now)
-	}
 	for _, agent := range t.Host.Agents() {
 		var err error
 		t.timed("supervise", func() { err = guard(func() { t.Supervise(agent, now, &actions) }) })
@@ -358,7 +350,6 @@ func (t *Tick) Run() (Result, error) {
 		}
 	}
 
-	t.closeForMemory(&actions)
 	t.guarded("no room", t.noRoomOver)
 	t.timed("blocked sweep", func() { t.Sweeps.BlockedSweep(q, now) })
 	for _, s := range t.Passes {

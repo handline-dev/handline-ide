@@ -106,16 +106,6 @@ func (m *Manager) ShouldClose(agent, state string, row *db.AgentState, now int64
 	return read && closeVerdict(in), nil
 }
 
-// ShouldCloseForMemory is ShouldClose with the agent's idle window waived, for when the agents' memory is over the founder's cap
-// (agents_memory_max_gb): an agent working, waited on, running background work or set never to close still stays. idleSince orders
-// the ones that may close, the longest idle first.
-func (m *Manager) ShouldCloseForMemory(agent, state string, row *db.AgentState, now int64, sessionID string) (yes bool, idleSince int64, err error) {
-	defer catch(&err)
-	in, read := m.closeInputs(agent, state, row, now, sessionID)
-	in.Timeout = 0
-	return read && closeVerdict(in), in.IdleSince, nil
-}
-
 // closeInputs is what closeVerdict weighs; read is false when the first reasons already keep the session, and the rest was not read.
 func (m *Manager) closeInputs(agent, state string, row *db.AgentState, now int64, sessionID string) (in closeInput, read bool) {
 	in = closeInput{
