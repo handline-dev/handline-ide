@@ -1,3 +1,4 @@
+import { WindowBack } from '#src/layout/WindowBack.tsx';
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
 import { isCloseChord, isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
@@ -193,6 +194,11 @@ function PaneView({
       <div className="app-drag relative flex items-center border-b border-border bg-surface pr-2">
         <PaneGrip label={labelOf(current?.opens ?? '', nameOf) || 'Tab bar'} {...grip(pane)} />
         {lead}
+        <WindowBack
+          tab={current}
+          label={(opens, title) => labelOf(opens, nameOf) || title}
+          onBack={() => dispatch({ type: 'tabBack', pane: pane.id })}
+        />
         <div ref={bar} className="relative min-w-0 flex-1 [&>[role=tablist]]:border-b-0" {...onBar.handlers}>
           <TabBar
             tabs={pane.tabs.map((t, i) => ({

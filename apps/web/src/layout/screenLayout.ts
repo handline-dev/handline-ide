@@ -83,7 +83,7 @@ export const isLiveTab = (opens?: string) => {
 const pickKind = (opens?: string) => (isLiveTab(opens) ? 'kept' : splitSpace(opens ?? '').agent.startsWith('chat:') ? 'chat' : 'other');
 
 /** Layout changes that move the person somewhere: each is a step that Back and Forward walk. Closing, splitting, moving and resizing are not. */
-export const MOVES = new Set<Action['type']>(['select', 'open', 'show', 'choose', 'navigate']);
+export const MOVES = new Set<Action['type']>(['select', 'open', 'show', 'choose', 'navigate', 'tabBack']);
 
 export function useScreenLayout() {
   const [saved, setSaved] = useState(load);

@@ -11,6 +11,8 @@ export type Tab = {
   opens?: string;
   /** false pins the tab: it cannot be closed or dragged. */
   closable?: boolean;
+  /** What the tab showed before a click replaced it in place, oldest first: the window's Back takes the last. */
+  before?: { opens: string; title: string }[];
 };
 /** `back`: the tab `active` was opened from; closing `active` before another tab is shown returns there, else to its neighbour. */
 export type Pane = { kind: 'pane'; id: string; tabs: Tab[]; active: string; back?: string };
@@ -31,6 +33,8 @@ export type Action =
   | { type: 'choose'; pane: string; tab: string; opens: string; title: string }
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
   | { type: 'navigate'; pane: string; opens: string; title: string }
+  /** The pane's shown tab goes back to what it showed before its last in-place replacement. */
+  | { type: 'tabBack'; pane: string }
   | { type: 'closeTab'; pane: string; tab: string }
   /** Tabs of what is gone (a deleted agent or workspace): they leave as dropTabs drops them, with no reopen step. */
   | { type: 'drop'; tabs: string[] }
@@ -239,7 +243,19 @@ function change(root: Node, action: Action): Node {
       }));
     case 'navigate':
       return onPane(root, action.pane, (p) => {
-        const tab = { id: newId(), title: action.title, opens: action.opens };
+        const was = p.tabs.find((t) => t.id === p.active);
+        const before = was?.opens ? [...(was.before ?? []), { opens: was.opens, title: was.title }] : undefined;
+        const tab: Tab = { id: newId(), title: action.title, opens: action.opens, ...(before && { before }) };
+        return { ...p, tabs: p.tabs.map((t) => (t.id === p.active ? tab : t)), active: tab.id };
+      });
+    case 'tabBack':
+      return onPane(root, action.pane, (p) => {
+        const was = p.tabs.find((t) => t.id === p.active);
+        const before = was?.before;
+        const last = before?.at(-1);
+        if (!before || !last) return p;
+        const rest = before.slice(0, -1);
+        const tab: Tab = { id: newId(), title: last.title, opens: last.opens, ...(rest.length > 0 && { before: rest }) };
         return { ...p, tabs: p.tabs.map((t) => (t.id === p.active ? tab : t)), active: tab.id };
       });
     case 'drop':

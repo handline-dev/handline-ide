@@ -50,6 +50,24 @@ describe('layout tree', () => {
     expect(root.tabs[1].id).not.toBe(again.tabs[1].id);
   });
 
+  it("the tab's Back undoes each in-place replacement in turn, and does nothing with none left", () => {
+    const p = only(initial('requests', 'Requests'));
+    const to = (opens: string): Action => ({ type: 'navigate', pane: p.id, opens, title: opens });
+    const twice = run(p, to('task:1'), to('task:2'));
+    let root = only(twice);
+    expect(root.tabs[0].before).toEqual([
+      { opens: 'requests', title: 'Requests' },
+      { opens: 'task:1', title: 'task:1' },
+    ]);
+    root = only(run(root, { type: 'tabBack', pane: p.id }));
+    expect(root.tabs.map((t) => t.opens)).toEqual(['task:1']);
+    root = only(run(root, { type: 'tabBack', pane: p.id }));
+    expect(root.tabs[0]).toMatchObject({ opens: 'requests', title: 'Requests' });
+    expect(root.tabs[0].before).toBeUndefined();
+    const unchanged = run(root, { type: 'tabBack', pane: p.id });
+    expect(unchanged).toBe(root);
+  });
+
   it('splits a pane with an Empty one, which + or a drop replaces', () => {
     const p = only(initialChat());
     let root = run(p, { type: 'split', pane: p.id, edge: 'right' });
