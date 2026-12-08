@@ -15,7 +15,6 @@ test('every case of files_list.json passes on the fake', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fk-'));
   const sock = join(dir, 's');
   const daemon = new FakeDaemon();
-  daemon.tasks.verbs = true; // the hello must list the task verbs the spec has
   const server = serveSocket(daemon, sock);
   try {
     await once(server, 'listening');

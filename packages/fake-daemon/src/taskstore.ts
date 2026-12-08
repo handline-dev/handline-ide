@@ -81,8 +81,6 @@ export class TaskStore {
   protected nextId = 2000;
   protected host: Host;
   readonly now: () => string;
-  /** Serve the verbs of the daemon's plan (D3: done, reopen, queue, draft, merge) too; off, as the real daemon is today. */
-  verbs = false;
   /** The founder's read marker per task (task.seen): the highest comment number in view. */
   protected seenUpto = new Map<number, number>();
   /** Each agent's live lessons by its key, oldest first; a test or seed puts them here. */

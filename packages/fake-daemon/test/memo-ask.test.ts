@@ -6,7 +6,6 @@ const AGENT = 'handline.architect';
 
 test('a comment asks nothing; the founder is asked by a comment with a turn, and a new one moves the turn to it', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const worker = second(s.daemon, s.net, { client: AGENT });
   await worker.start();

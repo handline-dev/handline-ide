@@ -9,7 +9,6 @@ const ARCH = 'handline.architect';
 // The same cases as contract/fixtures/task_comments.json (task.comment.recipients), for the fake's own rule.
 test('a comment that names agents is told to them only, one that names no one to the holder; the founder’s answer naming only others keeps the turn', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true; // task.comment.add is a verb of the daemon's plan
   await s.client.start();
   const owner = second(s.daemon, s.net, { client: ARCH });
   await owner.start();
@@ -94,7 +93,6 @@ test('the founder’s comment naming no one on an agent’s draft is told to its
 
 test('a draft’s opener asks the founder on it and it stays a draft: no decide row, their comment passes it back to the opener, an assignee edit or Run clears it', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   await s.client.start();
   const owner = second(s.daemon, s.net, { client: ARCH });
   await owner.start();
@@ -137,7 +135,6 @@ test('a draft’s opener asks the founder on it and it stays a draft: no decide 
 
 test('the founder’s comment on a task a seat holds reaches the seat and the agent it stands in for, once', async () => {
   const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
   SEAT_SEEDS['seats-busy'](s.daemon);
   await s.client.start();
   const who = async (text: string) =>

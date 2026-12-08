@@ -29,7 +29,6 @@ const SUBS = [
 
 function seedStory(d: FakeDaemon, { story: STORY, allDone }: { story: number; allDone: boolean }) {
   const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-  d.tasks.verbs = true;
   d.tasks.seed({
     id: STORY,
     my_request: true,

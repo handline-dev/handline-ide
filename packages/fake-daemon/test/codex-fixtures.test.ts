@@ -15,7 +15,6 @@ test('every case of codex.json passes on the fake', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fk-'));
   const sock = join(dir, 's');
   const daemon = new FakeDaemon();
-  daemon.tasks.verbs = true; // the hello must list the task verbs the spec has
   daemon.accounts.add({ name: 'cx', vendor: 'codex', login_state: 'needs_login' });
   const server = serveSocket(daemon, sock);
   try {

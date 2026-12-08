@@ -52,7 +52,6 @@ export const TURN_SEEDS: Record<string, Seed> = {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
     const first = 'Should the bell count each pause, or each agent?';
     const again = 'Which way should the bell count a pause?\nA) One line for each pause, newest first\nB) One line for each agent';
-    d.tasks.verbs = true; // the founder can answer or give the turn back
     d.tasks.seed({
       id: 8830,
       my_request: true,
