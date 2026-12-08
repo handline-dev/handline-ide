@@ -4624,10 +4624,10 @@
    "x-write": false,
    "x-app-cache": {
     "resource": "requests-pending",
-    "feed": "tasks"
+    "feed": "for_you"
    },
    "x-since": 1,
-   "description": "Agents' chat replies and the task board's notices are in neither list. A task the founder has read (task.seen) leaves comments on the next read and stays in answer. Refetch on the tasks, inbox, requests and for_you feed events."
+   "description": "Agents' chat replies and the task board's notices are in neither list. A task the founder has read (task.seen) leaves comments on the next read and stays in answer. A for_you event comes with every change of answer, not of comments."
   },
   {
    "name": "requests.view",

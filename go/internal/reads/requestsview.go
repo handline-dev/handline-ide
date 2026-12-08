@@ -33,8 +33,8 @@ func (e *Env) requestsView(_ *rpc.Conn, params map[string]any) (any, error) {
 	return e.oneAnswer().view(limit, nil, false)
 }
 
-// view is requests.view from the for_you items (nil: read them). light reads the decided tasks as their bare rows,
-// enough to tell a change of what the view shows (RequestsViewKey).
+// view is requests.view from the for_you items (nil: read them). light reads the decided tasks as their bare rows and adds the notes,
+// enough to tell a change of what the view or requests.pending shows (RequestsViewKey).
 func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string]any, error) {
 	c := &rpc.Conn{Caller: rpc.Caller{Kind: "person", Key: e.person(), Role: "member"}} // the person's own reads of tasks.list
 	p, err := e.pending(false, forYou)
@@ -52,10 +52,11 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			proposals[fmt.Sprint(x.wireID)] = e.proposalView(x)
 		}
 	}
-	turn, alerts := []map[string]any{}, []map[string]any{}
+	turn, alerts, notes := []map[string]any{}, []map[string]any{}, []map[string]any{}
 	for _, r := range p.answer {
 		switch r["need"] {
 		case nil, NeedNote: // a note of the comments query, or a task's news
+			notes = append(notes, r)
 		case NeedAlert:
 			alerts = append(alerts, r)
 		default:
@@ -99,8 +100,12 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			workspaces[ws] = n + 1
 		}
 	}
-	return map[string]any{"turn": turn, "alerts": alerts, "later": p.later, "decided": decided, "decided_more": more,
-		"counts": map[string]any{"turn": len(turn), "by": by, "new": news, "workspaces": workspaces}}, nil
+	out := map[string]any{"turn": turn, "alerts": alerts, "later": p.later, "decided": decided, "decided_more": more,
+		"counts": map[string]any{"turn": len(turn), "by": by, "new": news, "workspaces": workspaces}}
+	if light {
+		out["notes"] = notes // requests.pending shows them, so RequestsViewKey changes with them too
+	}
+	return out, nil
 }
 
 // rowWorkspace is the workspace a row of the turn counts in: its task's (taskNotice), else its asking agent's; "" for none.
@@ -228,8 +233,8 @@ func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all
 	return out, more, nil
 }
 
-// RequestsViewKey is a digest of what requests.view answers the person from the for_you items, for the for_you watch: the light view,
-// whose decided tasks are their bare rows, changes whenever the view does.
+// RequestsViewKey is a digest of what requests.view and the answer of requests.pending show the person from the for_you items, for the
+// for_you watch: the light view, whose decided tasks are their bare rows and which carries the notes, changes whenever either does.
 func (e *Env) RequestsViewKey(forYou []map[string]any) (string, error) {
 	v, err := e.oneAnswer().view(decidedPage, forYou, true)
 	if err != nil {
