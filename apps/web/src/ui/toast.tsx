@@ -1,15 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { listeners } from '#src/persist/store.ts';
-import { CircleAlert, Info, X } from 'lucide-react';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { CircleAlert, Info, RotateCw, X } from 'lucide-react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useStore } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 
 /** Toasts: `toast('...')` from anywhere; one <ToastHost /> at the root draws them at the bottom center.
- * Each leaves by itself after `ms` (4s), by its X, by its `action`'s button, or by the function `toast` returns. */
+ * Each leaves by itself after `ms` (4s; null stays), by its X, by its `action`'s button, or by the function `toast` returns. */
 type Tone = 'info' | 'warning';
-type Action = { label: string; run: () => void };
+type Action = { label: string; icon: ReactNode; run: () => void };
 type Entry = { id: number; message: ReactNode; tone: Tone; action?: Action };
 
 let entries: Entry[] = [];
@@ -21,10 +22,10 @@ const set = (next: Entry[]) => {
 };
 const dismiss = (id: number) => set(entries.filter((e) => e.id !== id));
 
-export function toast(message: ReactNode, { tone = 'info', ms = 4000, action }: { tone?: Tone; ms?: number; action?: Action } = {}) {
+export function toast(message: ReactNode, { tone = 'info', ms = 4000, action }: { tone?: Tone; ms?: number | null; action?: Action } = {}) {
   const id = ++nextId;
   set([...entries, { id, message, tone, action }]);
-  setTimeout(() => dismiss(id), ms);
+  if (ms !== null) setTimeout(() => dismiss(id), ms);
   return () => dismiss(id);
 }
 
@@ -39,7 +40,7 @@ export function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-10 z-50 mx-auto flex w-fit max-w-xl flex-col items-center gap-2"
+      className="@container pointer-events-none fixed inset-x-0 bottom-10 z-50 mx-auto flex max-w-xl flex-col items-center gap-2"
     >
       <AnimatePresence initial={false}>
         {list.map((t) => {
@@ -55,13 +56,20 @@ export function ToastHost() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12 }}
               transition={spring}
-              className="pointer-events-auto flex w-full items-start gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
+              className="pointer-events-auto flex w-fit max-w-full items-start gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
             >
               <span className="mt-0.5 shrink-0">{icons[t.tone]}</span>
               <span className="flex-1">{typeof t.message === 'string' ? <Refs text={t.message} /> : t.message}</span>
               {t.action && (
-                <button type="button" className="font-medium text-accent hover:underline" onClick={runAction}>
-                  {t.action.label}
+                <button
+                  type="button"
+                  aria-label={t.action.label}
+                  title={t.action.label}
+                  className="flex shrink-0 items-center gap-1 font-medium text-accent hover:underline [&_svg]:size-3.5"
+                  onClick={runAction}
+                >
+                  {t.action.icon}
+                  <span className="hidden @md:inline">{t.action.label}</span>
                 </button>
               )}
               <IconButton size="sm" label="Dismiss" onClick={() => dismiss(t.id)}>
@@ -73,4 +81,19 @@ export function ToastHost() {
       </AnimatePresence>
     </div>
   );
+}
+
+/** The store's notices as toasts: a failure stays, with Try again when it can be asked again; a result goes by itself. */
+export function StoreToasts() {
+  const store = useStore();
+  useEffect(
+    () =>
+      store.onNotice((n) =>
+        n.level === 'fail'
+          ? toast(n.text, { tone: 'warning', ms: null, action: n.retry && { label: 'Try again', icon: <RotateCw />, run: n.retry } })
+          : toast(n.text),
+      ),
+    [store],
+  );
+  return null;
 }

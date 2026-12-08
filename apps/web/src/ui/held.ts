@@ -2,6 +2,8 @@
 // What is held lives outside the screens, so leaving one neither sends nor drops it; a page that closes or reloads sends it at once.
 import { createStore } from '#src/persist/store.ts';
 import { toast } from '#src/ui/toast.tsx';
+import { Undo2 } from 'lucide-react';
+import { createElement } from 'react';
 
 export type Press = {
   /** What is pressed (one verdict of one task): a second press of it while the first is held does nothing. */
@@ -46,7 +48,7 @@ export function hold(press: Press) {
   const ms = undoSeconds.get() * 1000;
   if (!ms) return void go(entry, { refresh: false });
   entry.timer = setTimeout(() => void go(entry, { refresh: true }), ms);
-  entry.close = toast(press.label, { ms, action: { label: 'Undo', run: () => undo(entry) } });
+  entry.close = toast(press.label, { ms, action: { label: 'Undo', icon: createElement(Undo2), run: () => undo(entry) } });
 }
 
 function undo(e: Entry) {
