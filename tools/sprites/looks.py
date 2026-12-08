@@ -17,12 +17,16 @@ HEAD_ROWS = 43  # the base head is the rows above this; the torso the rows from 
 RISE, SIDE, BACK = 4, 2, 4  # how far a hat or hair may reach over the bare skull, beside it, and behind it
 DRAPE = 4  # rows under the head that what is worn on it may hang (a hijab on the shoulders); a look may set its own
 FACE = np.s_[34:38, 19:28]  # the front head's cheeks and nose, below the eyes: the picture's own skin
+MOUTH_ROWS = np.s_[36:42, 17:31]  # where a front face's mouth is
 # each person's skin tone, the base's main skin tone becomes this
 LOOKS = [dict(skin=c) for c in (
-    (254, 200, 167), (171, 111, 77), (172, 110, 77), (254, 239, 223), (254, 209, 162), (254, 209, 164),
+    (254, 200, 167), (171, 111, 77), (172, 110, 77), (250, 222, 200), (254, 209, 162), (254, 209, 164),
     (139, 83, 53), (254, 209, 161), (187, 124, 85), (242, 196, 148), (254, 209, 162), (254, 208, 162),
     (138, 80, 50))]
-LOOKS[0].update(drape=1, fit=True)  # a beard ends at the collar; the beanie kept close (within_head)
+LOOKS[0].update(drape=1)  # a beard ends at the collar
+LOOKS[3].update(drape=0)  # a bob ends at the jaw; the jacket under it is its grey
+LOOKS[11].update(drape=0)  # short curls end at the nape; the sweater's collar is the torso's
+LOOKS[2].update(cap=(6, 3))  # an afro: the head with its hair a little rounder than a cap
 
 
 def dark(c, k=0.72):
@@ -183,6 +187,7 @@ def person(n):
     for view, (F, (cx, cy)) in zip(VIEWS, figs):
         B = base_cell(view)
         (hx, hy), (bx, by) = align(F, B, (0, HEAD_ROWS)), align(F, B, (HEAD_ROWS, H_))
+        hx = min(max(hx, bx - 1), bx + 1)  # hair over the ears leaves the head's sideways place loose: the body's, near
         at[view] = dict(head=(hx - cx, hy - cy), body=(bx - cx, by - cy))
     f = at['front']
     at['back']['head'] = tuple(np.add(at['back']['body'], np.subtract(f['head'], f['body'])))
@@ -190,8 +195,10 @@ def person(n):
     r = np.array(LOOKS[n]['skin'], float) / np.array(SKIN_BASE[1], float)
     tone = {c: tuple(int(v) for v in np.clip(np.round(np.array(c) * r), 0, 255)) for c in SKIN_BASE}
     face = place_('front', 'head')[FACE]
-    # the picture's own skin tones: what is near a base skin tone there (not a beard or a moustache)
-    skin = SKIN_BASE[:4] + [tuple(int(v) for v in p[:3]) for p in face[near(face, SKIN_BASE[:4], 150)]]
+    # the picture's own skin tones: what is near a base skin tone there (not a beard or a moustache) and warm, red well
+    # over blue (grey or white hair is near a pale skin tone, but neutral)
+    warm = face[..., 0].astype(int) - face[..., 2].astype(int) >= 25
+    skin = SKIN_BASE[:4] + [tuple(int(v) for v in p[:3]) for p in face[near(face, SKIN_BASE[:4], 150) & warm]]
     # the clothes' colours, counted over all three views' bodies
     body_n = Counter(tuple(int(v) for v in p[:3]) for v in VIEWS for b in [place_(v, 'body')[HEAD_ROWS + 2:]]
                      for p in b[b[..., 3] > 0])
@@ -199,8 +206,8 @@ def person(n):
         B = base_cell(view)
         Bd = place_(view, 'body')
         out[view] = dict(hair=head_layer(place_(view, 'head'), B, skin, tone, body_n, view, LOOKS[n].get('drape', DRAPE),
-                                         LOOKS[n].get('fit', False)), torso=torso_layer(Bd, B, skin),
-                         body=Bd)
+                                         LOOKS[n].get('cap', (RISE, SIDE))),
+                         torso=torso_layer(Bd, B, skin), body=Bd)
     Bf, Cf = base_cell('front'), out['front']['body']
     arm = np.zeros((H_, W_), bool)
     (roots, aw, _), r0 = g.B['arm'], g.B['shoe'][0]
@@ -217,14 +224,15 @@ def person(n):
     legs_m &= ~is_dark(Cf)
     legs = mode(Cf, legs_m) or g.PANTS
     feet = np.nonzero(Cf[..., 3].any(1))[0].max()  # the shoes: the picture's own lowest rows, wherever its feet are
-    shoe_m = (np.arange(H_)[:, None] > feet - 4) & (Cf[..., 3] > 0) & ~is_dark(Cf) & ~near(Cf, (legs,), 40)
-    shoes = mode(Cf, shoe_m)
+    low_m = (np.arange(H_)[:, None] > feet - 4) & (Cf[..., 3] > 0) & ~near(Cf, (legs,), 40) & ~near(Cf, skin, 40)
+    # black shoes are as dark as a line: then the darkest that is not the outline's own black
+    shoes = mode(Cf, low_m & ~is_dark(Cf)) or mode(Cf, low_m & (Cf[..., :3].astype(int).sum(-1) > 10))
     chest = out['front']['torso'][:g.B['side']['waist'] - 4, 17:31]  # between the sleeves
     out.update(sleeve=sleeve if long_ else None, legs=legs, shoes=shoes, top=mode(chest, chest[..., 3] > 0))
     return out
 
 
-def head_layer(C, B, skin, tone, body_n, view, drape, fit):
+def head_layer(C, B, skin, tone, body_n, view, drape, cap):
     """The picture's whole head (face, ears, hair and what is worn on it) as one piece over the base head, its skin in
     the person's tone. Taken whole, not as a difference from the base head, so its lines and its face stay its own."""
     yy = np.arange(H_)[:, None] + np.zeros((1, W_), int)
@@ -252,10 +260,25 @@ def head_layer(C, B, skin, tone, body_n, view, drape, fit):
     bare = m & near(C, skin, 30)
     ears = ear_pixels(C, B, m)
     bare &= ~ears
+    for comp in components(bare):  # skin is the face's: a skin-like patch apart from it is a light in the hair
+        if not comp[30:].any():
+            bare &= ~comp
     base_tones = np.array(SKIN_BASE[:4], int)
-    for y, x in zip(*np.nonzero(bare)):  # skin: the base tone it is nearest, then the person's
-        k = int(np.abs(base_tones - C[y, x, :3].astype(int)).sum(-1).argmin())
+    # skin: the face's main colour is the base's skin tone (a model may draw the whole face in its lit tone); the other
+    # skin colours the base tone nearest their step from it; then the person's
+    main = np.array(mode(C, bare) or g.SKIN, int)
+    for y, x in zip(*np.nonzero(bare)):
+        k = int(np.abs(base_tones - (C[y, x, :3].astype(int) - main + g.SKIN)).sum(-1).argmin())
         out[y, x, :3] = tone[SKIN_BASE[k]]
+    # the mouth: below the eyes, darker than the face; where the person's tone makes it nearly the face's own colour
+    # (a dark skin), it takes a lip tone that reads
+    if view == 'front':
+        lips = np.zeros_like(bare)
+        lips[MOUTH_ROWS] = True
+        lips &= bare & (C[..., :3].astype(int).sum(-1) < main.sum() - 30)
+        face_c = np.array(tone[g.SKIN], int)
+        if lips.any() and np.abs(out[lips][:, :3].astype(int) - face_c).sum(-1).mean() < 60:
+            out[lips, :3] = dark(tuple(face_c), 0.65)
     # ears in the face's own tone, the inner column of their middle rows in its shade (the model drew them darker)
     for comp in components(ears):
         ys = np.nonzero(comp.any(1))[0]
@@ -279,6 +302,8 @@ def head_layer(C, B, skin, tone, body_n, view, drape, fit):
             c = mode(win, ok)
             if c:
                 out[y, x] = (*c, 255)
+            elif y >= HEAD_ROWS - 4:  # the collar under the head, with nothing of the head round it
+                out[y, x] = 0
     # black inside the hair, away from the face: the model's darkest hair shade or strand tips, which read as lines
     # (a band round the neck, ticks over the collar). It takes the hair colour beside it.
     # Only a black area two pixels thick or more: a one-pixel line in the hair (a cap's edge, a bun) is drawn there.
@@ -319,10 +344,17 @@ def head_layer(C, B, skin, tone, body_n, view, drape, fit):
             if y + 1 < H_ and h[y, x] and not m[y + 1, x]:
                 out[y + 1, x] = (*K, 255)
                 m[y + 1, x] = True
-    return within_head(out, B, view) if fit else out
+    out = within_head(out, B, view, *cap)
+    low = np.arange(H_)[:, None] >= HEAD_ROWS - 4
+    for _ in range(3):  # lines low on the head left bordering nothing of it (a collar's, taken away above)
+        lone = low & is_dark(out) & ~neighbours((out[..., 3] > 0) & ~is_dark(out))
+        if not lone.any():
+            break
+        out[lone] = 0
+    return out
 
 
-def within_head(out, B, view):
+def within_head(out, B, view, rise=RISE, side=SIDE):
     """What is worn on the head kept close to it: at most RISE px over the bare skull and SIDE px beside it (BACK
     behind it, seen from the side, where a hat slouches); the ears and what hangs under the head stay. Where that
     cuts, a line closes the edge."""
@@ -330,13 +362,26 @@ def within_head(out, B, view):
     skull[HEAD_ROWS:] = False
     ys, xs = np.nonzero(skull)
     keep = np.zeros((H_, W_), bool)
-    keep[max(0, ys.min() - RISE):, max(0, xs.min() - (BACK if view == 'side' else SIDE)):xs.max() + SIDE + 1] = True
+    # round over the skull: each skull pixel keeps an ellipse SIDE (BACK) wide and RISE tall round it, so a cut
+    # follows the head's curve; under its widest row the sides run straight down
+    left = BACK if view == 'side' else side
+    for dy in range(-rise, 1):
+        for dx in range(-left, side + 1):
+            if (dx / (left if dx < 0 else side)) ** 2 + (dy / rise) ** 2 <= 1.0001:
+                keep |= shift(skull, dx, dy)
+    widest = int(ys[np.argmax([skull[y].sum() for y in ys])])
+    for y in range(widest, HEAD_ROWS):
+        keep[y] |= keep[widest]
     keep[HEAD_ROWS:] = True
     keep |= around(around(near(B, (g.EAR, g.EAR_D), 4)))
     cut = (out[..., 3] > 0) & ~keep
     if cut.any():
         out = out.copy()
         out[cut] = 0
+        for comp in components(out[..., 3] > 0):  # a strand tip the cut left apart from the head
+            if comp.sum() <= 4:
+                out[comp] = 0
+                cut |= comp
         edge = (out[..., 3] > 0) & ~is_dark(out) & neighbours(cut)
         out[edge] = (*K, 255)
     return out
@@ -348,7 +393,7 @@ def torso_layer(C, B, skin):
     cloth = (B[..., 3] > 0) & ~is_dark(B) & ~near(B, SKIN_BASE, 30)  # the base's bare neck stays its own (swapped)
     out = np.zeros((H_, W_, 4), np.uint8)
     baseK = neighbours(is_dark(B))
-    bare = near(C, skin + SKIN_BASE, 60)
+    bare = near(C, skin + SKIN_BASE, 60) & (C[..., 0].astype(int) - C[..., 2].astype(int) >= 25)  # skin is warm; white cloth is not
     C = C.copy()
     C[bare] = 0
     for y, x in zip(*np.nonzero(cloth)):

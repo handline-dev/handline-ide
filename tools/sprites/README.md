@@ -20,8 +20,9 @@ small feature such as a mouth keeps a colour of its own). `looks.py` aligns each
 takes from it:
 
 - `hair-<n>-<pose>-<view>.png`: the person's whole head from the picture (face, ears, hair and what is worn on it),
-  its skin already in their tone, covering the base head; moved with the head and hidden behind a hand or mug. For a look
-  with `fit`, what is worn on the head stays within 4 px over the bare skull and 2 px beside it (4 behind it, seen from the side).
+  its skin already in their tone (the face's main colour is the base skin tone), covering the base head; moved with the
+  head and hidden behind a hand or mug. What is worn on the head stays within a rounded cap 4 px over the bare skull
+  and 2 px beside it (4 behind it, seen from the side); a look's `cap` may set its own (an afro).
 - Limbs have three tones (lit edge, middle, shaded edge), kept by the clothes' colours; a line inside the figure takes
   the dark tone of the cloth beside it, so black is only the figure's outside edge.
 - `clothes-<n>-<pose>-<view>.png`: the picture's shirt on the base torso, its sleeve, trouser and shoe colours on the
@@ -30,9 +31,10 @@ takes from it:
   (and `type-front-over.png`) before drawing the layers.
 
 A new person: dress the base's three stand cells (8x, on #FF00FF) with the image model, snap the result into
-that folder as `<n>.png`, and add their skin tone to `LOOKS`. The model draws the figure about a tenth larger than
-given: resample it on a grid that makes the figure the base's size (front about 60 px tall with a hat), not the
-model's own grid.
+that folder as `<n>.png`, and add their skin tone to `LOOKS`. Ask in the prompt for hair and headwear close over the
+skull (the cap cuts what reaches past it), and give the old look as a second reference. Resample the result on a grid
+that makes the figure the base's size (front about 56 px tall bare-headed), not the model's own grid: the model may
+draw the figure larger than given.
 
 - `apps/web/public/town/source/base-sturdy.png`: the sturdy build's sheet; its stand cells are the generator's own
   rest figure, so a dressing reference and the alignment see what is drawn.
