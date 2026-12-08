@@ -120,11 +120,6 @@ const rules: Record<string, Rule> = {
     const o = data<Operation>(e);
     put<Operation>({ qc, key: qk.operation(d, o.id), value: o, cursor: e.cursor });
   },
-  prompt_asked: ({ qc, d }, e) => {
-    const agent = e.agent ?? String(data<{ agent: string }>(e).agent);
-    reread(qc, { queryKey: qk.prompts(d, agent) });
-    reread(qc, { queryKey: qk.agent(d, agent) });
-  },
   'proposal.raised': proposalChanged,
   'proposal.settled': proposalChanged,
   'device.paired': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
@@ -139,9 +134,18 @@ const rules: Record<string, Rule> = {
   'for_you.changed': forYou,
 };
 
-/** A for_you event: what waits on the founder changed, so both reads of it are read again. */
-function forYou({ qc, d }: Ctx) {
+/** A for_you event: what waits on the founder changed, so both reads of it are read again; a prompt that opened or closed reads the
+ * prompts again, and its agent, whose state shows the prompt. */
+function forYou({ qc, d }: Ctx, e: WireEvent) {
   for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
+  const x = (e.data ?? {}) as { kind?: unknown; item?: { kind?: unknown; agent?: unknown } };
+  if (x.item?.kind !== 'prompt' && x.kind !== 'prompt') return;
+  // The event's own agent is the person it is for; the item names the agent that asks. A closing carries no item: every agent's are read.
+  const agent = typeof x.item?.agent === 'string' ? x.item.agent : null;
+  if (agent) {
+    reread(qc, { queryKey: qk.prompts(d, agent) });
+    reread(qc, { queryKey: qk.agent(d, agent) });
+  } else reread(qc, { queryKey: qk.prompts(d, '').slice(0, -1) });
 }
 
 /** A proposal takes its place in the unfiltered list at once (the dot's count follows); a filtered list is read again. */

@@ -868,7 +868,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.time
   "agent.options": {"resource": "agent-options", "feed": null},
   "agent.jobs": {"resource": "agent_jobs", "feed": "agents"},
   "session.launch_prepare": false,
-  "prompt.list": {"resource": "prompts", "id": "agent", "feed": "notifications"},
+  "prompt.list": {"resource": "prompts", "id": "agent", "feed": "for_you"},
   "permission.ask": false,
   "agent.strip": {"resource": "strip", "id": "agent", "feed": "agents"},
   "progress.get": false,

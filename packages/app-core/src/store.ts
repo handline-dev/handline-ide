@@ -102,7 +102,7 @@ export class Store {
     this.greeted = true;
     this.served = new Set([...hello.methods.filter((m) => m.allowed).map((m) => m.name), ...this.client.relayed]);
     this.emit();
-    await this.client.subscribe(['agents', 'notifications']);
+    await this.client.subscribe(['agents']);
   }
 
   /** Who the caller was and what it could call at the last hello, to open the app from before the daemon answers. */
@@ -133,7 +133,6 @@ export class Store {
   }
 
   private onEvent(e: WireEvent): void {
-    this.notices.takeEvent(e);
     if (e.type === 'agent.removed' && e.agent && this.page?.agent === e.agent) {
       this.notices.push({ level: 'fail', text: 'This agent was removed' });
       void this.closeAgent();
@@ -158,8 +157,6 @@ export class Store {
     this.notices.push({
       level: 'fail',
       text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
-      lane: 'system',
-      about: undefined,
       details: raw === said ? undefined : raw,
       retry,
     });

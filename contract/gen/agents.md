@@ -32,7 +32,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.open_terminal` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: open terminal |
 | `session.interrupt` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, input_holder | decided: interrupt |
 | `session.launch_prepare` | anonymous |  | `agent`, `cwd`, `extra?`, `force?`, `prompt_file?`, `account?`, `why?`, `by?`, `env?`, `binary?`, `hl_exe?`, `handle?`, `worktree_id?` | `{argv, env, warnings, hold}` | `refused`, `not_found` | role, state | not cached |
-| `prompt.list` | member |  | `agent` | `{prompts} & ReadCursor` | `not_found` |  | `prompts` by agent, fed by notifications |
+| `prompt.list` | member |  | `agent` | `{prompts} & ReadCursor` | `not_found` |  | `prompts` by agent, fed by for_you |
 | `prompt.answer` | owner | yes | `agent`, `prompt`, `choice`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `stale_prompt` | role, terminal_lock, input_holder | decided: answer |
 | `permission.ask` | agent |  | `tool`, `input` | `{behavior, message, rule}` | `bad_request`, `refused` |  | not cached |
 | `input.take` | owner | yes | `agent`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `not_found` | role, input_holder, unsupported | decided: take control |

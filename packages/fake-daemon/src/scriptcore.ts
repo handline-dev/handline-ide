@@ -159,14 +159,14 @@ export class ScriptCore {
     s.prompt = prompt;
     for (const l of lines) this.write(s, l);
     this.setState(s, 'waiting');
-    this.host.emit('notifications', 'prompt_asked', {
-      agent: s.fx.name,
+    this.host.emit('for_you', 'for_you.opened', {
       title: 'Permission: Bash',
-      data: prompt as unknown as Record<string, unknown>,
+      data: { item: { kind: 'prompt', id: prompt.id, agent: s.fx.name, title: prompt.command, task: null }, count: 1 },
     });
   }
 
   answer(s: Session, key: string, actor: Actor) {
+    if (s.prompt) this.host.emit('for_you', 'for_you.closed', { data: { kind: 'prompt', id: s.prompt.id, count: 0 } });
     s.prompt = null;
     if (key === '1') {
       s.queue = [
