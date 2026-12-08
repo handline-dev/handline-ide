@@ -369,6 +369,28 @@ export interface DevicesMethods {
   /** Paths under the agent's folder it removed. */
   deleted?: string[];
 }; result: Accepted };
+  "traffic.get": { params: {
+  /** How many days back (7 when absent). */
+  days?: number;
+}; result: {
+    days: number;
+    /** The start of the first hour counted in the window; null when nothing was. */
+    since: string | null;
+    rows: {
+      /** The kind of device on the other end: another machine of the cluster, an app window (desktop or web), a phone, one that named no kind (or a connection before its hello); all is every kind together, its peak the cluster's own. */
+      device: "computer" | "app" | "phone" | "other" | "all";
+      /** screen: the live screens (screen_frame, a screen's attach, detach, input, take, give_back, close, act and status, webtab.*, and their answers) and the agents' web pages (/port, counted on both legs when another machine serves the page), which never cross the relay; rest: everything else, screen shots and pictures included. */
+      traffic: "screen" | "rest";
+      /** Messages the device sent. */
+      msgs_in: number;
+      /** Messages sent to the device. */
+      msgs_out: number;
+      bytes_in: number;
+      bytes_out: number;
+      /** The most bytes, in and out, of one second in any hour read. */
+      peak_bps: number;
+    }[];
+  } };
 }
 
 export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -395,10 +417,11 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.outranked": { role: "member", callers: null, write: false, since: 1 },
   "node.launch": { role: "owner", callers: null, write: false, since: 1 },
   "node.agent_files": { role: "owner", callers: null, write: false, since: 1 },
+  "traffic.get": { role: "agent", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "devices.list": {"resource": "devices", "feed": "devices"},
   "app.state": false,
   "node.status": {"resource": "nodes", "feed": "nodes"},
@@ -414,6 +437,7 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.sta
   "node.outranked": false,
   "node.launch": false,
   "node.agent_files": false,
+  "traffic.get": false,
 };
 
 /** x-app-write of each write (x-app in core.json). */
