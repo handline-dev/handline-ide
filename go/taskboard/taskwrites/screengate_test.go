@@ -190,8 +190,8 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 		t.Fatalf("the founder's OK: %+v, held by %s", r, e.holder(1))
 	}
 
-	// main moves on and the branch is rebased with no line of it changed: the OK holds, and it goes as a plain handoff that says so; files,
-	// which only a note the founder reads carries, are refused saying the same.
+	// main moves on and the branch is rebased with no line of it changed: the OK holds, and it goes as a plain handoff that says so, with
+	// no new verdict; the files it carries are kept on the handoff.
 	e.back(1)
 	e.git("checkout", "-q", "main")
 	e.edit("go/a.go", 0, 1, "elsewhere")
@@ -199,9 +199,16 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.git("checkout", "-q", "t1")
 	e.git("rebase", "-q", "main")
 	held := "T1's change already has the founder's OK (content " + shortID(r.Content) + " at " + shortID(r.Tip) + "): it goes to "
-	if got := e.finish(1, withRecord); !strings.HasPrefix(got, held) || !strings.Contains(got, "hand it off with no files") {
+	if got := e.finish(1, withRecord); !strings.HasPrefix(got, held) || e.holder(1) != e.lander {
 		t.Fatalf("a clean rebase with files: %q", got)
 	}
+	if n := count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict'"); n != 1 {
+		t.Fatalf("%d verdicts", n)
+	}
+	if n := count(t, e.d, "SELECT json_array_length(payload, '$.files') FROM events WHERE kind = 'task_handoff' ORDER BY id DESC LIMIT 1"); n != 2 {
+		t.Fatalf("the handoff keeps %d files", n)
+	}
+	e.back(1)
 	if got := e.finish(1, noRecord); !strings.HasPrefix(got, held) {
 		t.Fatalf("a clean rebase: %q", got)
 	}

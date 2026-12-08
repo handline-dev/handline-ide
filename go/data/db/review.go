@@ -91,32 +91,6 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 	return r, nil
 }
 
-// ReadyDue is whether a finish of the task goes to the founder first: the founder's newest verdict on it is a Redo (they asked to see it
-// again), or its change has screen work or it was opened as a draft (a story's sub-task); and no OK holds for
-// it. An OK holds until the task is sent back, and only for the change it was given for: content, the change read now,
-// is another ("" when none was read, which the OK still covers).
-func ReadyDue(q Q, tid int64, screen bool, content string) (bool, error) {
-	var verdict, judged string
-	err := q.QueryRow("SELECT COALESCE(json_extract(payload, '$.verdict'), ''), COALESCE(json_extract(payload, '$.content'), '') FROM events "+
-		"WHERE kind = ? AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1", VerdictKind, tid).Scan(&verdict, &judged)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	} else if err != nil {
-		return false, err
-	}
-	if verdict == VerdictRedo {
-		return true, nil
-	}
-	due := screen
-	if !due {
-		due, err = OpenedAsDraft(q, tid)
-	}
-	if err != nil || !due {
-		return false, err
-	}
-	return verdict != VerdictOK || content != "" && judged != content, nil
-}
-
 // AddReady records that the task is Ready for the founder, by its assignee, waiting to go to landBy, its result in comment `comment`; more
 // is what else the Ready keeps.
 func AddReady(q Q, tid int64, by, landBy string, comment int64, more ...KV) error {

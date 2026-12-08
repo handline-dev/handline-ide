@@ -120,7 +120,8 @@ func (m matcher) longestOK(i int) (int, error) {
 	return i, nil
 }
 
-// kept is whether ch is, kept through a rebase, the newest OK'd change of a task one of commits names: an OK with no Redo after it.
+// kept is whether an OK of a task one of commits names holds for ch through a rebase, as Holds reads it, over the OK'd change the
+// matcher keeps for each task.
 func (m matcher) kept(ch gitrun.Change, commits []gitrun.Commit) (bool, error) {
 	var tasks []int64
 	for _, c := range commits {
@@ -135,7 +136,7 @@ func (m matcher) kept(ch gitrun.Change, commits []gitrun.Commit) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if old != nil && ch.KeptFrom(m.repo, *old) {
+		if old != nil && Kept(m.repo, *old, ch) {
 			return true, nil
 		}
 	}

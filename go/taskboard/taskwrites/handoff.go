@@ -139,156 +139,50 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		for i, f := range files {
 			attached[i] = finishFile{path: paths[i], name: f.Name, attachment: f.ID}
 		}
-		var (
-			h       Handover
-			asked   *Asked
-			msg     string
-			comment int64
-			landBy  string // a finish held back from it: Ready for the founder
-			auto    bool   // ... or not held back: a fix to a screen with its record, or the OK'd change rebased: an automatic OK
-			notAuto string // why a screen finish is Ready for the founder
-			hold    *laterHold
-			replace bool // a newer finish of a task Ready now: the Ready moves to it, and only the founder answers it
-		)
+		in := &handoffIn{tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, sum: sum, freshEyes: freshEyes, files: files,
+			store: store, agents: agents}
+		var hold *laterHold
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			hold = nil
+			hold, in.out = nil, handoffOut{}
 			if err := claimImages(tx, home, me, said, "", "note"); err != nil {
 				return nil, err
 			}
-			var err error
-			if landBy, replace, err = readyFor(tx, tid, me, to, screen); err != nil {
+			g, err := finishGate(tx, tid, me, to, screen, hasRecord(freshEyes, files))
+			if err != nil {
 				return nil, err
 			}
-			if landBy != "" && said == "" {
+			in.out.gate = g
+			if g.readies() && said == "" {
 				return nil, refusal(fmt.Sprintf("T%d goes to the founder before %s, so say in note what you did; they read it as its result",
-					tid, addr.Ref(landBy)))
+					tid, addr.Ref(g.landBy)))
 			}
-			if why, err := summaryRefusal(tx, tid, me, to, landBy, sum); err != nil || why != "" {
-				if err == nil {
-					err = refusal(why)
-				}
-				return nil, err
+			if why, err := summaryRefusal(tx, tid, me, g.readies(), sum); err != nil || why != "" {
+				return nil, refusalOr(why, err)
 			}
 			answers, why, err := checkAnswers(tx, tid, given, tests, attached)
 			if err != nil || why != "" {
 				return nil, refusalOr(why, err)
 			}
-			more := db.AnswersKV(answers) // what the Ready keeps of the lines it answers, of the change and, for a screen finish, of its record
-			if landBy != "" {
-				more = append(append(more, changeFields(screen.change.ID, screen.change.Tip)...), sum.fields()...)
-				if d := landNote(screen, tid, said); d != "" {
-					more = append(more, db.KV{K: "delivery", V: d})
-				}
-				if replace {
-					more = append(more, db.KV{K: db.ReadyReplaces, V: true})
-				}
-				if screen.screen { // only a fix with its record goes on without the founder
-					if replace {
-						notAuto = "it replaces the result they are looking at"
-					} else if auto, notAuto, err = screenAuto(tx, tid, screen, freshEyes, files); err != nil {
-						return nil, err
-					}
-					sf, err := screenFields(tx, tid, screen, freshEyes)
-					if err != nil {
-						return nil, err
-					}
-					more = append(more, sf...)
-				} else if !replace {
-					if auto, err = keptOK(tx, tid, screen); err != nil {
-						return nil, err
-					}
-				}
+			if len(files) > 0 && !toFounder && g.landBy == "" {
+				return nil, badParam("files go with a note the founder reads, or with a finish: a handoff to the founder or to the land_by agent", "files")
 			}
-			held := ""
-			if screen.read && !toFounder && landBy == "" {
-				if held, err = okHeld(tx, tid, screen); err != nil {
-					return nil, err
+			switch {
+			case toFounder || g.readies():
+				err = in.toFounder(tx, answers)
+			default:
+				if hold, err = in.heldForSteps(tx, answers); err == nil && hold != nil {
+					return accepted(hold.said, nil), nil
 				}
-			}
-			if len(files) > 0 && held != "" {
-				return nil, badParam(held+": hand it off with no files", "files")
-			}
-			if len(files) > 0 && !toFounder && landBy == "" {
-				return nil, badParam("files go with a note the founder reads: a handoff to them, or a story's sub-task finished", "files")
-			}
-			if toFounder || landBy != "" { // the task stays the agent's
-				if ok, err := hasTask(tx, tid); err != nil || !ok {
-					if err != nil {
-						return nil, err
-					}
-					return nil, refusal(fmt.Sprintf("no task T%d", tid))
+				if err == nil {
+					err = in.onward(tx, answers)
 				}
-				if comment, err = db.AddComment(tx, tid, me, said); err != nil {
-					return nil, err
-				}
-				if err := store.AttachComment(tx, comment, files); err != nil {
-					return nil, err
-				}
-				switch {
-				case auto:
-					why, kv := autoWhy(screen), []db.KV{{K: "why", V: "fix"}}
-					if screen.kept {
-						kv[0].V = "rebase"
-					}
-					if err = db.AddReady(tx, tid, me, landBy, comment, more...); err == nil {
-						err = db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, append(kv, changeFields(screen.change.ID, screen.change.Tip)...)...)
-					}
-					if err == nil {
-						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("Approved without the founder (%s). %s", why, said)+landNote(screen, tid, said), agents, false)
-					}
-				default:
-					if h, asked, err = pushTurn(tx, tell, tid, me, actor.OwnerKey, said, comment, "", ""); err == nil && landBy != "" && asked.OK && (!asked.Reask || replace) {
-						err = db.AddReady(tx, tid, me, landBy, comment, more...)
-					}
-				}
-			} else {
-				if !actor.IsPerson(me) { // open later steps go to their person first, and their pass hands it on with this note
-					if hold, err = holdHandoff(tx, tell, tid, me, to, said+landNote(screen, tid, said), agents); err != nil {
-						return nil, err
-					}
-					if hold != nil && len(answers) > 0 { // the pass hands on the note alone
-						hold = nil
-						return nil, refusal(fmt.Sprintf("T%d has steps open for a person first, and a held handoff keeps no answers: hand it off without them, and answer at the done", tid))
-					}
-					if hold != nil {
-						return accepted(hold.said, nil), nil
-					}
-				}
-				var kept []kv // a finish to the land_by agent that makes no Ready keeps its answers on the handoff
-				for _, f := range db.AnswersKV(answers) {
-					kept = append(kept, kv{f.K, f.V})
-				}
-				h, asked, err = handOff(tx, tell, tid, me, to, said+landNote(screen, tid, said), agents, notSystem, kept...)
 			}
 			if err != nil {
 				return nil, err
 			}
-			if !asked.OK {
-				if auto { // all of it rolls back, the automatic OK too: the task stays the worker's, its finish to be tried again
-					return nil, refusal(asked.Msg)
-				}
-				return nil, &rpc.CommitThen{Err: refusal(asked.Msg)}
-			}
-			msg = asked.Msg
-			if asked.Reask && !replace { // already on the founder's turn: it moved to this note, nothing is handed over
-				return accepted(fmt.Sprintf("T%d: %s", tid, msg), nil), nil
-			}
-			if auto {
-				msg = fmt.Sprintf("T%d goes to %s with an automatic approval (%s); the founder can still send it back", tid, addr.Ref(landBy), autoWhy(screen))
-				return accepted(msg, nil), nil
-			}
-			if landBy != "" {
-				msg = fmt.Sprintf("T%d is Ready for the founder (comment %d): \"Approve\" hands it to %s, \"Send back\" returns it to you", tid, comment, addr.Ref(landBy))
-				if notAuto != "" {
-					msg += "; it waits for them: " + notAuto
-				}
-				return accepted(msg, nil), nil
-			}
-			if held != "" {
-				return accepted(held+": "+msg, nil), nil
-			}
-			return accepted(fmt.Sprintf("T%d handed to %s: %s", tid, addr.Ref(to), msg), nil), nil
+			return in.answer()
 		})
+		asked := in.out.asked
 		if asked != nil && !asked.OK && asked.After != nil {
 			asked.After() // the refusal's writes stood: what follows them still runs
 		}
@@ -300,16 +194,14 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return out, nil
 		}
 		if !asked.Reask {
+			h := in.out.h
 			h.After = asked.After
 			if tail := tell.HandedOver(h); tail != "" {
 				out["said"] = out["said"].(string) + "\n" + tail
 			}
 		}
-		if comment != 0 {
-			told := said
-			if landBy != "" {
-				told = sum.leads(said)
-			}
+		if comment := in.out.comment; comment != 0 {
+			told := sum.leads(said)
 			if lines := store.FileLines(files); lines != "" {
 				told += "\n" + lines
 			}

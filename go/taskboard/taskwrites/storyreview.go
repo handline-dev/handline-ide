@@ -13,25 +13,6 @@ import (
 
 // The founder's review of a story's sub-task: db.Review.
 
-// readyFor is the land_by agent an agent's handoff of task tid to `to` is held back from, as a Ready for the founder; "" for a handoff
-// that goes as asked. The land_by is the one of the task's owner's workspace, whoever hands it on, and only the agent working the task
-// finishes it so. An agent's handoff of a task that is Ready now is refused: only the founder's verdict moves it on, save the Ready's
-// maker finishing it again to the land_by agent with another change, which replaces the Ready (replace); so is its handoff to the
-// land_by agent while the founder has a turn open on it. s is the task's change as read before (readScreen).
-func readyFor(tx *sql.Tx, tid int64, by, to string, s screenRead) (landBy string, replace bool, err error) {
-	t, err := getTask(tx, tid)
-	if err != nil || t == nil || actor.IsPerson(by) {
-		return "", false, err // no task: handOff refuses it
-	}
-	if r, err := db.TaskReview(tx, tid); err != nil {
-		return "", false, err
-	} else if r != nil && r.Ready {
-		return replaceReady(tx, t, r, by, to, s)
-	}
-	landBy, err = readyForNew(tx, t, by, to, s)
-	return landBy, false, err
-}
-
 // replaceReady is the land_by agent a newer finish of task t, Ready now as r, replaces the Ready for: only by the agent that made it,
 // still working it under the founder's turn, to the land_by agent, with a change other than the one Ready. The founder's turn is the
 // Ready's own; any other person's turn open on it refuses.
@@ -68,44 +49,6 @@ func replaceReady(tx *sql.Tx, t *task, r *db.Review, by, to string, s screenRead
 	}
 	landBy, err := landByOf(tx, tid)
 	return landBy, true, err
-}
-
-// readyForNew is readyFor of a task not Ready now.
-func readyForNew(tx *sql.Tx, t *task, by, to string, s screenRead) (string, error) {
-	tid := t.ID
-	if actor.IsPerson(to) {
-		return "", nil
-	}
-	if !goesToLandBy(tx, tid, to) {
-		return "", nil
-	}
-	if s.unnamed {
-		return "", refusal(fmt.Sprintf("no commit on your branch names T%[1]d, so no OK can be bound to this screen work: amend the newest "+
-			"commit's subject to end with (T%[1]d) and hand it off again, or leave the branch (git switch --detach origin/main)", tid))
-	}
-	landBy, err := landByOf(tx, tid)
-	if err != nil {
-		return "", err
-	}
-	turns, err := db.Turns(tx, tid)
-	if err != nil {
-		return "", err
-	}
-	for _, u := range turns {
-		if actor.IsPerson(u.Agent) {
-			return "", refusal(fmt.Sprintf("T%d has the founder's turn open: it goes to %s once they answer it", tid, addr.Ref(to)))
-		}
-	}
-	if !s.unread {
-		if due, err := db.ReadyDue(tx, tid, s.screen, s.change.ID); err != nil || !due {
-			return "", err
-		}
-	}
-	if t.Acting != by {
-		return "", refusal(fmt.Sprintf("T%d goes to the founder before %s: %s, who works it, finishes it",
-			tid, addr.Ref(to), addr.Ref(t.Acting)))
-	}
-	return landBy, nil
 }
 
 // readyNow is whether task tid is open and Ready for the founder now.

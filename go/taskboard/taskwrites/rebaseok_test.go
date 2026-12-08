@@ -28,23 +28,18 @@ func (e *screenEnv) okd(id int) {
 	e.back(id)
 }
 
-func (e *screenEnv) keptOK(s screenRead) bool {
+// verdicts is how many verdicts task id has.
+func (e *screenEnv) verdicts(id int) int {
 	e.t.Helper()
-	tx, err := e.d.Begin()
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer tx.Rollback()
-	ok, err := keptOK(tx, 1, s)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	return ok
+	return count(e.t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND json_extract(payload, '$.task_id') = %d", id))
 }
 
-// An OK'd screen change rebased onto a main that edited a line beside its hunk has a new content id but the same own lines: its
-// handoff is an automatic OK for the new id, with no record, and the land check passes it. A change of one of its own lines after
-// that still needs what it needed before.
+// rebasedHeld is the line a finish whose change is the OK'd one rebased is told by.
+const rebasedHeld = "T1's change already has the founder's OK (content "
+
+// An OK'd screen change rebased onto a main that edited a line beside its hunk has a new content id but the same own lines: the OK
+// holds, so it goes on with no record, no Ready and no new verdict, and the land check passes it. A change of one of its own lines
+// after that still needs what it needed before.
 func TestAnOKHoldsThroughARebaseThatKeepsTheChangesOwnLines(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -59,15 +54,16 @@ func TestAnOKHoldsThroughARebaseThatKeepsTheChangesOwnLines(t *testing.T) {
 	e.rebaseOnto(1, "apps/web/src/a.tsx", 13, 14)
 	got := e.finish(1, false)
 	r := e.review(1)
-	if !strings.Contains(got, "with an automatic approval (the approved change rebased") || r.Content == okd {
-		t.Fatalf("a rebase beside the hunk: %q, content %s was %s", got, r.Content, okd)
+	if !strings.HasPrefix(got, rebasedHeld) || !strings.Contains(got, "rebased from") || r.Judged != okd || r.Content != okd {
+		t.Fatalf("a rebase beside the hunk: %q, %+v", got, r)
 	}
-	if !r.OK || !r.Auto || r.Judged != r.Content || e.holder(1) != e.lander {
-		t.Fatalf("the automatic OK: %+v", r)
+	if !r.OK || r.Auto || e.verdicts(1) != 1 || e.holder(1) != e.lander {
+		t.Fatalf("the founder's OK holds: %+v, %d verdicts", r, e.verdicts(1))
 	}
-	var why string
-	if err := e.d.QueryRow("SELECT json_extract(payload, '$.why') FROM events WHERE kind = 'task_verdict' ORDER BY id DESC LIMIT 1").Scan(&why); err != nil || why != "rebase" {
-		t.Fatalf("the verdict names %q (%v)", why, err)
+	var note string
+	if err := e.d.QueryRow("SELECT json_extract(payload, '$.note') FROM events WHERE kind = 'task_handoff' ORDER BY id DESC LIMIT 1").Scan(&note); err != nil ||
+		!strings.HasPrefix(note, "Already has your OK: the approved change rebased") {
+		t.Fatalf("the handoff's note: %q (%v)", note, err)
 	}
 	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {
 		t.Fatalf("the land check: %+v %v", u, err)
@@ -101,8 +97,8 @@ func TestARebaseAfterASendBackGoesToTheFounder(t *testing.T) {
 	}
 }
 
-// Work with no screen in it, held for the founder as a story's sub-task, keeps its OK through such a rebase too, unless the verdict
-// changed after the change was read.
+// Work with no screen in it, held for the founder as a story's sub-task, keeps its OK through such a rebase too (landok.Holds), unless
+// the verdict changed after the change was read.
 func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	e := newScreenEnv(t)
 	e.write("go/b.go", 20)
@@ -117,10 +113,13 @@ func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	e.okd(1)
 	e.rebaseOnto(1, "go/b.go", 7, 8)
 	s := readScreen(e.d, e.home, e.worker, 1, e.lander)
-	if !s.kept || !e.keptOK(s) {
-		t.Fatalf("read as kept: %+v", s)
+	if !s.held.Holds || !s.held.Rebased {
+		t.Fatalf("read as kept: %+v", s.held)
 	}
-	if got := e.finish(1, false); !strings.Contains(got, "with an automatic approval (the approved change rebased") || e.holder(1) != e.lander {
+	if h, err := landok.Holds(e.d, e.repo, 1, s.change); err != nil || !h.Holds || !h.Rebased || h.Judged != e.review(1).Judged {
+		t.Fatalf("Holds on the rebase: %+v %v", h, err)
+	}
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, rebasedHeld) || e.holder(1) != e.lander || e.verdicts(1) != 1 {
 		t.Fatalf("%q", got)
 	}
 	e.back(1)
@@ -129,11 +128,22 @@ func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
 		t.Fatalf("an own line changed: %q", got)
 	}
+}
+
+// A Send back recorded after the change was read is not covered by the OK read with it.
+func TestASendBackAfterTheReadIsReady(t *testing.T) {
+	e := newScreenEnv(t)
+	e.draft(1)
+	e.edit("go/a.go", 0, 1, "daemon")
+	e.commit(1)
+	ch := e.read(1).change
+	e.okAt(1, ch)
+	s := e.read(1)
 	if err := db.AddVerdict(e.d, 1, "p1", db.VerdictRedo, 0); err != nil {
 		t.Fatal(err)
 	}
-	if e.keptOK(s) {
-		t.Fatal("a Send back after the read still keeps the OK")
+	if g := e.gate(1, s, noRecord); g.kind != gateReady || g.why != "sent back by the founder" {
+		t.Fatalf("a Send back after the read still keeps the OK: %+v", g)
 	}
 }
 
@@ -161,7 +171,7 @@ func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 	e.okd(1)
 
 	e.redoneOnto(1, "apps/web/src/a.tsx", 10, 11, 10, 12, "badge")
-	if got := e.finish(1, false); !strings.Contains(got, "with an automatic approval (the approved change rebased") || e.holder(1) != e.lander {
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, rebasedHeld) || e.holder(1) != e.lander {
 		t.Fatalf("its own line kept over main's: %q", got)
 	}
 	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {
@@ -208,14 +218,14 @@ func (e *screenEnv) onStack(word string) {
 	e.commit(1)
 }
 
-// An OK of a stack holds for its upper task once the lower one landed on its own, the same lines under another commit: an automatic
-// OK the land check passes. The upper change with a line more, or a lower one that landed with a line of its own changed, goes to the
+// An OK of a stack holds for its upper task once the lower one landed on its own, the same lines under another commit: it goes on as
+// it is, and the land check passes it. The upper change with a line more, or a lower one that landed with a line of its own changed, goes to the
 // founder.
 func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
 	e := newScreenEnv(t)
 	e.onStack("badge")
 	got := e.finish(1, false)
-	if !strings.Contains(got, "with an automatic approval (the approved change rebased") || e.holder(1) != e.lander {
+	if !strings.HasPrefix(got, rebasedHeld) || e.holder(1) != e.lander {
 		t.Fatalf("the stack's lower part landed: %q", got)
 	}
 	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {

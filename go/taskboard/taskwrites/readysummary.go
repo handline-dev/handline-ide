@@ -9,7 +9,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -69,22 +68,10 @@ func (s readySummary) leads(told string) string {
 	return s.line + "\n\n" + told
 }
 
-// summaryRefusal is why by's handoff of task tid to `to` may not go with s, or "": only a finish to the land_by agent that adds a Ready
-// (ready, the land_by agent readyFor gave) carries a summary, and where the task's workspace keeps summary_required, an agent's must.
-func summaryRefusal(tx *sql.Tx, tid int64, by, to, ready string, s readySummary) (string, error) {
-	if s.given() && ready == "" {
-		landBy, err := landByOf(tx, tid)
-		switch {
-		case err != nil:
-			return "", err
-		case landBy == "":
-			return fmt.Sprintf("only a finish to the land_by agent carries a summary, and T%d's workspace has none", tid), nil
-		case !actor.IsPerson(to) && goesToLandBy(tx, tid, to):
-			return fmt.Sprintf("T%d goes to %s without coming before the founder, so it carries no summary: hand it off without one", tid, addr.Ref(landBy)), nil
-		}
-		return fmt.Sprintf("only a finish to %s carries a summary", addr.Ref(landBy)), nil
-	}
-	if s.given() || ready == "" || actor.IsPerson(by) {
+// summaryRefusal is why by's handoff of task tid may not go with s, or "": where the task's workspace keeps summary_required, an agent's
+// finish that makes a Ready (readies) carries one. A summary on any other handoff is kept on its event.
+func summaryRefusal(tx *sql.Tx, tid int64, by string, readies bool, s readySummary) (string, error) {
+	if s.given() || !readies || actor.IsPerson(by) {
 		return "", nil
 	}
 	rules, err := rulesOf(tx, tid)

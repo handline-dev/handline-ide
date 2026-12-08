@@ -145,14 +145,14 @@ keeps its patch-id. A fix, which only edits existing non-test files of the scree
 lines, goes on with an automatic approval when the finish carries its fresh-eyes record: the before and after pictures as
 files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.png --attach after.png --fresh-eyes FILE`).
 Anything else is Ready for the founder. An OK holds only for the change it was given for: a rebase that leaves the change's own + and - lines as they were,
-but for lines main added or removed that a conflict fix brought in or kept its own line over, keeps it (the handoff records an automatic approval for the rebased change, with no record needed), and a
+but for lines main added or removed that a conflict fix brought in or kept its own line over, keeps it (the finish goes on as already approved, with no record needed and no new approval recorded), and a
 later change is judged as a fix over the change OK'd. A task with the founder's turn open is not handed to the land_by
 agent at all.
 
 A finish handed to the land_by agent that comes before the founder (a Ready) may say what changes for the founder, one line each in their language:
 `hl task handoff ... --summary "<what changes>" --before "<how it was>" --now "<how it is now>"`. The Ready keeps it and
 leads with it where the daemon words the Ready for the founder. A workspace's kept rule `summary_required` (Summary needed)
-refuses such a finish without it; it is off unless set.
+refuses such a finish without it; it is off unless set. A handoff that makes no Ready keeps a summary it is given on its record.
 
 A workspace's kept rule `fold_required` (Fold redone commits), off unless set, refuses a handoff to the land_by agent, and `hl land check`
 refuses a push, when a later commit naming a task removes or rewrites lines an earlier commit naming the same task added in the

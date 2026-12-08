@@ -181,7 +181,7 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if as(lander, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"rebase please",`, worker))["error"] != nil {
 		t.Fatal("the lander could not send it back")
 	}
-	if got := said(hand(1, lander, "rebased")); !strings.HasPrefix(named(d, got), "T1 handed to gp/lander") {
+	if got := said(hand(1, lander, "rebased")); !strings.HasPrefix(named(d, got), "T1's change already has the founder's OK: it goes to gp/lander") {
 		t.Fatalf("%q", named(d, got))
 	}
 	if got := said(hand(2, lander, "plain work")); !strings.HasPrefix(named(d, got), "T2 handed to gp/lander") {

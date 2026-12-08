@@ -30,8 +30,8 @@ type screenRead struct {
 	limit int64
 	why   string
 	okTip string
-	// kept: the change is the OK'd one rebased, cleanly or with its own lines as they were but for main's (gitrun.Change.KeptFrom), so that OK, whoever gave it, holds
-	kept   bool
+	// held is how the task's OK stands for the change (landok.Holds), read with it before the write
+	held   landok.Held
 	unread bool // the change could not be read: due, and no fix
 	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
 	unnamed bool
@@ -113,17 +113,19 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	cfg, err := team.NewRoster(home).Read(agent)
 	repo, _ := cfg["repo"].(string)
 	if err != nil || repo == "" {
-		return screenRead{}
+		held, _ := landok.Holds(q, "", tid, gitrun.Change{}) // no change to read: an OK covers it
+		return screenRead{held: held}
 	}
 	ch, err := gitrun.TaskChange(repo, tid)
 	if err != nil {
 		return screenRead{screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
 	}
+	held, _ := landok.Holds(q, repo, tid, ch) // what cannot be read holds nothing
 	if ch.ID == "" {
-		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), read: true}
+		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), read: true, held: held}
 	}
 	ui := db.UIPackagesAt(repo, ch.Tip)
-	s := screenRead{change: ch, screen: landok.Screen(ch, ui), limit: team.ScreenFixLinesOf(home, cfg), read: true}
+	s := screenRead{change: ch, screen: landok.Screen(ch, ui), limit: team.ScreenFixLinesOf(home, cfg), read: true, held: held}
 	if cs, err := gitrun.Commits(repo, ch.Base, ch.Tip, true); err == nil {
 		for _, c := range cs {
 			s.commits = append(s.commits, c.SHA)
@@ -133,10 +135,8 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		}
 	}
 	judged := ch.Files
-	if r, err := db.TaskReview(q, tid); err == nil && r != nil && r.OK && r.JudgedTip != "" && r.Judged != ch.ID {
-		if old, err := gitrun.ChangeAt(repo, r.JudgedTip); err == nil {
-			judged, s.okTip, s.kept = ch.Since(old), r.JudgedTip, ch.KeptFrom(repo, old)
-		}
+	if held.Old != nil && held.Judged != ch.ID {
+		judged, s.okTip = ch.Since(*held.Old), held.Tip
 	}
 	if s.screen {
 		s.fix, s.lines, s.why = screenFix(judged, ui, s.limit)
@@ -168,37 +168,6 @@ func screenFix(files []gitrun.ChangedFile, ui db.UIPackages, limit int64) (fix b
 		return false, lines, fmt.Sprintf("%d lines, over screen_fix_lines %d", lines, limit)
 	}
 	return true, lines, ""
-}
-
-// screenAuto is whether a screen finish goes on with an automatic OK, and why not when it does not: the OK'd change rebased, or a fix with
-// a fresh-eyes record; never after a Redo the founder has not OK'd since.
-func screenAuto(tx *sql.Tx, tid int64, s screenRead, freshEyes string, files []attachments.Info) (bool, string, error) {
-	r, err := db.TaskReview(tx, tid)
-	if err != nil {
-		return false, "", err
-	}
-	switch {
-	case r != nil && !r.OK && r.Redo > 0:
-		return false, "sent back by the founder", nil
-	case s.okTip != "" && (r == nil || !r.OK || r.JudgedTip != s.okTip):
-		return false, "its OK changed while it was read", nil
-	case s.kept:
-		return true, "", nil
-	case !s.fix:
-		return false, "not a fix: " + s.why, nil
-	case !hasRecord(freshEyes, files):
-		return false, "no fresh-eyes record: the before and after pictures in files and the fresh-eyes answer in fresh_eyes", nil
-	}
-	return true, "", nil
-}
-
-// keptOK is whether s is the OK'd change rebased, its OK still the task's newest verdict as tx reads it.
-func keptOK(tx *sql.Tx, tid int64, s screenRead) (bool, error) {
-	if !s.kept {
-		return false, nil
-	}
-	r, err := db.TaskReview(tx, tid)
-	return err == nil && r != nil && r.OK && r.JudgedTip == s.okTip, err
 }
 
 // hasRecord is whether a finish carries a fresh-eyes record: the answer, and at least two pictures (before and after).
@@ -241,12 +210,8 @@ func shortID(id string) string {
 	return id[:min(len(id), 12)]
 }
 
-// autoWhy is the line an automatic OK is told by, with the commit it was given for.
+// autoWhy is the line the automatic OK of a screen fix is told by, with the commit it was given for.
 func autoWhy(s screenRead) string {
-	if s.kept {
-		return fmt.Sprintf("the approved change rebased, none of its own lines changed since %s; content %s at %s", shortID(s.okTip),
-			shortID(s.change.ID), shortID(s.change.Tip))
-	}
 	return fmt.Sprintf("a fix to a screen, %d lines of at most %d; content %s at %s", s.lines, s.limit, shortID(s.change.ID), shortID(s.change.Tip))
 }
 
@@ -262,24 +227,30 @@ func okNote(r *db.Review, evidence int64) string {
 	return fmt.Sprintf("Approved (%s), at %s. ", who, shortID(r.Tip))
 }
 
-// okHeld is the line a finish handed to its land_by agent is told by when an OK already holds for its change, so no Ready comes; "" when
-// none does.
-func okHeld(q db.Q, tid int64, s screenRead) (string, error) {
-	if s.change.ID == "" {
-		return "", nil
-	}
-	r, err := db.TaskReview(q, tid)
-	if err != nil || r == nil || !r.OK || r.Judged != s.change.ID {
-		return "", err
-	}
-	landBy, err := landByOf(q, tid)
-	if err != nil || landBy == "" {
-		return "", err
-	}
+// heldLine is the line a finish handed to its land_by agent is told by when an OK already holds for its change (s.held), so no Ready
+// comes.
+func heldLine(tid int64, s screenRead, landBy string) string {
 	who := "the founder's OK"
-	if r.Auto {
+	if s.held.Auto {
 		who = "an automatic OK"
 	}
-	return fmt.Sprintf("T%d's change already has %s (content %s at %s): it goes to %s as is", tid, who, shortID(r.Judged),
-		shortID(r.JudgedTip), addr.Ref(landBy)), nil
+	of := ""
+	switch {
+	case s.held.Rebased:
+		of = fmt.Sprintf(" (content %s at %s, rebased from %s)", shortID(s.change.ID), shortID(s.change.Tip), shortID(s.held.Tip))
+	case s.held.Judged != "":
+		of = fmt.Sprintf(" (content %s at %s)", shortID(s.held.Judged), shortID(s.held.Tip))
+	}
+	return fmt.Sprintf("T%d's change already has %s%s: it goes to %s as is", tid, who, of, addr.Ref(landBy))
+}
+
+// heldNote opens the note of a finish whose change an OK already holds for, as the task's history shows it.
+func heldNote(s screenRead) string {
+	switch {
+	case s.held.Auto:
+		return "Already has an automatic OK. "
+	case s.held.Rebased:
+		return "Already has your OK: the approved change rebased, none of its own lines changed. "
+	}
+	return "Already has your OK. "
 }

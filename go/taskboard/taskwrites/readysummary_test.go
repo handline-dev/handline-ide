@@ -82,7 +82,7 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	}
 }
 
-// A summary is one line each, all three together, and only with a finish to the land_by agent that adds a Ready; where the task's workspace keeps
+// A summary is one line each, all three together; a handoff that adds no Ready keeps it on its event; where the task's workspace keeps
 // summary_required, such a finish without one is refused before anything is written; with the rule off it goes as before.
 func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 	e := newScreenEnv(t)
@@ -105,15 +105,20 @@ func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 	e.task(3)
 	e.edit("go/a.go", 0, 1, "plain")
 	e.commit(3)
-	if got := e.handoff(3, e.lander, changed); !strings.Contains(got, "carries no summary") {
-		t.Fatalf("a summary on a finish that adds no Ready: %q", got)
+	kept := func(tid int) string {
+		var line string
+		if err := e.d.QueryRow("SELECT COALESCE(json_extract(payload, '$.summary'), '') FROM events WHERE kind = 'task_handoff' AND "+
+			"json_extract(payload, '$.task_id') = ? ORDER BY id DESC LIMIT 1", tid).Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		return line
 	}
-	if got := e.handoff(3, e.lander, ""); !strings.Contains(got, "handed to") {
-		t.Fatalf("with the rule off a finish needs no summary: %q", got)
+	if got := e.handoff(3, e.lander, changed); !strings.Contains(got, "handed to") || kept(3) != "Cards say what changed" {
+		t.Fatalf("a summary on a finish that adds no Ready is kept on its handoff: %q", got)
 	}
 	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(9, 'other', %q, 'gp', 1)", e.lander))
-	if got := errText(e.as(e.lander, "task.handoff", fmt.Sprintf(`"task":9,"to":%q,"note":"yours",%s`, e.worker, changed))); !strings.Contains(got, "only a finish to") {
-		t.Fatalf("a summary on a handoff to another agent: %q", got)
+	if got := e.as(e.lander, "task.handoff", fmt.Sprintf(`"task":9,"to":%q,"note":"yours",%s`, e.worker, changed)); errText(got) != "" || kept(9) != "Cards say what changed" {
+		t.Fatalf("a summary on a handoff to another agent: %v", got)
 	}
 
 	gp, _, _ := team.WorkspaceID(e.d, "gp")
