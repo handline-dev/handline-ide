@@ -2,7 +2,7 @@ import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Ring } from '#src/ui/Ring.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { VERBS } from '@handline/app-core/chat';
-import { APP_LOCALE, clockTime } from '@handline/app-core/shared';
+import { clockTime } from '@handline/app-core/shared';
 import { labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, type RoomRow } from '@handline/app-core/usage';
 import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
@@ -17,6 +17,7 @@ import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
 import { AccountName, useAccountLabel } from '#src/usage/AccountName.tsx';
+import { clockOrDay } from '#src/format/time.ts';
 
 const useSwitch = (agent: string) => useAgents().data?.agents.find((a) => a.key === agent);
 
@@ -246,7 +247,7 @@ export function MoveLine({
                 </span>,
               ],
               ['Why', m.reason || 'Not recorded'],
-              ['When', new Date(at).toLocaleString(APP_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })],
+              ['When', clockOrDay(at)],
               ...(m.resumed ? [['Session', 'Conversation kept'] satisfies [string, string]] : []),
             ]}
           />

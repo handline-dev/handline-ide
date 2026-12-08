@@ -56,7 +56,7 @@ function useLit(key: string | undefined) {
 }
 
 const money = (usd: number) => `$${Math.round(usd).toLocaleString(APP_LOCALE)}`;
-const day = (s: number) => new Date(s * 1000).toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+const day = (s: number) => new Date(s * 1000).toLocaleDateString(APP_LOCALE, { day: 'numeric', month: 'short' });
 
 function ThisWeek() {
   const w = useRead('spend.week', {}).data;

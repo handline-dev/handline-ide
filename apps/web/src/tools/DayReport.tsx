@@ -11,8 +11,7 @@ import { usd } from '#src/tools/taskCost.tsx';
 import { useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
 import { needParts, YOUR_TURN } from '#src/requests/words.ts';
 
-const dayWord = (day: string) =>
-  new Date(`${day} 12:00`).toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+const dayWord = (day: string) => new Date(`${day} 12:00`).toLocaleDateString(APP_LOCALE, { day: 'numeric', month: 'short' });
 
 function Line({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
