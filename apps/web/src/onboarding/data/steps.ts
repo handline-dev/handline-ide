@@ -16,7 +16,8 @@ export type Facts = {
 export function stepsDone(f: Facts): Record<StepId, boolean> {
   return {
     ai: f.accounts.some((a) => a.login_state === 'ok'),
-    project: f.repos > 0,
+    // An empty start has no folder, and the first workspace's folder may not be a repo yet: its lead is what Start leaves behind.
+    project: f.repos > 0 || f.agents > 0,
     agent: f.agents > 0,
   };
 }

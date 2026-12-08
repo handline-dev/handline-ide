@@ -13,6 +13,7 @@ describe('stepsDone', () => {
     expect(stepsDone(none)).toEqual({ ai: false, project: false, agent: false });
     const f: Facts = { ...none, accounts: [{ login_state: 'ok' }], repos: 1, agents: 1 };
     expect(stepsDone(f)).toEqual(all);
+    expect(stepsDone({ ...f, repos: 0 }).project).toBe(true);
   });
 });
 
