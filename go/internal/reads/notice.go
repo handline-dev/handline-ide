@@ -175,19 +175,25 @@ func (e *Env) noticeOn(kind string) bool {
 	return e.Home == "" || (&settings.Settings{Home: e.Home}).Flag(NoticeSetting(kind), noticeOnByDefault)
 }
 
-// taskNotice is where task tid is (its agent's workspace) and "<agent>: <title>", the agent being agent or else the task's owner.
+// taskNotice is where task tid is (its agent's workspace, by name) and "<agent>: <title>", the agent being agent or else the task's owner.
 func (e *Env) taskNotice(tid int64, agent string) (string, string, error) {
+	where, said, err := e.taskSpace(tid, agent)
+	return where.name, said, err
+}
+
+// taskSpace is the workspace task tid is in (its owner's, else agent's, else its opener's) and "<agent>: <title>".
+func (e *Env) taskSpace(tid int64, agent string) (space, string, error) {
 	t, err := queryOne(e.DB, "SELECT title, owner, opened_by FROM tasks WHERE id = ?", tid)
 	if err != nil || t == nil {
-		return e.agentWorkspace(agent), "", err
+		return e.agentSpace(agent), "", err
 	}
 	title, owner, opener := t.str("title"), t.str("owner"), t.str("opened_by")
 	if agent == "" || actor.IsPerson(agent) {
 		agent = owner
 	}
-	where := ""
+	var where space
 	for _, a := range []string{owner, agent, opener} {
-		if where = e.agentWorkspace(a); where != "" {
+		if where = e.agentSpace(a); where.key != "" {
 			break
 		}
 	}
@@ -244,13 +250,22 @@ func (e *Env) said(agent, text string) string {
 }
 
 // agentWorkspace is the name of the workspace agent (a key) is in, "" when it is no agent.
-func (e *Env) agentWorkspace(agent string) string {
+func (e *Env) agentWorkspace(agent string) string { return e.agentSpace(agent).name }
+
+// space is a workspace by its key and its name.
+type space struct{ key, name string }
+
+// agentSpace is the workspace agent (a key) is in; empty when it is no agent.
+func (e *Env) agentSpace(agent string) space {
 	k, id, ok := actor.Parse(agent)
 	if !ok || k != actor.Agent {
-		return ""
+		return space{}
 	}
-	w, _ := queryOne(e.DB, "SELECT w.name FROM agents a JOIN workspaces w ON w.id = a.workspace WHERE a.id = ?", id)
-	return w.str("name")
+	w, _ := queryOne(e.DB, "SELECT w.id, w.name FROM agents a JOIN workspaces w ON w.id = a.workspace WHERE a.id = ?", id)
+	if w == nil {
+		return space{}
+	}
+	return space{key: actor.Key(actor.Workspace, w.i("id")), name: w.str("name")}
 }
 
 // commentTask is the task comment id is on, 0 when it is none (an ask on no task is named by its request's ref).
