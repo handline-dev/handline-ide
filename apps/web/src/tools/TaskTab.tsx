@@ -249,7 +249,7 @@ export function TaskTab({
                 {activity()}
               </Page>
             </ScrollFade>
-            <JumpDown box={scroller} beside={askAt ? <TurnJump box={scroller} at={askAt} look={s} /> : undefined} />
+            {askAt ? <TurnJump box={scroller} at={askAt} look={s} /> : <JumpDown box={scroller} />}
           </div>
           {box}
         </QuoteTo.Provider>

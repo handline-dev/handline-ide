@@ -1,8 +1,8 @@
 import type { LucideProps } from 'lucide-react';
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 
-/** A pill to the row that asks the founder (`at`, a selector inside `box`) while it is out of view; it stands in for the state mark in
- * the title line. */
+/** The one button over a task's bottom while the founder is asked: to the asking row (`at`, inside `box`) while it is out of view. It
+ * stands in for the state mark in the title line and for the jump down. */
 export function TurnJump({
   box,
   at,
@@ -31,7 +31,7 @@ export function TurnJump({
     <button
       type="button"
       onClick={() => box.current?.querySelector(at)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-      className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-accent-fg ${s.tone}`}
+      className={`absolute bottom-3 left-1/2 z-10 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-accent-fg ${s.tone}`}
     >
       <s.icon size={14} strokeWidth={2.5} />
       {s.word}
