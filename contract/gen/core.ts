@@ -414,16 +414,6 @@ export type SettingsValues = {
   push_done?: boolean;
   /** Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). */
   push_by_hand?: boolean;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
-  push_prompt_asked?: boolean;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
-  push_task_done?: boolean;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
-  push_stall?: boolean;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
-  push_account_out?: boolean;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. */
-  push_only_away?: boolean;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. */
   push_sound?: boolean;
   /** Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load). */
@@ -550,16 +540,6 @@ export type SettingsChanges = {
   push_done?: boolean | null;
   /** Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
   push_by_hand?: boolean | null;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
-  push_prompt_asked?: boolean | null;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
-  push_task_done?: boolean | null;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
-  push_stall?: boolean | null;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
-  push_account_out?: boolean | null;
-  /** Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. null removes the key (back to the default). */
-  push_only_away?: boolean | null;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default). */
   push_sound?: boolean | null;
   /** Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load). null removes the key (back to the default). */

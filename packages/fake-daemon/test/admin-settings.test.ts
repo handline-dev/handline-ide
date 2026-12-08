@@ -23,11 +23,6 @@ const KEYS = [
   'push_review',
   'push_done',
   'push_by_hand',
-  'push_prompt_asked',
-  'push_task_done',
-  'push_stall',
-  'push_account_out',
-  'push_only_away',
   'push_sound',
   'account_split',
   'block_screen_capture',
@@ -74,9 +69,9 @@ test('settings.get serves every SettingsValues key, a load limit reads back, and
   );
   assert.equal(first.timings.bg_grace_s, 300);
   await client.call('setting.set', { key: 'load_per_core_pct', value: 200, request_id: 'l1-a' });
-  await client.call('setting.set', { key: 'push_stall', value: false, request_id: 'l1-a2' });
+  await client.call('setting.set', { key: 'push_done', value: false, request_id: 'l1-a2' });
   const set = await client.call('settings.get', {});
-  assert.deepEqual([set.values.load_per_core_pct, set.values.push_stall], [200, false]);
+  assert.deepEqual([set.values.load_per_core_pct, set.values.push_done], [200, false]);
   await client.call('setting.set', { key: 'load_per_core_pct', reset: true, request_id: 'l1-b' });
   assert.equal((await client.call('settings.get', {})).values.load_per_core_pct, 0);
   // how long a gate waits for a pull request to land: a week, until it is set
