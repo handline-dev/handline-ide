@@ -1,4 +1,4 @@
-// Package layers holds the layering of the internal packages as a test: a package imports only from its own layer or a lower one, and every
+// Package layers holds the layering of every Go package as a test: a package imports only from its own layer or a lower one, and every
 // package has a place in the table. A new package goes in the lowest layer its imports allow.
 package layers
 
@@ -21,14 +21,64 @@ import (
 
 const modulePrefix = "github.com/handline/handline/go/internal/"
 
-// layered are the modules beside internal/ whose packages keep their place in the layers, as <module>/<name>: the daemon's records,
-// accounts, task board and scheduler sit among its own packages.
-var layered = []string{"data/", "accounts/", "taskboard/", "scheduler/"}
+// layered are the modules and folders beside internal/ whose packages keep their place in the layers, as <module>/<name>: the daemon's
+// records, accounts, task board and scheduler sit among its own packages, the base modules (kit, protocol, agentctl) below them all, and
+// the binaries (cmd) on top.
+var layered = []string{"data/", "accounts/", "taskboard/", "scheduler/", "kit/", "protocol/", "agentctl/", "cmd/"}
 
 const goPrefix = "github.com/handline/handline/go/"
 
-// layer is each internal package's layer. Within a layer Go already forbids a cycle; across layers an import goes down only.
+// layer is each package's layer. Within a layer Go already forbids a cycle; across layers an import goes down only.
 var layer = map[string]int{
+	// L0 base modules: kit, protocol and agentctl import nothing of the daemon's own, and internal leaves import them
+	"kit/actor":                       0,
+	"kit/addr":                        0,
+	"kit/atomicfile":                  0,
+	"kit/gitrun":                      0,
+	"kit/joined":                      0,
+	"kit/jsontext":                    0,
+	"kit/lock":                        0,
+	"kit/names":                       0,
+	"kit/paths":                       0,
+	"kit/peer":                        0,
+	"kit/policy":                      0,
+	"kit/protected":                   0,
+	"kit/secrets":                     0,
+	"kit/store":                       0,
+	"kit/storetest":                   0,
+	"kit/testfiles":                   0,
+	"kit/testkill":                    0,
+	"kit/textsafe":                    0,
+	"kit/timefmt":                     0,
+	"kit/version":                     0,
+	"kit/words":                       0,
+	"kit/wslock":                      0,
+	"kit/yamlcompat":                  0,
+	"protocol/authority":              0,
+	"protocol/devices":                0,
+	"protocol/operations":             0,
+	"protocol/pairsock":               0,
+	"protocol/rpc":                    0,
+	"protocol/sessiontoken":           0,
+	"agentctl/agent":                  0,
+	"agentctl/agent/claudecode":       0,
+	"agentctl/agent/claudecode/turns": 0,
+	"agentctl/agent/codex":            0,
+	"agentctl/agent/opencode":         0,
+	"agentctl/agent/vendors":          0,
+	"agentctl/ansi":                   0,
+	"agentctl/chatport":               0,
+	"agentctl/chatport/chatfake":      0,
+	"agentctl/delivery":               0,
+	"agentctl/dialogs":                0,
+	"agentctl/holder":                 0,
+	"agentctl/internal/oneline":       0,
+	"agentctl/peerinbox":              0,
+	"agentctl/peerport":               0,
+	"agentctl/term":                   0,
+	"agentctl/term/hosts":             0,
+	"agentctl/term/tmux":              0,
+	"agentctl/verdict":                0,
 	// L0 leaf: no internal imports
 	"boardcopy":              0,
 	"claudetrust":            0,
@@ -137,6 +187,10 @@ var layer = map[string]int{
 	// L7 composition
 	"compose": 7,
 	"daemon":  7,
+	// L8 binaries: nothing imports them
+	"cmd/handlined":       8,
+	"cmd/hl":              8,
+	"cmd/prune-worktrees": 8,
 }
 
 // packages is every package with Go files under internal/, by its path there, and in each layered module, as <module>/<path>.
