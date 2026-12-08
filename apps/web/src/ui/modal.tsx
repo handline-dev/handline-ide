@@ -3,7 +3,6 @@ import { listeners } from '#src/persist/store.ts';
 import { ArrowLeft, Check, X } from 'lucide-react';
 import { useState, useSyncExternalStore, type ReactNode, type SubmitEvent, type KeyboardEvent } from 'react';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
-import { why } from '@handline/app-data';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -290,11 +289,6 @@ function Confirm({
       }
     >
       {wait.proposal && <HeldLine p={wait.proposal} />}
-      {!!call.error && (
-        <p className="text-sm text-danger" role="alert">
-          {why(call.error)}
-        </p>
-      )}
     </ModalFrame>
   );
 }
@@ -380,11 +374,6 @@ function PromptBody({
           onChange={(ev) => setValue(shape(ev.target.value))}
           className={`h-8 ${box}`}
         />
-      )}
-      {!!call.error && (
-        <p className="text-sm text-danger" role="alert">
-          {why(call.error)}
-        </p>
       )}
       <div className="flex justify-end gap-2">
         <Button disabled={call.busy} onClick={() => close()}>

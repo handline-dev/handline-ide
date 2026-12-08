@@ -36,6 +36,5 @@ it('useAction is busy while the call runs, then keeps the refusal', async () => 
     expect(await done).toBe(false);
   });
   expect(a.busy).toBe(false);
-  expect((a.error as Error).message).toBe('no');
   act(() => root.unmount());
 });

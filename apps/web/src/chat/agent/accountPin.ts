@@ -13,7 +13,6 @@ export function useAccountPin(agent: string) {
     ready: settings.isSuccess,
     pinned,
     saving: save.isPending,
-    error: save.error,
     set: (pin: boolean) => {
       const value = pin ? 'manual' : 'auto';
       save.set('account_split', value === shared ? null : value, { agent });

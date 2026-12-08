@@ -1,6 +1,6 @@
 // Screen capture for one agent (its settings page): its own block, which is on while the shared one (Agent defaults) is.
 import { useSetOne } from '#src/settings/data/setOne.ts';
-import { useSettings, why } from '@handline/app-data';
+import { useSettings } from '@handline/app-data';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
@@ -26,11 +26,6 @@ export function ScreenCaptureAgent({ agent }: { agent: string }) {
           onChange={(on) => save.set('block_screen_capture', on ? true : null, { agent })}
         />
       </Setting>
-      {!!save.error && (
-        <p className="text-xs text-danger" role="alert">
-          {why(save.error)}
-        </p>
-      )}
     </Block>
   );
 }

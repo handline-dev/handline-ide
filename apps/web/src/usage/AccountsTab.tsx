@@ -53,18 +53,13 @@ function AutoSwitch({
   name: string;
   manual: boolean;
   ready: boolean;
-  save: { isPending: boolean; error: unknown };
+  save: { isPending: boolean };
   pick: (v: 'auto' | 'manual') => void;
 }) {
   return (
     <section className="flex items-center justify-between gap-6 px-4 py-3">
       <div className="min-w-0">
         <h3 className="text-sm text-fg">{name}</h3>
-        {!!save.error && (
-          <p className="text-xs text-danger" role="alert">
-            {why(save.error)}
-          </p>
-        )}
       </div>
       <Toggle label={name} on={!manual} disabled={!ready || save.isPending} onChange={(on) => pick(on ? 'auto' : 'manual')} />
     </section>

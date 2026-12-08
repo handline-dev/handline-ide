@@ -67,9 +67,9 @@ describe('Settings > Notifications', () => {
     const sw = [...el.querySelectorAll('[role=switch]')];
     expect(sw.map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'true', 'true', 'true', 'true']);
     await act(async () => (sw[2] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ key: 'push_review', value: false });
+    expect(set).toHaveBeenCalledWith({ key: 'push_review', value: false }, expect.anything());
     await act(async () => (sw[5] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ key: 'push_sound', value: false });
+    expect(set).toHaveBeenCalledWith({ key: 'push_sound', value: false }, expect.anything());
   });
   it('offers to allow the browser, and sends no test before it is allowed', async () => {
     await mount(<NotificationsTab />);

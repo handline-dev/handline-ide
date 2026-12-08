@@ -9,12 +9,16 @@ vi.mock('@handline/app-data', async (orig) => ({
   useRead: () => ({ data: undefined }),
 }));
 
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('#src/ui/toast.tsx', async (orig) => ({ ...(await orig<object>()), toast }));
+
 // The modal store is module state: a fresh module per test keeps tests apart.
 let m: typeof Modal;
 let root: Root;
 
 beforeEach(async () => {
   vi.resetModules();
+  toast.mockClear();
   m = await import('#src/ui/modal.tsx');
   const el = document.createElement('div');
   document.body.append(el);
@@ -49,7 +53,7 @@ describe('modal', () => {
     expect(await p).toBe(false);
   });
 
-  it('confirm with a call stays open, its button busy, until the call answers; a refusal stays in it', async () => {
+  it('confirm with a call stays open, its button busy, until the call answers; a refusal is a toast', async () => {
     let fail!: (e: Error) => void;
     let p!: Promise<boolean>;
     await act(async () => void (p = m.confirm({ title: 'Sure', run: () => new Promise((_, j) => (fail = j)) })));
@@ -61,12 +65,12 @@ describe('modal', () => {
     await act(async () => fail(new Error('no')));
     await flush();
     expect(dialogs()).toHaveLength(1);
-    expect(document.querySelector('.text-danger')).not.toBeNull();
+    expect(toast).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tone: 'warning' }));
     await act(async () => button('Cancel').click());
     expect(await p).toBe(false);
   });
 
-  it('prompt with a call keeps its button busy until the call answers, and a refusal stays in it in words', async () => {
+  it('prompt with a call keeps its button busy until the call answers, and a refusal is a toast', async () => {
     let fail!: (e: Error) => void;
     const sent: string[] = [];
     let p!: Promise<string | undefined>;
@@ -89,7 +93,7 @@ describe('modal', () => {
     await act(async () => fail(new Error('taken')));
     await flush();
     expect(dialogs()).toHaveLength(1);
-    expect(document.querySelector('[role=alert]')).not.toBeNull();
+    expect(toast).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tone: 'warning' }));
     await act(async () => button('Cancel').click());
     expect(await p).toBeUndefined();
   });

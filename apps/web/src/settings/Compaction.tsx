@@ -1,7 +1,7 @@
 // Agent switches for every agent (Settings > Agents) and for one agent (its settings page), where its own switch is over the shared one:
 // context compaction, and Claude Code's reminder after quiet turns and its lean prompt.
 import { useSetOne } from '#src/settings/data/setOne.ts';
-import { useSettings, why } from '@handline/app-data';
+import { useSettings } from '@handline/app-data';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
@@ -68,11 +68,6 @@ function AgentSwitches({ agent, title, switches }: { agent?: string; title: stri
           </Setting>
         );
       })}
-      {!!save.error && (
-        <p className="text-xs text-danger" role="alert">
-          {why(save.error)}
-        </p>
-      )}
     </Block>
   );
 }

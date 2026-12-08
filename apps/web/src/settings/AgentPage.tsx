@@ -2,7 +2,7 @@ import { day } from '#src/format/time.ts';
 import { count } from '#src/format/count.ts';
 // Settings › Agents › one agent: what it learned (its lessons, each removable), the messages it is sent on a schedule, what its sandbox allows
 // (SandboxBlock), and how its finished work is reviewed, per kind of work.
-import { useAgentReview, useLessons, useWrite, why } from '@handline/app-data';
+import { useAgentReview, useLessons, useWrite } from '@handline/app-data';
 import { ChevronDown, Lock, Trash2 } from 'lucide-react';
 import { Dots, LEVEL_WORD, LEVELS, RUN, WORK_ICON, WORK_WORD, type Level, type Rung } from '#src/settings/reviewRecord.tsx';
 import { useState } from 'react';
@@ -107,11 +107,6 @@ function AccountPin({ agent }: { agent: string }) {
       <Setting title="Pin to this account">
         <Toggle label="Pin to this account" on={pin.pinned} disabled={pin.saving} onChange={pin.set} />
       </Setting>
-      {!!pin.error && (
-        <p className="text-xs text-danger" role="alert">
-          {why(pin.error)}
-        </p>
-      )}
     </Block>
   );
 }
