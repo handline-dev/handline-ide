@@ -23,7 +23,7 @@ import { foldTurn, GroupRow } from '#src/requests/GroupRow.tsx';
 import { useChosen, type Chosen } from '#src/requests/chosen.ts';
 import { Decided } from '#src/requests/Decided.tsx';
 import type { DecidedWarning } from '#src/requests/DecidedRows.tsx';
-import { BackIcon, BackToList } from '#src/requests/BackToList.tsx';
+import { BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
@@ -278,7 +278,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                 key={`${shownIn}/${shown}`}
                 id={shown}
                 request={{ ask: chosen?.p.ask ?? null }}
-                back={alone ? <BackIcon onBack={close} /> : undefined}
+                back={alone ? <BackToList onBack={close} inline /> : undefined}
               />
             ) : (
               r.loaded && <p className="m-auto text-sm text-muted">No task to show.</p>
