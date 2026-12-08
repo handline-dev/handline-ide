@@ -2,7 +2,7 @@
 import type { Prefs, Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
-import { segment } from '#src/names.ts';
+import { identOf, segment } from '#src/names.ts';
 import type { Pending } from '#src/taskcomments.ts';
 
 const SETTLED = new Set(['approved', 'rejected']);
@@ -103,17 +103,21 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       turn: turn.length,
       by: Object.fromEntries(NEEDS.map((n) => [n, turn.filter((r) => r.need === n).length])),
       new: [...rows, ...put].filter((r) => r.new).length + freshDecided,
-      workspaces: byWorkspace(turn, tasks),
+      workspaces: byWorkspace(d, turn, tasks),
     },
   };
 }
 
-/** counts.workspaces: the rows by the workspace of their task's agent, else of the agent that asks; a person's or the machine's in none. */
-function byWorkspace(turn: Pending[], tasks: Task[]): Record<string, number> {
+/** counts.workspaces: the rows by the name of the workspace of their task's agent, else of the agent that asks; a person's or the
+ * machine's in none, nor a retired agent's, as the daemon has no agent row for it. */
+function byWorkspace(d: ModuleHost, turn: Pending[], tasks: Task[]): Record<string, number> {
+  const spaces = d.spaces.list();
   const out: Record<string, number> = {};
   for (const r of turn) {
     const key = (r.task === null ? undefined : tasks.find((t) => t.id === r.task)?.to) ?? (typeof r.agent === 'string' ? r.agent : '');
-    if (key.includes('.')) out[segment(key)] = (out[segment(key)] ?? 0) + 1;
+    if (!d.sessions.has(key)) continue;
+    const name = spaces.find((w) => w.key === identOf(key).workspace)?.name ?? segment(key);
+    out[name] = (out[name] ?? 0) + 1;
   }
   return out;
 }

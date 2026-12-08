@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { second, setup } from '#src/helpers.ts';
+import { second, setup, until } from '#src/helpers.ts';
 import { REQUEST_SEEDS } from '#src/seeds-requests.ts';
 
 const ARCH = 'handline.architect'; // local-ref-ok: a fixture agent name
@@ -152,5 +152,25 @@ test('an agent’s note on a draft waits on the draft: no note row until it is q
   s.daemon.tasks.move({ tasks: [task] }, ['draft'], 'queued');
   assert.equal(await noted(), true);
   agent.close();
+  s.client.close();
+});
+
+test("requests.view counts a workspace lead's row under its workspace's shown name", async () => {
+  const s = setup({ client: 'boss' });
+  s.daemon.tasks.verbs = true;
+  await s.client.start();
+  await s.client.call('workspace.create', { name: 'garden', request_id: 'cw1' });
+  await until(() => s.daemon.sessions.get('garden')?.state === 'idle', 'lead idle');
+  const lead = second(s.daemon, s.net, { client: 'garden' });
+  await lead.start();
+  const task = (await s.client.call('task.new', { owner: 'garden', title: 'a task', body: 'b', request_id: 'cw2' })).task;
+  await lead.call('task.comment.add', { task, text: 'A or B?', turn: 'human', request_id: 'cw3' });
+  await s.client.call('workspace.set', { workspace: 'garden', name: 'orchard', request_id: 'cw4' });
+  const view = await s.client.call('requests.view', {});
+  assert.equal(view.counts.workspaces.orchard, 1);
+  assert.equal(view.counts.workspaces.garden, undefined);
+  s.daemon.sessions.delete('garden'); // retired: the daemon keeps no agent row to place it by
+  assert.equal((await s.client.call('requests.view', {})).counts.workspaces.orchard, undefined);
+  lead.close();
   s.client.close();
 });
