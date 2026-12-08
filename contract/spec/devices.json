@@ -1602,6 +1602,17 @@
      }
     },
     {
+     "name": "origins",
+     "required": false,
+     "schema": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "What each folder the master's last answer listed (folders) is cloned from, by folder: its origin's URL with any password cut and, but over ssh, the user too; '' for none another machine can reach. A folder git could not read is left out. The master keeps them on the workspace, and a move off this machine while it is offline clones from them."
+     }
+    },
+    {
      "name": "app",
      "required": false,
      "schema": {
@@ -1632,6 +1643,13 @@
       "build": {
        "type": "object",
        "description": "When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's with node_build_auto on, or its row's Update was asked (device.update). version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart."
+      },
+      "folders": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins)."
       },
       "app_update": {
        "type": "object",

@@ -406,6 +406,7 @@ export const BY_NAME = [
   'installing-git',
   'git-install-failed',
   'cluster3',
+  'move',
   'usage-real',
 ];
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));

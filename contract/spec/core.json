@@ -2684,6 +2684,11 @@
       "default": false,
       "description": "A lent Mac whose heartbeat says it went on battery is set to Off, and back to Run when it is plugged in again. Off by default."
      },
+     "move_offer": {
+      "type": "boolean",
+      "default": false,
+      "description": "A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On and online, was not (node.status move_offer). Nothing moves by itself. Off by default."
+     },
      "node_reclaim_s": {
       "type": "integer",
       "minimum": 1,
@@ -3232,6 +3237,17 @@
        }
       ],
       "description": "The battery switch (SettingsValues.node_battery_switch). null removes the key (back to the default)."
+     },
+     "move_offer": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The Move offer (SettingsValues.move_offer). null removes the key (back to the default)."
      },
      "worktree_remove_on_sleep": {
       "oneOf": [
