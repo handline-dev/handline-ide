@@ -12,6 +12,7 @@ import { drawsTray, inBackground } from '#src/background.ts';
 import { setMenu } from '#src/menu.ts';
 import { Desk } from '#src/desk.ts';
 import { deskPorts } from '#src/desk-app.ts';
+import { liveOf, openTo } from '#src/live-window.ts';
 import { ownConnection } from '#src/joined.ts';
 import { pageBoard } from '#src/page-board.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
@@ -84,6 +85,7 @@ const APP_ICON = path.join(import.meta.dirname, '../assets/icon.png');
 const dist = env('WEB_DIST') ?? carried?.web ?? path.resolve(import.meta.dirname, '../../web/dist');
 
 let win: BrowserWindow | null = null;
+const live = (): BrowserWindow | null => liveOf(win);
 /** Where an update is, for the notice, the tray and both sources of updates. */
 const flow = new UpdateFlow();
 
@@ -112,7 +114,7 @@ function allowListenerOrigin(): void {
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://*/*', 'wss://*/*'] }, (d, done) => {
     const host = new URL(d.url).host;
     const ours =
-      (listen && (host === listen || host === new URL(ws).host)) || (d.webContentsId === win?.webContents.id && doors?.has(host));
+      (listen && (host === listen || host === new URL(ws).host)) || (d.webContentsId === live()?.webContents.id && doors?.has(host));
     done({ requestHeaders: ours ? { ...d.requestHeaders, Origin: `http://${host}` } : d.requestHeaders });
   });
 }
@@ -179,15 +181,11 @@ function handleConnection(origin: string, own: Own, { f, release }: { f?: Follow
     origin,
     own,
     doors: () => doors,
-    send: (v) => win?.webContents.send(CHANNELS.daemon, v),
+    send: (v) => live()?.webContents.send(CHANNELS.daemon, v),
   });
   ipcMain.handle(CHANNELS.follow, (e) => c.follow(e));
   ipcMain.handle(CHANNELS.checkUpdate, (e) => c.checkUpdate(e));
-  serveFolderPick(
-    ipcMain,
-    origin,
-    chooseFolder(dialog, () => win),
-  );
+  serveFolderPick(ipcMain, origin, chooseFolder(dialog, live));
 }
 
 /** `hl` in ~/.local/bin, linked to the one inside the bundle: at each start of the bundle's daemon (a launch, an update's relaunch),
@@ -294,7 +292,7 @@ function handleUpdate(origin: string, flow: UpdateFlow, redraw: () => void): voi
       fs.appendFile(log, `${new Date().toISOString()} ${flow.log}\n`, { mode: 0o600 }, () => undefined);
     }
     redraw();
-    win?.webContents.send(CHANNELS.update, flow.view);
+    live()?.webContents.send(CHANNELS.update, flow.view);
   });
 }
 
@@ -367,19 +365,19 @@ if (!app.requestSingleInstanceLock({ background })) {
       root,
       loginPath,
       send: (v) => {
-        win?.webContents.send(CHANNELS.clusters, v);
+        live()?.webContents.send(CHANNELS.clusters, v);
         joinedChanged();
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
-      own: { client: () => client, daemon: () => own, follow: () => board.follow(win) },
+      own: { client: () => client, daemon: () => own, follow: () => board.follow(live()) },
     });
-    doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
+    doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start();
     // The shell's own calls (an agent's worktree, the badge).
     const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
     client.onState(() => clusters.ownConnected());
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
-    const following = env('FOLLOW') ? followMain({ dir: root, window: () => win, changed: () => own.redraw(), flow }) : null;
+    const following = env('FOLLOW') ? followMain({ dir: root, window: live, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
     const own: Own = ownDaemon({
       env,
@@ -397,7 +395,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       build: runningBuild,
       buildDaemon: env('HANDLINED') ? undefined : buildDaemon, // a packaged app names its bundle's handlined
       openWindow: () => void openWindow(),
-      openPage: (screen) => void openWindow().then(() => win?.webContents.send(CHANNELS.navigate, { screen, id: '', event: 'tray' })),
+      openPage: (screen) => void openTo(openWindow, live, { screen, id: '', event: 'tray' }),
       update: () => trayUpdate(flow),
       follow: f && (() => trayFollow(f)),
     });
@@ -425,10 +423,8 @@ if (!app.requestSingleInstanceLock({ background })) {
       followGestures(win, webAct);
       await board.load(win);
     };
-    links.serve(
-      (url) => void openWindow().then(() => win?.webContents.send(CHANNELS.navigate, { screen: 'join', id: url, event: 'open-url' })),
-    );
-    setMenu(openWindow, () => win?.webContents, webAct);
+    links.serve((url) => void openTo(openWindow, live, { screen: 'join', id: url, event: 'open-url' }));
+    setMenu(openWindow, () => live()?.webContents, webAct);
     // The app lives in the tray: closing the last window leaves it running.
     app.on('activate', () => void openWindow());
     app.on('window-all-closed', () => undefined);
@@ -457,7 +453,9 @@ if (!app.requestSingleInstanceLock({ background })) {
     app.on('quit', () => clearInterval(checking));
     lookRelease = startReleases({ origin, flow, idle: idleOf(composer), channel, follow, release, client, settings, current });
 
-    const desk = new Desk(client, deskPorts({ own, background, win: () => win, show }), () => clusters.masters());
+    const desk = new Desk(client, deskPorts({ own, background, open: (nav) => void openTo(openWindow, live, nav) }), () =>
+      clusters.masters(),
+    );
     // The client reconnects once it has been up; a daemon that is down at launch is retried here.
     void (async () => {
       await untilUp(() => client.start());
