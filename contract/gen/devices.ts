@@ -295,6 +295,8 @@ export interface DevicesMethods {
   set_aside?: { [key: string]: unknown };
   /** Why it refused the master's build it was offered (a file whose sha256 is not the one named); its row says so in place of taking work. */
   build_refused?: string;
+  /** What each folder the master's last answer listed (folders) is cloned from, by folder: its origin's URL with any password cut and, but over ssh, the user too; '' for none another machine can reach. A folder git could not read is left out. The master keeps them on the workspace, and a move off this machine while it is offline clones from them. */
+  origins?: { [key: string]: string };
   /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses) and own (its build's own); channel and own '' for a build that reads no updates or an app that quit. */
   app?: { [key: string]: unknown };
 }; result: {
@@ -304,6 +306,8 @@ export interface DevicesMethods {
     doors?: { [key: string]: unknown }[];
     /** When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's with node_build_auto on, or its row's Update was asked (device.update). version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart. */
     build?: { [key: string]: unknown };
+    /** The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins). */
+    folders?: string[];
     /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it); install, when the app runs an older one: now (its row's Update, device.update, or a cluster update on that release), idle (Auto on the owner's Mac with node_build_auto on, once no Handline window is open there), or none (it waits for an Update); newer, the version the master's own Update installs, which a person's Update on that Mac asks of the master (devices.update_all); updating, the version a cluster update under way takes every machine to, '' for none: the app shows its update under way until it runs it. The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
   } };

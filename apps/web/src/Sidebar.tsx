@@ -228,7 +228,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
             // Dragging a pinned agent down here unpins it.
             accepts={(name) => nav.pins.includes(name)}
             onAgentDrop={togglePin}
-            word={word || (workspace && <WorkspaceMachine machine={workspace.machine} />)}
+            word={word || (workspace && <WorkspaceMachine ws={workspace.key} machine={workspace.machine} />)}
             folded={folded}
             shows={!!filter}
             // Open, its rows show each mark already: the marks stand only for a folded or filtered list.
