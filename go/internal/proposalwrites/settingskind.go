@@ -137,15 +137,6 @@ func (e *Env) applySettings(prop *Prop, founder rpc.Caller) (bool, string, error
 		return false, "this daemon sets no settings by a proposal", nil
 	}
 	scope, name := prop.str("scope"), prop.str("name")
-	if scope == "" {
-		scope = settingsreg.Agent
-	}
-	if name == "" && scope == settingsreg.Agent {
-		name = prop.str("agent")
-		if ws, n, err := paths.AgentNamed(e.DB, name); err == nil && n != "" { // a key: setting.set takes the name
-			name = ws + "/" + n
-		}
-	}
 	target, err := e.Settings.Target(scope, name)
 	var nf *settingsreg.NotFound
 	if errors.As(err, &nf) {

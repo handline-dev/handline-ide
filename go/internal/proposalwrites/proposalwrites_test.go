@@ -579,12 +579,12 @@ func TestContextScheduleGlobalAndSettingsAreAppliedAsProposed(t *testing.T) {
 	if !strings.Contains(r.file("config.yaml"), "park_timeout_s: 1800") {
 		t.Fatalf("%q", r.file("config.yaml"))
 	}
-	p, id = r.propose("aaaa000a", "kind", "settings", "agent", "alice", "set.effort", "high", "was.effort", team.DefaultEffort)
+	p, id = r.propose("aaaa000a", "kind", "settings", "agent", "alice", "scope", "agent", "name", "alice", "set.effort", "high", "was.effort", team.DefaultEffort)
 	res := r.decide(id, "approve", p.subject(), "f4")
 	if res["result"] == nil || !strings.Contains(r.settingsText("alice"), "effort: high") {
 		t.Fatalf("%v\n%s", res, r.settingsText("alice"))
 	}
-	p, id = r.propose("aaaa000c", "kind", "settings", "agent", "alice", "set.park_timeout_s", "600", "was.park_timeout_s", "1800")
+	p, id = r.propose("aaaa000c", "kind", "settings", "agent", "alice", "scope", "agent", "name", "alice", "set.park_timeout_s", "600", "was.park_timeout_s", "1800")
 	if res := r.decide(id, "approve", p.subject(), "f5"); !strings.Contains(r.settingsText("alice")+r.rosterText(), "park_timeout_s: 600") {
 		t.Fatalf("an agent's idle close is not set: %v\n%s", res, r.settingsText("alice"))
 	}
