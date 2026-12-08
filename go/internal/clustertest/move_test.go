@@ -29,16 +29,7 @@ func TestAMoveRunsOverTheLinkAndARefusalLeavesTheProjectWhereItWas(t *testing.T)
 	root, _ = filepath.EvalSymlinks(root)
 	repo := filepath.Join(root, "shop")
 	wt := repo + ".worktrees.noindex/bob-1"
-	run := func(dir string, args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=user@example.com", "GIT_COMMITTER_NAME=t",
-			"GIT_COMMITTER_EMAIL=user@example.com")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
+	run := func(dir string, args ...string) { t.Helper(); gitIn(t, dir, args...) }
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -76,5 +67,17 @@ func TestAMoveRunsOverTheLinkAndARefusalLeavesTheProjectWhereItWas(t *testing.T)
 	}
 	if staged, _ := filepath.Glob(filepath.Join(root, ".shop.moving-*")); len(staged) != 0 {
 		t.Fatalf("staging left: %v", staged)
+	}
+}
+
+// gitIn runs git in dir as a test's author, failing t on an error.
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=user@example.com", "GIT_COMMITTER_NAME=t",
+		"GIT_COMMITTER_EMAIL=user@example.com")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }

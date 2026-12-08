@@ -25,6 +25,7 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 	}
 	defer rs.Close()
 	nodes := []any{}
+	var offer []offerMachine
 	number := int64(1)
 	for rs.Next() {
 		var id, name string
@@ -98,7 +99,20 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		if e.NodeBlockers != nil {
 			row["blockers"] = e.NodeBlockers(id, clis)
 		}
+		m := offerMachine{id: id, on: on, online: row["online"] == true}
+		if cpuLimit.Valid && cpuLimit.Int64 > 0 && e.NodeFullMinutes != nil {
+			m.full = e.NodeFullMinutes(id, float64(cpuLimit.Int64)) >= fullMinutes
+		}
+		offer = append(offer, m)
 		nodes = append(nodes, row)
+	}
+	offered := map[string]bool{}
+	if e.MoveOffer != nil && e.MoveOffer() {
+		offered = moveOffers(offer)
+	}
+	for _, n := range nodes {
+		row := n.(map[string]any)
+		row["move_offer"] = offered[row["id"].(string)]
 	}
 	newest := ""
 	if e.NodeNewest != nil {
@@ -145,5 +159,32 @@ func (e *Env) agentCLIs() []string {
 		out = append(out, v)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// fullMinutes is how many minutes of the last hour a machine is at or over its CPU limit before its projects are offered a move.
+const fullMinutes = 30
+
+// offerMachine is a machine as the Move offer reads it: full is at or over its CPU limit for fullMinutes of the last hour.
+type offerMachine struct {
+	id               string
+	on, online, full bool
+}
+
+// moveOffers is the machines whose projects are offered a move (the move_offer setting): each one full while another, On and online,
+// is not. The offer only shows; nothing moves by itself.
+func moveOffers(ms []offerMachine) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range ms {
+		if !m.full {
+			continue
+		}
+		for _, o := range ms {
+			if o.id != m.id && o.on && o.online && !o.full {
+				out[m.id] = true
+				break
+			}
+		}
+	}
 	return out
 }

@@ -66,6 +66,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		return taskwrites.HandOffAsDaemon(lc.Env.DB, cfg.Home, lc.Env, tid, agent, note)
 	}
 	lc.Env.Temps = hired
+	var originsAt int64
 	desks := &deskSweep{lc: lc, home: cfg.Home, log: cfg.Log}
 	costs := &usage.Env{Home: cfg.Home}
 	asker := &costask.Asker{Ports: costask.Ports{Times: lc.Manager.Settings.CostAskTimes, Usual: costs.Usual, Spend: costs.TaskSpend,
@@ -101,6 +102,13 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 				return m.Sweep()
 			}
 			return nil
+		}},
+		{Name: "origins", Run: func(q db.Q, now int64) error {
+			if cfg.Nodes == nil || now < originsAt+originsEvery {
+				return nil
+			}
+			originsAt = now
+			return keepOwnOrigins(q, cfg.Nodes.Self)
 		}},
 		{Name: "reclaim", Run: func(db.Q, int64) error {
 			if cfg.Nodes == nil {

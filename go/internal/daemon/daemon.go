@@ -964,6 +964,16 @@ func (d *Daemon) readsEnv() reads.Env {
 			}
 			return d.nodes.BusyHour(node, d.nodes.Now())
 		}
+		renv.NodeFullMinutes = func(node string, pct float64) int {
+			if node == d.nodes.Self {
+				if d.load == nil {
+					return 0
+				}
+				return d.load.MinutesAtOrOver(time.Now().Unix(), pct)
+			}
+			return d.nodes.MinutesAtOrOver(node, d.nodes.Now(), pct)
+		}
+		renv.MoveOffer = func() bool { return (&settings.Settings{Home: d.cfg.Home}).Flag(nodes.MoveOfferKey, nodes.MoveOfferDefault) }
 		renv.NodeNewest = d.newestVersion
 		renv.NodeUpdating, renv.ClusterUpdate = d.nodeUpdating, d.updateView
 		renv.NodeBlockers = func(node string, clis []string) any { return d.nodes.Blockers(node, clis) }

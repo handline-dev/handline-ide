@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -56,6 +58,7 @@ func (r *Runner) SendBeat() error {
 			r.takeBuild(o)
 		}
 	}
+	r.keepFolders(got["folders"])
 	stop, _ := got["stop"].([]any)
 	for _, v := range stop {
 		if agent, _ := v.(string); agent != "" {
@@ -63,6 +66,52 @@ func (r *Runner) SendBeat() error {
 		}
 	}
 	return nil
+}
+
+// keepFolders keeps the workspace folders a heartbeat's answer listed, whose origins the next heartbeats carry; an answer naming none
+// (a master that asks for none) leaves them out.
+func (r *Runner) keepFolders(raw any) {
+	list, ok := raw.([]any)
+	var folders []string
+	for _, v := range list {
+		if f, _ := v.(string); f != "" {
+			folders = append(folders, f)
+		}
+	}
+	if ok && folders == nil {
+		folders = []string{}
+	}
+	r.mu.Lock()
+	r.folders = folders
+	r.mu.Unlock()
+}
+
+// origins is what each folder is cloned from (projectdir.Origins), nil when the master asked for none.
+func origins(folders []string) map[string]string {
+	if folders == nil {
+		return nil
+	}
+	return projectdir.Origins(folders)
+}
+
+// originsFresh is how long a runner keeps what its workspaces' folders are cloned from before it reads them again: a remote rarely
+// changes, and each read is a git run per folder.
+const originsFresh = 5 * time.Minute
+
+// originsNow is origins of folders, read again only when the list changed or the last read is older than originsFresh.
+func (r *Runner) originsNow(folders []string) map[string]string {
+	r.mu.Lock()
+	if r.originsRead.at.After(time.Now().Add(-originsFresh)) && slices.Equal(r.originsRead.of, folders) && (folders == nil) == (r.originsRead.of == nil) {
+		got := r.originsRead.got
+		r.mu.Unlock()
+		return got
+	}
+	r.mu.Unlock()
+	got := origins(folders)
+	r.mu.Lock()
+	r.originsRead.of, r.originsRead.got, r.originsRead.at = folders, got, time.Now()
+	r.mu.Unlock()
+	return got
 }
 
 // beatSoon has the next heartbeat go at once.
@@ -93,7 +142,9 @@ func (r *Runner) Beat() map[string]any {
 	for a, s := range r.sessions {
 		sessions[a] = s
 	}
+	folders := r.folders
 	r.mu.Unlock()
+	b.Origins = r.originsNow(folders)
 	_, rss := r.procs.AgentsMemory()
 	for _, n := range rss {
 		b.Load.AgentsRSS += n

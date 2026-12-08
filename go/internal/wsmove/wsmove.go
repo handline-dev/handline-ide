@@ -46,6 +46,11 @@ type Mover struct {
 	// Machine is another machine of the cluster, or why it cannot be reached now; Online whether it is online.
 	Machine func(node string) (projectdir.Remote, error)
 	Online  func(node string) bool
+	// Gone is whether node has been offline long enough to move a project off it without it (nodes.Registry.Gone); nil moves none so.
+	Gone func(node string) bool
+	// Reclaim takes back node's sessions of agents (their keys), why it was, giving each one's task in progress a comment
+	// (nodes.Registry.ReclaimOf).
+	Reclaim func(node, why string, agents []string) error
 	// Hold holds every new session and turn of workspace ws's agents (its key) with why until Unhold (placement.Placer.Hold).
 	Hold   func(ws, why string)
 	Unhold func(ws string)
@@ -87,6 +92,12 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	fromName, _ := m.nodeName(from)
 	if to == from {
 		return "", rpc.Refused(fmt.Sprintf("%s is on %s already.", w.Name, toName), "state", "")
+	}
+	if from != m.Self && m.Gone != nil && m.Gone(from) {
+		return m.moveOffline(w, from, to, fromName, toName)
+	}
+	if from != m.Self && m.Gone != nil && m.Online != nil && !m.Online(from) {
+		return "", rpc.Refused(fromName+" went offline under a minute ago: move "+w.Name+" again in a minute, or when it is back.", "state", "")
 	}
 	if why := m.down(from, fromName); why != "" {
 		return "", rpc.Refused(why+": move "+w.Name+" when it is back.", "state", "")
