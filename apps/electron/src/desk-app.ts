@@ -1,10 +1,13 @@
 import { app, BrowserWindow, Notification } from 'electron';
-import { CHANNELS } from '#src/bridge.ts';
 import type { Ports } from '#src/desk.ts';
 import type { Own } from '#src/own.ts';
 
 /** The desk's side in Electron: the dock badge and the tray's count, native notices, and the window a notice opens. */
-export function deskPorts(o: { own: Own; background: boolean; win: () => BrowserWindow | null; show: () => void }): Ports {
+export function deskPorts(o: {
+  own: Own;
+  background: boolean;
+  open: (nav: { screen: string; id: string; event: string } | null) => void;
+}): Ports {
   const shown = new Map<string, Notification>();
   return {
     setBadge: (t, n) => {
@@ -32,10 +35,6 @@ export function deskPorts(o: { own: Own; background: boolean; win: () => Browser
       shown.delete(id);
     },
     front: () => BrowserWindow.getFocusedWindow() !== null,
-    open: (n) => {
-      o.show();
-      const w = o.win();
-      if (n.target && w) w.webContents.send(CHANNELS.navigate, { screen: n.target.screen, id: n.target.id, event: 'notice' });
-    },
+    open: (n) => o.open(n.target ? { screen: n.target.screen, id: n.target.id, event: 'notice' } : null),
   };
 }
