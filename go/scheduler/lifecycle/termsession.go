@@ -27,8 +27,8 @@ type TermSessions interface {
 	PaneHolds(handle string, pid int) (holds, known bool)
 	// Tell delivers text to the running session as a message; an error is not delivered.
 	Tell(agent, op, text string) error
-	// IdleWithBackground is whether the agent's screen shows it idle at its prompt with background work running behind it.
-	IdleWithBackground(agent string) bool
+	// State is the one reading of what the agent's session is doing: its turn, its file and its screen's background work.
+	State(agent string) verdict.State
 }
 
 // sessionAlive, sessionBusy and tellSession are what a move asks of the agent's terminal session.
@@ -37,27 +37,35 @@ func (m *Manager) sessionAlive(agent string) bool {
 	return status != ""
 }
 
-// sessionBusy: a session that is not idle is busy, a permission prompt and an unreadable file included.
-func (m *Manager) sessionBusy(agent string) bool {
-	_, status := m.termSession(agent)
-	st := verdict.AgentState(verdict.Input{Status: status})
-	return st != verdict.Closed && !verdict.SafeToMove(st)
+// agentState is the one reading of the agent's session; Closed with no terminal host.
+func (m *Manager) agentState(agent string) verdict.State {
+	if m.TermRun == nil {
+		return verdict.Closed
+	}
+	return m.TermRun.State(agent)
 }
+
+// sessionBusy: a session that is not plainly idle is busy, a permission prompt, an unreadable file and background work included.
+func (m *Manager) sessionBusy(agent string) bool { return m.agentState(agent).Engaged() }
 
 // turnBusy is sessionBusy, except that with ClearPastBackgroundKey on, a turn that has ended with only background work running is not busy.
 func (m *Manager) turnBusy(agent string) bool {
-	return m.sessionBusy(agent) && !(m.Settings.Flag(settings.ClearPastBackgroundKey, false) && m.TermRun.IdleWithBackground(agent))
+	const clearsPastBackground = false // the setting's default
+	st := m.agentState(agent)
+	return st.Engaged() && (!st.PastTurn() || !m.Settings.Flag(settings.ClearPastBackgroundKey, clearsPastBackground))
 }
 
 // turnRunning is sessionBusy except for a turn that has ended with only background work running.
 func (m *Manager) turnRunning(agent string) bool {
-	return m.sessionBusy(agent) && !m.TermRun.IdleWithBackground(agent)
+	st := m.agentState(agent)
+	return st.Engaged() && !st.PastTurn()
 }
 
 // wallBusy is sessionBusy for a move at a usage wall: a turn that has ended with only background work running, work nothing it owes waits on,
 // is not busy. The move stops that work and the next session is told what it stopped.
 func (m *Manager) wallBusy(agent string) bool {
-	return m.sessionBusy(agent) && !(m.TermRun.IdleWithBackground(agent) && must(m.Delivery.BgOwesNothing(m.Q, agent)))
+	st := m.agentState(agent)
+	return st.Engaged() && (!st.PastTurn() || !must(m.Delivery.BgOwesNothing(m.Q, agent)))
 }
 
 func (m *Manager) termSession(agent string) (int, string) {

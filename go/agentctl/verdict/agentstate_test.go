@@ -14,7 +14,7 @@ func TestAgentStateFromStatusWaitingForAndTurn(t *testing.T) {
 		{"busy", Input{Status: "busy"}, Working},
 		{"idle", Input{Status: "idle"}, Idle},
 		{"idle with background work", Input{Status: "idle", Screen: ScreenBackground}, IdleWithBackground},
-		{"busy ignores background work", Input{Status: "busy", Screen: ScreenBackground}, Working},
+		{"a busy file over a prompt with background work is past its turn", Input{Status: "busy", Screen: ScreenBackground}, IdleWithBackground},
 		{"permission prompt", Input{Status: "waiting", WaitingFor: "permission to run Bash"}, WaitingPermission},
 		{"permission, any case", Input{Status: "waiting", WaitingFor: "Permission"}, WaitingPermission},
 		{"question", Input{Status: "waiting", WaitingFor: "question"}, Dialog},
@@ -27,6 +27,7 @@ func TestAgentStateFromStatusWaitingForAndTurn(t *testing.T) {
 		{"turn working beats no file", Input{Turn: TurnWorking}, Working},
 		{"turn idle beats a busy file", Input{Status: "busy", Turn: TurnIdle}, Idle},
 		{"turn idle beats a prompt", Input{Status: "waiting", WaitingFor: "permission", Turn: TurnIdle}, Idle},
+		{"turn idle with background work", Input{Status: "busy", Turn: TurnIdle, Screen: ScreenBackground}, IdleWithBackground},
 	} {
 		if got := AgentState(c.in); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
@@ -34,14 +35,20 @@ func TestAgentStateFromStatusWaitingForAndTurn(t *testing.T) {
 	}
 }
 
+// Each narrower question is a method on the one state: the answers over every state.
 func TestFoldsOverEveryState(t *testing.T) {
 	all := []State{Unknown, Starting, Working, IdleWithBackground, Idle, WaitingPermission, Dialog, ShellLeft, Closed}
 	busy := map[State]bool{Working: true}
 	blocked := map[State]bool{WaitingPermission: true, Dialog: true}
 	safe := map[State]bool{Idle: true}
+	past := map[State]bool{IdleWithBackground: true}
+	typeable := map[State]bool{Idle: true, IdleWithBackground: true}
 	for _, s := range all {
-		if Busy(s) != busy[s] || Blocked(s) != blocked[s] || SafeToMove(s) != safe[s] {
-			t.Errorf("state %d: busy %v blocked %v safe %v", s, Busy(s), Blocked(s), SafeToMove(s))
+		engaged := s != Idle && s != Closed
+		if s.Busy() != busy[s] || s.Blocked() != blocked[s] || s.SafeToMove() != safe[s] || s.PastTurn() != past[s] ||
+			s.Typeable() != typeable[s] || s.Engaged() != engaged {
+			t.Errorf("state %d: busy %v blocked %v safe %v past %v typeable %v engaged %v", s, s.Busy(), s.Blocked(), s.SafeToMove(),
+				s.PastTurn(), s.Typeable(), s.Engaged())
 		}
 	}
 }

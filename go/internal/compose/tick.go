@@ -9,7 +9,6 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -285,7 +284,7 @@ func (reconcileTerm) TrustPromptGone(string) bool        { return true }
 func (reconcileTerm) ScreenBlocker(string) *term.Blocker { return nil }
 func (t reconcileTerm) IdleNow(handle string) bool {
 	agent := t.p.agentAt(handle)
-	return agent != "" && t.p.sessionStatus(agent) == "idle"
+	return agent != "" && t.p.agentState(agent).Typeable()
 }
 
 // tickHost is tick.Host over the terminal agents' sessions, with terminals.
@@ -301,9 +300,9 @@ func (h tickHost) SessionAlive(agent string) bool {
 	return h.terminals && h.p.sessionStatus(agent) != ""
 }
 
-// SessionIdle: the session file says idle (a restart must not cut a turn short).
+// SessionIdle: its turn has ended, background work or not (a restart must not cut a turn short).
 func (h tickHost) SessionIdle(agent string) bool {
-	return h.terminals && verdict.SafeToMove(verdict.AgentState(verdict.Input{Status: h.p.sessionStatus(agent)}))
+	return h.terminals && h.p.agentState(agent).Typeable()
 }
 
 // RunningAccount is the account the terminal session runs under; "" when unknown, which never contradicts the recorded account.

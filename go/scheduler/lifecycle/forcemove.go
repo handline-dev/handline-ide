@@ -48,7 +48,7 @@ func (v *Mover) MoveNow(agent, dest, by string, stop func() error) (ok bool, sai
 	row := must(db.GetAgentState(m.Q, agent))
 	s := must(db.LiveSwitch(m.Q, row, m.now()))
 	if s != nil && s.Phase == db.SwitchSaving && wallTrigger(s.Cause) && strings.HasPrefix(s.Waits, BackgroundWaits) &&
-		row.State != states.Handoff && row.State != states.Stalled && m.TermRun.IdleWithBackground(agent) &&
+		row.State != states.Handoff && row.State != states.Stalled && m.agentState(agent).PastTurn() &&
 		must(db.InFlightFor(m.Q, agent)) == nil {
 		ok, said = v.moveOffBackground(agent, dest, by, s, row)
 		return ok, said, nil

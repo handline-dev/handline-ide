@@ -15,6 +15,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/lock"
@@ -396,11 +397,7 @@ func under(parent map[int]int, pid, root int) bool {
 	return false
 }
 
-// IdleWithBackground reads the agent's terminal screen; no terminal on the row reads as no.
-func (t termRun) IdleWithBackground(agent string) bool {
-	handle, err := db.Terminal(t.p.db, agent)
-	return err == nil && handle != "" && t.p.LC.term.IdleWithBackground(handle)
-}
+func (t termRun) State(agent string) verdict.State { return t.p.agentState(agent) }
 
 func (t termRun) Tell(agent, _, text string) error {
 	sess, err := findSession(t.p.home, t.p.db, agent, t.p.panePid)

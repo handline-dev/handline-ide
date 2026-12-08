@@ -349,7 +349,8 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) {
 			typing := d.typing()
 			if d.cfg.Session != nil {
-				typing.Controls = d.cfg.Session().Controls // a Chat session takes a folder by being resumed with it
+				session := d.cfg.Session()
+				typing.Controls, typing.State = session.Controls, session.State // a Chat session takes a folder by being resumed with it
 			}
 			access.Register(s, d.cfg.Home, func(topic, typ string, data map[string]any) error {
 				_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})

@@ -461,7 +461,7 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 		}
 		waits, logged := "the turn to end", "the turn to end"
 		bg := v.E.BackgroundWork(m.Q, agent)
-		onBg := bg.Words != "" && m.TermRun.IdleWithBackground(agent)
+		onBg := bg.Words != "" && m.agentState(agent).PastTurn()
 		if onBg {
 			waits, logged = BackgroundWaits+bg.Words, BackgroundWaits+bg.Lines
 		}

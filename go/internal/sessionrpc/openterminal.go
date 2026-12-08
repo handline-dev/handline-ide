@@ -31,7 +31,7 @@ func (e *Env) openTerminal(c *rpc.Conn, params map[string]any) (any, error) {
 			}
 			return done(true, agent+": started in its terminal", nil)
 		}
-		if handle := row.Terminal.String; !e.Term.IdleNow(handle) || e.Term.IdleWithBackground(handle) {
+		if !e.plainlyIdle(agent) {
 			return done(true, agent+": opens in its terminal when its turn ends, and any background work with it", nil)
 		}
 		// Kept as the session-mode pass keeps its own move, so the pass does not restart this session again.

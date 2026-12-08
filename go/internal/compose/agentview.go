@@ -6,9 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -29,7 +27,6 @@ import (
 type rowSessions struct {
 	p         *Parts
 	terminals bool
-	turns     *turns.Tracker
 }
 
 func (r rowSessions) Structured(string) bool { return r.terminals }
@@ -43,22 +40,7 @@ func (r rowSessions) Alive(agent string) bool {
 }
 
 func (r rowSessions) Busy(agent string) bool {
-	if !r.terminals {
-		return false
-	}
-	in := verdict.Input{}
-	if r.turns != nil {
-		switch r.turns.State(agent) {
-		case turns.Working:
-			in.Turn = verdict.TurnWorking
-		case turns.Idle:
-			in.Turn = verdict.TurnIdle
-		}
-	}
-	if rec, _, found := r.p.terminalSession(agent, r.p.localTerminals()); found == sessionFound {
-		in.Status = rec.Status
-	}
-	return verdict.Busy(verdict.AgentState(in))
+	return r.terminals && r.p.agentState(agent).Busy()
 }
 
 // agentView builds the writer of agent_view rows: those of the terminal agents when terminals is on, and it drops the row of an agent
@@ -70,7 +52,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		HeldOn:   func(agent string) any { return p.heldOn(cfg.Nodes, agent) },
 		Away:     awayOf(cfg.Nodes),
 		Q:        q, Home: home,
-		Sessions:    rowSessions{p, terminals, cfg.Turns},
+		Sessions:    rowSessions{p, terminals},
 		Background:  lc.Env,
 		Wakes:       lc.Manager,
 		Prompts:     &prompts.Env{DB: p.db, Home: home, Now: nowOf(cfg.Now)},
