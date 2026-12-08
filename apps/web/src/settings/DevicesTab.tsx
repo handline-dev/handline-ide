@@ -4,7 +4,7 @@
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { useSettings, useWrite } from '@handline/app-data';
+import { useServes, useSettings, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
@@ -15,7 +15,7 @@ import { blocksTurnOn } from '@handline/app-core/devices';
 import { ArchiveX, Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
-import { confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
+import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { leaveCluster } from '#src/connection/join.tsx';
@@ -43,9 +43,11 @@ import { clockOrDay } from '#src/format/time.ts';
 type Devices = ReturnType<typeof useDevices>;
 
 function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
+  const renames = useServes('device.rename').served && q.canRename(r);
   return (
     <>
       <MenuItem onClick={open}>Open</MenuItem>
+      {renames && <MenuItem onClick={() => void askRename(r, (name) => q.rename(r, name))}>Rename…</MenuItem>}
       {r.runner && r.mine && (
         <>
           <MenuSeparator />

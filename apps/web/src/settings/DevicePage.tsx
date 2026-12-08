@@ -2,12 +2,12 @@ import { pct } from '#src/format/count.ts';
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useNameOf, useServes } from '@handline/app-data';
 import { bytesText } from '@handline/app-core/devices';
-import { BatteryMedium, Bot, Cpu, Ellipsis, MemoryStick, Plug, TriangleAlert } from 'lucide-react';
+import { BatteryMedium, Bot, Cpu, Ellipsis, MemoryStick, Pencil, Plug, TriangleAlert } from 'lucide-react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { MachineSections } from '#src/settings/MachineSections.tsx';
 import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
-import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
+import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Block } from '#src/settings/Meter.tsx';
 import { Bar, toneOf } from '#src/ui/Meter.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
@@ -89,6 +89,7 @@ function Resources({ row }: { row: DeviceRow }) {
 export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back: () => void }) {
   const Icon = KIND_ICON[row.kind ?? 'desktop'];
   const owner = useServes('device.make_master').served;
+  const renames = useServes('device.rename').served;
   const cluster = useCluster();
   return (
     <ScrollFade keep={`settings-device-${row.id}`} className="min-h-0 flex-1">
@@ -100,29 +101,40 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             back={back}
             backTo="Devices"
             end={
-              !row.master && (
-                <Menu
-                  side="bottom"
-                  align="end"
-                  trigger={
-                    <IconButton label={`More for ${row.name}`} className="size-7 rounded-md">
-                      <Ellipsis size={16} />
-                    </IconButton>
-                  }
-                >
-                  {row.runner && row.mine && (owner || (row.here && cluster)) && (
-                    <MenuItem
-                      disabled={q.pending !== null || row.state === 'offline' || !row.on}
-                      onClick={() => confirmMakeMaster(row.name, () => q.makeMaster(row))}
-                    >
-                      Make master…
+              <>
+                {renames && q.canRename(row) && (
+                  <IconButton
+                    label={`Rename ${row.name}`}
+                    className="size-7 rounded-md"
+                    onClick={() => void askRename(row, (name) => q.rename(row, name))}
+                  >
+                    <Pencil size={14} />
+                  </IconButton>
+                )}
+                {!row.master && (
+                  <Menu
+                    side="bottom"
+                    align="end"
+                    trigger={
+                      <IconButton label={`More for ${row.name}`} className="size-7 rounded-md">
+                        <Ellipsis size={16} />
+                      </IconButton>
+                    }
+                  >
+                    {row.runner && row.mine && (owner || (row.here && cluster)) && (
+                      <MenuItem
+                        disabled={q.pending !== null || row.state === 'offline' || !row.on}
+                        onClick={() => confirmMakeMaster(row.name, () => q.makeMaster(row))}
+                      >
+                        Make master…
+                      </MenuItem>
+                    )}
+                    <MenuItem danger onClick={() => confirmRevoke([row], (id) => q.revoke(id).then(back))}>
+                      Revoke…
                     </MenuItem>
-                  )}
-                  <MenuItem danger onClick={() => confirmRevoke([row], (id) => q.revoke(id).then(back))}>
-                    Revoke…
-                  </MenuItem>
-                </Menu>
-              )
+                  </Menu>
+                )}
+              </>
             }
           />
           <div className="flex items-center gap-3">

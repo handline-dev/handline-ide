@@ -6,7 +6,7 @@ import { blocksTurnOn } from '@handline/app-core/devices';
 import { ago } from '@handline/app-core/shared';
 import type { DeviceRow, State } from '#src/settings/data/devices.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { confirm, prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { failedLine, toastFailed } from '#src/ui/toastFailed.ts';
 
@@ -152,4 +152,11 @@ export function DeviceLine({ device }: { device: { name: string; online: boolean
       )}
     </span>
   );
+}
+
+/** The owner names a device again, as the cluster is renamed. */
+export async function askRename(row: Pick<DeviceRow, 'name'>, rename: (name: string) => Promise<unknown>) {
+  const next = (await prompt({ title: `Rename ${row.name}`, initial: row.name, submitText: 'Rename' }))?.trim();
+  if (!next || next === row.name) return;
+  rename(next).catch((e: unknown) => toastFailed('It was not renamed', e));
 }

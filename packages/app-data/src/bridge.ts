@@ -122,6 +122,7 @@ const rules: Record<string, Rule> = {
   'proposal.settled': proposalChanged,
   'device.paired': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.revoked': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
+  'device.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'people.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'people.list') }),
   'workspaces.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'workspaces.list') }),
   'nodes.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'node.status') }),
