@@ -51,7 +51,7 @@ test('a daemon that needs a newer client is refused with the fix', async () => {
 test('session started, text streamed, input sent, Esc sent, prompt answered', async () => {
   const { client, daemon } = setup();
   await client.start();
-  await client.subscribe(['agents', 'notifications']);
+  await client.subscribe(['agents', 'for_you']);
   const events: Event[] = [];
   client.onEvent((e) => events.push(e));
 
@@ -79,7 +79,7 @@ test('session started, text streamed, input sent, Esc sent, prompt answered', as
   // second turn runs to the permission prompt
   await client.sendInput(A, 'push again');
   daemon.settle();
-  await until(() => events.some((e) => e.type === 'prompt_asked'), 'prompt event');
+  await until(() => events.some((e) => e.type === 'for_you.opened'), 'prompt event');
   const [prompt] = await client.openPrompts(A);
   assert.equal(prompt.tool, 'Bash');
   assert.match(prompt.command!, /git push/);
@@ -309,7 +309,7 @@ test('a restart appends to the screen an attached client already shows', async (
 test('reconnect resumes at the newest event, replays nothing, and takes a fresh terminal frame', async () => {
   const { client, daemon, net } = setup();
   await client.start();
-  await client.subscribe(['agents', 'notifications']);
+  await client.subscribe(['agents', 'for_you']);
   await client.startSession(A);
   const view = await client.attachTerminal(A);
   const seen: number[] = [];

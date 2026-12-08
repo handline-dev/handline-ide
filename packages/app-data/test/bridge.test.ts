@@ -216,23 +216,26 @@ describe('accounts, status, operations, devices, prompts', () => {
     apply('operation.progress', { id: 'op1', state: 'running' }, { topic: 'operations' });
     expect(qc.getQueryData(qk.operation(D, 'op1'))).toMatchObject({ id: 'op1', state: 'running' });
   });
-  it("prompt_asked reads the agent's prompts and detail again", () => {
+  it("a prompt opening reads that agent's prompts and detail again; one closing reads every agent's prompts", () => {
     qc.setQueryData(qk.prompts(D, 'a'), { prompts: [] });
+    qc.setQueryData(qk.prompts(D, 'b'), { prompts: [] });
     qc.setQueryData(qk.agent(D, 'a'), agent('a'));
-    apply('prompt_asked', { agent: 'a' }, { topic: 'notifications', agent: 'a' });
+    apply('for_you.opened', { item: { kind: 'prompt', id: 'p1', agent: 'a' }, count: 1 }, { topic: 'for_you', agent: 'founder' });
     expect(stale(qk.prompts(D, 'a'))).toBe(true);
     expect(stale(qk.agent(D, 'a'))).toBe(true);
+    expect(stale(qk.prompts(D, 'b'))).toBe(false);
+    apply('for_you.closed', { kind: 'prompt', id: 'p1', count: 0 }, { topic: 'for_you', agent: 'founder' });
+    expect(stale(qk.prompts(D, 'b'))).toBe(true);
+  });
+  it('a for_you item that is not a prompt leaves the prompts alone', () => {
+    qc.setQueryData(qk.prompts(D, 'a'), { prompts: [] });
+    apply('for_you.opened', { item: { kind: 'task', id: '7', agent: 'a' }, count: 1 }, { topic: 'for_you' });
+    expect(stale(qk.prompts(D, 'a'))).toBe(false);
   });
   it('a pairing or a revoke reads the device list again', () => {
     qc.setQueryData(['d', D, 'devices'], { devices: [] });
     apply('device.paired', {}, { topic: 'devices' });
     expect(stale(['d', D, 'devices'])).toBe(true);
-  });
-  it('task_done, stall and account_out change no cache (the shell toasts them)', () => {
-    qc.setQueryData(qk.agents(D), { agents: [] });
-    for (const t of ['task_done', 'stall', 'account_out']) apply(t, {}, { topic: 'notifications' });
-    expect(qc.getQueryData(qk.agents(D))).toEqual({ agents: [] });
-    expect(stale(qk.agents(D))).toBe(false);
   });
 });
 

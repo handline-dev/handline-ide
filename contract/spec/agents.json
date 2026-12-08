@@ -3215,7 +3215,7 @@
    "x-app-cache": {
     "resource": "prompts",
     "id": "agent",
-    "feed": "notifications"
+    "feed": "for_you"
    },
    "x-since": 1,
    "errors": [

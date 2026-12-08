@@ -1,11 +1,7 @@
-// The notice model: the three lanes, merging, how long a toast stays, the list and its unread count, and events from the stream and the feed.
+// The notice model: merging, how long a toast stays, the list and its unread count.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Event as WireEvent } from '@handline/client';
-import { MAX_LIST, NEWS_MS, Notices, aboutOf, eventText, isMyTurn } from '#src/notices.ts';
-
-const ev = ({ cursor, topic, type, extra = {} }: { cursor: number; topic: string; type: string; extra?: Partial<WireEvent> }) =>
-  ({ cursor, topic, type, at: '', actor: null, agent: null, title: null, target: null, data: {}, ...extra }) as WireEvent;
+import { MAX_LIST, NEWS_MS, Notices } from '#src/notices.ts';
 
 function clock() {
   let t = 1_000_000;
@@ -148,42 +144,6 @@ test('dismissing hides the toasts and keeps the list', () => {
   assert.equal(n.list().length, 1);
 });
 
-test('an event is a line unless it asks for a decision, and one cursor is taken once', () => {
-  const n = new Notices(clock().now);
-  assert.equal(isMyTurn(ev({ cursor: 1, topic: 'notifications', type: 'prompt_asked' })), true);
-  assert.equal(isMyTurn(ev({ cursor: 1, topic: 'proposals', type: 'proposal.raised' })), true);
-  n.takeEvent(ev({ cursor: 1, topic: 'notifications', type: 'prompt_asked' }));
-  n.takeEvent(ev({ cursor: 2, topic: 'notifications', type: 'stall', extra: { agent: 'a.b' } }));
-  n.takeEvent(ev({ cursor: 2, topic: 'notifications', type: 'stall', extra: { agent: 'a.b' } }));
-  n.takeEvent(ev({ cursor: 3, topic: 'notifications', type: 'unknown_kind' }));
-  assert.deepEqual(
-    n.list().map((x) => [x.text, x.count]),
-    [['a.b is blocked', 1]],
-  );
-  assert.equal(
-    eventText(ev({ cursor: 4, topic: 'notifications', type: 'account_out', extra: { data: { account: 'alpha' } } })),
-    'Account alpha is out of usage',
-  );
-  assert.equal(
-    eventText(ev({ cursor: 4, topic: 'notifications', type: 'account_out', extra: { data: { account: 'alpha', label: 'Work' } } })),
-    'Account Work is out of usage',
-  );
-});
-
-test('agent events are filed under team, results under system', () => {
-  const t = 0;
-  const n = new Notices(() => t);
-  n.takeEvent({ cursor: 1, topic: 'notifications', type: 'task_done', agent: 'a', title: 'a done', data: {} } as unknown as WireEvent);
-  n.push({ level: 'ok', text: 'Applied' });
-  assert.deepEqual(
-    n.list().map((x) => [x.text, x.lane]),
-    [
-      ['Applied', 'system'],
-      ['a done', 'team'],
-    ],
-  );
-});
-
 test('the listeners hear when a toast runs out, so a screen that draws on change takes it down', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const c = clock();
@@ -206,15 +166,6 @@ test('with more than three on screen, news gives way before what needs the perso
     n.toasts().map((x) => x.text),
     ['c', 'b', 'blocked'],
   );
-});
-
-test('a finished task says whether the founder gave it, and says nothing when the daemon did not', () => {
-  const done = (data: Record<string, unknown>) =>
-    aboutOf(ev({ cursor: 1, topic: 'notifications', type: 'task_done', extra: { agent: 'a.b', data: { task: 7, ...data } } }));
-  assert.equal(done({ from_founder: true })?.fromFounder, true);
-  assert.equal(done({ from_founder: false })?.fromFounder, false);
-  assert.equal('fromFounder' in done({})!, false);
-  assert.equal('fromFounder' in done({ from_founder: 'yes' })!, false);
 });
 
 test('a kept notice changes in place: one row, its toast back on screen when shown, only in the list when not, gone when dropped', () => {
@@ -260,30 +211,4 @@ test('a kept notice changes in place: one row, its toast back on screen when sho
   n.drop('update');
   assert.equal(n.list().length, 0);
   assert.equal(n.toasts().length, 0);
-});
-
-test('an event carries what it is about', () => {
-  const n = new Notices();
-  n.takeEvent(
-    ev({
-      cursor: 1,
-      topic: 'notifications',
-      type: 'task_done',
-      extra: { agent: 'a.b', data: { task: 7, task_title: 'Fix it', result: 'PASS' } },
-    }),
-  );
-  n.takeEvent(ev({ cursor: 2, topic: 'notifications', type: 'task_done', extra: { agent: 'a.c', data: { task: 8 } } }));
-  n.takeEvent(ev({ cursor: 3, topic: 'notifications', type: 'stall', extra: { agent: 'a.b' } }));
-  n.takeEvent(ev({ cursor: 4, topic: 'notifications', type: 'account_out', extra: { data: { account: 'alpha' } } }));
-  n.takeEvent(ev({ cursor: 5, topic: 'proposals', type: 'proposal.settled', extra: { agent: 'a.d', data: { proposal: { id: 12 } } } }));
-  assert.deepEqual(
-    n.list().map((x) => [x.level, x.about]),
-    [
-      ['info', { agent: 'a.d', proposal: 12 }],
-      ['need', { account: 'alpha' }],
-      ['need', { agent: 'a.b' }],
-      ['info', { agent: 'a.c', task: 8 }],
-      ['info', { agent: 'a.b', task: 7, title: 'Fix it', result: 'PASS' }],
-    ],
-  );
 });

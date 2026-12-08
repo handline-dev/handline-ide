@@ -1,6 +1,5 @@
-// What the person is told, in three lanes: a decision stays in My turn (`isMyTurn`, a link and no notice), things to know about go to a list
-// with an unread count, and the result of what the person just did shows briefly (a toast) and stays in the list. Pure but for `now`.
-import type { Event as WireEvent } from '@handline/client';
+// What the person is told about their own calls: the result shows briefly (a toast) and stays in a list with an unread count. Pure but
+// for `now`.
 
 /** `need` is what waits for the person (a stall, an account out), `fail` a call of theirs that failed; `ok` and `info` are news. */
 export type NoticeLevel = 'need' | 'fail' | 'ok' | 'info';
@@ -13,10 +12,6 @@ export interface Notice {
   /** How many times the same text came within `MERGE_MS`. */
   count: number;
   read: boolean;
-  /** Where the list files it: `team` for what agents did, `system` for the rest (results of what the person did, accounts). */
-  lane: NoticeLane;
-  /** What a finished task adds to the line: who closed it, which task, its title and the first line of its evidence. */
-  about?: NoticeAbout;
   /** The daemon's own words behind a failure line, shown only behind "Details". */
   details?: string;
   /** Asks again what failed (a failure line's "Try again"). */
@@ -35,83 +30,12 @@ export interface Live {
   /** `stay`: pressing it leaves the toast up (Details); any other button reads the notice and closes the toast. */
   actions?: { label: string; run: () => void; primary?: boolean; stay?: boolean }[];
 }
-export interface NoticeAbout {
-  agent?: string;
-  account?: string;
-  proposal?: number;
-  task?: number;
-  title?: string;
-  result?: string;
-  /** A finished task the founder gave or answers for; absent when the daemon did not say. */
-  fromFounder?: boolean;
-}
-export type NoticeLane = 'team' | 'system';
-
-/** What an event is about, from the event alone: the task of a task_done, the blocked agent, the account that is out, the settled proposal; null for any other event. */
-export function aboutOf(e: Pick<WireEvent, 'type' | 'agent' | 'data'>): NoticeAbout | null {
-  const d = (e.data ?? {}) as {
-    task?: unknown;
-    task_title?: unknown;
-    result?: unknown;
-    from_founder?: unknown;
-    account?: unknown;
-    proposal?: { id?: unknown };
-  };
-  const agent = e.agent ? { agent: e.agent } : {};
-  switch (e.type) {
-    case 'task_done':
-      return {
-        ...agent,
-        ...(typeof d.task === 'number' ? { task: d.task } : {}),
-        ...(typeof d.task_title === 'string' && d.task_title ? { title: d.task_title } : {}),
-        ...(typeof d.result === 'string' && d.result ? { result: d.result } : {}),
-        ...(typeof d.from_founder === 'boolean' ? { fromFounder: d.from_founder } : {}),
-      };
-    case 'stall':
-      return agent;
-    case 'account_out':
-      return typeof d.account === 'string' && d.account ? { account: d.account } : null;
-    case 'proposal.settled':
-      return typeof d.proposal?.id === 'number' ? { ...agent, proposal: d.proposal.id } : null;
-    default:
-      return null;
-  }
-}
-
 export const MERGE_MS = 60_000;
 /** News goes by itself after this long; a need and a failure stay until the person opens or closes them. */
 export const NEWS_MS = 6000;
 export const stays = (level: NoticeLevel): boolean => level === 'need' || level === 'fail';
 export const MAX_TOASTS = 3;
 export const MAX_LIST = 100;
-
-/** Events that ask for a decision: they are counted in My turn, so the bell only links to it. */
-export const isMyTurn = (e: Pick<WireEvent, 'topic' | 'type'>): boolean =>
-  (e.topic === 'notifications' && e.type === 'prompt_asked') || (e.topic === 'proposals' && e.type === 'proposal.raised');
-
-/** The line for an event worth knowing about, or null for one that is not (a decision, or a topic the list does not carry). */
-export function eventText(e: Pick<WireEvent, 'topic' | 'type' | 'agent' | 'title' | 'data'>): string | null {
-  if (isMyTurn(e)) return null;
-  const d = e.data as { task?: unknown; task_title?: unknown; account?: unknown; label?: unknown };
-  switch (e.type) {
-    case 'task_done':
-      return typeof d.task === 'number'
-        ? `T${d.task} done${typeof d.task_title === 'string' ? ` · ${d.task_title}` : ''}`
-        : (e.title ?? 'A task is done');
-    case 'stall':
-      return e.title ?? `${e.agent ?? 'An agent'} is blocked`;
-    case 'account_out':
-      return e.title ?? `Account ${d.label ?? d.account ?? ''} is out of usage`.replace('  ', ' ');
-    case 'proposal.settled':
-      return e.title ?? 'A proposal was settled';
-    default:
-      return null;
-  }
-}
-
-const TEAM_EVENTS = new Set(['task_done', 'stall', 'proposal.settled']);
-/** Events that wait for the person: they stay on screen until opened or closed. */
-const NEEDS_YOU = new Set(['stall', 'account_out']);
 
 export class Notices {
   private all: Notice[] = []; // newest first
@@ -120,7 +44,6 @@ export class Notices {
   private left = new Map<number, number>(); // id -> ms left while its clock is stopped
   private holds = new Map<number, Set<Hold>>(); // who keeps a toast's clock stopped: the pointer over it, the keyboard focus in it
   private away = false; // the window is hidden or not focused: no clock runs
-  private seen = new Set<number>(); // wire cursors already taken, so a feed read and a live event do not count twice
   private nextId = 1;
   private listeners = new Set<() => void>();
   private now: () => number;
@@ -137,23 +60,9 @@ export class Notices {
   }
 
   /** Adds a notice, or counts it again when the same text came within a minute. It is shown at once. */
-  push({
-    level,
-    text,
-    lane = 'system',
-    about,
-    details,
-    retry,
-  }: {
-    level: NoticeLevel;
-    text: string;
-    lane?: NoticeLane;
-    about?: NoticeAbout;
-    details?: string;
-    retry?: () => void;
-  }): Notice {
+  push({ level, text, details, retry }: { level: NoticeLevel; text: string; details?: string; retry?: () => void }): Notice {
     const at = this.now();
-    const same = this.all.find((n) => n.level === level && n.text === text && n.lane === lane && at - n.at < MERGE_MS);
+    const same = this.all.find((n) => n.level === level && n.text === text && at - n.at < MERGE_MS);
     const n = same ?? {
       id: this.nextId++,
       level,
@@ -161,8 +70,6 @@ export class Notices {
       at,
       count: 0,
       read: false,
-      lane,
-      ...(about ? { about } : {}),
       ...(details ? { details } : {}),
     };
     if (retry) n.retry = retry;
@@ -185,7 +92,7 @@ export class Notices {
     // A new object each time: a toast already on screen is drawn again with the new title, line and buttons.
     const n: Notice = old
       ? { ...old, level, text, live, at, read: false }
-      : { id: this.nextId++, level, text, at, count: 1, read: false, lane: 'system', key, live };
+      : { id: this.nextId++, level, text, at, count: 1, read: false, key, live };
     this.all = [n, ...this.all.filter((x) => x !== old)].slice(0, MAX_LIST);
     this.left.delete(n.id);
     if (show) this.onScreen.set(n.id, null);
@@ -222,20 +129,6 @@ export class Notices {
     const timer: unknown = setTimeout(() => this.emit(), Math.max(when - this.now(), 0) + 1);
     // Under Node a pending timer would keep a finished process (a test) alive; a browser's handle is a number and has no unref.
     if (typeof timer === 'object' && timer !== null && 'unref' in timer && typeof timer.unref === 'function') timer.unref();
-  }
-
-  /** Takes an event from the stream or the feed once; a decision or an unknown kind is skipped. */
-  takeEvent(e: WireEvent): void {
-    if (this.seen.has(e.cursor)) return;
-    this.seen.add(e.cursor);
-    const text = eventText(e);
-    if (text)
-      this.push({
-        level: NEEDS_YOU.has(e.type) ? 'need' : 'info',
-        text,
-        lane: TEAM_EVENTS.has(e.type) ? 'team' : 'system',
-        about: aboutOf(e) ?? undefined,
-      });
   }
 
   /** The list, newest first. */

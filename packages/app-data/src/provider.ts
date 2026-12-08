@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useSelected, useStore } from '@handline/app-react';
 import type { Topic } from '@handline/client';
 import { createBridge, resume, resync } from '#src/bridge.ts';
-import { readAway } from '#src/away.ts';
 import { placesHeld } from '#src/chat.ts';
 import { retryDelay, retryRead } from '#src/errors.ts';
 
@@ -34,10 +33,7 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
     const offs = [
       store.client.onEvent((e) => bridge.push(e)),
       store.client.onGap(() => resync(queries, daemonId)),
-      store.client.onResume((r) => {
-        resume(queries, daemonId, placesHeld(queries));
-        void readAway(store.client, r.from, store.notices);
-      }),
+      store.client.onResume(() => resume(queries, daemonId, placesHeld(queries))),
     ];
     return () => {
       for (const off of offs) off();
