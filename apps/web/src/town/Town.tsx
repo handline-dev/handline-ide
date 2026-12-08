@@ -1,6 +1,6 @@
 // The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
 // per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import { useNow } from '#src/format/time.ts';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -9,7 +9,9 @@ import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
 import { labelOf, opened, workspaceOf } from '#src/layout/kinds.tsx';
+import { agentOf } from '#src/layout/screenLayout.ts';
 import { useGoesOver } from '#src/layout/openTab.tsx';
+import { takeCarried } from '#src/layout/carry.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
@@ -250,6 +252,15 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
     waiting.current = null;
     toAgent(key);
   });
+  // Come from the IDE: what it showed comes up here, an agent's chat in that agent's office.
+  const arrive = useEffectEvent(() => {
+    for (const c of takeCarried()) {
+      const { agent: bare } = splitSpace(c.opens);
+      if (bare.startsWith('chat:')) toAgent(agentOf(c.opens) ?? bare);
+      else show(c.opens, c.title);
+    }
+  });
+  useEffect(() => arrive(), []);
   useGoesOver({
     agent: toAgent,
     page: (kind, label) => {

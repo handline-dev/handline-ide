@@ -7,6 +7,7 @@ import { type IconFor } from '#src/Workspace.tsx';
 import { opensIn } from '#src/connection/clusters.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
+import { openTabsOf, useCarryOut } from '#src/layout/carry.ts';
 import { PANE_PLACE } from '#src/layout/paneGrip.tsx';
 import { CLOSED_KEPT, type Action } from '#src/layout/tree.ts';
 import { DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox } from '#src/ui/dnd.tsx';
@@ -150,6 +151,8 @@ export function TownWindows({
     act({ type: 'show', opens, title, pane: focus, side: narrow ? 'right' : other(pressed.current) });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
   useOpensOver((opens) => open(opens, labelOf(opens)));
+  // Gone to the IDE, the windows' tabs open there as its own.
+  useCarryOut('town', () => openTabsOf(SIDES.flatMap((s) => w[s]?.root ?? [])));
   const place = (what: Moving, side: Side) => act({ type: 'place', what, side: narrow ? 'right' : side });
   const grip = useWindowGrip({ w, narrow, act, place, boxOf, halfOf: (x) => (x < rect().left + rect().width / 2 ? 'left' : 'right') });
   const tree = (a: Action) => act({ type: 'tree', action: a });

@@ -2,6 +2,7 @@
 // mode it was left in.
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';
+import { carryOut } from '#src/layout/carry.ts';
 
 export type AppMode = 'ide' | 'town';
 const KEY = 'mode';
@@ -12,6 +13,7 @@ export const appMode = mode.get;
 export const inTown = () => mode.get() === 'town';
 export const useInTown = () => useAppMode() === 'town';
 export function setAppMode(m: AppMode) {
+  if (m !== mode.get()) carryOut(mode.get());
   write(KEY, m);
   mode.set(m);
 }

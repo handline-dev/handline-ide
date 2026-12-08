@@ -21,6 +21,7 @@ import { OpenMenuHost } from '#src/layout/openable.tsx';
 import { ToastHost } from '#src/ui/toast.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useScreenLayout } from '#src/layout/screenLayout.ts';
+import { useIdeCarry } from '#src/layout/carry.ts';
 import { goneTabs, leftKeys } from '#src/layout/goneTabs.ts';
 import { Workspace } from '#src/Workspace.tsx';
 import { TownMode } from '#src/town/mode.tsx';
@@ -49,6 +50,7 @@ function App() {
   const [width, setWidth] = useState(sidebarWidth.initial);
   const [dragging, setDragging] = useState(false);
   const { shown, agent, page, onScreen, layout, focus, setFocus, select, selectPage, dispatch, reopenClosed } = useScreenLayout();
+  useIdeCarry({ layout, focus, town });
   // What the focused tab shows is what the palette offers again, newest first.
   useEffect(() => noteRecent(shown), [shown]);
   const root = useRef<HTMLDivElement>(null);

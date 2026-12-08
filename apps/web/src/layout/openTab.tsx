@@ -32,6 +32,8 @@ let shown: Open = () => {};
 export const setShownWorkspace = (open: Open) => {
   shown = open;
 };
+/** Opens in the workspace on screen, whatever layer is over it. */
+export const openOnScreen: Open = (opens, how, id) => shown(opens, how, id);
 let over: Open[] = [];
 /** While mounted and `on`, what opens from outside a pane opens through `open` (the latest given), not in the workspace under it. */
 export function useOpensOver(open: Open, on = true) {
