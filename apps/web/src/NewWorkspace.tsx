@@ -13,7 +13,7 @@ import { NameStep, type Draft, type Made } from '#src/workspace/NameStep.tsx';
 export const nameOf = (folder: string) => workspaceNameOf(baseName(folder));
 
 /** Where no folder picker is (a browser): the folder typed. */
-function Typed({ go, close }: { go: (folder: string) => void; close: Close<string> }) {
+function Typed({ go }: { go: (folder: string) => void }) {
   const [folder, setFolder] = useState('');
   const ready = !!folder.trim();
   const submitFolder = (e: SubmitEvent<HTMLFormElement>) => {
@@ -26,7 +26,6 @@ function Typed({ go, close }: { go: (folder: string) => void; close: Close<strin
         <Input autoFocus value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/path/to/folder" />
       </Field>
       <div className="flex justify-end gap-2 pt-1">
-        <Button onClick={() => close()}>Cancel</Button>
         <Button type="submit" variant="primary" icon={<ArrowRight />} disabled={!ready}>
           Next
         </Button>
@@ -36,7 +35,7 @@ function Typed({ go, close }: { go: (folder: string) => void; close: Close<strin
 }
 
 /** Clone: the repository's address; it is cloned on the machine the name step picks, and the team is made on it. */
-function Clone({ go, close }: { go: (url: string) => void; close: Close<string> }) {
+function Clone({ go }: { go: (url: string) => void }) {
   const [url, setUrl] = useState('');
   const ready = !!url.trim();
   const submitClone = (e: SubmitEvent<HTMLFormElement>) => {
@@ -49,7 +48,6 @@ function Clone({ go, close }: { go: (url: string) => void; close: Close<string> 
         <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/you/project.git" />
       </Field>
       <div className="flex justify-end gap-2 pt-1">
-        <Button onClick={() => close()}>Cancel</Button>
         <Button type="submit" variant="primary" icon={<ArrowRight />} disabled={!ready}>
           Next
         </Button>
@@ -90,11 +88,11 @@ function Start({ close }: { close: Close<Made> }) {
   const fromFolder = (folder: string, { here = false } = {}) => name({ icon: <FolderOpen />, base: nameOf(folder), folder, here });
   const fromUrl = (url: string) => name({ icon: <GitBranch />, base: workspaceNameOf(repoName(url)), url });
   if (draft) return <NameStep draft={draft} onBack={() => name(null)} onMade={close} />;
-  if (step === 'type') return <Typed go={(folder) => fromFolder(folder)} close={() => close()} />;
+  if (step === 'type') return <Typed go={(folder) => fromFolder(folder)} />;
   if (step === 'clone')
     return (
       <NeedsGit>
-        <Clone go={fromUrl} close={() => close()} />
+        <Clone go={fromUrl} />
       </NeedsGit>
     );
   const open = () =>
