@@ -4,7 +4,9 @@ import { foundersTurn } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite } from '@handline/app-data';
 import { Who } from '#src/ui/Who.tsx';
-import { Check, CornerDownRight, Eye, Flag, MoreHorizontal, Timer, Trash2, UserRound, X } from 'lucide-react';
+import { Check, CornerDownRight, Eye, Flag, MoreHorizontal, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
+import { useVerdictPress } from '#src/tools/Verdict.tsx';
+import { closeSendBack, useSendBackOpen } from '#src/tools/sendBackBox.ts';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useState } from 'react';
 import type { Attachments } from '#src/chat/attachments.tsx';
@@ -109,6 +111,8 @@ export function CommentBox({
   const picked = asked?.turn ? null : asked;
   const reply = picked ?? (turn ? turnReply(t) : null);
   const back = useGiveBack();
+  const verdict = useVerdictPress(t);
+  const backing = useSendBackOpen(t.id) && !!t.review?.ready;
   const giveBack = async () => {
     if (
       !(await confirm({
@@ -188,6 +192,12 @@ export function CommentBox({
     return ids.map((id) => ({ id, name: known.find((a) => a.id === id)?.name ?? '' }));
   };
   const send = (body: string, ids: string[] = []) => {
+    if (backing) {
+      const note = withImages(toRefs(dir, body), uploads(ids));
+      verdict.sendBack(note);
+      closeSendBack();
+      return;
+    }
     // One write: with a new assignee the daemon moves the task and tells the comment to it, never to the one it leaves.
     // An answer to a comment that asked the founder ends the wait: the open asks are closed with it.
     const answers = reply?.text.includes(`<@${me}>`) ? openAsks(t, me).map((r) => r.id) : [];
@@ -216,18 +226,29 @@ export function CommentBox({
   };
   // Answering the founder's turn, not handing the task on: the box ends the turn, and empty it gives the turn back with no words.
   const answering = !!turn && !picked && !to;
+  const backingRow = (
+    <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      <Undo2 size={14} className="ml-1 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{`Send back to ${nameOf(t.to ?? '')}`}</span>
+      <IconButton className="size-6!" label="Cancel send back" onClick={closeSendBack}>
+        <X size={14} />
+      </IconButton>
+    </div>
+  );
   return (
     <Page>
       <Composer
         agent={box}
         commands={commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
-        sendLabel={answering ? 'Answer' : undefined}
-        onEmpty={answering ? { label: 'Give back', run: () => void giveBack() } : undefined}
+        sendLabel={backing ? 'Send back' : answering ? 'Answer' : undefined}
+        onEmpty={answering && !backing ? { label: 'Give back', run: () => void giveBack() } : undefined}
         locked={back.pending}
-        focusOn={picked || typing || quoted ? `${picked?.id ?? picked?.text}|${typing}|${quoted}` : undefined}
+        focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
         above={
-          answering ? null : !picked ? (
+          backing ? (
+            backingRow
+          ) : answering ? null : !picked ? (
             t.to && <WakeLine agent={t.to} />
           ) : (
             <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
@@ -242,13 +263,15 @@ export function CommentBox({
           )
         }
         placeholder={
-          to
-            ? `Comment and assign to ${nameOf(to)}`
-            : answering
-              ? `Your answer to ${nameOf(turn.by)}`
-              : reach.length
-                ? `Reply to ${reach.map(nameOf).join(', ')} on T${t.id}`
-                : `Comment on T${t.id}`
+          backing
+            ? 'What to change'
+            : to
+              ? `Comment and assign to ${nameOf(to)}`
+              : answering
+                ? `Your answer to ${nameOf(turn.by)}`
+                : reach.length
+                  ? `Reply to ${reach.map(nameOf).join(', ')} on T${t.id}`
+                  : `Comment on T${t.id}`
         }
         draft={draft}
         setDraft={setDraft}
