@@ -9,7 +9,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 )
 
-// held_on names the other machine an agent's session is on, with since when it is silent once it has been away SilentAfter.
+// held_on names the other machine an agent's session is on, with since when it was last heard once it has been down OfflineAfter (State).
 func TestHeldOnNamesTheMachineAndSinceWhenItIsSilent(t *testing.T) {
 	p, _, _, home := wired(t)
 	alice := teamtest.Key(t, home, "alice")
@@ -21,7 +21,7 @@ func TestHeldOnNamesTheMachineAndSinceWhenItIsSilent(t *testing.T) {
 	if err := db.SetTerminal(p.db, alice, "m0:%3", ""); err != nil {
 		t.Fatal(err)
 	}
-	reg.SetClock(func() time.Time { return time.Now().Add(nodes.SilentAfter) })
+	reg.SetClock(func() time.Time { return time.Now().Add(nodes.OfflineAfter + time.Second) })
 	if v := p.heldOn(reg, alice).(map[string]any); v["silent_since"] != nil {
 		t.Fatalf("this machine is never silent: %v", v)
 	}
@@ -32,7 +32,7 @@ func TestHeldOnNamesTheMachineAndSinceWhenItIsSilent(t *testing.T) {
 	if v := p.heldOn(reg, alice).(map[string]any); v["silent_since"] != nil || v["node"] != "n1" {
 		t.Fatalf("silent a moment: %v", v)
 	}
-	reg.SetClock(func() time.Time { return time.Now().Add(nodes.SilentAfter) })
+	reg.SetClock(func() time.Time { return time.Now().Add(nodes.OfflineAfter + time.Second) })
 	if v := p.heldOn(reg, alice).(map[string]any); v["silent_since"] == nil || v["node"] != "n1" {
 		t.Fatalf("the view of a silent machine: %v", v)
 	}

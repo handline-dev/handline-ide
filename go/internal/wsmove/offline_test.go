@@ -1,10 +1,19 @@
 package wsmove
 
 import (
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -13,12 +22,19 @@ func offline(t *testing.T) (r *rigged, reclaimed *[]string) {
 	r = rig(t)
 	storetest.Exec(t, r.m.DB, `UPDATE workspaces SET machine = 'r1', added_folders = '["/w/notes"]',
 		origins = '{"/w/shop":"git@example.com:o/shop.git"}'`)
-	r.m.Online = func(string) bool { return false }
-	r.m.Gone = func(node string) bool { return node == "r1" }
+	r.m.State = func(string) nodes.State {
+		return nodes.State{Since: time.Now().Add(-2 * nodes.OfflineAfter), Why: nodes.DownOffline}
+	}
+	r.m.Pushed = func(_ string, task int64) (string, string, error) {
+		if task == 7 {
+			return "air-work", "0123456789abcdef", nil
+		}
+		return "", "", nil
+	}
 	r.sessions["a1"].busy = 1 << 30 // a turn that never ends: there, none can
 	var got []string
-	r.m.Reclaim = func(node, why string, agents []string) error {
-		got = append(got, node+": "+why+": "+strings.Join(agents, ","))
+	r.m.Reclaim = func(node, why string, agents []string, pushed func(task int64) string) error {
+		got = append(got, node+": "+why+": "+strings.Join(agents, ","), pushed(7), pushed(8))
 		return nil
 	}
 	return r, &got
@@ -33,7 +49,8 @@ func TestAMoveOffAnOfflineMachineWaitsOnNoTurnClonesTheRemoteTakesTheSessionsBac
 	if r.machineOf(t) != "m0" || strings.Join(r.mini.clones, ";") != "git@example.com:o/shop.git /w/shop" {
 		t.Fatalf("machine %s clones %v", r.machineOf(t), r.mini.clones)
 	}
-	if strings.Join(*reclaimed, ";") != "r1: shop moved to Mac mini while it was offline: a1,a2" {
+	if strings.Join(*reclaimed, ";") != "r1: shop moved to Mac mini while it was offline: a1,a2;"+
+		"The last commit pushed is 012345678 on air-work; the work goes on from it.;None of its work was pushed from MacBook Air." {
 		t.Fatalf("reclaimed %v", *reclaimed)
 	}
 	if strings.Join(r.events, ",") != "hold,forget a1,forget a2,unhold" {
@@ -73,12 +90,72 @@ func TestAFailedCloneLeavesTheProjectOnTheOfflineMachine(t *testing.T) {
 
 func TestAMachineOfflineUnderAMinuteIsNotMovedOffYet(t *testing.T) {
 	r, reclaimed := offline(t)
-	r.m.Gone = func(string) bool { return false }
+	r.m.State = func(string) nodes.State { return nodes.State{Since: time.Now(), Why: nodes.DownNotHeard} }
 	_, err := r.m.Move("shop", "m0")
 	if err == nil || !strings.Contains(err.Error(), "MacBook Air went offline under a minute ago") {
 		t.Fatalf("err %v", err)
 	}
 	if r.machineOf(t) != "r1" || len(*reclaimed) != 0 || len(r.mini.ops) != 0 {
 		t.Fatal("a move went on")
+	}
+}
+
+// The pushed sentence reads a blobless clone of each folder's remote, served here by git daemon, and the clones are gone once done: the
+// task's commit on a pushed branch is named; a remote that cannot be read says so, and another folder's remote still answers.
+func TestThePushedSentenceReadsAClonedRemoteAndRemovesTheClone(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	root := t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		r := gitrun.Run(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		if r.RC != 0 {
+			t.Fatalf("git %v: %s", args, r.Stderr)
+		}
+		return strings.TrimSpace(r.Stdout)
+	}
+	served := filepath.Join(root, "served")
+	git(root, "init", "-q", "--bare", "-b", "main", filepath.Join(served, "shop.git"))
+	src := filepath.Join(root, "src")
+	git(root, "clone", "-q", filepath.Join(served, "shop.git"), src)
+	git(src, "commit", "-q", "--allow-empty", "-m", "first")
+	git(src, "push", "-q", "origin", "HEAD:main")
+	git(src, "checkout", "-q", "-b", "air-work")
+	git(src, "commit", "-q", "--allow-empty", "-m", "part (T7)") // local-ref-ok: a fixture id
+	git(src, "push", "-q", "origin", "air-work")
+	head := git(src, "rev-parse", "HEAD")
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	d := exec.Command("git", "daemon", "--export-all", "--reuseaddr", "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port), "--base-path="+served, served)
+	d.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-d.Process.Pid, syscall.SIGKILL); _ = d.Wait() })
+	url := fmt.Sprintf("git://127.0.0.1:%d/shop.git", port)
+	for end := time.Now().Add(10 * time.Second); exec.Command("git", "ls-remote", url).Run() != nil; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("git daemon did not answer")
+		}
+	}
+
+	m := &Mover{}
+	pushed, done := m.pushedOn([]string{fmt.Sprintf("git://127.0.0.1:%d/none.git", port), url}, "MacBook Air")
+	if got := pushed(7); got != "The last commit pushed is "+head[:9]+" on air-work; the work goes on from it." {
+		t.Fatalf("pushed: %q", got)
+	}
+	if got := pushed(8); !strings.HasPrefix(got, "What the remote holds of its work could not be read") {
+		t.Fatalf("one remote unread, the other without the task: %q", got)
+	}
+	left, _ := filepath.Glob(filepath.Join(os.TempDir(), "wsmove-pushed-*"))
+	done()
+	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "wsmove-pushed-*"))
+	if len(left) == 0 || len(after) >= len(left) {
+		t.Fatalf("clones before done %v, after %v", left, after)
 	}
 }

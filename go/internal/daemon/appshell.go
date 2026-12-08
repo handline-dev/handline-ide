@@ -239,7 +239,7 @@ func (d *Daemon) nodeMem(node string) *int {
 
 // machineView is a machine's row on the Cluster page: the master's from its own sampler and app, a lent one's from its newest heartbeat.
 func (d *Daemon) machineView(node string) *devices.Machine {
-	v := &devices.Machine{Online: d.nodes.Online(node)}
+	v := &devices.Machine{Online: d.nodes.State(node).Up}
 	var err error
 	if node == d.nodes.Self {
 		v.Version, v.UpdateTo = d.nodes.Version, d.newestVersion()

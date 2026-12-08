@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
@@ -134,7 +135,12 @@ func rig(t *testing.T) *rigged {
 			}
 			return nil, errors.New("not linked")
 		},
-		Online:   func(node string) bool { return node == "r1" },
+		State: func(node string) nodes.State {
+			if node == "r1" {
+				return nodes.State{Up: true}
+			}
+			return nodes.State{Since: time.Now(), Why: nodes.DownNotLinked}
+		},
 		Hold:     func(ws, why string) { r.held[ws] = why; r.events = append(r.events, "hold") },
 		Unhold:   func(ws string) { delete(r.held, ws); r.events = append(r.events, "unhold") },
 		Sessions: func() (Sessions, bool) { return ports, true }}
@@ -209,7 +215,7 @@ func TestAFailedCopyLeavesTheProjectWhereItWasAndSaysWhy(t *testing.T) {
 
 func TestAMoveFromOrToAMachineOffOrOfflineIsRefusedWithWords(t *testing.T) {
 	r := rig(t)
-	r.m.Online = func(string) bool { return false }
+	r.m.State = func(string) nodes.State { return nodes.State{Since: time.Now(), Why: nodes.DownNotLinked} }
 	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.HasSuffix(err.Error(), "MacBook Air is offline: shop can move there when it is back.") {
 		t.Fatalf("err %v", err)
 	}

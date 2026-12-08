@@ -247,7 +247,6 @@ var Defs = []Def{
 	cfg(nodes.BuildAutoKey, "Update lent machines", "Cluster", only, Bool, true),
 	cfg(nodes.BatteryKey, "Battery switch", "Cluster", only, Bool, false),
 	cfg(nodes.MoveOfferKey, "Move offer", "Cluster", only, Bool, nodes.MoveOfferDefault),
-	num(nodes.ReclaimKey, "Take back sessions after", "Cluster", only, 1, int64(nodes.ReclaimS)),
 	checked(cfg(usage.NetworkAddressesKey, "Network addresses", "Cluster", only, List, nil), "hosts"),
 	checked(cfg(leases.PortRangeKey, "Port range", "Cluster", only, Text, nil), "lo-hi"),
 	choice(cfg(keepawake.Key, "Keep awake", "Cluster", only, Choice, keepawake.Off), keepawake.Off, keepawake.On, keepawake.Working),

@@ -201,7 +201,7 @@ func (d *Daemon) wireNodes() error {
 		}
 	}
 	d.wireNodeReports()
-	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked}
+	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room}
 	d.nodes.Placer = placer
 	d.placer = placer
 	d.nodes.Turns = cfg.Turns

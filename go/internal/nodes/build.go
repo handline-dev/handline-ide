@@ -194,7 +194,7 @@ func (r *Registry) UpdateNode(node string) error {
 // ask records node's Update; with wait, it returns a channel closed when a heartbeat answer hands it over.
 func (r *Registry) ask(node string, wait bool) (chan struct{}, error) {
 	b, _, ok := r.Heard(node)
-	if !ok || !r.Online(node) {
+	if !ok || !r.State(node).Up {
 		return nil, rpc.Refused("it is offline", "build", "")
 	}
 	build := r.buildRefused(b)

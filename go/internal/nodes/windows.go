@@ -28,7 +28,7 @@ func (m remote) Run(node, agent, cwd, title, tag, command string, keepDone bool)
 // Windows is node's shell and command windows. An offline node is not waited on, nor one that left its terminals or its windows
 // unanswered since its last heartbeat (terminals).
 func (m remote) Windows(node string) (term.Windows, error) {
-	if !m.r.Online(node) {
+	if !m.r.State(node).Up {
 		return term.Windows{}, errors.New(m.r.nodeName(node) + " is offline")
 	}
 	var w term.Windows

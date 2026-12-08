@@ -145,7 +145,7 @@ func (d *Daemon) pressUpdate() (undo, present func()) {
 	}
 	machines := []string{d.nodes.Self}
 	for _, id := range d.nodeIDs() {
-		if id != d.nodes.Self && d.nodes.Online(id) {
+		if id != d.nodes.Self && d.nodes.State(id).Up {
 			machines = append(machines, id)
 		}
 	}
