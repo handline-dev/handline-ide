@@ -302,3 +302,33 @@ test('workspace.create and folder.clone on a lent machine: an On one takes it an
   );
   client.close();
 });
+
+test('workspace.move: an unknown machine is not_found; an Off or offline one, the target or the workspace own, is refused and it stays', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true, connected: false });
+  const move = (workspace: string, machine: string) =>
+    client.call('workspace.move', { workspace, machine, request_id: `mv-${workspace}-${machine}` });
+  const why = (reason: string) => (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === reason;
+  await assert.rejects(
+    move('handline', 'n-nope'),
+    (e: RpcError) => e.code === 'not_found' && e.data?.what === 'machine' && e.data?.name === 'n-nope',
+  );
+  await assert.rejects(move('handline', 'm-fake'), why('handline is on mac already.'));
+  await assert.rejects(move('handline', 'n-d-air'), why('Air is set to Off: handline can move there when it is back.'));
+  await assert.rejects(move('handline', 'n-d-studio'), why('Studio is offline: handline can move there when it is back.'));
+  assert.equal((await named(client, 'handline')).machine, 'm-fake');
+  daemon.spaces.putOn('handline', 'n-d-air');
+  await assert.rejects(move('handline', 'n-d-mini'), why('Air is set to Off: move handline when it is back.'));
+  daemon.spaces.putOn('handline', 'n-d-gone');
+  await assert.rejects(move('handline', 'm-fake'), why('n-d-gone is offline: move handline when it is back.'));
+  daemon.spaces.putOn('handline', 'n-d-studio');
+  await assert.rejects(move('handline', 'm-fake'), why('Studio is offline: move handline when it is back.'));
+  assert.equal((await named(client, 'handline')).machine, 'n-d-studio');
+  daemon.spaces.putOn('handline', 'n-d-mini');
+  await move('handline', 'm-fake');
+  assert.equal((await named(client, 'handline')).machine, 'm-fake');
+  client.close();
+});
