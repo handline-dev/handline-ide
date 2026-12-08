@@ -4,10 +4,9 @@ import { useState, type RefObject } from 'react';
 import { InCluster, useClusterName, useJoined, useOnline, useOwnJoined, type Joined } from '#src/connection/clusters.tsx';
 import { useDevices, useStartsHeld } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
-import { shell } from '#src/shell.ts';
 import { DeviceList } from '#src/sidebar/DeviceList.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { leaveCluster as leave } from '#src/connection/join.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 
 /** `host` is this device's name; `dot` the status dot's colour while work can start here. */
@@ -96,17 +95,3 @@ function JoinedRow({ id, cluster, open }: { id: string; cluster?: Joined; open: 
     </div>
   );
 }
-
-const leave = (id: string, name: string) =>
-  confirm({
-    title: `Leave ${name}?`,
-    message: id
-      ? `This Mac stops showing ${name}'s work and running its agents.`
-      : `This Mac stops running ${name}'s agents and goes back to its own board.`,
-    confirmText: 'Leave',
-    danger: true,
-    run: async () => {
-      const r = await shell()?.leaveCluster?.(id);
-      if (r && !r.ok) throw new Error(r.message);
-    },
-  });

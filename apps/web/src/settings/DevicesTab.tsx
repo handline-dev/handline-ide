@@ -13,13 +13,14 @@ import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { APP_LOCALE } from '@handline/app-core/shared';
-import { ArchiveX, Check, ChevronRight, Download, Link2, Plus } from 'lucide-react';
+import { ArchiveX, Check, ChevronRight, Download, Link2, LogOut, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
-import { joinWithLink } from '#src/connection/join.tsx';
+import { joinWithLink, leaveCluster } from '#src/connection/join.tsx';
+import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { shell } from '#src/shell.ts';
 import { toast } from '#src/ui/toast.tsx';
@@ -128,9 +129,14 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const keep = useKeepPlace(showOld);
   const all = useWrite('devices.update_all');
   useUpdateFailures(q.clusterUpdate);
+  const cluster = useCluster();
+  const ownJoined = useOwnJoined();
+  const clusterName = useClusterName()?.name || 'this cluster';
   const page = open ? q.rows.find((r) => r.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
+  // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
+  const joinedId = cluster || (ownJoined ? '' : null);
   const old = q.rows.filter((r) => r.stale);
   const updateAll = () =>
     all.mutate(
@@ -162,6 +168,11 @@ export function DevicesTab({ open: start }: { open?: string }) {
         <Button icon={<Plus />} onClick={() => void openPairSheet()}>
           Connect a device
         </Button>
+        {joinedId !== null && (
+          <Button icon={<LogOut />} onClick={() => void leaveCluster(joinedId, clusterName)}>
+            Leave
+          </Button>
+        )}
         {q.newest || behind || moving ? (
           <Button variant="primary" icon={<Download />} busy={all.isPending || !!moving} onClick={updateAll}>
             {moving || q.newest ? `Update to ${(moving || q.newest).split('+')[0]}` : 'Update all'}
