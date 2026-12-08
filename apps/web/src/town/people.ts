@@ -46,8 +46,9 @@ const NAME_OVER = 10;
 const HANDS_OVER = ACROSS_SEAT + DESK_D;
 /** How far in front of its turned chair one on a break stands, in metres. */
 const STAND_OFF = 0.2;
-/** How high a sofa sitter's feet hang, in metres: low, so it sits down in the cushion with its legs down its front. */
-const SOFA_FEET = 0.02;
+/** How far forward of its seat a sofa sitter's feet rest on the floor, in metres: at the sofa's front, so its hips are on the cushion and
+ *  its legs run down the front. */
+const SOFA_FEET = 0.1;
 /** A box in picture pixels. */
 export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
@@ -235,7 +236,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       continue;
     }
     const sofa = place.how === 'sofa';
-    const [fx, fy] = frame.toPixel(place.x, sofa ? SOFA_FEET : 0, place.z);
+    const [fx, fy] = frame.toPixel(place.x, 0, place.z + (sofa ? SOFA_FEET : 0));
     if (!sofa) cast.shadows.push(shadowAt(frame, place.x, place.z));
     // A sitter sinks into the sofa: only what stands well in front of it hides it. One standing is hidden by what stands nearer than its
     // body, never by the floor.
