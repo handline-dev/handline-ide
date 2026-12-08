@@ -32,6 +32,7 @@ function fakeIpc() {
     calls,
     click: (to: NavigateTo) => push.get(CHANNELS.navigate)!(null, to),
     fullScreen: (on: boolean) => push.get(CHANNELS.fullScreen)!(null, on),
+    wake: () => push.get(CHANNELS.wake)!(null, undefined),
   };
 }
 
@@ -53,6 +54,17 @@ test('onFullScreen tells the state at once and each change, until it is stopped'
   off();
   f.fullScreen(true);
   assert.deepEqual(seen, [false, true, false]);
+});
+
+test('onWake hears each wake until it is stopped', () => {
+  const f = fakeIpc();
+  const api = makeApi(f.ipc);
+  let woke = 0;
+  const off = api.onWake!(() => woke++);
+  f.wake();
+  off();
+  f.wake();
+  assert.equal(woke, 1);
 });
 
 test('a call that the shell fails comes back as a result, not a throw', async () => {

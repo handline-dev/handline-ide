@@ -110,6 +110,7 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
       if (lastToken !== null) cb(lastToken, lastWhy);
       return () => void tokenListeners.delete(cb);
     },
+    onWake: pushed(ipc, CHANNELS.wake),
     onFullScreen(cb) {
       fullListeners.add(cb);
       cb(full);
@@ -145,5 +146,15 @@ function kept<T>(ipc: Ipc, channel: string, ask?: () => Promise<T | null>) {
         });
       return () => void listeners.delete(cb);
     },
+  };
+}
+
+/** A channel the shell pushes on with no value: each listener hears each push until it stops listening. */
+function pushed(ipc: Ipc, channel: string): (cb: () => void) => () => void {
+  const listeners = new Set<() => void>();
+  ipc.on(channel, () => listeners.forEach((f) => f()));
+  return (cb) => {
+    listeners.add(cb);
+    return () => void listeners.delete(cb);
   };
 }
