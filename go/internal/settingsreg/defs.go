@@ -168,7 +168,7 @@ func checked(d Def, check string) Def {
 }
 
 // The phone notifications are the founder's own: any change of one takes their OK.
-const notifyOn, notifyOff = true, false
+const notifyOn = true
 
 func push(key, label string, def bool) Def {
 	return widens(cfg(key, label, "Notifications", only, Bool, def), Any)
@@ -278,11 +278,6 @@ var Defs = []Def{
 	push("push_review", "Review", notifyOn),
 	push("push_done", "Done", notifyOn),
 	push("push_by_hand", "Do by hand", notifyOn),
-	push("push_prompt_asked", "Agent asks", notifyOn),
-	push("push_task_done", "Task done", notifyOn),
-	push("push_stall", "Agent stalls", notifyOn),
-	push("push_account_out", "Account out", notifyOn),
-	push("push_only_away", "Only when away", notifyOff),
 	push("push_sound", "Sound", notifyOn),
 	// Workspace: how it is drawn
 	{Key: "icon", Label: "Icon", Group: "Workspace", Scopes: ws, Kind: Text, Default: "", store: storeWS},
