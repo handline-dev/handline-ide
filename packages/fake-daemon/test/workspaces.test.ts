@@ -321,7 +321,7 @@ test('workspace.create and folder.clone on a lent machine: an On one takes it an
   client.close();
 });
 
-test('workspace.move: an unknown machine is not_found; an Off or offline one, the target or the workspace own, is refused and it stays', async () => {
+test('workspace.move: an unknown machine is not_found; an Off or offline one, the target or the workspace own (offline under a minute), is refused and it stays', async () => {
   const { client, daemon } = setup();
   await client.start();
   daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
@@ -343,10 +343,46 @@ test('workspace.move: an unknown machine is not_found; an Off or offline one, th
   daemon.spaces.putOn('handline', 'n-d-gone');
   await assert.rejects(move('handline', 'm-fake'), why('n-d-gone is offline: move handline when it is back.'));
   daemon.spaces.putOn('handline', 'n-d-studio');
-  await assert.rejects(move('handline', 'm-fake'), why('Studio is offline: move handline when it is back.'));
+  await assert.rejects(
+    move('handline', 'm-fake'),
+    why('Studio went offline under a minute ago: move handline again in a minute, or when it is back.'),
+  );
   assert.equal((await named(client, 'handline')).machine, 'n-d-studio');
   daemon.spaces.putOn('handline', 'n-d-mini');
-  await move('handline', 'm-fake');
+  assert.equal(
+    (await move('handline', 'm-fake')).said,
+    "handline moved to mac: its agents' next sessions start there from their handoffs, and its folder on Mini is removed once the first has started.",
+  );
   assert.equal((await named(client, 'handline')).machine, 'm-fake');
+  client.close();
+});
+
+test('workspace.move off a machine offline over a minute takes it from its remote, naming a folder with none; a main folder with none is refused', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const ago = new Date(Date.now() - 12 * 60_000).toISOString();
+  daemon.admin.lend({ id: 'd-mba', name: 'MacBook Air', kind: 'mac', on: true, connected: false, lent: { online: false, last_seen: ago } });
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true, connected: false });
+  const move = (workspace: string, machine: string, n: string) =>
+    client.call('workspace.move', { workspace, machine, request_id: `mo-${n}` });
+  daemon.spaces.putOn('handline', 'n-d-mba');
+  await assert.rejects(
+    move('handline', 'n-d-studio', '1'),
+    (e: RpcError) => e.code === 'refused' && e.message === 'Studio is offline: handline can move there when it is back.',
+  );
+  const r = await move('handline', 'm-fake', '2');
+  assert.equal(
+    r.said,
+    "handline moved to mac from its remote: its agents' next sessions start there from their handoffs and their branches' last pushed " +
+      'commits. Work not pushed from MacBook Air stays there. /Users/me/Documents/recipe-site has no remote, so it stays on MacBook Air.',
+  );
+  assert.equal((await named(client, 'handline')).machine, 'm-fake');
+  await client.call('workspace.create', { name: 'garden', folder: '~/code/garden', request_id: 'mo-c' });
+  daemon.spaces.putOn('garden', 'n-d-mba');
+  await assert.rejects(
+    move('garden', 'm-fake', '3'),
+    (e: RpcError) => e.code === 'refused' && e.message === 'garden has no remote: its only copy is on MacBook Air.',
+  );
+  assert.equal((await named(client, 'garden')).machine, 'n-d-mba');
   client.close();
 });

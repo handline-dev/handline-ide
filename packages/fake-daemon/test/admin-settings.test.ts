@@ -43,6 +43,7 @@ const KEYS = [
   'worktree_remove_on_sleep',
   'agents_memory_max_gb',
   'node_battery_switch',
+  'move_offer',
   'node_build_auto',
   'node_reclaim_s',
   'cluster_name',
@@ -95,6 +96,25 @@ test('settings.get serves every SettingsValues key, a load limit reads back, and
   await client.call('setting.set', { key: 'keep_awake', value: 'working', request_id: 'l1-e' });
   const awake = (await client.call('settings.get', {})).values;
   assert.deepEqual([awake.keep_awake], ['working']);
+  client.close();
+});
+
+test('move_offer is a setting, off at first; node.status marks a machine the offer names only while it is on, and every row says', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  daemon.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true, lent: { move_offer: true } });
+  const offers = async () => (await client.call('node.status', {})).nodes.map((n) => [n.name, (n as Record<string, unknown>).move_offer]);
+  assert.equal((await client.call('settings.get', {})).values.move_offer, false);
+  assert.deepEqual(await offers(), [
+    ['mac', false],
+    ['Mac mini', false],
+  ]);
+  await client.call('setting.set', { key: 'move_offer', value: true, request_id: 'mo-1' });
+  assert.equal((await client.call('settings.get', {})).values.move_offer, true);
+  assert.deepEqual(await offers(), [
+    ['mac', false],
+    ['Mac mini', true],
+  ]);
   client.close();
 });
 

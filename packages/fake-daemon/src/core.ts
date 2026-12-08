@@ -148,6 +148,7 @@ export function coreCall({
         battery: null,
         version: MASTER_VERSION,
         updating: false,
+        move_offer: false,
       };
       const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
       return {

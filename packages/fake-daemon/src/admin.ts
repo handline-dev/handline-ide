@@ -155,6 +155,7 @@ export class FakeAdmin {
           load: null,
           battery: null,
           ...n.row,
+          move_offer: this.values.move_offer === true && n.row.move_offer === true,
           version,
           lacks,
           updating: this.clusterUpdate.updating(n.node),
@@ -370,7 +371,8 @@ export class FakeAdmin {
   /** The lent node a `machine` param names, null for the master's own; one not answering is refused. */
   reach = (machine: unknown): string | null => reachIn(machine, this.lentNodes(this.now()), this.devices);
   /** A machine a workspace.move names: its name and why it cannot take part now; undefined for an unknown node id. */
-  moveSide = (node: string) => moveSideIn(node, { rows: this.lentNodes(this.now()), devices: this.devices, masterOn: this.masterOn });
+  moveSide = (node: string) =>
+    moveSideIn(node, { rows: this.lentNodes(this.now()), devices: this.devices, masterOn: this.masterOn, now: Date.parse(this.now()) });
 
   settings(): Settings {
     const values = structuredClone(this.values) as Record<string, unknown>;
