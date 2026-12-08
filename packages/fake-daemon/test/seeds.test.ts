@@ -195,3 +195,19 @@ test('the town has billing speak in turn, a line every few ticks, and the script
   );
   d.settle();
 });
+
+test('seats-busy and alongside list no workspace of a temp: each temp is in its hirer’s workspace', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'seats-busy,alongside');
+  await client.start();
+  const { workspaces } = await client.call('workspaces.list', {});
+  assert.deepEqual(
+    workspaces.map((w) => w.name).filter((n) => /^a\d+$/.test(n)),
+    [],
+  );
+  const { agents } = await client.call('agents.list', {});
+  const ws = (key: string) => agents.find((a) => a.key === key)?.workspace;
+  for (const temp of ['a5', 'a6']) assert.equal(ws(temp), ws('handline.auditor')); // local-ref-ok, the fake's hirer
+  for (const temp of ['a7', 'a8', 'a9']) assert.equal(ws(temp), ws('handline.architect')); // local-ref-ok
+  client.close();
+});

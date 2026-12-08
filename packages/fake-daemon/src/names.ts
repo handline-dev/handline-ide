@@ -18,18 +18,18 @@ const workspaceKey = (seg: string) => {
   return k;
 };
 
-/** An agent's identity fields of AgentView. */
-export function identOf(key: string): { key: string; name: string; workspace: string; owner: string } {
+/** An agent's identity fields of AgentView; a temp is in the workspace of the agent it was hired from, as the daemon copies it. */
+export function identOf(key: string, hiredFrom = ''): { key: string; name: string; workspace: string; owner: string } {
   const seg = segment(key);
-  return { key, name: key === seg ? 'lead' : key.slice(seg.length + 1), workspace: workspaceKey(seg), owner: OWNER };
+  return { key, name: key === seg ? 'lead' : key.slice(seg.length + 1), workspace: workspaceKey(segment(hiredFrom || key)), owner: OWNER };
 }
 
 /** workspaces.list over the agents' keys, oldest first; a workspace renamed or made at a folder has its name, folder or added folders
- * by segment. Its lead is the agent named by the segment; once that one is retired, its oldest other agent that is not a seat leads it,
+ * by segment; a seat (hirers: seat to the agent it was hired from) is in its hirer's. Its lead is the agent named by the segment; once that one is retired, its oldest other agent that is not a seat leads it,
  * as the daemon hands a retired lead's workspace to next_lead. Its session_mode is chat unless set; icon and tint are listed only while set. */
 export function workspacesOf({
   agents,
-  seats = new Set(),
+  hirers = new Map(),
   names = new Map(),
   folders = new Map(),
   added = new Map(),
@@ -40,7 +40,7 @@ export function workspacesOf({
   machines = new Map(),
 }: {
   agents: readonly string[];
-  seats?: ReadonlySet<string>;
+  hirers?: ReadonlyMap<string, string>;
   names?: ReadonlyMap<string, string>;
   folders?: ReadonlyMap<string, string>;
   added?: ReadonlyMap<string, readonly string[]>;
@@ -50,10 +50,11 @@ export function workspacesOf({
   tints?: ReadonlyMap<string, number>;
   machines?: ReadonlyMap<string, string>;
 }): Workspace[] {
-  const segs = [...new Set(agents.map(segment))];
+  const segOf = (a: string) => segment(hirers.get(a) ?? a);
+  const segs = [...new Set(agents.map(segOf))];
   return segs
     .map((seg) => {
-      const leads = agents.filter((a) => segment(a) === seg && !seats.has(a));
+      const leads = agents.filter((a) => segOf(a) === seg && !hirers.has(a));
       const lead = leads.includes(seg) ? seg : (leads[0] ?? null);
       const folder = folders.get(seg) ?? `/fake/${seg}`;
       const more = [...(added.get(seg) ?? [])];

@@ -116,7 +116,7 @@ export interface TaskCounter {
 /** The agent's view, with task_count as the daemon counts it unless the fixture pins one. */
 export function view(s: Session, tasks: TaskCounter): AgentView {
   return {
-    ...identOf(s.fx.name),
+    ...identOf(s.fx.name, s.fx.view?.hired_from),
     role: s.fx.role,
     model: s.fx.model,
     effort: s.fx.effort,

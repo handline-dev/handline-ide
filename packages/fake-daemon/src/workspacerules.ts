@@ -101,7 +101,7 @@ export class FakeRules {
 
   /** The key who names, as addr.Resolve finds it: a key, an agent of workspace ws, an agent whose name no other has; else refused. */
   private agentKey(ws: string, who: string): string {
-    const agents = [...this.host.sessions.keys()].map(identOf);
+    const agents = [...this.host.sessions.keys()].map((k) => identOf(k));
     const named = agents.filter((a) => a.name === who);
     const hit = agents.find((a) => a.key === who) ?? named.find((a) => a.workspace === ws) ?? (named.length === 1 ? named[0] : undefined);
     if (!hit) throw invalidParams(`no agent ${who}`, 'value');

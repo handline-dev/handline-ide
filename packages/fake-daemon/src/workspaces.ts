@@ -10,6 +10,7 @@ import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorktrees } from '#src/worktrees.ts';
 import type { FakeProposals } from '#src/proposals.ts';
 import { SELF_NODE } from '#src/usage.ts';
+import { hiredFrom } from '#src/tempview.ts';
 
 interface Host {
   sessions: Map<string, Session>;
@@ -132,12 +133,14 @@ export class FakeWorkspaces {
   owns = (method: string): boolean => METHODS.test(method);
 
   list(): Workspace[] {
-    const seats = new Set([...this.host.sessions].filter(([, s]) => s.fx.view?.hired_from).map(([k]) => k));
+    const hirers = new Map(
+      [...this.host.sessions].flatMap(([k, s]) => (s.fx.view?.hired_from ? [[k, s.fx.view.hired_from] as const] : [])),
+    );
     // A workspace being made is listed at once, as the daemon's row is written before its lead starts.
     const keys = [...this.host.sessions.keys(), ...this.unborn()];
     return workspacesOf({
       agents: keys,
-      seats,
+      hirers,
       names: this.names,
       folders: this.folderOf(),
       added: this.added,
@@ -158,17 +161,17 @@ export class FakeWorkspaces {
   /** A seed's workspace on a lent machine, by its node id. */
   putOn = (seg: string, node: string) => void this.machines.set(seg, node);
   /** The node agent key's sessions run on: its workspace's machine. */
-  machineOf = (key: string): string => this.machines.get(segment(key)) ?? SELF_NODE;
+  machineOf = (key: string): string => this.machines.get(this.segOf(key)) ?? SELF_NODE;
 
   /** The folder agent key works in: its own, else its workspace's default. */
   folderFor(key: string): string | null {
-    const ws = this.list().find((w) => w.key === identOf(key).workspace);
+    const ws = this.list().find((w) => w.key === identOf(key, hiredFrom(this.host.sessions, key)).workspace);
     return this.works.get(key) ?? ws?.folder ?? null;
   }
 
   /** The session_mode of the workspace agent key belongs to. */
   modeOf(key: string): Workspace['session_mode'] {
-    return this.modes.get(segment(key)) ?? 'chat';
+    return this.modes.get(this.segOf(key)) ?? 'chat';
   }
 
   /** The name agent.create gives an agent of workspace (key or name) when none is typed: the first plain name free there, else ada-2, ada-3 and so on. */
@@ -192,7 +195,8 @@ export class FakeWorkspaces {
 
   /** Agent works in folder from now on: kept only when it is not its workspace's default. */
   settle(agent: string, folder: string): void {
-    if (folder === this.list().find((w) => w.key === identOf(agent).workspace)?.folder) this.works.delete(agent);
+    if (folder === this.list().find((w) => w.key === identOf(agent, hiredFrom(this.host.sessions, agent)).workspace)?.folder)
+      this.works.delete(agent);
     else this.works.set(agent, folder);
   }
 
@@ -262,7 +266,9 @@ export class FakeWorkspaces {
     return this.freeName(ws.name);
   }
 
-  private agentsOf = (seg: string) => [...this.host.sessions.keys()].filter((k) => segment(k) === seg);
+  /** The segment of the workspace agent key is in: a temp's is its hirer's. */
+  private segOf = (key: string) => segment(hiredFrom(this.host.sessions, key) || key);
+  private agentsOf = (seg: string) => [...this.host.sessions.keys()].filter((k) => this.segOf(k) === seg);
 
   /** workspace.create: the checkout the folder is in, then agent.create's operation for its lead. Another workspace's folder fails it.
    * No name: the folder's, else "workspace", the first free; no folder: a new one <projects_folder>/<name>. A role and base given are the

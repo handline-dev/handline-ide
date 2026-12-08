@@ -4,6 +4,7 @@ import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import { identOf } from '#src/names.ts';
 import type { Pending } from '#src/taskcomments.ts';
+import { hiredFrom } from '#src/tempview.ts';
 
 const SETTLED = new Set(['approved', 'rejected']);
 
@@ -114,7 +115,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
 function workspaceOf(d: ModuleHost, r: Pending, t: Task | undefined): string | null {
   const asker = typeof r.agent === 'string' ? r.agent : '';
   const key = (t ? [t.to, asker, t.from] : [asker]).find((a) => d.sessions.has(a));
-  const ws = key === undefined ? undefined : identOf(key).workspace;
+  const ws = key === undefined ? undefined : identOf(key, hiredFrom(d.sessions, key)).workspace;
   return ws !== undefined && d.spaces.list().some((w) => w.key === ws) ? ws : null;
 }
 
