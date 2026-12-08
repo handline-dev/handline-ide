@@ -201,8 +201,8 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   const sections = groups.length || joined || list.isSuccess ? groups : [{ workspace: null, agents: [] }];
   const { filters, set } = useGroupFilters();
   return (
-    // A filter shows its rows at once: a new group id and key draw them in place, with no slide from where they were.
-    <LayoutGroup key={JSON.stringify(filters)} id={JSON.stringify(filters)}>
+    // A filter shows its rows at once: a new group id draws them in place, with no slide from where they were.
+    <LayoutGroup id={JSON.stringify(filters)}>
       <AnimatePresence initial={false}>
         {pinned.length > 0 && (
           <Section
