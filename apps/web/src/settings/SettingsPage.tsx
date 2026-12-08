@@ -17,7 +17,7 @@ export function SettingsPage({
   /** A detail page's navigation bar, above all else. */
   bar?: ReactNode;
   /** None on a detail page, whose name the bar carries. */
-  title?: string;
+  title?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {

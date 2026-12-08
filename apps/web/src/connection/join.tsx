@@ -7,7 +7,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { useAction } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
-import { openModal } from '#src/ui/modal.tsx';
+import { confirm, openModal } from '#src/ui/modal.tsx';
 import { StepModal } from '#src/ui/StepModal.tsx';
 
 /** Join with a link; `link` given (a link the app was opened with) is filled in, and joins only once the person presses Join. */
@@ -56,3 +56,18 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     />
   );
 }
+
+/** Asks, then has this Mac leave cluster `id` ('' for the one its own home joined). */
+export const leaveCluster = (id: string, name: string) =>
+  confirm({
+    title: `Leave ${name}?`,
+    message: id
+      ? `This Mac stops showing ${name}'s work and running its agents.`
+      : `This Mac stops running ${name}'s agents and goes back to its own board.`,
+    confirmText: 'Leave',
+    danger: true,
+    run: async () => {
+      const r = await shell()?.leaveCluster?.(id);
+      if (r && !r.ok) throw new Error(r.message);
+    },
+  });
