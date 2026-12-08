@@ -1,0 +1,92 @@
+package lifecycle
+
+import (
+	"github.com/handline/handline/go/data/db"
+)
+
+// Why a closed agent's wake starts a new session though one was recorded.
+const (
+	freshRestart  = "restart_fresh"    // a restart that asked for a new conversation
+	freshHandoff  = "handoff_owed"     // a close while its handoff's note wait counted
+	freshContext  = "context_full"     // the closed session is at the agent's context limit
+	freshNextTask = "fresh_after_task" // woken for a task unrelated to the one it closed
+	freshTooBig   = "too_big_to_read"  // its cache cannot serve the resume and its context is past ResumeMaxContext
+)
+
+// start is how a closed agent's wake begins: Session is the session it closed with, resumed when Why is "", else the one its handoff
+// record is taken from.
+type start struct {
+	Session string
+	Why     string
+	Warm    bool   // the resume keeps its account whatever its prompt cache says
+	Cause   string // what a wake given no cause records this start as
+}
+
+// noteOwed is a close that asked for its handoff's note while the wait counted (owes, unless a move carries the wake), and the kind of
+// that handoff.
+type noteOwed struct {
+	owes bool
+	kind string
+}
+
+// owedNote reads the note wait a close left and ends it for a wake that owes it or carries a move.
+func (m *Manager) owedNote(agent string, row *db.AgentState, o WakeOpts) noteOwed {
+	kind, waits := must2(db.CloseOwedHandoff(m.Q, agent, m.now(), row.ClosedAt.Int64))
+	if waits || o.MovedTo != "" {
+		check(db.ClearNoteWait(m.Q, agent))
+	}
+	return noteOwed{owes: waits && o.MovedTo == "", kind: kind}
+}
+
+// takeHandoffOwed is the fresh start a handoff owed: the record of the closed session, its id let go. It returns the row as it now reads.
+func (m *Manager) takeHandoffOwed(agent string, row *db.AgentState) *db.AgentState {
+	if row.ResumeSession.String == "" {
+		return row
+	}
+	m.freshFrom(agent, row.ResumeSession.String)
+	return must(db.GetAgentState(m.Q, agent))
+}
+
+// freshOrResume is the one answer to whether a closed agent's wake resumes the session it closed or starts fresh, and why. It writes
+// nothing: takeFresh acts on it (a handoff owed is taken when the wake begins, takeHandoffOwed). restartFresh is a restart owed that
+// asked for a new conversation; warm is the restart's or the caller's keep-the-session. A wake carrying a move (o.MovedTo) goes on as its
+// mover decided, and on its new account its cache serves nothing, so nothing else is asked.
+func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, restartFresh, warm bool, note noteOwed) start {
+	s := start{Session: row.ResumeSession.String, Warm: warm}
+	if note.owes && note.kind == "context" {
+		s.Cause = "context_full"
+	}
+	switch {
+	case note.owes:
+		s.Why = freshHandoff
+	case o.MovedTo != "":
+	case restartFresh && s.Session != "":
+		s.Why = freshRestart
+	case s.Session == "":
+	case m.Handoff.ContextFull(m.Q, agent, s.Session):
+		s.Why, s.Cause = freshContext, "context_full"
+	case !warm && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent)):
+		s.Why = freshNextTask
+	case !warm && m.cacheExpiredAt(agent, s.Session, m.now()) && m.carried(agent, s.Session) == "":
+		s.Why = freshTooBig
+	}
+	if s.Why != "" {
+		s.Warm = false
+	}
+	return s
+}
+
+// takeFresh acts on s: a fresh start from a session takes its record and lets go of its id. too_big_to_read keeps the id for the
+// launch, which takes the record once (launchClosed). It returns the row as it now reads and the session the wake resumes, "" for none.
+func (m *Manager) takeFresh(agent string, row *db.AgentState, s start) (*db.AgentState, string) {
+	switch {
+	case s.Why == "" || s.Why == freshTooBig:
+		return row, s.Session
+	case s.Session == "":
+		return row, ""
+	case s.Why == freshNextTask:
+		m.Log("  %s: starts a fresh session for its next task, unrelated to the one it closed", agent)
+	}
+	m.freshFrom(agent, s.Session)
+	return must(db.GetAgentState(m.Q, agent)), ""
+}

@@ -335,7 +335,7 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 	check(db.SetParked(m.Q, agent, states.Queued, 0, string(verdict.ParkMoving), fmt.Sprintf("%s %s -> %s", states.MovingMark, m.name(here), m.name(there))))
 	m.Agents.MeasureBegin(m.Q, agent, there)
 	lastWake, _ := must2(db.LastEventID(m.Q, agent, "wake"))
-	woke, wakeWhy := m.wakeAgent(agent, WakeOpts{MovedTo: there, PastFit: pastFit, Person: pastFit, Stopped: stopped})
+	woke, wakeWhy := m.wakeAgent(agent, WakeOpts{MovedTo: there, Person: pastFit, Stopped: stopped})
 	landed := must(db.GetAgentState(m.Q, agent))
 	if !woke && landed != nil && landed.State != states.Running && isClosed(landed) {
 		v.E.MeasureForget(m.Q, agent)

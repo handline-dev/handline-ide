@@ -1,0 +1,111 @@
+package lifecycle
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/data/db"
+)
+
+// Each reason a closed agent's wake starts fresh is one answer of freshOrResume, in its order, and a resume is the answer with none.
+func TestFreshOrResumeGivesOneReason(t *testing.T) {
+	big := int64(ResumeMaxContext + 1)
+	for _, c := range []struct {
+		name           string
+		session        string
+		restartFresh   bool
+		noteWait, full bool
+		owed, warm     bool
+		ctx            int64
+		movedTo        string
+		why, cause     string
+	}{
+		{name: "no session", why: ""},
+		{name: "resume", session: "s"},
+		{name: "restart fresh", session: "s", restartFresh: true, full: true, why: freshRestart},
+		{name: "handoff owed", session: "s", noteWait: true, full: true, why: freshHandoff, cause: "context_full"},
+		{name: "context full", session: "s", full: true, owed: true, why: freshContext, cause: "context_full"},
+		{name: "next task", session: "s", owed: true, ctx: big, why: freshNextTask},
+		{name: "too big to read", session: "s", ctx: big, why: freshTooBig},
+		{name: "warm keeps a big one", session: "s", warm: true, owed: true, ctx: big},
+		{name: "a move carries it", session: "s", full: true, owed: true, ctx: big, movedTo: "b"},
+		{name: "a move carries it past a fresh restart and a note", session: "s", restartFresh: true, noteWait: true, movedTo: "b"},
+	} {
+		m, _, _ := newManager(t)
+		m.Handoff = fakeHandoff{full: c.full, ctx: c.ctx}
+		m.FreshOwed = func(db.Q, string) (bool, error) { return c.owed, nil }
+		closedOn(t, m, c.session, "")
+		if c.noteWait {
+			ok(t, db.MarkNoteWait(m.Q, "a", "context", m.now()))
+		}
+		row, _ := db.GetAgentState(m.Q, "a")
+		o := WakeOpts{MovedTo: c.movedTo}
+		s := m.freshOrResume("a", row, o, c.restartFresh, c.warm, m.owedNote("a", row, o))
+		if s.Why != c.why || s.Cause != c.cause || s.Session != c.session || (s.Why != "" && s.Warm) {
+			t.Fatalf("%s: %+v", c.name, s)
+		}
+	}
+}
+
+// ownTaken: the agent's own account is neither walled nor paused, but it cannot run there at all; Place sends it to "b".
+type ownTaken struct{ fakeLaunch }
+
+func (ownTaken) CanChoose(_, acct string) Verdict {
+	return Verdict{OK: acct != "a", Why: "is not logged in or may not start"}
+}
+func (ownTaken) Place(_ string, ex map[string]string, _ Asker) (string, string) {
+	if _, out := ex["a"]; !out {
+		return "a", ""
+	}
+	return "b", ""
+}
+
+// A resume whose own account cannot run it goes where Place sends it, its session along, and the move says why it left.
+func TestAWakeWhoseOwnAccountCannotTakeItGoesWherePlaceSends(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
+	m.Launch = ownTaken{}
+	closedOn(t, m, "sess-1", "a")
+	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	_, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account")
+	if !moved || p["from"] != "a" || p["to"] != "b" || p["reason"] != "a is not logged in or may not start." {
+		t.Fatalf("%v %v", moved, p)
+	}
+	if len(tm.relaunched) != 1 || !strings.Contains(tm.relaunched[0], "--resume sess-1") {
+		t.Fatalf("%v", tm.relaunched)
+	}
+}
+
+// With its own account able to run it the resume stays, and no move is written.
+func TestAWakeWhoseOwnAccountCanTakeItStays(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
+	closedOn(t, m, "sess-1", "a")
+	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); moved {
+		t.Fatalf("moved: %v", p)
+	}
+}
+
+// closedOn records agent a closed with session, on acct when given, its last activity now.
+func closedOn(t *testing.T, m *Manager, session, acct string) {
+	t.Helper()
+	ok(t, db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	ok(t, db.SetClosed(m.Q, "a", session))
+	if acct != "" {
+		ok(t, db.SetAccount(m.Q, "a", acct, "recorded"))
+		_, err := db.AddEvent(m.Q, "a", "Stop")
+		ok(t, err)
+	}
+}
+
+func ok(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
