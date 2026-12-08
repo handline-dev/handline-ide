@@ -48,7 +48,6 @@ export {
   toRefs,
 } from '#src/names.ts';
 export { DEFAULT_NAV, addPin, movePin, navOf, toggleIn, togglePin } from '#src/nav.ts';
-export { Notices } from '#src/notices.ts';
 export { OPEN_IN_APPS, type OpenInApp, folderIsHere } from '#src/open-in.ts';
 export { goMatches, hitGroups, isPaletteChord, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
 export { previewText } from '#src/preview.ts';
@@ -68,7 +67,7 @@ export {
   type UpdateLooked,
   type WebSize,
 } from '#src/shell.ts';
-export { type KeptCaller, Store } from '#src/store.ts';
+export { type KeptCaller, Store, type StoreNotice } from '#src/store.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';
 export { APP_LOCALE, ago, clockTime, dateTime, span } from '#src/time.ts';

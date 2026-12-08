@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RpcError } from '@handline/client';
-import { Store } from '#src/store.ts';
+import { Store, type StoreNotice } from '#src/store.ts';
 import { setup, until } from '@handline/fake-daemon/helpers';
 
 const ARCH = 'handline.architect'; // idle with a session
@@ -38,17 +38,26 @@ test("a failure the person asked about reads as the gate's sentence, and a lost 
   client.close();
 });
 
-test('a failure is a notice that stays in the list after the line goes, and the same one twice is counted', async () => {
+test('each notice reaches the listeners: a failure with its retry, and a result; a stopped listener hears no more', async () => {
   const { store, client } = await open();
-  store.reportError('start', new RpcError('refused', 'busy'));
-  store.reportError('start', new RpcError('refused', 'busy'));
+  const heard: StoreNotice[] = [];
+  const off = store.onNotice((n) => heard.push(n));
+  let again = 0;
+  store.reportError('Save', new RpcError('refused', 'busy. Later.'), () => again++);
+  store.say('Saved');
   assert.deepEqual(
-    store.notices.list().map((n) => [n.text, n.count]),
-    [["Couldn't start: busy", 2]],
+    heard.map((n) => [n.level, n.text]),
+    [
+      ['fail', "Couldn't save: busy."],
+      ['ok', 'Saved'],
+    ],
   );
-  store.dismissError();
-  assert.equal(store.error, null);
-  assert.equal(store.notices.unread(), 1);
+  heard[0]?.retry?.();
+  assert.equal(again, 1);
+  off();
+  store.fail('gone');
+  assert.equal(heard.length, 2);
+  assert.equal(store.error, 'gone');
   client.close();
 });
 
@@ -170,14 +179,12 @@ test('what happened to an agent while the page watched is kept as notes', async 
   client.close();
 });
 
-test('a failure shows the first sentence of the reason, drops a hint that is a command, and keeps the full words behind Details', async () => {
+test('a failure shows the first sentence of the reason and drops a hint that is a command', async () => {
   const { store, client } = await open();
   store.reportError(
     'Start',
     new RpcError('refused', 'account alpha is at 96% of its limit. It would not start.', { hint: 'use --force to override' }),
   );
-  const [n] = store.notices.list();
-  assert.equal(n.text, "Couldn't start: account alpha is at 96% of its limit.");
-  assert.equal(n.details, 'account alpha is at 96% of its limit. It would not start. (use --force to override)');
+  assert.equal(store.error, "Couldn't start: account alpha is at 96% of its limit.");
   client.close();
 });

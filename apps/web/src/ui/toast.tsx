@@ -1,13 +1,14 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { listeners } from '#src/persist/store.ts';
 import { CircleAlert, Info, X } from 'lucide-react';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useStore } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 
 /** Toasts: `toast('...')` from anywhere; one <ToastHost /> at the root draws them at the bottom center.
- * Each leaves by itself after `ms` (4s), by its X, by its `action`'s button, or by the function `toast` returns. */
+ * Each leaves by itself after `ms` (4s; null stays), by its X, by its `action`'s button, or by the function `toast` returns. */
 type Tone = 'info' | 'warning';
 type Action = { label: string; run: () => void };
 type Entry = { id: number; message: ReactNode; tone: Tone; action?: Action };
@@ -21,10 +22,10 @@ const set = (next: Entry[]) => {
 };
 const dismiss = (id: number) => set(entries.filter((e) => e.id !== id));
 
-export function toast(message: ReactNode, { tone = 'info', ms = 4000, action }: { tone?: Tone; ms?: number; action?: Action } = {}) {
+export function toast(message: ReactNode, { tone = 'info', ms = 4000, action }: { tone?: Tone; ms?: number | null; action?: Action } = {}) {
   const id = ++nextId;
   set([...entries, { id, message, tone, action }]);
-  setTimeout(() => dismiss(id), ms);
+  if (ms !== null) setTimeout(() => dismiss(id), ms);
   return () => dismiss(id);
 }
 
@@ -73,4 +74,19 @@ export function ToastHost() {
       </AnimatePresence>
     </div>
   );
+}
+
+/** The store's notices as toasts: a failure stays, with Try again when it can be asked again; a result goes by itself. */
+export function StoreToasts() {
+  const store = useStore();
+  useEffect(
+    () =>
+      store.onNotice((n) =>
+        n.level === 'fail'
+          ? toast(n.text, { tone: 'warning', ms: null, action: n.retry && { label: 'Try again', run: n.retry } })
+          : toast(n.text),
+      ),
+    [store],
+  );
+  return null;
 }
