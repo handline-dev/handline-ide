@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -192,9 +193,41 @@ func TestForYouTellsAReadyTaskByItsSummaryLine(t *testing.T) {
 // a scan with nothing changed tells nothing.
 func TestForYouTellsAViewChangeThatOpensNothingOnce(t *testing.T) {
 	d, l := rig(t)
+	scan := scanner(t, d, l)
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'w', 'boss', 1, 'boss')")
+	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'A or B?', 'w', 1)")
+	scan()
+	exec(t, d, "UPDATE tasks SET title = 'pick one' WHERE id = 1")
+	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
+		t.Fatalf("a row's title changed: %q", got)
+	}
+	if got := scan(); len(got) != 0 {
+		t.Fatalf("unchanged told %q", got)
+	}
+}
+
+// A note (a comment that opens with the person, on a task with no row of theirs) is in requests.pending only, not in requests.view: its
+// coming and its going on a read are each one for_you.changed, since the clients read requests.pending again only on that.
+func TestForYouTellsANoteComingAndGoing(t *testing.T) {
+	d, l := rig(t)
+	scan := scanner(t, d, l)
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'news', 'w', 'boss', 1, 'boss')")
+	scan()
+	exec(t, d, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'w', '<@p1> it shipped', 30)")
+	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
+		t.Fatalf("a note came: %q", got)
+	}
+	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('task_seen:p1:1', 7, 31)")
+	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
+		t.Fatalf("a note was read: %q", got)
+	}
+}
+
+// scanner scans a fresh ForYou watch on each call and gives the types of the for_you events that scan told.
+func scanner(t *testing.T, d *sql.DB, l *stream.Log) func() []string {
 	w := &ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}
 	told := 0
-	scan := func() (out []string) {
+	return func() (out []string) {
 		t.Helper()
 		if err := w.Scan(d, l.Append); err != nil {
 			t.Fatal(err)
@@ -208,16 +241,6 @@ func TestForYouTellsAViewChangeThatOpensNothingOnce(t *testing.T) {
 		}
 		told = len(got)
 		return out
-	}
-	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'w', 'boss', 1, 'boss')")
-	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'A or B?', 'w', 1)")
-	scan()
-	exec(t, d, "UPDATE tasks SET title = 'pick one' WHERE id = 1")
-	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
-		t.Fatalf("a row's title changed: %q", got)
-	}
-	if got := scan(); len(got) != 0 {
-		t.Fatalf("unchanged told %q", got)
 	}
 }
 

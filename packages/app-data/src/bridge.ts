@@ -15,7 +15,7 @@ import type {
 } from '@handline/client';
 import { edit, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
 import { markRemoved } from '#src/attachments.ts';
-import { chatEvent } from '#src/chat-events.ts';
+import { chatEvent, type MsgPage } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
 import { keyOf, qk } from '#src/reads.ts';
 import { reread } from '#src/reread.ts';
@@ -81,10 +81,8 @@ const rules: Record<string, Rule> = {
     });
     placeTask({ qc, d, t, cursor: e.cursor, again: true });
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
-    // A task read (task.seen) or a new comment changes which Requests rows are new, and the sidebar dot with them.
-    for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
-    // A message's one-tap actions follow its task's state, so the chat is read again.
-    reread(qc, { queryKey: qk.resource(d, 'chat.messages') });
+    // A message's one-tap actions and the title of a task it names follow that task, so a chat that holds such a message is read again.
+    reread(qc, { queryKey: qk.resource(d, 'chat.messages'), predicate: (q) => namesTask(q.state.data, t.id) });
   },
   'inbox.added': inbox,
   'inbox.changed': inbox,
@@ -134,8 +132,8 @@ const rules: Record<string, Rule> = {
   'for_you.changed': forYou,
 };
 
-/** A for_you event: what waits on the founder changed, so both reads of it are read again; a prompt that opened or closed reads the
- * prompts again, and its agent, whose state shows the prompt. */
+/** A for_you event: what requests.view or requests.pending shows changed (a row, its new mark, a note), so both are read again; a prompt
+ * that opened or closed reads the prompts again, and its agent, whose state shows the prompt. */
 function forYou({ qc, d }: Ctx, e: WireEvent) {
   for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
   const x = (e.data ?? {}) as { kind?: unknown; item?: { kind?: unknown; agent?: unknown } };
@@ -147,6 +145,10 @@ function forYou({ qc, d }: Ctx, e: WireEvent) {
     reread(qc, { queryKey: qk.agent(d, agent) });
   } else reread(qc, { queryKey: qk.prompts(d, '').slice(0, -1) });
 }
+
+/** Whether a cached chat holds a message that names the task. */
+const namesTask = (chat: unknown, task: number) =>
+  (chat as Pages<MsgPage> | undefined)?.pages.some((p) => p.messages.some((m) => m.tasks.some((x) => x.id === task))) ?? false;
 
 /** A proposal takes its place in the unfiltered list at once (the dot's count follows); a filtered list is read again. */
 function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
@@ -173,8 +175,6 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
 /** An unfiltered list takes the item in place; a filtered one may or may not now hold it, so it is read again. */
 function inbox({ qc, d }: Ctx, e: WireEvent) {
   const item = data<InboxItem>(e);
-  // What waits on the founder is read from the unread inbox.
-  reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
   for (const [key] of qc.getQueriesData({ queryKey: qk.inboxes(d) })) {
     if (key.length === qk.inboxes(d).length)
       edit<{ items: InboxItem[] }>({

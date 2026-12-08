@@ -1322,7 +1322,7 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
   "task.time": {"resource": "task-time", "id": "task", "feed": "tasks"},
   "task.pr": {"resource": "task-pr", "id": "task", "feed": null},
   "task.changes": {"resource": "task-changes", "feed": null},
-  "requests.pending": {"resource": "requests-pending", "feed": "tasks"},
+  "requests.pending": {"resource": "requests-pending", "feed": "for_you"},
   "requests.view": {"resource": "requests-view", "feed": "for_you"},
   "task.comment.recipients": {"resource": "comment-recipients", "feed": "tasks"},
   "task.board": {"resource": "board", "feed": "tasks"},
