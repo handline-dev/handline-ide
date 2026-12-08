@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -28,8 +29,8 @@ const workspaceCreateKind = "workspace.create"
 
 // workspaceCreate is workspace.create: a workspace on a folder (the top of its git checkout, or a plain folder made one) and its lead, started there, as one
 // operation like agent.create's. What can be told at once (the name, the folder, a workspace of that name) is refused before any
-// operation starts; the rest is the operation's. A name not given comes from the folder's (else "workspace"), the first one free; a
-// folder not given is made under team.Projects, named as the workspace.
+// operation starts; the rest is the operation's. A name not given comes from the folder's (else "workspace"), the first one free, and so does a
+// name a workspace on another folder has; a folder not given is made under team.Projects, named as the workspace.
 func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	name, err := createText(params, "name", false)
 	if err != nil {
@@ -89,14 +90,13 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	} else if ws, err := paths.WorkspaceKeyIn(e.DB, name); err != nil {
 		return nil, err
 	} else if ws != "" {
-		kept, err := e.unstarted(ws, name, top)
-		if err != nil {
+		var kept string
+		if name, kept, err = e.taken(ws, name, top); err != nil {
 			return nil, err
 		}
-		if kept == "" {
-			return nil, rpc.Refused("workspace "+name+" exists already", "state", "")
+		if kept != "" {
+			top, git, retake = kept, true, ws
 		}
-		top, git, retake = kept, true, ws
 	} else if err := names.Check(e.DB, names.Workspace, name, 0); err != nil {
 		if _, refused := errors.AsType[*names.Refusal](err); refused {
 			return nil, bad(err.Error(), "name")
@@ -157,6 +157,31 @@ func (e *Env) unstarted(ws, name, folder string) (string, error) {
 		return "", err
 	}
 	return kept, nil
+}
+
+// taken is how a workspace.create on folder goes on when workspace ws (its key) has name: kept is ws's folder when a failed first start
+// is tried again (see unstarted); else, on another folder, the name it takes, name-2, name-3 and so on. The same folder (or one inside it
+// or holding it) or none is refused, so a call made again never makes a second workspace. The create's own transaction refuses the name
+// should another call take it first.
+func (e *Env) taken(ws, name, folder string) (string, string, error) {
+	kept, err := e.unstarted(ws, name, folder)
+	if err != nil || kept != "" {
+		return name, kept, err
+	}
+	refused := rpc.Refused("workspace "+name+" exists already", "state", "")
+	if folder == "" {
+		return "", "", refused
+	}
+	_, id, _ := actor.Parse(ws)
+	fs, err := team.Folders(e.DB, id)
+	if err != nil {
+		return "", "", err
+	}
+	if slices.ContainsFunc(fs, func(at string) bool { return team.SameFolder(at, folder) }) {
+		return "", "", refused
+	}
+	name, err = names.Free(e.DB, names.Workspace, 0, name)
+	return name, "", err
 }
 
 // leadTexts keeps texts as the new workspace's lead's role and standing context, written and OK'd by who: the founder made the team.

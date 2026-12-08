@@ -237,7 +237,7 @@ export interface TeamMethods {
     workspaces: Workspace[];
   } };
   "workspace.create": { params: {
-  /** The workspace's name: lowercase letters, digits and -, 1 to 32 long, starting with a letter, used by no workspace and no person's handle. A dot or a slash is bad_request, field name. Left out or blank: the folder's name made into one (else "workspace"), with -2, -3 and so on when taken. */
+  /** The workspace's name: lowercase letters, digits and -, 1 to 32 long, starting with a letter, used by no workspace and no person's handle. A dot or a slash is bad_request, field name. Left out or blank: the folder's name made into one (else "workspace"), with -2, -3 and so on when taken. One a workspace on another folder has is numbered the same way: the operation's agent is the name taken. */
   name?: string;
   /** The workspace's first folder, its default: an absolute path (~ is the home folder), a git checkout or a plain folder, made one. Left out or blank: a new folder ~/Handline/<name> (-2, -3 and so on past one that is there and not empty), made a git checkout. */
   folder?: string;

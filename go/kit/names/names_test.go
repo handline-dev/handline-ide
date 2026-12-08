@@ -63,7 +63,8 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-// Free takes the first word Check passes, then the first word with a number; a plain name is free in one workspace while taken in
+// Free takes the first word Check passes, then the first word with a number, cut to keep the suffix whole with no dash before it
+// (as the app numbers a name); a plain name is free in one workspace while taken in
 // another, and no Plain name breaks the rules.
 func TestFreePicksTheFirstWordCheckTakes(t *testing.T) {
 	db := storetest.Open(t)
@@ -73,6 +74,7 @@ func TestFreePicksTheFirstWordCheckTakes(t *testing.T) {
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('workspace-2', '/z', 0)",
 		"INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, 'ada', 'p1', 0)",
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('" + strings.Repeat("x", 32) + "', '/w', 0)",
+		"INSERT INTO workspaces(name, folder, created_at) VALUES('" + strings.Repeat("x", 29) + "-ab', '/v', 0)",
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -88,7 +90,8 @@ func TestFreePicksTheFirstWordCheckTakes(t *testing.T) {
 		{Agent, 2, Plain, "ada"},
 		{Workspace, 0, []string{"workspace"}, "workspace-3"},
 		{Workspace, 0, []string{"shop", "workspace"}, "shop-2"},
-		{Workspace, 0, []string{strings.Repeat("x", 32)}, strings.Repeat("x", 28) + "-2"},
+		{Workspace, 0, []string{strings.Repeat("x", 32)}, strings.Repeat("x", 30) + "-2"},
+		{Workspace, 0, []string{strings.Repeat("x", 29) + "-ab"}, strings.Repeat("x", 29) + "-2"},
 	} {
 		if got, err := Free(db, c.kind, c.ws, c.words...); err != nil || got != c.want {
 			t.Errorf("%v %v: %q %v, want %q", c.kind, c.words, got, err, c.want)
