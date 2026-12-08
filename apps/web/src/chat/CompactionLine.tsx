@@ -1,4 +1,3 @@
-import { APP_LOCALE } from '@handline/app-core/shared';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -12,6 +11,7 @@ import { textOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { names, write } from '#src/persist/kv.ts';
 import { textKey } from '#src/tools/TextTab.tsx';
+import { clockOrDay } from '#src/format/time.ts';
 
 /** Why a conversation began or restarted, as the line says it; a word the daemon adds later shows as it is. */
 // @sort-keys
@@ -175,7 +175,7 @@ function Restart({
       <div className="flex items-center gap-2 text-sm text-muted">
         <Clock size={14} className="shrink-0" />
         <span>When</span>
-        <span className="text-fg">{new Date(at).toLocaleString(APP_LOCALE)}</span>
+        <span className="text-fg">{clockOrDay(at)}</span>
       </div>
       {changes.length > 0 && (
         <section className="flex flex-col gap-2">
@@ -273,7 +273,7 @@ function Compaction({ at, why, handoff }: { at: string; why: string | null; hand
         <Facts
           rows={[
             ['Why', why ?? 'Not recorded'],
-            ['When', new Date(at).toLocaleString(APP_LOCALE)],
+            ['When', clockOrDay(at)],
           ]}
         />
       </section>

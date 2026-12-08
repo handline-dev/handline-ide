@@ -12,7 +12,6 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { APP_LOCALE } from '@handline/app-core/shared';
 import { ArchiveX, Check, ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
@@ -40,6 +39,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
+import { clockOrDay } from '#src/format/time.ts';
 
 type Devices = ReturnType<typeof useDevices>;
 
@@ -250,7 +250,7 @@ function SetAsideNote() {
     if (key) markSetAsideSeen(key);
   }, [key]);
   if (!a) return null;
-  const until = new Date(a.since).toLocaleString(APP_LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+  const until = clockOrDay(a.since);
   return (
     <p role="note" className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-fg">
       <ArchiveX size={16} className="mt-0.5 shrink-0 text-warning" />

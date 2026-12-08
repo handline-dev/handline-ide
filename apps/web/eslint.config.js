@@ -86,6 +86,11 @@ const rules = (part) => ({
         selector: "ConditionalExpression[test.property.name='isPending'] > Literal.consequent[value=/…$/]",
         message: 'Show a pending call with the button busy (Button busy), not "…ing" words.',
       },
+      // A moment is written short (format/time.ts: ago, clock, day, clockOrDay), never as a long locale date and time.
+      {
+        selector: 'Property[key.name=/^(dateStyle|timeStyle)$/]',
+        message: 'Write a moment short with format/time.ts (ago, clock, day, clockOrDay), not dateStyle or timeStyle.',
+      },
       // An expand button keeps its place when what it opens grows: it spreads useKeepPlace's keep (src/ui/Disclosure.tsx). A role (a
       // combobox's list) is not content opened in place.
       {
