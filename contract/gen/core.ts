@@ -460,8 +460,6 @@ export type SettingsValues = {
   node_battery_switch?: boolean;
   /** A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On and online, was not (node.status move_offer). Nothing moves by itself. Off by default. */
   move_offer?: boolean;
-  /** Seconds a lent machine may be offline before the master takes its sessions back to start them elsewhere. */
-  node_reclaim_s?: number;
   /** A lent machine of the owner's, of the master's OS and architecture, on another Handline build takes the master's own build and starts again on it, so it can take work; its sessions go on. Off is Manual: its row says to update, and its Update does the same once. Another person's machine takes it only at its own person's Update. */
   node_build_auto?: boolean;
   /** The cluster's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. */
@@ -570,8 +568,6 @@ export type SettingsChanges = {
   move_offer?: boolean | null;
   /** SettingsValues.worktree_remove_on_sleep. null removes the key (back to the default). */
   worktree_remove_on_sleep?: boolean | null;
-  /** Seconds a lent machine may be offline before its sessions are taken back (SettingsValues.node_reclaim_s). null removes the key (back to the default). */
-  node_reclaim_s?: number | null;
   /** Auto or Manual for a lent machine on another build (SettingsValues.node_build_auto). null removes the key (back to the default). */
   node_build_auto?: boolean | null;
   /** The cluster's new name (SettingsValues.cluster_name), trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
