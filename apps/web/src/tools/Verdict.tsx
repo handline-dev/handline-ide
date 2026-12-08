@@ -85,18 +85,20 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
       required: true,
       initial: notes.get(key),
     }).then((words) => words && sendBack(words));
+  // In a title line, small, so the title keeps its room.
+  const size = bare ? 'sm' : 'md';
   return (
     <span className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted">
       {!bare && <span className="mr-1">Finish this task?</span>}
       {n > 0 && (
-        <Button icon={<Undo2 />} onClick={redo}>
+        <Button size={size} icon={<Undo2 />} onClick={redo}>
           {redoLabel(n)}
         </Button>
       )}
-      <Button icon={<Undo2 />} onClick={sendBackWithNote}>
+      <Button size={size} icon={<Undo2 />} onClick={sendBackWithNote}>
         Send back
       </Button>
-      <Button variant="primary" icon={<Check />} onClick={() => press(() => v.ok(asked), { ok: true })}>
+      <Button size={size} variant="primary" icon={<Check />} onClick={() => press(() => v.ok(asked), { ok: true })}>
         Approve
       </Button>
     </span>

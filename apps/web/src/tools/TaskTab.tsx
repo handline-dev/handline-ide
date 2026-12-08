@@ -50,7 +50,15 @@ const CLOSED = ['done', 'discarded'];
 /** One task, opened from a T-number: its face as in the chat, a line of facts, why it waits, the brief, sub-tasks and result, then
  * its activity (comments and changes in one list) and a box to comment in, the chat's own. As Requests' detail (`request`), the
  * question asked takes the place of the facts, which the task page keeps. */
-export function TaskTab({ id, request }: { id: number; request?: { ask: string | null } }) {
+export function TaskTab({
+  id,
+  request,
+  back,
+}: {
+  id: number;
+  request?: { ask: string | null };
+  /** A way back, first in the title line. */ back?: ReactNode;
+}) {
   const q = useRead('task.get', { task: id });
   const leases = useLeaseWaits();
   const me = useMe();
@@ -115,23 +123,32 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
       onSent={() => toBottom(id)}
     />
   );
+  // The state said once, in the title's first line: its mark and its word on its colour; the title wraps after it.
+  const stateMark = (
+    <span className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium text-accent-fg ${s.tone}`}>
+      <s.icon size={12} strokeWidth={3} />
+      {s.word}
+    </span>
+  );
   return (
     <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to comment' }}>
         <QuoteTo.Provider value={quote}>
           {/* The title line above the scroll area, the comment box below it: the page scrolls between them. */}
-          <Page className="flex shrink-0 items-start gap-3 pt-4 pb-2 text-base text-fg">
-            <h1 className="min-w-0 flex-1 text-lg font-semibold">
-              {/* The state said once, in the title's first line: its mark and its word on its colour; the title wraps after it. */}
-              <span
-                className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium text-accent-fg ${s.tone}`}
-              >
-                <s.icon size={12} strokeWidth={3} />
-                {s.word}
+          {/* With a way back (a narrow Requests pane), the state, back and buttons share one line and the title has the next to itself. */}
+          <Page className={`flex shrink-0 gap-3 pt-4 pb-2 text-base text-fg ${back ? 'flex-wrap items-center' : 'items-start'}`}>
+            {back && (
+              <span className="-ml-2 flex items-center gap-1">
+                {back}
+                {stateMark}
               </span>
+            )}
+            <h1 className={`min-w-0 text-lg font-semibold ${back ? 'order-last basis-full' : 'flex-1'}`}>
+              {!back && stateMark}
               <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
               <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
             </h1>
+            {back && <span className="flex-1" />}
             {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
             {/* In the title line, so the answer is in view however long the result is. */}
             {t.review && <Verdict t={t} bare />}

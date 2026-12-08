@@ -22,6 +22,8 @@ import { TurnLine } from '#src/requests/rows.tsx';
 import { foldTurn, GroupRow } from '#src/requests/GroupRow.tsx';
 import { useChosen, type Chosen } from '#src/requests/chosen.ts';
 import { Decided } from '#src/requests/Decided.tsx';
+import type { DecidedWarning } from '#src/requests/DecidedRows.tsx';
+import { BackIcon, BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
@@ -70,7 +72,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
     turn: merged((d) => d.turn),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
-  // The task view shows beside the list only from 48rem (@3xl); narrower, a row opens its task the standard way.
+  // The task view shows beside the list only from 48rem (@3xl); narrower, a chosen row takes the list's place, with a way back.
   const box = useRef<HTMLDivElement>(null);
   // The list's width beside the task, dragged on the handle between them; kept with the tab.
   const [listWidth, setListWidth] = useTabState('list-width', 416);
@@ -88,7 +90,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
   const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || !!offerAt(x.p));
-  const { chosen: held, choose: chooseRow, showFirst } = useChosen(routed);
+  const { chosen: held, choose: chooseRow, showFirst, open, close } = useChosen(routed);
+  const alone = !split && open;
   const {
     key: chosenKey = null,
     at: lastAt = 0,
@@ -161,29 +164,40 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
           word={several && <HereWord />}
           chosen={!!chosen && isPainted(keyOf(chosen), keyOf(x))}
           onPick={
-            !split
-              ? undefined
-              : x.p.task !== null
-                ? () =>
-                    click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
-                      choose(x, showable.indexOf(x)),
-                    )
-                : isProposal(x.p) || offerAt(x.p)
-                  ? () => choose(x, showable.indexOf(x))
-                  : undefined
+            x.p.task !== null
+              ? () =>
+                  click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
+                    choose(x, showable.indexOf(x)),
+                  )
+              : isProposal(x.p) || offerAt(x.p)
+                ? () => choose(x, showable.indexOf(x))
+                : undefined
           }
         />
       </NoPick>
     </InCluster>
   );
+  const pickDecided = (cluster: string) => (id: number) =>
+    click({ key: `${cluster}/decided:${id}`, task: id }, () =>
+      chooseRow({ key: `${cluster}/decided:${id}`, at: lastAt, task: id, cluster }),
+    );
+  const pickWarning = (cluster: string) => (w: DecidedWarning) =>
+    chooseRow({
+      key: `${cluster}/wa:${w.id}@${w.at}`,
+      at: lastAt,
+      task: null,
+      offer: { agent: w.review!.agent, work: w.review!.work },
+      answered: w,
+      cluster,
+    });
   return (
-    // A pane too narrow for both keeps the list alone.
+    // A pane too narrow for both shows the list, or the chosen row in its place.
     <div ref={box} className="@container flex min-h-0 flex-1">
       <WithSelectionBar
         count={n}
         onClear={() => pick?.clear()}
         actions={<BulkButtons />}
-        className="w-full shrink-0"
+        className={`w-full shrink-0 ${alone ? 'hidden' : ''}`}
         style={split ? { width: fitList(listWidth, boxWidth) } : undefined}
       >
         <ScrollFade keep={town ? undefined : 'requests'} fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
@@ -217,33 +231,12 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                       more={a.data.decidedMore}
                       painted={(id) => isPainted(chosenKey, `${a.cluster}/decided:${id}`)}
                       word={several && <HereWord />}
-                      onPick={
-                        split
-                          ? (id) =>
-                              click({ key: `${a.cluster}/decided:${id}`, task: id }, () =>
-                                chooseRow({ key: `${a.cluster}/decided:${id}`, at: lastAt, task: id, cluster: a.cluster }),
-                              )
-                          : undefined
-                      }
-                      onPickProposal={
-                        split
-                          ? (id) => chooseRow({ key: `${a.cluster}/hr:${id}`, at: lastAt, task: null, proposal: id, cluster: a.cluster })
-                          : undefined
+                      onPick={pickDecided(a.cluster)}
+                      onPickProposal={(id) =>
+                        chooseRow({ key: `${a.cluster}/hr:${id}`, at: lastAt, task: null, proposal: id, cluster: a.cluster })
                       }
                       paintedProposal={(id) => isPainted(chosenKey, `${a.cluster}/hr:${id}`)}
-                      onPickWarning={
-                        split
-                          ? (w) =>
-                              chooseRow({
-                                key: `${a.cluster}/wa:${w.id}@${w.at}`,
-                                at: lastAt,
-                                task: null,
-                                offer: { agent: w.review!.agent, work: w.review!.work },
-                                answered: w,
-                                cluster: a.cluster,
-                              })
-                          : undefined
-                      }
+                      onPickWarning={pickWarning(a.cluster)}
                       paintedWarning={(w) => isPainted(chosenKey, `${a.cluster}/wa:${w.id}@${w.at}`)}
                     />
                   </InCluster>
@@ -264,7 +257,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
           label="Resize the list"
         />
       )}
-      <div className="hidden min-w-0 flex-1 flex-col @3xl:flex">
+      <div className={`min-w-0 flex-1 flex-col @3xl:flex ${alone ? 'flex' : 'hidden'}`}>
+        {alone && shown === null && <BackToList onBack={close} />}
         <InCluster id={shownIn}>
           <DetailOpens>
             {left && chosenProposal !== undefined ? (
@@ -280,7 +274,12 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
             ) : chosen && isProposal(chosen.p) ? (
               <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
             ) : shown !== null ? (
-              <TaskTab key={`${shownIn}/${shown}`} id={shown} request={{ ask: chosen?.p.ask ?? null }} />
+              <TaskTab
+                key={`${shownIn}/${shown}`}
+                id={shown}
+                request={{ ask: chosen?.p.ask ?? null }}
+                back={alone ? <BackIcon onBack={close} /> : undefined}
+              />
             ) : (
               r.loaded && <p className="m-auto text-sm text-muted">No task to show.</p>
             )}

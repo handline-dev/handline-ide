@@ -19,6 +19,7 @@ export type Chosen = {
 type Kept = { first: Chosen | null; rows: Chosen[] };
 
 const KEEP = 20;
+const OPEN = true;
 
 /** `rows` with `c` first, at most KEEP. */
 export const keep = (rows: Chosen[], c: Chosen) => [c, ...rows.filter((x) => x.key !== c.key)].slice(0, KEEP);
@@ -33,11 +34,18 @@ export function chosenFor(kept: Kept, routed: string | null, { routes }: { route
 export function useChosen(routed: string | null) {
   const route = useContext(TabRoute);
   const [kept, setKept] = useTabState<Kept>('chosen-rows', { first: null, rows: [] });
+  // Without an address (a Town window), whether a narrow pane shows the chosen row in the list's place is kept with the tab.
+  const [opened, setOpened] = useTabState('row-open', !OPEN);
   return {
+    /** A row was chosen: a pane too narrow for both shows it in the list's place. */
+    open: route ? routed !== null : opened,
+    /** Back to the list. */
+    close: () => (route ? route(requestsOf(null)) : setOpened(!OPEN)),
     chosen: chosenFor(kept, routed, { routes: !!route }),
     /** A row the person chose: a step Back returns from. */
     choose: (c: Chosen) => {
       setKept((k) => ({ ...k, rows: keep(k.rows, c) }));
+      setOpened(OPEN);
       route?.(requestsOf(c.key));
     },
     /** The row the bare tab shows before one is chosen. */
