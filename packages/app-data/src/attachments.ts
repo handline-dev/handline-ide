@@ -199,22 +199,51 @@ export async function readImage(
 /** An attachment read back: an object URL of its bytes, its type and the whole file's size. */
 export type ReadAttachment = { url: string; mime: string; size: number };
 const urls = new Map<string, Promise<ReadAttachment | null>>();
+/** What has been read, by key, so a picture already here draws on the first frame. */
+const ready = new Map<string, ReadAttachment>();
 /** An object URL for the attachment, read once per attachment and size; null when the daemon no longer has it. */
 export const urlOf = (call: Call, id: string, { thumb }: { thumb: boolean }): Promise<ReadAttachment | null> => {
   const key = `${id}:${thumb ? 't' : 'o'}`;
   let p = urls.get(key);
   if (!p) {
-    p = readImage(call, id, { thumb }).then(
-      ({ mime, bytes, size }) => ({ url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })), mime, size }),
+    const made: Promise<ReadAttachment | null> = readImage(call, id, { thumb }).then(
+      ({ mime, bytes, size }) => {
+        const read = { url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })), mime, size };
+        if (urls.get(key) === made) ready.set(key, read);
+        else URL.revokeObjectURL(read.url); // dropped or deleted while it was read
+        return urls.get(key) === made ? read : null;
+      },
       (e) => {
-        urls.delete(key); // a lost connection is tried again next time; a gone image stays null
+        if (urls.get(key) === made) urls.delete(key); // a lost connection is tried again next time; a gone image stays null
         if (e instanceof RpcError && e.code === 'not_found') return null;
         throw e;
       },
     );
+    p = made;
     urls.set(key, p);
   }
   return p;
+};
+
+/** Released originals kept for stepping back to them, oldest first (Map order), up to this many bytes in all. */
+export const KEPT_ORIGINALS_BYTES = 200 * 1024 * 1024;
+const kept = new Map<string, number>();
+const dropOriginal = (key: string) => {
+  kept.delete(key);
+  const read = ready.get(key);
+  ready.delete(key);
+  urls.delete(key);
+  if (read) URL.revokeObjectURL(read.url);
+};
+const keepOriginal = (key: string, size: number) => {
+  kept.delete(key);
+  kept.set(key, size);
+  let total = [...kept.values()].reduce((n, b) => n + b, 0);
+  for (const [k, b] of kept) {
+    if (total <= KEPT_ORIGINALS_BYTES) break;
+    dropOriginal(k);
+    total -= b;
+  }
 };
 
 const removedIds = new Set<string>();
@@ -223,28 +252,50 @@ const onRemoved = new Set<(id: string) => void>();
 export function markRemoved(id: string): void {
   removedIds.add(id);
   for (const key of [`${id}:t`, `${id}:o`]) {
-    void urls.get(key)?.then((u) => u && URL.revokeObjectURL(u.url));
+    kept.delete(key);
+    const read = ready.get(key);
+    ready.delete(key);
+    if (read) URL.revokeObjectURL(read.url);
     urls.set(key, Promise.resolve(null));
   }
   onRemoved.forEach((f) => f(id));
 }
 
+/** The attachment as already read, or undefined: lets a hook draw it on the first frame. */
+export const readyOf = (id: string, { thumb }: { thumb: boolean }): ReadAttachment | undefined => ready.get(`${id}:${thumb ? 't' : 'o'}`);
+
 const holders = new Map<string, number>();
-/** Holds an original's object URL; the returned call lets go of it. Once nobody holds it, it is dropped and the next use reads it again. */
+/** Holds an original's object URL; the returned call lets go of it. Once nobody holds it, it is kept among the recent originals, and the
+ * oldest of those is dropped past `KEPT_ORIGINALS_BYTES`; a dropped one is read again on its next use. */
 export const holdOriginal = (id: string): (() => void) => {
   const key = `${id}:o`;
   holders.set(key, (holders.get(key) ?? 0) + 1);
+  kept.delete(key);
   return () => {
     const left = (holders.get(key) ?? 1) - 1;
     if (left > 0) return void holders.set(key, left);
     holders.delete(key);
     void urls.get(key)?.then(
-      (u) => u && URL.revokeObjectURL(u.url),
+      (u) => {
+        if (holders.has(key) || removedIds.has(id)) return;
+        if (u && ready.get(key) === u) keepOriginal(key, u.size);
+      },
       () => {},
     );
-    urls.delete(key);
   };
 };
+
+/** Reads an original ahead of its showing (the next picture in a viewer), kept as a released one is. */
+export const preloadOriginal = (call: Call, id: string): void => {
+  const letGo = holdOriginal(id);
+  void urlOf(call, id, { thumb: false }).then(letGo, letGo);
+};
+
+/** `preloadOriginal` with this window's client. */
+export function usePreloadOriginal(): (id: string) => void {
+  const store = useStore();
+  return useCallback((id: string) => preloadOriginal((m, p) => store.client.call(m as never, p as never), id), [store]);
+}
 
 /** An attachment as a URL once read (`attempt` up reads it again after a failure), with its type and size: `gone` when the daemon has dropped it (the name is shown without the picture), `failed` when the read itself failed. */
 export function useAttachmentUrl(
@@ -252,35 +303,39 @@ export function useAttachmentUrl(
   { thumb, attempt = 0 }: { thumb: boolean; attempt?: number },
 ): { url: string | null; mime: string | null; size: number | null; gone: boolean; failed: boolean; removed: boolean } {
   const store = useStore();
-  const [state, setState] = useState<{ read: ReadAttachment | null; gone: boolean; failed: boolean }>({
-    read: null,
+  const key = `${id}:${thumb ? 't' : 'o'}`;
+  const [state, setState] = useState<{ key: string; read: ReadAttachment | null; gone: boolean; failed: boolean }>(() => ({
+    key,
+    read: readyOf(id, { thumb }) ?? null,
     gone: false,
     failed: false,
-  });
+  }));
   const [removed, setRemoved] = useState(removedIds.has(id));
   useEffect(() => {
     const f = (gone: string) => {
       if (gone !== id) return;
       setRemoved(true);
-      setState({ read: null, gone: true, failed: false });
+      setState({ key, read: null, gone: true, failed: false });
     };
     onRemoved.add(f);
     return () => void onRemoved.delete(f);
-  }, [id]);
+  }, [id, key]);
   useEffect(() => {
     let live = true;
-    const letGo = thumb ? undefined : holdOriginal(id); // the original is large: kept only while something shows it
-    setState({ read: null, gone: false, failed: false });
+    const letGo = thumb ? undefined : holdOriginal(id);
+    setState({ key, read: readyOf(id, { thumb }) ?? null, gone: false, failed: false });
     urlOf((m, p) => store.client.call(m as never, p as never), id, { thumb }).then(
-      (read) => live && setState({ read, gone: read === null, failed: false }),
-      () => live && setState({ read: null, gone: false, failed: true }),
+      (read) => live && setState({ key, read, gone: read === null, failed: false }),
+      () => live && setState({ key, read: null, gone: false, failed: true }),
     );
     return () => {
       live = false;
       letGo?.();
     };
-  }, [store, id, thumb, attempt]); // a higher `attempt` reads it again
-  const { read, gone, failed } = state;
+  }, [store, id, thumb, key, attempt]); // a higher `attempt` reads it again
+  // A step to another picture draws it at once when it is already here, before the effect runs.
+  const now = state.key === key ? state : { read: readyOf(id, { thumb }) ?? null, gone: false, failed: false };
+  const { read, gone, failed } = now;
   return { url: read?.url ?? null, mime: read?.mime ?? null, size: read?.size ?? null, gone, failed, removed: removed && gone };
 }
 

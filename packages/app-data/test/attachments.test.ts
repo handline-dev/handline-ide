@@ -6,6 +6,11 @@ import {
   forgetAttachment,
   readImage,
   holdOriginal,
+  KEPT_ORIGINALS_BYTES,
+  markRemoved,
+  preloadOriginal,
+  readyOf,
+  type ReadAttachment,
   knownAttachments,
   rememberAttachment,
   uploadFolder,
@@ -175,22 +180,63 @@ describe('uploadFolder', () => {
 });
 
 describe('holdOriginal', () => {
-  it('drops the URL only when its last holder lets go, and the next use reads it again', async () => {
+  const reader = (bytes = 1) => {
+    const ids: string[] = [];
+    const call = async (_m: string, p: Record<string, unknown>) => {
+      ids.push(String(p.id));
+      return { mime: 'image/png', bytes, offset: 0, data: btoa('x'), done: true };
+    };
+    return { call, ids };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('keeps a released original, so the next use reads nothing again', async () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL');
-    let reads = 0;
-    const call = async () => ({ mime: 'image/png', bytes: 1, offset: 0, data: btoa('x'), done: true, n: ++reads });
-    const thumbnail = holdOriginal('o1');
-    const viewer = holdOriginal('o1');
-    const first = await urlOf(call, 'o1', { thumb: false });
-    viewer();
-    await Promise.resolve();
-    expect(revoke).not.toHaveBeenCalled();
-    expect(await urlOf(call, 'o1', { thumb: false })).toBe(first);
-    thumbnail();
-    await Promise.resolve();
-    expect(revoke).toHaveBeenCalledWith(first!.url);
-    await urlOf(call, 'o1', { thumb: false });
-    expect(reads).toBe(2);
+    const { call, ids } = reader();
+    const a = holdOriginal('k1');
+    const b = holdOriginal('k1');
+    const first = await urlOf(call, 'k1', { thumb: false });
+    a();
+    b();
+    await settle();
+    expect(revoke).not.toHaveBeenCalledWith(first!.url);
+    expect(readyOf('k1', { thumb: false })).toBe(first);
+    expect(await urlOf(call, 'k1', { thumb: false })).toBe(first);
+    expect(ids).toEqual(['k1']);
+    revoke.mockRestore();
+  });
+
+  it('drops the oldest released original past the size cap, and never a held one', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const { call, ids } = reader(KEPT_ORIGINALS_BYTES / 2);
+    const held = holdOriginal('e0');
+    const kept = await urlOf(call, 'e0', { thumb: false });
+    const got: (ReadAttachment | null)[] = [];
+    for (const id of ['e1', 'e2', 'e3']) {
+      const letGo = holdOriginal(id);
+      got.push(await urlOf(call, id, { thumb: false }));
+      letGo();
+      await settle();
+    }
+    expect(revoke).toHaveBeenCalledWith(got[0]!.url);
+    expect(revoke).not.toHaveBeenCalledWith(got[1]!.url);
+    expect(revoke).not.toHaveBeenCalledWith(kept!.url);
+    await urlOf(call, 'e1', { thumb: false });
+    expect(ids.filter((i) => i === 'e1')).toHaveLength(2);
+    held();
+    revoke.mockRestore();
+  });
+
+  it('a deleted original goes blank at once, kept or not', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const { call } = reader();
+    preloadOriginal(call, 'r1');
+    await settle();
+    const read = readyOf('r1', { thumb: false });
+    markRemoved('r1');
+    expect(revoke).toHaveBeenCalledWith(read!.url);
+    expect(readyOf('r1', { thumb: false })).toBeUndefined();
+    expect(await urlOf(call, 'r1', { thumb: false })).toBeNull();
     revoke.mockRestore();
   });
 });

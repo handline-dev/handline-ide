@@ -10,7 +10,7 @@ import {
   type MarksAction,
   type MarksState,
 } from '@handline/app-core/shared';
-import { useAttachmentUrl } from '@handline/app-data';
+import { useAttachmentUrl, usePreloadOriginal } from '@handline/app-data';
 import { ChevronLeft, ChevronRight, Copy, Download, PenLine, SendHorizontal, Undo2, X } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -64,6 +64,10 @@ export function ImageViewer({
   const pic = pictures[at];
   const full = useAttachmentUrl(pic.id ?? '', { thumb: false });
   const url = pic.url ?? full.url;
+  const preload = usePreloadOriginal();
+  useEffect(() => {
+    for (const near of [pictures[at - 1], pictures[at + 1]]) if (near?.id && !near.url) preload(near.id);
+  }, [pictures, at, preload]);
   const canMark = !!onMarked;
   const [pen, setMarking] = useState(penAtOpen && canMark);
   // The pen waits for the picture: stepping to one still loading lays it down until it is here.
