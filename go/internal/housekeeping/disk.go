@@ -9,7 +9,7 @@ import (
 
 const (
 	GB = int64(1) << 30
-	// DiskLow is the floor the daemon gives the watch while disk_free_min_gb is unset.
+	// DiskLow is the fixed 10 GB free-space floor the disk watch holds to.
 	DiskLow    = 10 * GB
 	DiskMargin = 2 * GB
 	DiskEvery  = int64(600)

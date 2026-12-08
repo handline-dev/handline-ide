@@ -36,7 +36,7 @@ const heldLine = (awake: KeepAwake, held: boolean | null): string =>
           ? 'Not holding now: no agent is working.'
           : 'Not holding now: this device cannot be kept awake.';
 
-const DOT: Record<Level, string> = { ok: 'bg-muted', near: 'bg-warning', held: 'bg-danger', down: 'bg-danger' };
+const DOT: Record<Level, string> = { ok: 'bg-muted', held: 'bg-danger', down: 'bg-danger' };
 
 export function StatusRow() {
   const s = useStatusRow();
@@ -82,11 +82,10 @@ const weekTone = (left: number | null): string => {
 function Reason({ level, text }: { level: Level; text: string }) {
   const usage = useOpenable('usage');
   if (level === 'ok' || !text) return null;
-  const tone = level === 'near' ? 'text-warning' : 'text-danger';
   const Icon = level === 'down' ? Unplug : TriangleAlert;
   const body = (
     <>
-      <Icon size={14} className={`shrink-0 ${tone}`} />
+      <Icon size={14} className="shrink-0 text-danger" />
       <span className="truncate">{text}</span>
     </>
   );
