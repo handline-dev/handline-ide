@@ -30,10 +30,10 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 		if !ok {
 			return
 		}
-		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, Online: reg.Online, Gone: reg.Gone, Hold: h.Hold, Unhold: h.Unhold,
+		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, State: reg.State, Hold: h.Hold, Unhold: h.Unhold,
 			Machine: reg.Project, Now: cfg.Now, Log: cfg.Log,
-			Reclaim: func(node, why string, agents []string) error {
-				_, err := reg.ReclaimOf(node, why, agents)
+			Reclaim: func(node, why string, agents []string, pushed func(task int64) string) error {
+				_, err := reg.ReclaimOf(node, why, agents, pushed)
 				return err
 			},
 			Sessions: func() (wsmove.Sessions, bool) {

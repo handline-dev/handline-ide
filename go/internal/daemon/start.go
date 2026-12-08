@@ -201,7 +201,7 @@ func (d *Daemon) wireNodes() error {
 		}
 	}
 	d.wireNodeReports()
-	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked,
+	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room,
 		Limits: func() placement.Limits {
 			l := loadgate.LimitsOf(usage.LoadConfig(cfg.Home))
 			return placement.Limits{Sessions: l.Agents, RAMFreePct: l.RAMFreePct}

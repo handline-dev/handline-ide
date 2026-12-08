@@ -2685,12 +2685,6 @@
       "default": false,
       "description": "A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On and online, was not (node.status move_offer). Nothing moves by itself. Off by default."
      },
-     "node_reclaim_s": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 1800,
-      "description": "Seconds a lent machine may be offline before the master takes its sessions back to start them elsewhere."
-     },
      "node_build_auto": {
       "type": "boolean",
       "default": true,
@@ -3267,18 +3261,6 @@
        }
       ],
       "description": "SettingsValues.agents_memory_max_gb. null removes the key (back to the default)."
-     },
-     "node_reclaim_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds a lent machine may be offline before its sessions are taken back (SettingsValues.node_reclaim_s). null removes the key (back to the default)."
      },
      "node_build_auto": {
       "oneOf": [

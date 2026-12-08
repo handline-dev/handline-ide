@@ -10,7 +10,7 @@ import (
 // a session here, or on a runner offline.
 func (r *Registry) ServersOf(agent string) []procload.Server {
 	node, err := r.sessionNode(agent)
-	if err != nil || node == "" || node == r.Self || !r.Online(node) {
+	if err != nil || node == "" || node == r.Self || !r.State(node).Up {
 		return nil
 	}
 	b, _, _ := r.Heard(node)

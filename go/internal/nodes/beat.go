@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -21,12 +20,10 @@ import (
 )
 
 // A runner's heartbeat (runner.Beat, docs/several-machines.md section 1 item 4): a runner the master has not heard from for
-// OfflineAfter is offline; after the reclaim time (ReclaimKey, ReclaimS
-// by default) offline, its sessions are taken back.
+// OfflineAfter is down (State). Its sessions stay its own however long it is away: they are taken back only when a person moves their
+// workspace off it, or revokes it.
 const (
 	OfflineAfter = 60 * time.Second
-	ReclaimKey   = "node_reclaim_s"
-	ReclaimS     = 30 * 60
 	// BatteryKey is the battery switch: a Mac whose heartbeat says it went on battery is switched Off, and back On when it is
 	// plugged in again. Off by default.
 	BatteryKey = "node_battery_switch"
@@ -51,10 +48,14 @@ func (r *Registry) Heard(node string) (b runner.Beat, at time.Time, ok bool) {
 	return h.beat, h.at, ok
 }
 
-// Hear keeps b as node's newest heartbeat, heard at at.
+// Hear keeps b as node's newest heartbeat, heard at at over a link: a test's runner, which has none of its own, reads linked (with no
+// link to call it over).
 func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
 	accounts := r.boardAccounts(node, b)
 	r.mu.Lock()
+	if _, ok := r.links[node]; !ok {
+		r.links[node] = nil
+	}
 	r.beats[node] = heard{beat: b, at: at, accounts: accounts}
 	h := r.busy[node]
 	if h == nil {
@@ -192,26 +193,55 @@ func (r *Registry) DeviceOf(agent string) string {
 	return node
 }
 
-// Online is whether node is the master or has sent a heartbeat within OfflineAfter.
-func (r *Registry) Online(node string) bool {
-	if node == r.Self {
-		return true
-	}
-	_, at, ok := r.Heard(node)
-	return ok && r.Now().Sub(at) <= OfflineAfter
+// State is whether a machine is up: Up while it was last heard within OfflineAfter (its heartbeat, its hello, or its link's end; this
+// master's start when it has heard nothing of it since, so a master that just started waits for its runners as for a runner restarting);
+// when down, Since is when it was last heard and Why is offline, or not linked once its link ended. The master's own machine is always up.
+// A call over its link needs the link itself as well (Takes).
+type State struct {
+	Up    bool
+	Since time.Time
+	Why   string
 }
 
-// Gone is whether node has been offline for OfflineAfter: not heard from for that long, counted from this master's start when it has
-// heard nothing from it since. The master's own machine is never gone.
-func (r *Registry) Gone(node string) bool {
-	if node == r.Self {
-		return false
+// The Why of a machine that is down.
+const (
+	DownOffline   = "offline"
+	DownNotLinked = "not linked"
+)
+
+// State is node's State now: the one answer to whether a machine is up.
+func (r *Registry) State(node string) State {
+	if node == "" || node == r.Self {
+		return State{Up: true}
 	}
-	_, at, ok := r.Heard(node)
-	if !ok {
-		at = r.started
+	r.mu.Lock()
+	h, heard := r.beats[node]
+	_, linked := r.links[node]
+	lost := r.lost[node]
+	r.mu.Unlock()
+	last := h.at
+	if !heard {
+		last = r.started
 	}
-	return r.Now().Sub(at) > OfflineAfter
+	if !linked && lost.After(last) {
+		last = lost
+	}
+	if r.Now().Sub(last) <= OfflineAfter {
+		return State{Up: true}
+	}
+	why := DownOffline
+	if !linked {
+		why = DownNotLinked
+	}
+	return State{Since: last, Why: why}
+}
+
+// DownFor is how long s has been down at now: 0 while up.
+func (s State) DownFor(now time.Time) time.Duration {
+	if s.Up {
+		return 0
+	}
+	return now.Sub(s.Since)
 }
 
 // SetOff is why a machine set to Off takes no new session.
@@ -227,8 +257,9 @@ func (r *Registry) IsOn(node string) (bool, error) {
 	return on, err
 }
 
-// Takes is "" when a new session may open on node now, else why not: its person set it to Off, or it is offline or on another Handline
-// version than the master.
+// Takes is "" when a new session may open on node now, else why not: its person set it to Off, it is down (State) or its link is not
+// back yet, or it is on another Handline version than the master. The one answer to whether a machine can take a session, whatever the
+// agent: placement adds the agent's accounts, its CLI and the machine's load.
 func (r *Registry) Takes(node string) string {
 	on, err := r.IsOn(node)
 	if err != nil && node == r.Self { // a failed read holds nothing
@@ -237,15 +268,15 @@ func (r *Registry) Takes(node string) string {
 	if err != nil {
 		return "it is not a machine of this master"
 	}
+	if !on {
+		return SetOff
+	}
 	if node == r.Self {
-		if !on {
-			return SetOff
-		}
 		return ""
 	}
 	b, _, _ := r.Heard(node)
 	switch {
-	case !r.Online(node):
+	case !r.State(node).Up || !r.IsLinked(node):
 		return "it is offline"
 	case b.Version == "":
 		return "it has not sent its heartbeat yet"
@@ -255,8 +286,6 @@ func (r *Registry) Takes(node string) string {
 		return fmt.Sprintf("it runs Handline %s, not the master's %s: it is starting again on the master's build", short(b.Version), short(r.Version))
 	case r.Version != "" && b.Version != r.Version:
 		return fmt.Sprintf("it runs Handline %s, not the master's %s: update to take work", short(b.Version), short(r.Version))
-	case !on:
-		return SetOff
 	}
 	return ""
 }
@@ -405,75 +434,29 @@ func Doors(q interface {
 	return out, rs.Err()
 }
 
-// Reclaimed is a session the sweep took back from a runner: the task it was on and the comment that task was given.
+// Reclaimed is a session taken back from a runner: the task it was on and the comment that task was given.
 type Reclaimed struct {
 	Agent, Node string
 	Task        int64
 	Comment     string
 }
 
-// Sweep takes back the sessions of each runner offline past reclaimS (Reclaim).
-func (r *Registry) Sweep(reclaimS int64) ([]Reclaimed, error) {
-	now := r.Now()
-	type gone struct {
-		node string
-		why  string
-	}
-	var todo []gone
-	rs, err := r.DB.Query("SELECT DISTINCT node FROM node_sessions")
-	if err != nil {
-		return nil, err
-	}
-	var held []string
-	for rs.Next() {
-		var n string
-		if rs.Scan(&n) == nil {
-			held = append(held, n)
-		}
-	}
-	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
-		return nil, err
-	}
-	for _, n := range held {
-		_, at, ok := r.Heard(n)
-		if !ok {
-			at = r.started // heard of since this master started, or offline from then
-		}
-		if off := now.Sub(at) - OfflineAfter; off >= time.Duration(reclaimS)*time.Second {
-			todo = append(todo, gone{n, fmt.Sprintf("offline since %s", at.Add(OfflineAfter).Format("15:04"))})
-		}
-	}
-	var out []Reclaimed
-	for _, g := range todo {
-		got, err := r.Reclaim(g.node, g.why)
-		out = append(out, got...)
-		if err != nil {
-			return out, err
-		}
-	}
-	return out, nil
-}
+// Reclaim takes back node's sessions, why it was (a device revoked): each leaves node_sessions, so its terminal reads gone and the
+// lifecycle starts its agent again by the usual placement; it is not resumed (its conversation is on that machine), and the task it was
+// on is given a comment saying so.
+func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) { return r.reclaim(node, why, nil, nil) }
 
-// Reclaim takes back node's sessions, why it was: each leaves node_sessions, so its terminal reads gone and the lifecycle starts its
-// agent again by the usual placement; it is not resumed (its conversation is on that machine), and the task it was on is given a comment
-// naming the commit last pushed on its branch.
-func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) { return r.reclaim(node, why, nil) }
-
-// ReclaimOf takes back node's sessions of agents (their keys) as Reclaim does, why it was: a workspace moved off node while it was offline.
-func (r *Registry) ReclaimOf(node, why string, agents []string) ([]Reclaimed, error) {
+// ReclaimOf takes back node's sessions of agents (their keys) as Reclaim does, why it was: a workspace moved off node while it was
+// offline. pushed, when set, is what the remote holds of a task's work now, a sentence added to its comment ("" for none).
+func (r *Registry) ReclaimOf(node, why string, agents []string, pushed func(task int64) string) ([]Reclaimed, error) {
 	if len(agents) == 0 {
 		return nil, nil
 	}
-	return r.reclaim(node, why, agents)
+	return r.reclaim(node, why, agents, pushed)
 }
 
 // reclaim takes back node's sessions of only (keys), all of them for nil.
-func (r *Registry) reclaim(node, why string, only []string) ([]Reclaimed, error) {
-	b, _, _ := r.Heard(node)
-	last := map[string]runner.BeatSession{}
-	for _, s := range b.Sessions {
-		last[s.Agent] = s
-	}
+func (r *Registry) reclaim(node, why string, only []string, pushed func(task int64) string) ([]Reclaimed, error) {
 	var out []Reclaimed
 	for _, a := range r.agentsOn(node) {
 		key := a
@@ -483,7 +466,15 @@ func (r *Registry) reclaim(node, why string, only []string) ([]Reclaimed, error)
 		if only != nil && !slices.Contains(only, key) {
 			continue
 		}
-		rec := Reclaimed{Agent: key, Node: node, Comment: reclaimComment(r.nodeName(node), why, r.startsOn(key, node), last[a])}
+		task, err := db.DoingTask(r.DB, key)
+		if err != nil {
+			return out, fmt.Errorf("reclaim %s from %s: %w", a, node, err)
+		}
+		var at string
+		if pushed != nil && task != 0 {
+			at = pushed(task)
+		}
+		rec := Reclaimed{Agent: key, Node: node, Task: task, Comment: reclaimComment(r.nodeName(node), why, r.startsOn(key, node), at)}
 		if err := r.takeBack(a, node, &rec); err != nil {
 			return out, fmt.Errorf("reclaim %s from %s: %w", a, node, err)
 		}
@@ -494,7 +485,7 @@ func (r *Registry) reclaim(node, why string, only []string) ([]Reclaimed, error)
 	return out, nil
 }
 
-// takeBack drops agent's session on node and gives its task rec's comment, in one transaction.
+// takeBack drops agent's session on node and gives rec's task its comment, in one transaction.
 func (r *Registry) takeBack(agent, node string, rec *Reclaimed) error {
 	tx, err := r.DB.Begin()
 	if err != nil {
@@ -505,9 +496,6 @@ func (r *Registry) takeBack(agent, node string, rec *Reclaimed) error {
 		return err
 	}
 	if err := db.ForgetResume(tx, rec.Agent); err != nil {
-		return err
-	}
-	if rec.Task, err = db.DoingTask(tx, rec.Agent); err != nil {
 		return err
 	}
 	if rec.Task != 0 {
@@ -538,22 +526,18 @@ func (r *Registry) startsOn(agent, node string) string {
 	return r.nodeName(machine)
 }
 
-// reclaimComment is the comment a reclaimed session's task is given: where it starts again (on, "" for the machine it was taken from).
-func reclaimComment(machine, why, on string, s runner.BeatSession) string {
-	var at string
-	switch {
-	case s.Branch == "":
-		at = "No branch of it was pushed from there."
-	case s.Pushed == "":
-		at = fmt.Sprintf("Nothing on %s was pushed from there yet.", s.Branch)
-	default:
-		at = fmt.Sprintf("The last commit pushed from there is %s on %s; the work goes on from it.", short(s.Pushed), s.Branch)
-	}
+// reclaimComment is the comment a reclaimed session's task is given: where it starts again (on, "" for the machine it was taken from),
+// then pushed, what the remote holds of its work.
+func reclaimComment(machine, why, on, pushed string) string {
 	again := fmt.Sprintf("it starts again there when %s is back.", machine)
 	if on != "" {
 		again = fmt.Sprintf("it starts again on %s when that machine can take it.", on)
 	}
-	return strings.Join([]string{fmt.Sprintf("Taken back from %s (%s); %s", machine, why, again), at}, " ")
+	said := fmt.Sprintf("Taken back from %s (%s); %s", machine, why, again)
+	if pushed != "" {
+		said += " " + pushed
+	}
+	return said
 }
 
 // accountHere is the board's account for account, an account folder on node, as node's newest heartbeat names it, "" when it has none
@@ -612,50 +596,33 @@ func (r *Registry) battery(node string, on bool) error {
 // PersonSwitched is told that node's person switched it: the battery switch no longer puts it back On when plugged in.
 func (r *Registry) PersonSwitched(node string) error { return db.ClearCursor(r.DB, batteryMark+node) }
 
-// SilentAfter is how long a runner may be away (no link) before it reads silent: a master that just started, a runner asleep a moment or
-// one taking the master's new build comes back first.
-const SilentAfter = 2 * time.Minute
-
 // WaitFor is why a wake waits for node before it starts a closed agent whose terminal is there, "" when node can start it now or is this
-// machine: its person switched it Off, it is offline, none of the agent's accounts can start there, or it takes no session now.
+// machine: it takes no session now (Takes), or none of the agent's accounts can start there.
 func (r *Registry) WaitFor(agent, node string) string {
 	if node == "" || node == r.Self {
 		return ""
 	}
-	on, err := r.IsOn(node)
-	switch {
-	case err != nil:
-		return "it is not a machine of this master"
-	case !on:
-		return SetOff
-	case !r.IsLinked(node):
-		return "it is offline"
-	}
-	if why := r.AccountsWhy(agent, node); why != "" {
+	if why := r.Takes(node); why != "" {
 		return why
 	}
-	return r.Takes(node)
+	return r.AccountsWhy(agent, node)
 }
 
-// Away is the machine agent's session is on while that machine is offline, and since when (its last heartbeat and OfflineAfter, or this
-// master's start and OfflineAfter when it has heard none since, as Sweep counts); "" while the session is on this machine, on one online,
-// or nowhere.
+// Away is the machine agent's session is on while that machine is down, and since when it was last heard (State); "" while the session is
+// on this machine, on one up, or nowhere.
 func (r *Registry) Away(agent string) (machine string, since time.Time) {
 	node, err := r.sessionNode(agent)
-	if err != nil || node == "" || node == r.Self || r.Online(node) {
+	if err != nil || node == "" || node == r.Self {
 		return "", time.Time{}
 	}
-	_, at, ok := r.Heard(node)
-	if !ok {
-		at = r.started
-	}
-	if r.Now().Before(at.Add(OfflineAfter)) { // a master that just started has not heard its runners yet
+	st := r.State(node)
+	if st.Up {
 		return "", time.Time{}
 	}
-	return r.nodeName(node), at.Add(OfflineAfter)
+	return r.nodeName(node), st.Since
 }
 
-// AwayWords is why agent's work cannot go on while a machine cannot run it, in that machine's words: its session's machine offline
+// AwayWords is why agent's work cannot go on while a machine cannot run it, in that machine's words: its session's machine down
 // ("MacBook Air is offline since 00:54", Away), or its next session's machine that cannot take it (Placer.Held); "" when neither.
 func (r *Registry) AwayWords(agent string) string {
 	if machine, since := r.Away(agent); machine != "" {
@@ -665,20 +632,6 @@ func (r *Registry) AwayWords(agent string) string {
 		return pause.MachineWhy(r.Placer.Held(agent))
 	}
 	return ""
-}
-
-// Silent is whether node has been silent, not online or not linked, for SilentAfter at least, and since when (its last heartbeat, or this
-// master's start when it has heard none since): a master that just started, or a runner asleep a moment, comes back first. This machine
-// never is.
-func (r *Registry) Silent(node string) (since time.Time, silent bool) {
-	if node == "" || node == r.Self || (r.Online(node) && r.IsLinked(node)) {
-		return time.Time{}, false
-	}
-	_, at, ok := r.Heard(node)
-	if !ok || at.Before(r.started) {
-		at = r.started
-	}
-	return at, r.Now().Sub(at) >= SilentAfter
 }
 
 // NodeName is the name a person gave node ("" is this machine), its id when it has none.

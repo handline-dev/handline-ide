@@ -281,7 +281,7 @@ export interface DevicesMethods {
   boot?: string;
   /** cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them. */
   load?: { [key: string]: unknown };
-  /** Each session it holds: agent, handle, and the branch of its worktree with the commit last pushed (branch, pushed). */
+  /** Each session it holds: agent and handle. */
   sessions?: { [key: string]: unknown }[];
   /** Each Claude account folder there logged in to an account: name, email, dir (its config dir, relative to the runner's home), reading (its newest usage reading: age_s, and windows of minutes, pct and reset) and login_failed (its login was refused even after a real turn). */
   accounts?: { [key: string]: unknown }[];

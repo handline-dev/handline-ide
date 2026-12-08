@@ -1,6 +1,5 @@
 // Settings > Cluster: its name, then every device in one list with its load and version (ClusterList), this Mac first; a row opens its
-// page. Under it, where agents run; at the foot, the battery switch, Auto or Manual for a lent Mac taking the master's build, and the
-// reclaim time.
+// page. Under it, where agents run; at the foot, the battery switch and Auto or Manual for a lent Mac taking the master's build.
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -32,10 +31,8 @@ import {
   type DeviceRow,
 } from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
-import { Expert } from '#src/ui/Expert.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { clockOrDay } from '#src/format/time.ts';
@@ -82,7 +79,7 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   );
 }
 
-/** What holds for every lent device: the battery switch, Auto or Manual for the master's build, and under Expert the reclaim time. */
+/** What holds for every lent device: the battery switch and Auto or Manual for the master's build. */
 function AllDevices({ q }: { q: Devices }) {
   return (
     <Block title="Every other device">
@@ -102,21 +99,6 @@ function AllDevices({ q }: { q: Devices }) {
           onChange={(on) => void q.setBuildAuto(on).catch(refused)}
         />
       </Setting>
-      <Expert>
-        <Setting title="Hand work over after offline for">
-          <span className="flex items-center gap-2 text-sm">
-            <NumberStepper
-              value={Math.round(q.reclaimS / 60)}
-              min={1}
-              max={1440}
-              label="Hand work over after offline for"
-              disabled={q.pending !== null}
-              onCommit={(m) => q.setReclaimS(m * 60)}
-            />
-            min
-          </span>
-        </Setting>
-      </Expert>
     </Block>
   );
 }

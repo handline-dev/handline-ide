@@ -73,11 +73,11 @@ func pushedWorktree(t *testing.T, dir string) (origin, worktree, pushed string) 
 	return origin, worktree, gitIn(t, worktree, "rev-parse", "HEAD")
 }
 
-// A runner that stops is offline 60 s after its last heartbeat and takes no session; its session is taken back once it has been
-// offline for the reclaim time: bob's task is told the commit last pushed on his branch, and his terminal there reads gone. The runner
-// started again still holds that session: the master's answer to its heartbeat stops it, and what bob left in its worktree is pushed to
-// a rescue branch, his own branch left as it was.
-func TestAStoppedRunnerIsOfflineThenItsSessionIsTakenBackAndItsLeftoversRescued(t *testing.T) {
+// A runner that stops (a lid closed) is down 60 s after its last heartbeat and takes no new session, while its session reads running
+// however long it is away: forty minutes on, nothing is taken back and its task is told nothing. Started again, it keeps that session:
+// its agent goes on in its conversation there. Only a person's move of its workspace takes the session back: the master's answer to the
+// next heartbeat then stops it, and what bob left in its worktree is pushed to a rescue branch, his own branch left as it was.
+func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *testing.T) {
 	master, node, home, _, r := masterWithRunner(t, nil)
 	clock := &fakeClock{at: time.Now()}
 	master.nodes.SetClock(clock.now)
@@ -98,49 +98,35 @@ func TestAStoppedRunnerIsOfflineThenItsSessionIsTakenBackAndItsLeftoversRescued(
 		t.Fatal(err)
 	}
 	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
-		if b, _, _ := master.nodes.Heard(node); len(b.Sessions) == 1 && b.Sessions[0].Pushed == pushed {
-			if b.Sessions[0].Branch != "work" || b.Sessions[0].Handle != handle {
-				t.Fatalf("the heartbeat says %+v", b.Sessions[0])
-			}
+		if b, _, _ := master.nodes.Heard(node); len(b.Sessions) == 1 && b.Sessions[0].Handle == handle {
 			break
 		}
 		if time.Now().After(end) {
-			t.Fatal("no heartbeat named bob's session and its pushed commit")
+			t.Fatal("no heartbeat named bob's session")
 		}
 	}
 	r.Close() // its sessions keep running, as when a lid closes
 
 	clock.add(nodes.OfflineAfter)
-	if !master.nodes.Online(node) {
-		t.Fatal("offline before 60 s without a heartbeat")
+	if !master.nodes.State(node).Up {
+		t.Fatal("down before 60 s without a heartbeat")
 	}
 	clock.add(time.Second)
-	if master.nodes.Online(node) || !strings.Contains(master.nodes.Takes(node), "offline") {
-		t.Fatalf("online 61 s after the last heartbeat: %q", master.nodes.Takes(node))
+	if master.nodes.State(node).Up || !strings.Contains(master.nodes.Takes(node), "offline") {
+		t.Fatalf("up 61 s after the last heartbeat: %q", master.nodes.Takes(node))
 	}
 	if _, err := rn.Open("ann", wt, "true"); err == nil || !strings.Contains(err.Error(), "offline") {
 		t.Fatalf("an offline runner opened a session: %v", err)
 	}
+	clock.add(40 * time.Minute)
 	tm := master.nodes.Terminals()
 	if hs, err := tm.Terminals(node); err != nil || len(hs) != 1 || hs[0] != handle {
-		t.Fatalf("an offline runner's session does not read running until it is taken back: %v %v", hs, err)
+		t.Fatalf("an asleep runner's session does not read running: %v %v", hs, err)
 	}
-	if got, err := master.nodes.Sweep(nodes.ReclaimS); err != nil || len(got) != 0 {
-		t.Fatalf("taken back before the reclaim time: %v %v", got, err)
-	}
-	clock.add(nodes.ReclaimS * time.Second)
-	got, err := master.nodes.Sweep(nodes.ReclaimS)
-	if err != nil || len(got) != 1 || got[0].Agent != bob || got[0].Task != 1 {
-		t.Fatalf("the sweep took back %+v (%v)", got, err)
-	}
-	var comment string
-	master.db.QueryRow("SELECT body FROM task_comments WHERE task_id = 1").Scan(&comment)
-	if !strings.Contains(comment, pushed[:9]) || !strings.Contains(comment, "on work") || !strings.Contains(comment, "box") {
-		t.Fatalf("the task's comment: %q", comment)
-	}
-	t.Logf("comment: %s", comment)
-	if hs, _ := tm.Terminals(node); len(hs) != 0 {
-		t.Fatalf("a taken back session still reads running: %v", hs)
+	var comments int
+	master.db.QueryRow("SELECT COUNT(*) FROM task_comments WHERE task_id = 1").Scan(&comments)
+	if comments != 0 {
+		t.Fatalf("bob's task was told of the sleep: %d comments", comments)
 	}
 
 	os.WriteFile(filepath.Join(wt, "left.txt"), []byte("not committed\n"), 0o644)
@@ -148,11 +134,34 @@ func TestAStoppedRunnerIsOfflineThenItsSessionIsTakenBackAndItsLeftoversRescued(
 		t.Setenv(k, "") // a lent machine may have no git identity: the rescue still commits
 	}
 	r2, err := runner.Start(runner.Config{Home: home, Sha: master.nodes.Version, Master: joinedMaster(t, home), Term: runnerTerm(home),
-		HL: "true", Log: t.Logf}) // the same home, started again
+		HL: "true", Log: t.Logf}) // the same home, woken
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(r2.Close)
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
+		if _, at, _ := master.nodes.Heard(node); !at.Before(clock.now()) && master.nodes.Takes(node) == "" {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the woken runner takes no work: %q", master.nodes.Takes(node))
+		}
+	}
+	time.Sleep(2 * time.Second) // a few heartbeats' answers: none stops bob
+	if b, _ := os.ReadFile(runner.StateFile(home)); !strings.Contains(string(b), "bob") {
+		t.Fatalf("the woken runner let bob's session go: %s", b)
+	}
+	if hs, _ := tm.Terminals(node); len(hs) != 1 || hs[0] != handle {
+		t.Fatalf("bob's session does not read running once woken: %v", hs)
+	}
+	if rescue := gitIn(t, home, "--git-dir", origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/"); rescue != "" {
+		t.Fatalf("a rescue branch for a session that goes on: %s", rescue)
+	}
+
+	got, err := master.nodes.ReclaimOf(node, "shop moved to Mac mini while it was offline", []string{bob}, nil)
+	if err != nil || len(got) != 1 || got[0].Agent != bob || got[0].Task != 1 {
+		t.Fatalf("the move took back %+v (%v)", got, err)
+	}
 	var branch string
 	for end := time.Now().Add(hangWait); branch == ""; time.Sleep(100 * time.Millisecond) {
 		branch = gitIn(t, home, "--git-dir", origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/")

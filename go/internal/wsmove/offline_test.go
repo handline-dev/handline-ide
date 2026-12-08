@@ -3,8 +3,10 @@ package wsmove
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -13,12 +15,19 @@ func offline(t *testing.T) (r *rigged, reclaimed *[]string) {
 	r = rig(t)
 	storetest.Exec(t, r.m.DB, `UPDATE workspaces SET machine = 'r1', added_folders = '["/w/notes"]',
 		origins = '{"/w/shop":"git@example.com:o/shop.git"}'`)
-	r.m.Online = func(string) bool { return false }
-	r.m.Gone = func(node string) bool { return node == "r1" }
+	r.m.State = func(string) nodes.State {
+		return nodes.State{Since: time.Now().Add(-2 * nodes.OfflineAfter), Why: nodes.DownOffline}
+	}
+	r.m.Pushed = func(_ string, task int64) (string, string, error) {
+		if task == 7 {
+			return "air-work", "0123456789abcdef", nil
+		}
+		return "", "", nil
+	}
 	r.sessions["a1"].busy = 1 << 30 // a turn that never ends: there, none can
 	var got []string
-	r.m.Reclaim = func(node, why string, agents []string) error {
-		got = append(got, node+": "+why+": "+strings.Join(agents, ","))
+	r.m.Reclaim = func(node, why string, agents []string, pushed func(task int64) string) error {
+		got = append(got, node+": "+why+": "+strings.Join(agents, ","), pushed(7), pushed(8))
 		return nil
 	}
 	return r, &got
@@ -33,7 +42,8 @@ func TestAMoveOffAnOfflineMachineWaitsOnNoTurnClonesTheRemoteTakesTheSessionsBac
 	if r.machineOf(t) != "m0" || strings.Join(r.mini.clones, ";") != "git@example.com:o/shop.git /w/shop" {
 		t.Fatalf("machine %s clones %v", r.machineOf(t), r.mini.clones)
 	}
-	if strings.Join(*reclaimed, ";") != "r1: shop moved to Mac mini while it was offline: a1,a2" {
+	if strings.Join(*reclaimed, ";") != "r1: shop moved to Mac mini while it was offline: a1,a2;"+
+		"The last commit pushed is 012345678 on air-work; the work goes on from it.;None of its work was pushed from MacBook Air." {
 		t.Fatalf("reclaimed %v", *reclaimed)
 	}
 	if strings.Join(r.events, ",") != "hold,forget a1,forget a2,unhold" {
@@ -73,7 +83,7 @@ func TestAFailedCloneLeavesTheProjectOnTheOfflineMachine(t *testing.T) {
 
 func TestAMachineOfflineUnderAMinuteIsNotMovedOffYet(t *testing.T) {
 	r, reclaimed := offline(t)
-	r.m.Gone = func(string) bool { return false }
+	r.m.State = func(string) nodes.State { return nodes.State{Since: time.Now(), Why: nodes.DownNotLinked} }
 	_, err := r.m.Move("shop", "m0")
 	if err == nil || !strings.Contains(err.Error(), "MacBook Air went offline under a minute ago") {
 		t.Fatalf("err %v", err)

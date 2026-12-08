@@ -1,7 +1,9 @@
 package wsmove
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -77,9 +80,11 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	}
 	var late string
 	if m.Reclaim != nil {
-		if err := m.Reclaim(from, fmt.Sprintf("%s moved to %s while it was offline", w.Name, toName), agents); err != nil {
-			m.log("wsmove: %s: its sessions on %s not taken back yet, the reclaim sweep will: %v", w.Name, fromName, err)
-			late = fmt.Sprintf(" Its agents' sessions on %s are not taken back yet: they start on %s once the reclaim sweep takes them back.", fromName, toName)
+		pushed, done := m.pushedOn(origins[folders[0]], fromName)
+		defer done()
+		if err := m.Reclaim(from, fmt.Sprintf("%s moved to %s while it was offline", w.Name, toName), agents, pushed); err != nil {
+			m.log("wsmove: %s: its sessions on %s not taken back: %v", w.Name, fromName, err)
+			late = fmt.Sprintf(" Its agents' sessions on %s could not be taken back: %v", fromName, err)
 		}
 	}
 	if s, ok := m.Sessions(); ok {
@@ -95,4 +100,58 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 		said += fmt.Sprintf(" %s has no remote, so it stays on %s.", strings.Join(left, ", "), fromName)
 	}
 	return said, nil
+}
+
+// pushedOn is, for a task, what url holds of its work now (gitrun.Pushed), a sentence for the comment of a session taken back from
+// machine: read from the remote at the move, as only what was pushed goes on elsewhere. The remote is cloned once, at the first task
+// that asks, without its files.
+func (m *Mover) pushedOn(url, machine string) (pushed func(task int64) string, done func()) {
+	var repo string
+	var cloneErr error
+	cloned := false
+	done = func() {
+		if repo != "" {
+			_ = os.RemoveAll(filepath.Dir(repo))
+		}
+	}
+	return func(task int64) string {
+		read := m.Pushed
+		if read == nil {
+			if !cloned {
+				cloned = true
+				repo, cloneErr = shallowClone(url)
+			}
+			read = func(_ string, task int64) (string, string, error) {
+				if cloneErr != nil {
+					return "", "", cloneErr
+				}
+				return gitrun.Pushed(repo, task)
+			}
+		}
+		branch, sha, err := read(url, task)
+		switch {
+		case err != nil:
+			return fmt.Sprintf("What the remote holds of its work could not be read (%v); work not pushed from %s stays there.", err, machine)
+		case branch == "":
+			return fmt.Sprintf("None of its work was pushed from %s.", machine)
+		}
+		return fmt.Sprintf("The last commit pushed is %s on %s; the work goes on from it.", sha[:min(len(sha), 9)], branch)
+	}, done
+}
+
+// shallowClone clones url into a new temporary folder without its files' contents, asking no one for anything: the remote's branches
+// and their commits, to read a task's from.
+func shallowClone(url string) (string, error) {
+	tmp, err := os.MkdirTemp("", "wsmove-pushed-")
+	if err != nil {
+		return "", err
+	}
+	repo := filepath.Join(tmp, "r")
+	ctx, cancel := context.WithTimeout(context.Background(), cloneWait)
+	defer cancel()
+	if err := projectdir.RunGit(ctx, tmp, projectdir.NoPrompts(), "clone", "-q", "--no-checkout", "--filter=blob:none", "--", url, repo); err != nil {
+		_ = os.RemoveAll(tmp)
+		return "", err
+	}
+	return repo, nil
 }

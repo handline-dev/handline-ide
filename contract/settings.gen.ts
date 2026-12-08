@@ -73,7 +73,6 @@ export const SETTINGS = {
   "node_build_auto": { label: "Update lent machines", group: "Cluster", scopes: ["cluster"], kind: "bool", default: true },
   "node_battery_switch": { label: "Battery switch", group: "Cluster", scopes: ["cluster"], kind: "bool", default: false },
   "move_offer": { label: "Move offer", group: "Cluster", scopes: ["cluster"], kind: "bool", default: false },
-  "node_reclaim_s": { label: "Take back sessions after", group: "Cluster", scopes: ["cluster"], kind: "int", min: 1, default: 1800 },
   "network_addresses": { label: "Network addresses", group: "Cluster", scopes: ["cluster"], kind: "list", default: null },
   "port_range": { label: "Port range", group: "Cluster", scopes: ["cluster"], kind: "text", default: null },
   "keep_awake": { label: "Keep awake", group: "Cluster", scopes: ["cluster"], kind: "choice", choices: ["off","on","working"], default: "off" },

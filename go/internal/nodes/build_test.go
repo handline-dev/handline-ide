@@ -44,6 +44,7 @@ func TestTheMastersBuildIsOfferedOnAutoOrUpdate(t *testing.T) {
 	auto := true
 	r.BuildAuto = func() bool { return auto }
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform()}}
+	r.links["n1"] = nil
 	o := r.offer("n1", r.beats["n1"].beat)
 	if o == nil || o.Version != "v1" || len(o.Files) != 2 || o.Files[0].Name != "handlined" || o.Files[0].Size != int64(len("the handlined")) {
 		t.Fatalf("auto: %+v", o)

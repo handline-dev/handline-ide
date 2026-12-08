@@ -42,8 +42,6 @@ type Placer struct {
 	Reg    *nodes.Registry
 	Here   func() (Room, error)
 	Limits func() Limits
-	// Linked is whether the master holds a link to a machine now (Registry.IsLinked); nil checks none beyond its heartbeat (Takes).
-	Linked func(node string) bool
 	Log    func(format string, a ...any)
 
 	mu       sync.Mutex
@@ -234,9 +232,6 @@ func (p *Placer) unfit(node string, n need) string {
 	}
 	if node == p.Reg.Self {
 		return ""
-	}
-	if p.Linked != nil && !p.Linked(node) {
-		return "it is offline"
 	}
 	if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
 		return why

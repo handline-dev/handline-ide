@@ -18,6 +18,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
@@ -44,14 +45,16 @@ type Mover struct {
 	DB   *sql.DB
 	Self string
 	Here projectdir.Remote
-	// Machine is another machine of the cluster, or why it cannot be reached now; Online whether it is online.
+	// Machine is another machine of the cluster, or why it cannot be reached now; State whether it is up (nodes.Registry.State): one
+	// down for nodes.OfflineAfter has a project moved off it without it; nil reads every other machine down, none of them long enough.
 	Machine func(node string) (projectdir.Remote, error)
-	Online  func(node string) bool
-	// Gone is whether node has been offline long enough to move a project off it without it (nodes.Registry.Gone); nil moves none so.
-	Gone func(node string) bool
-	// Reclaim takes back node's sessions of agents (their keys), why it was, giving each one's task in progress a comment
-	// (nodes.Registry.ReclaimOf).
-	Reclaim func(node, why string, agents []string) error
+	State   func(node string) nodes.State
+	// Reclaim takes back node's sessions of agents (their keys), why it was, giving each one's task in progress a comment that ends
+	// with pushed's sentence for that task (nodes.Registry.ReclaimOf).
+	Reclaim func(node, why string, agents []string, pushed func(task int64) string) error
+	// Pushed, when set, is the remote branch holding a task's work on the remote at url and its head, "" for none, in place of a
+	// clone of url read by gitrun.Pushed (a test's).
+	Pushed func(url string, task int64) (branch, head string, err error)
 	// Hold holds every new session and turn of workspace ws's agents (its key) with why until Unhold (placement.Placer.Hold).
 	Hold   func(ws, why string)
 	Unhold func(ws string)
@@ -94,10 +97,10 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if to == from {
 		return "", rpc.Refused(fmt.Sprintf("%s is on %s already.", w.Name, toName), "state", "")
 	}
-	if from != m.Self && m.Gone != nil && m.Gone(from) {
-		return m.moveOffline(w, from, to, fromName, toName)
-	}
-	if from != m.Self && m.Gone != nil && m.Online != nil && !m.Online(from) {
+	if st := m.state(from); !st.Up && m.State != nil {
+		if st.DownFor(m.now()) > nodes.OfflineAfter {
+			return m.moveOffline(w, from, to, fromName, toName)
+		}
 		return "", rpc.Refused(fromName+" went offline under a minute ago: move "+w.Name+" again in a minute, or when it is back.", "state", "")
 	}
 	if why := m.down(from, fromName); why != "" {
@@ -314,10 +317,21 @@ func (m *Mover) down(node, name string) string {
 	if _, on, found, err := team.NodeNamed(m.DB, node); err == nil && found && !on {
 		return name + " is set to Off"
 	}
-	if node != m.Self && (m.Online == nil || !m.Online(node)) {
+	if !m.state(node).Up {
 		return name + " is offline"
 	}
 	return ""
+}
+
+// state is node's State; this machine is always up, and another is down when there is no State to ask.
+func (m *Mover) state(node string) nodes.State {
+	if node == m.Self {
+		return nodes.State{Up: true}
+	}
+	if m.State == nil {
+		return nodes.State{Why: nodes.DownOffline}
+	}
+	return m.State(node)
 }
 
 func (m *Mover) nodeName(node string) (string, error) {

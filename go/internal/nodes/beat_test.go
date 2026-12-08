@@ -45,7 +45,8 @@ func TestARevokedRunnersSessionsAreTakenBackAtOnce(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Sessions: []runner.BeatSession{{Agent: "bob", Handle: "%1", Branch: "work"}}}}
+	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Sessions: []runner.BeatSession{{Agent: "bob", Handle: "%1"}}}}
+	r.links["n1"] = nil
 	if why := r.Takes("n1"); why != "" {
 		t.Fatalf("a runner heard now on the master's version on run: %q", why)
 	}
@@ -53,7 +54,7 @@ func TestARevokedRunnersSessionsAreTakenBackAtOnce(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Agent != "bob" || got[0].Task != 1 {
 		t.Fatalf("taken back %+v (%v)", got, err)
 	}
-	if !strings.Contains(got[0].Comment, "revoked") || !strings.Contains(got[0].Comment, "Nothing on work was pushed") {
+	if got[0].Comment != "Taken back from box (its device was revoked); it starts again there when box is back." {
 		t.Fatalf("comment %q", got[0].Comment)
 	}
 	if again, _ := r.Reclaim("n1", "again"); len(again) != 0 {
@@ -65,14 +66,16 @@ func TestARevokedRunnersSessionsAreTakenBackAtOnce(t *testing.T) {
 func TestReclaimOfTakesBackOnlyTheAgentsNamed(t *testing.T) {
 	r := registry(t)
 	storetest.Exec(t, r.DB, "INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('ann', 'n1', '%2', 1)")
-	got, err := r.ReclaimOf("n1", "shop moved to Mac mini while it was offline", []string{"bob"})
-	if err != nil || len(got) != 1 || got[0].Agent != "bob" || got[0].Task != 1 || !strings.Contains(got[0].Comment, "shop moved") {
+	pushed := func(task int64) string { return fmt.Sprintf("Task %d's work was pushed.", task) }
+	got, err := r.ReclaimOf("n1", "shop moved to Mac mini while it was offline", []string{"bob"}, pushed)
+	if err != nil || len(got) != 1 || got[0].Agent != "bob" || got[0].Task != 1 || !strings.Contains(got[0].Comment, "shop moved") ||
+		!strings.HasSuffix(got[0].Comment, " Task 1's work was pushed.") {
 		t.Fatalf("taken back %+v (%v)", got, err)
 	}
 	if left := r.agentsOn("n1"); !slices.Equal(left, []string{"ann"}) {
 		t.Fatalf("left on n1: %v", left)
 	}
-	if none, _ := r.ReclaimOf("n1", "nothing named", nil); len(none) != 0 {
+	if none, _ := r.ReclaimOf("n1", "nothing named", nil, pushed); len(none) != 0 {
 		t.Fatalf("no agent named took back %+v", none)
 	}
 }
@@ -86,6 +89,7 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 	if why := r.Takes("n1"); !strings.Contains(why, "offline") {
 		t.Fatalf("never heard: %q", why)
 	}
+	r.links["n1"] = nil
 	r.beats["n1"] = heard{at: now}
 	if why := r.Takes("n1"); !strings.Contains(why, "heartbeat") {
 		t.Fatalf("linked, no heartbeat yet: %q", why)
@@ -193,6 +197,7 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
 	r.Hear("n1", runner.Beat{Version: "v1"}, now)
+	delete(r.links, "n1")
 	if why := r.WaitFor("bob", "m0"); why != "" {
 		t.Fatalf("this machine: %q", why)
 	}
@@ -227,34 +232,42 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	}
 }
 
-// A machine is silent once it has been offline, or the master has held no link to it, for SilentAfter, since its last heartbeat; online and
-// linked, or this machine, it is not.
-func TestAMachineIsSilentWhenOfflineOrNotLinked(t *testing.T) {
+// A machine is up while it was heard within OfflineAfter: its heartbeat, or its link's end, which gives a runner restarting as long to come
+// back as a missed heartbeat. Down, it says since when it was last heard and whether its link is gone. This machine is always up.
+func TestAMachineIsUpWhileHeardWithinOfflineAfter(t *testing.T) {
 	r := registry(t)
 	r.Self = "m0"
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
 	r.Hear("n1", runner.Beat{Version: "v1"}, now)
-	if _, silent := r.Silent("m0"); silent {
-		t.Fatal("this machine is never silent")
+	r.links["n1"] = nil
+	if st := r.State("m0"); !st.Up {
+		t.Fatal("this machine is always up")
 	}
-	if _, silent := r.Silent("n1"); silent {
-		t.Fatal("not linked a moment: not silent yet")
+	if st := r.State("n1"); !st.Up {
+		t.Fatalf("heard now: %+v", st)
 	}
-	r.SetClock(func() time.Time { return now.Add(SilentAfter) })
-	if since, silent := r.Silent("n1"); !silent || !since.Equal(now) {
-		t.Fatalf("not linked past the wait: %v %v", since, silent)
+	r.SetClock(func() time.Time { return now.Add(OfflineAfter + time.Second) })
+	if st := r.State("n1"); st.Up || !st.Since.Equal(now) || st.Why != DownOffline || st.DownFor(r.Now()) != OfflineAfter+time.Second {
+		t.Fatalf("linked, no heartbeat past the limit: %+v", st)
 	}
-	r.SetClock(func() time.Time { return now })
+	lost := now.Add(30 * time.Second)
+	r.SetClock(func() time.Time { return lost })
 	r.mu.Lock()
-	r.links = map[string]*rpc.Conn{"n1": nil}
+	delete(r.links, "n1")
+	r.lost["n1"] = lost
 	r.mu.Unlock()
-	if _, silent := r.Silent("n1"); silent {
-		t.Fatal("online and linked is not silent")
+	r.SetClock(func() time.Time { return lost.Add(OfflineAfter) })
+	if st := r.State("n1"); !st.Up {
+		t.Fatalf("its link ended a moment ago: %+v", st)
 	}
-	r.SetClock(func() time.Time { return now.Add(OfflineAfter + SilentAfter) })
-	if since, silent := r.Silent("n1"); !silent || !since.Equal(now) {
-		t.Fatalf("linked but offline: %v %v", since, silent)
+	r.SetClock(func() time.Time { return lost.Add(OfflineAfter + time.Second) })
+	if st := r.State("n1"); st.Up || !st.Since.Equal(lost) || st.Why != DownNotLinked {
+		t.Fatalf("its link ended past the limit: %+v", st)
+	}
+	r.SetClock(func() time.Time { return r.started.Add(OfflineAfter) })
+	if st := r.State("n2"); !st.Up {
+		t.Fatalf("a machine this master just started has not heard yet waits as long: %+v", st)
 	}
 }
 
@@ -392,7 +405,7 @@ func TestServersOfAreTheAgentsFromItsRunnersNewestHeartbeat(t *testing.T) {
 	}
 }
 
-// An agent's session is away while its runner is offline, since its last heartbeat and OfflineAfter; online, or with no session on a
+// An agent's session is away while its runner is down, since its last heartbeat; up, or with no session on a
 // runner, it is not.
 func TestAnAgentIsAwayWhileItsSessionsMachineIsOffline(t *testing.T) {
 	r := registry(t)
@@ -403,7 +416,7 @@ func TestAnAgentIsAwayWhileItsSessionsMachineIsOffline(t *testing.T) {
 		t.Fatalf("online: away on %q", m)
 	}
 	r.SetClock(func() time.Time { return now.Add(OfflineAfter + time.Minute) })
-	if m, since := r.Away("bob"); m != "box" || !since.Equal(now.Add(OfflineAfter)) {
+	if m, since := r.Away("bob"); m != "box" || !since.Equal(now) {
 		t.Fatalf("offline: %q %v", m, since)
 	}
 	if m, _ := r.Away("ann"); m != "" {
@@ -414,13 +427,12 @@ func TestAnAgentIsAwayWhileItsSessionsMachineIsOffline(t *testing.T) {
 // The comment of a session taken back says where it starts again: there once its machine is back, or on the machine its workspace
 // is on now.
 func TestTheReclaimCommentSaysWhereItStartsAgain(t *testing.T) {
-	s := runner.BeatSession{Branch: "work", Pushed: "0123456789abcdef"}
-	if got := reclaimComment("MacBook Air", "offline since 00:54", "", s); !strings.HasPrefix(got,
-		"Taken back from MacBook Air (offline since 00:54); it starts again there when MacBook Air is back. The last commit pushed") {
+	if got := reclaimComment("MacBook Air", "offline since 00:54", "", "Pushed."); got !=
+		"Taken back from MacBook Air (offline since 00:54); it starts again there when MacBook Air is back. Pushed." {
 		t.Fatalf("same machine: %q", got)
 	}
-	if got := reclaimComment("MacBook Air", "offline since 00:54", "Mac mini", s); !strings.HasPrefix(got,
-		"Taken back from MacBook Air (offline since 00:54); it starts again on Mac mini when that machine can take it.") {
+	if got := reclaimComment("MacBook Air", "offline since 00:54", "Mac mini", ""); got !=
+		"Taken back from MacBook Air (offline since 00:54); it starts again on Mac mini when that machine can take it." {
 		t.Fatalf("another machine: %q", got)
 	}
 }
@@ -433,7 +445,7 @@ func TestNoAgentIsAwayBeforeAMasterThatJustStartedCouldHearItsRunner(t *testing.
 		t.Fatalf("just started: away on %q", m)
 	}
 	r.SetClock(func() time.Time { return r.started.Add(OfflineAfter + time.Second) })
-	if m, since := r.Away("bob"); m != "box" || !since.Equal(r.started.Add(OfflineAfter)) {
+	if m, since := r.Away("bob"); m != "box" || !since.Equal(r.started) {
 		t.Fatalf("never heard: %q %v", m, since)
 	}
 }

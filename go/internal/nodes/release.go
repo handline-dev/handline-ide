@@ -58,13 +58,18 @@ func Release(version string) string {
 
 // AppVersions is the version the app of each lent Mac online runs, as its newest heartbeat says.
 func (r *Registry) AppVersions() []string {
-	now := r.Now()
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	apps := map[string]string{}
+	for node, h := range r.beats {
+		if a := h.beat.App; a != nil && a.Version != "" {
+			apps[node] = a.Version
+		}
+	}
+	r.mu.Unlock()
 	var out []string
-	for _, h := range r.beats {
-		if a := h.beat.App; a != nil && a.Version != "" && now.Sub(h.at) <= OfflineAfter {
-			out = append(out, a.Version)
+	for node, v := range apps {
+		if r.State(node).Up {
+			out = append(out, v)
 		}
 	}
 	return out

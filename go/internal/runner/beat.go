@@ -151,16 +151,7 @@ func (r *Runner) Beat() map[string]any {
 	}
 	b.Load.CPU, b.Load.AgentsCPU, _ = r.procs.Busy()
 	for a, s := range sessions {
-		bs := BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)}
-		if s.Folder != "" {
-			if out, err := r.gitOut("-C", s.Folder, "symbolic-ref", "-q", "--short", "HEAD"); err == nil {
-				bs.Branch = out
-			}
-			if out, err := r.gitOut("-C", s.Folder, "rev-parse", "-q", "--verify", "@{upstream}"); err == nil {
-				bs.Pushed = out
-			}
-		}
-		b.Sessions = append(b.Sessions, bs)
+		b.Sessions = append(b.Sessions, BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)})
 	}
 	return toParams(b)
 }

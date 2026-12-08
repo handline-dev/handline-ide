@@ -453,7 +453,7 @@ func (d *Daemon) readsEnv() reads.Env {
 		Views: &d.views, MacApps: d.macApp}
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
-		renv.NodeOnline = d.nodes.Online
+		renv.NodeOnline = func(node string) bool { return d.nodes.State(node).Up }
 		renv.NodeLoggedIn = d.nodes.LoggedIn
 		renv.NodeHeard = func(node string) (map[string]any, bool, string, bool) {
 			b, _, ok := d.nodes.Heard(node)
@@ -463,7 +463,7 @@ func (d *Daemon) readsEnv() reads.Env {
 				b.Battery, b.Version, ok
 		}
 		renv.NodeMem = func(node string) *int {
-			if !d.nodes.Online(node) {
+			if !d.nodes.State(node).Up {
 				return nil
 			}
 			return d.nodeMem(node)

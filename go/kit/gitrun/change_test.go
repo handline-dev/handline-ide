@@ -197,3 +197,22 @@ func TestKeepsBesidesTakesOnlyMainsLines(t *testing.T) {
 		}
 	}
 }
+
+// What of a task's work reached the remote is read from a fresh clone: the remote branch holding its newest commit, and none for work
+// that never left the machine it was made on.
+func TestPushedIsTheRemoteBranchHoldingTheTasksWork(t *testing.T) {
+	bare, work := remote(t, "main")
+	tgit(t, work, "checkout", "-q", "-b", "air-work")
+	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "part (T7)") // local-ref-ok: a fixture id
+	tgit(t, work, "push", "-q", "origin", "air-work")
+	tgit(t, work, "commit", "-q", "--allow-empty", "-m", "kept here (T8)") // local-ref-ok: a fixture id
+	head := tgit(t, work, "rev-parse", "air-work~1")
+	fresh := filepath.Join(t.TempDir(), "fresh")
+	tgit(t, filepath.Dir(fresh), "clone", "-q", bare, fresh)
+	if branch, sha, err := Pushed(fresh, 7); err != nil || branch != "air-work" || sha != head {
+		t.Fatalf("pushed work: %q %q %v, want air-work %s", branch, sha, err, head)
+	}
+	if branch, sha, err := Pushed(fresh, 8); err != nil || branch != "" || sha != "" {
+		t.Fatalf("work never pushed: %q %q %v", branch, sha, err)
+	}
+}

@@ -248,8 +248,6 @@ export function useDevices() {
     /** On, a lent Mac that goes on battery is set to Off, and back to Run when plugged in. */
     battery: values?.node_battery_switch ?? false,
     setBattery: (on: boolean) => run('battery', () => setSettings.setAsync('node_battery_switch', on)).then(() => {}),
-    /** How long a device may be offline before its agents' work goes to another device, in seconds. */
-    reclaimS: values?.node_reclaim_s ?? 1800,
     /** Auto: a lent Mac of the owner's on another build takes the master's by itself; Manual leaves it to the row's Update. */
     buildAuto: values?.node_build_auto ?? true,
     setBuildAuto: (on: boolean) => run('build', () => setSettings.setAsync('node_build_auto', on)).then(() => {}),
@@ -264,7 +262,6 @@ export function useDevices() {
       run<unknown>(`master:${row.id}`, () =>
         row.here && cluster ? promoteHere(cluster) : makeMaster.mutateAsync({ device: row.id }),
       ).then(() => {}),
-    setReclaimS: (s: number) => run('reclaim', () => setSettings.setAsync('node_reclaim_s', s)).then(() => {}),
     pending,
   };
 }
