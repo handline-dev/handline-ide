@@ -40,3 +40,16 @@ export function creditsLine(x: Extra | null | undefined): { text: string; spent:
   const of = x.cap === null ? 'this month, no limit' : `of ${money(x.cap, x.currency)} this month`;
   return { text: `Usage credits ${money(spent, x.currency)} ${of}`, spent: spent > 0 };
 }
+
+/** What pays once the week runs out, from the accounts' usage credits: "Then usage credits pay · $35.50 of $50.00 left this month", or
+ *  "Then usage credits pay, no limit"; null when no account has credits on with some left. */
+export function creditsThenWords(extras: readonly (Extra | null | undefined)[]): string | null {
+  const on = extras.filter((x): x is Extra => !!x?.on && (x.cap === null || x.cap > (x.spent ?? 0)));
+  if (!on.length) return null;
+  if (on.some((x) => x.cap === null)) return 'Then usage credits pay, no limit';
+  const currency = on[0].currency;
+  const same = on.filter((x) => x.currency === currency);
+  const cap = same.reduce((n, x) => n + (x.cap ?? 0), 0);
+  const left = same.reduce((n, x) => n + (x.cap ?? 0) - (x.spent ?? 0), 0);
+  return `Then usage credits pay · ${money(left, currency)} of ${money(cap, currency)} left this month`;
+}

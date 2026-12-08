@@ -16,7 +16,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { openSettings } from '#src/settings/open.ts';
-import { AccountActions } from '#src/usage/AccountsTab.tsx';
+import { AccountActions, Login, ResumeButton } from '#src/usage/AccountsTab.tsx';
 import { renameAccount } from '#src/usage/AccountParts.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
@@ -150,7 +150,13 @@ function AccountRows({
             </div>
             <div className="absolute top-3 right-0 flex @md:static">
               {word}
-              <ReadAgain account={a} />
+              {a.login_state === 'needs_login' ? (
+                <Login account={a} bare />
+              ) : a.paused ? (
+                <ResumeButton account={a} />
+              ) : (
+                <ReadAgain account={a} />
+              )}
               <IconButton
                 label={`Settings for ${a.label}`}
                 {...keep}

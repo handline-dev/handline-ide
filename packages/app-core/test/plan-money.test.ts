@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetLeftWords, creditsLine, creditsMonthWords, planUsd, weekBudgets } from '#src/plan-money.ts';
+import { budgetLeftWords, creditsLine, creditsMonthWords, creditsThenWords, planUsd, weekBudgets } from '#src/plan-money.ts';
 
 test('the top line says the money left of the weekly budgets', () => {
   assert.equal(budgetLeftWords({ week_usd: 46.153, left_usd: 31.2 }), '$31.20 of $46.15 left this week');
@@ -30,4 +30,17 @@ test("an account's usage-credit line: on with spend, on at $0, no limit, off", (
   assert.equal(creditsLine({ ...on, cap: null })?.text, 'Usage credits $12.40 this month, no limit');
   assert.equal(creditsLine({ ...on, on: false }), null);
   assert.equal(creditsLine(null), null);
+});
+
+test('what pays once the week runs out: the credits left over the accounts with them on, or none', () => {
+  const on = { on: true, cap: 50, spent: 14.5, currency: 'USD' };
+  assert.equal(creditsThenWords([on, null]), 'Then usage credits pay · $35.50 of $50.00 left this month');
+  assert.equal(creditsThenWords([on, { ...on, cap: null }]), 'Then usage credits pay, no limit');
+  assert.equal(
+    creditsThenWords([
+      { ...on, spent: 50 },
+      { ...on, on: false },
+    ]),
+    null,
+  );
 });
