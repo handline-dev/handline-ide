@@ -219,13 +219,15 @@ type fullLaunch struct{ fakeLaunch }
 func (fullLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait {
 	return &WakeWait{Account: "a", Window: "slot", Slot: true, Paused: true}
 }
-func (fullLaunch) DescribeWakeWait(w *WakeWait) string      { return DescribeWakeWait(w) }
-func (fullLaunch) SlowestPaced(db.Q, string, string) string { return "" }
+func (fullLaunch) DescribeWakeWait(w *WakeWait) string { return DescribeWakeWait(w) }
+func (fullLaunch) Place(string, map[string]string, Asker) (string, string) {
+	return "", "no account can take one more agent"
+}
 
 // slowLaunch has a slower-paced account with room.
 type slowLaunch struct{ fullLaunch }
 
-func (slowLaunch) SlowestPaced(db.Q, string, string) string { return "slow" }
+func (slowLaunch) Place(string, map[string]string, Asker) (string, string) { return "slow", "" }
 
 func TestAResumeOntoAFullAccountWaitsAndHoldsNothing(t *testing.T) {
 	m, d, tm := newManager(t)
@@ -290,17 +292,21 @@ func TestARestartAskedToKeepTheConversationMovesOffAFullAccountWhereAnotherHasRo
 	}
 }
 
-// wallLaunch: the agent's own account "a" is at its 5h wall; RoomNow answers dest (why when none).
+// wallLaunch: the agent's own account "a" is at its 5h wall; Place answers dest (why when none).
 type wallLaunch struct {
 	fakeLaunch
 	dest, why string
+	left      *map[string]string // what Place was told to leave out, when set
 }
 
 func (wallLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait {
 	return &WakeWait{Account: "a", Pct: 99, Window: "5h"}
 }
 func (wallLaunch) DescribeWakeWait(w *WakeWait) string { return DescribeWakeWait(w) }
-func (l wallLaunch) RoomNow(_ db.Q, _ string, _ string) (string, string) {
+func (l wallLaunch) Place(_ string, ex map[string]string, _ Asker) (string, string) {
+	if l.left != nil {
+		*l.left = ex
+	}
 	return l.dest, l.why
 }
 
@@ -321,12 +327,16 @@ func (h planHandoff) BackingOff(db.Q, string) bool { return h.backoff }
 func TestAPersonsStartOnAWalledPinnedAccountResumesWhereThereIsRoom(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
-	m.Launch = wallLaunch{dest: "b"}
+	var left map[string]string
+	m.Launch = wallLaunch{dest: "b", left: &left}
 	var asked bool
 	m.Handoff = planHandoff{starting: &asked, backoff: true} // the daemon's own wake would not move; a person's does not ask
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.AddEvent(m.Q, "a", "moved_account", db.KV{K: "from", V: "b"}, db.KV{K: "to", V: "a"})
 	db.SetClosed(m.Q, "a", "sess-1")
+	if _, err := db.AddEvent(m.Q, "a", "Stop"); err != nil { // its cache lives: no cold repick moves it first
+		t.Fatal(err)
+	}
 	ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true, Person: true})
 	if err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
@@ -337,6 +347,9 @@ func TestAPersonsStartOnAWalledPinnedAccountResumesWhereThereIsRoom(t *testing.T
 	}
 	if last := tm.relaunched[len(tm.relaunched)-1]; !strings.HasSuffix(last, "-- --resume sess-1") {
 		t.Fatalf("the session goes with it: %v", tm.relaunched)
+	}
+	if _, out := left["a"]; !out {
+		t.Fatalf("the account the wake found walled is left out of the pick: %v", left)
 	}
 }
 
@@ -392,11 +405,14 @@ func TestADaemonWakeOnAWalledAccountAsksThePlanAsAStart(t *testing.T) {
 	}
 }
 
-func TestAColdResumeOntoAFullAccountMovesToTheSlowestPacedOne(t *testing.T) {
+func TestAColdResumeOntoAFullAccountMovesWherePlaceSays(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	m.Launch = slowLaunch{}
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
+	if err := db.SetAccount(m.Q, "a", "a", "recorded"); err != nil {
+		t.Fatal(err)
+	}
 	db.SetClosed(m.Q, "a", "sess-1") // no activity on record: its cache is cold
 	ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true})
 	if err != nil || !ok {
@@ -533,8 +549,6 @@ type headroomLaunch struct {
 	full  bool
 }
 
-func (headroomLaunch) RoomOn(db.Q, string, *db.AgentState, string) string { return "" }
-
 func (l headroomLaunch) WakeWait(q db.Q, agent string, row *db.AgentState) *WakeWait {
 	if l.full {
 		return fullLaunch{}.WakeWait(q, agent, row)
@@ -542,7 +556,7 @@ func (l headroomLaunch) WakeWait(q db.Q, agent string, row *db.AgentState) *Wake
 	return nil
 }
 
-func (l headroomLaunch) RoomElsewhere(_ db.Q, _ string, exclude map[string]string, _ bool) (string, string) {
+func (l headroomLaunch) Place(_ string, exclude map[string]string, _ Asker) (string, string) {
 	*l.asked++
 	if len(exclude) != 0 {
 		return "", "the cold pick leaves no account out"
@@ -651,11 +665,11 @@ func TestAWakeWhileTheCacheLivesKeepsItsAccount(t *testing.T) {
 // roomLaunch has room on every account but "full".
 type roomLaunch struct{ fakeLaunch }
 
-func (roomLaunch) RoomOn(_ db.Q, _ string, _ *db.AgentState, acct string) string {
+func (roomLaunch) CanChoose(_, acct string) Verdict {
 	if acct == "full" {
-		return "has no free slot"
+		return Verdict{Why: "has no free slot"}
 	}
-	return ""
+	return Verdict{OK: true}
 }
 
 func TestAClosedAgentMovedByHandResumesOnTheNewAccountOnce(t *testing.T) {

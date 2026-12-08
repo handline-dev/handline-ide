@@ -35,7 +35,7 @@ func pinRig(t *testing.T, pin string) *launchRig {
 
 func TestAPinnedAgentRunsOnlyOnItsAccountAndNothingMovesIt(t *testing.T) {
 	r := pinRig(t, "a")
-	if got := r.l.FindRoom("ann"); got != "a" {
+	if got := r.l.placed("ann"); got != "a" {
 		t.Fatalf("the pin, not the pick: %q", got)
 	}
 	if got := r.l.ChooseAccount("ann", false, "b"); got != "" {
@@ -48,13 +48,13 @@ func TestAPinnedAgentRunsOnlyOnItsAccountAndNothingMovesIt(t *testing.T) {
 	if got := r.l.ChooseAccount("ann", true, ""); got != "a" {
 		t.Fatalf("a resume recorded on b goes to the pin: %q", got)
 	}
-	if why := r.l.RoomOn(r.l.Q, "ann", nil, "b"); !strings.Contains(why, "pinned to") {
+	if why := r.l.CanTake("ann", "b", ForAPerson).Why; !strings.Contains(why, "pinned to") {
 		t.Fatalf("a person's move elsewhere: %q", why)
 	}
-	if dest, why := r.l.RoomElsewhere(r.l.Q, "ann", nil, false); dest != "" || why != "it is pinned to a" {
-		t.Fatalf("the mover: %q %q", dest, why)
+	if dest, why := r.l.Place("ann", nil, ForAPerson); dest != "a" {
+		t.Fatalf("the mover names only the pin: %q %q", dest, why)
 	}
-	if got := pinRig(t, "").l.FindRoom("ann"); got != "b" {
+	if got := pinRig(t, "").l.placed("ann"); got != "b" {
 		t.Fatalf("an unpinned agent goes where the pick says: %q", got)
 	}
 }
@@ -63,7 +63,7 @@ func TestAPinnedAgentWhoseAccountCannotTakeItWaitsWithThatAccountsReason(t *test
 	r := pinRig(t, "a")
 	pct := 96
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "b", by: map[string]AccountStatus{"a": {Exists: true, ShortTrusted: &pct}}}
-	if got := r.l.FindRoom("ann"); got != "" {
+	if got := r.l.placed("ann"); got != "" {
 		t.Fatalf("a metered pin is held to its room, and b is no fallback: %q", got)
 	}
 	if why := r.l.NoRoom("ann"); !strings.HasPrefix(why, "it is pinned to a, which cannot take it: 5h usage at the wall") {
@@ -84,10 +84,10 @@ func TestARefusedLaunchIsRecorded(t *testing.T) {
 func TestAPinToAnotherVendorsAccountIsRefusedNamingBoth(t *testing.T) {
 	r := pinRig(t, "a")
 	r.l.Ports.Vendors = pinVendors{of: map[string]string{"a": "opencode", "b": "claude"}}
-	if got := r.l.FindRoom("ann"); got != "" {
+	if got := r.l.placed("ann"); got != "" {
 		t.Fatalf("%q", got)
 	}
-	if why := r.l.NoRoom("ann"); why != "it is pinned to a, a opencode account, but it runs claude" {
+	if why := r.l.NoRoom("ann"); why != "it is pinned to a, which is a opencode account, but it runs claude" {
 		t.Fatalf("%q", why)
 	}
 }
@@ -96,11 +96,11 @@ func TestAnUnmeteredPinTakesItsAgentWithNoRoomTestButStillNeedsALogin(t *testing
 	r := pinRig(t, "a")
 	pct := 99 // a reading at the wall would refuse a metered account; an unmetered one has no room to test
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "b", by: map[string]AccountStatus{"a": {Unmetered: true, ShortTrusted: &pct}}}
-	if got := r.l.FindRoom("ann"); got != "a" {
+	if got := r.l.placed("ann"); got != "a" {
 		t.Fatalf("%q", got)
 	}
 	r.l.Ports.Accounts = fakeAccounts{false}
-	if got, why := r.l.FindRoom("ann"), r.l.NoRoom("ann"); got != "" || why != "it is pinned to a, which is not logged in or may not start" {
+	if got, why := r.l.placed("ann"), r.l.NoRoom("ann"); got != "" || why != "it is pinned to a, which is not logged in or may not start" {
 		t.Fatalf("%q %q", got, why)
 	}
 }
@@ -114,10 +114,67 @@ func TestAPinWithSpacesIsTheAccountItNames(t *testing.T) {
 func TestAPausedPinTakesNoAgentEvenUnmetered(t *testing.T) {
 	r := pinRig(t, "a")
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "b", by: map[string]AccountStatus{"a": {Unmetered: true, Paused: true}}}
-	if got := r.l.FindRoom("ann"); got != "" {
+	if got := r.l.placed("ann"); got != "" {
 		t.Fatalf("a paused pin took its agent: %q", got)
 	}
 	if why := r.l.NoRoom("ann"); why != "it is pinned to a, which is paused" {
 		t.Fatalf("%q", why)
 	}
+}
+
+// A pinned agent, one held by account_split manual, and one whose own account is paused, stale or full get the same account from a start
+// and from a move, and the person's switch offer names the account Place does.
+func TestAStartAndAMoveAgreeOnWhereAnAgentGoes(t *testing.T) {
+	walled := 99
+	for name, c := range map[string]struct {
+		pin    string
+		pick   string // the pick over every account, "" for the first that fits
+		manual bool
+		by     map[string]AccountStatus
+		refuse map[string]bool
+		want   string
+	}{
+		"pinned": {pin: "a", pick: "b", want: "a"},
+		"split":  {manual: true, pick: "b", want: "a"},
+		"paused": {manual: true, by: map[string]AccountStatus{"a": {Exists: true, Paused: true}}, want: "b"},
+		"stale":  {refuse: map[string]bool{"a": true}, want: "b"},
+		"full":   {by: map[string]AccountStatus{"a": {Exists: true, ShortTrusted: &walled}}, want: "b"},
+	} {
+		r := pinRig(t, c.pin)
+		r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: c.pick, by: c.by, refuse: c.refuse, manual: c.manual}
+		r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
+		const fresh = false // not a resume
+		start := r.l.ChooseAccount("ann", fresh, "")
+		move, why := r.l.Place("ann", nil, ForTheDaemon)
+		if start != c.want || move != c.want {
+			t.Errorf("%s: a start goes to %q, a move to %q (%s), want %q", name, start, move, why, c.want)
+		}
+		if v := r.l.CanTake("ann", c.want, ForTheDaemon); !v.OK {
+			t.Errorf("%s: CanTake refuses the account Place names: %s", name, v.Why)
+		}
+	}
+}
+
+func TestTheSwitchOfferNamesTheAccountPlaceDoes(t *testing.T) {
+	r := pinRig(t, "")
+	walled := 99
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "b", by: map[string]AccountStatus{"a": {Exists: true, ShortTrusted: &walled}}}
+	placed, _ := r.l.Place("ann", nil, ForTheDaemon)
+	if offer := r.l.Closest("ann", nil); offer != placed || offer != "b" {
+		t.Fatalf("the offer %q, Place %q", offer, placed)
+	}
+}
+
+// placed is the account Place puts agent on for the daemon, "" for none.
+func (l *Launcher) placed(agent string) string {
+	acct, _ := l.Place(agent, nil, ForTheDaemon)
+	return acct
+}
+
+// placedOff is Place for ann, which cannot stay on its account a: "" when it names a.
+func (l *Launcher) placedOff(by Asker) string {
+	if acct, _ := l.Place("ann", nil, by); acct != "a" {
+		return acct
+	}
+	return ""
 }

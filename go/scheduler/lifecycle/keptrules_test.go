@@ -39,18 +39,18 @@ func keptRig(t *testing.T) (*launchRig, map[string]string, func(ws, key string, 
 func TestTheAccountsRuleLeavesItsWorkspacesAgentsOnlyTheAccountsItNames(t *testing.T) {
 	r, keys, set := keptRig(t)
 	shop, lab := keys["shop"], keys["lab"]
-	if got := r.l.FindRoom(shop); got != "a" {
+	if got := r.l.placed(shop); got != "a" {
 		t.Fatalf("no rule, the first fit: %q", got)
 	}
 	set("", team.RuleAccounts, []string{"c"})
-	if got := r.l.FindRoom(shop); got != "c" {
+	if got := r.l.placed(shop); got != "c" {
 		t.Fatalf("the machine's rule holds: %q", got)
 	}
 	set("shop", team.RuleAccounts, []string{"b"})
-	if got := r.l.FindRoom(shop); got != "b" {
+	if got := r.l.placed(shop); got != "b" {
 		t.Fatalf("the workspace's beats it: %q", got)
 	}
-	if got := r.l.FindRoom(lab); got != "c" {
+	if got := r.l.placed(lab); got != "c" {
 		t.Fatalf("another workspace keeps the machine's: %q", got)
 	}
 	if got := r.l.ChooseAccount(shop, false, "a"); got != "" {
@@ -60,9 +60,8 @@ func TestTheAccountsRuleLeavesItsWorkspacesAgentsOnlyTheAccountsItNames(t *testi
 	if got := r.l.ChooseAccount(shop, true, ""); got != "b" {
 		t.Fatalf("a session on an account the rule leaves out starts on one it names: %q", got)
 	}
-	row := &db.AgentState{Agent: shop, ClosedAt: sql.NullInt64{Int64: 5, Valid: true}}
 	const why = "is left out by its workspace's rule accounts b (set by "
-	for name, got := range map[string]string{"RoomOn": r.l.RoomOn(r.l.Q, shop, row, "a"), "RoomPastFit": r.l.RoomPastFit(r.l.Q, shop, row, "a")} {
+	for name, got := range map[string]string{"CanTake": r.l.CanTake(shop, "a", ForAPerson).Why, "CanChoose": r.l.CanChoose(shop, "a").Why} {
 		if !strings.HasPrefix(got, why) {
 			t.Errorf("%s: %q", name, got)
 		}
@@ -77,7 +76,7 @@ func TestTheAccountsRuleLeavesItsWorkspacesAgentsOnlyTheAccountsItNames(t *testi
 	}
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}}
 	teamtest.Set(t, r.l.Home, "shop", "account", "a")
-	if got := r.l.FindRoom(shop); got != "" {
+	if got := r.l.placed(shop); got != "" {
 		t.Fatalf("a pin the rule leaves out takes it nowhere: %q", got)
 	}
 	if got := r.l.NoRoom(shop); !strings.HasPrefix(got, "it is pinned to a, which "+why) {
@@ -99,7 +98,7 @@ func TestTheAccountsRuleLeavesItsWorkspacesAgentsOnlyTheAccountsItNames(t *testi
 		t.Fatal(got)
 	}
 	set("shop", team.RuleAccounts, []string{})
-	if got := r.l.FindRoom(shop); got != "a" {
+	if got := r.l.placed(shop); got != "a" {
 		t.Fatalf("an empty list on the workspace is no rule, over the machine's: %q", got)
 	}
 }
@@ -206,7 +205,8 @@ func TestRoomBesideAnAgentCountsTheAgent(t *testing.T) {
 		t.Fatalf("at its cap with itself mid-turn: %q", why)
 	}
 	set("shop", team.RuleAgentCap, int64(2))
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, midTurn: []string{shop}}
+	walled := 99
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, ShortTrusted: &walled}, midTurn: []string{shop}}
 	if why := r.l.RoomBeside(r.l.Q, shop); why == "" {
 		t.Fatal("room with no account to start on")
 	}
@@ -221,21 +221,20 @@ func TestAnAccountThatCannotRunTheAgentsModelIsLeftOutOfEveryPick(t *testing.T) 
 	if err := db.RefuseModel(r.l.Q, "a", "m1", 1); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.l.FindRoom(shop); got != "b" {
+	if got := r.l.placed(shop); got != "b" {
 		t.Fatalf("the refusing account was picked: %q", got)
 	}
-	if got := r.l.FindRoom(lab); got != "a" {
+	if got := r.l.placed(lab); got != "a" {
 		t.Fatalf("another model keeps it: %q", got)
 	}
-	if got, _ := r.l.RoomElsewhere(r.l.Q, shop, map[string]string{"b": ""}, false); got != "c" {
+	if got, _ := r.l.Place(shop, map[string]string{"b": ""}, ForTheDaemon); got != "c" {
 		t.Fatalf("a move: %q", got)
 	}
 	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
 	if got := r.l.ChooseAccount(shop, true, ""); got != "b" {
 		t.Fatalf("a resume on it starts on one that can: %q", got)
 	}
-	row := &db.AgentState{Agent: shop, ClosedAt: sql.NullInt64{Int64: 5, Valid: true}}
-	if got := r.l.RoomPastFit(r.l.Q, shop, row, "a"); got != "cannot run m1 without usage credits" {
+	if got := r.l.CanChoose(shop, "a").Why; got != "cannot run m1 without usage credits" {
 		t.Fatalf("a person's switch: %q", got)
 	}
 	for _, a := range []string{"b", "c"} {
@@ -243,7 +242,7 @@ func TestAnAccountThatCannotRunTheAgentsModelIsLeftOutOfEveryPick(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	if got := r.l.FindRoom(shop); got != "" {
+	if got := r.l.placed(shop); got != "" {
 		t.Fatalf("none can: %q", got)
 	}
 }

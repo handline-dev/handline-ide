@@ -297,7 +297,7 @@ func (m *Manager) writeWakePrompt(agent, text, suffix string) (string, error) {
 // "fresh close" or "move" when empty). RestartedBy names who asked for a restart: the session's first prompt says so. MovedTo names the
 // account this wake starts the agent on when it is not the one the last session was on. Person is a start a person pressed, not a restart
 // the daemon owes nor a tick's wake: a paused or walled account sends it to one with room at once.
-// PastFit is a person's choice of MovedTo, checked already (Launch.RoomPastFit): what the wake's own account looks like holds nothing back.
+// PastFit is a person's choice of MovedTo, checked already (Launch.CanChoose): what the wake's own account looks like holds nothing back.
 type WakeOpts struct {
 	Force, Warm bool
 	Person      bool
@@ -542,8 +542,8 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		// A person moved it while it was closed: the session goes with it (carried) and the handoff record is the fallback.
 		to, _ := owed["to"].(string)
 		by, _ := owed["by"].(string)
-		if why := m.Launch.RoomOn(m.Q, agent, row, to); why != "" {
-			return false, fmt.Sprintf("%s %s - waiting to start %s there (moved by %s)", m.name(to), why, agent, by)
+		if v := m.Launch.CanChoose(agent, to); !v.OK {
+			return false, fmt.Sprintf("%s %s - waiting to start %s there (moved by %s)", m.name(to), v.Why, agent, by)
 		}
 		if row.ResumeSession.String != "" {
 			m.recordUnlessKept(agent, row.ResumeSession.String, "moved with no handoff")
@@ -565,10 +565,11 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if forced != nil {
 		moveFrom, moveReason = forced.from, forced.reason
 	}
-	if movedTo == "" && !warm && session != "" && m.cachePast(agent, session, m.now()) && !m.Launch.ManualSplit(agent) {
+	if movedTo == "" && !warm && session != "" && m.cachePast(agent, session, m.now()) {
 		// Past its cache's life the agent is on no account: it goes to the one whose unused week runs out soonest that has room (a clear
 		// gain, else it stays), its own included, taking the session along (so ignore_cache_expiry, which only keeps the session, does not hold it).
-		if to, _ := m.Launch.RoomElsewhere(m.Q, agent, nil, false); to != "" && to != row.Account.String && m.Launch.WorthRepick(row.Account.String, to) {
+		// An agent held to its account (a pin, account_split manual) is placed there, so it stays.
+		if to, _ := m.Launch.Place(agent, nil, ForTheDaemon); to != "" && to != row.Account.String && m.Launch.WorthRepick(row.Account.String, to) {
 			var kept string
 			if kept, rehomed = m.moveElsewhere(agent, session, to, "its prompt cache has expired"); rehomed {
 				session, movedTo, moveFrom, moveWhy = kept, to, row.Account.String, "Your prompt cache had expired"
@@ -583,9 +584,9 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		wait = nil
 	}
 	if o.Person && wait != nil && movedTo == "" {
-		// A person's start on a paused or walled account goes where there is room now (RoomNow).
+		// A person's start on a paused or walled account goes where there is room now.
 		if session != "" {
-			to, why := m.Launch.RoomNow(m.Q, agent, wait.Account)
+			to, why := m.Launch.Place(agent, waitedOn(wait), ForAPerson)
 			kept, moved := "", false
 			if to != "" {
 				if kept, moved = m.moveElsewhere(agent, session, to, "started by a person, "+wait.Account+" has no room"); !moved {
@@ -604,7 +605,7 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		// session along. With nowhere to go any wake waits.
 		to := ""
 		if movedTo == "" && session != "" {
-			to = m.Launch.SlowestPaced(m.Q, agent, wait.Account)
+			to, _ = m.Launch.Place(agent, waitedOn(wait), ForTheDaemon)
 		}
 		kept, moved := "", false
 		if to != "" {
@@ -670,6 +671,15 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	}
 	c := closed2{force, warm, cause, restartedBy, movedTo, moveFrom, trigger, moveReason, moveWhy, o.Stopped, o.Applying}
 	return m.launchClosed(agent, row, wt, session, c)
+}
+
+// waitedOn is the account a wake found cannot take the agent now, for Place to leave out: its own reading of a wall or a pause may differ
+// from the pick's.
+func waitedOn(w *WakeWait) map[string]string {
+	if w.Account == "" {
+		return nil
+	}
+	return map[string]string{w.Account: DescribeWakeWait(w)}
 }
 
 // moveElsewhere moves a closed agent off the account its session is tied to, and the wake that follows starts on `to`: resuming the
