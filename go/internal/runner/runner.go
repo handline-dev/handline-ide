@@ -114,9 +114,15 @@ type Runner struct {
 	pushers     map[string]*pusher   // a worktree's push running now
 	sessionless map[string]time.Time // by agent with a device booted here, when a sweep first saw it with no session here
 	pushFail    map[string]string    // by repo: git's reason its last push failed; none once a push to it goes through
-	streams     *termchan.Streams    // the master's bytes attaches, ended with the link they go up
-	chat        chats                // the master's reads of the Chat holders here, ended with the link they go up
-	screens     *screenpipe.Streams  // the master's watches of its agents' screens, ended the same way
+	folders     []string             // the folders of the workspaces on this machine, as the master's last heartbeat answer listed them
+	originsRead struct {             // origins of folders as last read (originsNow): the list read, what it said, when
+		of  []string
+		got map[string]string
+		at  time.Time
+	}
+	streams *termchan.Streams   // the master's bytes attaches, ended with the link they go up
+	chat    chats               // the master's reads of the Chat holders here, ended with the link they go up
+	screens *screenpipe.Streams // the master's watches of its agents' screens, ended the same way
 	// rescuing is the agents whose session's rescue runs now; rescueFails how many times each one's push failed.
 	rescuing    map[string]bool
 	rescueFails map[string]int

@@ -61,6 +61,22 @@ func TestARevokedRunnersSessionsAreTakenBackAtOnce(t *testing.T) {
 	}
 }
 
+// A workspace moved off an offline machine takes back only its own agents' sessions there, each task in progress commented.
+func TestReclaimOfTakesBackOnlyTheAgentsNamed(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('ann', 'n1', '%2', 1)")
+	got, err := r.ReclaimOf("n1", "shop moved to Mac mini while it was offline", []string{"bob"})
+	if err != nil || len(got) != 1 || got[0].Agent != "bob" || got[0].Task != 1 || !strings.Contains(got[0].Comment, "shop moved") {
+		t.Fatalf("taken back %+v (%v)", got, err)
+	}
+	if left := r.agentsOn("n1"); !slices.Equal(left, []string{"ann"}) {
+		t.Fatalf("left on n1: %v", left)
+	}
+	if none, _ := r.ReclaimOf("n1", "nothing named", nil); len(none) != 0 {
+		t.Fatalf("no agent named took back %+v", none)
+	}
+}
+
 // What a runner says decides whether it takes a new session: heard within 60 s, on the master's version, and On. The master's own
 // machine takes one while it is On.
 func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
@@ -419,5 +435,25 @@ func TestNoAgentIsAwayBeforeAMasterThatJustStartedCouldHearItsRunner(t *testing.
 	r.SetClock(func() time.Time { return r.started.Add(OfflineAfter + time.Second) })
 	if m, since := r.Away("bob"); m != "box" || !since.Equal(r.started.Add(OfflineAfter)) {
 		t.Fatalf("never heard: %q %v", m, since)
+	}
+}
+
+// A heartbeat's answer lists the folders of the workspaces on that machine, and what the next one says they are cloned from is kept.
+func TestAHeartbeatAsksForItsWorkspacesFoldersAndKeepsTheirOrigins(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/w/shop', 1, 'n1'), (2, 'blog', '/w/blog', 1, 'n2')")
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	reply, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()})
+	if folders, _ := reply.(map[string]any)["folders"].([]string); err != nil || !slices.Equal(folders, []string{"/w/shop"}) {
+		t.Fatalf("the answer %v %v", reply, err)
+	}
+	if _, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(),
+		"origins": map[string]any{"/w/shop": "git@example.com:o/shop.git"}}); err != nil {
+		t.Fatal(err)
+	}
+	var kept string
+	if err := r.DB.QueryRow("SELECT origins FROM workspaces WHERE id = 1").Scan(&kept); err != nil || kept != `{"/w/shop":"git@example.com:o/shop.git"}` {
+		t.Fatalf("kept %q %v", kept, err)
 	}
 }
