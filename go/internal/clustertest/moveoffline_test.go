@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -45,10 +46,11 @@ func TestAMoveOffAStoppedRunnerClonesTheRemoteAndTakesItsSessionsBack(t *testing
 	l.Close()
 	daemon := exec.Command("git", "daemon", "--export-all", "--reuseaddr", "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port),
 		"--base-path="+served, served)
+	daemon.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // git runs git-daemon beneath it: the whole group is stopped
 	if err := daemon.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = daemon.Process.Kill(); _ = daemon.Wait() }()
+	defer func() { _ = syscall.Kill(-daemon.Process.Pid, syscall.SIGKILL); _ = daemon.Wait() }()
 
 	q, err := sql.Open("sqlite", paths.DBFile(c.Master.Home))
 	if err != nil {

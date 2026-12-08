@@ -67,4 +67,19 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     });
     d.spaces.putOn('handline', 'n-d-pro');
   },
+  /** A move off a machine that is offline, and the Move offer (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
+   *  a while ago, site on a Mac mini On that runs full, which the offer marks. */
+  move: (d) => {
+    d.admin.lend({
+      id: 'd-mba',
+      name: 'MacBook Air',
+      kind: 'mac',
+      on: true,
+      connected: false,
+      lent: { online: false, last_seen: ago(12) },
+    });
+    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true, lent: { move_offer: true } });
+    d.spaces.putOn('handline', 'n-d-mba');
+    d.spaces.putOn('site', 'n-d-mm');
+  },
 };

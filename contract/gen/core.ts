@@ -468,6 +468,8 @@ export type SettingsValues = {
   agents_memory_max_gb?: number;
   /** A lent Mac whose heartbeat says it went on battery is set to Off, and back to Run when it is plugged in again. Off by default. */
   node_battery_switch?: boolean;
+  /** A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On and online, was not (node.status move_offer). Nothing moves by itself. Off by default. */
+  move_offer?: boolean;
   /** Seconds a lent machine may be offline before the master takes its sessions back to start them elsewhere. */
   node_reclaim_s?: number;
   /** A lent machine of the owner's, of the master's OS and architecture, on another Handline build takes the master's own build and starts again on it, so it can take work; its sessions go on. Off is Manual: its row says to update, and its Update does the same once. Another person's machine takes it only at its own person's Update. */
@@ -582,6 +584,8 @@ export type SettingsChanges = {
   network_addresses?: string[] | null;
   /** The battery switch (SettingsValues.node_battery_switch). null removes the key (back to the default). */
   node_battery_switch?: boolean | null;
+  /** The Move offer (SettingsValues.move_offer). null removes the key (back to the default). */
+  move_offer?: boolean | null;
   /** SettingsValues.worktree_remove_on_sleep. null removes the key (back to the default). */
   worktree_remove_on_sleep?: boolean | null;
   /** SettingsValues.agents_memory_max_gb. null removes the key (back to the default). */
