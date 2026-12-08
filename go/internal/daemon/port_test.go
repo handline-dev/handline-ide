@@ -16,6 +16,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -246,6 +247,13 @@ func TestPortCarriesABigBodyAndAWebSocket(t *testing.T) {
 	go func() { _ = http.Serve(ln, testServer()) }()
 	port := m.serve(4242, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, ln)
 	carriesBigBodyAndWebSocket(t, func() *websocket.Conn { return mustOpen(t, d, token, port) })
+	got := countedTraffic(t, d, traffic.Other, traffic.Screen)
+	for end := time.Now().Add(hangWait); got[3] < bigBody && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		got = countedTraffic(t, d, traffic.Other, traffic.Screen) // a pipe counts a message once it has passed it on
+	}
+	if got[3] < bigBody || got[2] == 0 {
+		t.Errorf("the page's traffic counted %v", got)
+	}
 }
 
 // Each refusal is a status and its reason before the upgrade: no proof, a page of another origin, another machine, a port no agent of

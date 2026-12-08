@@ -3,8 +3,6 @@ package db
 import (
 	"encoding/json"
 	"strconv"
-
-	"github.com/handline/handline/go/kit/actor"
 )
 
 // SeenFloorMeta holds the comment number at or below which a task with no marker of its own counts as read.
@@ -20,9 +18,7 @@ func ResultSeenKey(person string, tid int64) string {
 	return ResultSeenPrefixOf(person) + strconv.FormatInt(tid, 10)
 }
 
-// SeenPrefix is the cursors holding how far the owner has read each task's comments; SeenPrefixOf another person's.
-const SeenPrefix = "task_seen:" + actor.OwnerKey + ":"
-
+// SeenPrefixOf is the cursors holding how far person has read each task's comments.
 func SeenPrefixOf(person string) string { return "task_seen:" + person + ":" }
 
 // SeenKey is how far person has read task tid's comments.

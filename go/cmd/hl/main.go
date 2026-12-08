@@ -39,6 +39,7 @@ var commands = map[string]command{
 	"secrets":   secretsCmd,
 	"sim":       simCmd,
 	"task":      task,
+	"traffic":   trafficCmd,
 	"team":      teamCmd,
 	"use":       useCmd,
 	"browser":   browserCmd,
