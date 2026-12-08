@@ -1,7 +1,6 @@
 // What the apps keep of the daemon outside the query cache (`@handline/app-data`): the connection, who the caller is and what it may call, the
 // error line, what happened to each agent while this page watched, and the one open agent page (phone). Screens subscribe to it.
 import type { DaemonClient } from '@handline/client';
-import { Notices } from '#src/notices.ts';
 import { RpcError, type ConnectionState, type Event as WireEvent, type TerminalView } from '@handline/client';
 
 export interface Note {
@@ -30,6 +29,14 @@ export interface KeptCaller {
   served: string[];
 }
 
+/** What the store tells the person, for the screen to draw: a failure (with `retry` behind Try again) stays until closed, `ok` goes by
+ * itself. */
+export interface StoreNotice {
+  level: 'ok' | 'fail';
+  text: string;
+  retry?: () => void;
+}
+
 export class Store {
   client: DaemonClient;
   notes = new Map<string, Note[]>(); // what happened to each agent while this page watched
@@ -47,16 +54,13 @@ export class Store {
   served = new Set<string>();
   /** A hello answered on this connection; `served` may be a kept copy before that. */
   greeted = false;
-  /** What the person is told: results of what they did, and events worth knowing about. */
-  notices = new Notices();
   page: Page | null = null;
   /** Counts changes; a UI binding reads it as the snapshot that tells it to draw again. */
   version = 0;
   private wired = false;
-  /** The newest failure still on screen, for a screen that shows one line. */
-  get error(): string | null {
-    return this.notices.latestFailure();
-  }
+  /** The newest failure not yet cleared, for a screen that shows one line (the connection screen). */
+  error: string | null = null;
+  private told = new Set<(n: StoreNotice) => void>();
   private listeners = new Set<() => void>();
   private openSeq = 0; // the latest openAgent call: an earlier one that finishes late undoes itself
   private offs: (() => void)[] = [];
@@ -64,7 +68,6 @@ export class Store {
 
   constructor(client: DaemonClient) {
     this.client = client;
-    this.notices.subscribe(() => this.emit());
   }
 
   subscribe(fn: () => void): () => void {
@@ -134,7 +137,7 @@ export class Store {
 
   private onEvent(e: WireEvent): void {
     if (e.type === 'agent.removed' && e.agent && this.page?.agent === e.agent) {
-      this.notices.push({ level: 'fail', text: 'This agent was removed' });
+      this.tell({ level: 'fail', text: 'This agent was removed' });
       void this.closeAgent();
     }
     if (e.agent && e.type === 'agent.control') {
@@ -146,21 +149,14 @@ export class Store {
     this.emit();
   }
 
-  /** Says why a call the person asked for failed: "Couldn't <what>: <first sentence of the reason>", the daemon's full words behind Details, `retry` behind "Try again". A lost connection says nothing here: the banner does, and the reconnect refetches. */
+  /** Says why a call the person asked for failed: "Couldn't <what>: <first sentence of the reason>", `retry` behind "Try again". A lost connection says nothing here: the banner does, and the reconnect refetches. */
   reportError(what: string, e: unknown, retry?: () => void): void {
     if (e instanceof RpcError && e.code === 'transport') return;
     const rpc = e instanceof RpcError ? e : null;
     const reason = rpc ? (rpc.reason ?? rpc.message) : (e as Error).message;
     const hint = rpc?.hint && !COMMAND_LINE.test(rpc.hint) ? ` (${rpc.hint})` : '';
     const said = `${firstSentence(reason)}${hint}`;
-    const raw = `${reason}${rpc?.hint ? ` (${rpc.hint})` : ''}`;
-    this.notices.push({
-      level: 'fail',
-      text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
-      details: raw === said ? undefined : raw,
-      retry,
-    });
-    this.emit();
+    this.tell({ level: 'fail', text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`, retry });
   }
 
   setUnreachable(v: boolean): void {
@@ -169,19 +165,29 @@ export class Store {
     this.emit();
   }
 
+  /** Hears each notice the store tells; returns the way to stop. */
+  onNotice(fn: (n: StoreNotice) => void): () => void {
+    this.told.add(fn);
+    return () => this.told.delete(fn);
+  }
+  private tell(n: StoreNotice): void {
+    if (n.level === 'fail') this.error = n.text;
+    for (const fn of this.told) fn(n);
+    this.emit();
+  }
+
   dismissError(): void {
-    this.notices.dismissToasts();
+    if (this.error === null) return;
+    this.error = null;
     this.emit();
   }
   /** Says what a call the person asked for did, as a toast that goes by itself. */
   say(message: string): void {
-    this.notices.push({ level: 'ok', text: message });
-    this.emit();
+    this.tell({ level: 'ok', text: message });
   }
   /** Shows a sentence the store itself did not produce, such as an unreachable daemon. */
   fail(message: string): void {
-    this.notices.push({ level: 'fail', text: message });
-    this.emit();
+    this.tell({ level: 'fail', text: message });
   }
 
   // ---- the open agent page (one-page apps) ----
@@ -201,7 +207,7 @@ export class Store {
       );
       if (seq !== this.openSeq) throw new Superseded();
       if (structured || bare) {
-        this.notices.dismissToasts();
+        this.dismissError();
         this.page = { agent, tab: 'chat', view: null };
         this.emit();
         return;
@@ -209,7 +215,7 @@ export class Store {
       const view = await this.client.attachTerminal(agent);
       attached = true;
       if (seq !== this.openSeq) throw new Superseded();
-      this.notices.dismissToasts();
+      this.dismissError();
       this.unwatchView = view.subscribe(() => this.emit());
       this.page = { agent, tab: 'chat', view };
       this.emit();
