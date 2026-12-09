@@ -10,6 +10,7 @@ import { useOpenTab } from '#src/layout/openTab.tsx';
 import { revealWebTab } from '#src/layout/webTabsHere.tsx';
 import { pickScreen } from '#src/tools/screenPick.ts';
 import { webAgents } from '#src/tools/webAgents.ts';
+import { webAsked } from '#src/tools/webPages.tsx';
 import { WORD } from '#src/tools/ScreenTab.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -104,10 +105,12 @@ function Opener({
   const tab = useOpenable('screen', { focus: () => pickScreen(agent, screen.source), onOpen: () => onOpened?.() });
   // eslint-disable-next-line no-restricted-syntax -- a held page reopens under its own tab id, which useOpenable cannot pass
   const openTab = useOpenTab();
-  // A page this app holds keeps its id, so the agent's page goes on in the tab; one held by the app on another Mac opens here as a page of its own.
+  // A page this app holds, in the background too, keeps its id, so the agent's page goes on in the tab; one held by the app on another Mac opens here as a page of its own.
   const showWeb = (id: string) => {
     if (revealWebTab(id)) return;
-    if (webAgents.get().owners[id] && screen.url) openTab(webOf(screen.url), 'side', id);
+    const s = webAgents.get();
+    const asked = webAsked(id) ?? screen.url;
+    if ((s.owners[id] || s.away.some((k) => k.tab === id)) && asked) openTab(webOf(asked), 'side', id);
     else if (screen.url) openTab(webOf(screen.url), 'tab');
     else toast('Open on another Mac', { tone: 'warning' });
   };

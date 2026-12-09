@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/webtab"
 )
 
 // The app's web tabs (webtab.*): an agent on the app's machine drives one beside its chat, which the person sees and can take.
@@ -15,10 +16,17 @@ import (
 // and its own browser is no way round it. Any other failure is no web tab.
 func held(err error) error {
 	var refused *hlclient.RPCError
-	if errors.As(err, &refused) && refused.Data["gate"] == "input_holder" {
+	if errors.As(err, &refused) && (refused.Data["gate"] == "input_holder" || closedByPerson(err)) {
 		return err
 	}
 	return nil
+}
+
+// closedByPerson says the refusal is the person having closed the agent's web tab: until it opens or picks one, its verbs are refused,
+// not sent to its own browser.
+func closedByPerson(err error) bool {
+	var refused *hlclient.RPCError
+	return errors.As(err, &refused) && refused.Data["gate"] == webtab.ErrClosedGate
 }
 
 // webTab is the app's web tab the agent uses, nil when it uses none or the daemon serves none.
@@ -65,6 +73,10 @@ func pickWebTab(res map[string]any, err error) (endpoint, why string) {
 // releaseWebTab lets go of the agent's web tab (closing it when it was opened for the agent), and says whether it had one.
 func releaseWebTab(c *hlclient.Client) (bool, error) {
 	b, err := webTab(c)
+	if closedByPerson(err) { // its own browser, shown, is asked for: the refusal ends
+		_, err = c.Call("webtab.release", map[string]any{"request_id": newRequestID()})
+		return false, err
+	}
 	if b == nil {
 		return false, err
 	}

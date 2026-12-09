@@ -148,11 +148,11 @@ export class WebTabs {
   /** The app window says which page shows a tab, or (id null) that the tab is gone; open names the agent's ask it answers. */
   async show(e: Caller, arg: unknown): Promise<{ ok: true } | Fail<'bad_request'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    const { tab, id, open } = (arg ?? {}) as { tab?: unknown; id?: unknown; open?: unknown };
+    const { tab, id, open, closed } = (arg ?? {}) as { tab?: unknown; id?: unknown; open?: unknown; closed?: unknown };
     if (typeof tab !== 'string' || !tab) return bad('tab is a name');
     if (id === null) {
       this.said.delete(tab);
-      this.drop(tab);
+      this.drop(tab, { closed: closed === true });
       return { ok: true };
     }
     if (typeof id !== 'number' || !Number.isInteger(id)) return bad('id is a number or null');
@@ -261,7 +261,8 @@ export class WebTabs {
     if (this.holds.delete(tab)) this.d.forward({ kind: 'webtab_resumed', tab });
   }
 
-  private drop(tab: string): void {
+  /** `closed`: the person closed the tab, which its agent is told. */
+  private drop(tab: string, { closed }: { closed: boolean } = { closed: false }): void {
     const h = this.tabs.get(tab);
     if (!h) return;
     this.tabs.delete(tab);
@@ -271,6 +272,6 @@ export class WebTabs {
     h.off();
     this.d.shown?.(tab, null);
     this.d.endpoints.drop(h.page);
-    void this.d.call('webtab.drop', { tab, request_id: rid() }).catch(() => undefined);
+    void this.d.call('webtab.drop', { tab, request_id: rid(), ...(closed ? { closed } : {}) }).catch(() => undefined);
   }
 }

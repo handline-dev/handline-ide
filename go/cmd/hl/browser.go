@@ -198,8 +198,11 @@ func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration
 			return err
 		}
 	default:
-		if b, err = webTab(c); err != nil {
+		if b, err = webTab(c); err != nil && (verb != "tab" || !closedByPerson(err)) { // the tabs are listed and picked still
 			return err
+		}
+		if err != nil {
+			return browseWebTab(c, nil, verb, p, within)
 		}
 		if b == nil && verb == "tab" && browser.Running(dir) == nil { // no page of its own yet: the tabs are the app's, to pick one
 			if served, _, err := webTabRows(c); err == nil && served {

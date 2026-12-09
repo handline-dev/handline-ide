@@ -343,6 +343,10 @@ export const SEEDS: Record<string, Seed> = {
       ...s.fx.view,
       screens: [{ source: 'browser', in_use: true, web_tab: 'demo', url: 'https://example.com/signup', title: 'Sign up' }],
     };
+    d.webTabs.onTab = (tab) => {
+      s.fx.view = { ...s.fx.view, screens: s.fx.view?.screens?.map((x) => ({ ...x, web_tab: tab })) };
+      d.script.setState(s, s.state);
+    };
   },
 
   /** Three more accounts whose 5-hour number cannot be read as it stands: read 14 minutes ago, its window ended, no window open. */

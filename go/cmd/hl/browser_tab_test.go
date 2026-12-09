@@ -73,3 +73,18 @@ func TestBrowserSaysWhoHasTheWebTab(t *testing.T) {
 		}
 	}
 }
+
+// After the person closed the agent's web tab, a verb that needs the page says so and goes to no browser; tab still lists.
+func TestBrowserSaysThePersonClosedTheWebTab(t *testing.T) {
+	r := newRig(t)
+	r.daemon(map[string]string{"webtab.mine": "error[web_tab_closed]:the person closed your web tab", "webtab.list": `{"served":true,"tabs":[]}`})
+	for _, args := range [][]string{{"read"}, {"click", "1"}} {
+		out, errs, code := r.run(asAgent, append([]string{"browser"}, args...)...)
+		if code != 1 || out != "" || !strings.Contains(errs, "the person closed your web tab") {
+			t.Errorf("%v: %d %q %q", args, code, out, errs)
+		}
+	}
+	if _, errs, code := r.run(asAgent, "browser", "tab"); code != 0 {
+		t.Errorf("tab: %d %q", code, errs)
+	}
+}

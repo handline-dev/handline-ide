@@ -156,7 +156,7 @@ export interface ShellApi {
   cancelPick?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Which <webview> page shows a web tab, by its getWebContentsId(), or null once the tab's page is gone: the shell serves the page to
    * the agents' browser client and tells the daemon. */
-  webTab?(a: { tab: string; id: number | null; open?: string }): Promise<{ ok: true } | Fail<'bad_request'>>;
+  webTab?(a: { tab: string; id: number | null; open?: string; closed?: boolean }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The window opens, closes and marks web tabs for agents: the shell tells the daemon, which may then ask for one (onWebTabNotice).
    * A tab opened for webtab_open is shown with webTab and that notice's open. */
   webTabsReady?(): Promise<{ ok: true } | Fail<'bad_request'>>;

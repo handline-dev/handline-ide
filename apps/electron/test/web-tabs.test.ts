@@ -111,6 +111,10 @@ test('the window says a tab is gone; only the app window, about one of its own w
   assert.deepEqual(await t.tabs.show(caller, { tab: 'w1', id: null }), { ok: true });
   assert.equal(t.listeners(), 0);
   assert.deepEqual(t.told().at(-1), ['webtab.drop', 'w1', undefined, undefined, undefined]);
+  assert.equal(t.calls.at(-1)?.[1].closed, undefined);
+  await t.tabs.show(caller, { tab: 'w2', id: 3 });
+  await t.tabs.show(caller, { tab: 'w2', id: null, closed: true });
+  assert.equal(t.calls.at(-1)?.[1].closed, true, 'the person closed it: its agent is told');
   const n = t.calls.length;
   const framed = { senderFrame: { url: `${ORIGIN}/`, parent: {} }, sender: host };
   for (const [who, arg] of [

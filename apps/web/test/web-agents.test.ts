@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  awayEnded,
   EMPTY,
   forget,
   GUARD_MS,
@@ -9,6 +10,7 @@ import {
   keep,
   keptClosing,
   onNotice,
+  sweep,
   unkeep,
   type WebAgents,
 } from '#src/tools/webAgents.ts';
@@ -87,5 +89,32 @@ describe('web tabs an agent uses', () => {
     webTitles.at('t9', 'https://a.com/1');
     webTitles.at('t9', 'about:blank');
     expect(webTitles.start('t9', 'about:blank')).toBe('https://a.com/1');
+  });
+
+  describe('a tab closed while an agent holds it', () => {
+    const using = run(EMPTY, { kind: 'webtab_user', tab: 't1', agent: 'ann' });
+
+    it('goes to the background while an agent holds it, and is dropped when none does', () => {
+      const r = sweep(using, { laid: new Set(), pages: ['t1', 't2'] });
+      expect(r.sent).toEqual([{ tab: 't1', agent: 'ann' }]);
+      expect([...r.keep]).toEqual(['t1']);
+      expect(r.state.away).toEqual([{ tab: 't1', agent: 'ann' }]);
+    });
+
+    it('is not laid again by its chat: it is no kept tab, and stays until laid by its browser item', () => {
+      const { state } = sweep(using, { laid: new Set(), pages: ['t1'] });
+      expect(state.kept).toEqual([]);
+      const again = sweep(state, { laid: new Set(), pages: ['t1'] });
+      expect([again.keep.has('t1'), again.sent]).toEqual([true, []]);
+      const back = sweep(state, { laid: new Set(['t1']), pages: ['t1'] });
+      expect([back.state.away, back.sent]).toEqual([[], []]);
+    });
+
+    it('ends when its agent lets go of it or the daemon closes it', () => {
+      const { state } = sweep(using, { laid: new Set(), pages: ['t1'] });
+      expect(awayEnded(state)).toEqual([]);
+      expect(awayEnded(onNotice(state, { kind: 'webtab_user', tab: 't1', agent: null }, 1))).toEqual(['t1']);
+      expect(awayEnded(onNotice(state, { kind: 'webtab_close', tab: 't1' }, 1))).toEqual(['t1']);
+    });
   });
 });

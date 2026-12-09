@@ -66,6 +66,8 @@ export async function drive(endpoint: string, calls: [string, Record<string, unk
 export class FakeWebTabs {
   /** The agent that asks for a web tab once the app serves them. */
   demo: string | null = null;
+  /** Told the tab the app opened for the demo agent, so its screen names it. */
+  onTab: ((tab: string) => void) | null = null;
   private server: Conn | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private notify: Notify;
@@ -91,6 +93,7 @@ export class FakeWebTabs {
     const c = this.server;
     if (!c) return;
     this.notify(c, 'webtab_user', { tab, agent: this.demo });
+    this.onTab?.(tab);
     clearInterval(this.timer);
     let i = 0;
     const step = () => {

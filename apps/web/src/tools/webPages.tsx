@@ -4,7 +4,7 @@ import { listeners } from '#src/persist/store.ts';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
-import { guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
+import { awayEnded, guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
@@ -65,10 +65,18 @@ const changed = () => {
 };
 const snapshot = () => list;
 
-/** Drops the pages of tabs not among `tabs`. */
-export function dropWebPages(tabs: ReadonlySet<string>) {
+/** The address a tab's page was asked for, which its tab opens with again so the page goes on where it is. */
+export const webAsked = (tab: string) => pages.get(tab)?.asked ?? null;
+/** The tabs with a page here. */
+export const webPageTabs = () => [...pages.keys()];
+/** The tabs the person closed, whose agent the shell tells as their page goes. */
+const closedByPerson = new Set<string>();
+
+/** Drops the pages of tabs not among `tabs`; `byPerson`: the person closed them. */
+export function dropWebPages(tabs: ReadonlySet<string>, { byPerson }: { byPerson: boolean }) {
   const gone = [...pages.keys()].filter((t) => !tabs.has(t));
   for (const t of gone) {
+    if (byPerson) closedByPerson.add(t);
     pages.delete(t);
     setRemote(t, { remote: false });
   }
@@ -158,6 +166,7 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
     if (p?.asked !== url || p.on?.node !== at?.node || p.on?.cluster !== at?.cluster) {
       // A page not open yet (after a restart) goes back to where it was; a new address asked for goes there.
       const start = !p ? webTitles.start(tab, url) : p.asked !== url ? url : p.url;
+      closedByPerson.delete(tab);
       pages.set(tab, { tab, url: start, asked: url, reload: p?.reload ?? 0, on: at });
       changed();
     }
@@ -322,7 +331,8 @@ function tellShell(tab: string) {
   tell();
   return () => {
     for (const [n, f] of on) el.removeEventListener(n, f);
-    void shell()?.webTab?.({ tab, id: null });
+    const closed = closedByPerson.delete(tab);
+    void shell()?.webTab?.({ tab, id: null, ...(closed ? { closed } : {}) });
   };
 }
 
@@ -415,8 +425,21 @@ function openAsked() {
     webAgents.closed(tab);
     webAgents.forget([tab]);
   }
+  const ended = awayEnded(s);
+  for (const tab of ended) {
+    pages.delete(tab);
+    webAgents.unaway(tab);
+    webAgents.forget([tab]);
+  }
   opening = false;
-  if (s.opening.length || keptClosing(s).length) changed();
+  if (s.opening.length || keptClosing(s).length || ended.length) changed();
+}
+
+/** The person closes a background tab's page for good: its agent is told. */
+export function closeAway(tab: string) {
+  if (!webAgents.get().away.some((k) => k.tab === tab)) return;
+  webAgents.unaway(tab);
+  dropWebPages(new Set(webPageTabs().filter((t) => t !== tab)), { byPerson: true });
 }
 
 /** The element that had the focus last outside a page: where an agent's click gives it back to. */

@@ -47,6 +47,16 @@ func own(c *rpc.Conn) (string, error) {
 	return c.Caller.Key, nil
 }
 
+// ErrClosedGate is the gate of the refusal an agent hears after the person closed its web tab: hl says it, not its own browser.
+const ErrClosedGate = "web_tab_closed"
+
+// reopen ends the refusal after the person closed agent's web tab: it opens, picks or lets go of one.
+func (t *Tabs) reopen(agent string) {
+	t.mu.Lock()
+	delete(t.shut, agent)
+	t.mu.Unlock()
+}
+
 // unheld is the calling agent, refused while a person holds its page: no endpoint reaches it until they Continue.
 func (t *Tabs) unheld(c *rpc.Conn) (string, error) {
 	agent, err := own(c)
@@ -368,6 +378,7 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 	if address == "" {
 		address = "about:blank"
 	}
+	t.reopen(agent)
 	if tab, endpoint, ok := t.Mine(agent); ok {
 		return t.given(agent, tab, endpoint)
 	}
@@ -462,6 +473,7 @@ func (t *Tabs) use(c *rpc.Conn, p map[string]any) (any, error) {
 	if tab == "" {
 		return nil, bad("tab is the web tab's id", "tab")
 	}
+	t.reopen(agent)
 	was, endpoint, err := t.assign(tab, agent, true)
 	if err != nil {
 		return nil, err
@@ -500,6 +512,12 @@ func (t *Tabs) mine(c *rpc.Conn, _ map[string]any) (any, error) {
 	if tab, endpoint, ok := t.Mine(agent); ok {
 		return t.given(agent, tab, endpoint)
 	}
+	t.mu.Lock()
+	shut := t.shut[agent]
+	t.mu.Unlock()
+	if shut {
+		return nil, rpc.Refused("the person closed your web tab: hl browser open <url> opens a new one", ErrClosedGate, "")
+	}
 	return map[string]any{"tab": nil, "endpoint": nil}, nil
 }
 
@@ -529,6 +547,7 @@ func (t *Tabs) list(c *rpc.Conn, _ map[string]any) (any, error) {
 // Release lets go of agent's tab, closing it when it was opened for the agent: its hl browser close. A session's end keeps it, as the
 // agent's next session takes it up again (Mine).
 func (t *Tabs) Release(agent string) {
+	t.reopen(agent)
 	tab, _, ok := t.Mine(agent)
 	if !ok {
 		return
@@ -546,6 +565,7 @@ func (t *Tabs) Release(agent string) {
 // watches its page: then it stays open, nobody's.
 func (t *Tabs) Gone(agent string) {
 	t.mu.Lock()
+	delete(t.shut, agent)
 	for id, a := range t.byAgent {
 		if a == agent && t.users[id] != agent {
 			delete(t.byAgent, id)

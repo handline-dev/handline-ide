@@ -9,16 +9,20 @@ export type Driven = { agent: string | null; look: Look | null; held: boolean; t
 export type Opening = { open: string; agent: string; url: string };
 /** A tab opened for an agent's ask whose chat has not shown since: its page is laid, hidden, and the tab is in no layout yet. */
 export type Kept = { tab: string; agent: string; url: string };
+/** A tab the person closed while an agent held it: its page goes on, hidden, until the status bar's Background or its chat's browser
+ * item brings it back. */
+export type Away = { tab: string; agent: string };
 /** `owners`: the agent each tab was opened for, while its page lives. */
 export type WebAgents = {
   tabs: Record<string, Driven>;
   opening: Opening[];
   closing: string[];
   kept: Kept[];
+  away: Away[];
   owners: Record<string, string>;
 };
 
-export const EMPTY: WebAgents = { tabs: {}, opening: [], closing: [], kept: [], owners: {} };
+export const EMPTY: WebAgents = { tabs: {}, opening: [], closing: [], kept: [], away: [], owners: {} };
 const NONE: Driven = { agent: null, look: null, held: false, touched: null };
 
 /** The state after one notice; `now` stamps a look. */
@@ -73,6 +77,33 @@ export const hasWebTab = (s: WebAgents, agent: string) =>
 /** A kept tab leaves the kept list: its chat took it into the layout, or its agent let go of it before. */
 export const unkeep = (s: WebAgents, tab: string): WebAgents => ({ ...s, kept: s.kept.filter((k) => k.tab !== tab) });
 
+/** The agent holding a tab: the one driving it, else, before any drives it, the one it was opened for. */
+const holder = (s: WebAgents, tab: string): string | null | undefined => (tab in s.tabs ? s.tabs[tab].agent : s.owners[tab]);
+
+/** What a sweep keeps of the pages (`pages`) once the layouts hold `laid`: a kept or background tab laid again is neither any more; a
+ * page gone from every layout goes to the background while an agent holds it (`sent`), else it is dropped. */
+export function sweep(
+  s: WebAgents,
+  { laid, pages }: { laid: ReadonlySet<string>; pages: readonly string[] },
+): { state: WebAgents; keep: Set<string>; sent: Away[] } {
+  const kept = s.kept.filter((k) => !laid.has(k.tab));
+  const away = s.away.filter((k) => !laid.has(k.tab));
+  const keep = new Set([...laid, ...kept.map((k) => k.tab), ...away.map((k) => k.tab)]);
+  const sent: Away[] = [];
+  for (const tab of pages) {
+    const agent = holder(s, tab);
+    if (keep.has(tab) || !agent) continue;
+    sent.push({ tab, agent });
+    keep.add(tab);
+  }
+  const same = kept.length === s.kept.length && away.length === s.away.length && !sent.length;
+  return { state: same ? s : { ...s, kept, away: [...away, ...sent] }, keep, sent };
+}
+
+/** The background tabs whose agent let go of them, or was retired: their pages end. */
+export const awayEnded = (s: WebAgents) =>
+  s.away.filter((k) => holder(s, k.tab) !== k.agent || s.closing.includes(k.tab)).map((k) => k.tab);
+
 /** The kept tabs the daemon closed: they are in no layout, so the root drops their pages. */
 export const keptClosing = (s: WebAgents) => s.kept.filter((k) => s.closing.includes(k.tab)).map((k) => k.tab);
 
@@ -118,6 +149,17 @@ export const webAgents = {
   },
   closed(tab: string) {
     state = unkeep({ ...state, closing: state.closing.filter((t) => t !== tab) }, tab);
+    emit();
+  },
+  /** Takes a sweep's state. */
+  set(next: WebAgents) {
+    if (next === state) return;
+    state = next;
+    emit();
+  },
+  /** A background tab's page ends. */
+  unaway(tab: string) {
+    state = { ...state, away: state.away.filter((k) => k.tab !== tab), closing: state.closing.filter((t) => t !== tab) };
     emit();
   },
 };

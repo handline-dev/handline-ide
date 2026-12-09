@@ -40,6 +40,7 @@ type Tabs struct {
 	byAgent map[string]string  // tab -> the agent it was opened for
 	pending map[string]bool    // the tabs given to their agent but not yet new and emptied: no endpoint of theirs is answered
 	taken   map[string]bool    // the tabs a person took from the agent using them, until Continue (webtab.held)
+	shut    map[string]bool    // the agents whose web tab the person closed, until they open or pick one, or let go
 	outbox  []notice           // what the app is yet to be told, in order
 	sending bool
 	watches map[string]*watch  // agent -> the watch of the tab it uses
@@ -62,7 +63,7 @@ type waiting struct {
 
 // New is an empty set of tabs.
 func New() *Tabs {
-	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{},
+	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{}, shut: map[string]bool{},
 		watches: map[string]*watch{}, holders: map[string]string{}, waiting: map[string]waiting{}, opening: map[string]bool{}, changed: make(chan struct{})}
 }
 
@@ -151,8 +152,12 @@ func (t *Tabs) drop(c *rpc.Conn, p map[string]any) (any, error) {
 	if id == "" {
 		return nil, bad("tab is the web tab's id", "tab")
 	}
+	closed, _ := p["closed"].(bool)
 	t.mu.Lock()
 	user := t.forget(id)
+	if closed && user != "" {
+		t.shut[user] = true
+	}
 	t.mu.Unlock()
 	t.left(user)
 	return map[string]any{"accepted": true, "said": "web tab dropped"}, nil
