@@ -38,7 +38,7 @@ func (r *rig) callAs(agent, call string) map[string]any {
 	srv := rpc.NewServer(agentAuth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	srv.DB = r.DB
 	srv.Names = teamtest.DB(r.t, r.home)
-	taskwrites.Register(srv, r.home, r.Env, nil)
+	taskwrites.Register(srv, r.home, r.Env, nil, nil)
 	cl, sv := net.Pipe()
 	done := make(chan struct{})
 	go func() { srv.Serve(rpc.NewLineTransport(sv), 0); sv.Close(); close(done) }()

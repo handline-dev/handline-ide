@@ -82,7 +82,13 @@ type Recipient struct {
 	Why   string `json:"why"`
 }
 
-func Register(s *rpc.Server, home string, tell Teller, decide CardDecider) {
+// Pages is the agents' open browser pages, which a comment with page puts before the person it asks.
+type Pages interface {
+	// Open is whether agent has its browser page open on its machine.
+	Open(agent string) bool
+}
+
+func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages Pages) {
 	s.Register("task.discard", rpc.Method{Handler: discardMethod(home, tell)})
 	s.Register("task.withdraw", rpc.Method{Handler: withdrawMethod(home, tell)})
 	s.Register("task.queue", rpc.Method{Handler: queueMethod(home, tell, true)})
@@ -104,7 +110,7 @@ func Register(s *rpc.Server, home string, tell Teller, decide CardDecider) {
 	s.Register("task.release", rpc.Method{Handler: releaseMethod(home, tell)})
 	s.Register("task.wait", rpc.Method{Handler: waitMethod(home, tell)})
 	s.Register("task.merge", rpc.Method{Handler: mergeMethod(home, tell)})
-	s.Register("task.comment.add", rpc.Method{Handler: commentAdd(home, tell)})
+	s.Register("task.comment.add", rpc.Method{Handler: commentAdd(home, tell, pages)})
 	s.Register("task.comment.edit", rpc.Method{Handler: commentEdit(home, tell)})
 	s.Register("task.comment.delete", rpc.Method{Handler: commentDelete(tell)})
 	s.Register("task.comment.recipients", rpc.Method{Handler: commentRecipients(tell)})
@@ -190,7 +196,7 @@ func guard(by, author string, mid int64) error {
 
 // The holder of a doing task is not told of a comment change here: the telling is a typed say, the delivery layer's.
 
-func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
+func commentAdd(home string, tell Teller, pages Pages) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		me := c.Caller.Actor()
 		req, err := commentParams(p, home, me)
@@ -202,7 +208,7 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if err != nil {
 			return nil, err
 		}
-		e := &commentRun{commentReq: req, c: c, home: home, tell: tell, me: me, store: store, files: files}
+		e := &commentRun{commentReq: req, c: c, home: home, tell: tell, me: me, store: store, pages: pages, files: files}
 		out, err := c.Effect(e.write)
 		e.after(out, err)
 		return out, err

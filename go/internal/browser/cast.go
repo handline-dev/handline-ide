@@ -277,6 +277,29 @@ const emptyTyped = `(() => {
 	return n;
 })()`
 
+// holdsTyped is whether a field in typedSet is still on the page and holds a value: typed into and not submitted.
+const holdsTyped = `(() => {
+	const s = ` + typedSet + `;
+	if (!s) return false;
+	for (const el of s) {
+		if (el.isConnected && el.type === "password" && el.value) return true;
+	}
+	return false;
+})()`
+
+// typedIn is holdsTyped's answer on c's page.
+func typedIn(c *conn) (bool, error) {
+	raw, err := c.call("Runtime.evaluate", map[string]any{"expression": holdsTyped, "returnByValue": true})
+	if err != nil {
+		return false, err
+	}
+	var r struct{ Result struct{ Value bool } }
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return false, err
+	}
+	return r.Result.Value, nil
+}
+
 var mouseTypes = map[string]string{"move": "mouseMoved", "down": "mousePressed", "up": "mouseReleased"}
 
 func (s *Cast) Input(ev screenpipe.Input) error {
@@ -345,6 +368,27 @@ func Shutter(home string) screenpipe.Shutter {
 		Close(AgentDir(home, agent))
 		return nil
 	}
+}
+
+// Typed is whether a password field the person typed into still holds what they typed, not submitted.
+func (s *Cast) Typed() (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.input()
+	if err != nil {
+		return false, err
+	}
+	return typedIn(c)
+}
+
+// TypedAt is Typed of the app's web tab served at endpoint.
+func TypedAt(endpoint string) (bool, error) {
+	c, err := AtTab(endpoint).dialPageOr(false)
+	if err != nil {
+		return false, err
+	}
+	defer c.close()
+	return typedIn(c)
 }
 
 // EmptyTyped empties the password fields a person typed into and did not submit on the app's web tab served at endpoint.

@@ -63,6 +63,8 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"", []string{"task", "start", "T3"}, []string{`task.start {"task":3}`}},
 		{"", []string{"task", "note", "T3", "hi"}, []string{`task.comment.add {"task":3,"text":"hi"}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi", "--now"}, []string{`task.comment.add {"now":true,"task":3,"text":"hi"}`}},
+		{"", []string{"task", "comment", "T3", "add", "sign in", "--turn", "human", "--page"},
+			[]string{`task.comment.add {"page":true,"task":3,"text":"sign in","turn":"human"}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi", "--attach", "/x/a.png", "--attach", "/x/b.md"},
 			[]string{`task.comment.add {"files":["/x/a.png","/x/b.md"],"task":3,"text":"hi"}`}},
 		{"from stdin", []string{"task", "comment", "T3", "edit", "4", "-"}, []string{`task.comment.edit {"comment":4,"task":3,"text":"from stdin"}`}},
@@ -169,6 +171,7 @@ func TestTaskRefusalsBeforeAnyCall(t *testing.T) {
 		{asAgent, []string{"task", "edit", "T3"}, "edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent, --request, --line or --covers\n"},
 		{asAgent, []string{"task", "comment", "T3", "add"}, "add takes the comment text\n"},
 		{asAgent, []string{"task", "comment", "T3", "delete", "4", "--now"}, "--now goes with add\n"},
+		{asAgent, []string{"task", "comment", "T3", "add", "hi", "--page"}, "--page goes with add --turn human: it puts your browser page before the person you ask\n"},
 		{asAgent, []string{"task", "comment", "T3", "edit", "4"}, "edit takes the comment id, then the new text\n"},
 		{nil, []string{"task", "start", "T3"}, "cannot tell who is start a tasking this: HANDLINE_AGENT is unset and this is not an " +
 			"interactive shell. Agents are started by the daemon, which sets it.\n"},

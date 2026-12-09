@@ -30,7 +30,7 @@ func TestTheFoundersDoneAndDiscardNeedNoReasonAnAgentsDo(t *testing.T) {
 		s := rpc.NewServer(auth{as(t, home, agent)}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = db
 		s.Names = teamtest.DB(t, home)
-		Register(s, home, &fakeTeller{db: db}, nil)
+		Register(s, home, &fakeTeller{db: db}, nil, nil)
 		return s
 	}
 	n := 0

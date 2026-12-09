@@ -21,7 +21,7 @@ const (
 
 func onEvent(expr string) string { return strings.Replace(expr, "payload", "e.payload", -1) }
 
-// reasonSQL is what a request closed with: the last reason recorded for it (AddReason).
+// reasonSQL is what a request closed with: the last reason recorded for it (addReason).
 var reasonSQL = "(SELECT json_extract(e.payload, '$.reason') FROM events e WHERE e.kind = 'request_reason' AND " + onEvent(eventRequest) +
 	" = requests.id ORDER BY e.id DESC LIMIT 1) AS reason"
 
@@ -107,8 +107,8 @@ func IsStillQueued(q Q, rid int64) (bool, error) {
 // TellsNow is whether the request is told ahead of the queue (a say always, anything else once marked send-now).
 func (r *Request) TellsNow() bool { return r.Kind.String == "say" || r.SendNow.Valid }
 
-// AddReason records what a request closed with.
-func AddReason(q Q, rid int64, text string) error {
+// addReason records what a request closed with.
+func addReason(q Q, rid int64, text string) error {
 	_, err := AddEvent(q, "", "request_reason", KV{"request_id", rid}, KV{"reason", text})
 	return err
 }
@@ -171,7 +171,7 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 		return 0, err
 	}
 	if n.Verdict != "" {
-		if err := AddReason(q, rid, n.Verdict); err != nil {
+		if err := addReason(q, rid, n.Verdict); err != nil {
 			return 0, err
 		}
 	}
@@ -670,7 +670,7 @@ func closeWhere(q Q, rid int64, state, verdict, and string) (bool, error) {
 		return false, err
 	}
 	if verdict != "" {
-		if err := AddReason(q, rid, verdict); err != nil {
+		if err := addReason(q, rid, verdict); err != nil {
 			return false, err
 		}
 	}

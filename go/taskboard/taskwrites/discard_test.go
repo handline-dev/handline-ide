@@ -107,7 +107,7 @@ func discardEnvHome(t *testing.T) (*sql.DB, string, func(agent string, tell ...T
 				f.db = db
 			}
 		}
-		Register(s, home, teller, nil)
+		Register(s, home, teller, nil, nil)
 		return s
 	}
 }

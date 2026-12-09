@@ -1,6 +1,7 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { Accepted, Actor, AttachmentId, Duration, ImagePart, Later, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
 
 /** The task's clock: it counts while the task is doing and nothing holds it, stands still keeping what is left while anything does, and runs on past its length. */
@@ -412,6 +413,11 @@ export type Comment = {
   later?: string;
   /** With later: true while the task is open and that person has not commented on it since. */
   later_open?: boolean;
+  /** The agent's page the comment puts before the person it asks (task.comment.add page): Open page shows it, the agent's web tab on its own Mac, else its screen view. Absent on any other comment. */
+  page?: {
+    agent: Who;
+    source: ScreenSource;
+  };
   /** The comment this one answers; null for none. */
   reply_to?: number | null;
   /** The earlier comment by the same author on this task that this one is the new version of (task.comment.add revises); absent for none. A comment is revised at most once, so the versions form one chain. */
@@ -1041,6 +1047,8 @@ export interface TasksMethods {
   owner?: Who;
   /** A step only this person can do that the rest of the task does not wait on (Comment.later): posted and shown now, it pushes no turn, tells no one and adds no Requests row, and the agent keeps working. A later comment of this person's on the task answers it. A done or handoff by an agent while any is open writes one comment listing them and puts this person's turn on it: their pass closes the task with the done's evidence, or hands it on as asked; their comment sends it back with their words. Refused with turn or done, and from a person. */
   later?: Who;
+  /** With turn naming a person, from an agent: the comment carries the agent's browser page (Comment.page), refused when it has none open. While that person's turn is on top, the end of a person's hold of that page (they give it back, go idle, or send the agent a chat message) passes the turn back to the agent, with the daemon's comment "<person> gave back the page at <url>" as its note. */
+  page?: boolean;
   /** Absolute paths of files the comment carries (Comment.files): PNG, JPEG, GIF or WebP images, .md Markdown, at most 10 MiB each, and MP4 or MOV videos, at most 100 MiB each (an image with the same name is the video's poster, CommentFile.poster). The daemon reads each and keeps a copy under its home. An agent may name only files under its worktree, its folder or the scratch folder; the founder any. A path outside those, a file of another type, an image or video whose first bytes do not match its ending, or a .md that is not text is bad_request (field files). */
   files?: string[];
   request_id: RequestId;

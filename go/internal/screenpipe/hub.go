@@ -48,6 +48,8 @@ type Hub struct {
 	// never; it is asked off the hub's lock when the hold is taken and when that time has passed. nil is DefaultIdleGiveBack for every
 	// agent.
 	IdleGiveBack func(agent string) time.Duration
+	// GaveBack is told the person whose hold of the agent's page (its browser or its web tab) ended, off the caller; nil tells no one.
+	GaveBack func(agent, name string)
 	// InUse is how long a source is in use after an agent's action; 0 is DefaultInUse.
 	InUse time.Duration
 	// Now and After are the clock: After runs f once d has passed, and gives back what stops it. nil is the real one.
@@ -209,6 +211,18 @@ func (h *Hub) HoldTab(agent, name string) {
 	h.mu.Unlock()
 	h.holderChanged(k)
 	h.changed(agent)
+}
+
+// PageOpen is whether agent has a page: its own browser runs, or it drives the app's web tab.
+func (h *Hub) PageOpen(agent string) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.Lock()
+	h.init()
+	open := h.open[key{agent, "browser"}]
+	h.mu.Unlock()
+	return open || h.WebTab != nil && h.WebTab(agent) != ""
 }
 
 // HeldTab is the person who holds the agent's page (its web tab, or its own browser), "" for none. The agent is being turned away by it,

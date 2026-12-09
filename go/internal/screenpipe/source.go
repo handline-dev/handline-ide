@@ -35,6 +35,12 @@ type Source interface {
 	Release() error
 }
 
+// Typer is a source that knows whether a password field a person typed into still holds what they typed, not submitted: a hold is not
+// given back for being idle while one does.
+type Typer interface {
+	Typed() (bool, error)
+}
+
 // TabSource is a source that is the app's web tab the agent drives, not its own browser.
 type TabSource interface {
 	Source

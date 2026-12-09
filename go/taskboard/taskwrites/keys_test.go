@@ -115,6 +115,6 @@ func rigServer(t testing.TB, d *sql.DB, home, agent string, tell Teller) *rpc.Se
 	if f, ok := tell.(*fakeTeller); ok {
 		f.db = d
 	}
-	Register(s, home, tell, nil)
+	Register(s, home, tell, nil, nil)
 	return s
 }

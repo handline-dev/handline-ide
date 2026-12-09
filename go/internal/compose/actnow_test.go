@@ -111,7 +111,7 @@ func TestRunJustThisWakesItsAgentBetweenTicks(t *testing.T) {
 	p, env, alice, tid, ticks := heldAndAsleep(t)
 	srv := rpc.NewServer(founder{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	srv.DB, srv.Names = p.db, teamtest.DB(t, p.home)
-	taskwrites.Register(srv, p.home, env, nil)
+	taskwrites.Register(srv, p.home, env, nil, nil)
 	if r := call(t, srv, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.send_now","params":{"task":%d,"request_id":"s1"}}`, tid))[0]; r["result"] == nil {
 		t.Fatalf("%v", r)
 	}

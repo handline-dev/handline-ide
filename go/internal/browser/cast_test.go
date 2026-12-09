@@ -69,8 +69,14 @@ func TestCastSendsFramesTakesInputAndEmptiesWhatAPersonTyped(t *testing.T) {
 	if v, err := p.Eval("document.querySelector('#mine').value"); err != nil || v != "abc" {
 		t.Fatalf("what the person typed = %q, %v", v, err)
 	}
+	if typed, err := cast.Typed(); err != nil || !typed {
+		t.Errorf("a typed password not submitted: typed %v, %v", typed, err)
+	}
 	if err := cast.Release(); err != nil {
 		t.Fatal(err)
+	}
+	if typed, err := cast.Typed(); err != nil || typed {
+		t.Errorf("after the release: typed %v, %v", typed, err)
 	}
 	if v, _ := p.Eval("[document.querySelector('#mine').value, document.querySelector('#agents').value].join('|')"); v != "|agent-typed" {
 		t.Errorf("after the release: %q; want the person's field empty and the agent's kept", v)

@@ -403,6 +403,9 @@ func (h *Hub) giveBackOf(k key, want *hold, release func() error) error {
 		return nil
 	}
 	h.holderChanged(k)
+	if (k.source == "browser" || k.source == "webtab") && h.GaveBack != nil {
+		go h.GaveBack(k.agent, hd.name)
+	}
 	if hd.refused && h.Tell != nil {
 		h.Tell(k.agent, hd.name+" gave the "+pageWord(k.source)+" back")
 	}

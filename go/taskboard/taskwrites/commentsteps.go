@@ -24,6 +24,7 @@ type commentReq struct {
 	evidence  string // what a pass of the review it hands closes the task with
 	later     string // the person a later step is for
 	owner     string // the new assignee the comment goes with
+	page      bool   // the comment carries its writer's browser page to the person it asks
 }
 
 func commentParams(p map[string]any, home, me string) (*commentReq, error) {
@@ -64,6 +65,12 @@ func commentParams(p map[string]any, home, me string) (*commentReq, error) {
 	if r.owner, err = ownerParam(p, home, r.to != "" || r.evidence != "" || r.later != ""); err != nil {
 		return nil, err
 	}
+	if r.page, err = optionalBool(p, "page"); err != nil {
+		return nil, err
+	}
+	if r.page && (!actor.IsPerson(r.to) || actor.KindOf(me) != actor.Agent) {
+		return nil, badParam("page goes with an agent's turn to a person: it puts the agent's browser page before them", "page")
+	}
 	return r, nil
 }
 
@@ -83,6 +90,7 @@ type commentRun struct {
 	tell   Teller
 	me     string
 	store  *attachments.Store
+	pages  Pages
 	files  []attachments.Info
 	added  int64
 	popped *Popped // the founder's comment that ended the founder's turn
@@ -176,6 +184,9 @@ func (e *commentRun) toAgent(tx *sql.Tx, origin string) (map[string]any, error) 
 	if e.revises != 0 {
 		return nil, refusal("a temp revises no comment: its words go to the agent it stands in for")
 	}
+	if e.page {
+		return nil, refusal("a temp puts no page before a person: its words go to the agent it stands in for")
+	}
 	n, said, err := noteToAgent(tx, e.tell, e.store, e.files, e.tid, e.me, origin, e.told(), e.to, e.later, e.onPass(), e.evidence)
 	if err != nil {
 		return nil, err
@@ -196,6 +207,14 @@ func (e *commentRun) add(tx *sql.Tx) error {
 		return err
 	}
 	e.added = mid
+	if e.page {
+		if e.pages == nil || !e.pages.Open(e.me) {
+			return refusal("you have no browser page open to put before them: open it with hl browser, then ask")
+		}
+		if err := db.SetCommentPage(tx, mid, e.me); err != nil {
+			return err
+		}
+	}
 	if e.later != "" {
 		if err := turnPerson(tx, e.later); err != nil {
 			return err
