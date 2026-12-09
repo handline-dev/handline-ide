@@ -398,13 +398,20 @@ func (r *bashRig) write(uuid, parent, content string) {
 	}
 }
 
-// sent is a founder's ! line typed now; landed says whether it has landed, a second on.
+// Whether a ! line sent has landed.
+const (
+	landed    = true
+	notLanded = false
+)
+
+// sent is a founder's ! line typed now, before the session records it; landed says whether it has landed, which leaves the lines written
+// within a minute in its span however loaded the run is.
 func (r *bashRig) sent(id int64, landed bool) {
 	r.t.Helper()
 	now := time.Now().Unix()
 	var at any
 	if landed {
-		at = now + 1
+		at = now + 60
 	}
 	if _, err := r.d.Exec("INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, typed_session, landed_at, edge_ok) "+
 		"VALUES(?, ?, 'p1', 'bob', '!x', 'landed', 'say', ?, ?, ?, ?, 1)", id, now, fmt.Sprintf("r%d", id), now, bashTestSession, at); err != nil {
@@ -429,8 +436,8 @@ func (r *bashRig) said() []map[string]any {
 func TestABashLineIsSaidAndSaidAgainWithItsOutput(t *testing.T) {
 	r := newBashRig(t)
 	r.scan(r.c) // the first look says nothing
+	r.sent(1, landed)
 	r.write("a", "", "<bash-input>sleep 1</bash-input>")
-	r.sent(1, true)
 	r.scan(r.c)
 	got := r.said()
 	if len(got) != 1 || got[0]["done"] != false || got[0]["request"] == nil {
@@ -462,21 +469,21 @@ func TestABashLineIsSaidAndSaidAgainWithItsOutput(t *testing.T) {
 func TestABashLineNotLandedIsReadWhenItLands(t *testing.T) {
 	r := newBashRig(t)
 	r.scan(r.c)
-	r.sent(2, false)
+	r.sent(2, notLanded)
 	r.scan(r.c)
 	if got := r.said(); len(got) != 0 {
 		t.Fatalf("%v", got)
 	}
+	r.sent(1, landed)
 	r.write("a", "", "<bash-input>one</bash-input>")
 	r.write("b", "a", "<bash-stdout>1</bash-stdout><bash-stderr></bash-stderr>")
-	r.sent(1, true)
 	r.scan(r.c)
 	if got := r.said(); len(got) != 1 {
 		t.Fatalf("%v", got)
 	}
 	r.write("c", "", "<bash-input>two</bash-input>")
 	r.write("d", "c", "<bash-stdout>2</bash-stdout><bash-stderr></bash-stderr>")
-	if _, err := r.d.Exec("UPDATE requests SET landed_at = ? WHERE id = 2", time.Now().Unix()+1); err != nil {
+	if _, err := r.d.Exec("UPDATE requests SET landed_at = ? WHERE id = 2", time.Now().Unix()+60); err != nil {
 		t.Fatal(err)
 	}
 	r.scan(r.c)
@@ -488,9 +495,9 @@ func TestABashLineNotLandedIsReadWhenItLands(t *testing.T) {
 // A restart's first look takes what is there as said.
 func TestTheFirstLookSaysNoBashItem(t *testing.T) {
 	r := newBashRig(t)
+	r.sent(1, landed)
 	r.write("a", "", "<bash-input>old</bash-input>")
 	r.write("b", "a", "<bash-stdout>x</bash-stdout><bash-stderr></bash-stderr>")
-	r.sent(1, true)
 	r.scan(r.c)
 	if got := r.said(); len(got) != 0 {
 		t.Fatalf("%v", got)
@@ -501,7 +508,7 @@ func TestAWaitingBashLineDoesNotReadTheTranscript(t *testing.T) {
 	r := newBashRig(t)
 	r.scan(r.c)
 	r.write("a", "", "<bash-input>in the file already</bash-input>")
-	r.sent(1, false)
+	r.sent(1, notLanded)
 	r.scan(r.c)
 	if got := r.said(); len(got) != 0 {
 		t.Fatalf("%v", got)
