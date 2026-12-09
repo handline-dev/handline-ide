@@ -16,6 +16,7 @@ export const DEFAULTS: Settings['values'] = {
   notice_digest_s: 300,
   token_prices: {},
   input_hold_idle_s: 600,
+  screen_give_back_s: 30,
   handoff_prompt: BUILTIN_HANDOFF,
   push_allow: true,
   push_decide: true,

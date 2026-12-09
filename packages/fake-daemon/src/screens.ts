@@ -66,6 +66,8 @@ export class FakeScreens {
       return ok(`${agent} has its ${source} back`, { holder: holder() });
     }
     if (method === 'screen.close') return this.close({ agent, source, who, ok });
+    const kind = (p.event as { kind?: unknown } | undefined)?.kind;
+    if ((kind === 'button' || kind === 'rotate') && source !== 'sim') throw badRequest('a page has no buttons to press or turn', 'event');
     return ok('sent');
   }
 

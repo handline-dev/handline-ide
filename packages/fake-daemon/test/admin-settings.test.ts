@@ -14,6 +14,7 @@ const KEYS = [
   'notice_digest_s',
   'token_prices',
   'input_hold_idle_s',
+  'screen_give_back_s',
   'projects_folder',
   'handoff_prompt',
   'push_allow',
@@ -52,7 +53,7 @@ const KEYS = [
 ];
 
 test('settings.get serves every SettingsValues key, a setting reads back, and null restores the default', async () => {
-  const { client } = setup();
+  const { client, daemon } = setup();
   await client.start();
   const first = await client.call('settings.get', {});
   assert.deepEqual(Object.keys(first.values).sort(), [...KEYS].sort());
@@ -82,6 +83,14 @@ test('settings.get serves every SettingsValues key, a setting reads back, and nu
   );
   await client.call('setting.set', { key: 'undo_s', value: 0, request_id: 'l1-i' });
   assert.equal((await client.call('settings.get', {})).values.undo_s, 0);
+  // a person's hold of a screen goes back after 30 s, set at the cluster or at one agent
+  const agent = [...daemon.sessions.keys()][0];
+  assert.equal(first.values.screen_give_back_s, 30);
+  await client.call('setting.set', { key: 'screen_give_back_s', value: 10, request_id: 'l1-j' });
+  await client.call('setting.set', { key: 'screen_give_back_s', agent, value: 0, request_id: 'l1-k' });
+  assert.equal((await client.call('settings.get', {})).values.screen_give_back_s, 10);
+  const own = (await client.call('settings.get', { agent })) as { overrides?: Record<string, unknown> };
+  assert.equal(own.overrides?.screen_give_back_s, 0);
   await client.call('setting.set', { key: 'keep_awake', value: 'working', request_id: 'l1-e' });
   const awake = (await client.call('settings.get', {})).values;
   assert.deepEqual([awake.keep_awake], ['working']);
