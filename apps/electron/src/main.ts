@@ -355,6 +355,8 @@ if (!app.requestSingleInstanceLock({ background })) {
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
     const release = lateRelease();
     const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
+    // The shell's own calls (an agent's worktree, the badge); before the clusters, which ask it at once on a Mac whose own home joined a master.
+    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
     const { clusters, follow } = serveClusters({
       origin,
       home,
@@ -373,8 +375,6 @@ if (!app.requestSingleInstanceLock({ background })) {
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start();
-    // The shell's own calls (an agent's worktree, the badge).
-    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
     client.onState(() => clusters.ownConnected());
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: live, changed: () => own.redraw(), flow }) : null;
