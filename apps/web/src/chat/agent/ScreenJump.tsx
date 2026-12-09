@@ -4,9 +4,12 @@ import type { AgentScreen, ScreenSource } from '@handline/client';
 import { AppWindow, ChevronDown, Globe, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
+import { webOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
+import { useOpenTab } from '#src/layout/openTab.tsx';
 import { revealWebTab } from '#src/layout/webTabsHere.tsx';
 import { pickScreen } from '#src/tools/screenPick.ts';
+import { webAgents } from '#src/tools/webAgents.ts';
 import { WORD } from '#src/tools/ScreenTab.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -99,6 +102,15 @@ function Opener({
 }) {
   const Icon = ICON[screen.source];
   const tab = useOpenable('screen', { focus: () => pickScreen(agent, screen.source), onOpen: () => onOpened?.() });
+  // eslint-disable-next-line no-restricted-syntax -- a held page reopens under its own tab id, which useOpenable cannot pass
+  const openTab = useOpenTab();
+  // A page this app holds keeps its id, so the agent's page goes on in the tab; one held by the app on another Mac opens here as a page of its own.
+  const showWeb = (id: string) => {
+    if (revealWebTab(id)) return;
+    if (webAgents.get().owners[id] && screen.url) openTab(webOf(screen.url), 'side', id);
+    else if (screen.url) openTab(webOf(screen.url), 'tab');
+    else toast('This page is in a Web tab on another Mac', { tone: 'warning' });
+  };
   const props =
     screen.source === 'window'
       ? {
@@ -111,7 +123,7 @@ function Opener({
         ? {
             onClick: (e: MouseEvent) => {
               e.preventDefault();
-              revealWebTab(screen.web_tab!);
+              showWeb(screen.web_tab!);
               onOpened?.();
             },
           }
