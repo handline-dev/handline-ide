@@ -99,4 +99,8 @@ func TestPortOpenRefusesAPortNoAgentServes(t *testing.T) {
 	if _, err := r.serve("runner.port.open", map[string]any{"port": json.Number("3001")}); err == nil {
 		t.Fatal("no id was taken")
 	}
+	if _, err := r.serve("runner.port.open", map[string]any{"id": "x", "port": json.Number("3001")}); err == nil ||
+		!strings.Contains(err.Error(), "machine is the runner's own name") {
+		t.Fatalf("a call naming no machine was served: %v", err)
+	}
 }

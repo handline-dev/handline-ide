@@ -97,15 +97,15 @@ func (r *recorder) Project(op string, p map[string]any, _ time.Duration) (map[st
 // replay gives this machine what the recorder kept, as the target would have had it.
 func (r *recorder) replay() error {
 	id := NewID()
-	if _, err := Serve("unpack", map[string]any{"id": id, "manifest": r.manifest}); err != nil {
+	if _, err := Serve("unpack", map[string]any{"machine": "Studio", "id": id, "manifest": r.manifest}); err != nil {
 		return err
 	}
 	for i, d := range r.pieces {
-		if _, err := Serve("write", map[string]any{"id": id, "seq": i, "data": d}); err != nil {
+		if _, err := Serve("write", map[string]any{"machine": "Studio", "id": id, "seq": i, "data": d}); err != nil {
 			return err
 		}
 	}
-	_, err := Serve("unpacked", map[string]any{"id": id, "sha256": r.sum})
+	_, err := Serve("unpacked", map[string]any{"machine": "Studio", "id": id, "sha256": r.sum})
 	return err
 }
 
@@ -198,7 +198,7 @@ func TestRemoveTakesTheOldFoldersButNeverTheHomeFolder(t *testing.T) {
 	repo, wt := project(t)
 	home := t.TempDir()
 	t.Setenv("HANDLINE_TEST_ROOT", home)
-	got, err := Serve("remove", map[string]any{"paths": []any{repo, wt, home}})
+	got, err := Serve("remove", map[string]any{"machine": "Studio", "paths": []any{repo, wt, home}})
 	if err != nil || got["removed"] != 2 {
 		t.Fatalf("%v %v", got, err)
 	}
@@ -218,6 +218,9 @@ func TestAMovesRefusalNamesItsMachine(t *testing.T) {
 	if _, err := (Here{Label: "Mac mini"}).Project("pack", map[string]any{"id": NewID(), "folders": []any{missing}}, 0); err == nil ||
 		err.Error() != missing+" is not a folder on Mac mini (a link is not carried)" {
 		t.Fatalf("pack: %v", err)
+	}
+	if _, err := Serve("read", map[string]any{"id": NewID()}); err == nil || !strings.Contains(err.Error(), "machine is the runner's own name") {
+		t.Fatalf("a call naming no machine was served: %v", err)
 	}
 	if _, err := Serve("read", map[string]any{"id": NewID(), "machine": "Studio"}); err == nil || !strings.Contains(err.Error(), "under way on Studio:") {
 		t.Fatalf("read: %v", err)

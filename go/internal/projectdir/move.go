@@ -1,7 +1,6 @@
 package projectdir
 
 import (
-	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -139,7 +138,9 @@ func drop(id string) {
 func Serve(op string, p map[string]any) (map[string]any, error) {
 	id, _ := p["id"].(string)
 	machine, _ := p["machine"].(string)
-	machine = cmp.Or(machine, "the machine asked")
+	if machine == "" {
+		return nil, refuse("machine", "machine is the runner's own name as the master knows it")
+	}
 	if op != "remove" && !idPattern.MatchString(id) {
 		return nil, refuse("id", "id is a move's id, as NewID makes it")
 	}
