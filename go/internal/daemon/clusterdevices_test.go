@@ -109,6 +109,39 @@ func TestDevicesListCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 	}
 }
 
+// The master's Update offer is the version its app has ready, so a screen showing it reads the machines again whenever that version
+// changes, the app going away with one included, and not on an app.state that leaves it as it was.
+func TestTheAppsReadyVersionChangingSaysTheMachinesChanged(t *testing.T) {
+	d, _, _, app := clusterOf(t)
+	told := make(chan struct{}, 8)
+	d.app.mu.Lock()
+	d.app.readyChanged = func() { told <- struct{}{} }
+	d.app.mu.Unlock()
+	state := func(ready string) {
+		t.Helper()
+		if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"`+ready+`"}}`); r["result"] == nil {
+			t.Fatalf("app.state: %v", r)
+		}
+	}
+	count := func() int { return len(told) }
+	state("0.43.0")
+	state("0.43.0")
+	if n := count(); n != 1 {
+		t.Fatalf("a version ready, then the same again: told %d times, want 1", n)
+	}
+	state("")
+	if n := count(); n != 2 {
+		t.Fatalf("the ready version gone: told %d times, want 2", n)
+	}
+	state("0.44.0")
+	app.c.Close()
+	for end := time.Now().Add(hangWait); count() < 4; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the app closing with a version ready was not told")
+		}
+	}
+}
+
 func orNilStr(s string) any {
 	if s == "" {
 		return nil

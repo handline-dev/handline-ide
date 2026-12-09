@@ -250,6 +250,13 @@ describe('accounts, status, operations, devices, prompts', () => {
     apply('device.paired', {}, { topic: 'devices' });
     expect(stale(['d', D, 'devices'])).toBe(true);
   });
+  it('a machine changing reads the device list again, which carries its load, version and the version its Update installs', () => {
+    qc.setQueryData(['d', D, 'devices'], { devices: [] });
+    qc.setQueryData(['d', D, 'nodes'], { nodes: [] });
+    apply('nodes.changed', {}, { topic: 'nodes' });
+    expect(stale(['d', D, 'devices'])).toBe(true);
+    expect(stale(['d', D, 'nodes'])).toBe(true);
+  });
 });
 
 describe('gap and reconnect', () => {
