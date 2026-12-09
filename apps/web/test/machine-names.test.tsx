@@ -36,6 +36,15 @@ vi.mock('#src/settings/data/machine.ts', () => ({
 }));
 import { MachineSections } from '#src/settings/MachineSections.tsx';
 
+const LOAD = {
+  device: 'd',
+  online: true,
+  agents: { working: 1, total: 1, keys: ['a-7'] },
+  cpu: 40,
+  mem: 50,
+  version: null,
+  updateTo: null,
+};
 let root: Root;
 afterEach(() => act(() => root.unmount()));
 
@@ -44,7 +53,7 @@ describe("Settings > Devices, the master's own Mac", () => {
     const el = document.createElement('div');
     document.body.append(el);
     root = createRoot(el);
-    await act(async () => root.render(<MachineSections />));
+    await act(async () => root.render(<MachineSections load={LOAD} />));
     const text = el.textContent ?? '';
     for (const word of ['web-settings', 'lander', 'architect']) expect(text).toContain(word);
     for (const key of ['a-7', 'a-9', 'a-2']) expect(text).not.toContain(key);

@@ -39,8 +39,10 @@ export type Device = {
     working: number;
     /** Its agents with a session there. */
     total: number;
+    /** The keys of the agents total counts, in key order. */
+    keys?: string[];
   } | null;
-  /** A machine's 1-minute load per core in percent: the master's own sampler, a lent machine's newest heartbeat. More than 100 when more work waits than it has cores. null while offline or not measured, and for a phone or a browser. */
+  /** The share of a machine busy in percent, the figure its CPU limit compares: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured, and for a phone or a browser. */
   cpu_pct?: number | null;
   /** A machine's memory in use in percent, from where cpu_pct is. null as cpu_pct is. */
   mem_pct?: number | null;

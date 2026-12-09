@@ -1,4 +1,4 @@
-import { pct } from '#src/format/count.ts';
+import { hotTone } from '#src/settings/ClusterList.tsx';
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useNameOf, useServes } from '@handline/app-data';
 import { bytesText } from '@handline/app-core/devices';
@@ -9,7 +9,7 @@ import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Block } from '#src/settings/Meter.tsx';
-import { Bar, toneOf } from '#src/ui/Meter.tsx';
+import { Bar } from '#src/ui/Meter.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -17,12 +17,14 @@ import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 
+/** The agents with a session on the machine now: the ones its Cluster row counts. */
 function AgentsHere({ row }: { row: DeviceRow }) {
   const nameOf = useNameOf();
+  const here = row.load?.agents?.keys ?? [];
   return (
     <Block title="Agents here">
-      {row.agents.length === 0 && <p className="text-sm text-muted">No agents</p>}
-      {row.agents.map((a) => (
+      {here.length === 0 && <p className="text-sm text-muted">No agents</p>}
+      {here.map((a) => (
         <div key={a} className="flex items-center gap-2 text-sm">
           <Bot size={14} className="text-muted" />
           {nameOf(a)}
@@ -46,32 +48,35 @@ function AgentsHere({ row }: { row: DeviceRow }) {
 
 type Devices = ReturnType<typeof useDevices>;
 
-/** A lent machine's load from its newest heartbeat. */
+/** A lent machine's CPU and memory: the reading its Cluster row shows. */
 function Resources({ row }: { row: DeviceRow }) {
-  const load = row.node?.load;
-  const cpu = load?.cpu_pct ?? 0;
-  const used = load ? load.ram_total - load.ram_free : 0;
-  const mem = load ? pct(used, load.ram_total) : 0;
+  const cpu = row.load?.cpu ?? null;
+  const mem = row.load?.mem ?? null;
+  const cores = row.node?.load?.cores;
   return (
     <Block title="Resources">
-      {load ? (
+      {cpu !== null || mem !== null ? (
         <>
-          <div className="flex items-center gap-3 text-sm" data-resource="CPU">
-            <Cpu size={16} className="text-muted" />
-            <span className="w-16 shrink-0">CPU</span>
-            <Bar pct={Math.min(100, cpu)} tone={toneOf(cpu)} />
-            <span className="w-48 shrink-0 text-right tabular-nums">
-              {cpu}% busy <span className="text-muted">· {load.cores} cores</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-sm" data-resource="Memory">
-            <MemoryStick size={16} className="text-muted" />
-            <span className="w-16 shrink-0">Memory</span>
-            <Bar pct={mem} tone={toneOf(mem)} />
-            <span className="w-48 shrink-0 text-right tabular-nums">
-              {bytesText(used)} used <span className="text-muted">of {bytesText(load.ram_total)}</span>
-            </span>
-          </div>
+          {cpu !== null && (
+            <div className="flex items-center gap-3 text-sm" data-resource="CPU">
+              <Cpu size={16} className="text-muted" />
+              <span className="w-16 shrink-0">CPU</span>
+              <Bar pct={Math.min(100, cpu)} tone={hotTone(cpu)} />
+              <span className="w-48 shrink-0 text-right tabular-nums">
+                {cpu}% busy {cores ? <span className="text-muted">· {cores} cores</span> : null}
+              </span>
+            </div>
+          )}
+          {mem !== null && (
+            <div className="flex items-center gap-3 text-sm" data-resource="Memory">
+              <MemoryStick size={16} className="text-muted" />
+              <span className="w-16 shrink-0">Memory</span>
+              <Bar pct={mem} tone={hotTone(mem)} />
+              <span className="w-48 shrink-0 text-right tabular-nums">
+                {mem}% used {row.node?.load ? <span className="text-muted">of {bytesText(row.node.load.ram_total)}</span> : null}
+              </span>
+            </div>
+          )}
           {row.node?.battery !== null && row.node?.battery !== undefined && (
             <p className="flex items-center gap-2 text-xs text-muted">
               {row.node.battery ? <BatteryMedium size={14} /> : <Plug size={14} />}
@@ -168,7 +173,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
               />
             )}
           </div>
-          {row.master && <MachineSections />}
+          {row.master && <MachineSections load={row.load} />}
           {!row.master && row.runner && (
             <>
               <AgentsHere row={row} />

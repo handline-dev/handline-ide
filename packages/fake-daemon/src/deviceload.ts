@@ -1,4 +1,5 @@
 // The fake daemon's devices.list rows with the load and version a real daemon fills in.
+import { AGENTS } from '#src/fixtures.ts';
 
 /** The fake master's release, on its own devices.list row. */
 export const MASTER_RELEASE = '0.43.0';
@@ -19,12 +20,20 @@ export function newestOf(nodes: Record<string, unknown>[]): string {
   return known.reduce((top, v) => (newer(v, top || MASTER_RELEASE) ? v : top), '');
 }
 
+/** The i-th machine's agents: a few of the fixtures, each machine its own. */
+const agentsOn = (i: number) => {
+  const keys = Array.from({ length: [4, 3, 1, 2][i % 4] ?? 1 }, (_, k) => AGENTS[(i + k) % AGENTS.length]?.name ?? '').filter(
+    (n, k, all) => n && all.indexOf(n) === k,
+  );
+  return { working: Math.min(keys.length, [2, 1, 0, 1][i % 4]), total: keys.length, keys };
+};
+
 /** devices.list: the master's own machine first, and each machine's agents, load and version as the daemon fills them in; the master's
  * Update installs newest. */
 export function listed(devices: Record<string, unknown>[], newest = ''): Record<string, unknown>[] {
   const load = (i: number, version: string, update_to: string | null) => ({
     online: true,
-    agents: { working: [5, 2, 0, 1][i % 4], total: [12, 6, 3, 4][i % 4] },
+    agents: agentsOn(i),
     cpu_pct: [44, 92, 18, 35][i % 4],
     mem_pct: [58, 71, 35, 40][i % 4],
     version,

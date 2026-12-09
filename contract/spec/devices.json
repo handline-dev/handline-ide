@@ -142,6 +142,13 @@
          "total": {
           "type": "integer",
           "description": "Its agents with a session there."
+         },
+         "keys": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "The keys of the agents total counts, in key order."
          }
         },
         "required": [
@@ -166,7 +173,7 @@
         "type": "null"
        }
       ],
-      "description": "A machine's 1-minute load per core in percent: the master's own sampler, a lent machine's newest heartbeat. More than 100 when more work waits than it has cores. null while offline or not measured, and for a phone or a browser."
+      "description": "The share of a machine busy in percent, the figure its CPU limit compares: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured, and for a phone or a browser."
      },
      "mem_pct": {
       "oneOf": [

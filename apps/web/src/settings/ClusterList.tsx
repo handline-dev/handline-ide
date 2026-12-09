@@ -95,6 +95,9 @@ export function ClusterRow({
   );
 }
 
+/** The colour the list gives a share in use: amber past HOT; a device's page shows its bars in it too. */
+export const hotTone = (pct: number): 'ok' | 'warn' => (pct > HOT ? 'warn' : 'ok');
+
 /** A share in use as a bar and a percent; past 80% the bar is amber with a warning mark. */
 export function Bar({ pct, label }: { pct: number; label: string }) {
   const hot = pct > HOT;

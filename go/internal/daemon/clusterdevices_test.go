@@ -87,12 +87,12 @@ func TestDevicesListCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 	}
 	rows := rowsByID(t, app)
 	m := rows[own]
-	if m["master"] != true || m["online"] != true || fmt.Sprint(m["agents"]) != "map[total:2 working:1]" || m["update_to"] != "0.43.0" ||
+	if m["master"] != true || m["online"] != true || fmt.Sprint(m["agents"]) != "map[keys:[a1 a2] total:2 working:1]" || m["update_to"] != "0.43.0" ||
 		m["version"] != orNilStr(d.nodes.Version) {
 		t.Fatalf("the master's row: %v", m)
 	}
 	b := rows[box]
-	if b["master"] != false || b["online"] != true || fmt.Sprint(b["agents"]) != "map[total:2 working:1]" || b["cpu_pct"] != float64(50) ||
+	if b["master"] != false || b["online"] != true || fmt.Sprint(b["agents"]) != "map[keys:[b1 b2] total:2 working:1]" || b["cpu_pct"] != float64(50) ||
 		b["mem_pct"] != float64(75) || b["version"] != "v0" || b["update_to"] != nil {
 		t.Fatalf("the lent box's row: %v", b)
 	}

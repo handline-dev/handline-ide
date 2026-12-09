@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -246,6 +247,28 @@ func (d *Daemon) nodeMem(node string) *int {
 	return nil
 }
 
+// machineAgents fills v's agents from query's rows (agent, working): their keys, how many, and how many work.
+func machineAgents(db *sql.DB, v *devices.Machine, query string, args ...any) error {
+	rows, err := db.QueryContext(context.Background(), query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var agent string
+		var working bool
+		if err := rows.Scan(&agent, &working); err != nil {
+			return err
+		}
+		v.Keys = append(v.Keys, agent)
+		v.Agents++
+		if working {
+			v.Working++
+		}
+	}
+	return rows.Err()
+}
+
 // machineView is a machine's row on the Cluster page: the master's from its own sampler and app, a lent one's from its newest heartbeat.
 func (d *Daemon) machineView(node string) *devices.Machine {
 	v := &devices.Machine{Online: d.nodes.State(node).Up}
@@ -258,8 +281,8 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 			}
 		}
 		v.Mem = d.nodeMem(node)
-		err = d.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(state = 'RUNNING'), 0) FROM agent_state
-			WHERE terminal IS NOT NULL AND terminal != '' AND instr(terminal, ':') = 0 AND COALESCE(closed_at, 0) = 0`).Scan(&v.Agents, &v.Working)
+		err = machineAgents(d.db, v, `SELECT agent, state = 'RUNNING' FROM agent_state
+			WHERE terminal IS NOT NULL AND terminal != '' AND instr(terminal, ':') = 0 AND COALESCE(closed_at, 0) = 0 ORDER BY agent`)
 	} else {
 		if b, _, ok := d.nodes.Heard(node); ok {
 			v.Version, v.UpdateTo = b.Version, d.nodes.UpdateTo(b)
@@ -268,8 +291,8 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 			}
 		}
 		v.Mem = d.nodeMem(node)
-		err = d.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(a.state = 'RUNNING' AND COALESCE(a.closed_at, 0) = 0), 0) FROM node_sessions s
-			LEFT JOIN agent_state a ON a.agent = s.agent WHERE s.node = ?`, node).Scan(&v.Agents, &v.Working)
+		err = machineAgents(d.db, v, `SELECT s.agent, COALESCE(a.state = 'RUNNING' AND COALESCE(a.closed_at, 0) = 0, 0) FROM node_sessions s
+			LEFT JOIN agent_state a ON a.agent = s.agent WHERE s.node = ? ORDER BY s.agent`, node)
 	}
 	if err != nil {
 		d.cfg.Log("devices: the agents on %s were not counted: %v", node, err)

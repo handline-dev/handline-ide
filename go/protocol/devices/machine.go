@@ -3,8 +3,9 @@ package devices
 // Machine is a machine device's row on the Cluster page: its load and agents while it is online, and its version.
 type Machine struct {
 	Online          bool
-	Working, Agents int  // its agents mid-turn, and all with a session there
-	CPU, Mem        *int // percent: the 1-minute load per core, and memory in use; nil when not measured
+	Working, Agents int      // its agents mid-turn, and all with a session there
+	Keys            []string // the agents with a session there, in key order: the ones Agents counts
+	CPU, Mem        *int     // percent: the share of the machine busy (what its CPU limit compares), and memory in use; nil when not measured
 	Version         string
 	UpdateTo        string // the version its Update installs, "" when it runs the newest it can take
 }
@@ -26,7 +27,11 @@ func (m *Manager) addMachine(r map[string]any, d Device) {
 	if !v.Online {
 		return
 	}
-	r["agents"] = map[string]any{"working": v.Working, "total": v.Agents}
+	keys := v.Keys
+	if keys == nil {
+		keys = []string{}
+	}
+	r["agents"] = map[string]any{"working": v.Working, "total": v.Agents, "keys": keys}
 	if v.CPU != nil {
 		r["cpu_pct"] = *v.CPU
 	}

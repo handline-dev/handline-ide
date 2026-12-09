@@ -6,9 +6,11 @@ import { Bot, Cpu, HardDrive, MemoryStick, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { bytesText, LOW_DISK_BYTES } from '@handline/app-core/devices';
 import { Block, Setting } from '#src/settings/Meter.tsx';
-import { Bar, toneOf } from '#src/ui/Meter.tsx';
+import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
+import { hotTone } from '#src/settings/ClusterList.tsx';
 import { SharedRuns } from '#src/settings/SharedRuns.tsx';
 import { useMachine } from '#src/settings/data/machine.ts';
+import type { Load } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 
@@ -21,6 +23,7 @@ function Row({
   pct,
   low,
   lowWord,
+  tone,
   children,
 }: {
   icon: ReactNode;
@@ -28,13 +31,15 @@ function Row({
   pct: number;
   low?: boolean;
   lowWord?: string;
+  /** Its colour when not the share rule's (the Cluster list's, for CPU and memory). */
+  tone?: Tone;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-resource={label}>
       <span className="text-muted">{icon}</span>
       <span className="w-16 shrink-0">{label}</span>
-      <Bar pct={pct} tone={toneOf(pct, low)} />
+      <Bar pct={pct} tone={tone ?? toneOf(pct, low)} />
       <span className="w-64 shrink-0 text-right tabular-nums">
         {low && (
           <span className="mr-2 inline-flex items-center gap-1 text-xs text-danger">
@@ -48,7 +53,8 @@ function Row({
   );
 }
 
-export function MachineSections() {
+/** `load`: the reading the Cluster row shows, which the CPU, memory and agents here read too. */
+export function MachineSections({ load }: { load: Load | null }) {
   const nameOf = useNameOf();
   const m = useMachine();
   const send = (key: string, go: () => Promise<unknown>) => {
@@ -61,6 +67,11 @@ export function MachineSections() {
   const mc = r?.machine;
   const diskUsed = mc ? pct(mc.disk_total_bytes - mc.disk_free_bytes, mc.disk_total_bytes) : 0;
   const diskLow = !!mc && mc.disk_free_bytes < LOW_DISK_BYTES;
+  const cpu = load?.cpu ?? null;
+  const mem = load?.mem ?? null;
+  const keys = load?.agents?.keys ?? [];
+  const use = new Map(m.agents.map((a) => [a.name, a]));
+  const sum = (k: 'cpu_pct' | 'rss_bytes') => keys.reduce((t, n) => t + (use.get(n)?.[k] ?? 0), 0);
   return (
     <>
       <Block
@@ -70,12 +81,16 @@ export function MachineSections() {
       >
         {mc && r ? (
           <div className="flex flex-col gap-3">
-            <Row icon={<Cpu size={16} />} label="CPU" pct={Math.min(100, Math.round(mc.load_per_core * 100))}>
-              {Math.round(mc.load_per_core * 100)}% busy <span className="text-muted">· {mc.cores} cores</span>
-            </Row>
-            <Row icon={<MemoryStick size={16} />} label="Memory" pct={Math.round(100 - mc.ram_free_pct)}>
-              {bytesText(mc.ram_used_bytes)} used <span className="text-muted">of {bytesText(mc.ram_total_bytes)}</span>
-            </Row>
+            {cpu !== null && (
+              <Row icon={<Cpu size={16} />} label="CPU" pct={Math.min(100, cpu)} tone={hotTone(cpu)}>
+                {cpu}% busy <span className="text-muted">· {mc.cores} cores</span>
+              </Row>
+            )}
+            {mem !== null && (
+              <Row icon={<MemoryStick size={16} />} label="Memory" pct={mem} tone={hotTone(mem)}>
+                {mem}% used <span className="text-muted">of {bytesText(mc.ram_total_bytes)}</span>
+              </Row>
+            )}
             <Row icon={<HardDrive size={16} />} label="Disk" pct={diskUsed} low={diskLow} lowWord="Disk low">
               {bytesText(mc.disk_total_bytes - mc.disk_free_bytes)} used{' '}
               <span className="text-muted">of {bytesText(mc.disk_total_bytes)}</span>
@@ -89,25 +104,24 @@ export function MachineSections() {
       <Block
         title="Agents"
 
-        note={
-          r ? `${m.agents.length} running · CPU ${Math.round(r.agents_total.cpu_pct)}% · ${bytesText(r.agents_total.rss_bytes)}` : undefined
-        }
+        note={r ? `${keys.length} running · CPU ${Math.round(sum('cpu_pct'))}% · ${bytesText(sum('rss_bytes'))}` : undefined}
       >
         <div className="flex flex-col gap-2">
-          {m.agents.length === 0 && <p className="text-sm text-muted">No agents running</p>}
-          {m.agents.map((a) => {
-            const key = `stop:${a.name}`;
+          {keys.length === 0 && <p className="text-sm text-muted">No agents running</p>}
+          {keys.map((name) => {
+            const key = `stop:${name}`;
+            const a = use.get(name);
             return (
-              <div key={a.name} className={`flex items-center gap-3 text-sm ${m.pending === key ? 'opacity-50' : ''}`}>
+              <div key={name} className={`flex items-center gap-3 text-sm ${m.pending === key ? 'opacity-50' : ''}`}>
                 <Bot size={14} className="shrink-0 text-muted" />
-                <span className="min-w-0 flex-1 truncate">{nameOf(a.name)}</span>
-                <span className="w-24 text-right tabular-nums text-muted">{Math.round(a.cpu_pct)}% of a core</span>
-                <span className="w-16 text-right tabular-nums text-muted">{bytesText(a.rss_bytes)}</span>
+                <span className="min-w-0 flex-1 truncate">{nameOf(name)}</span>
+                <span className="w-24 text-right tabular-nums text-muted">{a ? `${Math.round(a.cpu_pct)}% of a core` : ''}</span>
+                <span className="w-16 text-right tabular-nums text-muted">{a ? bytesText(a.rss_bytes) : ''}</span>
                 <Button
                   busy={m.pending === key}
                   disabled={m.pending !== null}
-                  onClick={() => run(key, () => m.stop(a.name))}
-                  aria-label={`Stop ${nameOf(a.name)}`}
+                  onClick={() => run(key, () => m.stop(name))}
+                  aria-label={`Stop ${nameOf(name)}`}
                 >
                   Stop
                 </Button>

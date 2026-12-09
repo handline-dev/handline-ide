@@ -63,7 +63,8 @@ export type Load = {
   /** The id device.update takes. */
   device: string;
   online: boolean;
-  agents: { working: number; total: number } | null;
+  /** Its agents with a session there (keys), and how many work. */
+  agents: { working: number; total: number; keys: string[] } | null;
   cpu: number | null;
   mem: number | null;
   version: string | null;
@@ -75,7 +76,7 @@ const loadOf = (d: Device | undefined): Load | null =>
     ? {
         device: d.id,
         online: d.online ?? d.connected,
-        agents: d.agents ?? null,
+        agents: d.agents ? { working: d.agents.working, total: d.agents.total, keys: d.agents.keys ?? [] } : null,
         cpu: d.cpu_pct ?? null,
         mem: d.mem_pct ?? null,
         version: d.version ?? null,
