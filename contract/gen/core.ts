@@ -1356,7 +1356,7 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules. */
   workspace?: string;
-  /** A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there. */
+  /** A device's own values, by its name, its device id or its node id; empty is the daemon's own. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there. */
   device?: string;
   /** An account's own values, by its name. */
   account?: string;
@@ -1368,7 +1368,7 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;
-  /** A machine's own values, by its node id; empty is this machine. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
+  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
   device?: string;
   /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. paused from true to false widens (agents may spend on it again). */
   account?: string;

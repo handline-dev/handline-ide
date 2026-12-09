@@ -6638,7 +6638,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there."
+      "description": "A device's own values, by its name, its device id or its node id; empty is the daemon's own. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there."
      }
     },
     {
@@ -6711,7 +6711,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "A machine's own values, by its node id; empty is this machine. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there."
+      "description": "A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there."
      }
     },
     {
