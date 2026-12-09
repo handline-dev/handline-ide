@@ -53,14 +53,10 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
   };
   return (
     <form className="flex flex-col gap-3 border-t border-border pt-3 pb-1 pl-6" onKeyDown={saveOnCmdEnter} onSubmit={saveSetup}>
-      <Field
-        label="Files to copy"
-        info="One path per line, from the project's folder into each new worktree: a file, a folder or a glob, e.g. .env. A file already there is kept."
-        error={field === 'copy' && fail ? sentence(fail) : undefined}
-      >
+      <Field label="Files to copy" info="Paths or globs, e.g. .env" error={field === 'copy' && fail ? sentence(fail) : undefined}>
         <textarea rows={3} value={copy} placeholder=".env" onChange={editCopy} className={area} />
       </Field>
-      <Field label="Setup script" info="Runs in each new worktree." error={field === 'script' && fail ? sentence(fail) : undefined}>
+      <Field label="Setup script" info="Runs in each new worktree" error={field === 'script' && fail ? sentence(fail) : undefined}>
         <textarea rows={3} value={script} placeholder="pnpm install" onChange={editScript} className={area} />
       </Field>
       {last && <LastRun last={last} />}
@@ -86,7 +82,7 @@ function LastRun({ last }: { last: NonNullable<Repo['setup']['last']> }) {
       <span className={`flex items-center gap-1.5 ${last.ok ? 'text-muted' : 'text-danger'}`}>
         {last.ok ? <Check size={12} /> : <TriangleAlert size={12} />}
         Last run {ago(last.at)} in {where}: {last.ok ? 'done' : last.error}
-        {last.missing.length > 0 && <span className="text-muted"> · not in the project: {last.missing.join(', ')}</span>}
+        {last.missing.length > 0 && <span className="text-muted"> · not in the workspace folder: {last.missing.join(', ')}</span>}
       </span>
       {last.output && (
         <details>

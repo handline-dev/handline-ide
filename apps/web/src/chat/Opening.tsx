@@ -9,7 +9,7 @@ export function Opening({ agent }: { agent: string }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
       <Mark who={agent} />
-      <h2 className="text-lg font-medium text-fg">{name ? `What should we work on in ${name}?` : 'What should we work on?'}</h2>
+      <h2 className="text-lg font-medium text-fg">{name ? `What should ${name} work on?` : 'What should we work on?'}</h2>
     </div>
   );
 }

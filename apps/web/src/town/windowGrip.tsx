@@ -31,7 +31,7 @@ export function useWidth(area: RefObject<HTMLDivElement | null>, onNarrow: () =>
   return { width, narrow: isNarrow(width) };
 }
 
-const HINT = 'Drag or click to move this tab bar; ← or → moves it to that side';
+const HINT = 'Move the tab bar (← →)';
 const all = (p: Pane): Moving => ({ from: p.id, tabs: p.tabs.map((t) => t.id), shown: p.active });
 
 type Box = { left: number; top: number; width: number; height: number };

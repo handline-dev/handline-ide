@@ -61,9 +61,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
 export const leaveCluster = (id: string, name: string) =>
   confirm({
     title: `Leave ${name}?`,
-    message: id
-      ? `This Mac stops showing ${name}'s work and running its agents.`
-      : `This Mac stops running ${name}'s agents and goes back to its own board.`,
+    message: id ? `Stops running ${name}'s agents here` : `Back to this Mac's own board`,
     confirmText: 'Leave',
     danger: true,
     run: async () => {

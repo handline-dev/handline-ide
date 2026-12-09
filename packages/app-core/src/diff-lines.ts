@@ -249,7 +249,7 @@ export interface CountedFile {
   binary: boolean;
 }
 
-const leftOut = (c: CountedFile) => noted(c.path, c.binary ? 'A binary file.' : 'Left out: the diff is too long to show.');
+const leftOut = (c: CountedFile) => noted(c.path, c.binary ? 'Binary file' : 'Left out · too long');
 
 /** A diff's files with their counts, for the reader: the counted ones in their order, each with its lines, or a note where the size cap
  *  cut it out; then any only the diff has (its git run and the count's are a moment apart). A path counted twice (a file untracked

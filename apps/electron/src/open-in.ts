@@ -88,9 +88,9 @@ export class OpenIn {
     let dir: string;
     try {
       dir = await fs.realpath(wt);
-      if (!(await fs.stat(dir)).isDirectory()) return fail('not_found', `${agent}'s folder is not a folder`);
+      if (!(await fs.stat(dir)).isDirectory()) return fail('not_found', `${agent}'s folder is missing`);
     } catch {
-      return fail('not_found', `${agent}'s folder is not on this machine`);
+      return fail('not_found', 'Folder not on this device');
     }
     if (app === 'claude') return this.claude(agent);
     if (!(await this.has(app))) return fail('unavailable', `${APPS[app].name} is not installed`);
@@ -110,7 +110,7 @@ export class OpenIn {
   private async claude(agent: string): Promise<OpenInReply> {
     if (!(await this.has('terminal'))) return fail('unavailable', 'Terminal is not installed');
     const argv = await this.deps.attachOf(agent).catch(() => null);
-    if (!argv || !isAttach(argv)) return fail('unavailable', `${agent} has no terminal to open`);
+    if (!argv || !isAttach(argv)) return fail('unavailable', `${agent}'s terminal is not open`);
     // The system's tmux comes first, as for the daemon (go/kit/paths/carried.go): the client must be the server's version.
     const path = this.deps.toolsDir ? `PATH="$PATH":${quote(this.deps.toolsDir)}; export PATH\n` : '';
     return this.launch('handline-claude.command', `#!/bin/sh\n${path}exec ${argv.map(quote).join(' ')}\n`);

@@ -27,7 +27,7 @@ export function useOpenMove(ws: string): (() => void) | null {
     void openModal<string>(
       (close) => <MoveWindow ws={ws} name={w.name} from={w.machine ?? null} run={g.run!} close={close} />,
       g.options,
-    ).then((to) => to && toast(`The ${w.name} workspace moved to ${to}.`));
+    ).then((to) => to && toast(`${w.name} moved to ${to}`));
   };
 }
 

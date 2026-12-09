@@ -64,7 +64,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   );
 }
 
-/** A proposal's Deny and Allow (Run, with its play mark, for a command); `runFirst` puts Run before Deny, as under a command.
+/** A proposal's Deny and Allow (with a play mark for a command); `runFirst` puts Allow before Deny, as under a command.
  *  `worktrees`: the founder's answer for each retire step whose worktree holds work. `refusalOnRow`: the steps are drawn beside the
  *  buttons, so a refused apply is said on its step row (from the proposal's error) and not again in a toast. */
 export function ProposalAnswers({
@@ -98,7 +98,7 @@ export function ProposalAnswers({
           const f = classify(e);
           if (f.kind === 'refused' && f.gate === 'proposal_changed') {
             setChanged(true);
-            toast('The proposal changed since it was listed: open it and read it before you allow it.', { tone: 'warning' });
+            toast('Proposal changed · open it first', { tone: 'warning' });
           } else if (refusalOnRow && f.kind === 'refused' && !f.gate) {
             // An apply that failed: the proposal is open again with the sentence as its error, drawn on the step it names.
           } else if (sentence(f)) toast(`Did not answer: ${sentence(f)}`, { tone: 'warning' });
@@ -124,11 +124,11 @@ export function ProposalAnswers({
     <Button
       disabled={busy || !listed || changed}
       busy={busy && asked === 'approve'}
-      title={changed ? 'Changed since it was listed: open it to read it' : listed ? undefined : 'Reading the proposal'}
+      title={changed ? 'Changed · open it first' : listed ? undefined : 'Reading the proposal'}
       onClick={() => answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}
     >
-      {listed?.kind === 'run' ? 'Run' : 'Allow'}
+      Allow
     </Button>
   );
   return runFirst ? (

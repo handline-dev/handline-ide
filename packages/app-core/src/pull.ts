@@ -80,15 +80,15 @@ export function pullReview(pr: TaskPR): PullLine | null {
 }
 
 /** Why a pull request's facts are not shown, as a line a person can act on, after `what` ("Not shown" on a card, where the pull request
- * is named above it). The daemon's machine is named: it may not be this screen's. */
+ * is named above it). The master is named: it may not be this screen's device. */
 export function pullUnavailableText(u: PullUnavailable, what = 'Not shown'): string {
   switch (u.reason) {
     case 'gh_missing':
-      return `${what}: the GitHub CLI (gh) is not installed on the machine Handline runs on.`;
+      return `${what}: no gh on the master`;
     case 'gh_logged_out':
-      return `${what}: gh is not logged in on the machine Handline runs on. Run gh auth login there.`;
+      return `${what}: gh logged out on master`;
     case 'gone':
-      return `${what}: GitHub has no such pull request, or the gh login on the machine Handline runs on cannot see it.`;
+      return `${what}: not found on GitHub`;
     case 'no_repo':
     case 'unread_host':
       return u.text;

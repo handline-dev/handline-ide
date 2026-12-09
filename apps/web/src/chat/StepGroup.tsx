@@ -69,7 +69,7 @@ export function stepLine(i: TranscriptItem): string {
     case 'WebFetch':
       return t ? `Opened ${t}` : 'Opened a web page';
     case 'WebSearch':
-      return t ? `Searched the web for “${t}”` : 'Searched the web';
+      return t ? `Web search “${t}”` : 'Searched the web';
   }
   const base = PAST[VERB[i.tool ?? ''] ?? ''];
   if (base) return base;

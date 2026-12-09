@@ -71,7 +71,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
   // The terminal's own answers: Yes, Yes and not again for what the rule names, No.
   const label = (o: (typeof a.opts)[number]) => {
     if (!permission) return o.label;
-    if (o.rule) return `Yes, and don't ask ${nameOf(agent)} again for ${ruleText(o.rule)}`;
+    if (o.rule) return `Yes, and don't ask ${nameOf(agent)} again for ${ruleText(o.rule)}`; // copy-ok: Claude Code's own prompt words
     if (o.answer === 'yes') return 'Yes';
     if (o.answer === 'no') return 'No';
     return o.label;

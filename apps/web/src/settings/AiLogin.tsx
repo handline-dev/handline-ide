@@ -58,7 +58,7 @@ export function ClaudeNotice() {
       {missing
         ? 'Claude Code is not installed'
         : r.state === 'logging_in'
-          ? 'Waiting for the login in your browser…'
+          ? 'Log in in your browser…'
           : `Claude login found on ${mac.inline}`}
       {missing && <InstallButton tool="claude">Install</InstallButton>}
       {missing && <Installing tool="claude" />}

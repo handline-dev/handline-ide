@@ -261,7 +261,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
         .find((l) => l.trim())
     : undefined;
   const detail = ask
-    ? [`Waits on you: ${ask}`]
+    ? [`Your turn: ${ask}`]
     : [
         chain || (owner ? null : `Assigned to ${nameOf(t.to)}`),
         t.priority && `P${t.priority}`,

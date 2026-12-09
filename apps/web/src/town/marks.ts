@@ -1,8 +1,8 @@
 // What an office says about its people beyond where they sit (Marks.tsx draws it): the mark over one on hold or stopped, the
 // steps done of a task, and what the papers on a desk say on hover. Plain sums over what the town already holds, with no drawing in them.
 import type { Task } from '@handline/client';
-import type { Activity } from '#src/layout/agentList.ts';
-import { WORDS, type Person } from '#src/town/model.ts';
+import { type Person } from '#src/town/model.ts';
+import { ACTIVITY_WORD, type Activity } from '#src/layout/agentList.ts';
 
 /** The mark over a person: a pause sign on hold, a warning when stopped on a fault, an hourglass at rest waiting on another's task. */
 export type Mark = 'held' | 'error' | 'waits';
@@ -15,8 +15,8 @@ const STUCK: Activity[] = ['held', 'error'];
 
 /** What hovering a person or its desk says: its name, its state when that needs a look, what it is doing and why it waits. */
 export function tipOf(p: Person): string {
-  const state = STUCK.includes(p.activity) || p.activity === 'you' ? WORDS[p.activity] : null;
-  const parts = [p.name, state, p.doing?.trim() || (state ? null : WORDS[p.activity]), state ? p.why?.trim() : null];
+  const state = STUCK.includes(p.activity) || p.activity === 'you' ? ACTIVITY_WORD[p.activity] : null;
+  const parts = [p.name, state, p.doing?.trim() || (state ? null : ACTIVITY_WORD[p.activity]), state ? p.why?.trim() : null];
   return parts.filter((t, i) => t && parts.indexOf(t) === i).join(' · ');
 }
 

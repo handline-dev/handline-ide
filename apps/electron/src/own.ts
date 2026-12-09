@@ -251,7 +251,7 @@ async function restartOwn(
   owner: Owner,
   mine: boolean,
 ): Promise<void> {
-  if (!mine) throw new Error('this app does not run this daemon; restart it where it runs');
+  if (!mine) throw new Error('this app does not run this Handline service; restart it where it runs');
   await o.buildDaemon?.();
   await owner.restart(() => daemonCmd(o));
   if (owner.state !== 'running') throw new Error(owner.reason);
@@ -259,7 +259,7 @@ async function restartOwn(
 
 /** Stops this Mac's daemon for the page; rejects with why it could not. */
 async function stopOwn(owner: Owner, mine: boolean): Promise<void> {
-  if (!mine) throw new Error('this app does not run this daemon; stop it where it runs');
+  if (!mine) throw new Error('this app does not run this Handline service; stop it where it runs');
   await owner.stop();
   if (owner.state !== 'stopped') throw new Error(owner.reason);
 }

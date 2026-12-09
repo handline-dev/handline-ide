@@ -100,11 +100,11 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
 
 function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | 'retry' | 'skip' | 'details') => void; ready: boolean }) {
   const line = ready
-    ? 'A Handline update is ready.'
+    ? 'Update ready'
     : u.phase === 'failed' && u.fix
       ? u.reason
       : u.phase === 'failed'
-        ? `The update did not finish. ${u.reason}`
+        ? `Update did not finish: ${u.reason}`
         : u.step || 'Preparing an update…';
   return (
     <div className="flex items-center gap-2 px-2">

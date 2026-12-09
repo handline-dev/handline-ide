@@ -48,7 +48,7 @@ test('an Android picture needs a running device and says plainly when there is n
   const none = make({ devices: Buffer.from('List of devices attached\n\n') });
   const r = await none.d.shot(top, { kind: 'android', id: '' });
   assert.equal(r.ok, false);
-  assert.match((r as { message: string }).message, /No Android emulator or device is running/);
+  assert.match((r as { message: string }).message, /No Android emulator or device running/);
   const some = make({ devices: Buffer.from('List of devices attached\nemulator-5554\tdevice\n'), 'exec-out screencap -p': png });
   assert.deepEqual(await some.d.shot(top, { kind: 'android', id: '' }), { ok: true, png: png.toString('base64') });
 });
@@ -102,7 +102,7 @@ test('a simulator is driven through idb in points, and idb missing says how to i
   (without.d as unknown as { sizes: Map<string, unknown> }).sizes.set('ios:UDID-1', { width: 1179, height: 2556 });
   const r = (await without.d.tap(top, { kind: 'ios', id: 'UDID-1', x: 0.5, y: 0.25 })) as { ok: false; message: string };
   assert.equal(r.ok, false);
-  assert.match(r.message, /No iOS simulator is booted|idb/);
+  assert.match(r.message, /No iOS simulator booted|idb/);
 });
 
 test('the list has the Android devices and the booted simulators, and says whether idb is there', async () => {
@@ -146,7 +146,7 @@ test('only the app window asks, a device is android or ios, and a place is insid
 
 test('an iOS picture says plainly when no simulator is booted', async () => {
   const { d } = make({});
-  assert.match(((await d.shot(top, { kind: 'ios', id: '' })) as { message: string }).message, /No iOS simulator is booted/);
+  assert.match(((await d.shot(top, { kind: 'ios', id: '' })) as { message: string }).message, /No iOS simulator booted/);
 });
 
 test('an iOS tap with no simulator picked is refused, not sent to idb with an empty id', async () => {

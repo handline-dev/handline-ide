@@ -134,7 +134,7 @@ export function TownTab() {
     const out: Record<string, Sign> = {
       [HQ]: {
         name: 'Your HQ',
-        sub: `All ${allTurn} decisions`,
+        sub: `Your turn ${allTurn}`,
         // What waits for the founder is on its screen (WaitsBoard.tsx), not as a count.
         decisions: 0,
         more: 0,

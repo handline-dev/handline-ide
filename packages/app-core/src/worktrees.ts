@@ -31,6 +31,6 @@ export const heldFromData = (data: Record<string, unknown> | undefined): HeldWor
 /** The line after Delete agent went through with this answer for its worktree. */
 export const deleteSaid = (a: WorktreeAnswer, agent: string): string =>
   ({
-    save: `${agent} deleted; its work is saved to a rescue branch`,
-    force: `${agent} deleted; its worktree removed with its files`,
+    save: `${agent} deleted · rescue branch kept`,
+    force: `${agent} deleted with its files`,
   })[a];

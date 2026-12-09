@@ -10,17 +10,6 @@ import { withVisitors } from '#src/town/visitors.ts';
 /** The kinds of a turn row that ask the founder for an answer. */
 const ASKS: PendingRequest['kind'][] = ['allow', 'decide', 'ask'];
 
-/** What a person is doing, in a word. */
-export const WORDS: Record<Activity, string> = {
-  working: 'Working',
-  waking: 'Starting',
-  asleep: 'Asleep',
-  you: 'Your turn',
-  held: 'Paused',
-  error: 'Stopped',
-  resting: 'Idle',
-};
-
 /** `queue`: its open tasks; `cached`: its prompt cache holds its conversation; `task` and `steps` (null without a count); `why` it
  *  waits, in the daemon's words. For its card: `team`, `role` (first line), `model`, `effort`, `ctx` (context percent, null when not
  *  known). `motion`: how it moves where it sits (motion.ts). */

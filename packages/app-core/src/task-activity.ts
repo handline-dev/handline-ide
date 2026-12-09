@@ -37,13 +37,13 @@ export interface ActivityItem {
 
 // @sort-keys
 const STATE_WORD: Record<string, string> = {
-  blocked: 'blocked it',
+  blocked: 'set it waiting',
   discarded: 'discarded it',
   doing: 'started it',
   done: 'marked it done',
   draft: 'moved it back to draft',
   opened: 'opened it',
-  queued: 'queued it',
+  queued: 'put it in the queue',
   review: 'reported it',
 };
 
@@ -65,7 +65,7 @@ const named = ({ who, me, nameOf, you = 'you' }: { who: string; me: string; name
 function turnLine(e: Entry, me: string, nameOf: NameOf): { line: string; to: string } {
   const [from = e.who, to = ''] = e.who.split('→').map((x) => x.trim());
   if (e.turn === 'pop')
-    return { line: `${named({ who: from, me, nameOf, you: 'You' })} gave the turn back to ${named({ who: to, me, nameOf })}`, to };
+    return { line: `${named({ who: from, me, nameOf, you: 'You' })} gave back to ${named({ who: to, me, nameOf })}`, to };
   return {
     line: isPerson(to, me) ? `${nameOf(from)} asked you` : `${named({ who: from, me, nameOf, you: 'You' })} gave the turn to ${nameOf(to)}`,
     to,
@@ -76,7 +76,7 @@ function turnLine(e: Entry, me: string, nameOf: NameOf): { line: string; to: str
 function requestLine(e: Entry, nameOf: NameOf): string {
   const to = nameOf(e.who.split('→').pop()?.trim() ?? '');
   if (e.forwards === 'queue') return `It reached ${to} from the queue`;
-  if (e.forwards === 'resend') return `It went again to ${to}, its new holder`;
+  if (e.forwards === 'resend') return `Sent again to ${to}, new holder`;
   return `${e.who
     .split('→')
     .map((x) => nameOf(x.trim()))

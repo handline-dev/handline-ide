@@ -52,9 +52,9 @@ export function sentence(f: Failure): string {
     case 'other':
       return f.message;
     case 'busy':
-      return 'Handline is busy. Try again in a moment.';
+      return 'Busy · try again soon';
     case 'not_served':
-      return 'This needs a newer Handline.';
+      return 'Needs a newer Handline';
     case 'transport':
       return '';
   }

@@ -110,7 +110,7 @@ function refuseStructured({ qc, daemon, method, agent }: { qc: QueryClient; daem
   if (!agent || !(NOT_FOR_STRUCTURED as readonly string[]).includes(method)) return;
   const row = qc.getQueryData<{ agents: AgentView[] }>(qk.agents(daemon))?.agents.find((a) => a.key === agent);
   const detail = qc.getQueryData<AgentDetail>(qk.agent(daemon, agent));
-  if (row?.structured || detail?.structured) throw new Error(`${method}: ${agent} is a structured agent and has no terminal`);
+  if (row?.structured || detail?.structured) throw new Error(`${method}: ${agent} is a structured agent without a terminal`);
 }
 
 /** Back to the entries as they were before the edit. An entry an event (or another write) changed meanwhile holds the daemon's newer truth,

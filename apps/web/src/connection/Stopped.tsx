@@ -50,7 +50,7 @@ export function Stopped({
         {text}
       </p>
     );
-  const said = failed ? failureOf(daemon.reason) : { newer: false, title: "Can't connect", line: "This window can't reach Handline." };
+  const said = failed ? failureOf(daemon.reason) : { newer: false, title: "Can't connect", line: 'Not connected' };
   const start = daemon?.canStart ? () => void shell()?.startDaemon?.() : undefined;
   const retry = failed ? start : onRetry;
   return (
@@ -79,7 +79,7 @@ export function Stopped({
 
 type Looked = 'none' | 'failed' | null;
 // Said in place of the line while no update is offered.
-const LOOKED = { none: 'No newer version is available yet.', failed: "Couldn't check for updates." };
+const LOOKED = { none: 'No newer version', failed: "Couldn't check for updates" };
 
 /** The app's own update, as the update notice runs it: it looks for a newer version when none is offered yet, then installs it and
  * restarts, turning until then; `onLooked` says a look that found none or failed. */

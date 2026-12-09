@@ -88,7 +88,7 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
           Deny all
         </Button>
         <Button icon={run ? <Play /> : <Check />} busy={busy === 'approve'} disabled={busy !== null} onClick={() => answer('approve')}>
-          {run ? 'Run all' : 'Allow all'}
+          Allow all
         </Button>
       </div>
       <Unfold open={open} className="pl-6">

@@ -28,10 +28,10 @@ describe('a failed load from another machine', () => {
   it('words the proxy errors from the app’s state', () => {
     expect(f(-120, { unreachable: true })).toBe("Can't reach the master, mini");
     expect(f(-130, { offline: true })).toBe('mini is offline');
-    expect(f(-120)).toBe('Nothing answers at localhost:5173 on mini. Is its server running?');
+    expect(f(-120)).toBe('Nothing answers on mini · server down?');
   });
   it('leaves other errors and this Mac’s pages as they were', () => {
-    expect(failWords({ url: 'http://localhost:5173/', code: -120, text: 'ERR' }).why).toBe('The page did not load.');
-    expect(f(-105)).toBe('No site has this address. Check it for a typo.');
+    expect(failWords({ url: 'http://localhost:5173/', code: -120, text: 'ERR' }).why).toBe('Did not load');
+    expect(f(-105)).toBe('No such site · typo?');
   });
 });

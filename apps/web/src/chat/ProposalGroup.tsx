@@ -50,7 +50,7 @@ export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<num
             approve ? { proposal: p.id, decision: 'approve', subject: p.subject } : { proposal: p.id, decision: 'reject' },
           );
         } catch (e) {
-          toast(`Did not answer for ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
+          toast(`Couldn't answer ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
         }
       }
     });

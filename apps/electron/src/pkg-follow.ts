@@ -173,7 +173,7 @@ export class Follow {
         if (this.ask?.version === version) this.installMaster(version);
         else this.o.flow.idle();
       };
-      this.o.flow.failed({ reason: `The release of ${version} could not be read.`, retry: again, again });
+      this.o.flow.failed({ reason: `Release ${version} unreadable`, retry: again, again });
     });
   }
 

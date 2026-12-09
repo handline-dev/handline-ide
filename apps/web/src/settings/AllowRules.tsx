@@ -16,7 +16,7 @@ export function AllowRules({ agent }: { agent: string }) {
   const remove = useWrite('access.rule_remove', agent);
   if (!rules.length) return null;
   return (
-    <Block title="Always allowed" note="Commands it runs without asking. A removal holds from its next fresh session.">
+    <Block title="Always allowed" note="Run without asking">
       <ul className="-mx-2 flex flex-col">
         {rules.map((r) => {
           const removeRule = () =>

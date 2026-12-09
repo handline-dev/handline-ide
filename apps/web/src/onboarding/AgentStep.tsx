@@ -16,7 +16,7 @@ import { Input } from '#src/ui/Field.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useTakenNames } from '#src/workspace/NameStep.tsx';
 
-const FIX = 'Find what is broken in this project and fix it.';
+const FIX = 'Find what is broken here and fix it.'; // copy-ok: the agent's task
 const baseOf = (p: Picked) =>
   p.kind === 'folder' ? workspaceNameOf(p.name) : p.kind === 'clone' ? workspaceNameOf(repoName(p.url)) : p.name;
 
@@ -30,7 +30,7 @@ export function AgentStep() {
   const taken = useTakenNames();
   const facts = useRead('repo.facts', { path: picked?.kind === 'folder' ? picked.path : '' }, { enabled: picked?.kind === 'folder' });
   const cards = [
-    { title: 'Look around and suggest 3 things to do', note: 'Changes nothing', task: LOOK_AROUND },
+    { title: 'Suggest 3 things to do', note: 'Changes nothing', task: LOOK_AROUND },
     factCards(facts.data)[0] ?? { title: 'Find and fix what is broken', note: '', task: FIX },
   ];
   const [card, setCard] = useState(0);

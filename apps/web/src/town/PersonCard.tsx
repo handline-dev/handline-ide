@@ -15,7 +15,8 @@ import { Linked } from '#src/ui/Markdown.tsx';
 import { Face } from '#src/town/face.tsx';
 import { kindOf, markOf, stepsOf, waitingOf } from '#src/town/marks.ts';
 import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
-import { WORDS, type Person } from '#src/town/model.ts';
+import { type Person } from '#src/town/model.ts';
+import { ACTIVITY_WORD } from '#src/layout/agentList.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 
 /** How far along the person's task is, as the office bar counts it, and what waits behind it, in one quiet line; nothing when there is neither. */
@@ -72,7 +73,7 @@ export function PersonCard({
   const doing = p.doing?.trim();
   // The reason only for one on hold or stopped, and only when it says more than the state's own word.
   const stuck = p.activity === 'held' || p.activity === 'error';
-  const why = stuck && p.why?.trim() !== WORDS[p.activity] ? p.why?.trim() : null;
+  const why = stuck && p.why?.trim() !== ACTIVITY_WORD[p.activity] ? p.why?.trim() : null;
   const waits = markOf(p) === 'waits' ? p.waits : null;
   const kind = kindOf(p, useAgentStrip(p.key).data?.ctx_used);
   const [merged] = useWithSeats(agent ? [agent] : []);
@@ -116,7 +117,7 @@ export function PersonCard({
             <ActivityIcon act={p.activity} />
           </span>
           <span className="min-w-0">
-            {WORDS[p.activity]}
+            {ACTIVITY_WORD[p.activity]}
             {why && (
               <span className="text-muted">
                 {' · '}

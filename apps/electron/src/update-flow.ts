@@ -29,10 +29,10 @@ export const REMIND_MS = 24 * 3_600_000;
 
 /** A failure in plain words; the raw text stays in the log (Details). */
 export function plainReason(raw: string): string {
-  if (/ENOSPC|no space left/i.test(raw)) return 'The disk is full.';
-  if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN/.test(raw)) return 'Handline could not reach the internet.';
-  if (/EACCES|EPERM|permission denied/i.test(raw)) return 'Handline was not allowed to write its files.';
-  return 'The update did not finish.';
+  if (/ENOSPC|no space left/i.test(raw)) return 'Disk full';
+  if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN/.test(raw)) return 'No internet';
+  if (/EACCES|EPERM|permission denied/i.test(raw)) return 'Not allowed to write files';
+  return 'Update did not finish';
 }
 
 /** A failed update is tried again after this long, twice as long after each failure in a row, up to RETRY_MAX_MS. */
@@ -137,7 +137,7 @@ export class UpdateFlow {
   /** The app runs outside Applications and could not move there itself: the retry moves it. Not retried by the timer. */
   misplaced(move: () => void): void {
     this.retryFn = move;
-    this.set({ phase: 'failed', step: '', fraction: 0, reason: 'Move Handline to Applications, then update.', fix: 'move' });
+    this.set({ phase: 'failed', step: '', fraction: 0, reason: 'Move Handline to Applications first', fix: 'move' });
   }
   /** "Later": the toast goes and the bell keeps the row. Only a ready update can be put off. */
   later(): void {

@@ -19,7 +19,7 @@ function failure(e: unknown): FileText {
     case 'transport':
       return { kind: 'failed', message: 'Not connected' };
     case 'not_served':
-      return { kind: 'failed', message: 'This daemon does not serve files' };
+      return { kind: 'failed', message: 'Files need a newer Handline' };
     case 'busy':
       return { kind: 'failed', message: 'Busy · trying again' };
     case 'refused':

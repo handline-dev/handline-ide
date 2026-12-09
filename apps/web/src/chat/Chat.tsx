@@ -83,7 +83,7 @@ export function Chat({ agent }: { agent: string }) {
       name: 'compact',
       hint: 'Compact the context now',
       icon: <FoldVertical size={14} />,
-      run: () => (compactNow ? compactNow() : toast('Compact is not available now.', { tone: 'warning' })),
+      run: () => (compactNow ? compactNow() : toast('Compact not available', { tone: 'warning' })),
     },
     ...(agentTerminal.on
       ? [{ name: 'terminal', hint: 'Open the terminal beside', icon: <SquareTerminal size={14} />, run: () => openTab('shell', 'side') }]

@@ -38,7 +38,7 @@ test('the select-all box follows the rows shown, not rows picked and gone', () =
 
 test('a refusal for open sub-tasks reads as one line naming the first to open; any other is kept as it came', () => {
   assert.deepEqual(refusalLine('task T3890 still has open child tasks (T4071, T4072) - deal with them first'), {
-    text: 'T3890 has sub-tasks still open (T4071, T4072)',
+    text: 'T3890 has open sub-tasks (T4071, T4072)', // local-ref-ok: a fixture
     open: 4071,
   });
   assert.deepEqual(refusalLine('not found'), { text: 'not found', open: null });

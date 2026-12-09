@@ -158,7 +158,7 @@ export function ImageViewer({
       () => null,
     );
     if (blob) void copy(blob, 'the picture', { say: true });
-    else toast('Could not copy the picture.', { tone: 'warning' });
+    else toast("Couldn't copy the picture", { tone: 'warning' });
   };
 
   useWindowLayer();
@@ -231,13 +231,7 @@ export function ImageViewer({
           />
         ) : (
           <p className="m-auto text-sm text-muted">
-            {full.failed
-              ? 'The image did not load.'
-              : full.removed
-                ? 'Image deleted.'
-                : full.gone
-                  ? 'This image is no longer kept.'
-                  : 'Loading…'}
+            {full.failed ? 'Did not load' : full.removed ? 'Deleted' : full.gone ? 'No longer kept' : 'Loading…'}
           </p>
         )}
         {at > 0 && <Side side="left" onClick={() => step(-1)} />}

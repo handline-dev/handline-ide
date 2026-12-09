@@ -26,10 +26,10 @@ test('a holder sits above the task that waits on it, and the edge says why', () 
   assert.ok(at(g, 1).y < at(g, 2).y);
   assert.deepEqual(
     g.edges.map((e) => [e.from, e.to, e.label]),
-    [[1, 2, 'blocked by T1']],
+    [[1, 2, 'waiting on T1']],
   );
   assert.ok(g.edges[0].points.length >= 2);
-  assert.equal(at(g, 2).reason, 'blocked by T1');
+  assert.equal(at(g, 2).reason, 'waiting on T1');
   assert.equal(at(g, 1).reason, null);
 });
 
@@ -45,9 +45,9 @@ test('closed tasks are out unless asked for, and a closed holder no longer holds
   assert.equal(taskGraph(ts, { me: 'a', closed: true }).nodes.length, 2);
 });
 
-test('an open request to the founder reads "needs you"', () => {
+test('an open request to the founder reads "your turn"', () => {
   const t = task(3, { requests: [{ id: 9, from: 'a', to: 'human', state: 'landed', at: '2026-01-01T00:00:00Z' }] });
-  assert.equal(waitReason(t, 'human', new Set([3])), 'needs you');
+  assert.equal(waitReason(t, 'human', new Set([3])), 'your turn');
   assert.equal(waitReason(task(3), 'human', new Set([3])), null);
 });
 

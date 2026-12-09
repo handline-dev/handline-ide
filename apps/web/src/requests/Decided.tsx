@@ -37,7 +37,7 @@ export function Decided({
   const keep = useKeepPlace(open);
   const fresh = items.some((d) => d.new);
   // Another cluster's decisions show only when there are some, under a heading with its name.
-  if (!items.length) return word ? null : <Section title="Decided" rows={[]} empty="Nothing decided yet." />;
+  if (!items.length) return word ? null : <Section title="Decided" rows={[]} empty="Nothing decided" />;
   return (
     <section className="flex flex-col">
       <h2 className="sticky top-0 z-20 flex min-h-9 items-center justify-between gap-2 border-b border-border bg-bg px-2 text-sm font-medium text-fg">

@@ -65,9 +65,9 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
 
 /** What the newest verdict was: an OK the agent took from the founder's comment names that comment. */
 function verdictLine(review: NonNullable<TaskDetail['review']>) {
-  if (!review.ok) return 'Sent back; being worked again.';
-  if (review.auto) return 'Approved without your look; merging.';
-  return review.ok_from ? `OK, merge (from your comment ${review.ok_from})` : 'OK given; merging.';
+  if (!review.ok) return 'Sent back';
+  if (review.auto) return 'Approved without your look';
+  return review.ok_from ? `Approved in your comment ${review.ok_from}` : 'Approved';
 }
 
 /** A picture of the result, cut to one height; a click opens it whole. */

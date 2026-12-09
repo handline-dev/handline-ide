@@ -12,9 +12,7 @@ export type Ask = (o: {
 }) => Promise<{ response: number; checkboxChecked: boolean }>;
 
 export const quitDetail = (working: number): string =>
-  working
-    ? `Handline closes. The daemon and ${working} working agent${working === 1 ? '' : 's'} keep running in the background. Open Handline again to see them.`
-    : 'Handline closes. The Handline service keeps running in the background. Open Handline again to see it.';
+  working ? `Handline service keeps running · ${working} working` : 'Handline service keeps running';
 
 /** Quit Handline: asked only while the daemon runs and the person has not said not to; dontAsk is the ticked "Don't show again". */
 export async function askQuit(o: {

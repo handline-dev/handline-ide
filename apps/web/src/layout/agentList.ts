@@ -14,6 +14,17 @@ export function ordered<A extends AgentLike>(agents: readonly A[], order: readon
 /** Which mark the agent shows, from the daemon's status: working, waking (starting or restarting), asleep, you (a person must answer),
  * held (a wait by design), error (a real fault), or resting. */
 export type Activity = 'working' | 'waking' | 'asleep' | 'you' | 'held' | 'error' | 'resting';
+/** Each state's one word, wherever the IDE or Town names it. */
+// @sort-keys
+export const ACTIVITY_WORD: Record<Activity, string> = {
+  asleep: 'Asleep',
+  error: 'Stopped',
+  held: 'Paused',
+  resting: 'Idle',
+  waking: 'Starting',
+  working: 'Working',
+  you: 'Your turn',
+};
 export function activityOf(a: Pick<AgentLike, keyof DotFacts>): Activity {
   // From the rail dot, which reads AgentView.status first: background work at the prompt is working only while the agent owes something.
   const dot = dotOf({ ...a, has_dialog: a.has_dialog ?? false });

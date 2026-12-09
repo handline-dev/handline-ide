@@ -67,13 +67,13 @@ export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) 
 export const refused = (e: unknown) => void toastFailed('Did not change', e);
 
 /** What Off does, said once in its confirm. */
-export const OFF_TEXT = 'Agents here finish their turn and go on on another device.';
+export const OFF_TEXT = 'Agents finish the turn, then move';
 
 /** Switching a device Off asks first; the last one On says that nothing new starts anywhere. */
 export function confirmOff({ name, last, run }: { name: string; last: boolean; run: () => Promise<unknown> }) {
   void confirm({
     title: `Turn ${name} off?`,
-    message: last ? 'No device is left on: nothing new starts. Turns in progress finish.' : OFF_TEXT,
+    message: last ? 'None left on · nothing new starts' : OFF_TEXT,
     confirmText: 'Turn off',
     run,
   });
@@ -103,8 +103,8 @@ export function OnSwitch({
   );
 }
 
-const again = 'To use it again it has to be paired anew.';
-const youAgain = 'This device included: it shows pairing next, with a code from the master.';
+const again = 'Pair again to use it';
+const youAgain = 'This device too · pair it again';
 
 /** Runs `write` on each row in turn, past any that fail, then says in one toast how many failed and why the first did. */
 export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise<unknown>, what: string) {
@@ -113,7 +113,7 @@ export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise
   if (!failed.length) return;
   // All failed: the caller says why where it was asked (the confirm, or a toast).
   if (failed.length === rows.length) throw failed[0];
-  toast(`${failed.length} of ${rows.length} could not be ${what}: ${failedLine('', failed[0]).slice(2)}`, { tone: 'warning' });
+  toast(`${failed.length} of ${rows.length} not ${what}: ${failedLine('', failed[0]).slice(2)}`, { tone: 'warning' });
 }
 
 export function confirmRevoke(rows: DeviceRow[], revoke: (id: string) => Promise<unknown>, done?: () => void) {

@@ -25,6 +25,6 @@ export function alertWords(w: NonNullable<PendingRequest['warning']>, nameOf: (k
   if (w.kind === 'login') return `${w.account ?? 'An account'} is logged out`;
   if (w.kind === 'disk') return 'The disk is almost full';
   if (w.kind === 'delivery') return `Your message did not reach ${who}`;
-  if (w.kind === 'undelivered') return `A task could not be given to ${who}`;
+  if (w.kind === 'undelivered') return `Task not delivered to ${who}`;
   return null;
 }

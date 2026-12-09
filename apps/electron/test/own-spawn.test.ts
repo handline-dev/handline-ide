@@ -17,7 +17,7 @@ test('a started daemon that exits says its own last line, not what the log held 
   assert.equal(exited(), 'schema: newer than this code knows');
   const silent = spawnDetached({ file: '/bin/sh', args: ['-c', 'exit 4'] }, { log, logFile }, dir);
   for (let i = 0; i < 200 && silent() === null; i++) await new Promise((r) => setTimeout(r, 25));
-  assert.equal(silent(), 'the daemon exited (code 4)');
+  assert.equal(silent(), 'Handline service exited (code 4)');
   fs.closeSync(log);
   fs.rmSync(dir, { recursive: true, force: true });
 });

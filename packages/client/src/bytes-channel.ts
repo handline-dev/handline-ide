@@ -71,7 +71,7 @@ export class BytesChannel {
       'terminal.attach',
       v.pane ? { terminal: v.pane, format: 'bytes', history: 2000 } : { agent: v.agent, format: 'bytes', history: 2000 },
     );
-    if (snap.format !== 'bytes') throw new Error('the daemon answered a bytes attach with text');
+    if (snap.format !== 'bytes') throw new Error('Handline service answered a bytes attach with text');
     v.setSnapshot(snap);
   }
   /** Attaches again and repaints from the new snapshot; a refusal is shown by the view, not thrown. */

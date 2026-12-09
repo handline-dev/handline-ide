@@ -59,6 +59,7 @@ function ThisWeek({ agent }: { agent: string }) {
     <Section title="This week">
       <Row label="Spend">
         <span className="font-semibold tabular-nums text-fg">{usd(mine?.usd ?? 0)}</span>
+        <span className="text-muted">at API prices</span>
         <span className="text-muted tabular-nums">
           {[count(mine?.tasks_done ?? 0, 'task'), median != null && `median ${usd(median)}`].filter(Boolean).join(' · ')}
         </span>

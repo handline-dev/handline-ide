@@ -167,7 +167,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
         )}
         {url && canPick && (
           <IconButton
-            label={picking ? 'Click an element in the page, or stop picking (Esc)' : `Pick an element to send to ${to}`}
+            label={picking ? 'Stop picking' : `Pick an element for ${to}`}
             aria-pressed={picking}
             className="aria-pressed:bg-selected aria-pressed:text-accent"
             onClick={needAgent(() => void pick())}
@@ -177,7 +177,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
         )}
         {url && shell()?.webTabSize && <WebMore size={size} onSize={(s) => webSizes.set(tab, s)} onDevTools={openDevTools} />}
         {url && remote && (
-          <IconButton label={`Served from ${machine?.name ?? 'another machine'}: opens only here`} disabled>
+          <IconButton label={`Served from ${machine?.name ?? 'another device'} · opens only here`} disabled>
             <ExternalLink size={14} />
           </IconButton>
         )}

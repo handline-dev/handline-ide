@@ -24,7 +24,7 @@ type Answer = 'save' | 'force';
 const askWorktrees = (name: string, held: HeldWorktree[], run: (a: Answer) => Promise<unknown>) =>
   choose<Answer>({
     title: `${name} has work in its worktrees`,
-    description: `${heldWords(held)}. Nothing is deleted until you pick.`,
+    description: heldWords(held),
     choices: [
       { value: 'force', label: 'Delete and lose the files', variant: 'danger' },
       { value: 'save', label: 'Save to branches, then delete', variant: 'primary', icon: <GitBranch />, autoFocus: true },
@@ -62,7 +62,7 @@ export function useWorkspaceActions(ws: string) {
     let held: HeldWorktree[] = [];
     const yes = await confirm({
       title: `Delete the ${name} workspace?`,
-      message: `${removed(count)} with ${count === 1 ? 'its' : 'their'} worktrees; the project folder stays.`,
+      message: `${removed(count)} with ${count === 1 ? 'its' : 'their'} worktrees · folder stays`,
       confirmText: 'Delete',
       icon: <Trash2 size={14} />,
       danger: true,

@@ -66,17 +66,14 @@ export const NODE_CAP = 250_000;
 const fail = <C extends PickFail['code']>(code: C, message: string): Fail<C> => ({ ok: false, code, message });
 const count = (n: number) => n.toLocaleString('en-US');
 const tooLarge = (cap: number, held?: number): Fail<'unavailable'> =>
-  fail(
-    'unavailable',
-    `This page is too large to pick from: ${held === undefined ? '' : `it holds ${count(held)} nodes, and `}picking reads pages of up to ${count(cap)}.`,
-  );
+  fail('unavailable', `Too large: ${held === undefined ? '' : `${count(held)} nodes, `}limit ${count(cap)}`);
 const STOPPED: Record<Stop, PickFail> = {
-  cancelled: fail('cancelled', 'Picking was cancelled.'),
-  timeout: fail('timeout', 'No element was picked in time.'),
-  navigated: fail('unavailable', 'The page changed before an element was picked.'),
-  gone: fail('unavailable', 'The page closed before an element was picked.'),
+  cancelled: fail('cancelled', 'Picking cancelled'),
+  timeout: fail('timeout', 'Nothing picked in time'),
+  navigated: fail('unavailable', 'The page changed first'),
+  gone: fail('unavailable', 'The page closed first'),
   // Opening the page's developer tools takes the debugger away: the person chose to, so it ends like Esc.
-  detached: fail('cancelled', 'Picking stopped: the developer tools took over the page.'),
+  detached: fail('cancelled', 'Developer tools took over'),
 };
 const rgba = ({ r, g, b, a }: { r: number; g: number; b: number; a: number }) => ({ r, g, b, a });
 const INSPECT = {
@@ -105,7 +102,7 @@ export class ElementPicker {
   async pick(e: Caller, id: unknown): Promise<PickResult> {
     const own = this.own(e, id);
     if ('ok' in own) return own;
-    if (this.picking.has(own.id)) return fail('busy', 'An element is already being picked on this page.');
+    if (this.picking.has(own.id)) return fail('busy', 'Already picking here');
     return this.run(own.id, own.page);
   }
 
@@ -156,7 +153,7 @@ export class ElementPicker {
       try {
         lease = leases.take(page);
       } catch {
-        return fail('unavailable', "Close the page's developer tools, then pick again.");
+        return fail('unavailable', 'Close the developer tools first');
       }
       dbg.on('message', onMessage);
       dbg.on('detach', onDetach);
@@ -166,7 +163,7 @@ export class ElementPicker {
       const done = await Promise.race([this.read(page, { send, clicked, frames, tree, cap }), stopped]);
       return typeof done === 'string' ? STOPPED[done] : done;
     } catch (err) {
-      return fail('unavailable', `The element could not be read: ${err instanceof Error ? err.message : String(err)}`);
+      return fail('unavailable', `Element could not be read: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       clearTimeout(timer);
       this.picking.delete(id);
@@ -192,7 +189,7 @@ export class ElementPicker {
     await send('Overlay.setInspectMode', INSPECT_OFF);
     await send('Overlay.hideHighlight');
     await Promise.all(x.frames.map((s) => send('Overlay.setInspectMode', INSPECT_OFF, s).catch(() => undefined)));
-    if (frame) return fail('other_site', 'That is inside a frame from another site. Elements there cannot be picked yet.');
+    if (frame) return fail('other_site', 'In a frame from another site');
     const at = await this.find(x, backendNodeId);
     if ('ok' in at) return at;
     const node = { backendNodeId: at.node.backendNodeId };
@@ -207,7 +204,7 @@ export class ElementPicker {
     const metrics = (await send('Page.getLayoutMetrics')) as Parameters<typeof scaleOf>[0];
     await new Promise((resolve) => setTimeout(resolve, this.d.settleMs ?? SETTLE_MS));
     const image = await page.capturePage();
-    if (image.isEmpty()) return fail('unavailable', 'The page is blank.');
+    if (image.isEmpty()) return fail('unavailable', 'Blank page');
     const png = image.toPNG();
     const size = pngSize(png) ?? { width: 0, height: 0 };
     const element = boundElement({
@@ -236,7 +233,7 @@ export class ElementPicker {
       await x.send('HeapProfiler.collectGarbage');
       held = await nodes();
     }
-    if (typeof held !== 'number') return fail('unavailable', 'The page did not say how large it is, so nothing of it was read.');
+    if (typeof held !== 'number') return fail('unavailable', 'Page size unknown');
     if (held > x.cap) return tooLarge(x.cap, held);
     const doc = (await x.send('DOM.getDocument', { depth: 0 })) as { root?: DomNode };
     if (doc.root) x.tree.document(doc.root);
@@ -245,7 +242,7 @@ export class ElementPicker {
     if (x.tree.full) return tooLarge(x.cap);
     const nodeId = Array.isArray(pushed.nodeIds) ? Number(pushed.nodeIds[0]) : 0;
     const chain = x.tree.chainTo(nodeId);
-    return (chain && locate(chain)) ?? fail('unavailable', 'That element is no longer on the page.');
+    return (chain && locate(chain)) ?? fail('unavailable', 'Element no longer on the page');
   }
 }
 

@@ -11,7 +11,7 @@ export function spawnDetached(cmd: Cmd, { log, logFile }: { log: number; logFile
   let why: string | null = null;
   const p = spawn(cmd.file, cmd.args, { ...detachedSpawn(log), env: cmd.env ?? daemonEnv(process.env, cmd.path) });
   p.on('error', (e) => {
-    why = `the daemon did not start: ${e.message}`;
+    why = `Handline service did not start: ${e.message}`;
     fs.writeSync(log, `${new Date().toISOString()} app: ${why}\n`);
   });
   p.on('exit', (code, signal) => (why ??= exitReason(loggedSince(logFile, from), code, signal)));

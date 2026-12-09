@@ -10,7 +10,7 @@ export async function copy(what: string | Blob, name: string, { say = false } = 
     if (say) toast(`Copied ${name}.`);
     return true;
   } catch {
-    toast(`Could not copy ${name}.`, { tone: 'warning' });
+    toast(`Couldn't copy ${name}`, { tone: 'warning' });
     return false;
   }
 }

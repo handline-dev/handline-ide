@@ -189,7 +189,7 @@ export function CommentRow({
   const me = useMe();
   const nameOf = useNameOf();
   const ready = useContext(ReadyTurn);
-  const word = ready ? 'Ready for you' : 'Waiting for you';
+  const word = ready ? 'Ready' : 'Your turn';
   const mine = isPerson(i.who, me);
   const toYou = !mine && ((!!i.to && isPerson(i.to, me)) || (!!i.turn && isPerson(i.turnTo ?? '', me)));
   // Whom the comment went to: whom the daemon told it to (its readers), never worked out here.
@@ -205,9 +205,7 @@ export function CommentRow({
     own &&
     void confirm({
       title: 'Delete this comment?',
-      message: told.length
-        ? `${told.map(nameOf).join(', ')} ${told.length > 1 ? 'were' : 'was'} told; ${told.length > 1 ? 'they' : 'it'} will be told it was deleted.`
-        : undefined,
+      message: told.length ? `${told.map(nameOf).join(', ')} will be told` : undefined,
       confirmText: 'Delete',
       icon: <Trash2 size={14} />,
       danger: true,
@@ -263,7 +261,7 @@ export function CommentRow({
             {okTaken && (
               <span className="flex items-center gap-1 text-xs text-success">
                 <Check size={12} />
-                OK, merge
+                Approved
               </span>
             )}
             {turn && <span className="text-xs font-medium text-warning">{word}</span>}

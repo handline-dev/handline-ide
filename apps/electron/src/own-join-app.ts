@@ -38,11 +38,11 @@ export function ownJoinApp(o: { home: string; join: (link: string, home: string)
     pending: path.join(app.getPath('userData'), 'join-workspaces.json'),
     joined,
     workspaces: async () => {
-      const r = await inTime(o.own.client().call('workspaces.list', {}), "This Mac's daemon");
+      const r = await inTime(o.own.client().call('workspaces.list', {}), 'Handline service on this Mac');
       return r.workspaces.filter((w) => w.folder).map((w) => ({ name: w.name, folder: w.folder }));
     },
     leadsOthers: async () => {
-      const r = await inTime(o.own.client().call('node.status', {}), "This Mac's daemon");
+      const r = await inTime(o.own.client().call('node.status', {}), 'Handline service on this Mac');
       return r.nodes.some((n) => n.id !== r.master.id);
     },
     join: o.join,

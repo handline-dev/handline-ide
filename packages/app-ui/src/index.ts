@@ -27,9 +27,9 @@ const STATE_TONE: Record<string, Tone> = {
 export const toneOf = (state: string): Tone => STATE_TONE[state] ?? 'idle';
 /** The one vocabulary of waiting. */
 export const WAIT_WORDS = {
-  founder: 'needs you',
+  you: 'your turn',
 } as const;
-export const blockedBy = (ids: readonly number[]): string => `blocked by ${ids.map((n) => `T${n}`).join(', ')}`;
+export const waitingOn = (ids: readonly number[]): string => `waiting on ${ids.map((n) => `T${n}`).join(', ')}`;
 export * from '#src/icons.ts';
 
 /** Where a popover opens next to its anchor: the side with room, and the edge it lines up with. Both apps' popovers and menus place by this. */

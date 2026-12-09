@@ -16,8 +16,8 @@ export function zoneNote(zone: Zone, mine: number = -new Date().getTimezoneOffse
   const offset = offsetWord(zone.offset_min);
   // A zone with no name of its own comes as an offset (+09, GMT+9): the offset says it once.
   const named = /^(GMT|UTC)?([+-]?\d.*)?$/.test(zone.name) ? offset : `${zone.name}, ${offset}`;
-  const theirs = `Each one runs on (${named}) time.`;
-  return mine === zone.offset_min ? theirs : `${theirs} Next and Last are in your own time.`;
+  const theirs = `Runs on ${named} time`;
+  return mine === zone.offset_min ? theirs : `${theirs} · Next and Last in yours`;
 }
 
 /** A time to come as the list writes it, on the 24-hour clock the schedules' sentences use: Today 09:30, Tomorrow 09:30, then the day

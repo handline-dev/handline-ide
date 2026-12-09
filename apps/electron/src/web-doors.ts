@@ -29,7 +29,7 @@ export async function doorOf(d: DoorDeps, cluster: string): Promise<PortDoor> {
   }
   if (cluster !== OWN) throw new Error('this Mac has not joined that cluster');
   const token = d.token();
-  if (!d.listen || !token) throw new Error('this Mac is not paired with its own daemon');
+  if (!d.listen || !token) throw new Error('this Mac is not paired with its own Handline service');
   return { host: `127.0.0.1:${d.listen.slice(d.listen.lastIndexOf(':') + 1)}`, fp: '', token };
 }
 

@@ -55,10 +55,10 @@ const NET = {
 const certificate = (code: number) => code <= -200 && code > -300;
 
 /** Why a page on another machine did not load: Chromium names any failure of its proxy the same, so the app's state tells them apart. */
-function machineWhy(m: Machine, host: string): string {
+function machineWhy(m: Machine): string {
   if (m.unreachable) return `Can't reach the master, ${m.master}`;
   if (m.offline) return `${m.name} is offline`;
-  return `Nothing answers at ${host} on ${m.name}. Is its server running?`;
+  return `Nothing answers on ${m.name} · server down?`;
 }
 
 /** What the tab says of a load that failed: a heading naming the host, and one line on why and what to do. `machine`: the page came
@@ -68,17 +68,15 @@ export function failWords(f: Failed, machine?: Machine | null): { title: string;
   const host = u?.host ?? f.url;
   const local = !!u && isLocalHost(u.hostname);
   const title = `Can't reach ${host}`;
-  if (machine && (f.code === NET.socks || f.code === NET.proxy)) return { title, why: machineWhy(machine, host) };
-  if (f.code === NET.refused)
-    return { title, why: local ? `Nothing answers at ${host}. Is its server running?` : `${host} refused the connection.` };
-  if (f.code === NET.noName) return { title, why: 'No site has this address. Check it for a typo.' };
-  if (f.code === NET.offline) return { title, why: 'This device is offline.' };
-  if (f.code === NET.timedOut || f.code === NET.slow) return { title, why: `${host} took too long to answer.` };
-  if (f.code === NET.empty || f.code === NET.closed || f.code === NET.reset)
-    return { title, why: `${host} closed the connection without an answer.` };
-  if (f.code === NET.notTls) return { title, why: `${host} answered, but not over https.` };
-  if (certificate(f.code)) return { title, why: `${host}'s certificate is not trusted, so the page was not opened.` };
-  return { title, why: 'The page did not load.' };
+  if (machine && (f.code === NET.socks || f.code === NET.proxy)) return { title, why: machineWhy(machine) };
+  if (f.code === NET.refused) return { title, why: local ? 'Nothing answers · server down?' : 'Connection refused' };
+  if (f.code === NET.noName) return { title, why: 'No such site · typo?' };
+  if (f.code === NET.offline) return { title, why: 'This device is offline' };
+  if (f.code === NET.timedOut || f.code === NET.slow) return { title, why: 'Took too long' };
+  if (f.code === NET.empty || f.code === NET.closed || f.code === NET.reset) return { title, why: 'Closed without an answer' };
+  if (f.code === NET.notTls) return { title, why: 'Not over https' };
+  if (certificate(f.code)) return { title, why: 'Certificate not trusted' };
+  return { title, why: 'Did not load' };
 }
 
 /** The same address over http, offered where an https one did not load: a site on a private network may serve http only. */

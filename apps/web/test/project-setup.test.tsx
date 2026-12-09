@@ -67,7 +67,7 @@ describe('Settings > Projects setup', () => {
     };
     await mount(<ProjectSetup repo={repo({ script: 'false', last })} close={() => {}} />);
     expect(el.textContent).toContain('in app.x: script exited 1');
-    expect(el.textContent).toContain('not in the project: .env');
+    expect(el.textContent).toContain('not in the workspace folder: .env');
     expect(el.textContent).toContain('Output');
   });
 });

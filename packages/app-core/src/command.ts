@@ -39,11 +39,11 @@ export function commandOf(lang: string, text: string): string | null {
 const RISKS: [RegExp, string][] = [
   [
     /\brm\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-r\s+-f|-f\s+-r|--recursive\b[^\n;|&]*--force|--force\b[^\n;|&]*--recursive)/i,
-    'It deletes files and folders for good.',
+    'Deletes files for good',
   ],
-  [/(^|[\s;&|(])sudo\b/, 'It runs with full rights on the device.'],
-  [/\bgit\s+push\b[^\n;|&]*(\s-f\b|--force)/, 'It overwrites history on the remote.'],
-  [/\b(curl|wget)\b[^\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/, 'It runs a script it downloads.'],
+  [/(^|[\s;&|(])sudo\b/, 'Full rights on the device'],
+  [/\bgit\s+push\b[^\n;|&]*(\s-f\b|--force)/, 'Overwrites remote history'],
+  [/\b(curl|wget)\b[^\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/, 'Runs a downloaded script'],
 ];
 
 /** One plain line on why a command is risky to run, or null when nothing in it is. */

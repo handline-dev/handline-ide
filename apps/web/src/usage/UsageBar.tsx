@@ -49,11 +49,7 @@ export function UsageBar({
   const left = w?.resets_at ? Date.parse(w.resets_at) - clock : null;
   // Not current: the number is old or its window already ended. Said only on hover; the clock icon and a faded bar show it.
   const stale =
-    read.kind === 'ended'
-      ? 'Not current: this window ended, reading it again'
-      : read.kind === 'pct' && read.ago
-        ? `Not current · ${read.ago}`
-        : null;
+    read.kind === 'ended' ? 'Not current · reading again' : read.kind === 'pct' && read.ago ? `Not current · ${read.ago}` : null;
   const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / span) * 100));
   return (
     <div className="flex flex-col gap-1">

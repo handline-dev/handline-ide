@@ -23,7 +23,7 @@ export function StopTime({ account: a }: { account: Account }) {
   if (!stop) return null;
   return (
     <span className={`mt-1 block text-xs ${stop.tone === 'bad' ? 'text-danger' : 'text-warning'}`}>
-      {`agents ${to ? `move to ${to}` : 'stop'} at ${clockOf(stop.at)} at this rate (in ${stop.left})`}
+      {`${to ? `To ${to}` : 'Stop'} at ${clockOf(stop.at)} (in ${stop.left})`}
     </span>
   );
 }

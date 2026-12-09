@@ -102,9 +102,7 @@ export function Draft({ c, drafts, path }: { c: LineComment; drafts: LineDrafts;
     <div className={ACROSS} data-draft={c.id}>
       <div className="mx-3 my-1 flex items-start gap-2 rounded-md border border-accent/40 bg-bg px-2 py-1">
         <span
-          title={
-            c.moved ? 'Its line has moved or changed since: it is sent as a comment on the file, with the lines as they stood' : undefined
-          }
+          title={c.moved ? 'Line moved · sent on the file' : undefined}
           className="mt-0.5 max-w-full shrink-0 truncate rounded-sm bg-surface px-1 text-xs text-muted tabular-nums"
         >
           {path && `${c.path} · `}

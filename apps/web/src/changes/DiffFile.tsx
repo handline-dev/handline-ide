@@ -29,10 +29,9 @@ function Status({ file }: { file: DiffFile }) {
 
 /** Why a file's lines carry no numbers, said where its first line would be. */
 function unnumbered(file: DiffFile): string {
-  if (file.combined) return "A merge's combined diff: its lines are not numbered. A comment here is on the whole file.";
-  if (file.sections > 1)
-    return 'These changes come from commits that do not follow each other, so their lines are not numbered. A comment here is on the whole file; pick one commit to comment on a line.';
-  return 'The diff was cut off inside this file, so its lines are not numbered. A comment here is on the whole file.';
+  if (file.combined) return 'Merge diff · whole-file comments';
+  if (file.sections > 1) return 'Several commits · whole-file comments';
+  return 'Diff cut off · whole-file comments';
 }
 
 /** The place's drafts on files that are not among `paths`, the files drawn: another commit's, or a file that left the diff. Listed

@@ -175,9 +175,7 @@ export function PendingMove({ agent }: { agent: string }) {
   return (
     <div role="status" className="flex h-5 min-w-0 items-center gap-2 text-xs text-muted">
       <ArrowRightLeft size={12} className="shrink-0" />
-      <span className="min-w-0 truncate">
-        {stopping ? `Switching to account ${label(m.to)}…` : `Switches to account ${label(m.to)} after this turn`}
-      </span>
+      <span className="min-w-0 truncate">{stopping ? `Switching to account ${label(m.to)}…` : `To ${label(m.to)} after this turn`}</span>
       {!stopping && (
         <>
           <button

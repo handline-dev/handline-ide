@@ -141,17 +141,13 @@ export class Composer {
   private async run(text: string, ext: string): Promise<ComposeReply> {
     const env = await this.deps.env();
     const editor = (env.VISUAL ?? '').trim() || (env.EDITOR ?? '').trim();
-    if (!editor) return fail('no_editor', 'No editor is set: set VISUAL (for example `code --wait`) and start Handline again.');
+    if (!editor) return fail('no_editor', 'No editor · set VISUAL');
     const words = splitWords(editor);
-    if (!words?.length) return fail('bad_editor', 'The editor setting has an operator or an open quote; it is not run through a shell.');
+    if (!words?.length) return fail('bad_editor', 'Editor setting has shell syntax');
     const base = path.basename(words[0]);
-    if (TERMINAL.has(base))
-      return fail(
-        'terminal_editor',
-        `${base} needs a terminal. Set VISUAL to an editor that opens a window and waits, such as ${WAIT_FLAGS}.`,
-      );
+    if (TERMINAL.has(base)) return fail('terminal_editor', `${base} needs a terminal · try ${WAIT_FLAGS}`);
     const file = await lookup(words[0], env.PATH ?? process.env.PATH ?? '');
-    if (!file) return fail('bad_editor', `${words[0]} was not found on the PATH or is not executable.`);
+    if (!file) return fail('bad_editor', `${words[0]} not found on PATH`);
     let dir: string;
     let target: string;
     try {
@@ -161,9 +157,9 @@ export class Composer {
       target = path.join(dir, `compose.${ext}`);
       await fs.writeFile(target, text, { flag: 'wx', mode: 0o600 });
     } catch (err) {
-      return fail('unavailable', `The temp file could not be made: ${err instanceof Error ? err.message : String(err)}`);
+      return fail('unavailable', `Temp file not made: ${err instanceof Error ? err.message : String(err)}`);
     }
-    if (this.cancelled) return fail('cancelled', 'Cancelled.'); // cancelled while the file was being made: the editor never starts
+    if (this.cancelled) return fail('cancelled', 'Cancelled'); // cancelled while the file was being made: the editor never starts
     const started = Date.now();
     const exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
       const child = (this.deps.spawn ?? nodeSpawn)(file, [...words.slice(1), target], {
@@ -176,19 +172,16 @@ export class Composer {
       child.once('error', (error) => resolve({ code: null, error }));
       child.once('exit', (code) => resolve({ code }));
     });
-    if (this.cancelled) return fail('cancelled', 'Cancelled.');
+    if (this.cancelled) return fail('cancelled', 'Cancelled');
     if (exit.error) return fail('unavailable', `The editor did not start: ${exit.error.message}`);
-    if (exit.code !== 0) return fail('editor_failed', `The editor exited with ${exit.code ?? 'a signal'}; nothing was taken from it.`);
+    if (exit.code !== 0) return fail('editor_failed', `Editor exited with ${exit.code ?? 'a signal'}`);
     let back: string;
     try {
       back = await readBack(target);
     } catch (err) {
-      return err instanceof TooLarge
-        ? fail('too_large', 'The file is over 256 KiB.')
-        : fail('unavailable', 'The file could not be read back.');
+      return err instanceof TooLarge ? fail('too_large', 'Over 256 KiB') : fail('unavailable', "Couldn't read the file back");
     }
-    if (Date.now() - started < FAST_MS && back === text)
-      return fail('not_waiting', `The editor returned at once. Add its wait flag, for example ${WAIT_FLAGS}, to VISUAL.`);
+    if (Date.now() - started < FAST_MS && back === text) return fail('not_waiting', `Editor returned at once · add ${WAIT_FLAGS}`);
     return { ok: true, text: back, changed: back !== text };
   }
 

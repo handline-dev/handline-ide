@@ -71,7 +71,7 @@ test('a turn passed or a handoff reads by who it went to, the person as you; the
       ['handline.pc asked you', '', 'human'],
       ['handline.pc assigned you', 'Pick one', undefined],
       ['It reached handline.ui from the queue', 'landed  T1', undefined],
-      ['It went again to handline.ux, its new holder', 'landed  T1', undefined],
+      ['Sent again to handline.ux, new holder', 'landed  T1', undefined], // local-ref-ok: a fixture
     ],
   );
 });

@@ -8,7 +8,8 @@ import { createStore } from '#src/persist/store.ts';
 import { Row } from '#src/sidebar/Row.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { WORDS, type House, type Person } from '#src/town/model.ts';
+import { type House, type Person } from '#src/town/model.ts';
+import { ACTIVITY_WORD } from '#src/layout/agentList.ts';
 import { teamLine } from '#src/town/rollcall.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { InHouse } from '#src/town/joined.tsx';
@@ -81,13 +82,13 @@ function PersonRow({ person }: { person: Person }) {
       selected={shows(opens)}
       trail={
         person.queue > 0 && (
-          <span className="flex items-center gap-0.5" title="tasks queued">
+          <span className="flex items-center gap-0.5" title="tasks waiting">
             <ListChecks size={12} />
             {person.queue}
           </span>
         )
       }
-      note={<Linked text={person.why ?? person.doing ?? WORDS[person.activity]} />}
+      note={<Linked text={person.why ?? person.doing ?? ACTIVITY_WORD[person.activity]} />}
       onShow={() => show(opens, person.name)}
     />
   );

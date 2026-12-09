@@ -52,15 +52,9 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
   return (
     <Block
       title={founder ? `Your preferences · ${items.length}` : `What it learned · ${count(items.length, 'lesson')}`}
-      note={founder ? 'What you said you want. Every agent follows these.' : undefined}
+      note={founder ? 'Every agent follows these' : undefined}
     >
-      {lessons.data && !items.length && (
-        <p className="text-sm text-muted">
-          {founder
-            ? 'None yet. When you tell an agent how you want something done, it keeps it here.'
-            : 'Nothing yet. When you send its work back, it keeps one lesson from your note.'}
-        </p>
-      )}
+      {lessons.data && !items.length && <p className="text-sm text-muted">{founder ? 'None yet' : 'None yet · one per Send back'}</p>}
       {!!shown.length && (
         <ul className="-mx-2 flex flex-col">
           {shown.map((l) => (

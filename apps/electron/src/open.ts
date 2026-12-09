@@ -70,7 +70,7 @@ export class Opener {
     const branches = (a.branches ?? []) as string[];
     const raw = a.path;
     if (!raw || raw.length >= 4096 || CONTROL.test(raw)) return fail('bad_request', 'that is not a path');
-    if (/^[A-Za-z]{2,}:/.test(raw)) return fail('bad_request', 'only a path opens, not a link');
+    if (/^[A-Za-z]{2,}:/.test(raw)) return fail('bad_request', 'Only a path, not a link');
     if (/^(\\\\|\/\/)/.test(raw)) return fail('bad_request', 'a network path is not opened');
     const agent = a.agent;
     const rel = /^(~|\/)/.test(raw) ? null : path.posix.normalize(raw.replace(/\\/g, '/'));
@@ -96,7 +96,7 @@ export class Opener {
         const later = await this.fromGit({ wt, rel, branches, last: true });
         if (later) return later;
       }
-      return fail('not_found', abs ? `${raw} does not exist` : `${raw} is not in this agent's worktree`);
+      return fail('not_found', abs ? `${raw} does not exist` : `${raw} is not in its worktree`);
     }
     const ext = path.extname(real).slice(1).toLowerCase();
     const runs = st.isDirectory() ? ext !== '' : !st.isFile() || (st.mode & 0o111) !== 0 || RUNS.has(ext);

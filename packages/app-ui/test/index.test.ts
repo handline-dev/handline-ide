@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATE_GLYPH, blockedBy, toneOf } from '#src/index.ts';
+import { STATE_GLYPH, waitingOn, toneOf } from '#src/index.ts';
 
 test('a state has a glyph and a tone, and an unknown state is idle', () => {
   assert.equal(STATE_GLYPH.doing, 'taskDoing');
@@ -9,7 +9,7 @@ test('a state has a glyph and a tone, and an unknown state is idle', () => {
 });
 
 test('waiting words', () => {
-  assert.equal(blockedBy([3, 7]), 'blocked by T3, T7');
+  assert.equal(waitingOn([3, 7]), 'waiting on T3, T7');
 });
 
 test('a popover flips to the side with room and to the edge that fits', async () => {

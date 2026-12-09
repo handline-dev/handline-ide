@@ -20,7 +20,7 @@ export function PullChip({ pr }: { pr: WorktreePR }) {
       href={pr.url}
       target="_blank"
       rel="noreferrer"
-      title={`Pull request #${pr.number}: ${line.text}. Opens on GitHub.`}
+      title={`#${pr.number} · ${line.text}`}
       className="-mx-1 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1 overflow-hidden rounded-md px-1 py-0.5 text-xs outline-none hover:bg-hover/30 focus-visible:ring-2 focus-visible:ring-accent"
     >
       <GitPullRequest size={13} className={`h-4 shrink-0 ${PULL_TONE[line.tone]}`} />

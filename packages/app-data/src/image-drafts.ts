@@ -79,7 +79,7 @@ export function useImageDrafts({
         return keys;
       }
       if (live.size >= max) {
-        held.set({ problem: `At most ${max} ${anyFile ? 'files' : 'images'} to a message` });
+        held.set({ problem: `${max} ${anyFile ? 'files' : 'images'} at most` });
         return keys;
       }
       const key = nextKey++;

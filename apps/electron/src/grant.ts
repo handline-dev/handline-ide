@@ -24,6 +24,6 @@ export function grant({
   pending?: boolean;
   pairFailure?: string | null;
 }): Grant {
-  const failure = owner.state === 'failed' ? owner.reason || 'the daemon did not start' : null;
+  const failure = owner.state === 'failed' ? owner.reason || 'Handline service did not start' : null;
   return { token, ownHost, failure, pending: pending && !token && !failure, pairFailure: token ? null : pairFailure };
 }

@@ -55,14 +55,14 @@ export async function once(open: () => Promise<Transport>, calls: [string, Recor
     let id = 0;
     for (const [method, params] of calls) {
       last = await new Promise<Reply>((ok, fail) => {
-        const timer = setTimeout(() => fail(new Error(`${method}: the daemon did not answer`)), 10_000);
+        const timer = setTimeout(() => fail(new Error(`${method}: Handline service did not answer`)), 10_000);
         t.onmessage = (m) => {
           clearTimeout(timer);
           ok(JSON.parse(m) as Reply);
         };
         t.onclose = () => {
           clearTimeout(timer);
-          fail(new Error(`${method}: the daemon closed the connection`));
+          fail(new Error(`${method}: Handline service closed the connection`));
         };
         t.send(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }));
       });

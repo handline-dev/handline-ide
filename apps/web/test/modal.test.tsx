@@ -40,11 +40,11 @@ const escape = () =>
   });
 
 describe('modal', () => {
-  it('confirm resolves true on OK and false on Cancel', async () => {
+  it('confirm resolves true on Confirm and false on Cancel', async () => {
     let p!: Promise<boolean>;
     await act(async () => void (p = m.confirm({ title: 'Sure' })));
     await flush();
-    await act(async () => button('OK').click());
+    await act(async () => button('Confirm').click());
     expect(await p).toBe(true);
 
     await act(async () => void (p = m.confirm({ title: 'Sure' })));
@@ -58,7 +58,7 @@ describe('modal', () => {
     let p!: Promise<boolean>;
     await act(async () => void (p = m.confirm({ title: 'Sure', run: () => new Promise((_, j) => (fail = j)) })));
     await flush();
-    await act(async () => button('OK').click());
+    await act(async () => button('Confirm').click());
     const ok = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-busy') === 'true');
     expect(ok?.disabled).toBe(true);
     expect(dialogs()).toHaveLength(1);

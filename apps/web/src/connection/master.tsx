@@ -31,7 +31,7 @@ export async function promoteHere(id: string) {
 export function confirmMakeMaster(name: string, run: () => Promise<unknown>) {
   void confirm({
     title: `Make ${name} the master?`,
-    message: `The board moves to ${name}, and the master's agents follow as they next start. Work pauses for a moment.`,
+    message: `Board moves to ${name} · brief pause`,
     confirmText: 'Make master',
     run,
   });

@@ -180,7 +180,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
             {r.failed && <LoadFailed what="Requests" retry={r.retry} className="px-2" />}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
             {r.loaded && (
-              <Section title={YOUR_TURN} rows={rows.turn} count={turnCount} empty="Nothing waits on you.">
+              <Section title={YOUR_TURN} rows={rows.turn} count={turnCount} empty="Nothing">
                 {foldTurn(r.turn).map((f) =>
                   'one' in f ? (
                     line(f.one)

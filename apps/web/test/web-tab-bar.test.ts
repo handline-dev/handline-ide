@@ -36,20 +36,20 @@ describe('a page that did not load', () => {
   it('asks whether a local server runs when nothing answers there, and says a remote one refused', () => {
     expect(f('http://localhost:5173/', -102)).toEqual({
       title: "Can't reach localhost:5173",
-      why: 'Nothing answers at localhost:5173. Is its server running?',
+      why: 'Nothing answers · server down?',
     });
-    expect(f('https://example.com/', -102).why).toBe('example.com refused the connection.');
+    expect(f('https://example.com/', -102).why).toBe('Connection refused');
   });
 
   it('names a typo, being offline, a slow host, a dropped answer and an untrusted certificate apart', () => {
-    expect(f('https://exampel.com/', -105).why).toBe('No site has this address. Check it for a typo.');
-    expect(f('https://example.com/', -106).why).toBe('This device is offline.');
-    expect(f('https://example.com/', -118).why).toBe('example.com took too long to answer.');
-    expect(f('https://example.com/', -7).why).toBe('example.com took too long to answer.');
-    expect(f('http://localhost:3000/', -324).why).toBe('localhost:3000 closed the connection without an answer.');
-    expect(f('https://localhost:8443/', -202).why).toBe("localhost:8443's certificate is not trusted, so the page was not opened.");
-    expect(f('https://127.0.0.1:8731/', -107).why).toBe('127.0.0.1:8731 answered, but not over https.');
-    expect(f('https://example.com/', -300).why).toBe('The page did not load.');
+    expect(f('https://exampel.com/', -105).why).toBe('No such site · typo?');
+    expect(f('https://example.com/', -106).why).toBe('This device is offline');
+    expect(f('https://example.com/', -118).why).toBe('Took too long');
+    expect(f('https://example.com/', -7).why).toBe('Took too long');
+    expect(f('http://localhost:3000/', -324).why).toBe('Closed without an answer');
+    expect(f('https://localhost:8443/', -202).why).toBe('Certificate not trusted');
+    expect(f('https://127.0.0.1:8731/', -107).why).toBe('Not over https');
+    expect(f('https://example.com/', -300).why).toBe('Did not load');
   });
 
   it('offers an https address again over http, and nothing for one already http', () => {
