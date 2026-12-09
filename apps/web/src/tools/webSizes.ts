@@ -22,7 +22,7 @@ const tell = (tab: string) => {
   const pane = panes.get(tab);
   void shell()
     ?.webTabSize?.({ tab, size: get(tab), ...(pane ? { pane } : {}) })
-    .catch(() => undefined);
+    .catch(() => undefined); // the next resize tells it again
 };
 
 export const webSizes = {

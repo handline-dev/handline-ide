@@ -196,20 +196,22 @@ createRoot(document.getElementById('root')!).render(
       <ToastHost />
     </>
   ) : (
-    <Connect>
-      <Boundary loading={null} failed={brokenView('Handline')}>
-        <App />
-        <WebPages />
-        <InstallPoll />
-        <Onboarding />
-      </Boundary>
-      <OpenMenuHost />
-      <ZoneHighlight />
-      <Navigations />
-      <ModalHost />
+    <>
+      <Connect>
+        <Boundary loading={null} failed={brokenView('Handline')}>
+          <App />
+          <WebPages />
+          <InstallPoll />
+          <Onboarding />
+        </Boundary>
+        <OpenMenuHost />
+        <ZoneHighlight />
+        <Navigations />
+        <ModalHost />
+        <StoreToasts />
+        <OlderBuild />
+      </Connect>
       <ToastHost />
-      <StoreToasts />
-      <OlderBuild />
-    </Connect>
+    </>
   ),
 );

@@ -29,7 +29,7 @@ function subscribe(changed: () => void) {
         found = r.apps;
         waiting.forEach((f) => f());
       })
-      .catch(() => undefined);
+      .catch(() => undefined); // no list: the menu shows no other apps
   }
   return () => void waiting.delete(changed);
 }

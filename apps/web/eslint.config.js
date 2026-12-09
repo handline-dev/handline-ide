@@ -1,4 +1,15 @@
-import { areas, copyRule, react, READABILITY, RELATIVE_CALL, test, unit } from '@handline/config/eslint';
+import {
+  alertRule,
+  areas,
+  asyncClickRule,
+  copyRule,
+  emptyCatchRule,
+  react,
+  READABILITY,
+  RELATIVE_CALL,
+  test,
+  unit,
+} from '@handline/config/eslint';
 
 // Colors come only from the theme roles in src/styles.css. Tailwind no longer has a palette, so a
 // palette class silently draws nothing; these rules turn that and every other way in into an error.
@@ -111,6 +122,17 @@ const rules = (part) => ({
 // Screen text is a label, never a sentence (docs/copy.md); the strings that already are one are listed in the config package's copy-baseline.json.
 const copy = { files: ['src/**/*.tsx'], plugins: { handline: { rules: { copy: copyRule } } }, rules: { 'handline/copy': 'error' } };
 
+// A failure is a toast, a failed read LoadFailed, and a click that waits shows busy (packages/config/eslint/actions.js).
+const actions = {
+  files: ['src/**/*.{ts,tsx}'],
+  plugins: { actions: { rules: { alert: alertRule, 'empty-catch': emptyCatchRule, 'async-click': asyncClickRule } } },
+  rules: {
+    'actions/alert': ['error', { allow: ['src/ui/LoadFailed.tsx', 'src/ui/toast.tsx', 'src/ui/Field.tsx', 'src/tools/WebFailed.tsx'] }],
+    'actions/empty-catch': 'error',
+    'actions/async-click': 'error',
+  },
+};
+
 // app-core's entry per area (packages/app-core/package.json): the folders of each area, and the screens that truly span two.
 const area = areas(import.meta.dirname, {
   folders: {
@@ -145,4 +167,14 @@ const area = areas(import.meta.dirname, {
   },
 });
 
-export default [...react(import.meta.dirname), ...town.imports, area, rules('rest'), rules('town'), rules('layout'), copy, ...test];
+export default [
+  ...react(import.meta.dirname),
+  ...town.imports,
+  area,
+  rules('rest'),
+  rules('town'),
+  rules('layout'),
+  copy,
+  actions,
+  ...test,
+];

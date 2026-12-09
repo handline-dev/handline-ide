@@ -52,13 +52,14 @@ afterEach(() => {
   delete (window as { handline?: unknown }).handline;
 });
 
-test('a ready update is a row with Restart now, which restarts; a put-off one still is', () => {
+test('a ready update is a row with Restart now, which restarts; a put-off one still is', async () => {
   const s = fakeShell();
   expect(box.textContent).toBe('');
   for (const phase of ['ready', 'later'] as const) {
     s.send(view(phase));
     expect(box.textContent).toContain('A Handline update is ready.');
     press('Restart now');
+    await act(async () => {}); // the call settles and the button is free again
   }
   expect(s.updateAct.mock.calls).toEqual([['restart'], ['restart']]);
 });

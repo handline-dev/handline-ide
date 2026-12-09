@@ -1,12 +1,11 @@
 import { Check } from 'lucide-react';
 // The modals of an opened account row: Rename and Remove.
 import type { Account } from '@handline/client';
-import { useNameOf, useWrite, why } from '@handline/app-data';
+import { useNameOf, useWrite } from '@handline/app-data';
 import { useEffect, useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
-import { Refs } from '#src/ui/refs.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 
 /** Remove, in a modal: a dry run says what would happen and who sits on it; the name typed confirms. */
@@ -56,11 +55,6 @@ function RemoveModal({ account: a, close }: { account: Account; close: Close<boo
         {plan.isPending && <p className="text-muted">Checking what removing it would do…</p>}
         {a.agents.length > 0 && (
           <p className="text-warning">On it now: {[...new Set(a.agents.map(nameOf))].join(', ')} · move them off first</p>
-        )}
-        {!!(remove.error || (plan.error && !a.agents.length)) && (
-          <p className="text-danger">
-            <Refs text={why(remove.error ?? plan.error)} />
-          </p>
         )}
       </div>
     </ModalFrame>

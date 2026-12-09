@@ -37,7 +37,7 @@ export function ToolsTab() {
       title="Tools"
 
       action={
-        <Button disabled={status.isFetching} onClick={() => void status.refetch()}>
+        <Button busy={status.isFetching} onClick={() => void status.refetch()}>
           Check again
         </Button>
       }

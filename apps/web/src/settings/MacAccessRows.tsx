@@ -6,6 +6,8 @@ import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { shell } from '#src/shell.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 type Grant = 'screen' | 'accessibility' | 'notifications';
 const WORD: Record<Grant, string> = { screen: 'Screen Recording', accessibility: 'Accessibility', notifications: 'Notifications' };
@@ -16,7 +18,7 @@ function useMacAccess() {
     void shell()
       ?.macAccess?.()
       .then((r) => r.ok && setAccess(r.access))
-      .catch(() => undefined);
+      .catch(() => undefined); // an unread grant shows no row; the next focus reads again
   }, []);
   useEffect(() => {
     read();
@@ -46,13 +48,21 @@ export function MacAccessRows() {
   );
 }
 
+/** The shell's refusal, when its answer is one. */
+const refusal = (r: unknown) =>
+  (r as { ok?: boolean; message?: string } | undefined)?.ok === false ? (r as { message: string }).message : null;
+
 /** `ask`: a page's own request in place of the shell's Fix (notifications not asked yet). */
 function GrantRow({ grant, on, ask }: { grant: Grant; on: boolean; ask?: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   const fix = () => {
     setBusy(true);
     void (ask ? ask() : (shell()?.fixMacAccess?.({ access: grant }) ?? Promise.resolve()))
-      .catch(() => undefined)
+      .then((r) => {
+        const refused = refusal(r);
+        if (refused) toast(`Not opened: ${refused}`, { tone: 'warning' });
+      })
+      .catch((e: unknown) => toastFailed('Not opened', e))
       .finally(() => setBusy(false));
   };
   return (

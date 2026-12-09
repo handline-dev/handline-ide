@@ -1,4 +1,5 @@
 import { classify, sentence } from '@handline/app-data';
+import { useEffect } from 'react';
 import { toast } from '#src/ui/toast.tsx';
 
 /** A failed action as one warning line: a daemon's reason is written for people and kept; a dropped connection or a code error is not. */
@@ -10,3 +11,8 @@ export function failedLine(what: string, e: unknown): string {
 }
 
 export const toastFailed = (what: string, e: unknown, o: { ms?: number } = {}) => toast(failedLine(what, e), { tone: 'warning', ...o });
+
+/** A refusal that holds while its cause does (a draft's problem): a toast that stays until the text changes or clears. */
+export function useToastWhile(text: string | null | undefined) {
+  useEffect(() => (text ? toast(text, { tone: 'warning', ms: null }) : undefined), [text]);
+}

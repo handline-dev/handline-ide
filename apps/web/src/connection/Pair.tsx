@@ -5,6 +5,7 @@ import { webSocketTransport } from '@handline/client';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { appLink, deviceName, invite as inviteOf, pairWith, type Invite } from '#src/connection/pairing.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ChoiceCards } from '#src/ui/ChoiceCards.tsx';
 import { AppWindow, Globe, Link } from 'lucide-react';
 
@@ -60,15 +61,13 @@ function PairForm({
 }) {
   const [text, setText] = useState(invite ?? '');
   const [busy, setBusy] = useState(!!invite);
-  const [error, setError] = useState('');
   const pair = (code: string) =>
     pairWith({ url, pasted: code, store: storage, open: webSocketTransport, name: deviceName() }).then(onPaired, (e: unknown) => {
-      setError(e instanceof Error ? e.message : String(e));
+      toastFailed('Not paired', e instanceof Error ? e.message : String(e));
       setBusy(false);
     });
   const submit = (code: string) => {
     setBusy(true);
-    setError('');
     void pair(code);
   };
   useEffect(() => {
@@ -97,11 +96,6 @@ function PairForm({
       <Button type="submit" variant="primary" icon={<Link />} disabled={busy || !text.trim()}>
         {busy ? 'Pairing…' : 'Pair'}
       </Button>
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
     </form>
   );
 }

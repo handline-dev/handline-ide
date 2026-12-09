@@ -56,7 +56,7 @@ export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<num
     });
   return (
     <>
-      <Button disabled={run.busy} onClick={() => void answer(false)}>
+      <Button busy={run.busy} onClick={() => void answer(false)}>
         Deny all
       </Button>
       <Button icon={<Check />} busy={run.busy} disabled={!picked.length} onClick={() => void answer(true)}>

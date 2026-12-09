@@ -4,6 +4,7 @@ import { useRead } from '@handline/app-data';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
+import { useUpdateAct } from '#src/sidebar/UpdateButton.tsx';
 import { shell } from '#src/shell.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
@@ -67,6 +68,7 @@ export function UpdatesBlock() {
   const daemon = useRead('daemon.status', {}).data?.version;
   const [u, setU] = useState<ShellUpdate | null>(null);
   useEffect(() => shell()?.onUpdate?.(setU), []);
+  const update = useUpdateAct();
   const version = app?.version ?? daemon;
   if (!version) return null;
   const following = app?.following === true; // the master's channel is the cluster's
@@ -97,11 +99,20 @@ export function UpdatesBlock() {
           )}
           <Setting title={line(u)}>
             {(ready || failed) && (
-              <Button variant="primary" icon={<RefreshCw />} onClick={() => void shell()?.updateAct?.(ready ? 'restart' : 'retry')}>
+              <Button
+                variant="primary"
+                icon={<RefreshCw />}
+                busy={update.busy !== null && update.busy !== 'details'}
+                onClick={() => update.act(ready ? 'restart' : 'retry')}
+              >
                 {actLabel}
               </Button>
             )}
-            {failed && !u?.fix && <Button onClick={() => void shell()?.updateAct?.('details')}>Details</Button>}
+            {failed && !u?.fix && (
+              <Button busy={update.busy === 'details'} onClick={() => update.act('details')}>
+                Details
+              </Button>
+            )}
           </Setting>
         </>
       )}

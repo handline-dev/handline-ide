@@ -12,6 +12,7 @@ import { useMasterName } from '#src/connection/master.tsx';
 
 /** The version a restart's toast was shown for, once per page. */
 let toldUpdated = '';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** The shell's update, null in a plain browser or while there is none. `first` stands until the shell says. */
 export function useShellUpdate(first: ShellUpdate | null = null): ShellUpdate | null {
@@ -28,17 +29,43 @@ export function useShellUpdate(first: ShellUpdate | null = null): ShellUpdate | 
 
 export const updateReady = (u: ShellUpdate | null) => u?.phase === 'ready' || u?.phase === 'later';
 
+type UpdateAct = 'restart' | 'retry' | 'skip' | 'details';
+
+/** An update button's call to the shell: `busy` names the act while it runs, a refusal or failure is a toast. */
+export function useUpdateAct() {
+  const [busy, setBusy] = useState<UpdateAct | null>(null);
+  const act = (what: UpdateAct) => {
+    const call = shell()?.updateAct;
+    if (!call) return;
+    setBusy(what);
+    void call(what)
+      .then((r) => {
+        if (!r.ok) toast(`Not done: ${r.message}`, { tone: 'warning' });
+      })
+      .catch((e: unknown) => toastFailed('Not done', e))
+      .finally(() => setBusy(null));
+  };
+  return { busy, act };
+}
+
+/** A failed update says so once, as a toast, whether or not its popover is open. */
+let toldReason: string | null = null;
+function useFailedToast(u: ShellUpdate | null) {
+  const reason = u?.phase === 'failed' ? u.reason : null;
+  useEffect(() => {
+    if (reason && reason !== toldReason) toast(`Update did not finish: ${reason}`, { tone: 'warning' });
+    toldReason = reason;
+  }, [reason]);
+}
+
 /** The update in its popover: the version it installs, that agents keep running, its notes behind a link, Skip this version and Update.
  *  Update stays, busy with the download's percent, until the app restarts. A build made under a running app has no version: Restart now. */
 export function UpdateRow({ u }: { u: ShellUpdate }) {
   const [notes, setNotes] = useState(false);
   const master = useMasterName().name || 'the master';
-  const act = (what: 'restart' | 'retry' | 'skip' | 'details') =>
-    void shell()
-      ?.updateAct?.(what)
-      .catch(() => {});
+  const { busy: acting, act } = useUpdateAct();
   const ready = updateReady(u);
-  if (!u.version) return <BuildRow u={u} act={act} ready={ready} />;
+  if (!u.version) return <BuildRow u={u} act={act} acting={acting} ready={ready} />;
   const busy = u.phase === 'preparing';
   const failed = u.phase === 'failed';
   const label =
@@ -87,14 +114,9 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
         </ul>
       )}
       {u.chain && <ChainSteps at={u.chain} master={master} failed={failed} />}
-      {failed && (
-        <p role="alert" className="text-xs text-danger">
-          {u.reason}
-        </p>
-      )}
       <div className="flex gap-1.5">
         {ready && (
-          <Button size="sm" onClick={() => act('skip')}>
+          <Button size="sm" busy={acting === 'skip'} onClick={() => act('skip')}>
             Skip this version
           </Button>
         )}
@@ -102,7 +124,7 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
           size="sm"
           variant="primary"
           className="flex-1"
-          busy={busy}
+          busy={busy || acting === 'restart' || acting === 'retry'}
           icon={<RefreshCw />}
           onClick={() => act(failed ? 'retry' : 'restart')}
         >
@@ -144,7 +166,7 @@ function busyLabel(u: ShellUpdate, master: string): string {
   return u.step === 'Downloading' ? `Updating this Mac ${Math.round(u.fraction * 100)}%` : 'Updating this Mac';
 }
 
-function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | 'retry' | 'skip' | 'details') => void; ready: boolean }) {
+function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: UpdateAct) => void; acting: UpdateAct | null; ready: boolean }) {
   const line = ready
     ? 'A Handline update is ready.'
     : u.phase === 'failed' && u.fix
@@ -157,19 +179,20 @@ function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | '
       <UpdateMark className={ready ? 'text-accent' : 'text-muted'} />
       <span className="min-w-0 flex-1 truncate">{line}</span>
       {(ready || u.phase === 'failed') && (
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant="primary"
+          icon={u.fix === 'move' ? null : <RefreshCw />}
+          busy={acting === 'restart' || acting === 'retry'}
           onClick={() => act(ready ? 'restart' : 'retry')}
-          className="flex shrink-0 items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-xs text-accent-fg hover:opacity-90"
         >
-          {u.fix !== 'move' && <RefreshCw size={12} />}
           {ready ? 'Restart now' : u.fix === 'move' ? 'Move' : 'Try again'}
-        </button>
+        </Button>
       )}
       {u.phase === 'failed' && !u.fix && (
-        <button type="button" onClick={() => act('details')} className="shrink-0 text-xs text-muted hover:text-fg">
+        <Button size="sm" variant="ghost" busy={acting === 'details'} onClick={() => act('details')}>
           Details
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -180,6 +203,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const u = useShellUpdate();
   const [open, setOpen] = useState(false);
   const master = useMasterName().name || 'the master';
+  useFailedToast(u);
   if (!u) return null;
   const ready = updateReady(u);
   const busy = u.phase === 'preparing';

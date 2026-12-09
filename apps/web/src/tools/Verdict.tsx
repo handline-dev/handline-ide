@@ -55,10 +55,13 @@ export function Verdict({
   t,
   bare,
   onSendBack,
+  approveLook = 'primary',
 }: {
   t: TaskDetail;
   /** No "Finish this task?": the card it ends asks it. */ bare?: boolean;
   onSendBack?: () => void;
+  /** 'secondary' where another Approve on the page is the blue one. */
+  approveLook?: 'primary' | 'secondary';
 }) {
   const me = useMe();
   const { key, sendBack, approve } = useVerdictPress(t);
@@ -113,7 +116,7 @@ export function Verdict({
       <Button size={size} icon={<Undo2 />} onClick={onSendBack ?? sendBackWithNote}>
         Send back
       </Button>
-      <Button size={size} variant="primary" icon={<Check />} onClick={approve}>
+      <Button size={size} variant={approveLook} icon={<Check />} onClick={approve}>
         Approve
       </Button>
     </span>

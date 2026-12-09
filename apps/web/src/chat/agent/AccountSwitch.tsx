@@ -114,7 +114,7 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
           size="sm"
           icon={<ArrowLeftRight />}
           className="rounded-r-none"
-          disabled={pending}
+          busy={pending}
           onClick={() => go(best.name)}
         >
           Use account {label(best.name)}

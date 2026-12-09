@@ -108,7 +108,7 @@ function Sheet({ close }: { close: () => void }) {
           Done
         </Button>
       ) : (
-        <Button variant="primary" icon={<RotateCw />} onClick={make} disabled={pair.pending}>
+        <Button variant="primary" icon={<RotateCw />} onClick={make} busy={pair.pending}>
           New code
         </Button>
       )}
@@ -119,13 +119,7 @@ function Sheet({ close }: { close: () => void }) {
       <Invite invite={invite} left={left} renew={expired && !pair.pending ? make : null} />
     ) : (
       <div className="flex min-h-40 flex-col justify-center gap-2 text-sm">
-        {pair.error ? (
-          <p className="text-danger" role="alert">
-            {pair.error}
-          </p>
-        ) : (
-          <p className="text-muted">Making a code…</p>
-        )}
+        {pair.error ? <p className="text-muted">No code</p> : <p className="text-muted">Making a code…</p>}
       </div>
     );
   return (

@@ -43,6 +43,17 @@ export function StatusRow() {
   const busy = s.pending !== null;
   const bar = useRef<HTMLDivElement>(null);
   const usage = useOpenable('usage');
+  // What the bar read last is stale while the master is gone: the bar says only that.
+  const gone = useMasterGone();
+  if (gone)
+    return (
+      <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted">
+        <MasterGone name={gone.name} />
+        <span className="flex-1" />
+        <UpdateButton bar={bar} />
+        <AlertsButton bar={bar} />
+      </div>
+    );
   return (
     <div
       ref={bar}
@@ -62,7 +73,6 @@ export function StatusRow() {
           {s.weekLeft === null ? 'Usage' : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
         </button>
       </span>
-      <MasterGone />
       <SetAside />
       <LoadButton bar={bar} />
       <KeepAwakeButton s={s} busy={busy} bar={bar} />
@@ -105,15 +115,20 @@ function Reason({ level, text }: { level: Level; text: string }) {
   );
 }
 
-/** While the link to the master is lost: that it is, except while an update through the master is under way, of which that is a step. */
-function MasterGone() {
+/** The master's name while the link to it is lost, else null; one Mac's daemon restart is ridden out, not said, and so is the lost link
+ *  that is a step of an update through the master. */
+function useMasterGone(): { name: string } | null {
   const conn = useConnection();
   const u = useShellUpdate();
   // A launch that never reached it is still connecting, opened on what it last read.
   const unreachable = useSelected((s) => s.unreachable);
   const lost = conn === 'reconnecting' || (conn !== 'open' && unreachable);
   const { name, several } = useMasterName();
-  if (!lost || !several || (u?.chain && u.phase === 'preparing')) return null; // one Mac: a daemon restart, which the page rides out
+  return lost && several && !(u?.chain && u.phase === 'preparing') ? { name } : null;
+}
+
+/** While the link to the master is lost: that it is. */
+function MasterGone({ name }: { name: string }) {
   return (
     <span role="status" className="flex shrink-0 items-center gap-2">
       <Unplug size={14} className="text-danger" />

@@ -6,6 +6,7 @@ import { useRead, why } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { ExternalLink, GitPullRequest } from 'lucide-react';
 import { PULL_TONE } from '#src/ui/PullChip.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
 export function TaskPull({ t }: { t: TaskDetail }) {
   const has = t.pr != null;
@@ -59,7 +60,7 @@ export function TaskPull({ t }: { t: TaskDetail }) {
         )}
         {pr?.closes_task && pr.state === 'open' && <p className="text-muted">Merging closes this task</p>}
         {pr?.unavailable && !offHost && <p className="text-muted">{pullUnavailableText(pr.unavailable)}</p>}
-        {failed && <p className="text-danger">Not read: {failed}</p>}
+        {failed && <LoadFailed what="Pull request" error={read.error} busy={read.isFetching} retry={read.refetch} />}
         {read.isLoading && <p className="text-muted">Reading it…</p>}
       </div>
     </section>

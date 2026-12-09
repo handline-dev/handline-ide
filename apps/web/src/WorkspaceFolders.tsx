@@ -1,6 +1,6 @@
 // A workspace's folders: each with its git or plain mark, the default tagged, the agents working in it, a
 // remove on hover; Add folder at the end.
-import { useAgents, useNameOf, useRead, useWrite, why } from '@handline/app-data';
+import { useAgents, useNameOf, useRead, useWrite } from '@handline/app-data';
 import { Folder, FolderPlus, GitBranch, Plus, X } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useState, type KeyboardEvent } from 'react';
@@ -72,7 +72,6 @@ export function AddFolder({
           </Button>
         </div>
       )}
-      {!!set.error && <p className="px-3 py-1 text-xs text-danger">{why(set.error)}</p>}
     </>
   );
 }
@@ -120,7 +119,6 @@ export function Folders({ wsKey }: { wsKey: string }) {
         );
       })}
       <AddFolder wsKey={ws.key} row="min-h-11 border-b border-border focus-visible:text-fg" />
-      {!!set.error && <p className="pt-1 text-danger">{why(set.error)}</p>}
     </div>
   );
 }

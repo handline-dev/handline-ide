@@ -138,11 +138,6 @@ function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: strin
       <Button variant="primary" icon={<Plus />} busy={add.isPending} onClick={addAccount}>
         Add account
       </Button>
-      {!!add.error && (
-        <span className="text-xs text-danger">
-          <Refs text={why(add.error)} />
-        </span>
-      )}
     </div>
   );
 }
@@ -302,11 +297,6 @@ export function Login({
       {a.login?.state === 'failed' && (
         <span className="text-danger">
           Login failed: <Refs text={a.login.reason} />
-        </span>
-      )}
-      {!!login.error && (
-        <span className="text-danger">
-          <Refs text={why(login.error)} />
         </span>
       )}
     </div>

@@ -22,6 +22,8 @@ function useStartIn() {
   const create = useWrite('workspace.create');
   return {
     pending: create.isPending,
+    /** The folder the call now running adds. */
+    adding: create.isPending ? (create.variables?.folder ?? null) : null,
     start: (path: string) =>
       create.mutate({ name: workspaceNameOf(baseName(path)), folder: path }, { onError: (e) => toastFailed('Not added', e) }),
   };
@@ -73,7 +75,7 @@ export function ProjectsTab() {
               <FolderGit2 size={14} className="shrink-0 text-muted" />
               <span className="font-medium text-fg">{f.name}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-muted">{f.path}</span>
-              <Button size="sm" disabled={here.pending} onClick={() => here.start(f.path)}>
+              <Button size="sm" busy={here.adding === f.path} disabled={here.pending} onClick={() => here.start(f.path)}>
                 Add
               </Button>
             </div>

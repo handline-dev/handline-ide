@@ -27,7 +27,6 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
   const save = useWrite('repo.set');
   const fail = save.error ? classify(save.error) : null;
   const field = save.error instanceof RpcError ? save.error.data?.field : undefined;
-  const onField = field === 'copy' || field === 'script';
   const changed = copy !== repo.setup.copy.join('\n') || script !== repo.setup.script;
   const last = repo.setup.last;
   const saveOnCmdEnter = (e: KeyboardEvent<HTMLFormElement>) => {
@@ -69,11 +68,6 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
           Save
         </Button>
         <Button onClick={close}>Cancel</Button>
-        {fail && !onField && sentence(fail) && (
-          <span className="text-xs text-danger" role="alert">
-            {sentence(fail)}
-          </span>
-        )}
       </div>
     </form>
   );
