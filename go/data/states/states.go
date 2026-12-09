@@ -64,8 +64,6 @@ const (
 	UsagePollS             = 120
 	UsageMaxAgeS           = 900
 	UsageFailBackoffCapS   = 1800
-	MaxFailedAttempts      = 3
-	MaxThrottleStreak      = 5
 	IdleCloseS             = 600
 	PromptCacheS           = 3600
 	ResumeWarmS            = PromptCacheS - 300
@@ -75,7 +73,7 @@ const (
 	MinHandoffIntervalS    = 120
 )
 
-// BackoffFor is backoff_for: seconds to wait before retrying after streak failed attempts.
+// BackoffFor is backoff_for: seconds to wait before retrying after a streak of failures.
 func BackoffFor(streak int) time.Duration {
 	if streak <= 0 {
 		return 0

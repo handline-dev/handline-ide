@@ -53,7 +53,7 @@ func assertWaited(t *testing.T, m *Manager, tm *fakeTerm, sp *fakeSpawn, said, r
 		t.Fatalf("said %q", said)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if len(tm.relaunched) != typed || len(sp.startedIn) != 0 || row.WakeFailures != 0 || row.ResumeSession.String != "sess-1" {
+	if len(tm.relaunched) != typed || len(sp.startedIn) != 0 || row.Failures != 0 || row.ResumeSession.String != "sess-1" {
 		t.Fatalf("nothing more launched or counted: %v %v %+v", tm.relaunched, sp.startedIn, row)
 	}
 	if h, _ := db.Terminal(m.Q, "a"); h != "box:%3" {

@@ -186,8 +186,8 @@ func TestAResumeWithNowhereToGoTypesNothing(t *testing.T) {
 	if err != nil || ok || said != "it is pinned to a, which is left out" || len(tm.relaunched) != 0 {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); row.WakeFailures != 0 {
-		t.Fatalf("not counted against it: %d", row.WakeFailures)
+	if row, _ := db.GetAgentState(m.Q, "a"); row.Failures != 0 {
+		t.Fatalf("not counted against it: %d", row.Failures)
 	}
 }
 

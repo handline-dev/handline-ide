@@ -94,13 +94,14 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	if got, _ := NotifiedSession(q, "a"); got != "s9" {
 		t.Fatal(got)
 	}
-	BumpCounter(q, "a", "wake_failures", 4)
-	ResetCounter(q, "a", "wake_failures")
-	if s, _ := GetAgentState(q, "a"); s.WakeFailures != 0 {
-		t.Fatal(s.WakeFailures)
+	if _, err := CountFailure(q, "a"); err != nil {
+		t.Fatal(err)
 	}
-	if ResetCounter(q, "a", "agent") == nil {
-		t.Fatal("any column reset")
+	if err := ResetFailures(q, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := GetAgentState(q, "a"); s.Failures != 0 {
+		t.Fatal(s.Failures)
 	}
 
 	tid := seedTask(t, q, "b", "a")

@@ -457,14 +457,14 @@ func (m *Manager) RestartOwed(agent string, row *db.AgentState) (owed map[string
 // RestartRetryWait is the seconds before the next try of a restart owed, after wakes that failed: 0 when none has.
 func (m *Manager) RestartRetryWait(agent string, row *db.AgentState, now int64) (wait int64, err error) {
 	defer catch(&err)
-	if row == nil || row.WakeFailures == 0 {
+	if row == nil || row.Failures == 0 {
 		return 0, nil
 	}
 	last, ok := must2(db.LastEventTS(m.Q, agent, "wake_failed"))
 	if !ok {
 		return 0, nil
 	}
-	i := int(row.WakeFailures)
+	i := int(row.Failures)
 	if i > len(WakeBackoffS) {
 		i = len(WakeBackoffS)
 	}
@@ -478,7 +478,7 @@ func (m *Manager) RestartRetryNote(agent string, row *db.AgentState) (note strin
 	if m.restartOwed(agent, row) == nil {
 		return "", nil
 	}
-	failed := row.WakeFailures
+	failed := row.Failures
 	id, payload, ok := must3(db.LastEvent(m.Q, agent, "wake_failed"))
 	owedID, _ := must2(db.LastEventID(m.Q, agent, RestartOwedKind))
 	if !ok || id < owedID {
@@ -489,7 +489,7 @@ func (m *Manager) RestartRetryNote(agent string, row *db.AgentState) (note strin
 		why = "it did not start"
 	}
 	if failed != 0 {
-		return fmt.Sprintf("down, retry %d/%d: %s", failed+1, states.MaxFailedAttempts, why), nil
+		return fmt.Sprintf("down, retry %d/%d: %s", min(failed+1, states.MaxFailures), states.MaxFailures, why), nil
 	}
 	return fmt.Sprintf("down: %s, retrying", why), nil
 }

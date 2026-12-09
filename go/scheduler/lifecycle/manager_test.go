@@ -287,7 +287,7 @@ func TestACloseWithNoSessionIdIsRefusedUnlessItDiscardsOnPurpose(t *testing.T) {
 	}
 }
 
-func TestAClosedAgentIsWokenByResumingItsSessionAndTheStreakResets(t *testing.T) {
+func TestAClosedAgentIsWokenByResumingItsSessionAndTheStreakWaitsForItsTurn(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg = "Here is your request."
 	d.tookPrompt = true
@@ -295,7 +295,7 @@ func TestAClosedAgentIsWokenByResumingItsSessionAndTheStreakResets(t *testing.T)
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop") // a warm cache: it did something just now
-	db.BumpCounter(m.Q, "a", "wake_failures", 2)
+	countFailures(t, m.Q, 2)
 	// the sweep's view: no process in the table, nothing drawn
 	ok, said, err := m.WakeAgent("a", WakeOpts{Force: true})
 	if err != nil || !ok || said != "relaunched with the wake prompt" {
@@ -305,7 +305,7 @@ func TestAClosedAgentIsWokenByResumingItsSessionAndTheStreakResets(t *testing.T)
 		t.Fatalf("%v", tm.relaunched)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if isClosed(row) || row.WakeFailures != 0 {
+	if isClosed(row) || row.Failures != 2 {
 		t.Fatalf("%+v", row)
 	}
 	if _, ok, _ := db.LastEventID(m.Q, "a", "wake"); !ok {
@@ -359,7 +359,7 @@ func TestThreeWakesThatStartNothingStallTheAgent(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
-	for i := 0; i < states.MaxFailedAttempts; i++ {
+	for i := 0; i < states.MaxFailures; i++ {
 		if ok, _, err := m.WakeAgent("a", WakeOpts{Force: true}); ok || err != nil {
 			t.Fatalf("round %d: %v %v", i, ok, err)
 		}
@@ -446,7 +446,7 @@ func TestARestartOwedIsFinishedByTheNextWakeAndBacksOff(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	db.AddEvent(m.Q, "a", "wake_failed", db.KV{K: "why", V: "boom"})
-	db.BumpCounter(m.Q, "a", "wake_failures", 1)
+	countFailures(t, m.Q, 1)
 	row, _ = db.GetAgentState(m.Q, "a")
 	if w, _ := m.RestartRetryWait("a", row, m.now()); w <= 0 || w > WakeBackoffS[0] {
 		t.Fatalf("wait %d", w)

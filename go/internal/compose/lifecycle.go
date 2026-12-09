@@ -274,7 +274,7 @@ func tellOpener(env *supervisor.Env, log func(string, ...any), q db.Q, agent, te
 func tellOpenerOfStall(env *supervisor.Env, log func(string, ...any)) func(db.Q, string, string) {
 	return func(q db.Q, agent, why string) {
 		tellOpener(env, log, q, agent, fmt.Sprintf("%s is STALLED: %d starts for the work waiting for it failed. The last said: %s. "+
-			"Fix that (often its workspace folder), then clear the stall in the app.", addr.Ref(agent), states.MaxFailedAttempts, why), "start_stall")
+			"Fix that (often its workspace folder), then clear the stall in the app.", addr.Ref(agent), states.MaxFailures, why), "start_stall")
 	}
 }
 
@@ -630,14 +630,14 @@ func (h *handoffPort) MovePlan(_ db.Q, agent, kind string, starting bool) (strin
 // BackingOff is whether agent's handoff backs off: a handoff that keeps degrading is not retried every tick.
 func (h *handoffPort) BackingOff(q db.Q, agent string) bool {
 	row, err := db.GetAgentState(q, agent)
-	if err != nil || row == nil || row.ThrottleCount == 0 {
+	if err != nil || row == nil || row.Failures == 0 {
 		return false
 	}
 	var last sql.NullInt64
 	if q.QueryRow("SELECT MAX(updated) FROM handoff WHERE agent = ?", agent).Scan(&last) != nil || !last.Valid {
 		return false
 	}
-	return h.now().Unix() < last.Int64+int64(states.BackoffFor(int(row.ThrottleCount)).Seconds())
+	return h.now().Unix() < last.Int64+int64(states.BackoffFor(int(row.Failures)).Seconds())
 }
 
 func (h *handoffPort) AnsweredTurn(_ db.Q, agent string) bool {

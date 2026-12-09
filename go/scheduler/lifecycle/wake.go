@@ -181,7 +181,7 @@ func (m *Manager) whereToLook(agent string) string {
 const StartCause = "start"
 
 // StartForWork gives an agent somewhere to run, because work is waiting for it. Counted against the same streak a failed wake is: a repo
-// that will never check out would otherwise be retried every tick for ever. After MaxFailedAttempts it stalls and says so.
+// that will never check out would otherwise be retried every tick for ever. At states.MaxFailures it stalls and says so.
 func (m *Manager) StartForWork(agent string) (said string, err error) {
 	defer catch(&err)
 	row := must(db.GetAgentState(m.Q, agent))
@@ -218,13 +218,8 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	if row = must(db.GetAgentState(m.Q, agent)); m.hasSession(row) || m.ResumableWithoutTerminal(row) {
 		return addr.Ref(agent) + ": started already - not starting twice", nil
 	}
-	if row != nil && row.WakeFailures >= states.MaxFailedAttempts {
-		if row.State == states.Stalled {
-			return fmt.Sprintf("%s: not started again - %d attempts have failed", addr.Ref(agent), row.WakeFailures), nil
-		}
-		// Latched IDLE by a daemon that did not stall it: one more try, which starts it or fails into the stall below with the reason.
-		check(db.ResetCounter(m.Q, agent, "wake_failures"))
-		check(db.BumpCounter(m.Q, agent, "wake_failures", states.MaxFailedAttempts-1))
+	if row != nil && row.State == states.Stalled && row.Failures >= states.MaxFailures {
+		return fmt.Sprintf("%s: not started again - %d attempts have failed", addr.Ref(agent), row.Failures), nil
 	}
 	// Its own worktree, with its branch checked out (Desks). Without a pool: the worktree its row records while it is there, else
 	// a spawn, which says why it cannot start.
@@ -261,8 +256,6 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		return fmt.Sprintf("%s: waits - %s", addr.Ref(agent), first), nil
 	}
 	if ok {
-		check(db.ResetCounter(m.Q, agent, "wake_failures"))
-		check(db.ResetCounter(m.Q, agent, "failed_attempts"))
 		ev := []db.KV{{K: "repo", V: repo}}
 		if head := must(db.HeadOfQueue(m.Q, agent, 0)); head != nil {
 			ev = append(ev, db.KV{K: "request_id", V: head.ID}) // the work that was waiting
@@ -271,11 +264,9 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		m.Log("  %s: started in %s - work was waiting for it", agent, repo)
 		return fmt.Sprintf("%s: started for work waiting - %s", addr.Ref(agent), first), nil
 	}
-	check(db.BumpCounter(m.Q, agent, "wake_failures", 1))
 	m.Log("  %s: could not start for waiting work: %s", agent, first)
-	if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil && fresh.WakeFailures >= states.MaxFailedAttempts {
-		check(db.SetStalled(m.Q, agent, string(verdict.StuckStart), fmt.Sprintf("%d %s: %s", fresh.WakeFailures, StartStall, first), map[string]string{"why": first}))
-		m.Log("  %s: STALLED after %d failed starts", agent, fresh.WakeFailures)
+	if n, stalled := must2(states.Fail(m.Q, agent, verdict.StuckStart, StartStall, first)); stalled {
+		m.Log("  %s: STALLED after %d failed starts", agent, n)
 		if m.OnStartStall != nil {
 			m.OnStartStall(m.Q, agent, first)
 		}
@@ -566,13 +557,12 @@ func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, mo
 	if len(missing) > 0 {
 		gap := "could not read " + strings.Join(missing, ", ")
 		check(db.AdvanceHandoff(m.Q, hid, "released", "degraded", clip300(gap)))
-		check(db.BumpCounter(m.Q, agent, "throttle_count", 1))
+		_ = must(db.CountFailure(m.Q, agent))
 		m.Log("  %s: handoff degraded (%s); keeping the resume id", agent, gap)
 		must(db.AddEvent(m.Q, agent, usage.HoldDroppedKind, db.KV{K: "why", V: gap}))
 		return "", false
 	}
 	check(db.AdvanceHandoff(m.Q, hid, "released", "done", ""))
-	check(db.ResetCounter(m.Q, agent, "throttle_count"))
 	kept = m.carried(agent, session)
 	check(db.SetClosed(m.Q, agent, kept))
 	m.Log("  %s: %s - %s on %s", agent, why, ifTrue(kept != "", "resuming")+ifTrue(kept == "", "starting fresh"), to)
@@ -887,9 +877,6 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		}
 		return false, w
 	}
-	// A good wake ends both streaks, so failures from before it cannot add up to a stall later.
-	check(db.ResetCounter(m.Q, agent, "wake_failures"))
-	check(db.ResetCounter(m.Q, agent, "failed_attempts"))
 	if f := must(db.GetAgentState(m.Q, agent)); f != nil && isClosed(f) {
 		check(db.ClearClosed(m.Q, agent))
 	}
@@ -940,14 +927,12 @@ func (m *Manager) wakeFailed(agent, session, why string, took, foreign bool) str
 		m.Log("  %s: %s; typed nothing more", agent, why)
 		return why
 	}
-	check(db.BumpCounter(m.Q, agent, "wake_failures", 1))
 	m.Log("  %s: %s; still closed", agent, why)
-	if f := must(db.GetAgentState(m.Q, agent)); f != nil && f.WakeFailures >= states.MaxFailedAttempts {
-		// Work arriving retries the wake every tick, so a launch that will never work is a loop that never ends and never says so.
-		// Three launches that started nothing is not the wall - that was turned away above - and not a resume that can be dropped,
-		// which the fallback above already did. It waits for a human, or for the sweep to see a session after all.
-		check(db.SetStalled(m.Q, agent, string(verdict.StuckWake), fmt.Sprintf("%d %s: %s", f.WakeFailures, WakeStall, why), map[string]string{"why": why}))
-		m.Log("  %s: STALLED after %d failed wakes", agent, f.WakeFailures)
+	// Work arriving retries the wake every tick, so a launch that will never work is a loop that never ends and never says so.
+	// Launches that started nothing are not the wall - that was turned away above - and not a resume that can be dropped, which the
+	// fallback above already did. Stalled, it waits for a human, or for the sweep to see a session after all.
+	if n, stalled := must2(states.Fail(m.Q, agent, verdict.StuckWake, WakeStall, why)); stalled {
+		m.Log("  %s: STALLED after %d failed wakes", agent, n)
 	}
 	return why
 }

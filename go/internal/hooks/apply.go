@@ -276,6 +276,10 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 		if err := noteStopBackground(tx, agent, raw["background_tasks"], at); err != nil {
 			return err
 		}
+		// A turn of its own that ended is the one proof the agent works: it ends the failure streak (StopFailure and SessionEnd do not).
+		if err := db.ResetFailures(tx, agent); err != nil {
+			return err
+		}
 	}
 	return markActivity(tx, agent, event, payload)
 }

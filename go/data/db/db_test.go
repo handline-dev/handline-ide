@@ -113,13 +113,13 @@ func TestAgentStateWritesCreateIdleRowsAndKeepRunning(t *testing.T) {
 	if due, _ := DueAgents(q, 50); len(due) != 1 {
 		t.Fatal("due")
 	}
-	BumpCounter(q, "a", "failed_attempts", 2)
-	BumpCounter(q, "a", "failed_attempts", 1)
-	if s, _ := GetAgentState(q, "a"); s.FailedAttempts != 3 {
-		t.Fatal(s.FailedAttempts)
+	for want := int64(1); want <= 3; want++ {
+		if n, err := CountFailure(q, "a"); err != nil || n != want {
+			t.Fatal(n, err)
+		}
 	}
-	if BumpCounter(q, "a", "state", 1) == nil {
-		t.Fatal("any column bumped")
+	if s, _ := GetAgentState(q, "a"); s.Failures != 3 {
+		t.Fatal(s.Failures)
 	}
 	SetClosed(q, "a", "sess")
 	if s, _ := GetAgentState(q, "a"); !s.ClosedAt.Valid || s.ResumeSession.String != "sess" {

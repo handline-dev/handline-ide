@@ -192,13 +192,15 @@ func TestARefusalNamesItsGateFromItsWords(t *testing.T) {
 func TestWakeOfAStalledAgentClearsTheStall(t *testing.T) {
 	r := newRig(t)
 	c := r.dial(false)
-	r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED', failed_attempts = 3 WHERE agent = ?", r.ann)
+	if _, err := r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED', failures = 3 WHERE agent = ?", r.ann); err != nil {
+		t.Fatal(err)
+	}
 	got := result(t, c.call("session.wake", map[string]any{"agent": "ann", "request_id": rid("1")}))
 	if got["said"] != r.ann+": STALLED -> QUEUED" || len(r.ctl.calls) != 0 {
 		t.Fatalf("%v %v", got, r.ctl.calls)
 	}
 	row, _ := db.GetAgentState(r.e.DB, r.ann)
-	if row.State != "QUEUED" || row.FailedAttempts != 0 {
+	if row.State != "QUEUED" || row.Failures != 0 {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -309,7 +311,7 @@ func cursorNames(t *testing.T, d interface {
 func seedStall(t *testing.T, d *sql.DB, ann, state string) {
 	t.Helper()
 	for _, q := range [][]any{
-		{"UPDATE agent_state SET state = ?, detail = 'x', failed_attempts = 3, throttle_count = 2, wake_failures = 1 WHERE agent = ?", state, ann},
+		{"UPDATE agent_state SET state = ?, detail = 'x', failures = 3 WHERE agent = ?", state, ann},
 		{"INSERT INTO cursors(name, row_id, updated) VALUES(?, 5, 5), (?, 6, 6), ('dialog_since:bob', 7, 7)", "dialog_since:" + ann, "dialog_title:" + ann},
 	} {
 		if _, err := d.Exec(q[0].(string), q[1:]...); err != nil {
@@ -353,13 +355,13 @@ func TestUnstallLeavesTheAgentQueuedWithItsCountersAndDialogMarksCleared(t *test
 		t.Fatalf("its view (the card) is stored again at once: %v", refreshed)
 	}
 	var state, detail string
-	var failed, throttle, wake int
-	q := "SELECT state, detail, failed_attempts, throttle_count, wake_failures FROM agent_state WHERE agent = ?"
-	if err := r.e.DB.QueryRow(q, r.ann).Scan(&state, &detail, &failed, &throttle, &wake); err != nil {
+	var failed int
+	q := "SELECT state, detail, failures FROM agent_state WHERE agent = ?"
+	if err := r.e.DB.QueryRow(q, r.ann).Scan(&state, &detail, &failed); err != nil {
 		t.Fatal(err)
 	}
-	if state != "QUEUED" || detail != "cleared by a human" || failed != 0 || throttle != 0 || wake != 0 {
-		t.Fatalf("%s %q %d %d %d", state, detail, failed, throttle, wake)
+	if state != "QUEUED" || detail != "cleared by a human" || failed != 0 {
+		t.Fatalf("%s %q %d", state, detail, failed)
 	}
 	if got := cursorNames(t, r.e.DB); got != "dialog_since:bob" {
 		t.Fatalf("cursors: %s", got)
@@ -379,7 +381,7 @@ func TestAgentUnstallClearsAStallForTheFounderAndRefusesAnAgentThatIsNotStalled(
 	r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED' WHERE agent = ?", r.ann)
 	got := result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u2")}))
 	row, _ := db.GetAgentState(r.e.DB, r.ann)
-	if got["said"] != r.ann+": STALLED -> QUEUED" || row.State != "QUEUED" || row.FailedAttempts != 0 || cursorNames(t, r.e.DB) != "dialog_since:bob" {
+	if got["said"] != r.ann+": STALLED -> QUEUED" || row.State != "QUEUED" || row.Failures != 0 || cursorNames(t, r.e.DB) != "dialog_since:bob" {
 		t.Fatalf("%v %+v %s", got, row, cursorNames(t, r.e.DB))
 	}
 	if m := c.call("agent.unstall", map[string]any{"agent": "nobody", "request_id": rid("u3")}); m["error"].(map[string]any)["data"].(map[string]any)["code"] != "not_found" {

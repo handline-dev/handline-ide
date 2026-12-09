@@ -116,8 +116,21 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 		if err := db.AdvanceHandoff(r.Q, h.ID, h.Step, "degraded", fmt.Sprintf("deadline passed at %d", h.Deadline.Int64)); err != nil {
 			return actions, err
 		}
-		if err := db.BumpCounter(r.Q, h.Agent, "throttle_count", 1); err != nil {
+		why := fmt.Sprintf("handoff timed out at step '%s'", h.Step)
+		n, stalled, err := states.Fail(r.Q, h.Agent, "", "failures in a row", why)
+		if err != nil {
 			return actions, err
+		}
+		if stalled {
+			actions = append(actions, fmt.Sprintf("%s: %s -> STALLED after %d failures", h.Agent, why, n))
+			r.logf("  %s: %s -> STALLED after %d failures", h.Agent, why, n)
+			continue
+		}
+		if row, err := db.GetAgentState(r.Q, h.Agent); err != nil || (row != nil && row.State == states.Stalled) {
+			if err != nil {
+				return actions, err
+			}
+			continue // a stall already raised says more than the timeout
 		}
 		if err := db.SetAgentState(r.Q, h.Agent, states.Degraded, now+states.DegradedRetryS, fmt.Sprintf("handoff timed out at step '%s'", h.Step)); err != nil {
 			return actions, err
@@ -128,7 +141,7 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 	return actions, nil
 }
 
-// stallAgent counts one agent's own failure against it and stalls it once the streak reaches MaxFailedAttempts, rather than let it
+// stallAgent counts one agent's own failure against it and stalls it once the streak reaches states.MaxFailures, rather than let it
 // wedge every other agent behind it. What counts as the agent's own is the caller's decision.
 func (r *Reconciler) stallAgent(agent string, actions *[]string, cause error, where string) error {
 	if isExhaustion(cause) {
@@ -136,22 +149,13 @@ func (r *Reconciler) stallAgent(agent string, actions *[]string, cause error, wh
 		r.sayExhaustion(cause, fmt.Sprintf("%s for %s", where, agent))
 		return nil
 	}
-	if err := db.BumpCounter(r.Q, agent, "failed_attempts", 1); err != nil {
-		return err
-	}
-	fresh, err := db.GetAgentState(r.Q, agent)
-	if err != nil {
-		return err
-	}
 	*actions = append(*actions, fmt.Sprintf("%s: %s: %v", agent, where, cause))
 	r.logf("  %s: %s: %v", agent, where, cause)
-	if fresh != nil && fresh.FailedAttempts >= states.MaxFailedAttempts {
-		if err := db.SetAgentState(r.Q, agent, states.Stalled, 0, fmt.Sprintf("%d failed attempts: %s: %v", fresh.FailedAttempts, where, cause)); err != nil {
-			return err
-		}
-		r.logf("  %s: STALLED after %d failed attempts", agent, fresh.FailedAttempts)
+	n, stalled, err := states.Fail(r.Q, agent, "", "failed attempts", fmt.Sprintf("%s: %v", where, cause))
+	if stalled {
+		r.logf("  %s: STALLED after %d failed attempts", agent, n)
 	}
-	return nil
+	return err
 }
 
 // StallAgent is stallAgent for a caller outside the package: the tick counts one agent's failing turn against it the same way.
@@ -398,14 +402,8 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			}
 		}
 
-		// A session running is a start that took, however late: the streak of failed ones ends, and a stall they raised is lifted.
-		if alive && (row.WakeFailures != 0 || row.FailedAttempts != 0) {
-			for _, counter := range []string{"wake_failures", "failed_attempts"} {
-				if err := db.ResetCounter(r.Q, agent, counter); err != nil {
-					return err
-				}
-			}
-		}
+		// A session running is a start that took, however late: a stall the starts raised is lifted. The failure streak stays until a
+		// turn of its own ends with Stop, so a failure before then stalls it again at once.
 		if alive && (stalledAs(row, verdict.StuckStart) || stalledAs(row, verdict.StuckWake)) {
 			if err := db.SetAgentState(r.Q, agent, states.Idle, 0, "a session is running; the wake stall is lifted"); err != nil {
 				return err

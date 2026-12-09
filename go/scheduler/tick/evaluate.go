@@ -182,20 +182,15 @@ func (t *Tick) handOff(agent string, trig Trigger, dest string, actions *[]strin
 	}
 	*actions = append(*actions, fmt.Sprintf("%s: handoff (%s)%s", agent, trig.Kind, suffix))
 
-	fresh := must(db.GetAgentState(q, agent))
-	switch {
-	case fresh != nil && fresh.ThrottleCount >= states.MaxThrottleStreak:
-		// 8.6: raise to the founder only after repeated automatic recovery failed.
-		check(db.SetAgentState(q, agent, states.Stalled, 0,
-			fmt.Sprintf("%d consecutive degraded handoffs", fresh.ThrottleCount)))
-		*actions = append(*actions, fmt.Sprintf("%s: STALLED after %d degraded handoffs", agent, fresh.ThrottleCount))
-		t.logf("  %s: STALLED - needs a human", agent)
-	case fresh != nil && fresh.FailedAttempts >= states.MaxFailedAttempts:
-		check(db.SetAgentState(q, agent, states.Stalled, 0, fmt.Sprintf("%d failed attempts", fresh.FailedAttempts)))
-		*actions = append(*actions, fmt.Sprintf("%s: STALLED after %d failed attempts", agent, fresh.FailedAttempts))
+	// 8.6: raise to the founder only after repeated automatic recovery failed. A handoff that went well is no failure to stall on.
+	if !ok {
+		if n, stalled := must2(states.StallIfDue(q, agent, "", "failures in a row", "the last a handoff that degraded")); stalled {
+			*actions = append(*actions, fmt.Sprintf("%s: STALLED after %d failures", agent, n))
+			t.logf("  %s: STALLED - needs a human", agent)
+		}
 	}
 	// A handoff parks the agent with its wake already due: start the new session now, not at the next poll.
-	if fresh = must(db.GetAgentState(q, agent)); fresh != nil && fresh.State == states.Parked && fresh.WakeAt.Valid &&
+	if fresh := must(db.GetAgentState(q, agent)); fresh != nil && fresh.State == states.Parked && fresh.WakeAt.Valid &&
 		fresh.WakeAt.Int64 != 0 && fresh.WakeAt.Int64 <= t.Now() {
 		t.supervise(agent, t.Now(), actions, true)
 	}
