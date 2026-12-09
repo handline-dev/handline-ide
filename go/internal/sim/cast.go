@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -197,12 +198,15 @@ func (s *Cast) Stop() {
 	}
 }
 
+// buttons is the device buttons a person may press on each platform: XCTest presses only Home on an iOS Simulator.
+var buttons = map[string][]string{"ios": {"home"}, "android": {"home", "back", "appswitch"}}
+
 // tapWithin is how far a press may move, in points, and still be a tap rather than a swipe.
 const tapWithin = 10
 
 // Input is a person's touch or typing, done after the answer in the order sent: a press and its release are a tap where they meet and a
-// swipe where they do not; a key that types text and a paste type it. A move, the wheel and a key that types nothing do nothing: the
-// driver acts on whole gestures.
+// swipe where they do not; a key that types text and a paste type it; a button the platform has is pressed, and a rotate turns the
+// device. A move, the wheel and a key that types nothing do nothing: the driver acts on whole gestures.
 func (s *Cast) Input(ev screenpipe.Input) error {
 	be := s.e.backend(s.b.Platform)
 	var do func() error
@@ -223,6 +227,13 @@ func (s *Cast) Input(ev screenpipe.Input) error {
 		do = func() error { return be.typeText(s.b, t) }
 	case ev.Kind == "text":
 		do = func() error { return be.typeText(s.b, ev.Text) }
+	case ev.Kind == "button" && slices.Contains(buttons[s.b.Platform], ev.Name):
+		do = func() error { return be.button(s.b, ev.Name) }
+	case ev.Kind == "button":
+		s.mu.Unlock()
+		return fmt.Errorf("a device on %s has no %s button", s.b.Platform, ev.Name)
+	case ev.Kind == "rotate":
+		do = func() error { return be.rotate(s.b, ev.To) }
 	}
 	stopped := s.stopped
 	s.mu.Unlock()

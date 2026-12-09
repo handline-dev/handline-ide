@@ -375,7 +375,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			if d.tchan != nil {
 				runs = d.tchan
 			}
-			chatwrites.Register(s, d.env(), d.teller(), runs)
+			chatwrites.Register(s, d.env(), d.teller(), runs, func(c *rpc.Conn, agent string) { d.screens.Spoke(agent, c.Caller.Key, screenpipe.HolderName(c)) })
 		},
 		func(s *rpc.Server) { filerw.Register(s, d.files) },
 		func(s *rpc.Server) { d.hooks.Register(s) },

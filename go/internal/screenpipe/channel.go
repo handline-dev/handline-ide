@@ -51,7 +51,7 @@ func (h *Hub) join(c *rpc.Conn, k key) (*channel, error) {
 		h.chans[k] = ch
 	}
 	ch.mu.Lock()
-	ch.watchers[c] = &watcher{name: callerName(c)} // a second attach on one connection is the same watcher, answered afresh
+	ch.watchers[c] = &watcher{name: HolderName(c)} // a second attach on one connection is the same watcher, answered afresh
 	ch.mu.Unlock()
 	keys := h.conns[c]
 	if keys == nil {
@@ -373,10 +373,15 @@ func (h *Hub) giveBack(k key) error {
 
 // giveBackWith is giveBack clearing with release; a nil release clears nothing (the page is gone).
 func (h *Hub) giveBackWith(k key, release func() error) error {
+	return h.giveBackOf(k, nil, release)
+}
+
+// giveBackOf is giveBackWith of k's hold when it is want, of whichever it is for a nil want.
+func (h *Hub) giveBackOf(k key, want *hold, release func() error) error {
 	h.mu.Lock()
 	hd := h.holds[k]
 	h.mu.Unlock()
-	if hd == nil {
+	if hd == nil || want != nil && hd != want {
 		return nil
 	}
 	if release == nil {
@@ -389,6 +394,9 @@ func (h *Hub) giveBackWith(k key, release func() error) error {
 	gone := h.holds[k] == hd
 	if gone {
 		delete(h.holds, k)
+		if hd.stopIdle != nil {
+			hd.stopIdle()
+		}
 	}
 	h.mu.Unlock()
 	if !gone { // taken again meanwhile

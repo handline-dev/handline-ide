@@ -44,6 +44,10 @@ type Hub struct {
 	// About is what the agent's source shows, as AgentView.screens names it: a browser's url and title, a device's platform, device,
 	// udid and app. It is asked off the hub's lock, each time a view is worked out, so it answers from memory; nil adds nothing.
 	About func(agent, source string) map[string]string
+	// IdleGiveBack is how long a person's hold taken in a watch lasts with no input from them before it goes back to the agent, 0 for
+	// never; it is asked off the hub's lock when the hold is taken and when that time has passed. nil is DefaultIdleGiveBack for every
+	// agent.
+	IdleGiveBack func(agent string) time.Duration
 	// InUse is how long a source is in use after an agent's action; 0 is DefaultInUse.
 	InUse time.Duration
 	// Now and After are the clock: After runs f once d has passed, and gives back what stops it. nil is the real one.
@@ -116,12 +120,16 @@ func (h *Hub) inOrder(k key, send func()) {
 type key struct{ agent, source string }
 
 // hold is who took a source; refused is whether the agent was turned away while they held it, watched whether it was taken in a watch,
-// which its holder's leaving gives back.
+// which its holder's leaving gives back. person is who took it, "" when only their name is known; last is their latest input, and
+// stopIdle stops the wait that gives it back once they stop.
 type hold struct {
 	kind, name string
+	person     string
 	since      time.Time
 	refused    bool
 	watched    bool
+	last       time.Time
+	stopIdle   func()
 }
 
 func (h *Hub) now() time.Time {
@@ -189,8 +197,12 @@ func (h *Hub) HoldTab(agent, name string) {
 	h.mu.Lock()
 	h.init()
 	if hd := h.holds[k]; hd != nil && hd.name == name {
+		hd.last = h.now() // their click in the tab is input to a hold taken in a watch too
 		h.mu.Unlock()
 		return
+	}
+	if hd := h.holds[k]; hd != nil && hd.stopIdle != nil {
+		hd.stopIdle()
 	}
 	refused := h.holds[k] != nil && h.holds[k].refused
 	h.holds[k] = &hold{kind: "person", name: name, since: h.now(), refused: refused}

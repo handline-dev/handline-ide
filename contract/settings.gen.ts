@@ -34,6 +34,7 @@ export const SETTINGS = {
   "landed_deadline_s": { label: "Watch a pull request for", group: "Review", scopes: ["cluster"], kind: "int", min: 1, default: 604800 },
   "block_screen_capture": { label: "Block captures", group: "Screen capture", scopes: ["cluster","agent"], kind: "bool", default: false, widens: "off", surface: true },
   "screencapture_via_handline": { label: "Captures go through Handline", group: "Screen capture", scopes: ["cluster"], kind: "bool", default: false, surface: true },
+  "screen_give_back_s": { label: "Give a held screen back after", group: "Screen capture", scopes: ["cluster","agent"], kind: "int", min: 0, default: 30 },
   "mode": { label: "Permission mode", group: "Claude Code", scopes: ["agent"], kind: "choice", choices: ["plan","default","acceptEdits","auto"], default: "auto", widens: "raise" },
   "mode_max": { label: "Highest permission mode", group: "Claude Code", scopes: ["cluster","workspace"], kind: "choice", choices: ["plan","default","acceptEdits","auto"], default: null, widens: "raise" },
   "tools_deny": { label: "Denied tools", group: "Claude Code", scopes: ["cluster","workspace"], kind: "list", default: null, widens: "remove" },

@@ -2400,6 +2400,12 @@
       "default": 0,
       "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent."
      },
+     "screen_give_back_s": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 30,
+      "description": "How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent."
+     },
      "notice_digest_s": {
       "type": "integer",
       "minimum": 1,
@@ -2798,6 +2804,18 @@
        }
       ],
       "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default)."
+     },
+     "screen_give_back_s": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. null removes the key (back to the default)."
      },
      "notice_digest_s": {
       "oneOf": [

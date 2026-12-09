@@ -26,6 +26,16 @@ func num(v any) (float64, bool) {
 
 const maxText = 16384
 
+// DeviceButtons are a device's buttons a person presses (a button event); a platform may lack one. Turns are where a rotate event turns
+// it.
+var (
+	DeviceButtons = []string{"home", "back", "appswitch"}
+	Turns         = []string{"portrait", "left", "right", "upsidedown"}
+)
+
+// OnDevice is whether ev is a device's button or turn, which only a device takes.
+func (ev Input) OnDevice() bool { return ev.Kind == "button" || ev.Kind == "rotate" }
+
 // ParseInput is a ScreenInput from the wire.
 func ParseInput(v any) (Input, error) {
 	m, ok := v.(map[string]any)
@@ -33,7 +43,8 @@ func ParseInput(v any) (Input, error) {
 		return Input{}, bad("event is a ScreenInput", "event")
 	}
 	str := func(k string) string { s, _ := m[k].(string); return s }
-	ev := Input{Kind: str("kind"), Action: str("action"), Button: str("button"), Key: str("key"), Code: str("code"), Text: str("text")}
+	ev := Input{Kind: str("kind"), Action: str("action"), Button: str("button"), Key: str("key"), Code: str("code"), Text: str("text"),
+		Name: str("name"), To: str("to")}
 	ev.X, _ = num(m["x"])
 	ev.Y, _ = num(m["y"])
 	ev.DX, _ = num(m["dx"])
@@ -61,8 +72,16 @@ func ParseInput(v any) (Input, error) {
 		if ev.Text == "" || len(ev.Text) > maxText {
 			return Input{}, bad("a text event has 1 to 16384 bytes of text", "event")
 		}
+	case "button":
+		if !slices.Contains(DeviceButtons, ev.Name) {
+			return Input{}, bad("a button event names home, back or appswitch", "event")
+		}
+	case "rotate":
+		if !slices.Contains(Turns, ev.To) {
+			return Input{}, bad("a rotate event turns to portrait, left, right or upsidedown", "event")
+		}
 	default:
-		return Input{}, bad("event kind is mouse, wheel, key or text", "event")
+		return Input{}, bad("event kind is mouse, wheel, key, text, button or rotate", "event")
 	}
 	return ev, nil
 }
@@ -70,5 +89,5 @@ func ParseInput(v any) (Input, error) {
 // Wire is ev as ParseInput reads it.
 func (ev Input) Wire() map[string]any {
 	return map[string]any{"kind": ev.Kind, "action": ev.Action, "x": ev.X, "y": ev.Y, "dx": ev.DX, "dy": ev.DY, "button": ev.Button,
-		"clicks": ev.Clicks, "key": ev.Key, "code": ev.Code, "text": ev.Text, "modifiers": ev.Modifiers}
+		"clicks": ev.Clicks, "key": ev.Key, "code": ev.Code, "text": ev.Text, "modifiers": ev.Modifiers, "name": ev.Name, "to": ev.To}
 }

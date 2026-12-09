@@ -12,7 +12,7 @@ type Frame struct {
 }
 
 // Input is one thing a person does on the source. Kind mouse (Action move, down or up, at X, Y with Button and Clicks), wheel (DX, DY
-// at X, Y), key (Action down or up; Text is what a down types) or text (Text, as a paste).
+// at X, Y), key (Action down or up; Text is what a down types), text (Text, as a paste), a device's button (Name) or its rotate (To).
 type Input struct {
 	Kind, Action string
 	X, Y, DX, DY float64
@@ -21,6 +21,7 @@ type Input struct {
 	Key, Code    string
 	Text         string
 	Modifiers    int
+	Name, To     string
 }
 
 // Source is one screen of one agent on this machine.

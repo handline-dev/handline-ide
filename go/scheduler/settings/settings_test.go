@@ -68,6 +68,16 @@ func TestTheMovesBackgroundWaitIsOffUnlessSetAndAnAgentsZeroTurnsItOff(t *testin
 	}
 }
 
+func TestAHeldScreenGoesBackAfter30sUnlessSetAndZeroKeepsIt(t *testing.T) {
+	if s := settingsWith(t, ""); s.ScreenGiveBackS("ann") != 30 {
+		t.Fatal("the default")
+	}
+	s := settingsWith(t, "screen_give_back_s: 0\n", "screen_give_back_s", 90)
+	if s.ScreenGiveBackS("ann") != 90 || s.ScreenGiveBackS("bob") != 0 {
+		t.Fatal(s.ScreenGiveBackS("ann"), s.ScreenGiveBackS("bob"))
+	}
+}
+
 func TestPercentOrIsAWholePercentOrTheDefault(t *testing.T) {
 	s := settingsWith(t, "zero: 0\nfull: 100\nover: 101\nneg: -1\nword: x\n")
 	for key, want := range map[string]int{"zero": 0, "full": 100, "over": 90, "neg": 90, "word": 90, "absent": 90} {

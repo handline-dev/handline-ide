@@ -115,7 +115,8 @@ func newWorld(t *testing.T) *world {
 			return nil, ErrNotOpen
 		}
 		return w.src, nil
-	}, Tell: func(agent, text string) { w.mu.Lock(); w.told = append(w.told, agent+": "+text); w.mu.Unlock() }}
+	}, Tell: func(agent, text string) { w.mu.Lock(); w.told = append(w.told, agent+": "+text); w.mu.Unlock() },
+		IdleGiveBack: func(string) time.Duration { return 0 }}
 	for _, as := range []string{"", "a1"} {
 		s := rpc.NewServer(auth{as}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = db
