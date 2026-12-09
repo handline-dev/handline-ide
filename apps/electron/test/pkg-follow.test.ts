@@ -73,7 +73,11 @@ test("a version asked by its number is installed from its own release, not the c
 });
 
 /** A Follow on an app at 0.1.40 whose master asks as `take` says; installs and asks of the master recorded. */
-function follower({ windowOpen = true, answer = 'installing' }: { windowOpen?: boolean; answer?: UpdateLooked } = {}) {
+function follower({
+  windowOpen = true,
+  answer = 'installing',
+  kept = { v: '' },
+}: { windowOpen?: boolean; answer?: UpdateLooked; kept?: { v: string } } = {}) {
   const flow = new UpdateFlow();
   const installs: string[] = [];
   let masterAsked = 0;
@@ -88,8 +92,9 @@ function follower({ windowOpen = true, answer = 'installing' }: { windowOpen?: b
     askMaster: async () => void masterAsked++,
     windowOpen: () => windowOpen,
     now: () => clock.now,
+    kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
   });
-  return { f, flow, installs, asked: () => masterAsked, clock };
+  return { f, flow, installs, asked: () => masterAsked, clock, kept };
 }
 const ask = (version: string, install: MasterAsk['install'] = '', newer = ''): MasterAsk => ({ version, install, newer, updating: '' });
 /** The ask while a cluster update to `updating` is under way. */
@@ -181,7 +186,7 @@ test('a press waits through the master restarting and is given up only after a w
   assert.equal(quiet.flow.view.phase, 'preparing', 'still waiting for the master');
   quiet.clock.now = 16 * 60_000;
   quiet.f.take(ask('0.1.40', '', '0.1.48'));
-  assert.equal(quiet.flow.view.phase, 'ready', 'given up after a while: Update can be pressed again');
+  assert.equal(quiet.flow.view.phase, 'failed', 'given up after a while: Try again presses again');
   const current = follower();
   current.f.take(ask('0.1.40'));
   assert.equal(await current.f.press(), 'none', 'nothing for this Mac to take');
@@ -289,9 +294,9 @@ test('a cluster update given up here by the clock is not taken again from the ma
   f.take(toward48);
   clock.now = 16 * 60_000;
   f.take(toward48);
-  assert.equal(flow.view.phase, 'ready');
+  assert.equal(flow.view.phase, 'failed');
   f.take(toward48);
-  assert.equal(flow.view.phase, 'ready', 'no flip back to updating');
+  assert.equal(flow.view.phase, 'failed', 'no flip back to updating');
 });
 
 test("the master's own press counts as taken only when its daemon asked this Mac's app", async () => {
@@ -299,4 +304,33 @@ test("the master's own press counts as taken only when its daemon asked this Mac
   assert.equal(await clusterPress(answer([{ master: true }])), true);
   assert.equal(await clusterPress(answer([{ master: false }])), false, 'only the others: this app updates alone');
   assert.equal(await clusterPress({ call: () => Promise.reject(new Error('unknown method')) } as never), false);
+});
+
+test("an Update through the master is one update in steps: the master's, through its restart, then this Mac's, then updated after the restart", async () => {
+  const { f, flow, kept } = follower();
+  f.take(before48);
+  await f.press();
+  assert.equal(flow.view.chain, 'master');
+  f.take(null); // the master restarting: a step of the update, not a lost master
+  assert.equal(flow.view.phase, 'preparing');
+  assert.equal(flow.view.chain, 'master');
+  const there = ask('0.1.48');
+  f.take(during(there, '0.1.48'));
+  assert.equal(flow.view.chain, 'mac');
+  flow.preparing('Downloading', 0.5);
+  assert.equal(flow.view.chain, 'mac', 'kept through the download');
+  assert.equal(kept.v, '0.1.48');
+  const restarted = new UpdateFlow();
+  new Follow({
+    current: '0.1.48',
+    flow: restarted,
+    install: async () => 'none',
+    askMaster: async () => undefined,
+    windowOpen: () => true,
+    kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
+  });
+  assert.equal(restarted.view.updated, '0.1.48');
+  assert.equal(kept.v, '', 'said once');
+  flow.idle();
+  assert.equal(flow.view.chain, undefined);
 });
