@@ -19,9 +19,9 @@ import { roomShape } from '#src/town/officeShape.ts';
 import { STOP, type Input, type Plan, type Shot } from '#src/town/officeWork.ts';
 import type { Answer, Ask } from '#src/town/office.worker.ts';
 
-/** The front wall's door box, and for each pixel column the wall's topmost row (the picture's height where the wall is not); `people`
- *  when a seated person reaches into it. */
-export type Front = { door: Box | null; top: Int32Array; people: boolean };
+/** The front wall's door box, and for each pixel column the wall's topmost row (the picture's height where the wall is not); `people`:
+ *  the keys of those placed whose figure reaches into it. */
+export type Front = { door: Box | null; top: Int32Array; people: string[] };
 /** `plan`: what the room is drawn from (officeGL.ts); `stage`: who sits where, for the people's walks (crowd.ts); `screens`: the working
  *  agents' screens, which move. Where things fall is as seen from where the camera stood (`lean`). */
 export type Drawn = {

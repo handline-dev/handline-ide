@@ -11,7 +11,7 @@ import type { Drawn, Office } from '#src/town/office.ts';
 import { useNewest, useOfficeNow, useSpots } from '#src/town/spots.ts';
 import { touches } from '#src/town/officeShape.ts';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
-import { type Box, type Cast, type Figure } from '#src/town/people.ts';
+import { shadowAt, type Box, type Cast, type Figure } from '#src/town/people.ts';
 import { BUBBLE, hashOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
 import { STANDING, walking, type Posed } from '#src/town/poses.ts';
 import { outlineDots } from '#src/town/outline.ts';
@@ -43,7 +43,9 @@ export function People({
     if (!gl || !office) return;
     const put = () => {
       const drawn = office.shown();
-      if (drawn) gl.set({ sprites: castOf({ drawn, me: founder.get(), movers: crowd.get(), cheers, look }) });
+      if (!drawn) return;
+      const [me, movers] = [founder.get(), crowd.get()];
+      gl.set({ sprites: castOf({ drawn, me, movers, cheers, look }), shadows: shadowsOf(drawn, me, movers) });
     };
     put();
     const offs = [founder.subscribe(put), crowd.subscribe(put), office.subscribe(put)];
@@ -64,6 +66,17 @@ function castOf({ drawn, me, movers, cheers, look }: { drawn: Drawn; me: Walker 
   // Those up to `behind` are behind the founder.
   const behind = me ? items.filter((i) => i.z <= me.at[1]).length : 0;
   return [...items.slice(0, behind).flatMap((i) => i.sprites), ...(mine ? [mine] : []), ...items.slice(behind).flatMap((i) => i.sprites)];
+}
+
+/** The shadow under each one standing or walking where its figure is drawn now: a walker's under its feet on the way, not waiting where
+ *  it goes; none under the founder seated. */
+function shadowsOf(drawn: Drawn, me: Walker | null, movers: Movers) {
+  const { toPixel } = drawn.ground;
+  return [
+    ...drawn.cast.shadows.filter((s) => !movers.has(s.key)),
+    ...[...movers.values()].map((m) => shadowAt(toPixel, m.at)),
+    ...(me && !me.seated ? [shadowAt(toPixel, me.at)] : []),
+  ];
 }
 
 /** The names under the people and the desks, over everyone, so nobody standing by a desk hides its name; and each walker's under its
@@ -186,10 +199,12 @@ export function useSeeThrough(office: Office, founder: Founder, crowd: Crowd): b
     const [d, me] = [office.shown(), founder.get()];
     if (!d) return false;
     const reaches = (b: Box) => touches(d.front.top, b);
+    const movers = crowd.get();
+    // One walking reaches into it from where it is now, not from where it goes.
     return (
-      d.front.people ||
+      d.front.people.some((key) => !movers.has(key)) ||
       (!!me && reaches(founderBox(d.ground, me.at))) ||
-      [...crowd.get().values()].some((m) => reaches(boxOn(d.ground, STANDING.sheet, m.at)))
+      [...movers.values()].some((m) => reaches(boxOn(d.ground, STANDING.sheet, m.at)))
     );
   });
 }

@@ -180,7 +180,7 @@ describe('an office laid out by the worker', () => {
       boxes: new Map([['desk:a', { x: 1, y: 2, w: 3, h: 4 }]]),
       door: null,
       top: new Int32Array(4),
-      people: false,
+      people: [],
       screens: [],
     }) as unknown as Shot;
 

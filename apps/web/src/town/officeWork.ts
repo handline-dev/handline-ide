@@ -49,14 +49,14 @@ export type Plan = {
 };
 
 /** Where things fall in the picture from one place: the people placed on it; each tagged thing's box; the door's; the wall's topmost
- *  row per column (`top`) and whether a seated person reaches into it; the moving screens. */
+ *  row per column (`top`) and who placed reaches into it (their keys); the moving screens. */
 export type Shot = {
   eye: number;
   cast: Cast;
   boxes: Map<string, Box>;
   door: Box | null;
   top: Int32Array;
-  people: boolean;
+  people: string[];
   screens: Screen[];
 };
 
@@ -128,7 +128,7 @@ export function officeOf({ house, dark, density, layout }: Input) {
       boxes: new Map([...all].map(([tag, { box }]) => [tag, box])),
       door: tagsOf(wallBlocks, drawn).get(DOOR)?.box ?? null,
       top,
-      people: cast.figures.some((f) => touches(top, f.box)),
+      people: cast.figures.filter((f) => touches(top, f.box)).map((f) => f.person.key),
       screens,
     };
   };

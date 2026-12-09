@@ -93,8 +93,8 @@ export type Cast = {
   /** The stacks of papers on agents' desks: their queued tasks. */
   papers: Spot[];
   names: Name[];
-  /** The soft dark ovals on the floor under those standing. */
-  shadows: Shadow[];
+  /** The soft dark ovals on the floor under those standing, each with whose it is (`key`). */
+  shadows: (Shadow & { key: string })[];
   /** `seat`: its chair, where the founder sits down from `at`. */
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
@@ -235,7 +235,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     const table = place.how === 'table';
     if (table || (place.how === 'desk' && place.chair && place.turned)) {
       const drawing = facingUs(place, frame.toPixel, byRowAt);
-      if (drawing.name === 'drink') cast.shadows.push(shadowAt(frame, place.x, drawing.more?.z ?? place.z));
+      if (drawing.name === 'drink') cast.shadows.push({ key: p.key, ...shadowAt(frame.toPixel, [place.x, drawing.more?.z ?? place.z]) });
       const seen = draw(drawing);
       const at = table
         ? { at: [place.x, place.z - TABLE_UP] as [number, number] }
@@ -264,7 +264,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       continue;
     }
     const sofa = place.how === 'sofa';
-    if (!sofa) cast.shadows.push(shadowAt(frame, place.x, place.z));
+    if (!sofa) cast.shadows.push({ key: p.key, ...shadowAt(frame.toPixel, [place.x, place.z]) });
     // One standing is hidden by what stands nearer than its body, never by the floor.
     const body = depthOf(place.x, 0.45, place.z);
     const seen = sofa
@@ -328,10 +328,10 @@ function union(a: Box | null, b: Box | null): Box | null {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }
 
-/** The shadow under a standing person at (x, z). */
-function shadowAt(frame: Seen, x: number, z: number): Shadow {
-  const [cx, cy] = frame.toPixel(x, 0, z);
-  const [ex] = frame.toPixel(x + 0.13, 0, z);
-  const [, ey] = frame.toPixel(x, 0, z + 0.07);
+/** The shadow under a person standing at (x, z). */
+export function shadowAt(toPixel: Seen['toPixel'], [x, z]: [number, number]): Shadow {
+  const [cx, cy] = toPixel(x, 0, z);
+  const [ex] = toPixel(x + 0.13, 0, z);
+  const [, ey] = toPixel(x, 0, z + 0.07);
   return { cx, cy, rx: Math.max(1, ex - cx), ry: Math.max(1, ey - cy) };
 }

@@ -60,7 +60,7 @@ export function OfficePicture({
   useLayoutEffect(() => gl?.set({ evening }), [gl, evening]);
   // From the newest drawing: passing a place renders nothing.
   const office = useOfficeNow();
-  useNewest(office, (d) => gl?.set({ shadows: d.cast.shadows, seeThrough, wallRows: wallRowsOf(d) }));
+  useNewest(office, (d) => gl?.set({ seeThrough, wallRows: wallRowsOf(d) }));
   useScreens(gl && ((screens) => gl.set({ screens })), drawn.screens, {
     now: () => office?.shown()?.screens ?? drawn.screens,
     follow: office?.subscribe,

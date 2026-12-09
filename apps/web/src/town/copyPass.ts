@@ -1,7 +1,7 @@
 // A drawing on the graphics card shown on the canvas at the screen's pixels, nearest-neighbour, so it stays crisp at any zoom; the shadows
 // under those standing and the working agents' screens, placed from where the camera stood, lean to where it stands now (pan.ts). A
 // screen's pixels, found by their object ids, show the frame of the moment of what its agent does (monitors.tsx).
-import { FLAGS_W } from '#src/town/cover.ts';
+import { FLAGS_W, IS } from '#src/town/cover.ts';
 import { bindOn, cornersOf, programOf, readyOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
 import { DARK, DIM, KIND_NUMBER, LINES, PAGE, type ScreenAt } from '#src/town/monitors.tsx';
 
@@ -60,11 +60,14 @@ uniform ivec4 screenAt[${SCREENS}];
 out vec4 colour;
 ${PAINTER}
 ivec2 texel(ivec2 p) { return ivec2(p.x, int(size.y) - 1 - p.y); }
+/** The flags of the object the picture shows at p (cover.ts); 0 where it shows none. */
+vec4 flagsAt(ivec2 p) {
+  int id = int(round(texelFetch(info, texel(p), 0).r));
+  return id == 0 ? vec4(0.0) : texelFetch(flags, ivec2(id % ${FLAGS_W}, id / ${FLAGS_W}), 0) * 255.0;
+}
 /** Where p is a moving screen's pixel, its frame of the moment: r is p where the screens were placed. */
 void screen(ivec2 p, ivec2 r) {
-  int id = int(round(texelFetch(info, texel(p), 0).r));
-  if (id == 0) return;
-  vec4 f = texelFetch(flags, ivec2(id % ${FLAGS_W}, id / ${FLAGS_W}), 0) * 255.0;
+  vec4 f = flagsAt(p);
   int tag = int(round(f.g)) * 256 + int(round(f.b));
   if (tag == 0) return;
   for (int k = 0; k < screens; k++) {
@@ -89,8 +92,9 @@ void main() {
   at.x -= lean.x * at.y + lean.y;
   ivec2 r = ivec2(floor(at / scale));
   if (screens > 0) screen(p, r);
-  // Under a standing person, the floor darkened as one picture pixel each.
-  for (int k = 0; k < shadows; k++) {
+  // Under a standing person, the floor darkened as one picture pixel each: only the floor, so a desk or chair in front of its feet is not.
+  bool onFloor = shadows > 0 && (int(round(flagsAt(p).r)) & ${IS.flat}) != 0;
+  for (int k = 0; onFloor && k < shadows; k++) {
     vec2 d = (vec2(r) - shadow[k].xy) / shadow[k].zw;
     if (dot(d, d) <= 1.0) { colour.rgb *= shade; break; }
   }
@@ -111,7 +115,8 @@ export type Copy = {
   rows?: [number, number];
   shadows?: readonly Shadow[];
   shade?: readonly [number, number, number];
-  /** The moving screens: found by the drawing's object ids (`info`) and their flags (cover.ts), lit `glow` (0-1 a colour). */
+  /** The moving screens: found by the drawing's object ids (`info`) and their flags (cover.ts), lit `glow` (0-1 a colour); the ids and flags
+   *  also keep the shadows to the floor. */
   screens?: { info: WebGLTexture | null; flags: WebGLTexture | null; glow: readonly number[]; list: readonly ScreenAt[] };
 };
 
@@ -150,9 +155,11 @@ export function copyPassOf(gl: WebGL2RenderingContext) {
     gl.uniform3f(where('shade'), ...(copy.shade ?? [1, 1, 1]));
     const screens = copy.screens?.list.slice(0, SCREENS) ?? [];
     gl.uniform1i(where('screens'), screens.length);
-    if (copy.screens && screens.length) {
+    if (copy.screens) {
       bindOn(gl, 1, copy.screens.info);
       bindOn(gl, 2, copy.screens.flags);
+    }
+    if (copy.screens && screens.length) {
       gl.uniform3f(where('glow'), ...(copy.screens.glow.map((c) => c / 255) as [number, number, number]));
       gl.uniform4iv(
         where('screenBox'),
