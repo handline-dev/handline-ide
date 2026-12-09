@@ -3,6 +3,7 @@
 import type { Conn } from '#src/conn.ts';
 import { badRequest, refused } from '#src/errors.ts';
 import { FRAME, TARGETS } from '#src/screenframe.ts';
+import { SIM_FRAME } from '#src/simframe.ts';
 
 type Holder = { kind: 'agent' | 'person' | 'device'; name: string; since: string | null };
 type Notify = (c: Conn, method: string, params: unknown) => void;
@@ -49,7 +50,7 @@ export class FakeScreens {
     if (method === 'screen.attach') {
       this.watchers.set(key, (this.watchers.get(key) ?? new Set()).add(c));
       this.tick();
-      return { agent, source, seq: 0, frame: FRAME, holder: holder(), in_use: this.busy?.agent === agent };
+      return { agent, source, seq: 0, frame: source === 'sim' ? SIM_FRAME : FRAME, holder: holder(), in_use: this.busy?.agent === agent };
     }
     if (method === 'screen.detach') {
       this.watchers.get(key)?.delete(c);

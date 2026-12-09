@@ -56,3 +56,9 @@ export function useScreenInput(agent: string, source: ScreenSource) {
   return (event: ScreenInput) =>
     void store.client.call('screen.input', { agent, source, event, request_id: crypto.randomUUID() }).catch(() => {});
 }
+
+/** screen.input as a promise, for a press whose refusal its button shows. */
+export function useScreenPress(agent: string, source: ScreenSource) {
+  const store = useStore();
+  return (event: ScreenInput) => store.client.call('screen.input', { agent, source, event, request_id: crypto.randomUUID() });
+}

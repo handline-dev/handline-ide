@@ -1,4 +1,5 @@
-// The frame, fitted whole to the pane, with the agent's marks over it; while the person holds it, their pointer, wheel and keys go in.
+// The frame, fitted whole to the pane, with the agent's marks over it; the person's first press or key takes it, and from then their
+// pointer, wheel and keys go in.
 import { useScreenInput, type Watched } from '@handline/app-data';
 import type { ScreenSource } from '@handline/client';
 import { useRef, type PointerEvent, type WheelEvent, type KeyboardEvent, type ClipboardEvent } from 'react';
@@ -13,17 +14,30 @@ export function ScreenFrameView({
   source,
   watched,
   holds,
+  take,
+  glow,
 }: {
   agent: string;
   source: ScreenSource;
   watched: Watched;
   holds: boolean;
+  take: () => Promise<unknown>;
+  /** The driver's colour token, drawn as an edge around the picture itself; null for none. */
+  glow: 'accent' | 'warning' | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box, (el) => ({ width: el.clientWidth, height: el.clientHeight }), null as { width: number; height: number } | null);
   const lastMove = useRef(0);
   const { frame } = watched;
-  const send = useScreenInput(agent, source);
+  const input = useScreenInput(agent, source);
+  // Input from the press that takes it waits for the take, so it lands after it in order.
+  const taking = useRef<Promise<unknown> | null>(null);
+  const send = (i: Parameters<typeof input>[0]) => (taking.current ? void taking.current.then(() => input(i)) : input(i));
+  const own = () => {
+    if (holds || !frame) return holds;
+    taking.current ??= take().finally(() => setTimeout(() => (taking.current = null)));
+    return true;
+  };
   const at = (e: PointerEvent | WheelEvent, clamp = false) => {
     const r = e.currentTarget.getBoundingClientRect();
     return frame
@@ -31,7 +45,7 @@ export function ScreenFrameView({
       : null;
   };
   function pointer(action: 'move' | 'down' | 'up', e: PointerEvent) {
-    if (!holds) return;
+    if (action === 'down' ? !own() : !holds && !taking.current) return;
     const p = at(e, action === 'up'); // a release past the edge still lets go of the button
     if (!p) return;
     if (action === 'move') {
@@ -46,11 +60,12 @@ export function ScreenFrameView({
   }
   const fit = frame && size ? fitOf({ w: frame.width, h: frame.height, bw: size.width, bh: size.height }) : { scale: 1, left: 0, top: 0 };
   const sendWheel = (e: WheelEvent<HTMLDivElement>) => {
-    const p = holds && at(e);
-    if (p) send({ kind: 'wheel', ...p, dx: Math.round(e.deltaX), dy: Math.round(e.deltaY) });
+    const p = at(e);
+    if (!p || !own()) return;
+    send({ kind: 'wheel', ...p, dx: Math.round(e.deltaX), dy: Math.round(e.deltaY) });
   };
   const sendKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!holds || e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || (!holds && e.metaKey) || !own()) return; // an app shortcut does not take it
     if ((e.metaKey || e.ctrlKey) && e.key === 'v') return; // the paste below sends the text
     e.preventDefault();
     send(keyOf('down', e));
@@ -62,7 +77,7 @@ export function ScreenFrameView({
   return (
     <div
       ref={box}
-      tabIndex={holds ? 0 : -1}
+      tabIndex={frame ? 0 : -1}
       aria-label="Screen"
       className={`relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-surface outline-none ${holds ? 'cursor-default' : ''}`}
       onPointerMove={(e) => pointer('move', e)}
@@ -71,7 +86,7 @@ export function ScreenFrameView({
       onContextMenu={(e) => holds && e.preventDefault()}
       onWheel={sendWheel}
       onKeyDown={sendKey}
-      onKeyUp={(e) => holds && send(keyOf('up', e))}
+      onKeyUp={(e) => (holds || taking.current) && send(keyOf('up', e))}
       onPaste={sendPaste}
     >
       {frame && (
@@ -81,6 +96,19 @@ export function ScreenFrameView({
           src={`data:image/jpeg;base64,${frame.data}`}
           className="pointer-events-none absolute select-none"
           style={{ left: fit.left, top: fit.top, width: frame.width * fit.scale, height: frame.height * fit.scale }}
+        />
+      )}
+      {frame && glow && (
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute border-2 ${glow === 'warning' ? 'border-warning' : 'border-accent'}`}
+          style={{
+            left: fit.left,
+            top: fit.top,
+            width: frame.width * fit.scale,
+            height: frame.height * fit.scale,
+            boxShadow: `inset 0 0 28px color-mix(in oklab, var(--color-${glow}) 30%, transparent)`,
+          }}
         />
       )}
       {!frame && (

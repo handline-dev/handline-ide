@@ -1,15 +1,15 @@
-// An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types, take it over, give it back.
+// An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types; a press in it takes it over.
 import { useAgents, useNameOf, useScreen, useWrite } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import type { ScreenSource } from '@handline/client';
-import { Hand, Monitor, MousePointerClick, Undo2 } from 'lucide-react';
+import { Globe, Hand, Monitor, MousePointerClick, Smartphone } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import { pickScreen, usePickedScreen } from '#src/tools/screenPick.ts';
+import { usePickedScreen } from '#src/tools/screenPick.ts';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
-import { Button } from '#src/ui/Button.tsx';
-import { Segmented } from '#src/ui/Segmented.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
+import { SimButtons } from '#src/tools/SimButtons.tsx';
+import { ScreenShotSend } from '#src/tools/ScreenShotSend.tsx';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
@@ -26,7 +26,8 @@ export function useScreens(agent: string) {
 export function ScreenTab({ agent }: { agent: string }) {
   const screens = useScreens(agent);
   const pick = usePickedScreen(agent);
-  const source = screens.find((s) => s.source === pick)?.source ?? screens[0]?.source ?? null;
+  // The one the agent uses now; with none in use, the one last opened from the chat.
+  const source = screens.find((s) => s.in_use)?.source ?? screens.find((s) => s.source === pick)?.source ?? screens[0]?.source ?? null;
   if (!source)
     return (
       <div className="grid min-h-0 flex-1 place-items-center">
@@ -42,80 +43,88 @@ export function ScreenTab({ agent }: { agent: string }) {
       agent={agent}
       source={source}
       inUse={!!screens.find((s) => s.source === source)?.in_use}
-      picker={
-        screens.length > 1 && (
-          <Segmented
-            label="Screen"
-            value={source}
-            options={screens.map((s) => s.source)}
-            word={(s) => WORD[s]}
-            onChange={(v) => pickScreen(agent, v)}
-          />
-        )
-      }
+      device={screens.find((s) => s.source === source)?.device ?? null}
+      platform={screens.find((s) => s.source === source)?.platform ?? null}
     />
   );
 }
 
-function Source({ agent, source, inUse, picker }: { agent: string; source: ScreenSource; inUse: boolean; picker: React.ReactNode }) {
+function Source({
+  agent,
+  source,
+  inUse,
+  device,
+  platform,
+}: {
+  agent: string;
+  source: ScreenSource;
+  inUse: boolean;
+  device: string | null;
+  platform: string | null;
+}) {
   const store = useStore();
   const name = useNameOf()(agent);
   const w = useScreen(agent, source);
   const take = useWrite('screen.take', agent);
-  const give = useWrite('screen.give_back', agent);
   const holder = w.holder;
   const mine = !!holder && holder.kind !== 'agent' && holder.name === store.callerName;
   const other = !!holder && holder.kind !== 'agent' && !mine;
-  const takeOver = () => take.mutate({ agent, source, force: other, request_id: uuid() });
+  const takeIt = () => take.mutateAsync({ agent, source, force: other, request_id: uuid() });
+  const act = w.action && ACT[w.action.kind];
+  const doing = act ? `${name} · ${act}` : name;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
-        <span className="min-w-0 flex-1 overflow-hidden">{picker || <span className="text-sm">{WORD[source]}</span>}</span>
-        {mine ? (
-          <Button
-            variant="primary"
-            icon={<Undo2 />}
-            size="sm"
-            busy={give.isPending}
-            onClick={() => give.mutate({ agent, source, request_id: uuid() })}
-          >
-            Give back
-          </Button>
-        ) : (
-          <Button size="sm" busy={take.isPending} disabled={!w.frame} onClick={takeOver}>
-            Take over
-          </Button>
-        )}
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
+        {source === 'sim' && <SimButtons agent={agent} platform={platform} holds={mine} take={takeIt} />}
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
+          {source === 'sim' ? (
+            <Smartphone size={14} aria-hidden className="shrink-0 text-muted" />
+          ) : (
+            <Globe size={14} aria-hidden className="shrink-0 text-muted" />
+          )}
+          <span className="truncate">{device ?? WORD[source]}</span>
+        </span>
+        <span
+          role="status"
+          className={`flex shrink-0 items-center gap-1.5 px-1 text-xs ${mine ? 'text-warning' : other ? 'text-muted' : 'text-accent'}`}
+        >
+          {mine || other ? (
+            <Hand size={12} aria-hidden />
+          ) : (
+            <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
+          )}
+          {mine ? 'You have it' : other ? `${holder.name} has it` : doing}
+        </span>
+        <ScreenShotSend agent={agent} name={name} frame={w.frame} />
       </div>
-      {mine ? (
-        <Bar tone="warning" icon={<Hand size={12} />} text="You have it" />
-      ) : other ? (
-        <Bar tone="muted" icon={<Hand size={12} />} text={`${holder.name} has it`} />
-      ) : (
-        <Bar
-          tone="accent"
-          icon={<MousePointerClick size={12} className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />}
-          text={`${name} is controlling the ${WORD[source].toLowerCase()}`}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* Who drives, as a glow at the screen's edge: the agent's accent, the person's own warning; another person's none. */}
+        <ScreenFrameView
+          agent={agent}
+          source={source}
+          watched={w}
+          holds={mine}
+          take={takeIt}
+          glow={other ? null : mine ? 'warning' : 'accent'}
         />
-      )}
-      {/* Who drives, around the frame too: the agent's accent, the person's own warning; another person's none. */}
-      <div
-        className={`flex min-h-0 min-w-0 flex-1 flex-col border-2 ${mine ? 'border-warning' : other ? 'border-transparent' : 'border-accent'}`}
-      >
-        <ScreenFrameView agent={agent} source={source} watched={w} holds={mine} />
       </div>
     </div>
   );
 }
 
-const TONE = { accent: 'bg-accent text-accent-fg', warning: 'bg-warning text-bg', muted: 'bg-surface text-muted' } as const;
-
-/** A thin bar at the view's top edge: who drives the screen now. */
-function Bar({ tone, icon, text }: { tone: keyof typeof TONE; icon: React.ReactNode; text: string }) {
-  return (
-    <div role="status" className={`flex h-6 shrink-0 items-center gap-1.5 px-3 text-xs font-medium ${TONE[tone]}`}>
-      {icon}
-      {text}
-    </div>
-  );
-}
+/** What the row calls the agent's last act. */
+const ACT: Record<string, string> = {
+  click: 'Click',
+  tap: 'Tap',
+  type: 'Type',
+  swipe: 'Swipe',
+  scroll: 'Scroll',
+  drag: 'Drag',
+  select: 'Select',
+  hover: 'Hover',
+  press: 'Press',
+  button: 'Button',
+  rotate: 'Rotate',
+  launch: 'Launch',
+  open: 'Open',
+};

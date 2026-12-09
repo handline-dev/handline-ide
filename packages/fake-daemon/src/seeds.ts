@@ -321,6 +321,18 @@ export const SEEDS: Record<string, Seed> = {
 
   ...SWITCH_SEEDS,
 
+  /** The architect drives a phone simulator, its browser open beside it. */
+  'screen-view-sim': (d) => {
+    const s = d.sessions.get(ARCH)!;
+    s.fx.view = {
+      ...s.fx.view,
+      screens: [
+        { source: 'browser', in_use: false, url: 'http://localhost:5173/editor', title: 'Sprite editor' },
+        { source: 'sim', in_use: true, platform: 'ios', device: 'iPhone 16', app: 'Harbor' },
+      ],
+    };
+  },
+
   /** The architect uses its browser, a simulator open beside it: its screen view shows each click and what it types. */
   'screen-view': (d) => {
     const s = d.sessions.get(ARCH)!;
@@ -413,6 +425,7 @@ export const BY_NAME = [
   'machine-hold',
   'move',
   'usage-real',
+  'screen-view-sim',
 ];
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));
 
