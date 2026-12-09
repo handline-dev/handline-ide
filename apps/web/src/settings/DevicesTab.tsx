@@ -105,7 +105,7 @@ function AllDevices({ q }: { q: Devices }) {
   );
 }
 
-/** The list, or one device's page: `open` is the device Settings was opened on. */
+/** The list, or one device's page: `open` is the device Settings was opened on, by its id or its node id. */
 export function DevicesTab({ open: start }: { open?: string }) {
   const q = useDevices();
   const [open, setOpen] = useState<string | null>(start ?? null);
@@ -116,7 +116,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name || 'this cluster';
-  const page = open ? q.rows.find((r) => r.id === open || (open === MASTER && r.master)) : undefined;
+  const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.

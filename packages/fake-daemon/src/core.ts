@@ -114,6 +114,7 @@ export function coreCall({
         startsHeld: d.admin.startsHeld(),
         missing: withInstall(d, missing),
         vendors: withInstall(d, d.admin.vendors),
+        health: d.admin.health,
       });
     }
     case 'load.get':

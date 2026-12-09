@@ -201,6 +201,7 @@ export function statusReply({
   startsHeld = null,
   missing = [],
   vendors = [],
+  health = null,
 }: {
   sessions: Map<string, Session>;
   unread: number;
@@ -211,6 +212,7 @@ export function statusReply({
   startsHeld?: 'hold' | 'no_device_on' | null;
   missing?: readonly { tool: string; fix: string }[];
   vendors?: readonly { vendor: string; binary: string; installed: boolean; fix: string }[];
+  health?: object | null;
 }) {
   const by_state: Record<string, number> = {};
   for (const s of sessions.values()) by_state[s.state] = (by_state[s.state] ?? 0) + 1;
@@ -231,6 +233,7 @@ export function statusReply({
     ...(needs.length ? { needs_you: [...needs] } : {}),
     ...(paused ? { paused } : {}),
     starts_held: startsHeld,
+    ...(health ? { health } : {}),
     ...(missing.length ? { missing_tools: [...missing] } : {}),
     ...(vendors.length ? { vendors: vendors.map((v) => ({ ...v })) } : {}),
   };

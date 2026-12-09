@@ -513,6 +513,7 @@ func (d *Daemon) readsEnv() reads.Env {
 	if d.placer != nil {
 		renv.NodeLacks = d.placer.Lacks
 		renv.MachineBusy = func() string { return d.placer.Busy(d.nodes.Self) }
+		renv.AgentMachine = d.placer.Machine
 	}
 	if d.load != nil {
 		renv.Resources, renv.Machine = d.load.Resources, d.load.LatestMachine

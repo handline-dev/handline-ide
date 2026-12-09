@@ -60,7 +60,7 @@ export function StatusRow() {
       className={`@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted ${busy ? 'opacity-60' : ''}`}
     >
       <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
-      <Reason level={s.level} text={s.text} />
+      <Reason level={s.level} text={s.text} kind={s.kind} machine={s.machine} />
       <ModeSwitch bar={bar} />
       <span className="min-w-0 flex-1 truncate">
         {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
@@ -88,8 +88,11 @@ const weekTone = (left: number | null): string => {
   return tone === 'bad' ? 'text-danger' : tone === 'warn' ? 'text-warning' : '';
 };
 
-/** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: Usage for an account, else this Mac's limits. */
-function Reason({ level, text }: { level: Level; text: string }) {
+type Hold = ReturnType<typeof useStatusRow>['kind'];
+
+/** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: Usage for an account, the held machine's page for
+ *  its CPU limit, else the devices. */
+function Reason({ level, text, kind, machine }: { level: Level; text: string; kind: Hold; machine: string | undefined }) {
   const usage = useOpenable('usage');
   if (level === 'ok' || !text) return null;
   const Icon = level === 'down' ? Unplug : TriangleAlert;
@@ -106,7 +109,10 @@ function Reason({ level, text }: { level: Level; text: string }) {
         {body}
       </span>
     );
-  const open = /account/.test(text) ? usage : { onClick: () => openSettings({ section: 'devices' }) };
+  const open =
+    kind === 'account'
+      ? usage
+      : { onClick: () => openSettings({ section: 'devices', ...(kind === 'machine' && machine ? { device: machine } : {}) }) };
   return (
     <button type="button" title={text} {...open} className={cls}>
       {body}

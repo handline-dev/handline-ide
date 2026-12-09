@@ -13,6 +13,17 @@ const GB = 1024 ** 3;
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
+  /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
+  'machine-hold': (d) => {
+    DEVICE_SEEDS.devices(d);
+    d.admin.health = {
+      level: 'held',
+      text: '1 agent waits: MacBook is at its CPU limit',
+      since: ago(2),
+      kind: 'machine',
+      machine: 'n-d-laptop',
+    };
+  },
   devices: (d) => {
     d.admin.lend({
       id: 'd-studio',

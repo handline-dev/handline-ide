@@ -343,6 +343,12 @@ func (p *Placer) room(node string) (Room, error) {
 
 func (p *Placer) name(node string) string { return p.Reg.NodeName(node) }
 
+// Machine is the node id of the machine agent's sessions open on: its workspace's, else the master's.
+func (p *Placer) Machine(agent string) string {
+	n, _ := p.needOf(agent)
+	return n.machine
+}
+
 // needOf is what agent's session needs: its machine, the master's for one on no roster or whose workspace names none, and its vendor's CLI.
 func (p *Placer) needOf(agent string) (need, error) {
 	n := need{machine: p.Reg.Self, cli: team.DefaultVendor}

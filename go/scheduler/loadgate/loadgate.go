@@ -31,6 +31,14 @@ const busyEnd = " It starts by itself when it calms down."
 // CPU limit. It starts by itself when it calms down."
 func Busy(why string) string { return HeldPrefix + strings.TrimRight(why, ".") + "." + busyEnd }
 
+// BusyCause is the machine's own words in a Busy reason ("Mac mini is at its CPU limit"), "" for any other reason.
+func BusyCause(why string) string {
+	if !IsBusy(why) {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(why, HeldPrefix), busyEnd), ".")
+}
+
 // IsBusy is whether why is a Busy reason: the one hold a person's force start and a person's message pass.
 func IsBusy(why string) bool { return IsHeld(why) && strings.HasSuffix(why, busyEnd) }
 

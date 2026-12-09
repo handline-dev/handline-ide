@@ -16,6 +16,9 @@ export function useStatusRow() {
   return {
     level: status.isError ? 'down' : levelOf(s?.health?.level),
     text: status.isError ? "Can't reach Handline" : (s?.health?.text ?? ''),
+    /** What holds (DaemonHealth.kind) and, for a CPU limit, that machine's node id. */
+    kind: status.isError ? undefined : s?.health?.kind,
+    machine: s?.health?.machine,
     host: mdns?.replace(/\.local$/, '') ?? '',
     /** The accounts' week left as the Usage page's header reads it (DaemonStatus.week_left_pct). */
     weekLeft: s?.week_left_pct ?? null,

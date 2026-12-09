@@ -4,25 +4,32 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/scheduler/loadgate"
 )
 
 func TestHealthIsHeldByTheFirstCauseThenOK(t *testing.T) {
+	mini, air := machineWait{"Mac mini is at its CPU limit", "n1"}, machineWait{"Air is at its CPU limit", "n2"}
 	cases := []struct {
-		name        string
-		in          healthIn
-		level, text string
+		name string
+		in   healthIn
+		want Health
 	}{
-		{"nothing", healthIn{}, "ok", ""},
-		{"paused first", healthIn{paused: "P", startHold: "L", needs: []string{"D"}, waiting: []string{"full"}}, "held", "P"},
-		{"then the load", healthIn{startHold: "L", needs: []string{"D"}, waiting: []string{"full"}}, "held", "L"},
-		{"then a need", healthIn{needs: []string{"D", "E"}, waiting: []string{"full"}}, "held", "D"},
-		{"one agent waits", healthIn{waiting: []string{"wall"}}, "held", "1 agent waits for an account: a usage limit"},
-		{"two wait", healthIn{waiting: []string{"wall", "full"}}, "held", "2 agents wait for an account: a usage limit"},
-		{"three wait", healthIn{waiting: []string{"full", "wall", "full"}}, "held", "3 agents wait for an account: no room to start"},
+		{"nothing", healthIn{}, Health{Level: "ok"}},
+		{"paused first", healthIn{paused: "P", held: []machineWait{mini}, needs: []string{"D"}, waiting: []string{"full"}},
+			Health{Level: "held", Text: "P", Kind: "pause"}},
+		{"then a held start", healthIn{held: []machineWait{mini}, needs: []string{"D"}, waiting: []string{"full"}},
+			Health{Level: "held", Text: "1 agent waits: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1"}},
+		{"counted on the first one's machine", healthIn{held: []machineWait{mini, air, mini}},
+			Health{Level: "held", Text: "2 agents wait: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1"}},
+		{"then a need", healthIn{needs: []string{"D", "E"}, waiting: []string{"full"}}, Health{Level: "held", Text: "D", Kind: "need"}},
+		{"one agent waits", healthIn{waiting: []string{"wall"}}, Health{Level: "held", Text: "1 agent waits for an account: a usage limit", Kind: "account"}},
+		{"two wait", healthIn{waiting: []string{"wall", "full"}}, Health{Level: "held", Text: "2 agents wait for an account: a usage limit", Kind: "account"}},
+		{"three wait", healthIn{waiting: []string{"full", "wall", "full"}},
+			Health{Level: "held", Text: "3 agents wait for an account: no room to start", Kind: "account"}},
 	}
 	for _, c := range cases {
-		if level, text := healthOf(c.in); level != c.level || text != c.text {
-			t.Errorf("%s: %s %q, want %s %q", c.name, level, text, c.level, c.text)
+		if got := healthOf(c.in); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
 }
@@ -75,5 +82,22 @@ func TestHealthCountsAnAgentWaitingOnEachAccountReason(t *testing.T) {
 		if h.Level != want.Level || h.Text != want.Text {
 			t.Errorf("%s: %s %q, want %s %q", reason, h.Level, h.Text, want.Level, want.Text)
 		}
+	}
+}
+
+// A machine at its CPU limit holds health only through an agent whose start it holds now, said with the count and the machine's id.
+func TestHealthHoldsForAMachineOnlyWhileItHoldsAStart(t *testing.T) {
+	e := testEnv(t)
+	e.MachineBusy = func() string { return loadgate.Busy("Mac mini is at its CPU limit") }
+	e.AgentMachine = func(string) string { return "n1" }
+	teamtest.Seed(t, e.Home, "bob")
+	if h, err := e.Health(); err != nil || h.Level != "ok" {
+		t.Fatalf("over its limit with no start held: %+v %v", h, err)
+	}
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(?, ?, 1)`, teamtest.Key(t, e.Home, "bob"),
+		`{"status":{"state":"waiting","reason":"load","text":"`+loadgate.Busy("Mac mini is at its CPU limit")+`"}}`)
+	h, err := e.Health()
+	if err != nil || h.Level != "held" || h.Text != "1 agent waits: Mac mini is at its CPU limit" || h.Kind != "machine" || h.Machine != "n1" {
+		t.Fatalf("a held start: %+v %v", h, err)
 	}
 }

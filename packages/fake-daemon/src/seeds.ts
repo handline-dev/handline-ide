@@ -406,6 +406,7 @@ export const BY_NAME = [
   'installing-git',
   'git-install-failed',
   'cluster3',
+  'machine-hold',
   'move',
   'usage-real',
 ];

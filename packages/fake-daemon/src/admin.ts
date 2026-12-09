@@ -60,6 +60,9 @@ export class FakeAdmin {
     })),
   ];
 
+  /** DaemonStatus.health, absent while null. */
+  health: object | null = null;
+
   /** The machine's own needs-you items in daemon.status (a full disk). */
   machineNeeds: MachineNeed[] = [];
 

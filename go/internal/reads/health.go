@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/status"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -39,11 +40,20 @@ func (h *HealthClock) at(level string, now, started int64) int64 {
 	return h.since
 }
 
-// Health is DaemonHealth; Since is unix seconds.
+// Health is DaemonHealth; Since is unix seconds. Kind is what holds (a healthKind), Machine the node id of a machine hold.
 type Health struct {
-	Level, Text string
-	Since       int64
+	Level, Text   string
+	Since         int64
+	Kind, Machine string
 }
+
+// The DaemonHealth kinds: what a held level is about.
+const (
+	kindPause   = "pause"
+	kindMachine = "machine"
+	kindNeed    = "need"
+	kindAccount = "account"
+)
 
 // Health is DaemonStatus.health as it stands: the daemon's health check reads it alone, and daemon.status with the rest.
 func (e *Env) Health() (Health, error) {
@@ -54,25 +64,34 @@ func (e *Env) Health() (Health, error) {
 	var in healthIn
 	for _, n := range e.listAgents() {
 		var view struct {
-			Status struct{ Reason string } `json:"status"`
+			Status struct{ Reason, Text string } `json:"status"`
 		}
 		if v, ok := stored[n]; ok && json.Unmarshal(v, &view) == nil {
 			if _, waits := accountWait[view.Status.Reason]; waits {
 				in.waiting = append(in.waiting, view.Status.Reason)
+			}
+			if cause := loadgate.BusyCause(view.Status.Text); view.Status.Reason == status.Load && cause != "" {
+				in.held = append(in.held, machineWait{cause, e.agentMachine(n)})
 			}
 		}
 	}
 	if p, _ := pause.Get(e.DB, time.Now()); p != nil {
 		in.paused = pause.Text(*p)
 	}
-	if r := e.resources(); r != nil {
-		in.startHold, _ = r["start_hold"].(string)
-	}
 	for _, n := range e.machineNeeds() {
 		in.needs = append(in.needs, needLine(n.(map[string]any)))
 	}
-	level, text := healthOf(in)
-	return Health{level, text, e.HealthClock.at(level, time.Now().Unix(), e.Started.Unix())}, nil
+	h := healthOf(in)
+	h.Since = e.HealthClock.at(h.Level, time.Now().Unix(), e.Started.Unix())
+	return h, nil
+}
+
+// agentMachine is the node id of the machine agent's sessions open on, "" when no one says.
+func (e *Env) agentMachine(agent string) string {
+	if e.AgentMachine == nil {
+		return ""
+	}
+	return e.AgentMachine(agent)
 }
 
 // needLine is a needs_you item as health says it: a line that stays the same while the need does, so the topic is not told each time
@@ -93,28 +112,53 @@ var accountWait = map[string]string{
 }
 
 func (h Health) view() map[string]any {
-	return map[string]any{"level": h.Level, "text": h.Text, "since": ts(h.Since)}
+	v := map[string]any{"level": h.Level, "text": h.Text, "since": ts(h.Since)}
+	if h.Kind != "" {
+		v["kind"] = h.Kind
+	}
+	if h.Machine != "" {
+		v["machine"] = h.Machine
+	}
+	return v
 }
 
-// healthIn is what DaemonHealth is made from: each held cause's text ("" for none) and the waiting agents' status reasons in name order.
+// machineWait is an agent whose start its machine's CPU limit holds now: the machine's own words and its node id.
+type machineWait struct{ cause, machine string }
+
+// healthIn is what DaemonHealth is made from: the pause's text ("" for none), the needs, and in name order the agents a CPU limit holds
+// and the waiting agents' status reasons.
 type healthIn struct {
-	paused, startHold string
-	needs, waiting    []string
+	paused         string
+	held           []machineWait
+	needs, waiting []string
 }
 
-// healthOf is DaemonHealth's level and text: held for the first cause that holds work back, else ok.
-func healthOf(in healthIn) (level, text string) {
+// healthOf is DaemonHealth: held for the first cause that holds work back, else ok. A CPU limit holds only while it holds a start, and
+// its line counts the agents it holds on the first one's machine.
+func healthOf(in healthIn) Health {
 	switch {
 	case in.paused != "":
-		return healthHeld, in.paused
-	case in.startHold != "":
-		return healthHeld, in.startHold
+		return Health{Level: healthHeld, Text: in.paused, Kind: kindPause}
+	case len(in.held) > 0:
+		first, count := in.held[0], 0
+		for _, w := range in.held {
+			if w.machine == first.machine {
+				count++
+			}
+		}
+		return Health{Level: healthHeld, Text: agentsWait(count) + ": " + first.cause, Kind: kindMachine, Machine: first.machine}
 	case len(in.needs) > 0:
-		return healthHeld, in.needs[0]
-	case len(in.waiting) == 1:
-		return healthHeld, "1 agent waits for an account: " + accountWait[in.waiting[0]]
-	case len(in.waiting) > 1:
-		return healthHeld, fmt.Sprintf("%d agents wait for an account: %s", len(in.waiting), accountWait[in.waiting[0]])
+		return Health{Level: healthHeld, Text: in.needs[0], Kind: kindNeed}
+	case len(in.waiting) > 0:
+		return Health{Level: healthHeld, Text: agentsWait(len(in.waiting)) + " for an account: " + accountWait[in.waiting[0]], Kind: kindAccount}
 	}
-	return healthOK, ""
+	return Health{Level: healthOK}
+}
+
+// agentsWait is "1 agent waits" or "n agents wait".
+func agentsWait(n int) string {
+	if n == 1 {
+		return "1 agent waits"
+	}
+	return fmt.Sprintf("%d agents wait", n)
 }
