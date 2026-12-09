@@ -206,6 +206,7 @@ var Defs = []Def{
 	// Screen capture
 	surface(widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, defaultOff), Off)),
 	surface(cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, defaultOff)),
+	num(settings.ScreenGiveBackKey, "Give a held screen back after", "Screen capture", both, 0, int64(settings.ScreenGiveBackDefaultS)),
 	// Claude Code
 	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
 	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),

@@ -45,7 +45,7 @@ func (h *Hub) closeCall(c *rpc.Conn, params map[string]any) (any, error) {
 	h.init()
 	held := h.heldLocked(k)
 	h.mu.Unlock()
-	if i := slices.IndexFunc(held, func(hd *hold) bool { return hd.name != callerName(c) }); i >= 0 {
+	if i := slices.IndexFunc(held, func(hd *hold) bool { return hd.name != HolderName(c) }); i >= 0 {
 		return nil, rpc.Refused(held[i].name+" has the "+pageWord(k.source), "input_holder", "")
 	}
 	if k.source != Window {

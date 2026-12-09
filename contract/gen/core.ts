@@ -384,6 +384,8 @@ export type SettingsValues = {
   move_background_wait_s?: number;
   /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent. */
   cost_ask_times?: number;
+  /** How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. */
+  screen_give_back_s?: number;
   /** Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent. */
   notice_digest_s?: number;
   /** Input price per million tokens by model-name pattern, laid over the built-in table; an entry that is not a positive number is ignored. */
@@ -498,6 +500,8 @@ export type SettingsChanges = {
   move_background_wait_s?: number | null;
   /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default). */
   cost_ask_times?: number | null;
+  /** How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. null removes the key (back to the default). */
+  screen_give_back_s?: number | null;
   /** Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent. null removes the key (back to the default). */
   notice_digest_s?: number | null;
   /** Input price per million tokens by model-name pattern, laid over the built-in table; an entry that is not a positive number is ignored. null removes the key (back to the default). */

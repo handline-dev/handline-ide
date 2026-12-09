@@ -40,7 +40,8 @@ export type ScreenBox = {
 };
 
 export type ScreenInput = {
-  kind: "mouse" | "wheel" | "key" | "text";
+  /** button: a device's button (sim only); rotate: turns the device (sim only). */
+  kind: "mouse" | "wheel" | "key" | "text" | "button" | "rotate";
   /** mouse: move, down or up; key: down or up. */
   action?: "move" | "down" | "up";
   x?: number;
@@ -59,6 +60,10 @@ export type ScreenInput = {
   text?: string;
   /** Alt 1, Ctrl 2, Meta 4, Shift 8, summed. */
   modifiers?: number;
+  /** A button event's: refused on a platform without it (an iOS Simulator has only home). */
+  name?: "home" | "back" | "appswitch";
+  /** A rotate event's: the way the device turns to. */
+  to?: "portrait" | "left" | "right" | "upsidedown";
 };
 
 export interface ScreenMethods {

@@ -226,3 +226,36 @@ func TestAPersonsTouchesAndTypingGoThroughTheDriver(t *testing.T) {
 		t.Error("input after Stop was taken")
 	}
 }
+
+func TestAPersonsButtonAndTurnGoThroughTheDriverAndAButtonTheDeviceLacksIsRefused(t *testing.T) {
+	d := newDriver(t, "a")
+	c := castOn(t, d)
+	if err := c.Start(func(screenpipe.Frame) {}, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Stop()
+	for _, name := range []string{"back", "appswitch"} {
+		if err := c.Input(screenpipe.Input{Kind: "button", Name: name}); err == nil || err.Error() != "a device on ios has no "+name+" button" {
+			t.Errorf("%s on an iPhone: %v", name, err)
+		}
+	}
+	for _, ev := range []screenpipe.Input{{Kind: "button", Name: "home"}, {Kind: "rotate", To: "left"}} {
+		if err := c.Input(ev); err != nil {
+			t.Fatalf("%+v: %v", ev, err)
+		}
+	}
+	want := []string{`{"name":"home","op":"button"}`, `{"op":"rotate","to":"left"}`}
+	deadline := time.Now().Add(hangWait)
+	for len(d.got()) < len(want) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	got := d.got()
+	if len(got) != len(want) {
+		t.Fatalf("ops %v, want %v", got, want)
+	}
+	for i, op := range got {
+		if b, _ := json.Marshal(op); string(b) != want[i] {
+			t.Errorf("op %d = %s, want %s", i, b, want[i])
+		}
+	}
+}

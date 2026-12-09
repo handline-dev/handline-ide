@@ -29,9 +29,9 @@ import (
 
 // Register adds the chat writes to the server's table.
 // tell is what follows a task the writes open or settle once it has committed; runs is the terminal host's side of the founder's `!`
-// messages (nil: none).
-func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Runner) {
-	w := &writes{e, tell, attachments.New(e.Home), runs}
+// messages (nil: none); spoke is told each person's chat message that went to an agent (nil: no one is).
+func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Runner, spoke func(c *rpc.Conn, agent string)) {
+	w := &writes{e, tell, attachments.New(e.Home), runs, spoke}
 	s.Register("chat.send", rpc.Method{Waits: true, Handler: w.send, Refresh: w.refreshSend})
 	s.Register("chat.send_now", rpc.Method{Waits: true, Handler: w.sendNow})
 	s.Register("chat.cancel", rpc.Method{Handler: w.cancel})
@@ -48,6 +48,14 @@ type writes struct {
 	tell   taskwrites.Teller
 	images *attachments.Store
 	runs   Runner
+	spoke  func(c *rpc.Conn, agent string)
+}
+
+// said tells spoke a person's message to agent that went.
+func (w *writes) said(c *rpc.Conn, agent string, err error) {
+	if err == nil && w.spoke != nil && actor.IsPerson(c.Caller.Actor()) {
+		w.spoke(c, agent)
+	}
 }
 
 func badParam(message, field string) *rpc.Error {
@@ -288,7 +296,9 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if task != nil {
-		return w.sendTask(c, agent, body, task)
+		out, err := w.sendTask(c, agent, body, task)
+		w.said(c, agent, err)
+		return out, err
 	}
 	body = strings.TrimSpace(textsafe.Text(body))
 	if cmdruns.IsCommand(body) && c.Caller.Role == "owner" { // a command runs on the daemon's machine: the founder's, as shell.open
@@ -336,6 +346,7 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	if m, ok := out.(map[string]any); ok && receipt != nil {
 		m["receipt"] = receipt
 	}
+	w.said(c, agent, err)
 	return w.awaitTyped(c, out, err)
 }
 

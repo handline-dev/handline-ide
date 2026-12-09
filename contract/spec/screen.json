@@ -132,8 +132,11 @@
        "mouse",
        "wheel",
        "key",
-       "text"
-      ]
+       "text",
+       "button",
+       "rotate"
+      ],
+      "description": "button: a device's button (sim only); rotate: turns the device (sim only)."
      },
      "action": {
       "type": "string",
@@ -184,6 +187,25 @@
      "modifiers": {
       "type": "integer",
       "description": "Alt 1, Ctrl 2, Meta 4, Shift 8, summed."
+     },
+     "name": {
+      "type": "string",
+      "enum": [
+       "home",
+       "back",
+       "appswitch"
+      ],
+      "description": "A button event's: refused on a platform without it (an iOS Simulator has only home)."
+     },
+     "to": {
+      "type": "string",
+      "enum": [
+       "portrait",
+       "left",
+       "right",
+       "upsidedown"
+      ],
+      "description": "A rotate event's: the way the device turns to."
      }
     },
     "required": [

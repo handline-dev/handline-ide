@@ -48,7 +48,8 @@ func keyOf(c *rpc.Conn, params map[string]any, own bool) (key, error) {
 	return key{agent, source}, nil
 }
 
-func callerName(c *rpc.Conn) string {
+// HolderName is the name a hold taken on c is kept under.
+func HolderName(c *rpc.Conn) string {
 	n, _ := c.Caller.Info["name"].(string)
 	return n
 }
@@ -148,14 +149,20 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if ev.OnDevice() && k.source != "sim" {
+		return nil, bad("a "+pageWord(k.source)+" has no buttons to press or turn", "event")
+	}
 	h.mu.Lock()
 	h.init()
 	hd := h.holds[h.holdKey(k)]
+	if hd != nil && hd.name == HolderName(c) {
+		hd.last = h.now()
+	}
 	h.mu.Unlock()
 	switch {
 	case hd == nil:
 		return nil, rpc.Refused(k.agent+" has the "+pageWord(k.source)+": take it first", "input_holder", "")
-	case hd.name != callerName(c):
+	case hd.name != HolderName(c):
 		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
 	}
 	ch := h.watching(c, k)
@@ -191,18 +198,26 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	if h.watching(c, k) == nil {
 		return nil, rpc.Refused("attach the "+k.source+" first", "state", "")
 	}
-	name := callerName(c)
+	name := HolderName(c)
+	idle := h.idleFor(k.agent)
 	h.mu.Lock()
 	hk := h.holdKey(k) // under mu: a tab let go of meanwhile ends this hold after it (Unhold), never before
 	hd := h.holds[hk]
 	switch {
 	case hd != nil && hd.name == name:
+		hd.last = h.now()
 	case hd != nil && !force:
 		h.mu.Unlock()
 		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
 	default:
 		refused := hd != nil && hd.refused
-		h.holds[hk] = &hold{kind: callerKind(c), name: name, since: h.now(), refused: refused, watched: true}
+		if hd != nil && hd.stopIdle != nil {
+			hd.stopIdle()
+		}
+		now := h.now()
+		mine := &hold{kind: callerKind(c), name: name, person: c.Caller.Key, since: now, refused: refused, watched: true, last: now}
+		h.holds[hk] = mine
+		h.idleLocked(hk, k, mine, idle)
 	}
 	h.mu.Unlock()
 	h.holderChanged(hk)
@@ -231,7 +246,7 @@ func (h *Hub) giveBackCall(c *rpc.Conn, params map[string]any) (any, error) {
 		hk = k
 	}
 	h.mu.Unlock()
-	if hd != nil && hd.name != callerName(c) {
+	if hd != nil && hd.name != HolderName(c) {
 		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
 	}
 	if err := h.giveBackWith(hk, func() error { return h.release(k, ch, hk != k) }); err != nil {

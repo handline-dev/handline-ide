@@ -8,6 +8,7 @@ import (
 	"net"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,6 +37,9 @@ type rig struct {
 	home string
 	env  *supervisor.Env
 	runs Runner
+
+	spokeMu sync.Mutex
+	spoke   []string
 }
 
 func newRig(t *testing.T) *rig {
@@ -48,7 +52,7 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { d.Close() })
 	teamtest.Seed(t, home, "alice", "bob")
 	env := &supervisor.Env{DB: d, Home: home, Log: func(string, ...any) {}, Ports: supervisor.Ports{Evaluate: fakeEval{}}}
-	return &rig{t, d, home, env, nil}
+	return &rig{t: t, db: d, home: home, env: env}
 }
 
 // server serves as agent, named as teamtest names it ("" for the founder), the way the daemon does: a who word becomes its key.
@@ -58,7 +62,11 @@ func (r *rig) server(agent string) *rpc.Server {
 	}
 	s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB, s.Names = r.db, teamtest.DB(r.t, r.home)
-	Register(s, r.env, r.env, r.runs)
+	Register(s, r.env, r.env, r.runs, func(_ *rpc.Conn, agent string) {
+		r.spokeMu.Lock()
+		r.spoke = append(r.spoke, agent)
+		r.spokeMu.Unlock()
+	})
 	return s
 }
 
@@ -133,6 +141,20 @@ func (r *rig) request(requester, target, body string) int64 {
 		r.t.Fatal(err)
 	}
 	return rid
+}
+
+// A person's message that goes to an agent is told on, so the screens they hold of it go back; an agent's and a refused one are not.
+func TestAPersonsMessageIsToldOn(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.result(r.one(r.server(""), "chat.send", `{"agent":"alice","body":"hi","request_id":"p1"}`))
+	r.one(r.server(""), "chat.send", `{"agent":"nobody","body":"hi","request_id":"p2"}`)
+	r.one(r.server("bob"), "chat.send", `{"agent":"alice","body":"hi","request_id":"p3"}`)
+	r.spokeMu.Lock()
+	defer r.spokeMu.Unlock()
+	if len(r.spoke) != 1 || r.spoke[0] != r.k("alice") {
+		t.Errorf("told %v", r.spoke)
+	}
 }
 
 func TestSendWritesTheMessageOnceAndRefusesWhatIsNotASend(t *testing.T) {

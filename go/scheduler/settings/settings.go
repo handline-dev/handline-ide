@@ -31,6 +31,24 @@ func (s *Settings) MoveBackgroundWaitS(agent string) int64 {
 	return n
 }
 
+// ScreenGiveBackKey is how long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to
+// the agent. Global and per agent; 0 keeps it until they give it back.
+const ScreenGiveBackKey = "screen_give_back_s"
+
+// ScreenGiveBackDefaultS is ScreenGiveBackKey when neither the agent nor config.yaml sets it.
+const ScreenGiveBackDefaultS = 30
+
+// ScreenGiveBackS is ScreenGiveBackKey: the agent's own, 0 included, then config.yaml's, then ScreenGiveBackDefaultS.
+func (s *Settings) ScreenGiveBackS(agent string) int64 {
+	if n, ok := nonNegative(s.agentConfig(agent)[ScreenGiveBackKey]); ok {
+		return n
+	}
+	if n, ok := nonNegative(s.config()[ScreenGiveBackKey]); ok {
+		return n
+	}
+	return ScreenGiveBackDefaultS
+}
+
 // CostAskTimesKey: when a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on
 // why. Global and per agent; 0, the default, asks nothing.
 const CostAskTimesKey = "cost_ask_times"
