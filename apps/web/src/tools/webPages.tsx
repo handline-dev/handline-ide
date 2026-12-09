@@ -134,7 +134,7 @@ export function webPage(tab: string) {
     load(url: string): boolean {
       const w = WEBVIEW ? (el() as Webview | null) : null;
       if (!w) return false;
-      void w.loadURL(url).catch(() => undefined);
+      void w.loadURL(url).catch(() => undefined); // a failed load shows as the page's own failure (WebFailed)
       return true;
     },
     /** Null for an iframe, or a webview not loaded yet. */
@@ -295,7 +295,7 @@ function tellShell(tab: string) {
       const open = opens.get(tab);
       void shell()
         ?.webTab?.({ tab, id: el.getWebContentsId(), ...(open ? { open } : {}) })
-        .catch(() => undefined);
+        .catch(() => undefined); // background bookkeeping the person did not ask for: no toast
       opens.delete(tab);
     } catch {
       /* not ready yet: dom-ready tells */
@@ -438,7 +438,7 @@ function serveAgents() {
     else if (n.kind === 'webtab_key') barKeys.emit(n.tab, n.act);
     else webAgents.apply(n);
   });
-  void sh.webTabsReady().catch(() => undefined);
+  void sh.webTabsReady().catch(() => undefined); // background bookkeeping the person did not ask for: no toast
   return () => {
     off();
     removeEventListener('focusin', keep, { capture: true });

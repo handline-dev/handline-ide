@@ -1,11 +1,10 @@
-import { useAgentOptions, useDirectory, useNewAgentForm, useOperation, useRead, why } from '@handline/app-data';
+import { useAgentOptions, useDirectory, useNewAgentForm, useOperation, useRead } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
 import { Check, Eye, Plus } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
-import { Refs } from '#src/ui/refs.tsx';
 import { OperationProgress } from '#src/ui/OperationProgress.tsx';
 import { AddFolder, FolderName } from '#src/WorkspaceFolders.tsx';
 
@@ -62,7 +61,6 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
   const { f, set, ready, send, create } = useNewAgentForm(ws.key, (operation, name) => setStarted({ operation, name }));
   const defaultName = useAgentOptions().data?.default_names?.[ws.key] ?? '';
   if (started) return <Progress {...started} workspace={ws.key} close={close} />;
-  const error = create.error ? why(create.error) : null;
   const submitAgent = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     send();
@@ -79,11 +77,6 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
       <Field label="Folder">
         <Folders wsKey={ws.key} picked={f.folder} pick={(p) => set('folder', p)} />
       </Field>
-      {error && (
-        <p className="text-sm text-danger">
-          <Refs text={error} />
-        </p>
-      )}
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={() => close()}>Cancel</Button>
         <Button type="submit" variant="primary" icon={<Plus />} disabled={!ready} busy={create.isPending}>

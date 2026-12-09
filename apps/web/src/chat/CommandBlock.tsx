@@ -69,7 +69,7 @@ export function CommandRunBar({
         {run?.state === 'running' && !waiting ? (
           <OpenTerminal terminal={run.terminal} />
         ) : (
-          <Button variant="ghost" size="sm" disabled={waiting} onClick={() => void start()}>
+          <Button variant="ghost" size="sm" busy={waiting} onClick={() => void start()}>
             {run ? <RotateCw size={14} /> : <Play size={14} />}
             {run ? 'Run again' : 'Run in terminal'}
           </Button>

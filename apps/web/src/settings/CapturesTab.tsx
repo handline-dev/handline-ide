@@ -4,6 +4,7 @@ import { Camera, ImageOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ago, useNow } from '#src/format/time.ts';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ImageViewer } from '#src/viewer/ImageViewer.tsx';
@@ -37,14 +38,14 @@ export function CapturesTab() {
       keep="settings-captures"
       title="Captures"
       action={
-        <Button disabled={history.isFetching} onClick={() => void history.refetch()}>
+        <Button busy={history.isFetching} onClick={() => void history.refetch()}>
           Refresh
         </Button>
       }
     >
       <div className="flex flex-col rounded-lg border border-border px-4">
         {history.isPending && <p className="py-3 text-sm text-muted">Looking…</p>}
-        {history.isError && <p className="py-3 text-sm text-danger">Load failed</p>}
+        {history.isError && <LoadFailed what="Captures" error={history.error} busy={history.isFetching} retry={history.refetch} />}
         {history.isSuccess && rows.length === 0 && <p className="py-3 text-sm text-muted">None yet</p>}
         {rows.map((r) => (
           <button

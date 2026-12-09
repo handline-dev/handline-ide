@@ -19,7 +19,7 @@ export function useService() {
     shell()
       ?.build?.()
       .then((r) => live && r.ok && setBuild(r))
-      .catch(() => {});
+      .catch(() => {}); // no build info: the row shows none
     return () => {
       live = false;
     };

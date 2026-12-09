@@ -1,5 +1,7 @@
 // A video a comment carries, played in a window: from its thumbnail in the chat or on a sub-task's Result tab.
 import { useAttachmentUrl } from '@handline/app-data';
+import { useState } from 'react';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 
 export function playVideo(id: string, name: string) {
@@ -11,8 +13,9 @@ export function playVideo(id: string, name: string) {
 }
 
 function Player({ id }: { id: string }) {
-  const { url, failed } = useAttachmentUrl(id, { thumb: false });
-  if (failed) return <p className="pb-4 text-sm text-danger">Video didn't load</p>;
+  const [attempt, setAttempt] = useState(0);
+  const { url, failed } = useAttachmentUrl(id, { thumb: false, attempt });
+  if (failed) return <LoadFailed what="Video" className="pb-4" retry={() => setAttempt((n) => n + 1)} />;
   return url ? (
     <video src={url} controls autoPlay className="mb-4 w-full rounded-md bg-fg" />
   ) : (

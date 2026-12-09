@@ -22,6 +22,7 @@ import {
 } from '#src/terminal/core.ts';
 import { traceResize } from '#src/terminal/trace.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
 const SKELETON_DELAY_MS = 150;
 const SKELETON_MIN_MS = 300;
@@ -52,7 +53,7 @@ export function TerminalTab({ agent }: { agent: string }) {
   if (!q.data)
     return (
       <div className="grid min-h-0 flex-1 place-items-center bg-term-bg text-xs text-term-ink">
-        {q.isError && `${word} did not load: ${reasonOf(q.error)}`}
+        {q.isError && <LoadFailed what={word} error={q.error} busy={q.isFetching} retry={q.refetch} layout="page" />}
       </div>
     );
   return <BytesTab agent={agent} detail={q.data} />;
@@ -259,7 +260,7 @@ function BytesTab({
         stage.removeEventListener('keydown', leave);
         off();
         if (live.current) {
-          void store.client.bytes.close(key).catch(() => {});
+          void store.client.bytes.close(key).catch(() => {}); // the daemon closes an unread stream itself
         }
         live.current = null;
         keep(key, { stage, pane, quiet, title });

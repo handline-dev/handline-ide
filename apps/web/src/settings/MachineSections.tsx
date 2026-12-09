@@ -105,7 +105,12 @@ export function MachineSections() {
                 <span className="min-w-0 flex-1 truncate">{nameOf(a.name)}</span>
                 <span className="w-24 text-right tabular-nums text-muted">{Math.round(a.cpu_pct)}% of a core</span>
                 <span className="w-16 text-right tabular-nums text-muted">{bytesText(a.rss_bytes)}</span>
-                <Button disabled={m.pending !== null} onClick={() => run(key, () => m.stop(a.name))} aria-label={`Stop ${nameOf(a.name)}`}>
+                <Button
+                  busy={m.pending === key}
+                  disabled={m.pending !== null}
+                  onClick={() => run(key, () => m.stop(a.name))}
+                  aria-label={`Stop ${nameOf(a.name)}`}
+                >
                   Stop
                 </Button>
               </div>

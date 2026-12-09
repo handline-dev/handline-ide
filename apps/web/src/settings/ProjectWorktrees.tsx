@@ -9,6 +9,7 @@ import { Pin } from 'lucide-react';
 import { ago } from '#src/format/time.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
 type Desk = Methods['desks.list']['result']['desks'][number];
 const num = (d: Desk) => Number(/(?<n>\d+)$/.exec(d.name)?.groups?.n ?? Number.MAX_SAFE_INTEGER);
@@ -45,7 +46,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
       <div>
         <h3 className="text-sm font-medium text-fg">Worktrees</h3>
       </div>
-      {read.isError && <p className="text-xs text-danger">Could not read the folders: {String(read.error)}</p>}
+      {read.isError && <LoadFailed what="Worktrees" error={read.error} busy={read.isFetching} retry={read.refetch} />}
       {read.data && !desks.length && <p className="text-xs text-muted">No folders yet</p>}
       {desks.length > 0 && (
         <div className="max-h-96 overflow-auto rounded-md border border-border">

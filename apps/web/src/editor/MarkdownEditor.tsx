@@ -242,7 +242,7 @@ export function MarkdownEditor({
         if (settle) {
           clearTimeout(settle);
           const v = view.current;
-          if (v && sendableUpdates(v.state).length) void source.write(v.state.doc.toString(), etag).catch(() => {});
+          if (v && sendableUpdates(v.state).length) void source.write(v.state.doc.toString(), etag).catch(() => {}); // the editor is gone: nowhere to say it
         }
       };
     }
@@ -428,7 +428,7 @@ function shared({
     // Already had (a pull or a behind came first): dropped. One that skips ahead asks for what is between.
     if (n.version <= have) return;
     const from = n.version - n.updates.length;
-    if (from > have) return void pull().catch(() => {});
+    if (from > have) return void pull().catch(() => {}); // the next change asks again
     take(n.updates.slice(have - from));
   });
   say('loading');

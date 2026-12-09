@@ -8,7 +8,7 @@ import { goAgent } from '#src/layout/openTab.tsx';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { repoName } from '#src/NewWorkspace.tsx';
 import { freeName } from '#src/newTeam.ts';
-import { usePicked, type Picked } from '#src/onboarding/data/picked.ts';
+import { setPicked, usePicked, type Picked } from '#src/onboarding/data/picked.ts';
 import { closeOnboarding, useAiTools } from '#src/onboarding/data/progress.ts';
 import { factCards, LOOK_AROUND, workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { Choice, StepView } from '#src/onboarding/StepView.tsx';
@@ -44,11 +44,15 @@ export function AgentStep() {
   const clone = useWrite('folder.clone');
   const started = useStarting();
   const busy = create.isPending || clone.isPending || !!started;
-  const failed = (e: unknown) => toastFailed('Not started', e);
   const make = (name: string, folder?: string) =>
     create.mutate(
       { name, ...(folder ? { folder } : {}), ...(account ? { account } : {}) },
-      { onSuccess: (r) => setStarting({ operation: (r as { operation: string }).operation, task }), onError: failed },
+      {
+        onSuccess: (r) => {
+          setPicked(null);
+          setStarting({ operation: (r as { operation: string }).operation, task });
+        },
+      },
     );
   const copyThen = (url: string, name: string) => {
     const done = clonedPath(url);
@@ -61,7 +65,6 @@ export function AgentStep() {
           keepCloned(url, path);
           make(name, path);
         },
-        onError: failed,
       },
     );
   };
@@ -103,7 +106,8 @@ function Starting({ start }: { start: Start }) {
   const sendError = p.ask.error;
   useEffect(() => {
     if (state !== 'failed' && !sendError) return;
-    toastFailed('Not started', sendError ?? p.op?.message ?? '');
+    // A refused send is already a toast (the write's own); only the operation's failure is said here.
+    if (state === 'failed') toastFailed('Not started', p.op?.message ?? '');
     setStarting(null);
   }, [state, sendError, p.op?.message]);
   const dir = useDirectory();
