@@ -87,9 +87,9 @@ test('a move held on background work names the job and how long it has waited, a
 
 test('the wait line counts down to the reset, a minute at least', () => {
   const now = Date.parse('2026-11-25T13:54:00Z');
-  assert.equal(waitLine('alpha', '2026-11-25T13:59:00Z', now), 'Waiting for alpha to reset · 5m left');
-  assert.equal(waitLine('alpha', '2026-11-25T13:54:10Z', now), 'Waiting for alpha to reset · 1m left');
-  assert.equal(waitLine('alpha', null, now), 'Waiting for alpha to reset');
+  assert.equal(waitLine('alpha', '2026-11-25T13:59:00Z', now), 'alpha resets · 5m left');
+  assert.equal(waitLine('alpha', '2026-11-25T13:54:10Z', now), 'alpha resets · 1m left');
+  assert.equal(waitLine('alpha', null, now), 'alpha resets');
 });
 
 test('accountLabel names an account by its label, by its key when it has none or is not listed', () => {

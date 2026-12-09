@@ -126,7 +126,7 @@ export const isEscapeChord = (e: Pick<KeyboardEvent, 'ctrlKey' | 'shiftKey' | 'm
 /** The tooltip of a marker: what the daemon typed, or who did what to the input. */
 export function markerLabel(m: Notifications['marker']): string {
   const who = m.actor?.name ?? 'someone';
-  return m.kind === 'daemon_typed' ? `daemon typed: ${m.text ?? ''}` : `${who}: ${m.text ?? 'took a control action'}`;
+  return m.kind === 'daemon_typed' ? `Handline typed: ${m.text ?? ''}` : `${who}: ${m.text ?? 'took a control action'}`;
 }
 
 const LOCK_RETRIES = 8;

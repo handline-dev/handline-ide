@@ -43,7 +43,7 @@ export function usePageShot(page: { id(): number | null }) {
   const pick = async () => {
     if (picking !== null) return void shell()?.cancelPick?.(picking);
     const id = page.id();
-    if (id === null) return toast('No element: the page is not showing', { tone: 'warning' });
+    if (id === null) return toast('Page not showing', { tone: 'warning' });
     setPicking(id);
     const r = await shell()?.pickElement?.(id);
     setPicking(null);

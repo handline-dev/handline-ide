@@ -14,7 +14,7 @@ export function restartWords(c: Change) {
   const what = c.model && c.effort ? `${c.model} at ${c.effort} effort` : (c.model ?? `${c.effort} effort`);
   return {
     title: c.model ? `Switch to ${what}?` : `Change effort to ${c.effort}?`,
-    message: `When it is next idle, it hands off and starts a new conversation on ${what}, without the cache it has now.`,
+    message: `New conversation on ${what} when idle`,
     confirm: c.model ? 'Switch' : 'Change',
   };
 }

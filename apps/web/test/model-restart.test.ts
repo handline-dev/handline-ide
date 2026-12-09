@@ -4,7 +4,7 @@ import { asksFirst, restartWords } from '#src/chat/agent/ModelChip.tsx';
 it('an effort change says it hands off and starts a new conversation on the new effort', () => {
   const w = restartWords({ effort: 'max' });
   expect(w.title).toBe('Change effort to max?');
-  expect(w.message).toBe('When it is next idle, it hands off and starts a new conversation on max effort, without the cache it has now.');
+  expect(w.message).toBe('New conversation on max effort when idle');
   expect(w.confirm).toBe('Change');
 });
 

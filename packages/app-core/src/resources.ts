@@ -23,7 +23,7 @@ export function useRows(r: Resources | null | undefined): { rows: UseRow[]; tota
   const cpu = rows.reduce((n, x) => n + x.cpuPct, 0);
   const rss = rows.reduce((n, x) => n + x.rss, 0);
   const n = rows.length;
-  return { rows, total: `${n} agent${n === 1 ? '' : 's'} · CPU ${Math.round(cpu)}% · memory ${bytesText(rss)}` };
+  return { rows, total: `${n} agent${n === 1 ? '' : 's'} · CPU ${Math.round(cpu)}% · ${bytesText(rss)}` };
 }
 
 /** Agents by what they use now, heaviest first: CPU, then memory, then name, so the list holds still between equal reads. */

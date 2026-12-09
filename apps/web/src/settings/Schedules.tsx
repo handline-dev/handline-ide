@@ -103,7 +103,7 @@ function LastRun({ fire }: { fire: Schedule['fires'][number] }) {
     <button
       type="button"
       {...open}
-      title={`Sent ${clockOrDay(fire.at)}. Open it among the chat's messages.`}
+      title={`Sent ${clockOrDay(fire.at)} · open in the chat`}
       className="flex items-center gap-1 rounded text-fg underline-offset-2 hover:underline"
     >
       <Ago at={fire.at} />

@@ -29,7 +29,7 @@ export function creditsMonthWords(spent: Record<string, number> | null | undefin
   const parts = Object.entries(spent ?? {})
     .filter(([, n]) => n > 0)
     .map(([c, n]) => `+${money(n, c)}`);
-  return parts.length ? `${parts.join(' ')} spent on usage credits this month` : null;
+  return parts.length ? `${parts.join(' ')} credits this month` : null;
 }
 
 /** An account's usage credits under its Week bar, the amount first so a narrow column wraps after it: "Usage credits $12.40 of $50.00
@@ -41,15 +41,15 @@ export function creditsLine(x: Extra | null | undefined): { text: string; spent:
   return { text: `Usage credits ${money(spent, x.currency)} ${of}`, spent: spent > 0 };
 }
 
-/** What pays once the week runs out, from the accounts' usage credits: "Then usage credits pay · $35.50 of $50.00 left this month", or
- *  "Then usage credits pay, no limit"; null when no account has credits on with some left. */
+/** What pays once the week runs out, from the accounts' usage credits: "Then credits · $35.50 of $50.00 left", or
+ *  "Then credits, no limit"; null when no account has credits on with some left. */
 export function creditsThenWords(extras: readonly (Extra | null | undefined)[]): string | null {
   const on = extras.filter((x): x is Extra => !!x?.on && (x.cap === null || x.cap > (x.spent ?? 0)));
   if (!on.length) return null;
-  if (on.some((x) => x.cap === null)) return 'Then usage credits pay, no limit';
+  if (on.some((x) => x.cap === null)) return 'Then credits, no limit';
   const currency = on[0].currency;
   const same = on.filter((x) => x.currency === currency);
   const cap = same.reduce((n, x) => n + (x.cap ?? 0), 0);
   const left = same.reduce((n, x) => n + (x.cap ?? 0) - (x.spent ?? 0), 0);
-  return `Then usage credits pay · ${money(left, currency)} of ${money(cap, currency)} left this month`;
+  return `Then credits · ${money(left, currency)} of ${money(cap, currency)} left`;
 }

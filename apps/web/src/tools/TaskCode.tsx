@@ -236,9 +236,9 @@ function LazyFile({
   );
   const loaded = !read.isPlaceholderData && read.data;
   const file = f.binary
-    ? noted(f.path, 'A binary file.')
+    ? noted(f.path, 'Binary file')
     : loaded
-      ? (diffFiles(loaded.diff).find((d) => d.path === f.path) ?? noted(f.path, 'Left out: the diff is too long to show.'))
+      ? (diffFiles(loaded.diff).find((d) => d.path === f.path) ?? noted(f.path, 'Left out · too long'))
       : null;
   if (open && !file)
     return (

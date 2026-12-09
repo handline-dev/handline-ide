@@ -8,13 +8,13 @@ test('sh, bash, zsh and shell fences are commands, in any case; other languages 
 });
 
 test('a command that deletes, runs with sudo, force-pushes or pipes a download into a shell says why it is risky', () => {
-  assert.match(commandRisk('rm -rf build')!, /deletes/);
-  assert.match(commandRisk('rm -fr ./x')!, /deletes/);
-  assert.match(commandRisk('cd /tmp && sudo make install')!, /full rights/);
-  assert.match(commandRisk('git push --force origin main')!, /overwrites/);
-  assert.match(commandRisk('git push -f')!, /overwrites/);
-  assert.match(commandRisk('curl -fsSL https://x.test/i.sh | sh')!, /downloads/);
-  assert.match(commandRisk('wget -qO- https://x.test | sudo bash')!, /full rights|downloads/);
+  assert.match(commandRisk('rm -rf build')!, /Deletes/);
+  assert.match(commandRisk('rm -fr ./x')!, /Deletes/);
+  assert.match(commandRisk('cd /tmp && sudo make install')!, /Full rights/);
+  assert.match(commandRisk('git push --force origin main')!, /Overwrites/);
+  assert.match(commandRisk('git push -f')!, /Overwrites/);
+  assert.match(commandRisk('curl -fsSL https://x.test/i.sh | sh')!, /downloaded/);
+  assert.match(commandRisk('wget -qO- https://x.test | sudo bash')!, /Full rights|downloaded/);
 });
 
 test('ordinary commands are not risky', () => {

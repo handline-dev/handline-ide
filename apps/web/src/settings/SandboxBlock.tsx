@@ -35,7 +35,7 @@ export const without = (text: string, line: string) =>
     .map((a) => a.line)
     .join('\n');
 
-const words = (a: Allowance) => (a.kind === 'cert' ? 'Go tools may use the macOS certificate check' : a.value);
+const words = (a: Allowance) => (a.kind === 'cert' ? 'Go tools: macOS certificate check' : a.value);
 
 /** Its sandbox switch, then what the sandbox lets it do beyond package registries, each row's x removing it. */
 export function Sandbox({ agent }: { agent: string }) {
@@ -48,10 +48,7 @@ export function Sandbox({ agent }: { agent: string }) {
   const remove = (a: Allowance) =>
     void set.setAsync('sandbox_allow', without(text, a.line), { agent }).catch((e: unknown) => toastFailed('Did not remove', e));
   return (
-    <Block
-      title="Sandbox"
-      note="What it may do beyond package registries, added when it asks and you allow. A removal holds from its next fresh session."
-    >
+    <Block title="Sandbox" note="Beyond package registries">
       <Setting title="Run in a sandbox">
         <Toggle label="Run in a sandbox" on={on} disabled={set.isPending} onChange={(v) => set.set('sandbox', v, { agent })} />
       </Setting>

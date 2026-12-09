@@ -214,13 +214,7 @@ export function ByAgent({ win }: { win: Win }) {
       )}
       {mine && (
         <div className="pl-5" title="Claude outside agents, and usage poll">
-          <Ranked
-            name={NO_AGENT}
-            sub="Outside any agent, and the usage poll"
-            figures={figures(mine)}
-            fill={size(mine) / top}
-            tone="bg-muted"
-          />
+          <Ranked name={NO_AGENT} sub="No agent · usage poll" figures={figures(mine)} fill={size(mine) / top} tone="bg-muted" />
         </div>
       )}
     </div>

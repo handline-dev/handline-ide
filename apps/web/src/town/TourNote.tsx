@@ -6,7 +6,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 export function TourNote({ teams, onLook, onClose }: { teams: number; onLook: () => void; onClose: () => void }) {
   return (
     <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-border bg-bg py-1 pr-1 pl-3 shadow-popover">
-      <span className="text-sm">{teams === 1 ? 'Your team is here' : `Your ${teams} teams are here`}</span>
+      <span className="text-sm">{teams === 1 ? 'Your workspace is here' : `Your ${teams} workspaces are here`}</span>
       <Button onClick={onLook}>Look around</Button>
       <IconButton label="Close" onClick={onClose}>
         <X size={16} />

@@ -103,8 +103,7 @@ function Readout({ o, name }: { o: Data; name?: string }) {
   const out = left === null || name !== undefined ? null : poolRunsOut(o);
   const reset = out && resetAfter(o, out);
   const then =
-    out &&
-    (creditsThenWords((o.budget?.accounts ?? []).map((a) => a.extra)) ?? (reset && `Then agents wait for the reset ${resetAt(reset)}`));
+    out && (creditsThenWords((o.budget?.accounts ?? []).map((a) => a.extra)) ?? (reset && `Then wait for reset ${resetAt(reset)}`));
   const credits = name === undefined ? creditsMonthWords(o.budget?.extra_spent) : null;
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
@@ -130,7 +129,7 @@ function FivePlot({ five, now }: { five: Mine; now: string }) {
   return (
     <div className="flex min-w-0 flex-col">
       <UsedPlot
-        title={`5-hour${five.five_runs_out_at ? ` · runs out at ${resetAt(five.five_runs_out_at)} at this pace` : ''}`}
+        title={`5-hour${five.five_runs_out_at ? ` · runs out ${resetAt(five.five_runs_out_at)}` : ''}`}
         samples={five.five_trace}
         from={from}
         to={to}
@@ -261,7 +260,7 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
               <span
                 className="absolute -translate-y-full pr-4 text-right text-xs whitespace-nowrap text-accent"
                 style={{ right: `${100 - pct(marked.at)}%`, bottom: `${Math.min(marked.pct, 88)}%` }}
-                title={`${named(labels, marked.account)}: ${Math.round(marked.pct)}% of the week is lost at the reset ${dateTime(marked.at)} at this pace`}
+                title={`${named(labels, marked.account)}: ${Math.round(marked.pct)}% unused at reset ${dateTime(marked.at)}`}
               >
                 {Math.round(marked.pct)}% unused{marked.usd != null && ` · $${marked.usd.toFixed(2)}`}
               </span>

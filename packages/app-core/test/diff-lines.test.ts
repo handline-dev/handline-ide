@@ -246,7 +246,7 @@ test('countedFiles: each counted file with its lines, a note only where the cap 
     cut.files.map((f) => [f.path, f.rows.at(-1)?.text]),
     [
       ['a.txt', 'y'],
-      ['b.txt', 'Left out: the diff is too long to show.'],
+      ['b.txt', 'Left out · too long'],
     ],
   );
   // Not cut: a counted path the diff lacks is not said to be cut off (a path the two git runs write differently).

@@ -208,13 +208,9 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
       <div className="flex flex-wrap items-center gap-3">
         {/* The same buttons side by side; Remove alone at the right. Rename is the pencil by the name. */}
         {!out && <Login account={a} bare />}
-        <Button
-          busy={save.isPending}
-          title={a.paused ? 'New agents may start here again' : 'Agents already here keep working; new ones go to other accounts'}
-          onClick={togglePaused}
-        >
+        <Button busy={save.isPending} title={a.paused ? undefined : 'New agents go to other accounts'} onClick={togglePaused}>
           {a.paused ? <Play size={13} /> : <Pause size={13} />}
-          {a.paused ? 'Resume new agents' : 'Stop new agents'}
+          {a.paused ? 'Continue' : 'Stop new agents'}
         </Button>
         <span className="flex-1" />
         <Button variant="ghost" className="text-danger" onClick={() => void removeAccount(a)}>
@@ -234,7 +230,7 @@ export function ResumeButton({ account: a }: { account: Account }) {
   const hello = useHello();
   const resume = () =>
     void save.setAsync('paused', NOT_PAUSED, { account: a.name }).catch((e: unknown) => {
-      if (!olderCall(e, hello)) toastFailed("Couldn't resume", e);
+      if (!olderCall(e, hello)) toastFailed("Couldn't continue", e);
     });
   return (
     <Button busy={save.isPending} icon={<Play size={13} />} onClick={resume}>

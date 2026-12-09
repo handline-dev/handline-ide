@@ -172,9 +172,7 @@ export function joinRuns<R extends object>({
 
 /** The words under a message whose delivery is unknown. A ! line must not be advised to go again: that runs the command again. */
 export const maybeRanNote = (body: string) =>
-  body.startsWith('!')
-    ? 'It may or may not have run. Look at its terminal before running it again.'
-    : 'This message may or may not have run. It is not sent again; send it again yourself if it matters.';
+  body.startsWith('!') ? 'May have run · check its terminal' : 'Not resent · send it again yourself';
 
 const PLAIN_START = new Set(['launch', 'start']);
 /** One restart is one line: back-to-back session starts collapse into the last, which keeps the handoff and the cause the run was told (a plain launch is the least telling cause). */

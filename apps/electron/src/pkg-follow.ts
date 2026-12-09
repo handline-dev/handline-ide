@@ -146,7 +146,7 @@ export class Follow {
       this.endGoal();
       if (gone)
         this.o.flow.failed({
-          reason: 'The master did not finish its update.',
+          reason: 'Master update incomplete',
           retry: () => void this.press(),
           again: () => this.o.flow.idle(),
         });
@@ -191,7 +191,7 @@ export class Follow {
         if (this.ask?.version === version) this.installMaster(version);
         else this.o.flow.idle();
       };
-      this.o.flow.failed({ reason: `The release of ${version} could not be read.`, retry: again, again });
+      this.o.flow.failed({ reason: `Release ${version} unreadable`, retry: again, again });
     });
   }
 

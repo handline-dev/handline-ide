@@ -106,7 +106,7 @@ test('a move that fails says to move the app, and its button tries the move agai
   r.flow.act('restart');
   assert.equal(r.flow.view.phase, 'failed');
   assert.equal(r.flow.view.fix, 'move');
-  assert.equal(r.flow.view.reason, 'Move Handline to Applications, then update.');
+  assert.equal(r.flow.view.reason, 'Move Handline to Applications first');
   r.flow.act('retry');
   assert.equal(r.calls.filter((c) => c === 'move').length, 2);
 });

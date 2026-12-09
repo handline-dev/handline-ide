@@ -38,7 +38,7 @@ export interface DeviceInfo {
 type Failure = Fail<'bad_request' | 'unavailable'>;
 const unit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 const ID = /^[A-Za-z0-9][\w.:-]{0,79}$/; // a serial or a UDID: never starts with a dash, which a command would read as an option
-const IDB_HOW = 'Taps and typing on an iOS simulator need idb: brew install facebook/fb/idb-companion && pip3 install fb-idb';
+const IDB_HOW = 'Taps need idb: brew install facebook/fb/idb-companion && pip3 install fb-idb'; // copy-ok: the install command
 
 /** Booted simulators out of `simctl list devices booted -j`. */
 export function bootedSims(json: string): DeviceInfo[] {
@@ -185,8 +185,8 @@ export class Devices {
     ios: (pt: (f: number, side: 'width' | 'height') => string) => string[],
   ): Promise<{ ok: true } | Failure> {
     const size = this.sizes.get(t.key);
-    if (!size) return unavailable('There is no picture of the device yet.');
-    if (t.kind === 'ios' && !t.id) return unavailable('Pick a simulator first.');
+    if (!size) return unavailable('No picture yet');
+    if (t.kind === 'ios' && !t.id) return unavailable('Pick a simulator first');
     try {
       if (t.kind === 'android') {
         await this.exec(this.adb, [...(t.id ? ['-s', t.id] : []), 'shell', ...android((f, side) => Math.round(f * size[side]))]);
@@ -234,10 +234,6 @@ export class Devices {
 }
 
 const androidWhy = (err: unknown): string =>
-  (err as NodeJS.ErrnoException).code === 'ENOENT'
-    ? 'adb is not installed here (looked in the Android SDK and on the PATH).'
-    : 'No Android emulator or device is running. Start one and it shows here.';
+  (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'adb is not installed' : 'No Android emulator or device running';
 const iosWhy = (err: unknown): string =>
-  (err as NodeJS.ErrnoException).code === 'ENOENT'
-    ? 'Xcode is not installed here, so there is no iOS simulator to show.'
-    : 'No iOS simulator is booted. Boot one and it shows here.';
+  (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'Xcode is not installed' : 'No iOS simulator booted';

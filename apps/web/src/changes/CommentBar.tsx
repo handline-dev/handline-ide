@@ -54,7 +54,7 @@ export function TaskCommentBar({ task }: { task: number }) {
     drafts.drop(sent.map((c) => c.id));
     if (route.via === 'reopen') {
       const note = lineCommentsSummary(sent, readWith);
-      await reopen.mutateAsync({ task, note }).catch(failed('The comments are on the task, but it did not reopen'));
+      await reopen.mutateAsync({ task, note }).catch(failed("Sent · couldn't reopen"));
     }
     setBusy(false);
   };
@@ -63,11 +63,11 @@ export function TaskCommentBar({ task }: { task: number }) {
       Sending gives <Who k={route.answers} /> your answer and the turn back
     </>
   ) : route.via === 'reopen' ? (
-    'The task is done: sending opens it again, with these as one comment on it'
+    'Done · sending reopens it'
   ) : t.review?.ready ? (
-    'Sent as one comment that asks its agent; the task stays Ready. Send back takes them too.'
+    'To its agent · stays Ready'
   ) : (
-    'Sent as one comment on the task'
+    'One comment on the task'
   );
   return <Bar count={n} says={says} label={route.label} busy={busy} onSend={() => void send()} />;
 }

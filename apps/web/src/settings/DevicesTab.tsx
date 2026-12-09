@@ -85,7 +85,7 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
 function AllDevices({ q }: { q: Devices }) {
   return (
     <Block title="Every other device">
-      <Setting title="Turn off on battery" note="Back on when plugged in again.">
+      <Setting title="Turn off on battery" note="Back on when plugged in">
         <Toggle
           label="Turn off on battery"
           on={q.battery}
@@ -93,7 +93,7 @@ function AllDevices({ q }: { q: Devices }) {
           onChange={(on) => void q.setBattery(on).catch(refused)}
         />
       </Setting>
-      <Setting title="Take the master's build" note="A Mac on another build restarts on the master's.">
+      <Setting title="Take the master's build" note="Restarts on the master's build">
         <Toggle
           label="Take the master's build"
           on={q.buildAuto}

@@ -369,7 +369,7 @@ test("Make this Mac the master makes the cluster's engine its master: reached at
   assert.equal(w.links[0].current().master.host, '127.0.0.1:50100'); // the next connect goes to it
   assert.deepEqual(c.doors()[0], { addr: '127.0.0.1:50100', fp: '' });
   await assert.rejects(c.promote(id), /master already/);
-  await assert.rejects(c.leave(id), /make another of its machines the master first/);
+  await assert.rejects(c.leave(id), /make another of its devices the master first/);
   assert.equal(w.engines[0].state, 'running');
   const again = new Clusters(w.d); // after a restart it is still this cluster's master
   await again.start();

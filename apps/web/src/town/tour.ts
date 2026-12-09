@@ -52,9 +52,9 @@ export const DEMO_HOUSE: House = {
 export type Stop = { title: string; text: string; spot: string | null };
 
 export const STOPS: Stop[] = [
-  { title: 'A demo office', text: 'Example people, not your teams.', spot: null },
-  { title: 'Working', text: 'builder is on a task. The bar shows its steps done.', spot: `${DEMO}:builder` },
-  { title: 'Your turn', text: 'writer needs your answer. Click it to open its chat.', spot: `${DEMO}:writer` },
-  { title: 'Idle', text: 'With nothing to do, scout rests on the sofa.', spot: `${DEMO}:scout` },
+  { title: 'A demo office', text: 'Example people, not yours', spot: null },
+  { title: 'Working', text: 'builder works · bar shows steps', spot: `${DEMO}:builder` },
+  { title: 'Your turn', text: 'writer waits · click to answer', spot: `${DEMO}:writer` },
+  { title: 'Idle', text: 'Nothing to do · scout rests', spot: `${DEMO}:scout` },
   { title: 'Your desk', text: 'Your turn lands here', spot: 'mine' },
 ];

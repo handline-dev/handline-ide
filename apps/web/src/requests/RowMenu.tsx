@@ -127,7 +127,7 @@ export function useRowActions() {
       return s?.status === 'rejected' ? [{ r, why: s.reason as unknown }] : [];
     });
     if (failed.length === 1) sayRefusal(failed[0].why);
-    else if (failed.length) toast(`${failed.length} of ${rows.length} could not be ${what}.`, { tone: 'warning' });
+    else if (failed.length) toast(`${failed.length} of ${rows.length} not ${what}`, { tone: 'warning' });
     return failed.flatMap((f) => f.r.keys);
   };
   type On = { keys: string[]; task: number };

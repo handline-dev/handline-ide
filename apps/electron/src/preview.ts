@@ -142,9 +142,7 @@ export async function capturePage(
   const own = ownPage(e, origin, id);
   if (!own.ok) return own;
   const image = await own.page.capturePage();
-  return image.isEmpty()
-    ? { ok: false, code: 'unavailable', message: 'The page is blank.' }
-    : { ok: true, png: image.toPNG().toString('base64') };
+  return image.isEmpty() ? { ok: false, code: 'unavailable', message: 'Blank page' } : { ok: true, png: image.toPNG().toString('base64') };
 }
 
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each

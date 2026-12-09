@@ -112,7 +112,7 @@ export const ICON_SPEC = {
   taskDone: ['CircleCheck', 'Done'],
   taskDiscarded: ['CircleX', 'Discarded'],
   taskPending: ['CircleDot', 'Pending'],
-  unsaved: ['Circle', 'Not yet on the daemon'],
+  unsaved: ['Circle', 'Not saved yet'],
   edit: ['Pencil', 'Edit'],
   play: ['Play', 'Start'],
   sortAsc: ['ArrowUp', 'Ascending'],

@@ -165,7 +165,7 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                 trail={
                   <span className="flex items-center gap-1.5">
                     {(queuedBehind(agent) ?? 0) > 0 && (
-                      <span className="flex items-center gap-0.5" title="tasks queued">
+                      <span className="flex items-center gap-0.5" title="tasks waiting">
                         <ListChecks size={12} />
                         {queuedBehind(agent)}
                       </span>

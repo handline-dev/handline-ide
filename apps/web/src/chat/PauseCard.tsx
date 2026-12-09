@@ -32,7 +32,7 @@ function Card({ task, more, onAccepted }: { task: number; more: number; onAccept
       <div className="flex gap-2.5">
         <Pause size={16} className="mt-0.5 shrink-0 text-warning" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-fg">{machine ? `${machine} is paused, so this waits:` : 'New work is paused, so this waits:'}</p>
+          <p className="text-fg">{machine ? `${machine} paused · this waits` : 'New work paused · this waits'}</p>
           <p className="truncate text-muted">
             T{task} {title}
             {more > 0 && ` and ${more} more`}
@@ -47,7 +47,7 @@ function Card({ task, more, onAccepted }: { task: number; more: number; onAccept
         >
           Run just this
         </Button>
-        <Button busy={busy === 'all'} onClick={() => act('all', () => resume.mutateAsync({}), 'Did not resume')}>
+        <Button busy={busy === 'all'} onClick={() => act('all', () => resume.mutateAsync({}), "Couldn't resume")}>
           Resume all
         </Button>
       </div>

@@ -2,10 +2,10 @@
 import { useNameOf } from '@handline/app-data';
 import type { AgentView as Agent } from '@handline/client';
 import { Crown } from 'lucide-react';
-import { activityOf } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { ActivityIcon, LABEL } from '#src/ui/activityIcon.tsx';
+import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { ACTIVITY_WORD, activityOf } from '#src/layout/agentList.ts';
 import { useFigureRow } from '#src/ui/Face.tsx';
 import { Face as Figure } from '#src/town/mode.tsx';
 
@@ -36,7 +36,7 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
         </span>
         <span className="flex items-center gap-1 truncate text-xs text-muted">
           <ActivityIcon act={act} />
-          {LABEL[act]}
+          {ACTIVITY_WORD[act]}
         </span>
         <span className={`truncate text-xs ${a.task ? 'text-fg' : 'text-muted'}`}>{a.task ? a.task.title : 'No task'}</span>
       </span>

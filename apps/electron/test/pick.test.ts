@@ -261,7 +261,7 @@ test('a page with more nodes than the cap is refused before anything of it is re
   click(f);
   const r = await going;
   assert.equal(failed(r), 'unavailable');
-  assert.match((r as { message: string }).message, /too large to pick from: it holds 101 nodes, and picking reads pages of up to 100\./);
+  assert.match((r as { message: string }).message, /Too large: 101 nodes, limit 100/);
   // Counted, collected once in case a page left behind was counted too, counted again: nothing else.
   assert.deepEqual(f.log.slice(7), ['Memory.getDOMCounters', 'HeapProfiler.collectGarbage', 'Memory.getDOMCounters', 'detach']);
   released(f);
@@ -280,7 +280,7 @@ test('a page with more nodes than the cap is refused before anything of it is re
   await armed(vast);
   click(vast);
   const most = NODE_CAP.toLocaleString('en-US');
-  assert.ok(((await no) as { message: string }).message.endsWith(`holds 3,000,000 nodes, and picking reads pages of up to ${most}.`));
+  assert.ok(((await no) as { message: string }).message.endsWith(`3,000,000 nodes, limit ${most}`));
   assert.ok(!vast.log.includes('DOM.getDocument') && !vast.log.includes('DOM.getOuterHTML') && !vast.log.includes('capturePage'));
 });
 
@@ -307,7 +307,7 @@ test('a page that does not say how large it is, or grows past the cap while it i
   click(silent);
   const quiet = await s;
   assert.equal(failed(quiet), 'unavailable');
-  assert.match((quiet as { message: string }).message, /did not say how large/);
+  assert.match((quiet as { message: string }).message, /Page size unknown/);
   assert.ok(!silent.log.includes('DOM.getDocument') && !silent.log.includes('capturePage'));
   released(silent);
 
@@ -319,7 +319,7 @@ test('a page that does not say how large it is, or grows past the cap while it i
   click(grown);
   const r = await g;
   assert.equal(failed(r), 'unavailable');
-  assert.match((r as { message: string }).message, /too large to pick from: picking reads pages of up to 10\./);
+  assert.match((r as { message: string }).message, /Too large: limit 10/);
   assert.ok(!grown.log.includes('DOM.getOuterHTML') && !grown.log.includes('capturePage'));
   released(grown);
 });
@@ -346,7 +346,7 @@ test('a pick ends, and lets go of the page, when no click comes, the page moves 
         f.emit('detach', {}, 'replaced_with_devtools');
       },
       'cancelled',
-      /developer tools took over/,
+      /Developer tools took over/,
     ],
   ];
   for (const [what, end, code, message] of ends) {

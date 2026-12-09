@@ -57,7 +57,7 @@ test('a ready update is a row with Restart now, which restarts; a put-off one st
   expect(box.textContent).toBe('');
   for (const phase of ['ready', 'later'] as const) {
     s.send(view(phase));
-    expect(box.textContent).toContain('A Handline update is ready.');
+    expect(box.textContent).toContain('Update ready');
     press('Restart now');
     await act(async () => {}); // the call settles and the button is free again
   }
@@ -68,7 +68,7 @@ test('while it builds the row shows the step; a failure offers Try again; idle h
   const s = fakeShell();
   s.send(view('preparing', { step: 'Building (2 of 3)' }));
   expect(box.textContent).toBe('Building (2 of 3)');
-  s.send(view('failed', { reason: 'The disk is full.' }));
+  s.send(view('failed', { reason: 'Disk full' }));
   press('Try again');
   expect(s.updateAct).toHaveBeenCalledWith('retry');
   s.send(view('idle'));

@@ -14,9 +14,7 @@ function Progress({ operation, name, workspace, close }: { operation: string; na
   // The daemon's result names the new agent as workspace/name, never by its key.
   const made = (op?.result as { agent?: string } | null)?.agent?.split('/').pop() ?? name;
   const key = useDirectory().agents.find((a) => a.name === made && a.workspace === workspace)?.key;
-  return (
-    <OperationProgress operation={operation} failed="The create failed." ready={!!key} onDone={() => close(key)} close={() => close()} />
-  );
+  return <OperationProgress operation={operation} failed="Not created" ready={!!key} onDone={() => close(key)} close={() => close()} />;
 }
 
 /** The workspace's folders to work in, one row each with a git or plain-folder mark; the picked one checked; Add folder last. */

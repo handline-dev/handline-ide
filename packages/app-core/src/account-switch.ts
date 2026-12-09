@@ -56,11 +56,11 @@ const firstStep = (w: string): string =>
         ? `Wait for ${w.slice(12)} to end`
         : `Wait for ${w}`;
 
-/** The wait's line: "Waiting for alpha to reset · 5m left"; the clock time it resets at is the line's hover. */
+/** The wait's line: "alpha resets · 5m left"; the clock time it resets at is the line's hover. */
 export const waitLine = (from: string, until: string | null, now = Date.now()): string =>
   until && !Number.isNaN(Date.parse(until))
-    ? `Waiting for ${from} to reset · ${shortSpan(Math.max(60, (Date.parse(until) - now) / 1000))} left`
-    : `Waiting for ${from} to reset`;
+    ? `${from} resets · ${shortSpan(Math.max(60, (Date.parse(until) - now) / 1000))} left`
+    : `${from} resets`;
 
 type Acct = { name: string; five_hour: Window | null; weekly: Window | null };
 

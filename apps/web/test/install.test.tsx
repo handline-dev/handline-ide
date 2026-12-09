@@ -52,7 +52,7 @@ describe('NeedsGit', () => {
   it('after an install that ended with git still missing: says so, with Install again', async () => {
     machine.missing = [{ ...GIT, install: { terminal: 'w1', ended: true } }];
     await mount(<NeedsGit>the picker</NeedsGit>);
-    expect(el.textContent).toContain('git did not install.');
+    expect(el.textContent).toContain('git not installed');
     expect(button('Install git')).toBeDefined();
   });
 });

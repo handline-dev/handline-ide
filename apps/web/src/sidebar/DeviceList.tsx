@@ -37,7 +37,7 @@ export function DeviceList({ close }: { close: () => void }) {
       ? void hold(false).catch(refused)
       : void confirm({
           title: 'Turn all devices off?',
-          message: 'Nothing new starts. Turns in progress finish.',
+          message: 'Nothing new starts · turns finish',
           confirmText: 'Turn off',
           run: () => hold(true),
         });

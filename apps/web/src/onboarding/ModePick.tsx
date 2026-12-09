@@ -9,7 +9,7 @@ const MODES: { mode: AppMode; name: string; line: string; picture: string }[] = 
   {
     mode: 'town',
     name: 'Town',
-    line: 'Your agents in an office you can walk around',
+    line: 'An office you walk around',
     picture: `${import.meta.env.BASE_URL}first/town.png`,
   },
   { mode: 'ide', name: 'IDE', line: 'Chats, tasks and terminals in lists', picture: `${import.meta.env.BASE_URL}first/ide.png` },

@@ -48,7 +48,7 @@ export function SharedRuns() {
   const drop = (run: Run) =>
     confirm({
       title: `Remove ${run.name}?`,
-      message: 'Paused turns now run to their end; nothing waits for it again.',
+      message: 'Paused turns run to their end',
       confirmText: 'Remove',
       icon: <Trash2 size={14} />,
       danger: true,

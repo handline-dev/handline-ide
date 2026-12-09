@@ -167,13 +167,13 @@ export class DaemonClient extends SessionControl {
       this.closing = true;
       throw new RpcError(
         'protocol',
-        `The daemon speaks protocol ${hello.protocol} (needs client ${hello.min_client}+); this client speaks ${PROTOCOL}.`,
-        { reason: 'Open the Handline app.' },
+        `Handline service speaks protocol ${hello.protocol} (needs client ${hello.min_client}+); this client speaks ${PROTOCOL}`,
+        { reason: 'Open the Handline app' },
       );
     }
     const founder = typeof this.opts.founder === 'function' ? this.opts.founder() : this.opts.founder;
     if (founder && hello.role !== 'owner')
-      throw new RpcError('transport', `the daemon took this app as ${hello.role}: no founder key accepted`);
+      throw new RpcError('transport', `Handline service took this app as ${hello.role}: your key was not accepted`);
     belowFloor(this.opts.master, hello);
     this.hello = hello;
     // Pending writes go first with their old ids and request_ids: a daemon that already did one

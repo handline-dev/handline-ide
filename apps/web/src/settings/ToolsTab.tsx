@@ -10,9 +10,9 @@ import { canInstall, InstallButton, Installing } from '#src/install/install.tsx'
 
 // @sort-keys
 const FOR: Record<string, string> = {
-  claude: 'Claude Code, which runs the agents.',
-  codex: 'Codex, which can run agents too.',
-  git: 'Version control. Every agent works on its own branch.',
+  claude: 'Runs the agents',
+  codex: 'Can run agents too',
+  git: 'A branch per agent',
 };
 
 export function ToolsTab() {

@@ -42,7 +42,7 @@ test('agents are heaviest first with a totals line', () => {
     rows.map((r) => r.agent),
     ['b', 'c', 'a'],
   );
-  assert.equal(total, '3 agents · CPU 97% · memory 800 MB');
+  assert.equal(total, '3 agents · CPU 97% · 800 MB');
 });
 
 test('agents are listed heaviest first: CPU, then memory, then name', () => {

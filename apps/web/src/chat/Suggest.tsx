@@ -109,7 +109,7 @@ export function useSuggest({
     if (!m) return false;
     const c = commands.find((x) => x.name === m.name);
     if (!c) {
-      setRefused({ text, why: `No command /${m.name}. Type / to see them.` });
+      setRefused({ text, why: `No command /${m.name}` });
       return true;
     }
     if (c.takes && !m.arg?.trim()) {
@@ -147,6 +147,6 @@ export function useSuggest({
   );
 
   // A `/word` no command starts with is said as it is typed, not only when sent.
-  const unknown = slash && !commands.some((c) => c.name.startsWith(slash)) ? `No command /${slash}. Type / to see them.` : null;
+  const unknown = slash && !commands.some((c) => c.name.startsWith(slash)) ? `No command /${slash}` : null;
   return { menu, onKeyDown, command, refused: unknown ?? (refused?.text === draft ? refused.why : null) };
 }

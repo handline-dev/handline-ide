@@ -11,9 +11,9 @@ import { Toggle } from '#src/ui/Toggle.tsx';
 const KINDS = [
   { key: 'push_allow', title: 'Allow', sample: ['Allow a command · shop', 'api: Add the refund endpoint'] },
   { key: 'push_decide', title: 'Decide', sample: ['Decide · shop', 'lead: Which payment provider first?'] },
-  { key: 'push_review', title: 'Review', sample: ['Review · shop', 'web: Fix the cart overflow on phones'] },
-  { key: 'push_done', title: 'Done', sample: ['Done · shop', 'web: Fix the cart overflow on phones'] },
-  { key: 'push_by_hand', title: 'Do by hand', sample: ['Do by hand · shop', 'api: Log in to the payment dashboard'] },
+  { key: 'push_review', title: 'Review', sample: ['Review · shop', 'web: Fix the cart overflow on phones'] }, // copy-ok: a sample task title
+  { key: 'push_done', title: 'Done', sample: ['Done · shop', 'web: Fix the cart overflow on phones'] }, // copy-ok: a sample task title
+  { key: 'push_by_hand', title: 'Do by hand', sample: ['Do by hand · shop', 'api: Log in to the payment dashboard'] }, // copy-ok: a sample task title
 ] as const;
 
 const SOUND = { key: 'push_sound', title: 'Sound' } as const;
@@ -50,7 +50,7 @@ export function NotificationsTab() {
   const busy = !settings.isSuccess || save.isPending;
   const sendTestNotification = () => {
     try {
-      new Notification('Handline', { body: 'This is how a notification looks.' });
+      new Notification('Handline', { body: 'Test notification' });
     } catch {
       // Some platforms only show them from a service worker.
     }

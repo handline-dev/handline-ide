@@ -34,7 +34,7 @@ export function useMachines() {
   const device = useThisDevice();
   return {
     many: nodes.length > 1,
-    name: (id: string) => byId.get(id)?.name ?? 'another machine',
+    name: (id: string) => byId.get(id)?.name ?? 'another device',
     // A joined app reaches the master as a paired device: its own machine is the node of its device, not the daemon's.
     self: (id: string) => (device ? byId.get(id)?.device === device : !!byId.get(id)?.self),
   };

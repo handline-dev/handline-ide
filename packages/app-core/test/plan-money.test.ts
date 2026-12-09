@@ -17,7 +17,7 @@ test("an agent's plan money is its week share of its account's weekly budget", (
 });
 
 test('the top line names usage credits only when some were spent', () => {
-  assert.equal(creditsMonthWords({ USD: 12.4 }), '+$12.40 spent on usage credits this month');
+  assert.equal(creditsMonthWords({ USD: 12.4 }), '+$12.40 credits this month');
   assert.equal(creditsMonthWords({ USD: 0 }), null);
   assert.equal(creditsMonthWords({}), null);
   assert.equal(creditsMonthWords(undefined), null);
@@ -34,8 +34,8 @@ test("an account's usage-credit line: on with spend, on at $0, no limit, off", (
 
 test('what pays once the week runs out: the credits left over the accounts with them on, or none', () => {
   const on = { on: true, cap: 50, spent: 14.5, currency: 'USD' };
-  assert.equal(creditsThenWords([on, null]), 'Then usage credits pay · $35.50 of $50.00 left this month');
-  assert.equal(creditsThenWords([on, { ...on, cap: null }]), 'Then usage credits pay, no limit');
+  assert.equal(creditsThenWords([on, null]), 'Then credits · $35.50 of $50.00 left');
+  assert.equal(creditsThenWords([on, { ...on, cap: null }]), 'Then credits, no limit');
   assert.equal(
     creditsThenWords([
       { ...on, spent: 50 },

@@ -49,7 +49,7 @@ function Sheet() {
     show(
       confirm({
         title: 'Delete this tab?',
-        message: 'It cannot be undone.',
+        message: 'No undo',
         confirmText: 'Delete',
         icon: <Trash2 size={14} />,
         danger: true,

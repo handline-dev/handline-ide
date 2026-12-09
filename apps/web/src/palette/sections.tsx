@@ -149,7 +149,7 @@ export function useSections(query: string): { sections: Section[]; searching: bo
   const sections: Section[] = [];
   if (typed !== null) {
     const known = typed === lookedUp;
-    if (known && named.isError) sections.push({ title: 'Task', entries: [], note: `No task T${typed}.` });
+    if (known && named.isError) sections.push({ title: 'Task', entries: [], note: `No task T${typed}` });
     else sections.push({ title: 'Task', entries: [task(typed, known ? (named.data?.title ?? '') : '')] });
   }
   const go = goMatches(places, q);
@@ -163,12 +163,12 @@ export function useSections(query: string): { sections: Section[]; searching: bo
   // What is said of an empty search is said only when the list is otherwise empty: under a task or a place that answered, it would
   // read as that one's failure.
   const alone = !sections.length;
-  if (!served) said('This daemon does not serve search yet: update Handline to find tasks, comments and messages.');
+  if (!served) said('Search needs a newer Handline');
   else if (!worthSearching(q)) {
-    if (alone) said('Type one more letter to search tasks, comments and messages.');
-  } else if (current && found.isError) said('Search did not answer.');
+    if (alone) said('Type one more letter');
+  } else if (current && found.isError) said("Couldn't search");
   else if (current && found.data && !hits.length) {
-    if (alone) said(`No task, comment or message holds “${q}”.`);
-  } else if (current && found.data?.more) said('There are more. Type more of it to narrow them.');
+    if (alone) said(`Nothing holds “${q}”`);
+  } else if (current && found.data?.more) said('More · type more to narrow');
   return { sections, searching };
 }

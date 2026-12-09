@@ -109,7 +109,7 @@ function Opener({
     if (revealWebTab(id)) return;
     if (webAgents.get().owners[id] && screen.url) openTab(webOf(screen.url), 'side', id);
     else if (screen.url) openTab(webOf(screen.url), 'tab');
-    else toast('This page is in a Web tab on another Mac', { tone: 'warning' });
+    else toast('Open on another Mac', { tone: 'warning' });
   };
   const props =
     screen.source === 'window'

@@ -95,7 +95,7 @@ export function Connect({ children }: { children: ReactNode }) {
     });
     noteRetries(client);
     const s = new Store(client);
-    if (insecure) s.fail(`Refusing ${url}: use wss:// for a daemon that is not on this machine.`);
+    if (insecure) s.fail(`${url} needs wss://`);
     // What the app last read opens it at once, and while the master cannot be reached, instead of an empty frame.
     const qc = makeQueryClient();
     if (storage && !insecure) restoreKept({ kv: storage, daemon: url, store: s, qc });
@@ -130,13 +130,7 @@ export function Connect({ children }: { children: ReactNode }) {
   if (view === 'failed')
     return (
       starting ||
-      framed(
-        <Stopped
-          text={`Can't connect this window to Handline on this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
-          daemon={daemon}
-          onRetry={pairAgain}
-        />,
-      )
+      framed(<Stopped text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`} daemon={daemon} onRetry={pairAgain} />)
     );
   if (view === 'pair') return <Pair url={url} storage={storage} lost={lost} onPaired={setToken} />;
   return (
@@ -150,7 +144,7 @@ export function Connect({ children }: { children: ReactNode }) {
               daemon?.state === 'starting'
                 ? 'Starting Handline…'
                 : master.several
-                  ? `Can't reach the master${master.name ? `, ${master.name}` : ''}.`
+                  ? `Can't reach the master${master.name ? `, ${master.name}` : ''}`
                   : error
             }
             daemon={daemon}

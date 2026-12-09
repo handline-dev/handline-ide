@@ -19,7 +19,7 @@ const copy = (text: string, what: string) => void copyTo(text, `the ${what}`, { 
 const askWorktree = (name: string, held: HeldWorktree[], run: (a: WorktreeAnswer) => Promise<unknown>) =>
   choose<WorktreeAnswer>({
     title: `${name} has work in its worktree`,
-    description: `${name} has ${heldWords(held)}. Nothing is deleted until you pick.`,
+    description: `${name} has ${heldWords(held)}`,
     choices: [
       { value: 'force', label: 'Discard and delete', variant: 'danger', icon: <Trash2 /> },
       { value: 'save', label: 'Save and delete', variant: 'primary', icon: <GitBranch />, autoFocus: true },
@@ -73,9 +73,7 @@ export function AgentMenu({
     let held: HeldWorktree[] = [];
     const yes = await confirm({
       title: `Delete the ${word} agent?`,
-      message: led
-        ? `Its terminal closes and it leaves the workspace. ${nameOf(led.next_lead!)} leads ${led.name} from then on.`
-        : 'Its terminal closes and it leaves the workspace.',
+      message: led ? `Leaves the workspace · ${nameOf(led.next_lead!)} leads ${led.name}` : 'Leaves the workspace',
       confirmText: 'Delete',
       icon: <Trash2 size={14} />,
       danger: true,

@@ -89,13 +89,13 @@ export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.u
 type Named = { name?: string };
 export type UpdateSaid = { text: string; tone: 'info' | 'warning' };
 
-/** What an Update press came to, one toast each: the machines updating, each refusal with its reason, or that none had an update. */
+/** What an Update press came to, one toast each: the devices updating, each refusal with its reason, or that none had an update. */
 export function updateSaid({ updated = [], refused = [] }: { updated?: Named[]; refused?: (Named & { reason?: string })[] }): UpdateSaid[] {
   const said: UpdateSaid[] = [];
-  if (updated.length) said.push({ text: `Updating ${updated.map((u) => u.name ?? 'a machine').join(', ')}.`, tone: 'info' });
+  if (updated.length) said.push({ text: `Updating ${updated.map((u) => u.name ?? 'a device').join(', ')}`, tone: 'info' });
   for (const r of refused)
     said.push({ text: `${r.name ?? 'A device'} was not updated: ${r.reason ?? 'no reason given'}`, tone: 'warning' });
-  if (!said.length) said.push({ text: 'Nothing to update now.', tone: 'info' });
+  if (!said.length) said.push({ text: 'Nothing to update', tone: 'info' });
   return said;
 }
 
@@ -226,7 +226,7 @@ export function useDevices() {
   const setNode = <K extends 'on' | 'cpu_limit_pct'>(row: DeviceRow, key: K, value: SettingValue<K> | null) =>
     run(`${key}:${row.id}`, () => {
       const node = row.node?.id ?? (row.master ? '' : null);
-      if (node === null) return Promise.reject(new Error(`${row.name} has not joined as a machine yet`));
+      if (node === null) return Promise.reject(new Error(`${row.name} has not joined yet`));
       return setSettings.setAsync(key, value, { device: node });
     }).then(() => {});
   const setOn = (row: DeviceRow, { on }: { on: boolean }) => setNode(row, 'on', on);

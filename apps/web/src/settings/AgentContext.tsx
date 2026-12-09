@@ -33,7 +33,7 @@ export function Role({ agent }: { agent: string }) {
     );
   };
   return (
-    <Block title="Who it is" note="An edit applies when it next starts fresh.">
+    <Block title="Who it is" note="Applies from its next fresh start">
       <ul className="-mx-2 flex flex-col">
         {(['role', 'base'] as const).map((part) => (
           <li key={part} className="border-t border-border first:border-t-0">

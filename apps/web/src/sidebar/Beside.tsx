@@ -54,7 +54,7 @@ export function ScreenMark({ agent }: { agent: AgentView }) {
   if (!screens.length) return null;
   if (screens.every((s) => s.web_tab || (web && s.source === 'browser')))
     return (
-      <span className="inline-flex" title={held ? `You are using ${agent.name}'s page · it waits` : `${agent.name} is using a web page`}>
+      <span className="inline-flex" title={held ? `Yours · ${agent.name} waits` : `${agent.name} is using a web page`}>
         <Globe size={12} className="text-accent" aria-label="using a web page" />
       </span>
     );

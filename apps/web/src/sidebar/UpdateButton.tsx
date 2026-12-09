@@ -168,11 +168,11 @@ function busyLabel(u: ShellUpdate, master: string): string {
 
 function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: UpdateAct) => void; acting: UpdateAct | null; ready: boolean }) {
   const line = ready
-    ? 'A Handline update is ready.'
+    ? 'Update ready'
     : u.phase === 'failed' && u.fix
       ? u.reason
       : u.phase === 'failed'
-        ? `The update did not finish. ${u.reason}`
+        ? `Update did not finish: ${u.reason}`
         : u.step || 'Preparing an update…';
   return (
     <div className="flex items-center gap-2 px-2">

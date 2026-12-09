@@ -2,7 +2,7 @@
 // An agent's face carries its state as a dot at the bottom right; a person's has none.
 import { nameOf } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useOwnerOf } from '@handline/app-data';
-import { activityOf, type Activity } from '#src/layout/agentList.ts';
+import { ACTIVITY_WORD, activityOf, type Activity } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { goAgent } from '#src/layout/openTab.tsx';
@@ -20,15 +20,6 @@ const DOT: Record<Activity, string> = {
   waking: 'bg-success animate-pulse',
   working: 'bg-success',
   you: 'bg-warning',
-};
-const WORD: Record<Activity, string> = {
-  working: 'Working',
-  waking: 'Starting',
-  resting: 'On',
-  asleep: 'Asleep',
-  you: 'Your turn',
-  held: 'Waiting',
-  error: 'Needs attention',
 };
 
 /** An agent's state, or null for a person (or an agent not listed). */
@@ -88,8 +79,8 @@ export function Mark({ who: key, mine = false, size = 24 }: { who: string; mine?
       {act && !mine && (
         <span
           role="img"
-          aria-label={WORD[act]}
-          title={WORD[act]}
+          aria-label={ACTIVITY_WORD[act]}
+          title={ACTIVITY_WORD[act]}
           className={`absolute -right-0.5 -bottom-0.5 ${size === 16 ? 'size-2' : 'size-2.5'} rounded-full ring-2 ring-bg ${DOT[act]}`}
         />
       )}
@@ -109,7 +100,7 @@ export function AgentCard({ who }: { who: string }) {
         <Mark who={who} />
         {nameOf(who)}
       </span>
-      {act && <span className="text-muted">{WORD[act]}</span>}
+      {act && <span className="text-muted">{ACTIVITY_WORD[act]}</span>}
       {agent.task && (
         <span className="truncate text-fg">
           <span className="text-muted">T{agent.task.id}</span> {agent.task.title}

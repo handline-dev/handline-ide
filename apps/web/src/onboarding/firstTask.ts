@@ -16,19 +16,19 @@ export function factCards(
   if (!f) return [];
   return [
     ...(f.test_command
-      ? [{ title: 'Run the tests and fix what fails', note: f.test_command, task: `Run ${f.test_command} and fix what fails.` }]
+      ? [{ title: 'Run the tests and fix what fails', note: 'Its own tests', task: `Run ${f.test_command} and fix what fails.` }] // copy-ok: the agent's task
       : []),
     ...(f.issues ?? []).map((i) => ({
       title: `#${i.number} ${i.title}`,
       note: 'Open issue',
-      task: `Work on issue #${i.number}: ${i.title}`,
+      task: `Work on issue #${i.number}: ${i.title}`, // copy-ok: the agent's task
     })),
     ...(f.todos
       ? [
           {
             title: `Go through ${f.todos} TODOs`,
             note: 'TODO and FIXME comments',
-            task: 'Go through the TODO and FIXME comments, and do the ones worth doing.',
+            task: 'Go through the TODO and FIXME comments, and do the ones worth doing.', // copy-ok: the agent's task
           },
         ]
       : []),
@@ -37,10 +37,10 @@ export function factCards(
           {
             title: `Tidy ${f.uncommitted} uncommitted changes`,
             note: 'Review and commit them',
-            task: 'Review the uncommitted changes and commit them in sensible pieces.',
+            task: 'Review the uncommitted changes and commit them in sensible pieces.', // copy-ok: the agent's task
           },
         ]
       : []),
   ];
 }
-export const LOOK_AROUND = 'Look around this project and propose 3 tasks worth doing next. Read only: change nothing.';
+export const LOOK_AROUND = 'Look around and propose 3 tasks worth doing next. Read only: change nothing.'; // copy-ok: the agent's task

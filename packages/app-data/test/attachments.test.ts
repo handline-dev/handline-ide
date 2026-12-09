@@ -127,7 +127,7 @@ describe('the images a send shows before the daemon answers', () => {
 describe('whyNotImage', () => {
   it('lets PNG, JPEG, GIF and WebP up to 10 MB through, and says why not otherwise', () => {
     expect(whyNotImage({ type: 'image/webp', size: 10, name: 'a' })).toBeNull();
-    expect(whyNotImage({ type: 'image/svg+xml', size: 10, name: 'a.svg' })).toContain('only PNG');
+    expect(whyNotImage({ type: 'image/svg+xml', size: 10, name: 'a.svg' })).toContain('not PNG');
     expect(whyNotImage({ type: 'image/png', size: 11 * 1024 * 1024, name: 'big.png' })).toContain('10 MB');
     expect(whyNotImage({ type: 'image/png', size: 0, name: 'e.png' })).toContain('empty');
   });

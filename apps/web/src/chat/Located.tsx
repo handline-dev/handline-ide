@@ -24,7 +24,7 @@ export function LocatedTab({ request }: { request: number }) {
   if (found.isError && !found.data)
     return (
       <Frame>
-        <p className="text-sm text-muted">{why(found.error) || 'This message is not in a chat any more.'}</p>
+        <p className="text-sm text-muted">{why(found.error) || 'No longer in a chat'}</p>
       </Frame>
     );
   if (!found.data)

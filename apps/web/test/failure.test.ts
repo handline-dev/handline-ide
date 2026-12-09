@@ -5,12 +5,12 @@ test('a failed start reads as one plain line', () => {
   const newer = failureOf(
     'schema: db.sqlite is at schema version 133, newer than the 131 this code knows: update handline before using it',
   );
-  expect(newer).toEqual({ newer: true, title: 'Handline needs an update', line: 'Your data was saved by a newer version.' });
-  expect(failureOf('the daemon is running but has not answered for 2 minutes').line).toBe('Handline is running but not responding.');
+  expect(newer).toEqual({ newer: true, title: 'Handline needs an update', line: 'Data from a newer version' });
+  expect(failureOf('Handline service silent for 2 minutes').line).toBe('Running, not responding');
   expect(failureOf('the daemon exited (code 1)')).toEqual({
     newer: false,
     title: 'Handline could not start',
-    line: 'Handline quit while starting.',
+    line: 'Quit while starting',
   });
 });
 

@@ -57,10 +57,10 @@ function useInstalled(): [Installed | null, (c: Channel) => void, (on: boolean) 
 const offered = (u: ShellUpdate | null) => !!u?.version && !u.downloaded;
 
 function line(u: ShellUpdate | null): string {
-  if (u?.phase === 'ready' || u?.phase === 'later') return offered(u) ? 'An update is available.' : 'An update is ready.';
+  if (u?.phase === 'ready' || u?.phase === 'later') return offered(u) ? 'Update available' : 'Update ready';
   if (u?.phase === 'preparing') return u.step || 'Preparing an update…';
-  if (u?.phase === 'failed') return u.fix ? u.reason : `The update did not finish. ${u.reason}`;
-  return 'Handline is up to date.';
+  if (u?.phase === 'failed') return u.fix ? u.reason : `Update did not finish: ${u.reason}`;
+  return 'Up to date';
 }
 
 export function UpdatesBlock() {
@@ -88,7 +88,7 @@ export function UpdatesBlock() {
       {(channel || following) && (
         <>
           {channel && (
-            <Setting title="Channel" note="Stable moves when it is promoted by hand, Nightly once a day, Canary every 30 minutes.">
+            <Setting title="Channel" note="Nightly: daily · Canary: every 30 min">
               <Segmented label="Update channel" value={channel} options={UPDATE_CHANNELS} word={(c) => WORD[c]} onChange={pick} />
             </Setting>
           )}

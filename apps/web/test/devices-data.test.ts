@@ -193,13 +193,13 @@ describe('deviceRows load', () => {
 });
 
 describe('updateSaid', () => {
-  it('says the machines updating, each refusal with its reason, or that none had an update', () => {
+  it('says the devices updating, each refusal with its reason, or that none had an update', () => {
     expect(updateSaid({ updated: [{ name: 'Mac mini' }], refused: [{ name: 'Air', reason: 'it is offline' }] })).toEqual([
-      { text: 'Updating Mac mini.', tone: 'info' },
+      { text: 'Updating Mac mini', tone: 'info' },
       { text: 'Air was not updated: it is offline', tone: 'warning' },
     ]);
-    expect(updateSaid({ updated: [{ name: 'A' }, { name: 'B' }] })[0]?.text).toBe('Updating A, B.');
-    expect(updateSaid({ updated: [], refused: [] })).toEqual([{ text: 'Nothing to update now.', tone: 'info' }]);
+    expect(updateSaid({ updated: [{ name: 'A' }, { name: 'B' }] })[0]?.text).toBe('Updating A, B');
+    expect(updateSaid({ updated: [], refused: [] })).toEqual([{ text: 'Nothing to update', tone: 'info' }]);
   });
 });
 

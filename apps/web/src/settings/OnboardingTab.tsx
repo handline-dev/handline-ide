@@ -33,7 +33,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
   const detail: Record<StepId, string> = {
     ai: ready.length
       ? ready.map((r) => `${r.vendor === 'codex' ? 'Codex' : 'Claude Code'}${r.email ? ` · ${r.email}` : ''}`).join(', ')
-      : 'No AI tool is logged in yet.',
+      : 'No AI tool logged in',
     project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on ${mac.inline}` : ''}`,
     agent: agents ? `${count(agents, 'agent')}` : 'Not started',
   };

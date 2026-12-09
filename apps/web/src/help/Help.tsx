@@ -47,8 +47,8 @@ const MARKS: [ReactNode, string][] = [
   [both(<ActivityIcon act="working" />, square(SWATCH.lit)), 'Working'],
   [both(<ActivityIcon act="waking" />), 'Starting'],
   [both(<ActivityIcon act="you" />), 'Your turn'],
-  [both(<ActivityIcon act="held" />), 'Waiting on another task'],
-  [both(<ActivityIcon act="error" />, square(SWATCH.stopped)), 'Stopped on a fault'],
+  [both(<ActivityIcon act="held" />), 'Paused'],
+  [both(<ActivityIcon act="error" />, square(SWATCH.stopped)), 'Stopped'],
   [both(<ActivityIcon act="resting" />, square(SWATCH.dark)), 'Idle'],
   [both(<ActivityIcon act="asleep" />), 'Asleep'],
   [square(SWATCH.empty), 'Nobody at work'],
@@ -57,18 +57,16 @@ const MARKS: [ReactNode, string][] = [
 ];
 const PLACES: [string, string][] = [
   ['Your HQ', 'Pinned agents, your desk'],
-  ['Requests', 'What waits on you'],
+  ['Requests', 'Your turn'],
   ['Tasks', 'All tasks'],
   ['Settings', 'Accounts, agents, devices'],
-  ['Office board', 'Workspace page'],
-  ['+ New workspace', 'Add a workspace'],
 ];
 /** The first things a person does, and where each is. */
 const START: [string, string][] = [
-  ['Give work', 'Write to an agent in its chat'],
+  ['Give work', 'Tasks > New task'],
   ['New agent', '+ on a workspace heading'],
-  ['New workspace', 'Add workspace, under the agents'],
-  ['Town', 'IDE at the bottom left, then Town'],
+  ['New workspace', '+ New workspace, under the agents'],
+  ['Town', 'Bottom left: IDE > Town'],
 ];
 const APP: [ReactNode, string][] = [
   ...(PALETTE_KEYS ? [[keys(PALETTE_KEYS), 'Search'] as [ReactNode, string]] : []),

@@ -42,12 +42,12 @@ function useCreating(operation: string | null, name: string, onMade: (m: Made) =
   useEffect(() => {
     if (!ended || !listed || !lead || fired.current) return;
     fired.current = true;
-    if (op?.state === 'failed') toast(op.message ?? `${name}'s lead did not start.`, { tone: 'warning' });
+    if (op?.state === 'failed') toast(op.message ?? `${name}'s lead did not start`, { tone: 'warning' });
     onMade({ name, lead });
   });
   return {
     step: operation && op?.state !== 'failed' ? (op?.step ?? 'Starting…') : null,
-    failed: operation && op?.state === 'failed' && !listed ? (op.message ?? 'The workspace was not made.') : null,
+    failed: operation && op?.state === 'failed' && !listed ? (op.message ?? 'Workspace not made') : null,
   };
 }
 

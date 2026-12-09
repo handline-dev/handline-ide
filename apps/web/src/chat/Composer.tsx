@@ -146,9 +146,7 @@ export function Composer({
     );
   };
   // Cmd+Enter in the viewer asks for a send once its marks are in the box.
-  useSendOnAsk(attach.marked.box, () =>
-    ready ? submit() : toast('The marks are in the message; send it once its files are up.', { tone: 'warning' }),
-  );
+  useSendOnAsk(attach.marked.box, () => (ready ? submit() : toast('Files still uploading', { tone: 'warning' })));
   // The viewer's pictures in the order their numbers run: the marked ones with their marks to change, then those going up, which
   // join the end once marked.
   const viewed = [...marked.map((d) => ({ url: d.url, name: d.name })), ...shown.map((d) => ({ url: d.preview, name: d.name }))];

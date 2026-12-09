@@ -71,13 +71,10 @@ test("the review's decision shows while the pull request is open, and not after"
   assert.equal(pullReview(pr({ state: 'merged', review: 'approved' })), null);
 });
 
-test('why a pull request is not shown names the machine whose gh it is, and what to run', () => {
-  assert.match(
-    pullUnavailableText({ reason: 'gh_logged_out', text: 'x' }),
-    /gh is not logged in on the machine Handline runs on\. Run gh auth login/,
-  );
-  assert.match(pullUnavailableText({ reason: 'gh_missing', text: 'x' }), /\(gh\) is not installed on the machine Handline runs on/);
-  assert.match(pullUnavailableText({ reason: 'gone', text: 'x' }), /no such pull request, or the gh login .* cannot see it/);
+test('why a pull request is not shown names the master, whose gh it is', () => {
+  assert.equal(pullUnavailableText({ reason: 'gh_logged_out', text: 'x' }), 'Not shown: gh logged out on master');
+  assert.equal(pullUnavailableText({ reason: 'gh_missing', text: 'x' }), 'Not shown: no gh on the master');
+  assert.equal(pullUnavailableText({ reason: 'gone', text: 'x' }), 'Not shown: not found on GitHub');
   assert.equal(pullUnavailableText({ reason: 'no_repo', text: 'Name it with: hl task edit' }), 'Name it with: hl task edit');
   assert.equal(
     pullUnavailableText({ reason: 'unread_host', text: 'Pull requests on git.example are not read yet; this repository lands by push.' }),
@@ -86,6 +83,6 @@ test('why a pull request is not shown names the machine whose gh it is, and what
   assert.equal(pullUnavailableText({ reason: 'failed', text: 'gh pr: HTTP 502' }), 'Not shown: gh pr: HTTP 502');
   assert.equal(
     pullUnavailableText({ reason: 'gh_missing', text: 'x' }, 'Pull requests are not shown'),
-    'Pull requests are not shown: the GitHub CLI (gh) is not installed on the machine Handline runs on.',
+    'Pull requests are not shown: no gh on the master',
   );
 });

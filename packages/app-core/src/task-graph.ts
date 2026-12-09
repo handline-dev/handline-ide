@@ -2,7 +2,7 @@
 // draw the result (web as DOM SVG, phone with react-native-svg). An arrow goes from the task that holds to the task that waits, so
 // what is done or free sits at the top and what is blocked sinks to the bottom.
 import dagre from '@dagrejs/dagre';
-import { WAIT_WORDS, blockedBy } from '@handline/app-ui';
+import { WAIT_WORDS, waitingOn } from '@handline/app-ui';
 import type { Task } from '@handline/client';
 import { CLOSED } from '#src/task-table.ts';
 import { isPerson } from '#src/chat.ts';
@@ -44,8 +44,8 @@ const OPEN_REQUEST = ['queued', 'typed', 'landed'];
 /** Why one task waits: the tasks that hold it, else a person's open request, else its own block or hold text; null when nothing. */
 export function waitReason(t: Task, me: string, open: ReadonlySet<number>): string | null {
   const holders = (t.blocked_by ?? []).filter((n) => open.has(n));
-  if (holders.length) return blockedBy(holders);
-  if (t.requests?.some((r) => isPerson(r.to, me) && OPEN_REQUEST.includes(r.state))) return WAIT_WORDS.founder;
+  if (holders.length) return waitingOn(holders);
+  if (t.requests?.some((r) => isPerson(r.to, me) && OPEN_REQUEST.includes(r.state))) return WAIT_WORDS.you;
   return t.block_reason || t.hold_reason || null;
 }
 
@@ -79,7 +79,7 @@ export function taskGraph(tasks: readonly Task[], opts: { me: string; closed?: b
   });
   const edges = pairs.map(([from, to]): GraphEdge => {
     const e = g.edge(String(from), String(to));
-    return { from, to, label: blockedBy([from]), points: e.points };
+    return { from, to, label: waitingOn([from]), points: e.points };
   });
   const { width = 0, height = 0 } = g.graph();
   return { nodes, edges, width, height };

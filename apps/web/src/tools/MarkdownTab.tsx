@@ -34,7 +34,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
 type Mode = 'markdown' | 'rich';
-const HINT = 'Start writing. Markdown works: # heading, - list, **bold**.';
+const HINT = 'Markdown: # heading, - list, **bold**';
 const UNNAMED = 'Name it first ↑';
 const clean = (p: string) => p.trim().replace(/^\.\//, '');
 
@@ -154,7 +154,7 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
           ref={address}
           list={list}
           className="h-7 flex-1"
-          placeholder={isNew ? 'New file: type its path, or find one' : 'docs/README.md'}
+          placeholder={isNew ? 'New file path, or find one' : 'docs/README.md'}
           value={typed}
           onChange={typeAddress}
           onFocus={(e) => e.target.select()}

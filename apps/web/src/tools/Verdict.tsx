@@ -29,8 +29,8 @@ export function useVerdictPress(t: TaskDetail) {
       refresh: v.refresh,
       stale: () => {
         const now = v.review();
-        if (now === undefined) return `T${t.id} could not be read. Your answer was not sent.`;
-        return now?.ready && now.comment === asked ? null : `T${t.id} changed. Your answer was not sent.`;
+        if (now === undefined) return `T${t.id} unreadable · answer not sent`;
+        return now?.ready && now.comment === asked ? null : `T${t.id} changed · answer not sent`;
       },
       failed: sayRefusal,
     });

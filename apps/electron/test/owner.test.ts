@@ -237,7 +237,7 @@ test('a daemon that never answers, or an old gateway that would not stop, is a f
   await silent.owner.start();
   silent.owner.close();
   assert.equal(silent.owner.state, 'failed');
-  assert.match(silent.owner.reason, /running but has not answered for 2 minutes/);
+  assert.match(silent.owner.reason, /silent for 2 minutes/);
   assert.ok(silent.clock.now - 1_000_000 >= ANSWER_LIMIT_MS);
   const stuck = rig({ pid: null, answers: false, build: null, exitsAfter: 0 }, { gatewayStays: true });
   await stuck.owner.start();
@@ -299,7 +299,7 @@ test('a slow daemon that exits after the 2-minute failure says its own reason th
     return () => why.now;
   };
   await r.owner.start();
-  assert.match(r.owner.reason, /not answered for 2 minutes/);
+  assert.match(r.owner.reason, /silent for 2 minutes/);
   why.now = 'store: disk full';
   Object.assign(r.w, { pid: null });
   await until(() => r.owner.reason === 'store: disk full');
@@ -322,9 +322,9 @@ test('exitReason: the daemon’s own last line, its time dropped and the app’s
     '',
   ].join('\n');
   assert.equal(exitReason(logged, 1, null), 'schema: newer than this code knows');
-  assert.equal(exitReason('', 2, null), 'the daemon exited (code 2)');
-  assert.equal(exitReason('2026-11-25T06:40:20.000Z app: x\n', null, 'SIGKILL'), 'the daemon exited (SIGKILL)');
-  assert.equal(exitReason('2026/01/01 00:00:00 handlined: listening\n', null, 'SIGKILL'), 'the daemon exited (SIGKILL)');
+  assert.equal(exitReason('', 2, null), 'Handline service exited (code 2)');
+  assert.equal(exitReason('2026-11-25T06:40:20.000Z app: x\n', null, 'SIGKILL'), 'Handline service exited (SIGKILL)');
+  assert.equal(exitReason('2026/01/01 00:00:00 handlined: listening\n', null, 'SIGKILL'), 'Handline service exited (SIGKILL)');
   const panic = 'panic: nil map\n\ngoroutine 1 [running]:\nmain.main()\n\t/src/main.go:12 +0x1d\nexit status 2\n';
   assert.equal(exitReason(panic, 2, null), 'panic: nil map');
 });

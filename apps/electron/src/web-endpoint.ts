@@ -66,9 +66,9 @@ const HELD_EVENTS = new Set(['Network.requestWillBeSentExtraInfo', 'Network.resp
 /** Why the method is refused, or null. */
 export function refusal(method: string, params: Record<string, unknown>): string | null {
   if (!DOMAINS.has(method.split('.')[0]) || REFUSED_METHODS.has(method)) return `${method} reaches past this page`;
-  if (method === 'Page.createIsolatedWorld' && params.grantUniveralAccess) return `${method} with universal access reaches past this page`;
+  if (method === 'Page.createIsolatedWorld' && params.grantUniveralAccess) return `${method} with universal access reaches past this page`; // copy-ok: read by the agent
   if (method === 'Page.navigate' && !(typeof params.url === 'string' && attachable(params.url)))
-    return 'a web tab opens http(s) addresses only';
+    return 'a web tab opens http(s) addresses only'; // copy-ok: read by the agent
   return null;
 }
 

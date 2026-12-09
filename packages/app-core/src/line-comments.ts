@@ -149,9 +149,9 @@ function fenced(quote: readonly string[]): string[] {
 function where(c: LineComment): string {
   const path = said(c.path);
   const commit = c.commit ? ` in commit ${c.commit.slice(0, 7)}` : '';
-  if (c.moved) return `\`${path}\`${commit} (on lines that have moved or changed since; they are quoted as they stood)`;
+  if (c.moved) return `\`${path}\`${commit} (on lines that have moved or changed since; they are quoted as they stood)`; // copy-ok: written for the agent
   if (!c.lines) return `\`${path}\` (the whole file)${commit}`;
-  const old = c.lines.side === 'old' ? ' (deleted lines, numbered as before the change)' : '';
+  const old = c.lines.side === 'old' ? ' (deleted lines, numbered as before the change)' : ''; // copy-ok: written for the agent
   return `\`${path}:${span(c.lines)}\`${old}${commit}`;
 }
 

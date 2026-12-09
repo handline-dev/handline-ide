@@ -192,7 +192,7 @@ export class Clusters {
     }
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that cluster');
-    if (l.joined.led) throw new Error("this Mac is that cluster's master: make another of its machines the master first");
+    if (l.joined.led) throw new Error("this Mac is that cluster's master: make another of its devices the master first");
     if (l.promoting) throw new Error("this Mac is being made that cluster's master");
     this.live.delete(id); // a second Leave meanwhile finds nothing to leave
     this.d.changed();

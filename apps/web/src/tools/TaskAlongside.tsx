@@ -78,7 +78,7 @@ function Alongside({
   );
   return (
     <div className="flex flex-col gap-2 text-sm text-muted">
-      <p className="truncate" title={main ? `${nameOf(agent)} is busy on T${main.id}${main.title ? ` ${main.title}` : ''}` : undefined}>
+      <p className="truncate" title={main ? `${nameOf(agent)} on T${main.id}${main.title ? ` ${main.title}` : ''}` : undefined}>
         <span className="mr-1.5 inline-flex align-middle">
           <ActivityIcon act={open ? 'working' : 'resting'} />
         </span>

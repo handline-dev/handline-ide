@@ -43,7 +43,7 @@ export function WebTabIcon({ tab, base }: { tab: string; base: ReactNode }) {
   // Hovering says who has the page now.
   if (d?.held)
     return (
-      <span className="inline-flex" title={who ? `You are using this page · ${who} waits` : 'You are using this page'}>
+      <span className="inline-flex" title={who ? `Yours now · ${who} waits` : 'You are using this page'}>
         <Pause size={14} className="text-accent" aria-label="Agent paused" />
       </span>
     );

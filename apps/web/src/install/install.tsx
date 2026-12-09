@@ -56,7 +56,7 @@ export function InstallPoll() {
 export function Installing({ tool }: { tool: string }) {
   const { running, failed, terminal } = useInstall(tool);
   if (running) return <Working label={`Installing ${tool}…`} terminal={terminal} />;
-  return failed ? <Working failed label={`${tool} did not install.`} terminal={terminal} /> : null;
+  return failed ? <Working failed label={`${tool} not installed`} terminal={terminal} /> : null;
 }
 
 /** Install for `tool`, gone while its install runs. */

@@ -73,7 +73,7 @@ export function refusalLine(message: string): { text: string; open: number | nul
   const kids = /task T(?<task>\d+) still has open child tasks \((?<list>[^)]*)\)/.exec(message)?.groups;
   if (kids) {
     const first = /T(?<n>\d+)/.exec(kids.list ?? '')?.groups?.n;
-    return { text: `T${kids.task} has sub-tasks still open (${kids.list})`, open: first ? Number(first) : null };
+    return { text: `T${kids.task} has open sub-tasks (${kids.list})`, open: first ? Number(first) : null };
   }
   return { text: message, open: null };
 }

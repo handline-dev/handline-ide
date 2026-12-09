@@ -115,7 +115,7 @@ export function CommentBox({
   const giveBack = () =>
     confirm({
       title: 'Give it back with no answer?',
-      message: `${nameOf(turn?.by ?? '')} goes on without one.`,
+      message: `${nameOf(turn?.by ?? '')} goes on without one`,
       confirmText: 'Give back',
       run: () => new Promise<void>((resolve, reject) => back.give(t.id, { onSuccess: () => resolve(), onError: reject })),
     });
@@ -166,8 +166,7 @@ export function CommentBox({
       hint: 'Like 45m, 2h, 1d',
       takes: 'length',
       icon: <Timer size={14} />,
-      run: (a) =>
-        /^(\d+d)?(\d+h)?(\d+m)?$/.test(a) && a ? change({ time_box: a }) : toast('A length like 45m, 2h or 1d.', { tone: 'warning' }),
+      run: (a) => (/^(\d+d)?(\d+h)?(\d+m)?$/.test(a) && a ? change({ time_box: a }) : toast('A length: 45m, 2h, 1d', { tone: 'warning' })),
     },
     {
       name: 'discard',

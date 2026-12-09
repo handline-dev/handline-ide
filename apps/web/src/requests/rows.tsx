@@ -367,11 +367,7 @@ export function TurnLine({
       opens={opens}
       here={opens ? undefined : () => openSettings({ cluster })}
       trailing={full && answersShown(p) ? undefined : <TurnQuick p={p} />}
-      hint={
-        p.task !== null && (p.kind === 'ask' || p.kind === 'decide')
-          ? `Opens T${p.task} at ${p.agent ? `${nameOf(p.agent)}'s` : 'its'} question in Activity`
-          : undefined
-      }
+      hint={p.task !== null && (p.kind === 'ask' || p.kind === 'decide') ? `Opens the question in T${p.task}` : undefined}
       focus={login ? () => focusIn('usage', '', login) : undefined}
       onOpen={openLine}
     />
@@ -379,4 +375,4 @@ export function TurnLine({
 }
 
 /** Said when a dimmed row is clicked while the other kind is picked. */
-const APART = 'Pick one kind at a time.';
+const APART = 'One kind at a time';

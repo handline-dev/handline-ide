@@ -22,7 +22,7 @@ export function CityControls({
       style={{ right: 12 + rightCover }}
       className="absolute bottom-3 z-10 flex items-center gap-0.5 rounded-lg border border-border bg-bg p-1 shadow-popover"
     >
-      <Button variant="ghost" onClick={onToggle} title={whole ? 'Back to the close-up on you (M)' : 'See the whole town (M)'}>
+      <Button variant="ghost" onClick={onToggle} title={whole ? 'Close-up (M)' : 'Whole town (M)'}>
         {whole ? 'Follow me' : 'Whole town'}
       </Button>
       <span className="mx-0.5 h-4 w-px bg-border" />

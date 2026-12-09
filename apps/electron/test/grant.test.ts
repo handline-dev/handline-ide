@@ -30,7 +30,7 @@ test('the token is pending only while the shell is still getting it and nothing 
 });
 
 test('a failure with no reason still says that nothing started; a running or stopped daemon is no failure', () => {
-  assert.equal(grant({ token: null, ownHost: null, owner: { state: 'failed', reason: '' } }).failure, 'the daemon did not start');
+  assert.equal(grant({ token: null, ownHost: null, owner: { state: 'failed', reason: '' } }).failure, 'Handline service did not start');
   assert.equal(grant({ token: 't', ownHost: null, owner: { state: 'running', reason: '' } }).failure, null);
   assert.equal(grant({ token: 't', ownHost: null, owner: { state: 'stopped', reason: '' } }).failure, null);
 });

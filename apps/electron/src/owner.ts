@@ -34,7 +34,7 @@ export const ANSWER_LIMIT_MS = 120_000;
 /** Why the process a spawn started has exited; null while it runs. */
 export type Exited = () => string | null;
 
-const NOT_ANSWERED = 'the daemon is running but has not answered for 2 minutes';
+const NOT_ANSWERED = 'Handline service silent for 2 minutes';
 
 export interface OwnerDeps {
   /** Whether something answers on the daemon's socket. */
@@ -126,9 +126,9 @@ export class Owner {
 
   private async bringUp(): Promise<void> {
     if (this.d.attachOnly) {
-      if (!(await this.d.socketUp())) throw new Error('nothing answers on this home’s daemon socket, and this run only attaches');
+      if (!(await this.d.socketUp())) throw new Error('nothing answers on this home’s Handline service socket, and this run only attaches');
       if (!(await this.doorUp()))
-        throw new Error('the daemon answers on its socket but not on its loopback door, and this run only attaches');
+        throw new Error('Handline service answers on its socket but not on its loopback door, and this run only attaches');
       this.came = 'adopted';
       this.set('running');
       this.watch();
@@ -305,7 +305,7 @@ export class Owner {
 /** Why a started daemon exited, from what it wrote to the log since it started: its own last line (a Go log line's prefix dropped), else
  * its exit code or signal. The app's own lines there are not the daemon's. */
 export function exitReason(logged: string, code: number | null, signal: string | null): string {
-  const bare = `the daemon exited (${code !== null ? `code ${code}` : (signal ?? 'no code')})`;
+  const bare = `Handline service exited (${code !== null ? `code ${code}` : (signal ?? 'no code')})`;
   if (signal) return bare; // killed: its last line is not why
   const lines = logged.split('\n');
   const panic = lines.find((l) => l.startsWith('panic: '));
