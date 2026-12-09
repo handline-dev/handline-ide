@@ -14,7 +14,6 @@ import { Facts, HandoffLines } from '#src/chat/CompactionLine.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
 import { AccountName, useAccountLabel } from '#src/usage/AccountName.tsx';
 import { clockOrDay } from '#src/format/time.ts';
@@ -39,7 +38,7 @@ export function MoveSteps({ agent }: { agent: string }) {
   if (!s || !m) return null;
   const n = m.steps.length;
   const step = `${m.at + 1}/${n} ${m.steps[m.at].name} · ${stepWaited(s.since, tick)}`;
-  const moveAgentNow = () => moveNow.mutate({ agent, request_id: uuid() }, { onError: (e) => toastFailed('Did not move now', e) });
+  const moveAgentNow = () => moveNow.mutate({ agent, request_id: uuid() });
   return (
     <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
       <span role="status" title={step} aria-label={`${m.title}: ${step}`} className="flex min-w-0 items-center gap-2">
@@ -75,8 +74,7 @@ export function SwitchWait({ agent }: { agent: string }) {
   if (s?.phase !== 'waiting') return null;
   const offer = a?.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
   const rows = roomRows(accounts, s.from, offer?.account);
-  const go = (account: string) =>
-    switchNow.mutate({ agent, account, request_id: uuid() }, { onError: (e) => toastFailed('The switch did not start', e) });
+  const go = (account: string) => switchNow.mutate({ agent, account, request_id: uuid() });
   const best = rows.find((r) => !r.current);
   const wait = waitLine(label(s.from), s.until, now);
   const until = s.until ? `${label(s.from)} resets at ${clockTime(s.until)}` : undefined;
@@ -168,7 +166,6 @@ export function PendingMove({ agent }: { agent: string }) {
   const now = useWrite('agent.move_now', agent);
   const cancel = useWrite('agent.move_cancel', agent);
   if (!m) return null;
-  const failed = (what: string) => (e: unknown) => toastFailed(what, e);
   const stopping = m.phase === 'stopping';
   const busy = now.isPending || cancel.isPending;
   const link = 'shrink-0 rounded px-1 hover:bg-hover disabled:opacity-50';
@@ -184,16 +181,11 @@ export function PendingMove({ agent }: { agent: string }) {
             type="button"
             className={`${link} font-medium text-accent`}
             disabled={busy}
-            onClick={() => now.mutate({ agent, account: m.to, request_id: uuid() }, { onError: failed('Did not move now') })}
+            onClick={() => now.mutate({ agent, account: m.to, request_id: uuid() })}
           >
             Move now
           </button>
-          <button
-            type="button"
-            className={`${link} text-fg`}
-            disabled={busy}
-            onClick={() => cancel.mutate({ agent, request_id: uuid() }, { onError: failed('Not cancelled') })}
-          >
+          <button type="button" className={`${link} text-fg`} disabled={busy} onClick={() => cancel.mutate({ agent, request_id: uuid() })}>
             Cancel
           </button>
         </>
@@ -271,10 +263,7 @@ function MoveFailed({ agent, at, failed }: { agent: string; at: string; failed?:
   const label = useAccountLabel();
   const run = useVerbRun(agent);
   const rows = roomRows(accounts, a?.account ?? '');
-  const go = (account: string) =>
-    run(VERBS.move, account, {
-      onError: (e) => toastFailed('The move did not start', e),
-    });
+  const go = (account: string) => run(VERBS.move, account);
   return (
     <div role="status" title={clock(at)} className="my-3 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
       <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" />

@@ -5,7 +5,6 @@ import { Check } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export function LoginCode({ account, loginId }: { account: string; loginId: string }) {
   const send = useWrite('account.login_code', account);
@@ -15,7 +14,7 @@ export function LoginCode({ account, loginId }: { account: string; loginId: stri
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!code.trim()) return;
-    send.mutate({ login_id: loginId, code: code.trim() }, { onError: (e) => toastFailed('The code was not taken', e) });
+    send.mutate({ login_id: loginId, code: code.trim() });
   };
   return (
     <form className="flex items-center gap-2" onSubmit={submit}>

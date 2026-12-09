@@ -10,7 +10,6 @@ import { useSelectWhen } from '#src/ui/guard.ts';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 import { IconPicker } from '#src/workspace/IconPicker.tsx';
 import { WorkspaceMore } from '#src/workspace/WorkspaceMenu.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
   const taken = useTakenNames(ws);
@@ -22,7 +21,7 @@ export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
     setTyped(null);
     const check = checkName(typed, taken);
     if (check.error) return toast(check.error, { tone: 'warning' });
-    if (check.name !== name) set.mutate({ workspace: ws, name: check.name }, { onError: (e) => toastFailed('Not renamed', e) });
+    if (check.name !== name) set.mutate({ workspace: ws, name: check.name });
   };
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) keep();

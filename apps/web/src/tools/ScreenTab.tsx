@@ -10,7 +10,6 @@ import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
@@ -67,8 +66,7 @@ function Source({ agent, source, inUse, picker }: { agent: string; source: Scree
   const holder = w.holder;
   const mine = !!holder && holder.kind !== 'agent' && holder.name === store.callerName;
   const other = !!holder && holder.kind !== 'agent' && !mine;
-  const failed = (e: unknown) => toastFailed('Did not change', e);
-  const takeOver = () => take.mutate({ agent, source, force: other, request_id: uuid() }, { onError: failed });
+  const takeOver = () => take.mutate({ agent, source, force: other, request_id: uuid() });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
@@ -79,7 +77,7 @@ function Source({ agent, source, inUse, picker }: { agent: string; source: Scree
             icon={<Undo2 />}
             size="sm"
             busy={give.isPending}
-            onClick={() => give.mutate({ agent, source, request_id: uuid() }, { onError: failed })}
+            onClick={() => give.mutate({ agent, source, request_id: uuid() })}
           >
             Give back
           </Button>

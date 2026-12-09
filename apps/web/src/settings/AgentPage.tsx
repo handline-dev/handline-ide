@@ -9,7 +9,6 @@ import { useState } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { Memory, Role } from '#src/settings/AgentContext.tsx';
 import { AllowRules } from '#src/settings/AllowRules.tsx';
@@ -75,7 +74,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
                 label={founder ? 'Remove this preference' : 'Remove this lesson'}
                 className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                 disabled={remove.isPending}
-                onClick={() => remove.mutate({ id: l.id }, { onError: (e) => toastFailed('Did not remove', e) })}
+                onClick={() => remove.mutate({ id: l.id })}
               >
                 <Trash2 size={14} />
               </IconButton>

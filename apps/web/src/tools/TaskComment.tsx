@@ -23,7 +23,6 @@ import { Page } from '#src/ui/Page.tsx';
 
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** What the box answers: a comment, or the founder's turn (tied to the comment that asked). */
 export type Reply = { id?: number; author: string; text: string; turn?: boolean };
@@ -140,8 +139,7 @@ export function CommentBox({
   const reach = [...new Set((!to && told ? told.map((r) => r.agent) : readers(to ?? t.to, sent, known)).map((k) => ownerOf(dir, k)))];
   const done = useWrite('task.done');
   const discard = useWrite('task.discard');
-  const change = (what: string, p: { owner?: string; priority?: 1 | 2 | 3; time_box?: string }) =>
-    edit.mutate({ task: t.id, ...p }, { onError: failed(`${what} did not change`) });
+  const change = (p: { owner?: string; priority?: 1 | 2 | 3; time_box?: string }) => edit.mutate({ task: t.id, ...p });
   const commands: Command[] = [
     {
       name: 'done',
@@ -154,15 +152,14 @@ export function CommentBox({
       hint: 'Give it to someone',
       takes: 'name',
       icon: <UserRound size={14} />,
-      run: (a) => change('Assignee', { owner: a.replace(/^@/, '') }),
+      run: (a) => change({ owner: a.replace(/^@/, '') }),
     },
     {
       name: 'priority',
       hint: '1, 2 or 3',
       takes: '1-3',
       icon: <Flag size={14} />,
-      run: (a) =>
-        /^[123]$/.test(a) ? change('Priority', { priority: Number(a) as 1 | 2 | 3 }) : toast('Priority is 1, 2 or 3.', { tone: 'warning' }),
+      run: (a) => (/^[123]$/.test(a) ? change({ priority: Number(a) as 1 | 2 | 3 }) : toast('Priority is 1, 2 or 3.', { tone: 'warning' })),
     },
     {
       name: 'timebox',
@@ -170,9 +167,7 @@ export function CommentBox({
       takes: 'length',
       icon: <Timer size={14} />,
       run: (a) =>
-        /^(\d+d)?(\d+h)?(\d+m)?$/.test(a) && a
-          ? change('Time box', { time_box: a })
-          : toast('A length like 45m, 2h or 1d.', { tone: 'warning' }),
+        /^(\d+d)?(\d+h)?(\d+m)?$/.test(a) && a ? change({ time_box: a }) : toast('A length like 45m, 2h or 1d.', { tone: 'warning' }),
     },
     {
       name: 'discard',
@@ -181,7 +176,6 @@ export function CommentBox({
       run: () => discard.mutate({ task: t.id }, { onError: sayRefusal }),
     },
   ];
-  const failed = (what: string) => (e: unknown) => toastFailed(what, e);
   /** Every upload is named in the text by its id: `files` takes only paths on the daemon's machine, which a browser upload has none of. */
   const uploads = (ids: string[]) => {
     const known = knownAttachments(ids);
@@ -207,8 +201,7 @@ export function CommentBox({
       },
       {
         // Refused, the box gets its words and its assignee back.
-        onError: (e) => {
-          failed('Comment did not go')(e);
+        onError: () => {
           setDraft((d) => d || body);
           if (to) setTo(to);
         },

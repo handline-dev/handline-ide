@@ -9,7 +9,6 @@ import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** An office's layout, kept per office. */
 export const useDensity = (team: string) =>
@@ -49,7 +48,7 @@ function Room({ team, name, density, onPick, onReroll }: Parameters<typeof RoomM
     const next = workspaceNameOf(typed);
     // Nothing a name can be made of (no Latin letter) keeps the name it has.
     if (!/[a-z]/i.test(typed) || next === name) return setTyped(name);
-    set.mutate({ workspace: team, name: next }, { onError: (e) => toastFailed('Not renamed', e) });
+    set.mutate({ workspace: team, name: next });
   };
   const renameOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();

@@ -1,5 +1,4 @@
 import { useAgents, usePending, useServes, useWrite } from '@handline/app-data';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** Where a compaction stands, for the message box: `writing` from the ask (the daemon waits for the turn to end) while the agent writes its handoff, `starting`
  * while the new one comes up; null when none, and the box takes messages again. */
@@ -17,5 +16,5 @@ export const COMPACTING_WORDS = { writing: 'Getting ready to compact…', starti
 export function useCompactNow(agent: string): (() => void) | null {
   const compact = useWrite('session.compact', agent);
   if (!useServes('session.compact').served) return null;
-  return () => compact.mutate({ agent }, { onError: (e) => toastFailed('Compact did not start', e) });
+  return () => compact.mutate({ agent });
 }

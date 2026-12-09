@@ -4,7 +4,6 @@ import { Check, Ellipsis, FilePen, RotateCcw, Trash2 } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** The task's verbs: Done or Reopen, Discard. */
 export function Verbs({ id, open, state }: { id: number; open: boolean; state: string }) {
@@ -12,7 +11,6 @@ export function Verbs({ id, open, state }: { id: number; open: boolean; state: s
   const reopen = useWrite('task.reopen');
   const discard = useWrite('task.discard');
   const draft = useWrite('task.draft');
-  const failed = (what: string) => (e: unknown) => toastFailed(`${what} did not work`, e);
   return (
     // Every verb in the one menu: the state is read at the title, the verbs are asked for here.
     <div className="flex shrink-0 items-center">
@@ -35,7 +33,7 @@ export function Verbs({ id, open, state }: { id: number; open: boolean; state: s
           </MenuItem>
         )}
         {state === 'done' && (
-          <MenuItem icon={<RotateCcw size={14} />} onClick={() => reopen.mutate({ task: id }, { onError: failed('Reopen') })}>
+          <MenuItem icon={<RotateCcw size={14} />} onClick={() => reopen.mutate({ task: id })}>
             Reopen
           </MenuItem>
         )}

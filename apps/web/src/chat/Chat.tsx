@@ -46,7 +46,6 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNow } from '#src/format/time.ts';
@@ -73,10 +72,7 @@ export function Chat({ agent }: { agent: string }) {
   const compactNow = useCompactNow(agent);
   // eslint-disable-next-line no-restricted-syntax -- the /terminal command has no click: it opens the terminal beside
   const openTab = useOpenTab();
-  const stop = () =>
-    run(VERBS.interrupt, undefined, {
-      onError: (e) => toastFailed('Stop did not work', e),
-    });
+  const stop = () => run(VERBS.interrupt);
   const commands: Command[] = [
     { name: 'stop', hint: 'Stop the turn running now', icon: <Square size={14} />, run: stop },
     {

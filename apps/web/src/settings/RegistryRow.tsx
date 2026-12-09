@@ -2,11 +2,10 @@
 // differ (opening their list) or a lock when agents cannot loosen it on their own.
 import { useNameOf, useWrite, type ReadResult } from '@handline/app-data';
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Input, Select } from '#src/ui/Field.tsx';
 import { Mark } from '#src/ui/Face.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export type SettingItem = NonNullable<ReadResult<'settings.list'>['data']>['settings'][number];
 
@@ -69,10 +68,6 @@ export function RegistryRow({
 }) {
   const set = useWrite('setting.set');
   const [open, setOpen] = useState(false);
-  const failed = set.error;
-  useEffect(() => {
-    if (failed) toastFailed('Did not save', failed);
-  }, [failed]);
   const put = (value: unknown) => set.mutate({ key: s.key, value, agent, workspace });
   const differ = s.differ ?? [];
   const end =
@@ -134,14 +129,7 @@ export function EnvRow({ s, agent }: { s: SettingItem; agent: string }) {
   return (
     <Row
       label={<span className="font-mono">{s.label}</span>}
-      end={
-        s.differs && (
-          <ResetButton
-            busy={set.isPending}
-            reset={() => set.mutate({ key: s.key, agent, reset: true }, { onError: (e) => toastFailed('Did not reset', e) })}
-          />
-        )
-      }
+      end={s.differs && <ResetButton busy={set.isPending} reset={() => set.mutate({ key: s.key, agent, reset: true })} />}
     >
       <span className="truncate font-mono text-fg">{s.value == null ? '' : String(s.value)}</span>
     </Row>

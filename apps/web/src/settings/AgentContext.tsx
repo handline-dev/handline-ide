@@ -9,7 +9,6 @@ import { Block } from '#src/settings/Meter.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { RoleEditor } from '#src/settings/RoleEditor.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 type Part = 'role' | 'base';
 const TITLE: Record<Part, string> = { role: 'Role', base: 'Standing context' };
@@ -30,7 +29,6 @@ export function Role({ agent }: { agent: string }) {
       { agent, [part]: text },
       {
         onSuccess: () => setOpen((o) => (o === part ? undefined : o)),
-        onError: (e) => toastFailed('Did not save', e),
       },
     );
   };
@@ -86,7 +84,7 @@ export function Memory({ agent }: { agent: string }) {
       {!!notes.length && (
         <ul className="-mx-2 flex flex-col">
           {notes.map((n) => {
-            const removeFile = () => remove.mutate({ agent, name: n.file }, { onError: (e) => toastFailed('Did not remove', e) });
+            const removeFile = () => remove.mutate({ agent, name: n.file });
             return (
               <li
                 key={n.file}

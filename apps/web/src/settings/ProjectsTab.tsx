@@ -24,8 +24,7 @@ function useStartIn() {
     pending: create.isPending,
     /** The folder the call now running adds. */
     adding: create.isPending ? (create.variables?.folder ?? null) : null,
-    start: (path: string) =>
-      create.mutate({ name: workspaceNameOf(baseName(path)), folder: path }, { onError: (e) => toastFailed('Not added', e) }),
+    start: (path: string) => create.mutate({ name: workspaceNameOf(baseName(path)), folder: path }),
   };
 }
 
@@ -167,7 +166,7 @@ function CloneForm() {
   const submit = () =>
     clone.mutate(
       { url: url.trim(), ...(path.trim() ? { path: path.trim() } : {}) },
-      { onSuccess: (r) => here.start((r as { path: string }).path), onError: (e) => toastFailed('Not cloned', e) },
+      { onSuccess: (r) => here.start((r as { path: string }).path) },
     );
   return (
     <Form onSubmit={submit} busy={clone.isPending || here.pending || !url.trim()} word="Clone and add">

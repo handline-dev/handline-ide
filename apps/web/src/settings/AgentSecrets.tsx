@@ -6,7 +6,6 @@ import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { day } from '#src/format/time.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -54,7 +53,6 @@ function Paste({ agent, name, done, cancelable = false }: { agent: string; name:
           setValue('');
           done?.();
         },
-        onError: (e) => toastFailed('Did not save', e),
       },
     );
   return (

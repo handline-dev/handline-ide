@@ -21,7 +21,6 @@ import { useRefs } from '#src/ui/refs.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, look } from '#src/ui/taskLook.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useTabState } from '#src/persist/tabState.ts';
 import { DayReport } from '#src/tools/DayReport.tsx';
 import { CostAbove, usd } from '#src/tools/taskCost.tsx';
@@ -297,7 +296,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
         <button
           type="button"
           disabled={back.pending}
-          onClick={() => back.give(t.id, { onError: (e) => toastFailed('Give back did not work', e) })}
+          onClick={() => back.give(t.id)}
           className="mr-3 shrink-0 rounded-md px-2 py-1 text-sm font-medium hover:bg-hover/30 disabled:opacity-40"
         >
           Give back

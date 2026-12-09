@@ -4,7 +4,6 @@ import { X } from 'lucide-react';
 import { day } from '#src/format/time.ts';
 import { Block } from '#src/settings/Meter.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
 
 /** A rule as the founder reads it: Claude Code's Bash(npm test) is the command, npm test. */
@@ -19,8 +18,7 @@ export function AllowRules({ agent }: { agent: string }) {
     <Block title="Always allowed" note="Commands it runs without asking. A removal holds from its next fresh session.">
       <ul className="-mx-2 flex flex-col">
         {rules.map((r) => {
-          const removeRule = () =>
-            remove.mutate({ agent, rule: r.rule, request_id: uuid() }, { onError: (e) => toastFailed('Did not remove', e) });
+          const removeRule = () => remove.mutate({ agent, rule: r.rule, request_id: uuid() });
           return (
             <li key={r.rule} className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
               <code className="min-w-0 flex-1 truncate font-mono text-sm text-fg">{ruleText(r.rule)}</code>

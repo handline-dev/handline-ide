@@ -10,7 +10,6 @@ import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 const LIKELY = 6;
 const TITLE_MAX = 80;
@@ -45,7 +44,6 @@ function NewTask({ agent, close }: { agent: string | null; close: (given?: boole
           attach.clear();
           close(true);
         },
-        onError: (e) => toastFailed('The task was not given', e),
       },
     );
   };

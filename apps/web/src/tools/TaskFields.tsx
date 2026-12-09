@@ -12,7 +12,6 @@ import { ClockBar, LeftWords, WholeTime, useLeft } from '#src/tools/TaskClock.ts
 import { TaskSpend } from '#src/tools/TaskSpend.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Who } from '#src/ui/Who.tsx';
 
 const PRIORITIES = [1, 2, 3] as const;
@@ -21,17 +20,12 @@ const TIME_BOXES = ['30m', '1h', '2h', '4h', '8h'];
 /** What can be changed, each a label and its value; the value opens its choices (a closed task shows them as words). */
 export function Fields({ t, open }: { t: TaskDetail; open: boolean }) {
   const edit = useWrite('task.edit');
-  const failed = (what: string) => (e: unknown) => toastFailed(`${what} did not change`, e);
   return (
     <dl className="grid items-start gap-x-6 gap-y-0.5 text-sm" style={{ gridTemplateColumns: 'auto 1fr' }}>
       <Assignee t={t} open={open} />
       <Field label="Priority" icon={<Flag size={14} />} value={t.priority ? `P${t.priority}` : 'None'} open={open}>
         {PRIORITIES.map((p) => (
-          <MenuItem
-            key={p}
-            checked={t.priority === p}
-            onClick={() => edit.mutate({ task: t.id, priority: p }, { onError: failed('Priority') })}
-          >
+          <MenuItem key={p} checked={t.priority === p} onClick={() => edit.mutate({ task: t.id, priority: p })}>
             P{p}
           </MenuItem>
         ))}
@@ -47,8 +41,7 @@ const LIKELY = 5;
  * me, the owner now). A click or Enter hands it over; arrows move. */
 function Assignee({ t, open }: { t: TaskDetail; open: boolean }) {
   const edit = useWrite('task.edit');
-  const choose = (to: string) =>
-    to !== t.to && edit.mutate({ task: t.id, owner: to }, { onError: (e) => toastFailed('Assignee did not change', e) });
+  const choose = (to: string) => to !== t.to && edit.mutate({ task: t.id, owner: to });
   return (
     <>
       <Label icon={<User size={14} />}>Assignee</Label>
@@ -114,7 +107,7 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
   const save = (b: string) => {
     setShown(false);
     if (b === value) return;
-    edit.mutate({ task: id, time_box: b }, { onError: (e) => toastFailed('Time box did not change', e) });
+    edit.mutate({ task: id, time_box: b });
   };
   const toggleEditor = (o: boolean) => {
     setShown(o);

@@ -143,7 +143,7 @@ function Opener({
 /** Closes the screen: the agent's browser or device shuts, the window is forgotten. */
 function CloseScreen({ agent, source }: { agent: string; source: ScreenSource }) {
   const close = useWrite('screen.close', agent);
-  const run = () => close.mutate({ agent, source, request_id: uuid() }, { onError: (e) => toastFailed('Did not close', e) });
+  const run = () => close.mutate({ agent, source, request_id: uuid() });
   return (
     <IconButton size="sm" label={`Close ${WORD[source]}`} disabled={close.isPending} onClick={run}>
       {close.isPending ? <LoaderCircle size={12} className="animate-spin" /> : <X size={12} />}
