@@ -442,8 +442,33 @@ func taskNote(c *hlclient.Client, args []string) (int, bool) {
 	return said(c.Write("task.comment.add", map[string]any{"task": tid, "text": p.pos[1]})), true
 }
 
+// commentAddParams is task.comment.add's params from the flags taskComment checked, with the reply and revises ids it read.
+func commentAddParams(p parsed, tid int, text string, reply, revises int) map[string]any {
+	params := map[string]any{"task": tid, "text": text}
+	for _, f := range []string{"--now", "--page"} {
+		if p.flags[f] {
+			params[f[2:]] = true
+		}
+	}
+	if _, ok := p.opt("--reply"); ok {
+		params["reply"] = reply
+	}
+	if _, ok := p.opt("--revises"); ok {
+		params["revises"] = revises
+	}
+	for _, f := range []string{"--turn", "--done", "--later"} {
+		if v, ok := p.opt(f); ok {
+			params[f[2:]] = v
+		}
+	}
+	if attach := p.each["--attach"]; len(attach) > 0 {
+		params["files"] = absPaths(attach)
+	}
+	return params
+}
+
 func taskComment(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--reply", "--revises", "--turn", "--done", "--later"}, []string{"--now"}, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--reply", "--revises", "--turn", "--done", "--later"}, []string{"--now", "--page"}, nil)
 	if !ok || len(p.pos) < 2 {
 		return 0, false
 	}
@@ -492,7 +517,7 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 		return 1, true
 	}
 	turn, hasTurn := p.opt("--turn")
-	evidence, hasDone := p.opt("--done")
+	_, hasDone := p.opt("--done")
 	if (hasTurn || hasDone) && verb != "add" {
 		fmt.Println("--turn and --done go with add")
 		return 1, true
@@ -501,7 +526,12 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Println("--done goes with --turn <agent>: a review whose pass closes the task")
 		return 1, true
 	}
-	later, hasLater := p.opt("--later")
+	page := p.flags["--page"]
+	if page && (verb != "add" || !hasTurn || strings.TrimSpace(turn) != "human") {
+		fmt.Println("--page goes with add --turn human: it puts your browser page before the person you ask")
+		return 1, true
+	}
+	_, hasLater := p.opt("--later")
 	if hasLater && (verb != "add" || hasTurn || hasDone) {
 		fmt.Println("--later goes with add, and with no --turn or --done: it asks nothing until your done or handoff")
 		return 1, true
@@ -530,29 +560,7 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 	case "list":
 		return commentList(c, tid), true
 	case "add":
-		params := map[string]any{"task": tid, "text": rest[0]}
-		if now {
-			params["now"] = true
-		}
-		if hasReply {
-			params["reply"] = reply
-		}
-		if hasRevises {
-			params["revises"] = revises
-		}
-		if hasTurn {
-			params["turn"] = turn
-		}
-		if hasDone {
-			params["done"] = evidence
-		}
-		if hasLater {
-			params["later"] = later
-		}
-		if len(attach) > 0 {
-			params["files"] = absPaths(attach)
-		}
-		return said(c.Write("task.comment.add", params)), true
+		return said(c.Write("task.comment.add", commentAddParams(p, tid, rest[0], reply, revises))), true
 	}
 	if verb == "edit" {
 		return said(c.Write("task.comment.edit", map[string]any{"task": tid, "comment": mid, "text": rest[1]})), true

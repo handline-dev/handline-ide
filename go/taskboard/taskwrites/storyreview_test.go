@@ -200,7 +200,7 @@ func writesAs(t *testing.T, d *sql.DB, home string, f Teller) func(agent, method
 		n++
 		s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = d
-		Register(s, home, f, nil)
+		Register(s, home, f, nil, nil)
 		return call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":%q,"params":{%s"request_id":"r%d"}}`, method, params, n))[0]
 	}
 }

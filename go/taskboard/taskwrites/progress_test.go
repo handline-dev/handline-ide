@@ -30,7 +30,7 @@ func TestProgressIsKeptOnTheTaskTheAgentHoldsOrTheAgentAndReadBack(t *testing.T)
 	mk := func(agent string) *rpc.Server {
 		s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = db
-		Register(s, t.TempDir(), nil, nil)
+		Register(s, t.TempDir(), nil, nil, nil)
 		return s
 	}
 	prog := func(id int, params, rid string) string {
@@ -95,7 +95,7 @@ func TestProgressKeepsAStepCountOnTheTaskUntilANoteWithoutOne(t *testing.T) {
 	}
 	s := rpc.NewServer(auth{"worker"}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = d
-	Register(s, t.TempDir(), nil, nil)
+	Register(s, t.TempDir(), nil, nil, nil)
 	prog := func(params, rid string) string {
 		return fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.progress","params":{%s"request_id":%q}}`, params, rid)
 	}
@@ -139,7 +139,7 @@ func TestProgressKeepsAStepCountOnTheTaskUntilANoteWithoutOne(t *testing.T) {
 	}
 	m := rpc.NewServer(auth{"manager"}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	m.DB = d
-	Register(m, t.TempDir(), nil, nil)
+	Register(m, t.TempDir(), nil, nil, nil)
 	if r := call(t, m, `{"jsonrpc":"2.0","id":3,"method":"task.reopen","params":{"task":1,"note":"more","request_id":"o1"}}`); r[0]["error"] != nil {
 		t.Fatalf("reopen: %v", r[0])
 	}

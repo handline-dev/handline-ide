@@ -31,6 +31,7 @@ type fake struct {
 	ended                      func()
 	inputs                     []Input
 	releaseErr                 error
+	typedPw                    bool          // a password the holder typed is not submitted
 	gate                       chan struct{} // when set, Start waits for it
 }
 
@@ -48,7 +49,8 @@ func (f *fake) Start(frame func(Frame), ended func()) error {
 	go frame(Frame{JPEG: []byte("first"), Width: 1280, Height: 657})
 	return nil
 }
-func (f *fake) Stop() { f.mu.Lock(); f.stopped++; f.mu.Unlock() }
+func (f *fake) Typed() (bool, error) { f.mu.Lock(); defer f.mu.Unlock(); return f.typedPw, nil }
+func (f *fake) Stop()                { f.mu.Lock(); f.stopped++; f.mu.Unlock() }
 func (f *fake) Input(ev Input) error {
 	f.mu.Lock()
 	f.inputs = append(f.inputs, ev)

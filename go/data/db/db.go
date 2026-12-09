@@ -55,12 +55,6 @@ func AddEventJSON(q Q, ts int64, agent, account, kind, payload string) (int64, e
 	return insertEvent(q, ts, agent, account, kind, "", payload)
 }
 
-// DeleteEvent drops the event of row id.
-func DeleteEvent(q Q, id int64) error {
-	_, err := q.Exec("DELETE FROM events WHERE id = ?", id)
-	return err
-}
-
 func addEvent(q Q, agent, account, kind, dedup string, ts int64, payload []KV) (int64, error) {
 	p := ""
 	if len(payload) > 0 {

@@ -40,7 +40,7 @@ func reportEnvIn(t *testing.T, home string, rows ...string) (*sql.DB, *fakeTelle
 		s := rpc.NewServer(auth{as(t, home, agent)}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = sdb
 		s.Names = teamtest.DB(t, home)
-		Register(s, home, f, nil)
+		Register(s, home, f, nil, nil)
 		return call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":%q,"params":{"request_id":%q%s}}`, method, rid, params))[0]
 	}
 }

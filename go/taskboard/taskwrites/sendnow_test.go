@@ -37,7 +37,7 @@ func TestSendNowLetsOneTaskThePauseHoldsGoFirst(t *testing.T) {
 	s := rpc.NewServer(auth{""}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = db
 	tell := &fakeTeller{}
-	Register(s, home, tell, nil)
+	Register(s, home, tell, nil, nil)
 	n := 0
 	send := func(task int) map[string]any {
 		n++
@@ -62,7 +62,7 @@ func TestSendNowLetsOneTaskThePauseHoldsGoFirst(t *testing.T) {
 	}
 	agent := rpc.NewServer(auth{"w"}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	agent.DB = db
-	Register(agent, home, &fakeTeller{}, nil)
+	Register(agent, home, &fakeTeller{}, nil, nil)
 	r := callHello(t, agent, `{"client":"t","protocol":1}`, `{"jsonrpc":"2.0","id":2,"method":"task.send_now","params":{"task":2,"request_id":"a1"}}`)[0]
 	if code(r) != "refused" || !strings.Contains(fmt.Sprint(r["error"]), "role") {
 		t.Fatalf("an agent let its own task past the founder's pause: %v", r)

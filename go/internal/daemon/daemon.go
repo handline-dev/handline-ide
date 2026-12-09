@@ -410,7 +410,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			}
 		},
 		func(s *rpc.Server) {
-			taskwrites.Register(s, d.cfg.Home, d.teller(), chatwrites.DecideCard(d.env(), d.teller()))
+			taskwrites.Register(s, d.cfg.Home, d.teller(), chatwrites.DecideCard(d.env(), d.teller()), pages(func(agent string) bool { return d.screens.PageOpen(agent) }))
 			taskwrites.RegisterLessons(s)
 			taskwrites.RegisterAgentContext(s, d.cfg.Home)
 			deskrpc.Register(s)

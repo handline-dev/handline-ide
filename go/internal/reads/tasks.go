@@ -1089,6 +1089,9 @@ func commentJSON(q db.Q, m row, parts func(string) []any, store *attachments.Sto
 	if m.set("later") {
 		comment["later"], comment["later_open"] = m.str("later"), m.i("later_open") == 1
 	}
+	if m.set("page") {
+		comment["page"] = map[string]any{"agent": m.str("page"), "source": "browser"}
+	}
 	if p := parts(m.str("body")); p != nil {
 		comment["parts"] = p
 	}

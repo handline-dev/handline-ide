@@ -38,7 +38,7 @@ func TestReviewRequiredHoldsADoneWithCommitsUntilAnotherAgentComments(t *testing
 		n++
 		s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = d
-		Register(s, home, &fakeTeller{}, nil)
+		Register(s, home, &fakeTeller{}, nil, nil)
 		return call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.done","params":{"task":%d,"request_id":"r%d"%s}}`, task, n, params))[0]
 	}
 	withSha := fmt.Sprintf(`,"evidence":%q,"repo":%q`, sha, repo)

@@ -1606,6 +1606,22 @@
       "type": "boolean",
       "description": "With later: true while the task is open and that person has not commented on it since."
      },
+     "page": {
+      "type": "object",
+      "properties": {
+       "agent": {
+        "$ref": "#/components/schemas/Who"
+       },
+       "source": {
+        "$ref": "#/components/schemas/ScreenSource"
+       }
+      },
+      "required": [
+       "agent",
+       "source"
+      ],
+      "description": "The agent's page the comment puts before the person it asks (task.comment.add page): Open page shows it, the agent's web tab on its own Mac, else its screen view. Absent on any other comment."
+     },
      "reply_to": {
       "oneOf": [
        {
@@ -4718,6 +4734,14 @@
      "schema": {
       "$ref": "#/components/schemas/Who",
       "description": "A step only this person can do that the rest of the task does not wait on (Comment.later): posted and shown now, it pushes no turn, tells no one and adds no Requests row, and the agent keeps working. A later comment of this person's on the task answers it. A done or handoff by an agent while any is open writes one comment listing them and puts this person's turn on it: their pass closes the task with the done's evidence, or hands it on as asked; their comment sends it back with their words. Refused with turn or done, and from a person."
+     }
+    },
+    {
+     "name": "page",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "With turn naming a person, from an agent: the comment carries the agent's browser page (Comment.page), refused when it has none open. While that person's turn is on top, the end of a person's hold of that page (they give it back, go idle, or send the agent a chat message) passes the turn back to the agent, with the daemon's comment \"<person> gave back the page at <url>\" as its note."
      }
     },
     {

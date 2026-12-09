@@ -54,3 +54,16 @@ func OpenLaterComments(q Q, tid int64, person string) ([]LaterComment, error) {
 	}
 	return out, rows.Err()
 }
+
+// SetCommentPage marks comment mid as carrying agent's browser page.
+func SetCommentPage(q Q, mid int64, agent string) error {
+	_, err := q.Exec("UPDATE task_comments SET page = ? WHERE id = ?", agent, mid)
+	return err
+}
+
+// PageTurns is the tasks whose top turn is a person's, put on by agent with a comment carrying its page; only task tid for a tid above 0.
+func PageTurns(q Q, agent string, tid int64) ([]int64, error) {
+	return IDs(q, `SELECT t.task_id FROM task_turns t JOIN task_comments c ON c.id = t.comment
+		WHERE c.page = ?1 AND t.pushed_by = ?1 AND t.agent GLOB 'p[0-9]*' AND (?2 = 0 OR t.task_id = ?2)
+		AND t.pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = t.task_id) ORDER BY t.task_id`, agent, tid)
+}

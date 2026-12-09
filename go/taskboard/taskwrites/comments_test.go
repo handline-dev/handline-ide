@@ -25,7 +25,7 @@ func (a auth) FounderKeyOK(k string) bool { return a.agent == "" && k == "founde
 func writesServer(agent string, d *sql.DB, home string, tell Teller) *rpc.Server {
 	s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = d
-	Register(s, home, tell, nil)
+	Register(s, home, tell, nil, nil)
 	return s
 }
 
@@ -64,7 +64,7 @@ func callHello(t *testing.T, srv *rpc.Server, hello string, calls ...string) []m
 func serverFor(t *testing.T, db *sql.DB, agent string) *rpc.Server {
 	s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = db
-	Register(s, t.TempDir(), nil, nil)
+	Register(s, t.TempDir(), nil, nil, nil)
 	return s
 }
 
@@ -81,7 +81,7 @@ func TestCommentsAreAddedEditedAndDeletedByTheirAuthorOrTheFounder(t *testing.T)
 	mk := func(agent string) *rpc.Server {
 		s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = db
-		Register(s, t.TempDir(), nil, nil)
+		Register(s, t.TempDir(), nil, nil, nil)
 		return s
 	}
 	r := call(t, mk("worker"),
@@ -135,7 +135,7 @@ func TestReopenSendsADoneTaskBackWithAReason(t *testing.T) {
 	mk := func(agent string) *rpc.Server {
 		s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = db
-		Register(s, t.TempDir(), nil, nil)
+		Register(s, t.TempDir(), nil, nil, nil)
 		return s
 	}
 	line := func(id int, task int, note, rid string) string {
@@ -189,7 +189,7 @@ func TestStartMakesATaskTheOwnersCurrentOneAndPutsItsRequestFirst(t *testing.T) 
 	mk := func(agent string) *rpc.Server {
 		s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = db
-		Register(s, t.TempDir(), nil, nil)
+		Register(s, t.TempDir(), nil, nil, nil)
 		return s
 	}
 	line := func(id, task int, rid string) string {

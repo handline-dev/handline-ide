@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/scheduler/settings"
+	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 // shutter closes an agent's browser, letting go of the app's web tab it drives (release), or its devices.
@@ -50,6 +51,7 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 	}
 	h.TabHolder = func(agent, name string) { d.webtabs.Holder(agent, name) }
 	h.Log = d.cfg.Log
+	h.GaveBack = d.pageGivenBack
 	give := &settings.Settings{Home: d.cfg.Home, Roster: team.NewRoster(d.cfg.Home)}
 	h.IdleGiveBack = func(agent string) time.Duration { return time.Duration(give.ScreenGiveBackS(agent)) * time.Second }
 	if d.nodes != nil {
@@ -110,10 +112,34 @@ func (s *tabSource) WebTab() {}
 
 func (s *tabSource) Input(ev screenpipe.Input) error { return s.tabs.Input(s.agent, ev) }
 
+// Typed is whether a password field the holder typed into on the tab's page still holds what they typed, not submitted.
+func (s *tabSource) Typed() (bool, error) {
+	if _, endpoint, ok := s.tabs.Mine(s.agent); ok {
+		return browser.TypedAt(endpoint)
+	}
+	return false, nil
+}
+
 // Release empties the password fields the holder typed into on the page the agent's tab is served on now.
 func (s *tabSource) Release() error {
 	if _, endpoint, ok := s.tabs.Mine(s.agent); ok {
 		return browser.EmptyTyped(endpoint)
 	}
 	return nil
+}
+
+// pages is the hub's open pages as the task writes ask them (taskwrites.Pages).
+type pages func(agent string) bool
+
+func (p pages) Open(agent string) bool { return p(agent) }
+
+// pageGivenBack gives the agent the tasks it asked a person on with its page, now that their hold of it ended, saying where the page is.
+func (d *Daemon) pageGivenBack(agent, name string) {
+	line := name + " gave back the page"
+	if url := d.screenAbout(agent, "browser")["url"]; url != "" {
+		line += " at " + url
+	}
+	if _, err := taskwrites.PageGivenBack(d.db, d.cfg.Home, d.teller(), agent, line); err != nil {
+		d.cfg.Log("  screen: giving %s its page tasks back: %v", agent, err)
+	}
 }

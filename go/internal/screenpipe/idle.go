@@ -35,7 +35,32 @@ func (h *Hub) idleCheck(hk, k key, hd *hold) {
 	}
 	ch := h.chans[k]
 	h.mu.Unlock()
+	if typed(ch) {
+		h.mu.Lock()
+		if h.holds[hk] == hd {
+			h.idleLocked(hk, k, hd, idle)
+		}
+		h.mu.Unlock()
+		return
+	}
 	h.giveBackHold(hk, k, hd, ch)
+}
+
+// typed is whether ch's source has a password field its holder typed into and did not submit; one that cannot tell has none.
+func typed(ch *channel) bool {
+	if ch == nil {
+		return false
+	}
+	ch.mu.Lock()
+	src := ch.src
+	live := ch.started && !ch.stopped
+	ch.mu.Unlock()
+	t, ok := src.(Typer)
+	if !live || !ok {
+		return false
+	}
+	yes, err := t.Typed()
+	return err == nil && yes
 }
 
 // giveBackHold gives hd, the hold of k kept at hk, back once what its holder typed is cleared.

@@ -137,7 +137,7 @@ func TestDraftWithdrawsTheDeliveryNotYetLandedAndEndsOneThatHas(t *testing.T) {
 	f := &fakeTeller{}
 	s := rpc.NewServer(auth{"boss"}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = sdb
-	Register(s, t.TempDir(), f, nil)
+	Register(s, t.TempDir(), f, nil, nil)
 	draft := func(rid string, tid int) map[string]any {
 		return call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.draft","params":{"tasks":[%d],"request_id":%q}}`, tid, rid))[0]
 	}
@@ -219,7 +219,7 @@ func TestDraftParksALandedTaskItsHolderIsWorking(t *testing.T) {
 	f := &fakeTeller{}
 	s := rpc.NewServer(auth{"boss"}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = sdb
-	Register(s, home, f, nil)
+	Register(s, home, f, nil, nil)
 	draft := func(rid string, tid int) map[string]any {
 		return call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.draft","params":{"tasks":[%d],"request_id":%q}}`, tid, rid))[0]
 	}

@@ -104,7 +104,7 @@ func TestTheAskOfACommentEndsWithItsTask(t *testing.T) {
 	}
 	srv := rpc.NewServer(auth{"worker"}, "x", store.LatestVersion(), "local", t.Logf)
 	srv.DB = db
-	Register(srv, t.TempDir(), &fakeTeller{}, nil)
+	Register(srv, t.TempDir(), &fakeTeller{}, nil, nil)
 	for i, c := range []struct {
 		task           int64
 		method, params string
