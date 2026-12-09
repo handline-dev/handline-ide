@@ -60,7 +60,11 @@ func (e *Env) draftSettings(by string, args map[string]any, why string) (*Prop, 
 		return nil, "", err
 	}
 	prop.set("scope", scope)
-	if scope != settingsreg.Cluster {
+	switch scope {
+	case settingsreg.Cluster:
+	case settingsreg.Device:
+		prop.set("name", target) // a device's name can change before the Allow; its node id does not
+	default:
 		prop.set("name", name)
 	}
 	for _, k := range sortedKeys(sets) {

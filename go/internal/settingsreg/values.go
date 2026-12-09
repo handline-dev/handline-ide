@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
@@ -67,8 +68,9 @@ func (s Source) open() (*at, error) {
 		cfgs: map[string]team.Config{}, forms: map[string]team.Settings{}}, nil
 }
 
-// Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text, a device's node id (this
-// machine's when none is named), an account's name; "" for the cluster. err is a *NotFound for one that is not there.
+// Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text, a device's node id (the
+// daemon's own when none is named; a device is named by its name, its id or its node id), an account's name; "" for the cluster. err is
+// a *NotFound for one that is not there.
 func (s Source) Target(scope, name string) (string, error) {
 	switch scope {
 	case Cluster:
@@ -96,14 +98,7 @@ func (s Source) Target(scope, name string) (string, error) {
 		if name == "" || name == self {
 			return self, nil
 		}
-		var there bool
-		if err := s.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM nodes WHERE id = ?)", name).Scan(&there); err != nil {
-			return "", err
-		}
-		if !there {
-			return "", &NotFound{What: "device", Name: name}
-		}
-		return name, nil
+		return s.deviceNode(name)
 	case Account:
 		if !slices.Contains(paths.ListAccounts(s.Home), name) {
 			return "", &NotFound{What: "account", Name: name}
@@ -113,10 +108,59 @@ func (s Source) Target(scope, name string) (string, error) {
 	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent, device or account)", scope)
 }
 
-// NotFound is a target that is not there.
-type NotFound struct{ What, Name string }
+// deviceNode is the node id of the machine name names: its device's name as a person sees it (letters regardless of case), its device's
+// id, or the node id itself. A name no machine has, or one two machines share (pairing does not keep names apart), is a *NotFound
+// listing what would do: the names, or for a shared one the ids of the devices that have it.
+func (s Source) deviceNode(name string) (string, error) {
+	rows, err := s.DB.QueryContext(context.Background(), "SELECT n.id, COALESCE(d.id, ''), COALESCE(d.name, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY d.name COLLATE NOCASE")
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var named, ids, known []string
+	for rows.Next() {
+		var node, device, label string
+		if err := rows.Scan(&node, &device, &label); err != nil {
+			return "", err
+		}
+		if name == node || (device != "" && name == device) {
+			return node, nil
+		}
+		if label != "" {
+			known = append(known, label)
+			if strings.EqualFold(label, name) {
+				named, ids = append(named, node), append(ids, device)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	switch len(named) {
+	case 0:
+		return "", &NotFound{What: "device", Name: name, Known: slices.Compact(known)}
+	case 1:
+		return named[0], nil
+	}
+	return "", &NotFound{What: "device", Name: name, Known: ids, Shared: true}
+}
 
-func (e *NotFound) Error() string { return fmt.Sprintf("no such %s: %s", e.What, e.Name) }
+// NotFound is a target that is not there, or a name Shared by several; Known, when set, are the names that would do.
+type NotFound struct {
+	What, Name string
+	Known      []string
+	Shared     bool
+}
+
+func (e *NotFound) Error() string {
+	if e.Shared {
+		return fmt.Sprintf("%d %ss are called %s: name one by its id (one of: %s)", len(e.Known), e.What, e.Name, strings.Join(e.Known, ", "))
+	}
+	if len(e.Known) > 0 {
+		return fmt.Sprintf("no such %s: %s (one of: %s)", e.What, e.Name, strings.Join(e.Known, ", "))
+	}
+	return fmt.Sprintf("no such %s: %s", e.What, e.Name)
+}
 
 // Items is every setting kept at scope for target (from Target), in Defs order.
 func (s Source) Items(scope, target string) ([]Item, error) {

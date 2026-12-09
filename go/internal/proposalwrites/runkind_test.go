@@ -379,3 +379,27 @@ func TestABundleHoldsOneSettingsChangePerAgent(t *testing.T) {
 
 // tellNobody applies a proposal without telling its proposer.
 const tellNobody = false
+
+// A settings proposal for a device named by its name keeps the machine's node id, so a rename before the Allow cannot move it elsewhere.
+func TestASettingsProposalForADeviceKeepsItsNodeID(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	for _, q := range []string{
+		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_s', 'p1', 'Studio Mac', 'h1', 1)",
+		"INSERT INTO nodes(id, person, joined_at, working, device) VALUES('n2', NULL, 1, 1, 'dev_s')",
+	} {
+		if _, err := r.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"device":"Studio Mac","sets":{"cpu_limit_pct":"75"}},"why":"cool it","request_id":"pd-1"}`)
+	res, _ := m["result"].(map[string]any)
+	if res == nil {
+		t.Fatalf("not raised: %v", m)
+	}
+	n, _ := res["proposal"].(float64)
+	b, err := os.ReadFile(r.e.path(fmt.Sprintf("%08x", int64(n))))
+	if err != nil || !strings.Contains(string(b), "name: n2") || strings.Contains(string(b), "name: Studio Mac") {
+		t.Fatalf("drafted:\n%s %v", b, err)
+	}
+}
