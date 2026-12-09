@@ -199,6 +199,7 @@ type Daemon struct {
 	backs     portBacks        // the /port relays waiting for their runner's back-dial
 	app       appShell         // the Mac app around this daemon, as its shell tells it
 	upd       updates          // the cluster update
+	up        upWatch          // each lent machine's Up as nodes.changed last told it
 	nodes     *nodes.Registry  // the runners linked to this master
 	unplace   func()           // stops git reads going to a runner's project folders
 	master    *mastership      // whether this master holds its writes, and must start again
