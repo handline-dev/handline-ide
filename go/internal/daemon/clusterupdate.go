@@ -231,7 +231,7 @@ func (d *Daemon) updateView() any {
 	return map[string]any{"to": u.To, "started": time.Unix(u.Started, 0).UTC().Format(time.RFC3339), "ended": u.Ended != 0, "failed": failed}
 }
 
-// clusterUpdateLoop steps the cluster update every clusterUpdateEvery until stop.
+// clusterUpdateLoop steps the cluster update, and tells a lent machine's Up turning (checkUp), every clusterUpdateEvery until stop.
 func (d *Daemon) clusterUpdateLoop() {
 	defer d.wg.Done()
 	every := d.cfg.UpdateEvery
@@ -247,6 +247,7 @@ func (d *Daemon) clusterUpdateLoop() {
 		case <-t.C:
 		}
 		d.stepUpdate(time.Now())
+		d.checkUp()
 	}
 }
 
