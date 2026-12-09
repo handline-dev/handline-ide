@@ -1,6 +1,6 @@
 import { shownLeftOfUsed } from '@handline/app-core/usage';
+import type { Window } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { toneOf } from '#src/ui/Meter.tsx';
 import { ago } from '#src/format/time.ts';
 import { useAccounts, useServes, useWrite } from '@handline/app-data';
 import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, UserRound } from 'lucide-react';
@@ -11,19 +11,19 @@ import { focusIn } from '#src/layout/focus.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useAction } from '#src/ui/Button.tsx';
-import { FIVE_HOURS, UsageBar, WEEK } from '#src/usage/UsageBar.tsx';
+import { FIVE_HOURS, UsageBar, WEEK, outlookTone } from '#src/usage/UsageBar.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { AccountName } from '#src/usage/AccountName.tsx';
 import { openSettings } from '#src/settings/open.ts';
 
-/** The account the agent runs on: its name, with a mark when its 5-hour window runs high, the login is gone, or the daemon is
+/** The account the agent runs on: its name, with a mark when its 5-hour window runs out before its reset at its pace, the login is gone, or the daemon is
  * about to move the agent off it. Resting on it shows the account's windows, who shares it, and this agent's last moves, with a
  * move to another account and a way to the Usage tab. A click keeps that card open. */
 export function AccountItem({ agent, account, fire }: { agent: string; account: string; fire: string | null }) {
   const accounts = useAccounts().data?.accounts ?? [];
   const mine = accounts.find((a) => a.name === account);
   const usage = useOpenable('usage', { focus: () => focusIn('usage', '', account) });
-  const high = toneOf(mine?.five_hour?.used_pct ?? 0) !== 'ok';
+  const high = outlookTone(mine?.five_hour) !== 'ok';
   const login = mine?.login_state === 'needs_login';
   const moving = fire === 'usage' || fire === 'usage_7d';
   const moves = (mine?.moves ?? [])
@@ -42,7 +42,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
           ) : moving ? (
             <ArrowLeftRight size={12} className="shrink-0 text-warning" aria-label="moves to another account soon" />
           ) : (
-            high && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="5-hour window running high" />
+            high && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="5-hour runs short" />
           )}
         </button>
       }
@@ -114,8 +114,11 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
             >
               {a.label}
               <span className="grid text-xs text-muted tabular-nums">
-                <span className={`col-start-1 row-start-1 ${moving.busy && to === a.name ? 'invisible' : ''}`}>
-                  {a.five_hour ? `${shownLeftOfUsed(a.five_hour.used_pct)}% left` : ''}
+                <span
+                  title={a.five_hour ? `5-hour ${shownLeftOfUsed(a.five_hour.used_pct)}% left` : undefined}
+                  className={`col-start-1 row-start-1 ${moving.busy && to === a.name ? 'invisible' : ''}`}
+                >
+                  {a.five_hour && paceWord(a.five_hour)}
                 </span>
                 {moving.busy && to === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
               </span>
@@ -137,3 +140,6 @@ function PinItem({ agent }: { agent: string }) {
     </CardAction>
   );
 }
+
+/** A window's verdict as the status bar says it. */
+const paceWord = (w: Window): string => (outlookTone(w) === 'ok' ? 'On pace' : 'Runs out before reset');

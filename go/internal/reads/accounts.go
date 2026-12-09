@@ -13,7 +13,8 @@ import (
 
 const movesShown = 20
 
-func windowView(w usage.Window) any {
+// windowView is a Window, with its outlook at the pace so far as of now (unix seconds).
+func windowView(w usage.Window, now int64) any {
 	if w.Pct == nil {
 		return nil
 	}
@@ -22,10 +23,12 @@ func windowView(w usage.Window) any {
 		source = "estimated"
 	}
 	var reset any
+	var at int64
 	if w.Reset != nil {
-		reset = ts(*w.Reset)
+		reset, at = ts(*w.Reset), *w.Reset
 	}
-	return map[string]any{"used_pct": float64(*w.Pct), "resets_at": reset, "source": source}
+	return map[string]any{"used_pct": float64(*w.Pct), "resets_at": reset, "source": source,
+		"outlook": usage.WindowOutlook(float64(*w.Pct), int64(w.Minutes)*60, at, now)}
 }
 
 // accountMoves are the newest moved_account events that name the account.
@@ -279,7 +282,7 @@ func (v *accountView) of(a string) map[string]any {
 		end = d
 	}
 	acct := map[string]any{
-		"name": a, "login_state": loginWord(in, known), "five_hour": windowView(st.Short), "weekly": windowView(st.Long),
+		"name": a, "login_state": loginWord(in, known), "five_hour": windowView(st.Short, time.Now().Unix()), "weekly": windowView(st.Long, time.Now().Unix()),
 		"agents": on, "moves": e.accountMoves(a), "label": cfg.LabelOf(a), "vendor": team.AccountVendor(e.Home, a),
 		"recover": cfg.RecoverEnabled(a), "paused": cfg.Paused(a),
 		"cycle": map[string]any{"on": cfg.CycleOn(a), "end": end, "end_is_default": cfg.EndIsDefault(a)}}

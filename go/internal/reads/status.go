@@ -58,6 +58,7 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 		"machine":       e.machine(),
 		"keep_awake":    e.KeepAwakeView(),
 		"week_left_pct": e.WeekLeftPct(time.Now().Unix()),
+		"week_short":    e.WeekShort(time.Now().Unix()),
 	}
 	if e.Claude != "" { // as missing_tools: a daemon that runs no agent side has no vendor to pick
 		vendors := e.vendors()

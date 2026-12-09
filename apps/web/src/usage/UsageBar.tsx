@@ -2,7 +2,7 @@ import { windowRead } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Clock } from 'lucide-react';
 import { useNow } from '#src/format/time.ts';
-import { toneFill, toneOf } from '#src/ui/Meter.tsx';
+import { toneFill, type Tone } from '#src/ui/Meter.tsx';
 
 /** How long until `iso`, short: 45m, 3h 10m, 2d 4h. */
 export function until(iso: string | null, now = Date.now()): string | null {
@@ -13,6 +13,10 @@ export function until(iso: string | null, now = Date.now()): string | null {
   if (h < 24) return `${h}h ${m % 60}m`;
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
+
+/** A window's colour from the daemon's verdict at its pace (Window.outlook): red with nothing left, amber when it runs out before its reset. */
+export const outlookTone = (w: Pick<Window, 'outlook'> | null | undefined): Tone =>
+  w?.outlook === 'out' ? 'bad' : w?.outlook === 'short' ? 'warn' : 'ok';
 
 export const FIVE_HOURS = 5 * 3600_000;
 export const WEEK = 7 * 86400_000;
@@ -43,7 +47,7 @@ export function UsageBar({
   const read = windowRead(w, age, clock);
   // No window open since the last one ended: nothing used yet, a known 0%.
   const pct = read.kind === 'pct' ? read.pct : read.kind === 'not-open' ? 0 : null;
-  const tone = toneOf(pct ?? 0);
+  const tone = outlookTone(w);
   const high = pct != null && tone !== 'ok';
   const resets = until(w?.resets_at ?? null, clock);
   const left = w?.resets_at ? Date.parse(w.resets_at) - clock : null;

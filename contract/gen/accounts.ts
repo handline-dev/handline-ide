@@ -7,6 +7,8 @@ export type Window = {
   resets_at: Timestamp | null;
   /** Where the number comes from, e.g. measured or estimated. */
   source: string;
+  /** The window at the pace so far: out, nothing left now; short, it runs out before it resets; ok, it lasts, or too little of it has gone to tell. Absent on a daemon that does not serve it. */
+  outlook?: "ok" | "short" | "out";
 };
 
 export type Account = {

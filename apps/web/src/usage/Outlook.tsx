@@ -107,10 +107,15 @@ function Readout({ o, name }: { o: Data; name?: string }) {
   const credits = name === undefined ? creditsMonthWords(o.budget?.extra_spent) : null;
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
-      <strong className="text-xl font-semibold text-fg tabular-nums">
+      <strong title={left === null ? undefined : `Week ${shownLeft(left)}% left`} className="text-xl font-semibold text-fg tabular-nums">
         {`${name ?? 'All accounts'} · `}
-        {left === null ? 'Week: no reading' : `Week ${shownLeft(left)}% left`}
-        {left !== null && name === undefined && (out ? ` · runs out ${resetAt(out)} at this rate` : ' · enough at this rate')}
+        {left === null
+          ? 'Week: no reading'
+          : name !== undefined
+            ? `Week ${shownLeft(left)}% left`
+            : out
+              ? `Runs out before reset · ${resetAt(out)}`
+              : 'On pace'}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
       {then ? (

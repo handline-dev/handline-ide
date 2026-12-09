@@ -20,6 +20,15 @@
      "source": {
       "type": "string",
       "description": "Where the number comes from, e.g. measured or estimated."
+     },
+     "outlook": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "short",
+       "out"
+      ],
+      "description": "The window at the pace so far: out, nothing left now; short, it runs out before it resets; ok, it lasts, or too little of it has gone to tell. Absent on a daemon that does not serve it."
      }
     },
     "required": [

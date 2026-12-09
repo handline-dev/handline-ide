@@ -2,7 +2,6 @@
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { shownLeft } from '@handline/app-core/usage';
 import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
-import { toneOf } from '#src/ui/Meter.tsx';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
@@ -68,10 +67,11 @@ export function StatusRow() {
         <button
           type="button"
           {...usage}
-          className={`flex items-center gap-1 tabular-nums hover:text-fg hover:underline ${weekTone(s.weekLeft)}`}
+          title={s.weekLeft === null ? undefined : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
+          className={`flex items-center gap-1 tabular-nums hover:text-fg hover:underline ${s.weekShort ? 'text-warning' : ''}`}
         >
           <Gauge size={14} />
-          {s.weekLeft === null ? 'Usage' : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
+          {s.weekLeft === null ? 'Usage' : s.weekShort ? 'Usage · Runs out before reset' : 'Usage · On pace'}
         </button>
       </span>
       <SetAside />
@@ -83,12 +83,6 @@ export function StatusRow() {
     </div>
   );
 }
-
-/** The week's left in Usage's colours: amber under 40% left, red under 15%. */
-const weekTone = (left: number | null): string => {
-  const tone = left === null ? 'ok' : toneOf(100 - left);
-  return tone === 'bad' ? 'text-danger' : tone === 'warn' ? 'text-warning' : '';
-};
 
 type Hold = ReturnType<typeof useStatusRow>['kind'];
 

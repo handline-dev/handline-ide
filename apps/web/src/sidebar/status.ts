@@ -22,6 +22,8 @@ export function useStatusRow() {
     host: mdns?.replace(/\.local$/, '') ?? '',
     /** The accounts' week left as the Usage page's header reads it (DaemonStatus.week_left_pct). */
     weekLeft: s?.week_left_pct ?? null,
+    /** The accounts' weeks run out before their resets at the pace so far (DaemonStatus.week_short). */
+    weekShort: s?.week_short ?? false,
     awake: machine.awake,
     /** Whether the daemon holds the machine awake now (DaemonStatus.keep_awake.held); null from a daemon that does not say. */
     held: s?.keep_awake ? s.keep_awake.held : null,

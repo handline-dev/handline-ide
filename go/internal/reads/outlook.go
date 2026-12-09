@@ -265,19 +265,33 @@ func (e *Env) accountBudget(cfg usage.Config, a string, st *usage.AccountStatus,
 
 // WeekLeftPct is DaemonStatus.week_left_pct: stats.outlook's budget.left_pct now, at two places, or nil when no account counts.
 func (e *Env) WeekLeftPct(now int64) any {
-	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }}
-	cfg := ue.CurrentConfig()
-	ue.Config = func() usage.Config { return cfg } // read once, not again for each account
-	var bs []usage.AccountBudget
-	for _, a := range paths.ListAccounts(e.Home) {
-		if st := ue.Read(a); !st.Unmetered {
-			bs = append(bs, e.accountBudget(cfg, a, st, now))
-		}
-	}
+	bs, _ := e.weekBudgets(now)
 	if t := usage.TotalOf(bs); t.LeftPct != nil {
 		return round(*t.LeftPct, 2)
 	}
 	return nil
+}
+
+// WeekShort is DaemonStatus.week_short: whether the accounts' weeks together run out before their resets at the pace so far.
+func (e *Env) WeekShort(now int64) bool {
+	bs, resets := e.weekBudgets(now)
+	return usage.WeekShort(bs, resets, now)
+}
+
+// weekBudgets are the metered accounts' weeks in plan money, and each one's week reset (unix seconds).
+func (e *Env) weekBudgets(now int64) ([]usage.AccountBudget, map[string]int64) {
+	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }}
+	cfg := ue.CurrentConfig()
+	ue.Config = func() usage.Config { return cfg } // read once, not again for each account
+	var bs []usage.AccountBudget
+	resets := map[string]int64{}
+	for _, a := range paths.ListAccounts(e.Home) {
+		if st := ue.Read(a); !st.Unmetered {
+			bs = append(bs, e.accountBudget(cfg, a, st, now))
+			resets[a] = st.Long.Reset
+		}
+	}
+	return bs, resets
 }
 
 // budgetOf is stats.outlook's budget: each account's week in plan money, and the accounts together weighted by their budgets.

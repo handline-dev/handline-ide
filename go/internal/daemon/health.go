@@ -19,7 +19,8 @@ type healthWatch struct {
 	mu    sync.Mutex
 	told  reads.Health
 	awake map[string]any
-	left  any // week_left_pct
+	left  any  // week_left_pct
+	short bool // week_short
 }
 
 // healthLoop looks at health every healthEvery (Config.HealthEvery) until the daemon closes.
@@ -41,7 +42,7 @@ func (d *Daemon) healthLoop() {
 	}
 }
 
-// checkHealth tells status.changed when health's level or text, keep_awake or week_left_pct is not what the topic was last told; it says whether it
+// checkHealth tells status.changed when health's level or text, keep_awake, week_left_pct or week_short is not what the topic was last told; it says whether it
 // told. Only those are read until there is something to tell.
 func (d *Daemon) checkHealth() bool { return d.tell(false) }
 
@@ -55,12 +56,13 @@ func (d *Daemon) seedHealth() {
 	defer d.health.mu.Unlock()
 	d.health.awake = renv.KeepAwakeView()
 	d.health.left = renv.WeekLeftPct(time.Now().Unix())
+	d.health.short = renv.WeekShort(time.Now().Unix())
 	if h, err := renv.Health(); err == nil {
 		d.health.told = h
 	}
 }
 
-// tell tells status.changed, always or only when health's level or text, keep_awake or week_left_pct moved, and keeps what it told once it is appended.
+// tell tells status.changed, always or only when health's level or text, keep_awake, week_left_pct or week_short moved, and keeps what it told once it is appended.
 func (d *Daemon) tell(always bool) bool {
 	d.health.mu.Lock()
 	defer d.health.mu.Unlock()
@@ -68,7 +70,7 @@ func (d *Daemon) tell(always bool) bool {
 	if !always {
 		h, err := renv.Health()
 		if err != nil || h.Level == d.health.told.Level && h.Text == d.health.told.Text && maps.Equal(renv.KeepAwakeView(), d.health.awake) &&
-			renv.WeekLeftPct(time.Now().Unix()) == d.health.left {
+			renv.WeekLeftPct(time.Now().Unix()) == d.health.left && renv.WeekShort(time.Now().Unix()) == d.health.short {
 			return false
 		}
 	}
@@ -84,5 +86,6 @@ func (d *Daemon) tell(always bool) bool {
 	d.health.told = h
 	d.health.awake, _ = st["keep_awake"].(map[string]any)
 	d.health.left = st["week_left_pct"]
+	d.health.short, _ = st["week_short"].(bool)
 	return true
 }
