@@ -76,7 +76,7 @@ func TestARetiredAgentsTabClosesUnlessAPersonHasIt(t *testing.T) {
 			case "holds":
 				result(t, w.call("webtab.held", `"tab":"t1","request_id":"h1"`))
 			case "watches":
-				if _, err := tabs.Watch(ann, func(screenpipe.Frame) {}, func() {}); err != nil {
+				if _, err := tabs.Watch(ann, func(screenpipe.Frame) {}, func() {}, nil); err != nil {
 					t.Fatal(err)
 				}
 				if n := w.notice("webtab_watch"); n["on"] != true {

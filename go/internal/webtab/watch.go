@@ -10,17 +10,19 @@ import (
 
 // watch is a person watching the web tab an agent uses (its browser as pictures): the app sends the tab's frames while it lasts.
 type watch struct {
-	tab   string
-	frame func(screenpipe.Frame)
-	ended func()
+	tab     string
+	frame   func(screenpipe.Frame)
+	ended   func()
+	passkey func(bool) // nil: not told
 }
 
 // maxFrame is the largest frame taken, in base64: the app keeps a picture under it, and a call's whole line under rpc.MaxLineBytes.
 const maxFrame = 900 << 10
 
 // Watch starts the pictures of the web tab agent uses: the app captures its page only while watched, and the watch ends (ended) when
-// the tab is no longer the agent's, closes, or its app stops serving. screenpipe.ErrNotOpen when the agent uses no tab.
-func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func()) (stop func(), err error) {
+// the tab is no longer the agent's, closes, or its app stops serving. passkey, when not nil, is told what the app says of the page's
+// passkey requests (webtab.passkey). screenpipe.ErrNotOpen when the agent uses no tab.
+func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func(), passkey func(bool)) (stop func(), err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tab := t.mineLocked(agent)
@@ -30,7 +32,7 @@ func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func()) (
 	if old := t.watches[agent]; old != nil {
 		go old.ended()
 	}
-	w := &watch{tab: tab, frame: frame, ended: ended}
+	w := &watch{tab: tab, frame: frame, ended: ended, passkey: passkey}
 	t.watches[agent] = w
 	t.tellLocked("webtab_watch", map[string]any{"tab": tab, "on": true})
 	return func() {
@@ -131,6 +133,34 @@ func (t *Tabs) frame(c *rpc.Conn, p map[string]any) (any, error) {
 		to(screenpipe.Frame{JPEG: jpeg, Width: int(width), Height: int(height)})
 	}
 	return map[string]any{"accepted": true, "said": "frame"}, nil
+}
+
+// passkey is webtab.passkey: whether a watched tab's page waits on a passkey request, passed to its watch. One for a tab nobody watches
+// now is dropped.
+func (t *Tabs) passkey(c *rpc.Conn, p map[string]any) (any, error) {
+	if err := t.app(c); err != nil {
+		return nil, err
+	}
+	tab, _ := p["tab"].(string)
+	pending, ok := p["pending"].(bool)
+	switch {
+	case tab == "":
+		return nil, bad("tab is the web tab's id", "tab")
+	case !ok:
+		return nil, bad("pending is true or false", "pending")
+	}
+	t.mu.Lock()
+	var to func(bool)
+	for agent, w := range t.watches {
+		if w.tab == tab && t.users[tab] == agent {
+			to = w.passkey
+		}
+	}
+	t.mu.Unlock()
+	if to != nil {
+		to(pending)
+	}
+	return map[string]any{"accepted": true, "said": "passkey"}, nil
 }
 
 // num is a JSON number as it comes off a connection, or as Go wrote it.

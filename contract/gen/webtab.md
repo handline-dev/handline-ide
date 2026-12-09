@@ -15,6 +15,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `webtab.release` | agent | yes | `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.close` | agent | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role, state | not from the app |
 | `webtab.frame` | owner | yes | `tab`, `data`, `width`, `height`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
+| `webtab.passkey` | owner | yes | `tab`, `pending`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.held` | owner | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.continue` | owner | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request` | role, state | not from the app |
 
@@ -57,6 +58,10 @@ An agent closes a web tab it opened. The caller is the agent itself. A tab it di
 ### `webtab.frame`
 
 The desktop app sends a picture of a watched web tab's page (webtab_watch): the daemon passes it to the people watching the agent's browser. Local socket only, and refused to an agent. Sent only while the tab is watched, and only when its picture changed. One for a tab nobody watches now is accepted and dropped. Keeps no reply and leaves no event.
+
+### `webtab.passkey`
+
+The desktop app says whether a watched web tab's page waits on a passkey or security key request (WebAuthn), which nobody can give it there: the daemon passes it to the people watching the agent's browser (AgentScreen.passkey_pending). Local socket only, and refused to an agent. Sent while the tab is watched (webtab_watch): once when the watch starts and at each change, and false when it ends or the page is left. One for a tab nobody watches now is accepted and dropped. Keeps no reply and leaves no event.
 
 ### `webtab.held`
 

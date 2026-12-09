@@ -12,11 +12,13 @@ import (
 	"time"
 )
 
-// Page is the agent's page in its browser, for one command: Asked is each dialog the page opened, and how it was answered.
+// Page is the agent's page in its browser, for one command: Asked is each dialog the page opened, and how it was answered; Passkey is
+// whether the page waited on a passkey request when it last settled.
 type Page struct {
-	c     *conn
-	b     *Browser
-	Asked []string
+	c       *conn
+	b       *Browser
+	Asked   []string
+	Passkey bool
 }
 
 // Page connects to the browser's page. A dialog the page opens is answered as the browser says (hl browser dialog), so nothing waits on it.
@@ -34,10 +36,11 @@ func (b *Browser) Page() (*Page, error) {
 			"or close, then open it again", err)
 	}
 	c.within = callWithin
-	script := dialogScript(b.Accept, b.Reply)
-	if _, err := c.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": script}); err != nil {
-		c.close()
-		return nil, err
+	for _, script := range []string{dialogScript(b.Accept, b.Reply), passkeyScript} {
+		if _, err := c.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": script}); err != nil {
+			c.close()
+			return nil, err
+		}
 	}
 	if err := p.Settle(); err != nil {
 		c.close()
@@ -46,7 +49,8 @@ func (b *Browser) Page() (*Page, error) {
 	return p, nil
 }
 
-// Settle adds to Asked the dialogs the page answered by itself since the last command, or the last Settle.
+// Settle adds to Asked the dialogs the page answered by itself since the last command, or the last Settle, and says in Passkey whether
+// the page waits on a passkey request.
 func (p *Page) Settle() error {
 	var earlier []dialogSeen
 	if err := p.eval(dialogScript(p.b.Accept, p.b.Reply), &earlier); err != nil {
@@ -55,7 +59,7 @@ func (p *Page) Settle() error {
 	for _, d := range earlier {
 		p.asked(d.Type, d.Message, d.Accept)
 	}
-	return nil
+	return p.eval(passkeyScript, &p.Passkey)
 }
 
 func (p *Page) Close() { p.c.close() }

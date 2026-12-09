@@ -3,21 +3,24 @@
 import type { WebTabNotice } from '@handline/client';
 import { PageCast, within, type CastPage, type Frame } from '#src/web-cast.ts';
 import { MARK_TYPED } from '#src/web-hold.ts';
+import { followPasskeys, type PasskeyPage } from '#src/web-passkey.ts';
 import { sendScreenInput, type KeyPage, type ScreenInput } from '#src/web-input.ts';
 
-export type WatchPage = CastPage & KeyPage & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
+export type WatchPage = CastPage & KeyPage & PasskeyPage & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
 type Ask = Extract<WebTabNotice, { kind: 'webtab_watch' | 'webtab_input' }>;
 type InputAsk = Extract<Ask, { kind: 'webtab_input' }>;
 export interface WatchDeps {
   send(tab: string, frame: Frame): Promise<unknown>;
   scale(page: WatchPage): number;
+  /** Whether the watched page waits on a passkey request (web-passkey.ts). */
+  passkey(tab: string, pending: boolean): void;
 }
 /** How long one input may wait on its page (a dialog open on it never answers) before the next goes on. */
 const INPUT_MS = 2000;
 
 export class TabWatches {
   private watched = new Set<string>();
-  private casts = new Map<string, { page: WatchPage; cast: PageCast }>();
+  private casts = new Map<string, { page: WatchPage; cast: PageCast; passkeys: () => void }>();
   /** The pages whose input is a watch's right now: set only around the page's own input calls, whose events fire inside the call. */
   private input = new Set<number>();
   /** Each tab's inputs, given in the order they came. */
@@ -77,16 +80,21 @@ export class TabWatches {
     const want = this.watched.has(tab) && page && !page.isDestroyed() ? page : undefined;
     if (had?.page === want) return;
     had?.cast.stop();
+    had?.passkeys();
     this.casts.delete(tab);
     if (!want) return;
     const cast = new PageCast(want, { send: (f) => this.d.send(tab, f), scale: () => this.d.scale(want) });
-    this.casts.set(tab, { page: want, cast });
+    const passkeys = followPasskeys(want, (pending) => this.d.passkey(tab, pending));
+    this.casts.set(tab, { page: want, cast, passkeys });
     cast.start();
   }
 
   /** The daemon is gone: nothing is watched until it asks again. */
   clear(): void {
-    for (const { cast } of this.casts.values()) cast.stop();
+    for (const { cast, passkeys } of this.casts.values()) {
+      cast.stop();
+      passkeys();
+    }
     this.casts.clear();
     this.watched.clear();
     this.pressed.clear();

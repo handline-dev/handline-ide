@@ -143,6 +143,7 @@ func (t *Tabs) app(c *rpc.Conn) error {
 func (t *Tabs) registerAgents(s *rpc.Server) {
 	s.Register("webtab.serve", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.serve})
 	s.Register("webtab.frame", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.frame})
+	s.Register("webtab.passkey", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.passkey})
 	s.Register("webtab.held", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.held})
 	s.Register("webtab.continue", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.cont})
 	s.Register("webtab.open", rpc.Method{Unkept: true, OwnEvent: true, Waits: true, Handler: t.open})

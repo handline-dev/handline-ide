@@ -33,7 +33,12 @@ type Cast struct {
 	lastFrame atomic.Int64
 	// answered is how many dialogs a person opened that the cast answered.
 	answered atomic.Int64
+	// passkey is told whether the page waits on a passkey request, and passkeys stops following that.
+	passkey  func(bool)
+	passkeys func()
 }
+
+func (s *Cast) Passkeys(pending func(bool)) { s.passkey = pending }
 
 // OpenCast is the browser in dir as a source; screenpipe.ErrNotOpen when none runs.
 func OpenCast(dir string) (*Cast, error) {
@@ -68,10 +73,29 @@ func (s *Cast) Start(frame func(screenpipe.Frame), ended func()) error {
 	}
 	s.cast = c
 	s.mu.Unlock()
+	if s.passkey != nil {
+		go s.followPasskeys() // off Start: it waits on the page's script, which a dialog only the cast's reader answers can hold
+	}
 	done := make(chan struct{})
 	go func() { defer close(done); s.read(c, frame, ended) }()
 	go s.stills(frame, done)
 	return nil
+}
+
+// followPasskeys tells passkey what the page's passkey requests are until Stop; a page that cannot say is watched without it.
+func (s *Cast) followPasskeys() {
+	stop, err := s.b.FollowPasskeys(s.passkey)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		stop()
+		return
+	}
+	s.passkeys = stop
+	s.mu.Unlock()
 }
 
 // stillEvery is how long the screencast may be silent before a screenshot stands in for it.
@@ -222,9 +246,12 @@ func (s *Cast) read(c *conn, frame func(screenpipe.Frame), ended func()) {
 func (s *Cast) Stop() {
 	s.mu.Lock()
 	s.stopped = true
-	c, in := s.cast, s.in
-	s.cast, s.in = nil, nil
+	c, in, passkeys := s.cast, s.in, s.passkeys
+	s.cast, s.in, s.passkeys = nil, nil, nil
 	s.mu.Unlock()
+	if passkeys != nil {
+		passkeys()
+	}
 	if c != nil {
 		c.close()
 	}

@@ -26,7 +26,10 @@ type relaySource struct {
 	id                  string
 	stop                func()
 	stopped             bool
+	passkey             func(bool)
 }
+
+func (s *relaySource) Passkeys(pending func(bool)) { s.passkey = pending }
 
 // notOpen turns the runner's not_found into ErrNotOpen.
 func notOpen(err error) error {
@@ -43,6 +46,11 @@ func (s *relaySource) Start(frame func(Frame), ended func()) error {
 		case "frame":
 			if f, ok := frameOf(p["params"]); ok {
 				frame(f)
+			}
+		case "passkey":
+			if params, _ := p["params"].(map[string]any); s.passkey != nil {
+				pending, _ := params["pending"].(bool)
+				s.passkey(pending)
 			}
 		case "ended":
 			ended()
@@ -148,6 +156,11 @@ func (s *Streams) Attach(id, agent, source string, notify func(string, map[strin
 		s.mu.Unlock()
 		src.Stop()
 		notify("runner.output", map[string]any{"stream": id, "method": "ended"})
+	}
+	if p, ok := src.(PasskeySource); ok {
+		p.Passkeys(func(pending bool) {
+			notify("runner.output", map[string]any{"stream": id, "method": "passkey", "params": map[string]any{"pending": pending}})
+		})
 	}
 	s.mu.Lock() // kept before it starts, so an end that comes at once finds it
 	if s.m == nil {

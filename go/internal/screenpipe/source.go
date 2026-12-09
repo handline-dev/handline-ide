@@ -47,6 +47,14 @@ type TabSource interface {
 	WebTab()
 }
 
+// PasskeySource is a source whose page can wait on a passkey or security key request (WebAuthn), which nobody can give it here: the app's
+// web tab leaves one pending, and a watch carries no Touch ID or key.
+type PasskeySource interface {
+	Source
+	// Passkeys is given before Start what is told whether the page waits on one: once at the start, then at each change, until Stop.
+	Passkeys(pending func(bool))
+}
+
 // ErrNotOpen is an Opener's answer for an agent with no such source open.
 var ErrNotOpen = errors.New("not open")
 

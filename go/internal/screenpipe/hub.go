@@ -372,6 +372,13 @@ func (h *Hub) Sources(agent string) []any {
 			if tab != "" {
 				row["web_tab"] = tab
 			}
+			if ch := h.chans[k]; ch != nil {
+				ch.mu.Lock()
+				if ch.passkey {
+					row["passkey_pending"] = true
+				}
+				ch.mu.Unlock()
+			}
 			rows = append(rows, row)
 		}
 	}

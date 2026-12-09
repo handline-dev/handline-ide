@@ -20,7 +20,7 @@ export interface TabPage extends EndpointPage, HoldPage, WatchPage {
   removeListener(event: PageEvent, listener: () => void): unknown;
   removeListener(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
 }
-type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame';
+type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame' | 'webtab.passkey';
 export interface WebTabsDeps {
   page(id: number): TabPage | null | undefined;
   endpoints: {
@@ -66,6 +66,7 @@ export class WebTabs {
     this.watches = new TabWatches({
       send: (tab, f) => d.call('webtab.frame', { tab, ...f, request_id: rid() }),
       scale: (page) => d.scale(page as TabPage),
+      passkey: (tab, pending) => void d.call('webtab.passkey', { tab, pending, request_id: rid() }).catch(() => undefined),
     });
   }
 

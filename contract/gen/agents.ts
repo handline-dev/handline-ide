@@ -405,6 +405,8 @@ export type AgentScreen = {
   udid?: string;
   /** For source sim: the app the agent launched last on it, absent before one. For source window: the app that owns the window the agent captured last. */
   app?: string;
+  /** For source browser: true while a person watches the page and it waits on a passkey or security key request, which nobody can give it in a watch; absent otherwise. */
+  passkey_pending?: boolean;
 };
 
 export interface AgentsMethods {

@@ -30,6 +30,8 @@ type channel struct {
 	last     *Frame
 	seq      int64
 	first    chan struct{} // closed at the first frame
+	passkey  bool          // the source's page waits on a passkey request (PasskeySource)
+	changed  func()        // tells the agent's view
 }
 
 type watcher struct {
@@ -47,7 +49,7 @@ func (h *Hub) join(c *rpc.Conn, k key) (*channel, error) {
 	made := ch == nil
 	if made {
 		ch = &channel{ready: make(chan struct{}), done: make(chan struct{}), kick: make(chan struct{}, 1),
-			watchers: map[*rpc.Conn]*watcher{}, first: make(chan struct{})}
+			watchers: map[*rpc.Conn]*watcher{}, first: make(chan struct{}), changed: func() { h.changed(k.agent) }}
 		h.chans[k] = ch
 	}
 	ch.mu.Lock()
@@ -87,6 +89,9 @@ func (h *Hub) start(k key, ch *channel) {
 		ch.mu.Lock()
 		ch.src, ch.tab = src, tab
 		ch.mu.Unlock()
+		if p, ok := src.(PasskeySource); ok {
+			p.Passkeys(ch.notePasskey)
+		}
 		err = src.Start(func(f Frame) { h.frame(ch, f) }, func() { h.ended(k, ch, true) })
 	}
 	ch.mu.Lock()
@@ -122,6 +127,20 @@ func (h *Hub) frame(ch *channel, f Frame) {
 	}
 	ch.mu.Unlock()
 	ch.wake()
+}
+
+// notePasskey keeps whether the source's page waits on a passkey request, and tells the view when that changes.
+func (ch *channel) notePasskey(pending bool) {
+	ch.mu.Lock()
+	was := ch.passkey
+	if !ch.stopped {
+		ch.passkey = pending
+	}
+	now := ch.passkey
+	ch.mu.Unlock()
+	if now != was {
+		ch.changed()
+	}
 }
 
 func (ch *channel) wake() {
@@ -218,11 +237,15 @@ func (ch *channel) stop() {
 		return
 	}
 	ch.stopped = true
-	src, started := ch.src, ch.started
+	src, started, passkey := ch.src, ch.started, ch.passkey
+	ch.passkey = false
 	ch.mu.Unlock()
 	close(ch.done)
 	if started {
 		src.Stop()
+	}
+	if passkey { // nobody watches it now: nobody is told it waits
+		ch.changed()
 	}
 }
 

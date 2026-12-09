@@ -27,7 +27,7 @@ func TestATabIsPicturedOnlyWhileWatched(t *testing.T) {
 		return s
 	}
 	a, w := dialPeer(t, tabs, server(ann), "agent"), dialPeer(t, tabs, server(""), "founder")
-	if _, err := tabs.Watch(ann, func(screenpipe.Frame) {}, func() {}); !errors.Is(err, screenpipe.ErrNotOpen) {
+	if _, err := tabs.Watch(ann, func(screenpipe.Frame) {}, func() {}, nil); !errors.Is(err, screenpipe.ErrNotOpen) {
 		t.Fatalf("a watch of no tab: %v", err)
 	}
 	result(t, w.call("webtab.serve", `"request_id":"s"`))
@@ -44,9 +44,9 @@ func TestATabIsPicturedOnlyWhileWatched(t *testing.T) {
 	set(1)
 	use("u1", 2)
 
-	frames, ended := make(chan screenpipe.Frame, 4), make(chan struct{}, 4)
+	frames, ended, passkeys := make(chan screenpipe.Frame, 4), make(chan struct{}, 4), make(chan bool, 4)
 	watch := func() func() {
-		stop, err := tabs.Watch(ann, func(f screenpipe.Frame) { frames <- f }, func() { ended <- struct{}{} })
+		stop, err := tabs.Watch(ann, func(f screenpipe.Frame) { frames <- f }, func() { ended <- struct{}{} }, func(p bool) { passkeys <- p })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,6 +63,13 @@ func TestATabIsPicturedOnlyWhileWatched(t *testing.T) {
 	result(t, frame(w, "f1"))
 	if f := <-frames; string(f.JPEG) != "jpg" || f.Width != 800 || f.Height != 600 {
 		t.Fatalf("frame %+v", f)
+	}
+	result(t, w.call("webtab.passkey", `"tab":"t1","pending":true,"request_id":"p1"`))
+	if p := <-passkeys; !p {
+		t.Fatal("the app's word that the page waits on a passkey did not reach the watch")
+	}
+	if got := a.call("webtab.passkey", `"tab":"t1","pending":false,"request_id":"p2"`); errText(got) == "" {
+		t.Fatalf("an agent said whether its page waits on a passkey: %v", got)
 	}
 	if got := frame(a, "f2"); errText(got) == "" {
 		t.Fatalf("an agent sent a frame: %v", got)

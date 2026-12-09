@@ -80,15 +80,18 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 // tabSource is the app's web tab an agent drives, as pictures: the app captures its page while it is watched, and gives a person's input
 // to it as their own.
 type tabSource struct {
-	tabs  *webtab.Tabs
-	agent string
+	tabs    *webtab.Tabs
+	agent   string
+	passkey func(bool)
 
 	mu   sync.Mutex
 	stop func()
 }
 
+func (s *tabSource) Passkeys(pending func(bool)) { s.passkey = pending }
+
 func (s *tabSource) Start(frame func(screenpipe.Frame), ended func()) error {
-	stop, err := s.tabs.Watch(s.agent, frame, ended)
+	stop, err := s.tabs.Watch(s.agent, frame, ended, s.passkey)
 	if err != nil {
 		return err
 	}

@@ -51,6 +51,21 @@ function setup() {
       emit(e.type.startsWith('key') ? 'before-input-event' : 'before-mouse-event', e);
     },
     insertText: async (text: string) => void inputs.push({ text }),
+    debugger: {
+      attached: false,
+      isAttached() {
+        return this.attached;
+      },
+      attach() {
+        this.attached = true;
+      },
+      detach() {
+        this.attached = false;
+      },
+      on: () => undefined,
+      removeListener: () => undefined,
+      sendCommand: async (method: string) => (method === 'Runtime.evaluate' ? { result: { value: true } } : {}),
+    },
   });
   const tabs = new WebTabs(ORIGIN, {
     page: (id) => (id === 3 ? page : null),
@@ -288,8 +303,18 @@ test("a watched tab is pictured until the watch ends; a watch's take pauses it a
     frames.map(([, p]) => [p.tab, p.data, p.width, p.height]),
     [['w1', Buffer.from('jpg').toString('base64'), 800, 600]],
   );
+  assert.deepEqual(
+    t.calls.filter(([m]) => m === 'webtab.passkey').map(([, p]) => [p.tab, p.pending]),
+    [['w1', true]],
+    'the page waits on a passkey request',
+  );
   t.tabs.notice({ kind: 'webtab_watch', tab: 'w1', on: false });
   assert.deepEqual(t.pictured, { on: 1, off: 1 });
+  assert.deepEqual(
+    t.calls.filter(([m]) => m === 'webtab.passkey').map(([, p]) => p.pending),
+    [true, false],
+    'nobody watches it now',
+  );
 
   const n = t.served.length;
   t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ron' });
