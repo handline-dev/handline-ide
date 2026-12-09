@@ -60,7 +60,7 @@ The desktop app sends a picture of a watched web tab's page (webtab_watch): the 
 
 ### `webtab.held`
 
-The desktop app says the person used a web tab's page (a click or key of theirs): the agent using it pauses. Local socket only. The agent using the tab is held, as screen.take holds a source: each of its hl browser verbs is refused with `<person> has the page` until webtab.continue. A tab no agent uses is accepted and holds nothing. Keeps no reply and leaves no event.
+The desktop app says the person typed in a password field of a web tab's page: the agent using it pauses. Their other clicks and keys hold nothing: the app only makes the agent's input wait for a short quiet (web_quiet_s). Local socket only. The agent using the tab is held, as screen.take holds a source: each of its hl browser verbs is refused with `<person> has the page` until webtab.continue. A tab no agent uses is accepted and holds nothing. Keeps no reply and leaves no event.
 
 ### `webtab.continue`
 

@@ -285,6 +285,7 @@ var Defs = []Def{
 	// General
 	ranged(field("look", "Look", "General", Int, nil), 0, rpc.Looks-1),
 	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
+	ranged(cfg(WebQuietKey, "Web tab quiet", "General", only, Int, int64(WebQuietS)), 0, WebQuietMax),
 	checked(cfg(team.ProjectsKey, "New project folder", "General", only, Text, nil), "folder"),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
@@ -294,6 +295,13 @@ const (
 	UndoKey = "undo_s"
 	UndoS   = 5
 	UndoMax = 30
+)
+
+// WebQuietKey is how long, in seconds, an agent's input to a web tab's page waits after the person's last press or key on it.
+const (
+	WebQuietKey = "web_quiet_s"
+	WebQuietS   = 2
+	WebQuietMax = 30
 )
 
 // UpdateChannelKey is the release channel the master's Mac app updates from, as that app keeps and reports it; its default is the

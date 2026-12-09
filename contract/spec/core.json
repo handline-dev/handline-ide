@@ -1005,7 +1005,7 @@
      "name"
     ]
    },
-   "note": "To the connection that serves web tabs: who holds the page of the agent using the tab now (the person's click there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, or Give back in a watch). The agent is paused while it is held."
+   "note": "To the connection that serves web tabs: who holds the page of the agent using the tab now (the person typing in a password field there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address, or Give back in a watch). The agent is paused while it is held."
   }
  },
  "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for the input_hold_idle_s setting loses the hold.",
@@ -2700,6 +2700,13 @@
       "default": 5,
       "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses)."
      },
+     "web_quiet_s": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30,
+      "default": 2,
+      "description": "Seconds an agent's input to a web tab's page waits after the person's last press or key on it; the agent's reads do not wait. The desktop app reads it."
+     },
      "projects_folder": {
       "type": "string",
       "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders."
@@ -3316,6 +3323,19 @@
        }
       ],
       "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default)."
+     },
+     "web_quiet_s": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 30
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Seconds an agent's input to a web tab's page waits after the person's last press or key on it. null removes the key (back to the default)."
      },
      "projects_folder": {
       "oneOf": [

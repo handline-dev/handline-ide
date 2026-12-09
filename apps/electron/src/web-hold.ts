@@ -1,16 +1,17 @@
-// The person's own click or key in a web tab's page an agent drives pauses the agent (webtab.held); their next press or key anywhere
-// else in the app gives the page back. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), set only
-// around the page's own input calls.
+// The person and an agent share a web tab's page: the person's press or key only makes the agent's input wait for quiet
+// (web-endpoint.ts). Their key in a password field holds the page (webtab.held) until they press elsewhere in the app or the page
+// navigates. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), set only around the page's own input calls.
 
 /** Puts the focused field in the page's record of password fields a person typed into, which the hold's end empties (the daemon's
- * emptyTyped, go/internal/browser/cast.go, reads the same record). */
+ * emptyTyped, go/internal/browser/cast.go, reads the same record); true when the focus is a password field. */
 export const MARK_TYPED = `(() => {
 	const el = document.activeElement;
-	if (!el || el.tagName !== "INPUT" || el.type !== "password") return;
+	if (!el || el.tagName !== "INPUT" || el.type !== "password") return false;
 	const s = window[Symbol.for("typedPasswords")] ||= new Set();
-	if (s.has(el)) return;
+	if (s.has(el)) return true;
 	s.add(el);
 	if (el.form) el.form.addEventListener("submit", () => s.delete(el), {once: true});
+	return true;
 })()`;
 
 export interface HoldPage {
@@ -28,20 +29,23 @@ export interface HoldDeps {
   /** Whether an agent drives the tab now (webtab_user), and whether the person holds it already. */
   driven(tab: string): boolean;
   isHeld(tab: string): boolean;
-  /** The person took the tab: told once, until they go elsewhere in the app or the agent leaves it. */
+  /** The person typed into a password field of the tab: told once, until they go elsewhere in the app, the page navigates or the
+   * agent leaves it. */
   held(tab: string): void;
-  /** The person's press or key on this page: their holds on every other page end. */
+  /** The person's press or key on this page: the agent's input on it waits for quiet, and their holds on every other page end. */
   pressed(page: { id: number }): void;
 }
 
 /** Follows the person's presses and keys on tab's page; answers what stops following. A key of theirs marks the password field it
  * lands in, driven or not, so a tab an agent takes later is emptied of it too (the main frame's fields only). */
 export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => void {
+  const hold = (password: unknown) => {
+    if (password === true && d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
+  };
   const person = (key: boolean) => {
     if (d.acting(page)) return;
     d.pressed(page);
-    if (key) void page.executeJavaScript(MARK_TYPED).catch(() => undefined);
-    if (d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
+    if (key) void page.executeJavaScript(MARK_TYPED).then(hold, () => undefined);
   };
   const onKey = (_e: unknown, input: { type: string }) => input.type === 'keyDown' && person(true);
   const onMouse = (_e: unknown, input: { type: string }) => input.type === 'mouseDown' && person(false);

@@ -476,6 +476,8 @@ export type SettingsValues = {
   screencapture_via_handline?: boolean;
   /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). */
   undo_s?: number;
+  /** Seconds an agent's input to a web tab's page waits after the person's last press or key on it; the agent's reads do not wait. The desktop app reads it. */
+  web_quiet_s?: number;
   /** The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. */
   projects_folder?: string;
 };
@@ -588,6 +590,8 @@ export type SettingsChanges = {
   default_effort_codex?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
   /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default). */
   undo_s?: number | null;
+  /** Seconds an agent's input to a web tab's page waits after the person's last press or key on it. null removes the key (back to the default). */
+  web_quiet_s?: number | null;
   /** An absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to ~/Handline). */
   projects_folder?: string | null;
 };

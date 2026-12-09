@@ -82,7 +82,19 @@ export function agentSize(method: string, params: Record<string, unknown>): Size
   return size;
 }
 
-type Served = { token: Buffer; target: string; page: EndpointPage; socket: WebSocket | null; onDetach: () => void };
+/** How long the agent's input waits after the person's last press or key, until the setting is read. */
+export const QUIET_MS = 2000;
+
+type Served = {
+  token: Buffer;
+  target: string;
+  page: EndpointPage;
+  socket: WebSocket | null;
+  onDetach: () => void;
+  quieting?: boolean;
+};
+
+const isInput = (data: RawData) => /"method"\s*:\s*"Input\./.test(data.toString());
 
 export class PageEndpoints {
   private server: http.Server | null = null;
@@ -96,9 +108,40 @@ export class PageEndpoints {
   private agentInput = new Set<number>();
   /** Sizes the page's tab (web-size.ts): an agent's size is the tab's, the one the person picks. */
   private sized?: (page: EndpointPage, size: Size | null) => Promise<void>;
-  constructor(d: { leases?: DebugLeases; sized?: (page: EndpointPage, size: Size | null) => Promise<void> } = {}) {
+  /** When the person last pressed or typed on each page: the agent's input waits until that is quiet() ms old. */
+  private person = new Map<number, number>();
+  private quiet: () => number;
+  constructor(d: { leases?: DebugLeases; sized?: (page: EndpointPage, size: Size | null) => Promise<void>; quiet?: () => number } = {}) {
     this.leases = d.leases ?? appLeases;
     this.sized = d.sized;
+    this.quiet = d.quiet ?? (() => QUIET_MS);
+  }
+
+  /** The person pressed or typed on the page: the agent's next input waits for quiet. */
+  personActed(page: { id: number }): void {
+    this.person.set(page.id, Date.now());
+  }
+
+  /** Waits for the person's quiet; the page held, taken or moved on meanwhile refuses the input. */
+  private async waitQuiet(s: Served, check: () => void): Promise<void> {
+    const url = s.page.getURL();
+    s.quieting = true;
+    try {
+      await this.untilQuiet(s.page);
+    } finally {
+      s.quieting = false;
+    }
+    check();
+    if (s.page.isDestroyed()) throw new Error('the page is gone');
+    if (s.page.getURL() !== url) throw new Error('the page moved on while the person used it');
+  }
+
+  private async untilQuiet(page: EndpointPage): Promise<void> {
+    for (;;) {
+      const left = (this.person.get(page.id) ?? 0) + this.quiet() - Date.now();
+      if (left <= 0) return;
+      await new Promise((r) => setTimeout(r, left));
+    }
   }
 
   /** Serves the page and answers its endpoint, the token in its path; the same one while the page is served. */
@@ -146,6 +189,7 @@ export class PageEndpoints {
     const s = this.served.get(page);
     if (!s) return;
     this.served.delete(page);
+    this.person.delete(page.id);
     s.socket?.terminate(); // a close would wait on the agent's end; its queued commands end with command's own check
     s.socket = null;
     if (!page.isDestroyed()) page.debugger.removeListener('detach', s.onDetach);
@@ -239,8 +283,12 @@ export class PageEndpoints {
     };
     page.debugger.on('message', onEvent);
     // Commands are carried out in the order they came: a key sent the page's own way would otherwise pass a command still running.
+    // An input waiting for the person's quiet holds the queue; a read meanwhile goes past it.
     let queue = Promise.resolve();
-    ws.on('message', (data: RawData) => void (queue = queue.then(() => this.command({ s, ws, lease, data }))));
+    ws.on('message', (data: RawData) => {
+      if (s.quieting && !isInput(data)) return void this.command({ s, ws, lease, data });
+      queue = queue.then(() => this.command({ s, ws, lease, data }));
+    });
     ws.once('close', () => {
       if (s.socket === ws) s.socket = null;
       if (!page.isDestroyed()) page.debugger.removeListener('message', onEvent);
@@ -258,10 +306,14 @@ export class PageEndpoints {
     if (typeof m.id !== 'number' || typeof m.method !== 'string') return;
     const params = (m.params && typeof m.params === 'object' ? m.params : {}) as Record<string, unknown>;
     let reply: object;
-    try {
-      if (m.sessionId !== undefined) throw new Error('this endpoint has the page only');
+    const check = () => {
       if (this.served.get(s.page) !== s || s.socket !== ws) throw new Error('the page is no longer served here');
       if (!lease.held()) throw new Error("the page's developer tools took the page");
+    };
+    try {
+      if (m.sessionId !== undefined) throw new Error('this endpoint has the page only');
+      check();
+      if (m.method.startsWith('Input.')) await this.waitQuiet(s, check);
       reply = { id: m.id, result: (await this.run(s.page, m.method, params)) ?? {} };
     } catch (e) {
       reply = { id: m.id, error: { code: -32000, message: e instanceof Error ? e.message : String(e) } };

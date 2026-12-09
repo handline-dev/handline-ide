@@ -381,6 +381,8 @@ function Laid({ page: { tab, url, reload, on } }: { page: Page }) {
   const markRef = (m: HTMLDivElement | null) => {
     if (!m) return;
     marks.set(tab, m);
+    last.delete(tab);
+    place(); // a layer that came after its page was placed takes the page's box now
     return () => void (marks.get(tab) === m && marks.delete(tab));
   };
   if (WEBVIEW && !partition) return null;

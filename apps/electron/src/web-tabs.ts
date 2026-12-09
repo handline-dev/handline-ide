@@ -23,7 +23,12 @@ export interface TabPage extends EndpointPage, HoldPage, WatchPage {
 type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame';
 export interface WebTabsDeps {
   page(id: number): TabPage | null | undefined;
-  endpoints: { serve(page: TabPage): Promise<string>; drop(page: TabPage): void; acting(page: { id: number }): boolean };
+  endpoints: {
+    serve(page: TabPage): Promise<string>;
+    drop(page: TabPage): void;
+    acting(page: { id: number }): boolean;
+    personActed(page: { id: number }): void;
+  };
   /** A write on the daemon. */
   call(method: Method, params: Record<string, unknown>): Promise<unknown>;
   /** Hands a daemon notice on to the app window (it opens, closes and marks its tabs). */
@@ -180,19 +185,28 @@ export class WebTabs {
 
   private follow(tab: string, page: TabPage): () => void {
     const tell = () => this.tell(tab);
+    const navigated = () => {
+      if (this.mine.has(tab)) void this.giveBack(tab); // the password form went with the page
+      tell();
+    };
     const gone = () => {
       this.said.delete(tab);
       this.drop(tab);
     };
-    const events: PageEvent[] = ['did-navigate', 'did-navigate-in-page', 'page-title-updated'];
+    const events: PageEvent[] = ['did-navigate-in-page', 'page-title-updated'];
     for (const ev of events) page.on(ev, tell);
+    page.on('did-navigate', navigated);
     page.on('destroyed', gone);
     const person = followPerson(tab, page, {
       acting: (p) => this.d.endpoints.acting(p),
       remote: (p) => this.watches.remote(p),
       driven: (t) => this.users.has(t),
       isHeld: (t) => this.holds.has(t),
-      pressed: (p) => this.outside(p),
+      pressed: (p) => {
+        this.d.endpoints.personActed(p);
+        if (this.users.has(tab)) this.d.forward({ kind: 'webtab_person', tab });
+        this.outside(p);
+      },
       held: (t) => {
         this.holds.add(t);
         this.mine.add(t);
@@ -206,6 +220,7 @@ export class WebTabs {
       person();
       if (page.isDestroyed()) return;
       for (const ev of events) page.removeListener(ev, tell);
+      page.removeListener('did-navigate', navigated);
       page.removeListener('destroyed', gone);
     };
   }

@@ -5,7 +5,7 @@ description: Drive a web browser with hl browser - open a page, read its text or
 
 # hl browser
 
-With the app running on your machine, a web tab beside your chat that the person sees: their click or key in it pauses you (`<person> has the page`) until they go back to anything else in the app. Otherwise, or with `open --show`, your own Chrome, headless unless shown. No other agent shares yours; it keeps its page between commands and goes when your session ends. A target is a ref from `read --tree` (`e12`) or a CSS selector. Each verb below follows `hl browser`; `hl browser` alone lists them all.
+With the app running on your machine, a web tab beside your chat that the person sees: you share it: your input waits while they click or type in it and goes on after a short quiet; only their typing in a password field pauses you (`<person> has the page`) until they go back to anything else in the app or the page loads another address. Otherwise, or with `open --show`, your own Chrome, headless unless shown. No other agent shares yours; it keeps its page between commands and goes when your session ends. A target is a ref from `read --tree` (`e12`) or a CSS selector. Each verb below follows `hl browser`; `hl browser` alone lists them all.
 
 - `open <url>` (`--show` shows the window); `read --tree` lists elements with refs (read again after a load); plain `read` is the text.
 - `click e12`, `type e7 "hello" --enter`, `press Shift+Tab`, `hover e3`, `drag e3 e9`, `select e5 Green`.

@@ -283,7 +283,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 - `webtab_look`: To the connection that serves web tabs: where the agent using the tab acts or looks (act: screen.act's kind, the reading ones too), with the target's box or null for the whole page. Never page text or typed text. Params: `{   tab: string;   act: string;   box: ScreenBox | null; }`
 - `webtab_watch`: To the connection that serves web tabs: a person watches the agent's browser, which is this tab (on), or no longer does. While on, the app sends the page's picture with webtab.frame whenever it changes. Params: `{   tab: string;   on: boolean; }`
 - `webtab_input`: To the connection that serves web tabs: a person's input on the tab's page from a watch (screen.input), sent only while they hold it. The app gives it to the page as the person's own, the password field a key lands in marked as typed. Params: `{   tab: string;   event: ScreenInput; }`
-- `webtab_holder`: To the connection that serves web tabs: who holds the page of the agent using the tab now (the person's click there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, or Give back in a watch). The agent is paused while it is held. Params: `{   tab: string;   name: string | null; }`
+- `webtab_holder`: To the connection that serves web tabs: who holds the page of the agent using the tab now (the person typing in a password field there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address, or Give back in a watch). The agent is paused while it is held. Params: `{   tab: string;   name: string | null; }`
 
 ## Terminal channel
 

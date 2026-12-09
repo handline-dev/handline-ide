@@ -326,3 +326,43 @@ test('the token is in no log', async (t) => {
   const token = base.split('/').pop()!;
   assert.ok(!logged.some((l) => l.includes(token)), logged.join('\n'));
 });
+
+test("the agent's input waits until the person's last press or key on the page is quiet; its reads do not wait", async (t) => {
+  const endpoints = new PageEndpoints({ leases: new DebugLeases(), quiet: () => 150 });
+  t.after(() => endpoints.stop());
+  const f = fakePage();
+  const base = await endpoints.serve(f.page);
+  const list = (await get(`${base}/json/list`)).body as { webSocketDebuggerUrl: string }[];
+  const c = await connect(list[0].webSocketDebuggerUrl);
+  endpoints.personActed(f.page);
+  let at = Date.now();
+  await c.call('DOM.getDocument');
+  assert.ok(Date.now() - at < 100, 'a read goes at once');
+  at = Date.now();
+  const typed = await c.call('Input.insertText', { text: 'hi' });
+  assert.equal(typed.error, undefined, 'it waits, it is not refused');
+  assert.ok(Date.now() - at >= 100, 'the input waited for quiet');
+  assert.deepEqual(f.input, [{ text: 'hi' }]);
+  at = Date.now();
+  await c.call('Input.insertText', { text: '!' });
+  assert.ok(Date.now() - at < 100, 'once quiet, input goes at once');
+  c.ws.close();
+});
+
+test('a read goes past an input waiting for quiet, and an input whose page was served anew meanwhile is refused', async (t) => {
+  const endpoints = new PageEndpoints({ leases: new DebugLeases(), quiet: () => 200 });
+  t.after(() => endpoints.stop());
+  const f = fakePage();
+  const base = await endpoints.serve(f.page);
+  const list = (await get(`${base}/json/list`)).body as { webSocketDebuggerUrl: string }[];
+  const c = await connect(list[0].webSocketDebuggerUrl);
+  endpoints.personActed(f.page);
+  void c.call('Input.insertText', { text: 'pw' }); // its socket ends with the drop below: no answer comes
+  await new Promise((r) => setTimeout(r, 20));
+  const at = Date.now();
+  await c.call('DOM.getDocument');
+  assert.ok(Date.now() - at < 100, 'the read did not wait behind the input');
+  endpoints.drop(f.page); // a password hold serves the page anew
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(f.input, [], 'the waiting input never reached the page');
+});

@@ -11,6 +11,7 @@ export type ShellWebTabNotice =
   | WebTabNotice
   | { kind: 'webtab_held'; tab: string }
   | { kind: 'webtab_resumed'; tab: string }
+  | { kind: 'webtab_person'; tab: string }
   | { kind: 'webtab_resume_failed'; tab: string; message: string }
   | { kind: 'webtab_size'; tab: string; size: WebSize | null }
   | { kind: 'webtab_download'; name: string; ok: boolean }

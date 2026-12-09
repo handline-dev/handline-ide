@@ -210,6 +210,9 @@ const commands = {
         env.HANDLINE_WS = `ws://127.0.0.1:${wsPort}`;
         env.HANDLINE_SOCKET = path.join(s.root, 'fake.sock'); // the shell's own calls (web tabs) reach the fake too
         delete env.HANDLINE_LISTEN;
+        // The fake's master (node.status m-fake) is this Mac, so a web tab's localhost loads here, not over a machine's forwarder.
+        fs.mkdirSync(env.HANDLINE_HOME, { recursive: true });
+        fs.writeFileSync(path.join(env.HANDLINE_HOME, 'node_id'), 'm-fake');
         // --cluster: a second fake daemon (seed second-cluster) the shell lists as a joined cluster; --cluster=offline lists it not
         // answering, with no daemon behind it.
         const cluster = rest.find((r) => r.startsWith('--cluster'));

@@ -578,7 +578,7 @@
   },
   {
    "name": "webtab.held",
-   "summary": "The desktop app says the person used a web tab's page (a click or key of theirs): the agent using it pauses.",
+   "summary": "The desktop app says the person typed in a password field of a web tab's page: the agent using it pauses. Their other clicks and keys hold nothing: the app only makes the agent's input wait for a short quiet (web_quiet_s).",
    "paramStructure": "by-name",
    "params": [
     {

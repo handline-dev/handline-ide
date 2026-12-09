@@ -24,7 +24,7 @@ Stop watching a source. Nothing to end is not an error. The holder's last watch 
 
 ### `screen.take`
 
-Become the one who drives the source; while you hold it the agent's own use of it is refused. Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends with screen.give_back, or when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person's click in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here.
+Become the one who drives the source; while you hold it the agent's own use of it is refused. Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends with screen.give_back, or when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person typing in a password field in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here.
 
 ### `screen.give_back`
 

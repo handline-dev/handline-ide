@@ -353,7 +353,7 @@
     "input_holder",
     "state"
    ],
-   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends with screen.give_back, or when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person's click in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here."
+   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends with screen.give_back, or when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person typing in a password field in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here."
   },
   {
    "name": "screen.give_back",

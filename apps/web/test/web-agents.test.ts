@@ -60,9 +60,9 @@ describe('web tabs an agent uses', () => {
 
   it('gives the focus back only right after the agent acted, not while paused', () => {
     const look = { act: 'click', box: null, at: 0 };
-    expect(guardFocus({ agent: 'bob', look, held: false }, GUARD_MS - 1)).toBe(true);
-    expect(guardFocus({ agent: 'bob', look, held: false }, GUARD_MS)).toBe(false);
-    expect(guardFocus({ agent: 'bob', look, held: true }, 1)).toBe(false);
+    expect(guardFocus({ agent: 'bob', look, held: false, touched: null }, GUARD_MS - 1)).toBe(true);
+    expect(guardFocus({ agent: 'bob', look, held: false, touched: null }, GUARD_MS)).toBe(false);
+    expect(guardFocus({ agent: 'bob', look, held: true, touched: null }, 1)).toBe(false);
     expect(guardFocus(undefined, 1)).toBe(false);
   });
 

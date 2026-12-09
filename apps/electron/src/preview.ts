@@ -21,7 +21,7 @@ import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
-import { PageEndpoints } from '#src/web-endpoint.ts';
+import { PageEndpoints, QUIET_MS } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
 import { WebTabs } from '#src/web-tabs.ts';
 import { onlyDownloading, saveInto } from '#src/web-download.ts';
@@ -157,7 +157,16 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
   const forward = (n: ShellWebTabNotice) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n));
   const sizes = new TabSizes();
-  const endpoints = new PageEndpoints({ sized: (page, size) => sized(page as WebContents, size) });
+  let quiet = QUIET_MS;
+  const readQuiet = () =>
+    void client
+      .call('settings.get', {})
+      .then((r) => {
+        const s = r.values['web_quiet_s'];
+        if (typeof s === 'number') quiet = s * 1000;
+      })
+      .catch(() => undefined);
+  const endpoints = new PageEndpoints({ sized: (page, size) => sized(page as WebContents, size), quiet: () => quiet });
   const chrome = new ChromeFollower({
     acting: (p) => endpoints.acting(p) || tabs.watchInput(p),
     elsewhere: (tab) => tabs.elsewhere(tab),
@@ -244,7 +253,11 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     return said;
   });
   client.webTab.add((n) => tabs.notice(n));
-  client.onState((st) => (st === 'open' ? tabs.tellAll() : tabs.forget()));
+  client.onState((st) => {
+    if (st !== 'open') return tabs.forget();
+    readQuiet();
+    tabs.tellAll();
+  });
   return (act, how) => {
     const win = BrowserWindow.getFocusedWindow()?.webContents;
     if (!win) return;

@@ -24,6 +24,7 @@
     "@handline/contract": "workspace:*"
   },
   "devDependencies": {
-    "@handline/config": "workspace:*"
+    "@handline/config": "workspace:*",
+    "ws": "^8.22.0"
   }
 }

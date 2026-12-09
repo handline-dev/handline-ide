@@ -1,64 +1,114 @@
-// What a web tab shows over its page while an agent uses it: the edge glow and where it acts or looks; nothing while the person's
-// press holds it. Drawn in the page's marks layer, which takes no click.
+// What a web tab shows over its page while an agent uses it: the edge glow, the agent's cursor where it last pressed or typed, and
+// the outline of what it looks at; nothing while a password hold stands. Drawn in the page's marks layer, which takes no click.
 import { useNameOf } from '@handline/app-data';
-import { MousePointer2 } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { LOOK_MS, webAgents, type Look } from '#src/tools/webAgents.ts';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { IDLE_MS, LOOK_MS, webAgents, type Driven, type Look } from '#src/tools/webAgents.ts';
 
-/** Acts that press: a pointer and its ring at the target's middle. Acts that type: the field outlined. Others: the target outlined. */
+/** Acts that press or type move the cursor there; typing also outlines the field. Others outline the target for a while. */
 const PRESS = new Set(['click', 'drag', 'tap', 'upload', 'download']);
+const TYPE = new Set(['type', 'select']);
+type Box = NonNullable<Look['box']>;
+type At = { box: Box; at: number; press: boolean };
 
 export function WebDrive({ tab }: { tab: string }) {
   const d = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().tabs[tab]);
-  const name = useNameOf()(d?.agent ?? '');
-  const look = useFresh(d?.look ?? null);
   if (!d?.agent || d.held) return null;
+  return <Driving key={d.agent} d={d} agent={d.agent} />;
+}
+
+/** One agent's marks: a new agent starts with no cursor. */
+function Driving({ d, agent }: { d: Driven; agent: string }) {
+  const name = useNameOf()(agent);
+  const look = d.look;
+  const at = useLastAt(look);
+  const outline = useFresh(look && !PRESS.has(look.act) ? look : null);
+  const dim = useDim(d, at);
   return (
     <div
       className="absolute inset-0 border-2 border-accent"
       style={{ boxShadow: 'inset 0 0 28px color-mix(in oklab, var(--color-accent) 30%, transparent)' }}
     >
-      {look?.box && <Mark look={look} box={look.box} name={name} />}
+      {outline?.box && <Outline box={outline.box} />}
+      {at && <Cursor at={at} name={name} dim={dim} />}
     </div>
   );
 }
 
-/** A look until LOOK_MS after it came. */
+/** Where the agent last pressed or typed, kept until it acts there again. */
+function useLastAt(look: Look | null): At | null {
+  const [seen, setSeen] = useState<Look | null>(null);
+  const [at, setAt] = useState<At | null>(null);
+  if (look !== seen) {
+    setSeen(look);
+    if (look?.box && (PRESS.has(look.act) || TYPE.has(look.act))) setAt({ box: look.box, at: look.at, press: PRESS.has(look.act) });
+  }
+  return at;
+}
+
+/** A look until LOOK_MS after it came; typing keeps its field outlined. */
 function useFresh(look: Look | null) {
   const [gone, setGone] = useState<Look | null>(null);
   useEffect(() => {
-    if (!look) return;
+    if (!look || TYPE.has(look.act)) return;
     const t = setTimeout(() => setGone(look), Math.max(0, look.at + LOOK_MS - Date.now()));
     return () => clearTimeout(t);
   }, [look]);
   return look === gone ? null : look;
 }
 
-function Mark({ look, box, name }: { look: Look; box: NonNullable<Look['box']>; name: string }) {
-  const press = PRESS.has(look.act);
-  const typing = look.act === 'type' || look.act === 'select';
-  const tag = <span className="rounded-sm bg-accent px-1 text-xs text-accent-fg">{name}</span>;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
+/** Dim once IDLE_MS passed with no act, or the person acted on the page since the agent's last act. */
+function useDim(d: Driven, at: At | null): boolean {
+  const [idle, setIdle] = useState<At | null>(null);
+  useEffect(() => {
+    if (!at) return;
+    const t = setTimeout(() => setIdle(at), Math.max(0, at.at + IDLE_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [at]);
+  return !!at && (idle === at || (d.touched ?? 0) > at.at);
+}
+
+function Outline({ box }: { box: Box }) {
   return (
-    <>
-      {!press && (
-        <div
-          className="absolute rounded-md border-2 border-accent"
-          style={{ left: box.x - 3, top: box.y - 3, width: box.width + 6, height: box.height + 6 }}
-        />
-      )}
-      {press ? (
-        <div className="absolute" style={{ left: cx, top: cy }}>
-          <span className="absolute -top-2.5 -left-2.5 size-5 rounded-full border-2 border-accent" />
-          <MousePointer2 size={18} className="fill-accent text-accent-fg" />
-          <span className="absolute top-4 left-3">{tag}</span>
-        </div>
-      ) : (
-        <div className="absolute" style={typing ? { left: box.x + box.width + 8, top: cy - 8 } : { left: box.x - 3, top: box.y - 24 }}>
-          {tag}
-        </div>
-      )}
-    </>
+    <div
+      className="absolute rounded-md border-2 border-accent"
+      style={{ left: box.x - 3, top: box.y - 3, width: box.width + 6, height: box.height + 6 }}
+    />
+  );
+}
+
+/** The pointer glides from its last point (reduced motion: jumps) and gives a short press where it presses. */
+function Cursor({ at, name, dim }: { at: At; name: string; dim: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!at.press || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    ref.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(0.8)' }, { transform: 'scale(1)' }], {
+      duration: 200,
+      delay: 250,
+    });
+  }, [at]);
+  return (
+    <div
+      className="absolute transition-all duration-250 ease-out motion-reduce:transition-none"
+      style={{ left: at.box.x + at.box.width / 2, top: at.box.y + at.box.height / 2, opacity: dim ? 0.3 : 0.6 }}
+    >
+      <div ref={ref} className="origin-top-left">
+        <Arrow />
+      </div>
+      <span className="absolute top-8 left-5 rounded-md bg-accent px-2 py-0.5 text-sm whitespace-nowrap text-accent-fg">{name}</span>
+    </div>
+  );
+}
+
+/** A pointer arrow as people's cursors are drawn in shared editors: filled, with a light edge so it reads on any page. */
+function Arrow() {
+  return (
+    <svg width="29" height="38" viewBox="0 0 24 32" className="-translate-x-0.5 -translate-y-0.5">
+      <path
+        d="M3 2 L3 25 L9 19.5 L13 28.5 L17 26.8 L13 18 L21 18 Z"
+        className="fill-accent stroke-bg"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

@@ -98,6 +98,7 @@ export const SETTINGS = {
   "plan_fee": { label: "Plan fee", group: "Account", scopes: ["account"], kind: "number", min: 0, max: 100000, default: null },
   "look": { label: "Look", group: "General", scopes: ["agent"], kind: "int", min: 0, max: 24, default: null },
   "undo_s": { label: "Undo", group: "General", scopes: ["cluster"], kind: "int", min: 0, max: 30, default: 5 },
+  "web_quiet_s": { label: "Web tab quiet", group: "General", scopes: ["cluster"], kind: "int", min: 0, max: 30, default: 2 },
   "projects_folder": { label: "New project folder", group: "General", scopes: ["cluster"], kind: "text", default: null },
   "update_channel": { label: "Update channel", group: "General", scopes: ["device"], kind: "choice", choices: ["stable","nightly","canary"], default: null },
 } as const satisfies Record<string, SettingDef>;

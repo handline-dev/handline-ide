@@ -368,6 +368,9 @@ importers:
       '@handline/config':
         specifier: workspace:*
         version: link:../config
+      ws:
+        specifier: ^8.22.0
+        version: 8.22.0
 
   packages/tokens:
     devDependencies:

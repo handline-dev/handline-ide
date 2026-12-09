@@ -1,5 +1,6 @@
 // The fake daemon's side of the app's web tabs (webtab.serve, set, held, continue): with a demo agent set by a seed, it asks the
-// app that serves web tabs for one at a sign-up page and, once given it, tells where the agent looks, types and clicks in turn.
+// app that serves web tabs for one at a sign-up page and, once given it, tells where the agent looks, types and clicks in turn, and
+// types and clicks through the page's endpoint as an agent's browser does.
 import type { Conn } from '#src/conn.ts';
 
 type Notify = (c: Conn, method: string, params: unknown) => void;
@@ -23,12 +24,53 @@ const STEPS = [
   { act: 'click', box: { x: 40, y: 180, width: 80, height: 32 } },
 ];
 
+/** The agent's input for a step, as DevTools calls on the page's endpoint. */
+export function stepCalls(act: string): [string, Record<string, unknown>][] {
+  if (act === 'type')
+    return [
+      ['Runtime.evaluate', { expression: 'document.querySelector("input").value = ""; document.querySelector("input").focus()' }],
+      ['Input.insertText', { text: 'ann@example.com' }],
+    ];
+  if (act === 'click')
+    return ['mousePressed', 'mouseReleased'].map((type) => [
+      'Input.dispatchMouseEvent',
+      { type, x: 80, y: 196, button: 'left', clickCount: 1 },
+    ]);
+  return [];
+}
+
+/** Sends calls in turn over the endpoint's one page socket; any failure (the page held, gone) is dropped. */
+export async function drive(endpoint: string, calls: [string, Record<string, unknown>][]): Promise<void> {
+  if (!calls.length) return;
+  try {
+    const [page] = (await (await fetch(`${endpoint}/json/list`)).json()) as { webSocketDebuggerUrl: string }[];
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = reject;
+    });
+    let id = 0;
+    for (const [method, params] of calls)
+      await new Promise((resolve) => {
+        const n = ++id;
+        ws.onmessage = (m) => String(m.data).includes(`"id":${n},`) && resolve(null);
+        ws.onclose = () => resolve(null);
+        ws.send(JSON.stringify({ id: n, method, params }));
+      });
+    ws.close();
+  } catch {
+    /* the agent's next step tries again */
+  }
+}
+
 export class FakeWebTabs {
   /** The agent that asks for a web tab once the app serves them. */
   demo: string | null = null;
   private server: Conn | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private notify: Notify;
+  /** The endpoint the app serves the demo tab on, the latest webtab.set's: a hold serves it anew. */
+  private endpoint: string | null = null;
   constructor(notify: Notify) {
     this.notify = notify;
   }
@@ -40,6 +82,7 @@ export class FakeWebTabs {
       this.server = p.stop ? null : c;
       if (this.server && this.demo) this.notify(c, 'webtab_open', { open: 'demo', agent: this.demo, url: PAGE });
     }
+    if (method === 'webtab.set' && typeof p.endpoint === 'string') this.endpoint = p.endpoint;
     if (method === 'webtab.set' && p.open === 'demo' && this.demo) this.play(String(p.tab));
     return { accepted: true, said: 'ok' };
   }
@@ -50,7 +93,12 @@ export class FakeWebTabs {
     this.notify(c, 'webtab_user', { tab, agent: this.demo });
     clearInterval(this.timer);
     let i = 0;
-    const step = () => this.server && this.notify(this.server, 'webtab_look', { tab, ...STEPS[i++ % STEPS.length] });
+    const step = () => {
+      if (!this.server) return;
+      const s = STEPS[i++ % STEPS.length];
+      this.notify(this.server, 'webtab_look', { tab, ...s });
+      if (this.endpoint) void drive(this.endpoint, stepCalls(s.act));
+    };
     step();
     this.timer = setInterval(step, STEP_MS);
     this.timer.unref?.();

@@ -4,7 +4,8 @@ import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
 
 export type Look = { act: string; box: { x: number; y: number; width: number; height: number } | null; at: number };
-export type Driven = { agent: string | null; look: Look | null; held: boolean };
+/** `touched`: when the person last pressed or typed on the page. */
+export type Driven = { agent: string | null; look: Look | null; held: boolean; touched: number | null };
 export type Opening = { open: string; agent: string; url: string };
 /** A tab opened for an agent's ask whose chat has not shown since: its page is laid, hidden, and the tab is in no layout yet. */
 export type Kept = { tab: string; agent: string; url: string };
@@ -18,7 +19,7 @@ export type WebAgents = {
 };
 
 export const EMPTY: WebAgents = { tabs: {}, opening: [], closing: [], kept: [], owners: {} };
-const NONE: Driven = { agent: null, look: null, held: false };
+const NONE: Driven = { agent: null, look: null, held: false, touched: null };
 
 /** The state after one notice; `now` stamps a look. */
 export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAgents {
@@ -36,13 +37,15 @@ export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAg
       return { ...tab(n.tab, () => NONE), closing: [...s.closing.filter((t) => t !== n.tab), n.tab] };
     case 'webtab_user':
       // A new user ends the pause: the daemon gave the tab on.
-      return tab(n.tab, (d) => (d.agent === (n.agent ?? null) ? d : { agent: n.agent ?? null, look: null, held: false }));
+      return tab(n.tab, (d) => (d.agent === (n.agent ?? null) ? d : { ...NONE, agent: n.agent ?? null }));
     case 'webtab_look':
       return tab(n.tab, (d) => (d.agent ? { ...d, look: { act: n.act, box: n.box ?? null, at: now } } : d));
     case 'webtab_held':
       return tab(n.tab, (d) => ({ ...d, look: null, held: true }));
     case 'webtab_resumed':
       return tab(n.tab, (d) => ({ ...d, held: false }));
+    case 'webtab_person':
+      return tab(n.tab, (d) => (d.agent ? { ...d, touched: now } : d));
   }
   return s;
 }
@@ -80,8 +83,10 @@ export function hiding({ shown, driven }: { shown: boolean; driven: boolean }): 
   return driven ? { visibility: 'visible', opacity: '0.001' } : { visibility: 'hidden', opacity: '1' };
 }
 
-/** A look shows this long after the agent's last call, as AgentView.screens' in_use does. */
+/** A look's outline shows this long after the agent's last call, as AgentView.screens' in_use does. */
 export const LOOK_MS = 20_000;
+/** The agent's cursor dims after this long with no act. */
+export const IDLE_MS = 10_000;
 /** A page taking focus this soon after the agent acted on it took it from the agent's click, not the person. */
 export const GUARD_MS = 1500;
 
