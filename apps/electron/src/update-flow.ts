@@ -20,6 +20,10 @@ export interface UpdateView {
   page: string;
   /** The offered update is downloaded: its restart installs it at once. */
   downloaded: boolean;
+  /** An update that goes through the master first, and its step: the master's, then this Mac's; absent for any other. */
+  chain?: 'master' | 'mac';
+  /** The version this app was updated to at its last restart, shown once; '' for none. */
+  updated?: string;
 }
 export type UpdateAct = 'restart' | 'later' | 'retry' | 'skip' | 'details';
 export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', 'skip', 'details'];
@@ -40,7 +44,7 @@ export const RETRY_MS = 10 * 60_000;
 export const RETRY_MAX_MS = 60 * 60_000;
 
 export class UpdateFlow {
-  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [], page: '', downloaded: false };
+  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [], page: '', downloaded: false, updated: '' };
   /** The version a ready (or put-off) update installs, '' when none is or the updater does not say. */
   readyVersion = '';
   private gotVersion = '';
@@ -73,7 +77,7 @@ export class UpdateFlow {
     this.listeners.push(f);
   }
   /** The offer stays on the view while it is being installed or failed, so what it changes can still be read. */
-  private set(view: Omit<UpdateView, 'version' | 'notes' | 'page' | 'downloaded'>): void {
+  private set(view: Omit<UpdateView, 'version' | 'notes' | 'page' | 'downloaded' | 'chain' | 'updated'>): void {
     this.cancelRetry();
     if (view.phase !== 'ready' && view.phase !== 'later') this.readyVersion = '';
     const offer =
@@ -81,7 +85,8 @@ export class UpdateFlow {
         ? { version: '', notes: [], page: '' }
         : { version: this.view.version, notes: this.view.notes, page: this.view.page };
     const next = { ...offer, ...view };
-    this.view = { ...next, downloaded: this.got(next.version) };
+    const chain = view.phase === 'idle' ? undefined : this.view.chain;
+    this.view = { ...next, downloaded: this.got(next.version), chain, updated: this.view.updated };
     for (const f of this.listeners) f();
   }
   private got = (version: string) => version !== '' && version === this.gotVersion;
@@ -92,6 +97,19 @@ export class UpdateFlow {
     const downloaded = this.got(this.view.version);
     if (downloaded === this.view.downloaded) return;
     this.view = { ...this.view, downloaded };
+    for (const f of this.listeners) f();
+  }
+
+  /** The update under way goes through the master first; `step` is where it is now. Ends with the update (idle). */
+  chained(step: 'master' | 'mac'): void {
+    if (this.view.chain === step) return;
+    this.view = { ...this.view, chain: step };
+    for (const f of this.listeners) f();
+  }
+
+  /** This app runs `version`, the update it restarted for. */
+  updated(version: string): void {
+    this.view = { ...this.view, updated: version };
     for (const f of this.listeners) f();
   }
 

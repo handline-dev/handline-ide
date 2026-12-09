@@ -2,6 +2,7 @@
 // `hl device join` run on its home, the shell's connection to each master, and the page's calls.
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { app, ipcMain } from 'electron';
@@ -142,6 +143,20 @@ export function serveClusters(o: {
   return { clusters, follow: serveAppUpdate(clusters, o.app) };
 }
 
+const keptPath = () => path.join(app.getPath('userData'), 'updating-to');
+
+/** One version kept in a file across a restart; '' when there is none. */
+const keptFile = (file: string) => ({
+  read: () => {
+    try {
+      return fs.readFileSync(file, 'utf8').trim();
+    } catch {
+      return '';
+    }
+  },
+  write: (version: string) => (version ? fs.writeFileSync(file, version) : fs.rmSync(file, { force: true })),
+});
+
 /** Each runner home tells its master what this app runs, has ready and reads, again at each heartbeat for a home that became a runner
  * meanwhile; while a master asks (node.heartbeat's app_update), this app follows it. Quitting says nothing is ready and no channel. */
 function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
@@ -157,6 +172,7 @@ function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
     install: a.install,
     windowOpen: a.windowOpen,
     askMaster: () => clusters.updateAll(),
+    kept: keptFile(keptPath()),
   });
   const look = () => {
     tell();

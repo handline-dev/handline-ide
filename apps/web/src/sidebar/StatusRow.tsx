@@ -4,7 +4,7 @@ import { shownLeft } from '@handline/app-core/usage';
 import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { toneOf } from '#src/ui/Meter.tsx';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
-import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
+import { UpdateButton, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -105,14 +105,15 @@ function Reason({ level, text }: { level: Level; text: string }) {
   );
 }
 
-/** While the link to the master is lost: that it is. */
+/** While the link to the master is lost: that it is, except while an update through the master is under way, of which that is a step. */
 function MasterGone() {
   const conn = useConnection();
+  const u = useShellUpdate();
   // A launch that never reached it is still connecting, opened on what it last read.
   const unreachable = useSelected((s) => s.unreachable);
   const lost = conn === 'reconnecting' || (conn !== 'open' && unreachable);
   const { name, several } = useMasterName();
-  if (!lost || !several) return null; // one Mac: a daemon restart, which the page rides out
+  if (!lost || !several || (u?.chain && u.phase === 'preparing')) return null; // one Mac: a daemon restart, which the page rides out
   return (
     <span role="status" className="flex shrink-0 items-center gap-2">
       <Unplug size={14} className="text-danger" />

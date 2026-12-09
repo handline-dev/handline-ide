@@ -1,17 +1,28 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with the version, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core/shared';
-import { ExternalLink, ChevronDown, CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ExternalLink, ChevronDown, Circle, CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { shell } from '#src/shell.ts';
 import { UpdateMark } from '#src/ui/UpdateMark.tsx';
+import { toast } from '#src/ui/toast.tsx';
+import { useMasterName } from '#src/connection/master.tsx';
+
+/** The version a restart's toast was shown for, once per page. */
+let toldUpdated = '';
 
 /** The shell's update, null in a plain browser or while there is none. `first` stands until the shell says. */
 export function useShellUpdate(first: ShellUpdate | null = null): ShellUpdate | null {
   const [u, setU] = useState(first);
   useEffect(() => shell()?.onUpdate?.(setU), []);
+  const updated = u?.updated ?? '';
+  useEffect(() => {
+    if (!updated || updated === toldUpdated) return;
+    toldUpdated = updated;
+    toast(`Updated to ${updated}`);
+  }, [updated]);
   return u && u.phase !== 'idle' ? u : null;
 }
 
@@ -21,6 +32,7 @@ export const updateReady = (u: ShellUpdate | null) => u?.phase === 'ready' || u?
  *  Update stays, busy with the download's percent, until the app restarts. A build made under a running app has no version: Restart now. */
 export function UpdateRow({ u }: { u: ShellUpdate }) {
   const [notes, setNotes] = useState(false);
+  const master = useMasterName().name || 'the master';
   const act = (what: 'restart' | 'retry' | 'skip' | 'details') =>
     void shell()
       ?.updateAct?.(what)
@@ -32,13 +44,15 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
   const label =
     busy && u.step === 'Downloading'
       ? `Downloading ${Math.round(u.fraction * 100)}%`
-      : busy
-        ? u.step || 'Updating'
-        : failed
-          ? 'Try again'
-          : u.downloaded
-            ? 'Restart to update'
-            : 'Update';
+      : busy && u.chain === 'master'
+        ? `Updating ${master}`
+        : busy
+          ? u.step || 'Updating'
+          : failed
+            ? 'Try again'
+            : u.downloaded
+              ? 'Restart to update'
+              : 'Update';
   return (
     <div className="flex w-72 flex-col gap-2.5 p-1">
       <h2 className="text-base font-semibold">Update to {u.version}</h2>
@@ -72,6 +86,7 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
           ))}
         </ul>
       )}
+      {u.chain && <ChainSteps at={u.chain} master={master} failed={failed} />}
       {failed && (
         <p role="alert" className="text-xs text-danger">
           {u.reason}
@@ -96,6 +111,37 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
       </div>
     </div>
   );
+}
+
+/** The two steps of an update through the master, in order, the finished one checked. */
+function ChainSteps({ at, master, failed }: { at: 'master' | 'mac'; master: string; failed: boolean }) {
+  const steps = [
+    { label: `Update ${master}`, done: at === 'mac', now: !failed && at === 'master' },
+    { label: 'Update this Mac', done: false, now: !failed && at === 'mac' },
+  ];
+  return (
+    <ol className="flex flex-col gap-1 text-xs">
+      {steps.map((s) => (
+        <li key={s.label} className={`flex items-center gap-1.5 ${s.now ? 'text-fg' : 'text-muted'}`}>
+          {s.done ? (
+            <CircleCheck size={13} />
+          ) : s.now ? (
+            <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" />
+          ) : (
+            <Circle size={13} />
+          )}
+          {s.label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** What the bar says while an update is under way: the master's step by its name, this Mac's with the download's percent. */
+function busyLabel(u: ShellUpdate, master: string): string {
+  if (u.chain === 'master') return `Updating ${master}`;
+  if (u.chain !== 'mac') return 'Updating';
+  return u.step === 'Downloading' ? `Updating this Mac ${Math.round(u.fraction * 100)}%` : 'Updating this Mac';
 }
 
 function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | 'retry' | 'skip' | 'details') => void; ready: boolean }) {
@@ -133,6 +179,7 @@ function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | '
 export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const u = useShellUpdate();
   const [open, setOpen] = useState(false);
+  const master = useMasterName().name || 'the master';
   if (!u) return null;
   const ready = updateReady(u);
   const busy = u.phase === 'preparing';
@@ -146,7 +193,11 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       trigger={
         <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
           {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <UpdateMark />}
-          {busy ? <span>Updating</span> : (ready || !!u.version) && <span>{ready && u.downloaded ? 'Restart to update' : 'Update'}</span>}
+          {busy ? (
+            <span className="tabular-nums">{busyLabel(u, master)}</span>
+          ) : (
+            (ready || !!u.version) && <span>{ready && u.downloaded ? 'Restart to update' : 'Update'}</span>
+          )}
         </button>
       }
     >

@@ -36,6 +36,8 @@ export class Follow {
     askMaster: () => Promise<void>;
     windowOpen: () => boolean;
     now?: () => number;
+    /** The release whose install restarts this app, kept across the restart: its start says it was updated. */
+    kept?: { read: () => string; write: (version: string) => void };
   };
   private ask: MasterAsk | null = null;
   /** The version a cluster update takes this Mac to while one is under way here (pressed here, or the master's word), and since when:
@@ -53,6 +55,11 @@ export class Follow {
   private failed = '';
   constructor(o: Follow['o']) {
     this.o = o;
+    if (o.kept?.read() === o.current) {
+      o.kept.write('');
+      o.flow.updated(o.current);
+      setTimeout(() => o.flow.updated(''), SAID_MS).unref?.();
+    }
     o.flow.onChange(() => {
       if (o.flow.view.phase !== 'failed')
         this.failed = ''; // tried again, or put aside: a beat may install it again
@@ -135,7 +142,14 @@ export class Follow {
     } else if (ask && this.told) return this.endGoal(); // every machine got there, or the master gave up
     if (this.goal && this.clock() - this.goalAt > PRESS_MS) {
       this.dropped = this.goal;
+      const gone = this.o.flow.view.phase === 'preparing' && !this.installing;
       this.endGoal();
+      if (gone)
+        this.o.flow.failed({
+          reason: 'The master did not finish its update.',
+          retry: () => void this.press(),
+          again: () => this.o.flow.idle(),
+        });
     }
   }
 
@@ -157,17 +171,21 @@ export class Follow {
     const { flow } = this.o;
     if (this.installing || flow.view.phase === 'failed' || (flow.view.phase === 'preparing' && flow.view.step === MASTER_STEP)) return;
     flow.preparing(MASTER_STEP, 0);
+    flow.chained('master');
   }
 
   private installMaster(version: string): void {
     if (this.installing === version || this.failed === version) return;
     this.installing = version;
+    this.o.kept?.write(version);
+    if (this.goal) this.o.flow.chained('mac');
     void this.o.install(version).then((r) => {
       if (r === 'installing') return;
       this.installing = '';
       this.goal = '';
       this.told = false;
       this.failed = version;
+      this.o.kept?.write('');
       const again = () => {
         this.failed = '';
         if (this.ask?.version === version) this.installMaster(version);
@@ -191,6 +209,9 @@ export class Follow {
     return p === 'ready' || p === 'later';
   }
 }
+
+/** How long the restart's "Updated to" stays to be said to a page opening late; a reload after it says nothing. */
+const SAID_MS = 60_000;
 
 const MASTER_STEP = 'Updating the master';
 
