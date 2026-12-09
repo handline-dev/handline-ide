@@ -111,7 +111,7 @@ function Opener({
         ? {
             onClick: (e: MouseEvent) => {
               e.preventDefault();
-              revealWebTab(screen.web_tab!);
+              if (!revealWebTab(screen.web_tab!)) toast('This page is in a Web tab on another window or Mac', { tone: 'warning' });
               onOpened?.();
             },
           }
