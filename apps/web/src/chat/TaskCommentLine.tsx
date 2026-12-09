@@ -22,7 +22,11 @@ export function TaskCommentLine({ said, at, me, named = false }: { said: Said; a
   const title = [...own, ...(read ?? [])].find((t) => t.id === said.task)?.title;
   return (
     <div className={`group flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
-      {!named && <TaskName task={said.task} title={title} />}
+      {!named && (
+        <div className={`flex w-full ${mine ? 'justify-end' : ''}`}>
+          <TaskName task={said.task} title={title} />
+        </div>
+      )}
       <div className={`max-w-150 min-w-0 text-base text-fg ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}>
         <Markdown text={said.text} />
       </div>
@@ -45,7 +49,7 @@ function TaskName({ task, title }: { task: number; title?: string }) {
     >
       <MessageSquare size={12} className="shrink-0" aria-hidden />
       <span className="shrink-0">T{task}</span>
-      {title && <span className="truncate">{title}</span>}
+      {title && <span className="min-w-0 truncate">{title}</span>}
     </button>
   );
 }

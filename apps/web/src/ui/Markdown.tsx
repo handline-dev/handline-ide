@@ -41,7 +41,7 @@ export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
   }
   return (
     <Fences.Provider value={of && { of, n: fences }}>
-      <div className="flex flex-col gap-2 wrap-break-word">{blocks(tokens, lead)}</div>
+      <div className="flex flex-col gap-2 wrap-anywhere">{blocks(tokens, lead)}</div>
     </Fences.Provider>
   );
 }
