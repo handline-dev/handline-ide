@@ -311,23 +311,30 @@ func TestAnIdleAgentPastUsageMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t 
 }
 
 func TestAFiredTriggerHandsTheAgentOffAndDegradedOnesCountTowardsAStall(t *testing.T) {
+	atTheThreshold := func(tk *Tick) {
+		t.Helper()
+		if _, err := tk.Q.Exec("INSERT INTO agent_state(agent, state, updated, failures) VALUES('a', 'IDLE', 1, ?) "+
+			"ON CONFLICT(agent) DO UPDATE SET failures = excluded.failures", states.MaxFailures); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A handoff that went well stalls no one, whatever the streak.
 	tk, w := newWorld(t)
 	over := 250_000
 	w.status = Status{TrustedCtxUsed: &over}
 	w.performOK = true
+	atTheThreshold(tk)
 	actions := supervise(tk, "a")
-	if !w.did("handoff a context") || !has(actions, "a: handoff (context)") || has(actions, "degraded") {
+	if !w.did("handoff a context") || !has(actions, "a: handoff (context)") || has(actions, "degraded") || has(actions, "STALLED") {
 		t.Fatalf("%v %v", w.calls, actions)
 	}
 	// A handoff that degraded says so, and the streak that reaches the limit stalls the agent for a human.
 	tk, w = newWorld(t)
 	w.status = Status{TrustedCtxUsed: &over}
 	w.performOK = false
-	if err := db.BumpCounter(tk.Q, "a", "throttle_count", states.MaxThrottleStreak); err != nil {
-		t.Fatal(err)
-	}
+	atTheThreshold(tk)
 	actions = supervise(tk, "a")
-	if !has(actions, "a: handoff (context) -> degraded") || !has(actions, "STALLED after 5 degraded handoffs") {
+	if !has(actions, "a: handoff (context) -> degraded") || !has(actions, "STALLED after 3 failures") {
 		t.Fatalf("%v", actions)
 	}
 	row, _ := db.GetAgentState(tk.Q, "a")
@@ -411,3 +418,4 @@ func TestADeferredTriggerThatNoLongerFiresIsForgotten(t *testing.T) {
 		t.Fatal("the deferred mark is kept with no trigger firing")
 	}
 }
+

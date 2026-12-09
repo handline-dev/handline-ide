@@ -458,3 +458,23 @@ func TestATurnEndedOnAnErrorLeavesTheAgentIdleAndSettled(t *testing.T) {
 		}
 	}
 }
+
+// Only a turn that ended with Stop ends the failure streak: a turn that ended on an error or a session that ended is no proof it works.
+func TestOnlyAStopEndsTheFailureStreak(t *testing.T) {
+	h := testRecorder(t)
+	now := time.Now().Unix()
+	for i, c := range []struct {
+		kind string
+		want int64
+	}{{"StopFailure", 1}, {"SessionEnd", 2}, {"Stop", 0}} {
+		if _, err := db.CountFailure(h.DB, "w"); err != nil {
+			t.Fatal(err)
+		}
+		if err := Apply(h.DB, h.Home, "w", c.kind, map[string]any{}, strconv.Itoa(i), now+int64(i)); err != nil {
+			t.Fatal(err)
+		}
+		if row, _ := db.GetAgentState(h.DB, "w"); row.Failures != c.want {
+			t.Fatalf("%s: streak %d, want %d", c.kind, row.Failures, c.want)
+		}
+	}
+}

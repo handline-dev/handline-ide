@@ -116,7 +116,7 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 	if !wakeAtReached(row, state, a.now) {
 		return true
 	}
-	// The streak is NOT cleared here: waking is the normal end of every park. It is cleared by a handoff that actually succeeds.
+	// The streak is NOT cleared here: waking is the normal end of every park. It ends only when a turn of the agent's own ends with Stop.
 	restored := closedAt(row)
 	if restored {
 		// A closed agent's edges are enforced by nothing else.

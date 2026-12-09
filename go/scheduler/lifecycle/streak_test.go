@@ -1,0 +1,92 @@
+package lifecycle
+
+import (
+	"testing"
+
+	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/scheduler/session"
+)
+
+// What a wake that started nothing had: no handoff record it took, and no session of another's running.
+const (
+	tookNoRecord = false
+	notForeign   = false
+)
+
+// A handoff that keeps timing out with its session up and no turn between stalls at the threshold: the session the sweep sees running
+// and the retry the tick wakes it for end nothing.
+func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
+	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
+	r, _ := newRec(t, alive)
+	ok(t, db.SetTerminal(r.Q, "a", "t1", "/wt"))
+	for i := 1; i <= states.MaxFailures; i++ {
+		if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES(?,'a','context','requested',4000,'in_flight',1)", i); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.ExpireHandoffs(); err != nil {
+			t.Fatal(err)
+		}
+		if i < states.MaxFailures {
+			ok(t, db.SetAgentState(r.Q, "a", states.Idle, 0, "")) // the retry is due
+			var acts []string
+			if err := r.Sweep(&acts); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Stalled || row.Failures != states.MaxFailures {
+		t.Fatalf("%+v", row)
+	}
+}
+
+// A launch that always fails after the move's handoff record was taken whole stalls at the threshold: the record is the daemon's own step.
+func TestALaunchThatAlwaysFailsAfterAGoodRecordStallsAtThree(t *testing.T) {
+	m, _, _ := newManager(t)
+	ok(t, db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	for range states.MaxFailures {
+		ok(t, db.SetClosed(m.Q, "a", "sess-1"))
+		if _, moved := m.moveElsewhere("a", "sess-1", "beta", "a wall"); !moved {
+			t.Fatal("the record was not taken")
+		}
+		m.wakeFailed("a", "sess-1", "no session came up", tookNoRecord, notForeign)
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.StallKind.String != string(verdict.StuckWake) {
+		t.Fatalf("%+v", row)
+	}
+}
+
+// A good wake between failed ones does not end the streak: the next failure that reaches the threshold stalls.
+func TestAGoodWakeBetweenFailedOnesStillStallsAtThree(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg = "Here is your request."
+	d.tookPrompt = true
+	ok(t, db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	m.wakeFailed("a", "", "no session came up", tookNoRecord, notForeign)
+	m.wakeFailed("a", "", "no session came up", tookNoRecord, notForeign)
+	tm.launchOK = true
+	ok(t, db.SetClosed(m.Q, "a", "sess-1"))
+	if ok, said, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	m.wakeFailed("a", "", "no session came up", tookNoRecord, notForeign)
+	if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.Failures != states.MaxFailures {
+		t.Fatalf("%+v", row)
+	}
+}
+
+// A handoff that times out for an agent stalled already leaves the stall as it is.
+func TestAHandoffTimingOutLeavesAStallAlreadyRaised(t *testing.T) {
+	r, _ := newRec(t, nil)
+	ok(t, db.SetStalled(r.Q, "a", string(verdict.StuckTrust), TrustStall, nil))
+	if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h','a','x','requested',4000,'in_flight',1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ExpireHandoffs(); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Stalled || row.StallKind.String != string(verdict.StuckTrust) {
+		t.Fatalf("%+v", row)
+	}
+}

@@ -23,7 +23,7 @@ func TestTheDaemonStartClearsStartAndWakeStallsOnly(t *testing.T) {
 		if err := db.SetStalled(d, agent, string(kind), "stalled: "+string(kind), nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := d.Exec("UPDATE agent_state SET failed_attempts = 3, wake_failures = 3 WHERE agent = ?", agent); err != nil {
+		if _, err := d.Exec("UPDATE agent_state SET failures = 3 WHERE agent = ?", agent); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.SetCursor(d, "dialog_since:"+agent, 1); err != nil {
@@ -50,16 +50,16 @@ func TestTheDaemonStartClearsStartAndWakeStallsOnly(t *testing.T) {
 		}
 		marked := mark != 0
 		if kind == verdict.StuckStart || kind == verdict.StuckWake {
-			if row.State != states.Queued || row.StallKind.Valid || row.FailedAttempts != 0 || row.WakeFailures != 0 || marked {
-				t.Errorf("%s: not cleared: %s %q failed %d wake %d mark %v", agent, row.State, row.StallKind.String, row.FailedAttempts, row.WakeFailures, marked)
+			if row.State != states.Queued || row.StallKind.Valid || row.Failures != 0 || marked {
+				t.Errorf("%s: not cleared: %s %q failed %d mark %v", agent, row.State, row.StallKind.String, row.Failures, marked)
 			}
 			if !evented || payload["kind"] != string(kind) || payload["detail"] != "stalled: "+string(kind) {
 				t.Errorf("%s: event %v %v", agent, evented, payload)
 			}
 			continue
 		}
-		if row.State != states.Stalled || row.StallKind.String != string(kind) || row.FailedAttempts != 3 || !marked || evented {
-			t.Errorf("%s: touched: %s %q failed %d mark %v event %v", agent, row.State, row.StallKind.String, row.FailedAttempts, marked, evented)
+		if row.State != states.Stalled || row.StallKind.String != string(kind) || row.Failures != 3 || !marked || evented {
+			t.Errorf("%s: touched: %s %q failed %d mark %v event %v", agent, row.State, row.StallKind.String, row.Failures, marked, evented)
 		}
 	}
 	var n int

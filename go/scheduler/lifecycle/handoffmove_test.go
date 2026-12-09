@@ -126,7 +126,7 @@ func TestADeferredHandoffThreeTicksRunningLeavesTheCountersAtZero(t *testing.T) 
 			}
 		}
 		row := g.row(t)
-		if row.ThrottleCount != 0 || row.FailedAttempts != 0 || row.State == states.Handoff || len(g.pane.handles) != 0 {
+		if row.Failures != 0 || row.State == states.Handoff || len(g.pane.handles) != 0 {
 			t.Fatalf("%s: %+v closed %v", c.name, row, g.pane.handles)
 		}
 		if h, _ := db.InFlightFor(g.m.Q, "a"); h != nil {

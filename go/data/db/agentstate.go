@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -15,18 +14,17 @@ type AgentState struct {
 	Detail, Terminal, Worktree, Account, ResumeSession, Task sql.NullString
 	Handoff, AccountSource, LaunchParts                      sql.NullString
 	NotifiedSession, StallKind, ParkReason, StallArgs        sql.NullString
-	Updated, FailedAttempts, ThrottleCount, WakeFailures     int64
+	Updated, Failures                                        int64
 }
 
-const stateCols = "agent, state, wake_at, detail, updated, failed_attempts, throttle_count, wake_failures, terminal, worktree, " +
+const stateCols = "agent, state, wake_at, detail, updated, failures, terminal, worktree, " +
 	"account, closed_at, resume_session, task, handoff, account_source, launch_parts, notified_session, current_task, stall_kind, park_reason, stall_args"
 
 type scanner interface{ Scan(...any) error }
 
 func scanState(r scanner) (*AgentState, error) {
 	s := &AgentState{}
-	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.FailedAttempts, &s.ThrottleCount, &s.WakeFailures,
-		&s.Terminal, &s.Worktree, &s.Account, &s.ClosedAt, &s.ResumeSession, &s.Task, &s.Handoff, &s.AccountSource, &s.LaunchParts,
+	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.Failures, &s.Terminal, &s.Worktree, &s.Account, &s.ClosedAt, &s.ResumeSession, &s.Task, &s.Handoff, &s.AccountSource, &s.LaunchParts,
 		&s.NotifiedSession, &s.CurrentTask, &s.StallKind, &s.ParkReason, &s.StallArgs)
 	return s, err
 }
@@ -162,10 +160,8 @@ func ClearStall(q Q, agent, detail string) error {
 	if err := SetAgentState(q, agent, "QUEUED", 0, detail); err != nil {
 		return err
 	}
-	for _, col := range []string{"failed_attempts", "throttle_count", "wake_failures"} {
-		if err := ResetCounter(q, agent, col); err != nil {
-			return err
-		}
+	if err := ResetFailures(q, agent); err != nil {
+		return err
 	}
 	for _, key := range []string{"dialog_since:", "dialog_title:"} {
 		if err := ClearCursor(q, key+agent); err != nil {
@@ -345,24 +341,17 @@ func ClearClosed(q Q, agent string) error {
 	return err
 }
 
-var counters = map[string]bool{"failed_attempts": true, "throttle_count": true, "wake_failures": true}
-
-// BumpCounter adds by to one of the agent's three counters, named by column.
-func BumpCounter(q Q, agent, column string, by int64) error {
-	if !counters[column] {
-		return fmt.Errorf("not a counter column: %s", column)
-	}
-	_, err := q.Exec(fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, %s) VALUES(?,?,?,?) ON CONFLICT(agent) DO UPDATE SET %s = agent_state.%s + ?, updated = ?", column, column, column),
-		agent, "IDLE", Now(), by, by, Now())
-	return err
+// CountFailure adds one to the agent's streak of its own failures and returns the streak.
+func CountFailure(q Q, agent string) (int64, error) {
+	var n int64
+	err := q.QueryRow("INSERT INTO agent_state(agent, state, updated, failures) VALUES(?,?,?,1) ON CONFLICT(agent) DO UPDATE SET failures = agent_state.failures + 1, updated = excluded.updated RETURNING failures",
+		agent, "IDLE", Now()).Scan(&n)
+	return n, err
 }
 
-// ResetCounter sets one of the agent's three counters, named by column, to 0.
-func ResetCounter(q Q, agent, column string) error {
-	if !counters[column] {
-		return fmt.Errorf("not a counter column: %s", column)
-	}
-	_, err := q.Exec(fmt.Sprintf("UPDATE agent_state SET %s = 0 WHERE agent = ?", column), agent)
+// ResetFailures ends the agent's failure streak.
+func ResetFailures(q Q, agent string) error {
+	_, err := q.Exec("UPDATE agent_state SET failures = 0 WHERE agent = ?", agent)
 	return err
 }
 

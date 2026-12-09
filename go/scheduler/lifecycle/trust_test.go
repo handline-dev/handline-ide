@@ -118,7 +118,7 @@ func TestALaunchThatStopsAtTheTrustScreenIsRaisedNotRetried(t *testing.T) {
 	if len(r.tm.relaunched) != 1 {
 		t.Fatalf("no second launch line typed into the trust screen: %v", r.tm.relaunched)
 	}
-	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || row.WakeFailures != 0 {
+	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || row.Failures != 0 {
 		t.Fatalf("stalled on the trust screen, not a failed wake: %+v", row)
 	}
 }

@@ -128,7 +128,7 @@ func (v *Mover) recordHandoff(agent, hid string) bool {
 	}
 	why := "could not read " + strings.Join(missing, ", ")
 	check(db.AdvanceHandoff(m.Q, hid, "recorded", "degraded", clip300(why)))
-	check(db.BumpCounter(m.Q, agent, "throttle_count", 1))
+	_ = must(db.CountFailure(m.Q, agent))
 	v.log("  %s: handoff degraded (%s)", agent, why)
 	return false
 }
@@ -347,7 +347,6 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 			check(db.ClearClosed(m.Q, agent))
 		}
 		if !woke {
-			check(db.ResetCounter(m.Q, agent, "wake_failures"))
 			check(db.ClearHandoff(m.Q, agent))
 		}
 	}
@@ -570,9 +569,6 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 	moved, retrySoon := v.moveToRoom(agent, t, dest)
 	if moved {
 		released("")
-		if ok {
-			check(db.ResetCounter(m.Q, agent, "throttle_count"))
-		}
 		return ok
 	}
 	if landed := must(db.GetAgentState(m.Q, agent)); landed != nil && landed.State == states.Stalled {
@@ -601,9 +597,6 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 		return ok
 	}
 	check(db.AdvanceHandoff(m.Q, hid, "extracted", "in_flight", why))
-	if ok && cleared {
-		check(db.ResetCounter(m.Q, agent, "throttle_count"))
-	}
 	v.park(agent, t, hid, ok, cleared, retrySoon)
 	return ok
 }
@@ -735,9 +728,6 @@ func (v *Mover) parkOwed(agent string) {
 	if err := m.Q.QueryRow("SELECT state FROM handoff WHERE agent = ? ORDER BY updated DESC LIMIT 1", agent).Scan(&state); err == nil {
 		ok = state == "done"
 	}
-	if ok {
-		check(db.ResetCounter(m.Q, agent, "throttle_count"))
-	}
 	v.park(agent, HandoffTrigger{Kind: kind, Reason: "clear owed"}, "", ok, true, false)
 }
 
@@ -758,17 +748,17 @@ func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, re
 		// Not a wall: the context is handled by the close, but the wake is still what hands the agent its record back.
 		wake = now
 		if !cleared {
-			check(db.BumpCounter(m.Q, agent, "throttle_count", 1))
+			_ = must(db.CountFailure(m.Q, agent))
 		}
 	}
 	label, reason := t.Kind, parkReason(t.Kind, shortRetry)
 	if reason == verdict.ParkMoving {
 		label = states.MovingMark
 	}
-	if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil && fresh.ThrottleCount > 0 {
-		if back := now + int64(states.BackoffFor(int(fresh.ThrottleCount)).Seconds()); back > wake {
+	if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil && fresh.Failures > 0 {
+		if back := now + int64(states.BackoffFor(int(fresh.Failures)).Seconds()); back > wake {
 			wake = back
-			v.log("  %s: backing off %ds after %d degraded handoff(s)", agent, back-now, fresh.ThrottleCount)
+			v.log("  %s: backing off %ds after %d failure(s)", agent, back-now, fresh.Failures)
 		}
 	}
 	if hid != "" {
@@ -794,9 +784,6 @@ func (v *Mover) ResumeHandoff(row db.HandoffRow) (err error) {
 	doneOK := true
 	if step == "requested" {
 		doneOK = v.recordHandoff(agent, hid)
-		if doneOK {
-			check(db.ResetCounter(m.Q, agent, "throttle_count"))
-		}
 	}
 	if step == "requested" || step == "recorded" || step == "folded" {
 		check(db.AdvanceHandoff(m.Q, hid, "extracted", "in_flight", ""))

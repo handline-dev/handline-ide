@@ -281,7 +281,7 @@ func TestAStartThatMayYetComeUpIsNotFollowedByALaunchOnAnotherAccount(t *testing
 
 func TestTheLoopStopsAtAStall(t *testing.T) {
 	g := newTermMoveRig(t)
-	db.BumpCounter(g.m.Q, "a", "wake_failures", states.MaxFailedAttempts-1)
+	countFailures(t, g.m.Q, states.MaxFailures-1)
 	sp := refusing(g, func(map[string]string) string { return "gamma" }, "beta", "gamma")
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
 	if !slices.Equal(sp.tried, []string{"beta", "beta"}) {
@@ -570,7 +570,7 @@ func TestSavingReplacesAWaitThatHasEnded(t *testing.T) {
 func TestASwitchNowThatStallsTheAgentLeavesTheStall(t *testing.T) {
 	g := waitingRig(t)
 	refusing(g, nil, "beta")
-	db.BumpCounter(g.m.Q, "a", "wake_failures", states.MaxFailedAttempts-1)
+	countFailures(t, g.m.Q, states.MaxFailures-1)
 	if ok, _, _ := g.v.SwitchNow("a", "beta", "human"); ok {
 		t.Fatal("it started")
 	}
