@@ -71,6 +71,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
                     aria-label={pinned ? `Unpin ${d.name}` : `Pin ${d.name} for you`}
                     title={pinned ? 'Pinned · kept for you' : 'Pin: keep it for you'}
                     disabled={pin.isPending || d.pinned_to === 'removing'}
+                    aria-busy={pin.isPending || undefined}
                     onClick={() => pin.mutate(pinned ? { desk: d.path } : { desk: d.path, to: me })}
                     className={`shrink-0 rounded p-1 hover:bg-hover ${pinned ? 'text-accent' : 'text-muted'}`}
                   >

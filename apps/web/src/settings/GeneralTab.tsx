@@ -6,7 +6,7 @@ import { undoSeconds } from '#src/ui/held.ts';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { paneMin, setPaneMin } from '#src/layout/paneMin.ts';
-import { Button } from '#src/ui/Button.tsx';
+import { Button, useAction } from '#src/ui/Button.tsx';
 import { tilde } from '#src/format/path.ts';
 import { useProjectsFolder } from '#src/workspace/projectsFolder.ts';
 
@@ -14,6 +14,7 @@ import { useProjectsFolder } from '#src/workspace/projectsFolder.ts';
 function ProjectsFolder() {
   const p = useProjectsFolder();
   const shown = tilde(p.folder);
+  const changing = useAction();
   return (
     <Block title="Workspaces">
       <Setting title="New workspace folder">
@@ -22,7 +23,9 @@ function ProjectsFolder() {
             {shown}
           </span>
           {shown && shown !== '~/Handline' && <Button onClick={p.reset}>Reset</Button>}
-          <Button onClick={() => void p.change()}>Change…</Button>
+          <Button busy={changing.busy} onClick={() => void changing.go(p.change)}>
+            Change…
+          </Button>
         </div>
       </Setting>
     </Block>

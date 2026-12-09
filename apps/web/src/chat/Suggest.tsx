@@ -113,7 +113,7 @@ export function useSuggest({
       return true;
     }
     if (c.takes && !m.arg?.trim()) {
-      setRefused({ text, why: `/${c.name} needs ${c.takes}.` });
+      setRefused({ text, why: `/${c.name} <${c.takes}>` });
       return true;
     }
     setRefused(null);

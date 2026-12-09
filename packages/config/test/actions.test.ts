@@ -52,3 +52,12 @@ test('a click that waits on a call goes through go', () => {
   assert.deepEqual(lint('const a = <b onClick={() => void save().catch(refused)} />;'), []);
   assert.deepEqual(lint('const a = <b onClick={() => setOpen(true)} />;'), []);
 });
+
+test('a click that fires a mutation goes through go', () => {
+  assert.deepEqual(lint('const a = <b onClick={() => pin.mutate({ desk })} />;'), ['click']);
+  assert.deepEqual(lint('const a = <b onClick={() => { close(); set.mutateAsync({ x }); }} />;'), ['click']);
+  assert.deepEqual(lint('const a = <b onClick={() => void run.go(() => pin.mutateAsync({ desk }))} />;'), []);
+  assert.deepEqual(lint('const a = <b busy={pin.isPending} onClick={() => pin.mutate({ desk })} />;'), []);
+  assert.deepEqual(lint('const a = <b busy={other.isPending} onClick={() => pin.mutate({ desk })} />;'), ['click']);
+  assert.deepEqual(lint('const a = <MenuItem onClick={() => pin.mutate({ desk })} />;'), []);
+});

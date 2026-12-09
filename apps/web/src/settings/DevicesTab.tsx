@@ -31,7 +31,7 @@ import {
   type DeviceRow,
 } from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
-import { Button } from '#src/ui/Button.tsx';
+import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -199,16 +199,17 @@ function ClusterName() {
   const name = useSettings().data?.values.cluster_name ?? '';
   const setOne = useSetOne();
   const owner = useHello()?.role === 'owner';
+  const renaming = useAction();
   const rename = async () => {
     const next = (await prompt({ title: 'Rename the cluster', initial: name, submitText: 'Rename' }))?.trim();
     if (!next || next === name) return;
-    setOne.setAsync('cluster_name', next).catch((e: unknown) => toastFailed('It was not renamed', e));
+    await setOne.setAsync('cluster_name', next).catch((e: unknown) => toastFailed('It was not renamed', e));
   };
   return (
     <span className="flex items-center gap-2">
       {name || 'Cluster'}
       {owner && (
-        <IconButton label="Rename the cluster" onClick={() => void rename()}>
+        <IconButton label="Rename the cluster" busy={renaming.busy} onClick={() => void renaming.go(rename)}>
           <Pencil size={14} />
         </IconButton>
       )}

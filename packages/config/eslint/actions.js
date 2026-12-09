@@ -110,8 +110,36 @@ const handlerAwaits = (fn) => {
   return thens && !caught && !isGo(chainRoot(top));
 };
 
+/** The mutations the handler fires itself (`x.mutate(...)`, `x.mutateAsync(...)`), not inside a function it hands on (go's): their
+ *  objects' source text. */
+const handlerMutations = (fn, code) => {
+  const found = [];
+  const walk = (n) => {
+    if (!n || typeof n.type !== 'string') return;
+    if (n !== fn && /Function/.test(n.type)) return;
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && /^mutate(Async)?$/.test(n.callee.property.name ?? ''))
+      found.push(code.getText(n.callee.object));
+    for (const [k, v] of Object.entries(n)) {
+      if (k === 'parent') continue;
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') walk(v);
+    }
+  };
+  walk(fn.body);
+  return found;
+};
+
+/** A mutation fired on a click shows busy on its control: one of the element's props reads its `isPending`. A menu item closes on
+ *  the click, so it has nothing to show busy on. */
+const mutationUnshown = (node, fn, code) => {
+  const el = node.parent;
+  if (/MenuItem$/.test(code.getText(el.name))) return false;
+  const props = el.attributes.filter((a) => a !== node).map((a) => code.getText(a));
+  return handlerMutations(fn, code).some((m) => !props.some((t) => t.includes(`${m}.isPending`)));
+};
+
 /** A click that waits on a call goes through useAction's go (src/ui/Button.tsx), which shows busy and toasts a failure; a chain that
- *  ends in its own `.catch` handler (a keyed busy, as useKeyed's) passes. */
+ *  ends in its own `.catch` handler (a keyed busy, as useKeyed's) passes. A click that fires a mutation's mutate shows its `isPending` on the control, or goes through go too. */
 export const asyncClickRule = {
   meta: {
     type: 'problem',
@@ -124,7 +152,7 @@ export const asyncClickRule = {
         if (node.name.name !== 'onClick' || node.value?.type !== 'JSXExpressionContainer') return;
         const fn = node.value.expression;
         if (fn.type !== 'ArrowFunctionExpression' && fn.type !== 'FunctionExpression') return;
-        if (handlerAwaits(fn)) context.report({ node, messageId: 'click' });
+        if (handlerAwaits(fn) || mutationUnshown(node, fn, context.sourceCode)) context.report({ node, messageId: 'click' });
       },
     };
   },

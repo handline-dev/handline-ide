@@ -179,11 +179,18 @@ export function PendingMove({ agent }: { agent: string }) {
             type="button"
             className={`${link} font-medium text-accent`}
             disabled={busy}
+            aria-busy={now.isPending || undefined}
             onClick={() => now.mutate({ agent, account: m.to, request_id: uuid() })}
           >
             Move now
           </button>
-          <button type="button" className={`${link} text-fg`} disabled={busy} onClick={() => cancel.mutate({ agent, request_id: uuid() })}>
+          <button
+            type="button"
+            className={`${link} text-fg`}
+            disabled={busy}
+            aria-busy={cancel.isPending || undefined}
+            onClick={() => cancel.mutate({ agent, request_id: uuid() })}
+          >
             Cancel
           </button>
         </>

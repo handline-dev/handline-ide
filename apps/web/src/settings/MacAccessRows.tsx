@@ -70,7 +70,7 @@ function GrantRow({ grant, on, ask }: { grant: Grant; on: boolean; ask?: () => P
       label={WORD[grant]}
       end={
         !on && (
-          <Button variant="primary" icon={<Shield />} busy={busy} onClick={fix}>
+          <Button icon={<Shield />} busy={busy} onClick={fix}>
             Fix
           </Button>
         )

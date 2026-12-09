@@ -159,7 +159,7 @@ export function CommentBox({
       hint: '1, 2 or 3',
       takes: '1-3',
       icon: <Flag size={14} />,
-      run: (a) => (/^[123]$/.test(a) ? change({ priority: Number(a) as 1 | 2 | 3 }) : toast('Priority is 1, 2 or 3.', { tone: 'warning' })),
+      run: (a) => (/^[123]$/.test(a) ? change({ priority: Number(a) as 1 | 2 | 3 }) : toast('Priority: 1, 2 or 3', { tone: 'warning' })),
     },
     {
       name: 'timebox',

@@ -6,7 +6,7 @@ import { Check, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
 import { useState } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
-import { Button } from '#src/ui/Button.tsx';
+import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
@@ -21,6 +21,7 @@ import { StopRun } from '#src/chat/CommandBlock.tsx';
 export function TurnQuick({ p }: { p: PendingRequest }) {
   const act = useRowActions();
   const dismiss = useWrite('warning.dismiss');
+  const putOff = useAction();
   const cluster = useCluster();
   const { hide, show } = useGoneAlerts();
   if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
@@ -57,7 +58,8 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   return (
     <IconButton
       label="Dismiss until tomorrow 09:00"
-      onClick={() => void act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now()))}
+      busy={putOff.busy}
+      onClick={() => void putOff.go(() => act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now())))}
     >
       <X size={14} />
     </IconButton>

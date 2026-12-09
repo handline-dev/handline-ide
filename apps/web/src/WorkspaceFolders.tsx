@@ -110,6 +110,7 @@ export function Folders({ wsKey }: { wsKey: string }) {
               type="button"
               aria-label={`Remove ${d.name}`}
               disabled={here.length > 0 || set.isPending}
+              aria-busy={set.isPending || undefined}
               onClick={() => set.mutate({ workspace: ws.key, remove_folder: d.path })}
               className="grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:invisible"
             >
