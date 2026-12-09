@@ -88,7 +88,7 @@ export function TownTab() {
   const pins = useNav().nav.pins;
   const hq = useMemo((): House => {
     const everyone = [...town.houses.flatMap((h) => h.people), ...town.loose];
-    const pinned = pins.flatMap((k) => everyone.filter((p) => p.key === k));
+    const pinned = pins.flatMap((k) => everyone.filter((p) => p.key === k)).map((p) => (p.team ? { ...p, tag: `${p.team} ${p.name}` } : p));
     const people = [...pinned, ...town.loose.filter((p) => !pins.includes(p.key))];
     return {
       key: HQ,

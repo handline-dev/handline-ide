@@ -32,12 +32,12 @@ describe('who comes to an office to wait on the founder', () => {
   it('is everyone of another office who asks, once each, the oldest ask first, three at most, the last saying how many more', () => {
     const [a, b, , hq] = withVisitors(houses, asking);
     expect(visits(b)).toEqual([
-      ['a1', 'a1 · A', 'you', 'A'],
+      ['a1', 'A a1', 'you', 'A'],
       ['c1', '', 'you', 'C'],
       ['c2', '+1', 'you', 'C'],
     ]);
     expect(visits(a)).toEqual([
-      ['c1', 'c1 · C', 'you', 'C'],
+      ['c1', 'C c1', 'you', 'C'],
       ['b1', '', 'you', 'B'],
       ['c2', '', 'you', 'C'],
     ]);

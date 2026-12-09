@@ -119,7 +119,7 @@ function emptyDesk({ put, x, z, down, tag }: { put: Put; x: number; z: number; d
 }
 
 /** The founder's desk at (x, z), with a paper for every decision waiting and an empty chair; whoever is starting stands beside it, one
- *  each side a row (`four`: two each side, a row further back for every four), never nearer the back than `minZ`. The HQ's people stand
+ *  each side a row (`four`: two each side, a row further back for every four), never nearer the back than `minZ`. The HQ's people sit
  *  where its room puts them. */
 export const founderDesk = piece(
   'founderDesk',

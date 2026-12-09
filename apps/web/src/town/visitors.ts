@@ -25,7 +25,7 @@ export function withVisitors(houses: House[], asking: readonly Asking[]): House[
     const more = from.length - shown.length;
     const visitors = shown.map(({ person, house }, i): Person => {
       const last = i === shown.length - 1 && more > 0;
-      const tag = i === 0 ? `${person.name} · ${house.name}` : last ? `+${more}` : '';
+      const tag = i === 0 ? `${house.name} ${person.name}` : last ? `+${more}` : '';
       const row = figuresOf(house.people).get(person.key) ?? 0;
       return { ...person, activity: 'you', team: house.name, visit: { tag, row } };
     });

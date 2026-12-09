@@ -101,7 +101,7 @@ export type Cast = {
   hire?: Box & { name: [number, number]; at: [number, number] };
   /** In a team's office, its board inside the door (its page), with where the founder stands to read it. */
   board?: Box & { at: [number, number] };
-  /** In the HQ, the dotted figure where the next agent hired would stand: its sheet cell in `cell`, its figure in the box. */
+  /** In the HQ, the dotted figure before the empty sofa where the next agent pinned would sit: its sheet cell in `cell`, its figure in the box. */
   join?: Box & { cell: Box; at: [number, number] };
 };
 
@@ -297,7 +297,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     const cell = boxFor(STANDING, fx, fy);
     const tall = headOver('walk');
     const [left, right] = SPAN.map((c) => cell.x + c);
-    cast.join = { x: left, y: fy - tall, w: right - left, h: tall, cell, at: [x - CHAIR_MID, z] };
+    cast.join = { x: left, y: fy - tall, w: right - left, h: tall, cell, at: [x, z] };
   }
   // The team's board is read from just behind it, in the room.
   const board = boxAt(TEAM_BOARD);

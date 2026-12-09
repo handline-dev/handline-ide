@@ -46,6 +46,8 @@ export type Person = {
   unread?: number;
   /** Its temps at work on a task, who sit at a spare table (helpers.ts). */
   helpers?: Person[];
+  /** What its name tag says in the HQ, among people of every office: its office's name and its own. */
+  tag?: string;
   /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none;
    *  `row`, its figure on the people sheet as its own office gives it, so it looks the same here. */
   visit?: { tag: string; row: number };
@@ -65,7 +67,7 @@ export type House = {
   /** Who waits on the founder from other offices, standing by this one's door, the longest waiting first (visitors.ts). */
   visitors?: Person[];
 };
-/** `loose`: the agents of no workspace, who stand at the HQ. */
+/** `loose`: the agents of no workspace, who sit at the HQ. */
 export type Town = { houses: House[]; loose: Person[] };
 
 /** What the town shows a person doing: working too while it rests at its prompt and its subagents or background commands run; a

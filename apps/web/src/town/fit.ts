@@ -1,7 +1,7 @@
 // An office's room: a team office of rooms is its floor (plan.ts; planWide.ts when nearer 4:3); the HQ and a compact office are one box
-// (room.ts). Both pick the row sizes and added floor that come nearest 4:3, worked out from the size alone so spots stay put.
+// (room.ts). Both pick the row sizes that come nearest 4:3, worked out from the size alone so spots stay put.
 import { layoutOf } from '#src/town/layout.ts';
-import type { House, Person } from '#src/town/model.ts';
+import type { House } from '#src/town/model.ts';
 import { planOf } from '#src/town/plan.ts';
 import { planWide } from '#src/town/planWide.ts';
 import { needOf, roomOf, type Room } from '#src/town/room.ts';
@@ -24,7 +24,7 @@ const aspectOf = (room: Room) => {
 };
 const off = (room: Room) => Math.abs(Math.log(aspectOf(room) / ASPECT));
 
-/** The room for a house; the HQ's picture 4:3, with its free spot where one more person would stand once the room reshapes for them.
+/** The room for a house; the HQ's picture near 4:3, sized by what is in it.
  *  The screens of `dark` stay dark (a team's; the HQ has none); `density` and the arrangement `layout` (layout.ts) are a team office's. */
 export function fittedRoom({
   house,
@@ -52,10 +52,7 @@ export function fittedRoom({
     const best = (wide.length ? wide : seen).reduce((a, b) => (near(b) < near(a) ? b : a)).s;
     return make(house, best, dark);
   }
-  const room = shaped(house);
-  const next: Person = { key: '', name: '', activity: 'working', doing: null, queue: 0, cached: false };
-  const spot = shaped({ ...house, people: [...house.people, next] }).places.find((p) => p.person === next);
-  return spot ? { ...room, join: [spot.x, spot.z] } : room;
+  return shaped(house);
 }
 
 /** Everyone on the sofas, the most room a team can need: a shape from the team's size, not from who rests where right now. */
@@ -83,25 +80,18 @@ function compact(house: House, dark: ReadonlySet<string>): Room {
   const pairs = PAIRS.filter((p) => p === 1 || base.people.length > 4 * (p - 1));
   const seen = pairs.flatMap((p) =>
     COLS.map((cols) => {
-      const a = aspectOf(roomOf({ house: base, cols, fit: undefined, dark: undefined, pairs: p }));
+      const a = aspectOf(roomOf({ house: base, cols, dark: undefined, pairs: p }));
       return { cols, pairs: p, a, score: Math.abs(Math.log(a / ASPECT)) + BARE * bare(base, cols, p) };
     }),
   );
   // Wider than high first, as the pane is.
   const wide = seen.filter((x) => x.a >= LANDSCAPE);
   const best = (wide.length ? wide : seen).reduce((a, b) => (b.score < a.score ? b : a));
-  return roomOf({ house, cols: best.cols, fit: undefined, dark, pairs: best.pairs });
+  return roomOf({ house, cols: best.cols, dark, pairs: best.pairs });
 }
 
-/** The HQ: the people to a row whose room comes nearest 4:3, then floor added until it is 4:3. */
+/** The HQ: the sofa circles to a row, one or more, whose room comes nearest 4:3, with no floor added to reach it. */
 function shaped(house: House): Room {
-  const cols = COLS.reduce((a, b) => (off(roomOf({ house, cols: b })) < off(roomOf({ house, cols: a })) ? b : a));
-  const fit = { w: 0, d: 0 };
-  for (let k = 0, room = roomOf({ house, cols }); k < 4; k++, room = roomOf({ house, cols, fit })) {
-    const a = aspectOf(room);
-    fit.d = Math.max(fit.d, room.d);
-    if (a < ASPECT) fit.w += room.w * (ASPECT / a - 1);
-    else fit.d = room.d * (a / ASPECT);
-  }
-  return roomOf({ house, cols, fit });
+  const cols = [1, ...COLS].reduce((a, b) => (off(roomOf({ house, cols: b })) < off(roomOf({ house, cols: a })) ? b : a));
+  return roomOf({ house, cols });
 }

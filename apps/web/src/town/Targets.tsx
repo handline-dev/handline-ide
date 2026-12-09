@@ -168,7 +168,7 @@ export function Targets({
   const workspaces = useRead('workspaces.list', {}).data?.workspaces ?? [];
   const workspace = workspaces.find((w) => w.key === house.key);
   const { nav, addPin } = useNav();
-  // Who the HQ's dotted person can bring in: every agent not pinned yet and not standing there already, the last to change first.
+  // Who the HQ's dotted person can bring in: every agent not pinned yet and not sitting there already, the last to change first.
   const unpinned = (agents ?? [])
     .filter((a) => !nav.pins.includes(a.key) && !house.people.some((p) => p.key === a.key))
     .sort((a, b) => Date.parse(b.state_since) - Date.parse(a.state_since));
@@ -271,7 +271,7 @@ export function Targets({
       {hire && workspace && (
         <button type="button" title={`Hire an agent for ${workspace.name}`} data-at="hire" className={look(false)} onClick={hireAgent} />
       )}
-      {/* The HQ's dotted person: an agent picked here is pinned, so it stands in the HQ. */}
+      {/* The HQ's dotted person: an agent picked here is pinned, so it sits in the HQ. */}
       {join && unpinned.length > 0 && (
         <NamePicker
           everyone={unpinned.map((a) => a.key)}

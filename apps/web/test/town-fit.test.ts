@@ -18,11 +18,12 @@ const deskAt = (h: House, key: string, density?: Density) => {
 };
 
 describe('fittedRoom', () => {
-  it('draws the HQ at every size as a 4:3 picture, and every team office of rooms near that', () => {
+  it('draws the HQ and every team office of rooms near 4:3, wider than high, with no floor added to reach it', () => {
     for (const n of [0, 1, 3, 8, 15, 30, 33, 61])
       for (const activity of ['working', 'resting'] as const) {
         const v = viewOf(fittedRoom({ house: { ...team(n, activity), lead: null, hq: true } }));
-        expect(v.w / v.h).toBeCloseTo(4 / 3, 1);
+        expect(v.w / v.h, `${n}`).toBeGreaterThan(1);
+        expect(v.w / v.h, `${n}`).toBeLessThan(2.1);
       }
     for (const n of [1, 6, 12, 24])
       for (const density of ['wide'] as const) {
@@ -33,11 +34,25 @@ describe('fittedRoom', () => {
       }
   });
 
-  it("puts the HQ's free spot where one more person stands, also when the room reshapes for them, and a team's nowhere", () => {
+  it("puts the HQ's free spot just before an empty sofa, where nobody sits, and a team's nowhere", () => {
     const hq = (n: number): House => ({ ...team(n), lead: null, hq: true });
     for (let n = 0; n <= 14; n++) {
-      const after = fittedRoom({ house: hq(n + 1) }).places.find((p) => p.person.key === `p${n}`)!;
-      expect(fittedRoom({ house: hq(n) }).join).toEqual([after.x, after.z]);
+      const r = fittedRoom({ house: hq(n) });
+      // Left of the wall before the rest room; each sofa's base, its widest block.
+      const wall = r.blocks.find((b) => b.kind === 'side' && b.from[0] > 0 && b.to[0] < r.w)!;
+      const sofas = r.blocks.filter((b) => b.part?.startsWith('sofa:') && b.to[0] < wall.from[0] && b.from[1] === 0.04);
+      const near = (at: [number, number], b: (typeof sofas)[number], most: number) =>
+        Math.hypot(at[0] - (b.from[0] + b.to[0]) / 2, at[1] - (b.from[2] + b.to[2]) / 2) < most;
+      const empty = sofas.filter((b) => !r.places.some((p) => near([p.x, p.z], b, 0.2)));
+      expect(empty.length, `${n}`).toBeGreaterThan(0);
+      expect(
+        empty.some((b) => near(r.join!, b, sq(1.5))),
+        `${n}`,
+      ).toBe(true);
+      expect(
+        r.places.every((p) => Math.hypot(p.x - r.join![0], p.z - r.join![1]) > sq(1)),
+        `${n}`,
+      ).toBe(true);
     }
     expect(fittedRoom({ house: team(3) }).join).toBeUndefined();
   });

@@ -134,7 +134,7 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
         x: n.x,
         y: n.up ? n.y - font : n.y,
         up: n.up,
-        text: n.person.visit?.tag ?? n.person.name,
+        text: n.person.visit?.tag ?? n.person.tag ?? n.person.name,
       })),
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),
@@ -298,7 +298,7 @@ function dotted(sheet: HTMLImageElement): string {
   return out.toDataURL();
 }
 
-/** The HQ's dotted person, where the next agent hired would stand; none while there is no team to hire into, as in Targets.tsx. */
+/** The HQ's dotted person, before the empty sofa where the next agent pinned would sit; none while there is no team to hire into, as in Targets.tsx. */
 export function JoinOutline({ join }: { join: NonNullable<Cast['join']> }) {
   const [url, setUrl] = useState<string | null>(null);
   const root = useRef<SVGGElement>(null);

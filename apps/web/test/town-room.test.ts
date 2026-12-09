@@ -45,12 +45,13 @@ describe("roomOf (the HQ's)", () => {
     const half = (room: Room) => (room.d - FRONT) / 2;
     const mid = (b: Block) => (b.from[2] + b.to[2]) / 2;
     expect(mid(wall)).toBeGreaterThan(half(r) - SQUARE / 2);
-    const deep = roomOf({ house: house([person('a', 'working'), person('b', 'resting')]), cols: 2, fit: { w: 0, d: 9 } });
+    // Deepened by the HQ's tables in a column.
+    const deep = roomOf({ house: house(Array.from({ length: 12 }, (_, i) => person(`p${i}`, 'working'))), cols: 1 });
     expect(Math.abs(mid(deep.blocks.find((b) => inner(deep)(b) && b.kind === 'wall')!) - half(deep))).toBeLessThanOrEqual(SQUARE / 2);
-    for (const s of r.blocks.filter((b) => b.part?.startsWith('sofa:'))) {
-      expect(s.from[0]).toBeGreaterThan(wall.from[0]);
-      expect(s.to[2]).toBeLessThan(wall.from[2]);
-    }
+    // The HQ's own sofas stand on the left; the rest room's all behind its wall.
+    const rest = r.blocks.filter((b) => b.part?.startsWith('sofa:') && b.from[0] > wall.from[0]);
+    expect(rest.length).toBeGreaterThan(0);
+    for (const s of rest) expect(s.to[2]).toBeLessThan(wall.from[2]);
     // A wall parts both right rooms from the left, from the back wall to the front, with a doorway in the middle of each.
     const side = r.blocks.filter((b) => inner(r)(b) && b.kind === 'side').sort((a, b) => a.from[2] - b.from[2]);
     expect(side.every((b) => b.from[0] === wall.from[0] && b.to[1] === wall.to[1] && b.solid)).toBe(true);
@@ -69,10 +70,26 @@ describe("roomOf (the HQ's)", () => {
     expect(new Set(figuresOf(['a', 'b', 'c', 'd', 'e', 'f'].map((k) => person(k, 'working'))).values()).size).toBe(6);
   });
 
-  it("stands the HQ's pinned agents together, whatever they are doing, with no desks but the founder's", () => {
+  it("seats the HQ's pinned agents round coffee tables, one to a sofa, whatever they are doing, with no desks but the founder's", () => {
     const h = house([person('a', 'working'), person('b', 'resting'), person('c', 'waking'), person('d', 'asleep')]);
-    const r = roomOf({ house: h, cols: 2 });
-    expect(r.places.map((p) => [p.person.key, p.how])).toEqual(['a', 'b', 'c', 'd'].map((k) => [k, 'door']));
+    const r = roomOf({ house: h, cols: 3 });
+    // Dealt round the two tables in turn, so nobody sits alone: each table's back sofa, then a side.
+    const seat = (k: string) => r.places.find((p) => p.person.key === k)!;
+    expect(['a', 'b', 'c', 'd'].map((k) => [seat(k).how, seat(k).facing])).toEqual([
+      ['sofa', 'down'],
+      ['sofa', 'down'],
+      ['sofa', 'right'],
+      ['sofa', 'right'],
+    ]);
+    expect(Math.abs(seat('a').x - seat('c').x)).toBeLessThan(Math.abs(seat('a').x - seat('b').x));
     expect(desks(r)).toEqual(['desk:you']);
+    // Four sofas round a table; a second table once four sit at the first, for the next one pinned.
+    const wall = r.blocks.find((b) => inner(r)(b) && b.kind === 'side')!;
+    const parts = (kind: string) =>
+      new Set(r.blocks.filter((b) => b.part?.startsWith(kind) && b.to[0] < wall.from[0]).map((b) => b.part)).size;
+    expect([parts('sofa:'), parts('table:')]).toEqual([8, 2]);
+    // No two sit closer than a sofa's width, so their names stay apart.
+    for (const [i, p] of r.places.entries())
+      for (const q of r.places.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan(0.9);
   });
 });

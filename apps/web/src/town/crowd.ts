@@ -52,6 +52,9 @@ export type Crowd = {
 /** Metres a second; a little slower than the founder. */
 export const SPEED = 2;
 
+/** What a walker's name tag says: its tag as a visitor or in the HQ, else its own name. */
+const nameOf = (p: Person | undefined) => p?.visit?.tag || p?.tag || p?.name;
+
 const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
   if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';
   return dz < 0 ? 'up' : dz > 0 ? 'down' : was;
@@ -118,7 +121,7 @@ export function crowdOf(): Crowd {
       const route = routeOf({ floor: s.floor, door: s.door, from: now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null), to });
       const as = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
       const look = looks.get(as) ?? looksWere.get(as) ?? 0;
-      const m = { at: route[0], path: route.slice(1), look, name: people.get(key)?.name ?? key, leaving: !to };
+      const m = { at: route[0], path: route.slice(1), look, name: nameOf(people.get(key)) ?? key, leaving: !to };
       next.set(key, { facing: 'down', walked: 0, ...now, ...m });
     }
     movers = next;
