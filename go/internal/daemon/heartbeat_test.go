@@ -103,6 +103,7 @@ func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *t
 		return len(b.Sessions) == 1 && b.Sessions[0].Handle == handle
 	})
 	r.Close() // its sessions keep running, as when a lid closes
+	until(t, "the master seeing the link end", func() bool { return !master.nodes.IsLinked(node) })
 	tm := asleepKeeps(t, master, node, rn, wt, handle, clock)
 
 	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("not committed\n"), 0o644); err != nil {
@@ -121,7 +122,7 @@ func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *t
 		_, at, _ := master.nodes.Heard(node)
 		return !at.Before(clock.now()) && master.nodes.Takes(node) == ""
 	})
-	time.Sleep(2 * time.Second) // a few heartbeats' answers: none stops bob
+	wokenKeeps(t, master, node, r2, handle, clock)
 	if b, _ := os.ReadFile(runner.StateFile(home)); !strings.Contains(string(b), "bob") {
 		t.Fatalf("the woken runner let bob's session go: %s", b)
 	}
@@ -174,6 +175,30 @@ func asleepKeeps(t *testing.T, master *Daemon, node string, rn *nodes.Runner, wt
 		t.Fatalf("bob's task was told of the sleep: %d comments (%v)", comments, err)
 	}
 	return tm
+}
+
+// wokenKeeps sends two heartbeats of the woken runner r and waits for the master to answer each: each names bob's session where the
+// master places it, so no answer stops him.
+func wokenKeeps(t *testing.T, master *Daemon, node string, r *runner.Runner, handle string, clock *fakeClock) {
+	t.Helper()
+	for range 2 {
+		clock.add(time.Second)
+		until(t, "an answered heartbeat of the woken runner", func() bool {
+			if err := r.SendBeat(); err != nil {
+				t.Fatal(err)
+			}
+			_, at, _ := master.nodes.Heard(node)
+			return !at.Before(clock.now())
+		})
+		b, _, _ := master.nodes.Heard(node)
+		var placed string
+		if err := master.db.QueryRow("SELECT handle FROM node_sessions WHERE node = ? AND agent = 'bob'", node).Scan(&placed); err != nil {
+			t.Fatal(err)
+		}
+		if len(b.Sessions) != 1 || b.Sessions[0].Agent != "bob" || b.Sessions[0].Handle != handle || placed != handle {
+			t.Fatalf("the woken runner's heartbeat names %+v, the master places bob at %q", b.Sessions, placed)
+		}
+	}
 }
 
 // rescuedOnMove waits until the runner, its session taken back, pushed what bob left to a rescue branch, left his own branch at pushed
