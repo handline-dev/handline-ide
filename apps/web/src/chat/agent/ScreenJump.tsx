@@ -54,7 +54,10 @@ export function ScreenJump({ agent }: { agent: string }) {
         trigger={
           <button type="button" className={`${chip} shrink-0`}>
             <Monitor size={13} className="shrink-0" />
-            <span>{screens.length} screens</span>
+            <span>
+              {screens.length}
+              <span className="sr-only @2xl:not-sr-only"> screens</span>
+            </span>
             <ChevronDown size={13} className="shrink-0" />
           </button>
         }
