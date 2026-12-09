@@ -25,7 +25,8 @@ export function BranchItem({ agent, branch, path }: { agent: string; branch: str
         trigger={
           <button type="button" {...diff} className={chip}>
             <GitBranch size={13} className="shrink-0" />
-            <span className="truncate">{branch}</span>
+            <span className="hidden truncate @lg:inline">{branch}</span>
+            <span className="sr-only @lg:hidden">{branch}</span>
             {changed.length > 0 && (
               <span className="shrink-0 tabular-nums">
                 <DiffCount added={added} deleted={deleted} />
@@ -60,6 +61,8 @@ function BranchCard({
   const rest = changed.find((f) => !biggest.includes(f));
   return (
     <>
+      {/* A narrow row shows the branch by its mark alone; its name is here. */}
+      <MenuHeading>{branch}</MenuHeading>
       {changed.length > 0 && (
         <>
           <MenuHeading>{`${changed.length} ${changed.length === 1 ? 'file' : 'files'} changed`}</MenuHeading>

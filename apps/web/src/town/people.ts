@@ -211,11 +211,13 @@ export function castOf(frame: Seen, room: Room): Cast {
     ];
   };
 
-  /** The bubble over the head seen at `seen`: of one waiting for the founder (at its desk or come from another office, `waits`), else of one with mail for them. */
-  const bubble = (p: Person, seen: Box, { waits = false } = {}) => {
+  /** The bubble by the head seen at `seen`: of one waiting for the founder (at its desk or come from another office, `waits`), else of
+   *  one with mail for them. Beside the head, or right over it for one standing in line, whose neighbour stands where beside would be. */
+  const bubble = (p: Person, seen: Box, { waits = false, inLine = false } = {}) => {
     const mail = !(waits && p.activity === 'you') && !!p.unread;
-    if ((waits && p.activity === 'you') || mail)
-      cast.bubbles.push({ key: p.key, x: seen.x + seen.w - 8, y: seen.y - 6, w: BUBBLE_PX, h: BUBBLE_PX, mail });
+    if (!(waits && p.activity === 'you') && !mail) return;
+    const [x, y] = inLine ? [seen.x + (seen.w - BUBBLE_PX) / 2, seen.y - BUBBLE_PX + 2] : [seen.x + seen.w - 8, seen.y - 6];
+    cast.bubbles.push({ key: p.key, x, y, w: BUBBLE_PX, h: BUBBLE_PX, mail });
   };
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
@@ -275,7 +277,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       where: [place.x, place.z],
     });
     // One come from another office waits on the founder wherever it stands.
-    bubble(p, seen, { waits: !!p.visit });
+    bubble(p, seen, { waits: !!p.visit, inLine: !!p.visit });
     cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
   }
   for (const person of room.people) {

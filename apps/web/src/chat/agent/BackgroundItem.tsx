@@ -107,7 +107,10 @@ export function BackgroundItem({ agent, jobs }: { agent: string; jobs: Job[] }) 
       trigger={
         <button type="button" className={`${chip} shrink-0`}>
           <Layers size={13} className="shrink-0" />
-          <span className="truncate">{jobs.length} running</span>
+          <span>
+            {jobs.length}
+            <span className="sr-only @2xl:not-sr-only"> running</span>
+          </span>
         </button>
       }
     >

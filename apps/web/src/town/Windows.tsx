@@ -13,6 +13,7 @@ import { CLOSED_KEPT, type Action } from '#src/layout/tree.ts';
 import { DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useEscape } from '#src/ui/useEscape.ts';
+import { useToastClear } from '#src/ui/toast.tsx';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { stepTown } from '#src/town/history.ts';
 import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
@@ -41,6 +42,8 @@ import {
 } from '#src/town/windows.ts';
 
 const SCENE = 'scene';
+/** The least width of town in view, in px, that toasts centre over; with less they centre over the whole window. */
+const TOAST_ROOM = 400;
 
 /** `pin` keeps something in a window, at the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether
  *  one holds it at all; `narrow`: the town is as narrow as a phone. */
@@ -179,6 +182,7 @@ export function TownWindows({
   const nearSide = narrow ? 'right' : (freeOf(w, 'right') ?? 'right');
   const nearWidth = w[nearSide] ? wides[nearSide] : Math.min(WIN_W, mostOf(nearSide));
   const nearCover = nearUp && nearSide === 'right' ? nearWidth + GAP : 0;
+  const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearCover);
   const shown: Shown = {
     show: open,
     pin,
@@ -187,8 +191,12 @@ export function TownWindows({
     narrow,
     nearBox: { side: nearSide, width: nearWidth },
     nearUp: setNearUp,
-    rightCover: narrow ? 0 : Math.max(coverOf('right'), nearCover),
+    rightCover,
   };
+  // Toasts centre over the town left in view, so they do not sit on its zoom buttons by a window's edge; with too little left, over all.
+  const leftCover = narrow ? 0 : Math.max(coverOf('left'), nearUp && nearSide === 'left' ? nearWidth + GAP : 0);
+  const toastRoom = width - leftCover - rightCover >= TOAST_ROOM;
+  useToastClear(toastRoom ? leftCover : 0, toastRoom ? rightCover : 0);
   const notePress = (e: PointerEvent<HTMLDivElement>) => {
     pressed.current = e.clientX < rect().left + rect().width / 2 ? 'left' : 'right';
   };
