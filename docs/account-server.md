@@ -17,7 +17,7 @@ server repository; the daemon, the app and the relay are built against this page
 - Devices: id, cluster, kind (`desktop` or `phone`), whether it is an owner machine, created, last seen, a SHA-256
   of its device key, its public encryption key (X25519, 32 bytes, base64url).
 - Join tickets: a hash, the cluster, 15 minutes.
-- Plans: state and renewal date.
+- Plans: state, renewal date and the Stripe subscription behind it. Nothing else of a payment.
 - Relayed bytes per account per day.
 - Sign-ins in flight: a browser's session (15 minutes, with no IP or browser string), a hashed one-time code
   (3 minutes), a device code (15 minutes).
@@ -106,3 +106,23 @@ any host checks the same token unchanged. A removed device's last token works un
 owner's account: `over` is true once this month's relayed bytes pass a non-zero allowance. The relay adds each account's bytes per
 day to the account server's store. The allowance without a
 plan and with an active one are settings of the server, 0 (no limit) until set.
+
+## Payment
+
+Stripe sells the plan as the merchant (Managed Payments): its Checkout takes the payment and files the sales tax,
+and its customer portal cancels, changes the card and gives receipts.
+
+| Call | Who | Answer |
+|---|---|---|
+| `POST /v1/checkout` | owner | `{"url"}` of Stripe's Checkout for the cluster owner's account; `409 already_subscribed` with an active plan |
+| `POST /v1/billing-portal` | owner | `{"url"}` of Stripe's customer portal; `404 no_plan` before any purchase |
+
+The app opens the url in the browser; Stripe sends the person back to a page of the server that says to go back to
+Handline. A server without Stripe keys answers both with `503 not_configured`.
+
+Stripe calls `POST /stripe/webhook`, signed. A subscription's event sets the account's plan from the subscription
+as Stripe has it then: active while it is active, trialing or past due (Stripe retrying the card), with the end of its
+period as the renewal date; a plan a newer subscription keeps active is not ended by an older one ending. A completed
+checkout whose billing country is not one where Stripe files the tax is cancelled at once and refunded.
+
+The plan sets the allowance a relay token carries (see Allowance).
