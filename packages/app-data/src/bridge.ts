@@ -125,7 +125,11 @@ const rules: Record<string, Rule> = {
   'device.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'people.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'people.list') }),
   'workspaces.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'workspaces.list') }),
-  'nodes.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'node.status') }),
+  // A machine's load, version and the version its Update installs are in devices.list too, and change with the machines, not the devices.
+  'nodes.changed': ({ qc, d }) => {
+    reread(qc, { queryKey: qk.resource(d, 'node.status') });
+    reread(qc, { queryKey: qk.resource(d, 'devices.list') });
+  },
   'prefs.changed': ({ qc, d }, e) => put<Prefs>({ qc, key: qk.prefs(d), value: data<Prefs>(e), cursor: e.cursor }),
   // The daemon's warnings come and go only here; any change to the Requests view is one of these.
   'for_you.opened': forYou,

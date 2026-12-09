@@ -183,7 +183,7 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.Log = cfg.Log
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.nodes.Gate = &d.master.writes
-	d.app.machine = d.ownName
+	d.app.machine, d.app.readyChanged = d.ownName, d.nodesChanged
 	if err := d.readNumber(); err != nil {
 		return err
 	}

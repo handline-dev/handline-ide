@@ -17,14 +17,15 @@ import (
 // one its update channel has, that channel and its build's own, and that connection, on which the daemon asks it to install that one
 // (app.update) or to use another channel (app.set_channel).
 type appShell struct {
-	mu      sync.Mutex
-	conn    *rpc.Conn
-	version string
-	ready   string
-	channel string
-	own     string
-	wait    time.Duration // how long app.update may take to answer; 0 is appUpdateWait
-	machine func() string // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
+	mu           sync.Mutex
+	conn         *rpc.Conn
+	version      string
+	ready        string
+	channel      string
+	own          string
+	wait         time.Duration // how long app.update may take to answer; 0 is appUpdateWait
+	machine      func() string // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
+	readyChanged func()        // called when the version it has ready changes, as the master's Update offer reads it; nil for none
 }
 
 // where is the name of the app's machine: a refusal reaches the app on any machine of the cluster, so it names the one meant.
@@ -55,16 +56,24 @@ func (a *appShell) register(s *rpc.Server) {
 		own, _ := p["own"].(string)
 		root := c.Root()
 		a.mu.Lock()
-		first := a.conn != root
+		first, moved, notify := a.conn != root, a.ready != ready, a.readyChanged
 		a.conn, a.version, a.ready, a.channel, a.own = root, version, ready, channel, own
 		a.mu.Unlock()
+		if moved && notify != nil {
+			notify()
+		}
 		if first {
 			root.OnClose(func() { // an app gone has nothing to install
 				a.mu.Lock()
-				if a.conn == root {
+				gone := a.conn == root
+				moved, notify := gone && a.ready != "", a.readyChanged
+				if gone {
 					a.conn, a.ready, a.channel, a.own = nil, "", "", ""
 				}
 				a.mu.Unlock()
+				if moved && notify != nil {
+					notify()
+				}
 			})
 		}
 		return map[string]any{}, nil
