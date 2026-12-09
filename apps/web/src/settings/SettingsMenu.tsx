@@ -1,10 +1,10 @@
 // Settings' menu by scope: This app; Cluster (the picker, which applies to it and to Workspaces); Workspaces, one row per workspace
 // with its agent count, its agents under the one open.
 import { useAgents, useNameOf, useRead } from '@handline/app-data';
-import { Bell, Bot, Box, FolderGit2, ListChecks, Monitor, Server, UserRound } from 'lucide-react';
+import { ArrowLeft, Bell, Bot, Box, FolderGit2, ListChecks, Monitor, Server, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
-import { type Section } from '#src/settings/open.ts';
+import { closeSettings, type Section } from '#src/settings/open.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { CONTROLS_STRIP } from '#src/layout/windowLayer.tsx';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
@@ -60,6 +60,10 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: Me
       className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface px-2 pb-3"
       style={{ paddingTop: `calc(${CONTROLS_STRIP} + 6px)` }}
     >
+      <button type="button" onClick={closeSettings} className={`mb-3 ${ITEM} text-muted hover:bg-hover/30 hover:text-fg`}>
+        <ArrowLeft size={14} />
+        Back to app
+      </button>
       <div className={HEAD}>This app</div>
       {item('general')}
       {item('notifications')}

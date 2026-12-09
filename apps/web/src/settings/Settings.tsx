@@ -1,5 +1,5 @@
-// Settings: over the whole app so the founder can focus on it, its sections in a menu by scope on the left (SettingsMenu); the × in its
-// title bar, or Escape, leaves.
+// Settings: over the whole app so the founder can focus on it, its sections in a menu by scope on the left (SettingsMenu); Back to app at
+// the menu's top, or Escape, leaves.
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNameOf, useRead } from '@handline/app-data';
 import { InCluster, useJoined } from '#src/connection/clusters.tsx';
@@ -18,8 +18,7 @@ import { SettingsMenu } from '#src/settings/SettingsMenu.tsx';
 import { WorkspaceSettings } from '#src/settings/WorkspaceSettings.tsx';
 import { AgentPage } from '#src/settings/AgentPage.tsx';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
-import { Bot, X } from 'lucide-react';
-import { IconButton } from '#src/ui/IconButton.tsx';
+import { Bot } from 'lucide-react';
 import { usePersisted } from '#src/persist/kv.ts';
 import { LayerDragStrip, useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { useBackCloses } from '#src/ui/backCloses.ts';
@@ -92,9 +91,6 @@ function Frame() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="app-drag layer-drag flex h-10 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
             <h1 className="text-sm font-medium text-fg">Settings</h1>
-            <IconButton label="Close settings" className="app-no-drag" onClick={closeSettings}>
-              <X size={16} />
-            </IconButton>
           </div>
           <main key={local ? '' : cluster} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pt-4">
             <InCluster id={local ? '' : cluster}>
