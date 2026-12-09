@@ -33,6 +33,8 @@ import { machineDeps, type DoorDeps } from '#src/web-doors.ts';
 
 /** The machines' sessions, once handlePreview made them: until then a page attaches in this Mac's own only. */
 let machines: WebMachines | null = null;
+/** Opens a link in a new web tab beside the page's own, once handlePreview made the tabs; false when the page is no tab (a popup). */
+let toTab: ((page: WebContents, url: string) => boolean) | null = null;
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
 
 /** The preferences a web tab's page runs with, whatever the app window asked for; `partition` is one attachable() let through. */
@@ -70,10 +72,11 @@ export function guardWebviews(w: BrowserWindow): void {
   w.webContents.on('did-attach-webview', (_e, guest) => guard(guest));
 }
 
-/** A web tab's page, or a popup of one: it stays on http(s) wherever it goes, and its popups open under the same rules. */
+/** A web tab's page, or a popup of one: it stays on http(s) wherever it goes. A tab's new-tab link opens as a web tab; a window it
+ *  opens with a size (a sign-in) is a popup under the same rules, which keeps window.opener. */
 function guard(page: WebContents): void {
-  page.setWindowOpenHandler(({ url }) =>
-    showable(url)
+  page.setWindowOpenHandler(({ url, disposition }) =>
+    showable(url) && !(disposition !== 'new-window' && toTab?.(page, url))
       ? {
           action: 'allow',
           overrideBrowserWindowOptions: {
@@ -165,6 +168,11 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     bar: (tab, act) => forward({ kind: 'webtab_key', tab, act }),
     mac: process.platform === 'darwin',
   });
+  toTab = (page, url) => {
+    const tab = sizes.tabOf(page);
+    if (tab) forward({ kind: 'webtab_open_link', tab, url });
+    return tab !== null;
+  };
   const sized = async (page: WebContents, size: Size | null) => {
     const tab = sizes.tabOf(page);
     if (!tab) throw new Error('the page is not a tab now');
