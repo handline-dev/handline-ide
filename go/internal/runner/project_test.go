@@ -18,8 +18,11 @@ func TestProjectMakesTheFolderOnThisMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Runner{cfg: Config{Home: home}, stop: make(chan struct{})}
+	if _, err := r.project(map[string]any{"op": "check", "folder": projects}); err == nil {
+		t.Fatal("a call naming no machine was served")
+	}
 	taken := filepath.Join(projects, "shop")
-	got, err := r.project(map[string]any{"op": "make", "name": "shop", "taken": []any{taken}})
+	got, err := r.project(map[string]any{"machine": "Studio", "op": "make", "name": "shop", "taken": []any{taken}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,20 +30,20 @@ func TestProjectMakesTheFolderOnThisMachine(t *testing.T) {
 	if top != taken+"-2" || got.(map[string]any)["made"] != true {
 		t.Fatalf("made %v", got)
 	}
-	if _, err := r.project(map[string]any{"op": "init", "path": top}); err != nil {
+	if _, err := r.project(map[string]any{"machine": "Studio", "op": "init", "path": top}); err != nil {
 		t.Fatal(err)
 	}
-	got, err = r.project(map[string]any{"op": "check", "folder": top})
+	got, err = r.project(map[string]any{"machine": "Studio", "op": "check", "folder": top})
 	if err != nil || got.(map[string]any)["git"] != true {
 		t.Fatalf("check %v %v", got, err)
 	}
-	if _, err := r.project(map[string]any{"op": "undo", "path": top, "git_made": true, "folder_made": true}); err != nil {
+	if _, err := r.project(map[string]any{"machine": "Studio", "op": "undo", "path": top, "git_made": true, "folder_made": true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(top); !os.IsNotExist(err) {
 		t.Fatal("undo takes the folder made back")
 	}
-	if _, err := r.project(map[string]any{"op": "clone", "url": "ext::sh"}); err == nil {
+	if _, err := r.project(map[string]any{"machine": "Studio", "op": "clone", "url": "ext::sh"}); err == nil {
 		t.Fatal("a clone over ext:: is refused")
 	}
 }

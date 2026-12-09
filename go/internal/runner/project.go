@@ -8,7 +8,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // project is runner.project: the master makes a project's folder on this machine. op "check" reads a folder as a project keeps it,
@@ -16,8 +15,10 @@ import (
 // a repository, "undo" takes back what a failed create made; the ops of a move (projectdir.Ops) copy a project's folders to or from here.
 // p's "machine" is this machine's name as the master knows it, which a refusal says.
 func (r *Runner) project(p map[string]any) (any, error) {
-	p = projectdir.WithMachine(p, sysres.MachineName())
 	machine, _ := p["machine"].(string)
+	if machine == "" {
+		return nil, rpc.BadRequestError("machine is the runner's own name as the master knows it", "machine", rpc.InvalidParams)
+	}
 	if op, _ := p["op"].(string); slices.Contains(projectdir.Ops, op) {
 		got, err := projectdir.Serve(op, p)
 		if err != nil {
