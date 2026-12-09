@@ -1,10 +1,12 @@
 package projectdir
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -94,14 +96,15 @@ func (r *recorder) Project(op string, p map[string]any, _ time.Duration) (map[st
 	return map[string]any{"accepted": true}, nil
 }
 
-// replay gives this machine what the recorder kept, as the target would have had it.
+// replay gives this machine what the recorder kept, as the target would have had it over a link, which decodes a number as a
+// json.Number.
 func (r *recorder) replay() error {
 	id := NewID()
 	if _, err := Serve("unpack", map[string]any{"machine": "Studio", "id": id, "manifest": r.manifest}); err != nil {
 		return err
 	}
 	for i, d := range r.pieces {
-		if _, err := Serve("write", map[string]any{"machine": "Studio", "id": id, "seq": i, "data": d}); err != nil {
+		if _, err := Serve("write", map[string]any{"machine": "Studio", "id": id, "seq": json.Number(strconv.Itoa(i)), "data": d}); err != nil {
 			return err
 		}
 	}

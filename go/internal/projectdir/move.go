@@ -185,15 +185,13 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 	return nil, refuse("op", "op is %s, not %s", strings.Join(Ops, ", "), op)
 }
 
+// seqOf takes p's seq as the master's own machine passes it (an int) or as a link decodes it (a json.Number).
 func seqOf(s *stream, p map[string]any) error {
-	n, ok := p["seq"].(float64)
-	if i, isInt := p["seq"].(int64); isInt {
-		n, ok = float64(i), true
-	}
+	n, ok := rpc.AsInt(p["seq"])
 	if i, isInt := p["seq"].(int); isInt {
-		n, ok = float64(i), true
+		n, ok = int64(i), true
 	}
-	if !ok || int64(n) != s.next {
+	if !ok || n != s.next {
 		return refuse("seq", "seq is %d, the next piece", s.next)
 	}
 	s.next++
