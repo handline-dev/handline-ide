@@ -2,7 +2,7 @@ import {
   alertRule,
   areas,
   asyncClickRule,
-  copyRule,
+  copy,
   emptyCatchRule,
   react,
   READABILITY,
@@ -118,9 +118,6 @@ const rules = (part) => ({
     ],
   },
 });
-
-// Screen text is a label, never a sentence (docs/copy.md); the strings that already are one are listed in the config package's copy-baseline.json.
-const copy = { files: ['src/**/*.tsx'], plugins: { handline: { rules: { copy: copyRule } } }, rules: { 'handline/copy': 'error' } };
 
 // A failure is a toast, a failed read LoadFailed, and a click that waits shows busy (packages/config/eslint/actions.js).
 const actions = {

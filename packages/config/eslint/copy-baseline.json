@@ -1,3 +1,3 @@
 {
-  "apps/web/src/Gallery.tsx": ["팝오버 본문. 바깥 클릭이나 Esc로 닫힙니다.", "Esc/backdrop ask first (canClose)."]
+  "apps/web/src/Gallery.tsx": ["Esc/backdrop ask first (canClose)."]
 }
