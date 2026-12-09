@@ -18,7 +18,7 @@ import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/Pr
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 
 /** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. `since`:
- *  when the agent last said something (ms); one settled after it still shows how it ended, as a run request does. */
+ *  when the person last wrote in this chat (ms); one settled after it still shows how it ended, as a run request does. */
 export function useProposalCards(agent: string, since: number): { at: string | null; node: ReactNode } {
   const listed = useProposals().data?.proposals ?? [];
   const asked = (id: string) => listed.find((x) => String(x.id) === id && x.requested_by === agent);

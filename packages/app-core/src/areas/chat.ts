@@ -1,4 +1,4 @@
-export { asksAsSteps, askedOf, lastLineOf } from '#src/askStep.ts';
+export { asksAsSteps, askedOf, lastSaidBy } from '#src/askStep.ts';
 export {
   SCHEDULE_SENDER,
   type TaskCard,
