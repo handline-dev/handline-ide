@@ -3,6 +3,7 @@ package prompts
 import (
 	"database/sql"
 	"testing"
+	"time"
 )
 
 // answered is what prompt.answer kept on the block the caller named: label, note and who answered.
@@ -53,6 +54,44 @@ func TestARefusedAnswerKeepsNothing(t *testing.T) {
 		t.Fatalf("%d answers kept for a refused one", n)
 	}
 	if _, err := answers(e, b.Fingerprint, "deny"); err != nil {
+		t.Fatal(err)
+	}
+	reply(t, call)
+}
+
+// The answer is whole on the row before its waiting call is let go: a chat read as the call closes the prompt finds it.
+func TestAnAnswerIsRecordedBeforeItsCallIsLetGo(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	register(t, e)
+	call, b := ask(t, e, "rm -rf build")
+	held := make(chan Decision) // unbuffered: the answer stops at letting the call go until the test takes it
+	e.hooks.mu.Lock()
+	real := e.hooks.by[b.ID]
+	e.hooks.by[b.ID] = held
+	e.hooks.mu.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.answer(asRon(), map[string]any{"agent": backendKey(e), "prompt": b.Fingerprint, "choice": "deny", "note": "use the script"})
+		done <- err
+	}()
+	for end := time.Now().Add(hangWait); ; time.Sleep(10 * time.Millisecond) {
+		var at sql.NullInt64
+		if err := e.DB.QueryRow("SELECT answered_at FROM prompt_blocks WHERE id = ?", b.ID).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		if at.Valid {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the answer was not recorded before the call was let go")
+		}
+	}
+	if label, note, by := answered(t, e, b.Fingerprint); label != "Denied" || note != "use the script" || by != "casey" {
+		t.Errorf("%q %q %q", label, note, by)
+	}
+	real <- <-held
+	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	reply(t, call)
