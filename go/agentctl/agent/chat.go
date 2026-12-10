@@ -1,5 +1,11 @@
 package agent
 
+import "errors"
+
+// ErrAskHeld is why an ask's wait ends when the reader of its stream goes while the CLI still waits: the holder keeps the ask and
+// gives it again to the next reader, so the ask has not ended.
+var ErrAskHeld = errors.New("the stream's reader went; the holder gives the ask again")
+
 // Chat is an agent CLI run headless: lines in on stdin, frames out on stdout, under a holder. Nil from ChatOf is a CLI with no Chat mode.
 type Chat interface {
 	// ChatArgv turns a terminal launch line into the headless one.

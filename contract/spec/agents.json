@@ -3305,6 +3305,14 @@
       "type": "object",
       "description": "The tool call's input as the hook gives it (tool_input): for Bash, command and description."
      }
+    },
+    {
+     "name": "ask",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A key the hook's run makes once and sends on each of its tries: a try after a daemon restart, with the same key, takes back the agent's open prompt of the one before (the same prompt id), its text from this call. Without it each try opens a new prompt."
+     }
     }
    ],
    "result": {

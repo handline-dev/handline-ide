@@ -243,6 +243,9 @@ func TestAToolCallThatRanClosesItsPermissionQuestion(t *testing.T) {
 		if got := open() == 0; got != c.closes {
 			t.Fatalf("%+v: closed %v", c, got)
 		}
+		if n := count(t, h.DB, "SELECT COUNT(*) FROM prompt_blocks WHERE answer_label = 'Answered in the terminal'"); (n == 1) != c.closes {
+			t.Fatalf("%+v: %d labelled answered in the terminal", c, n)
+		}
 		h.DB.Exec("DELETE FROM prompt_blocks")
 	}
 }

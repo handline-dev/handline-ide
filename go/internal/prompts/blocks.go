@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/data/team"
@@ -38,8 +39,48 @@ type Env struct {
 	Chat func(agent string) bool
 	// Emit puts an event on a topic: access.changed once a rule is kept. Nil emits nothing.
 	Emit func(topic, typ string, data map[string]any) error
+	// Started is when this daemon started, and Stopping is closed once it stops: a wait that ends then leaves its row open for the
+	// call that asks again of the next daemon, which has StaleS from its own start to take it back.
+	Started  time.Time
+	Stopping <-chan struct{}
 
 	hooks hookWaits
+	// graceMu guards graceFrom: by agent, when its asks were last given again (its Chat reader opened, or went with an ask waiting),
+	// so its open rows have StaleS from then to be taken back.
+	graceMu   sync.Mutex
+	graceFrom map[string]int64
+}
+
+// ReaderOpened is told that agent's Chat reader opened: the asks its holder gives again have StaleS from now to take their rows back.
+func (e *Env) ReaderOpened(agent string) { e.graceStarts(agent, e.now().Unix()) }
+
+func (e *Env) graceStarts(agent string, at int64) {
+	e.graceMu.Lock()
+	defer e.graceMu.Unlock()
+	if e.graceFrom == nil {
+		e.graceFrom = map[string]int64{}
+	}
+	e.graceFrom[agent] = at
+}
+
+// graceOver is whether agent's open rows that no call waits on are past being taken back at now.
+func (e *Env) graceOver(agent string, now int64) bool {
+	e.graceMu.Lock()
+	from := e.graceFrom[agent]
+	e.graceMu.Unlock()
+	if !e.Started.IsZero() {
+		from = max(from, e.Started.Unix())
+	}
+	return now >= from+StaleS
+}
+
+func (e *Env) stopping() bool {
+	select {
+	case <-e.Stopping:
+		return true
+	default:
+		return false
+	}
 }
 
 func (e *Env) changed(agent string) {

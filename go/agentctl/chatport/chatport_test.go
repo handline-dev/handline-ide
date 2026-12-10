@@ -359,7 +359,7 @@ func TestANewerAskOrATurnsEndEndsAStaleAskAndAReplacedWaitLeavesTheNewEntry(t *t
 	p.mu.Unlock()
 	p.handle("a", d, askLine("r3"))
 	<-waits
-	gone["r3"].cancel()
+	gone["r3"].cancel(nil)
 	done(old, "not cancelled")
 	for r3 := false; !r3; {
 		select {

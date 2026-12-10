@@ -20,15 +20,17 @@ const questionTool = "AskUserQuestion"
 func (b *Block) Waits() bool { s := b.Detail["source"]; return s == HookSource || s == StreamSource }
 
 // AskStream is a person's answer to a Chat agent's ask to use tool, waited for with no time limit until ctx ends (ok false). A question
-// is raised one prompt at a time and answered as the tool's input; any other tool is a permission prompt, as the hook raises it.
-func (e *Env) AskStream(ctx context.Context, agentName, tool string, input map[string]any) (a agent.AskAnswer, ok bool, err error) {
+// is raised one prompt at a time and answered as the tool's input; any other tool is a permission prompt, as the hook raises it. request
+// is the CLI's id for the ask: the same ask given again after a daemon restart takes back its row.
+func (e *Env) AskStream(ctx context.Context, agentName, request, tool string, input map[string]any) (a agent.AskAnswer, ok bool, err error) {
 	if tool == questionTool {
-		return e.askQuestions(ctx, agentName, input)
+		return e.askQuestions(ctx, agentName, request, input)
 	}
 	q, err := e.permissionQuestion(agentName, StreamSource, tool, input)
 	if err != nil {
 		return a, false, err
 	}
+	q.setAsk(request, -1)
 	d, answered, err := e.raise(ctx, q, false)
 	if err != nil || !answered {
 		return a, false, err
@@ -44,12 +46,13 @@ func (e *Env) AskStream(ctx context.Context, agentName, tool string, input map[s
 }
 
 // askQuestions raises each of input's questions in turn and allows the tool with the answers in its input: question text to the
-// picked label, labels joined by ", " for several, or the typed text. A question the person cancels denies the tool.
-func (e *Env) askQuestions(ctx context.Context, agentName string, input map[string]any) (a agent.AskAnswer, ok bool, err error) {
+// picked label, labels joined by ", " for several, or the typed text. A question the person cancels denies the tool. The answers live in
+// this call only, so an ask given again after a daemon restart asks each question again.
+func (e *Env) askQuestions(ctx context.Context, agentName, request string, input map[string]any) (a agent.AskAnswer, ok bool, err error) {
 	list, _ := input["questions"].([]any)
 	answers := map[string]any{}
 	asked := 0
-	for _, item := range list {
+	for i, item := range list {
 		qm, _ := item.(map[string]any)
 		text, _ := qm["question"].(string)
 		if text == "" {
@@ -70,6 +73,7 @@ func (e *Env) askQuestions(ctx context.Context, agentName string, input map[stri
 		q := question{agent: agentName, kind: "question", title: text, panel: panel, detail: map[string]any{"agent": agentName,
 			"vendor": e.vendorOf(agentName), "source": StreamSource, "tool": questionTool, "title": text, "lines": panel,
 			"options": options, "multi_select": multi}, labels: labels}
+		q.setAsk(request, i)
 		d, answered, err := e.raise(ctx, q, false)
 		if err != nil || !answered {
 			return a, false, err

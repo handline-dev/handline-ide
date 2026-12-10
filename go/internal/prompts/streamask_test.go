@@ -21,7 +21,7 @@ func askStream(t *testing.T, ctx context.Context, e *Env, tool string, input map
 	t.Helper()
 	out := make(chan streamed, 1)
 	go func() {
-		a, ok, err := e.AskStream(ctx, backendKey(e), tool, input)
+		a, ok, err := e.AskStream(ctx, backendKey(e), "", tool, input)
 		out <- streamed{a, ok, err}
 	}()
 	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
@@ -181,7 +181,7 @@ func TestAQuestionIsAnsweredWithAnOptionSeveralOrText(t *testing.T) {
 	if s := got(t, call); s.a.Allow || s.a.Message == "" {
 		t.Fatalf("a cancelled question denies the tool: %+v", s.a)
 	}
-	if a, ok, _ := e.AskStream(context.Background(), agentKey, "AskUserQuestion", map[string]any{"questions": []any{map[string]any{}}}); !ok || a.Allow {
+	if a, ok, _ := e.AskStream(context.Background(), agentKey, "", "AskUserQuestion", map[string]any{"questions": []any{map[string]any{}}}); !ok || a.Allow {
 		t.Fatalf("a question with no text is allowed unasked: %+v", a)
 	}
 }

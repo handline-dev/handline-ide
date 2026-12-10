@@ -33,11 +33,16 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 				if pr == nil {
 					return agent.AskAnswer{}, false
 				}
-				answer, ok, err := pr.AskStream(ctx, a, ask.Tool, ask.Input)
+				answer, ok, err := pr.AskStream(ctx, a, ask.Request, ask.Tool, ask.Input)
 				if err != nil && p.log != nil {
 					p.log("  chat: %s: ask for %s: %v", a, ask.Tool, err)
 				}
 				return answer, ok
+			},
+			OnRead: func(a string) {
+				if pr := p.prompts.Load(); pr != nil {
+					pr.ReaderOpened(a)
+				}
 			},
 			OnTurnEnd: func(a string, failed bool) {
 				proposalwrites.TurnEnded(a)
