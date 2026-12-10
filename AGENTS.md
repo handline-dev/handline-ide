@@ -126,8 +126,9 @@ agent from the daemon's database; this file does not repeat them.
   Work is not done until the tests pass. While iterating, run only the
   tests you touched (`cd go && go test ./internal/<pkg> -run <name>`; for an app, the test files you touched and
   the package typecheck); run the whole suite only through `tools/check.sh` before the push. For a Go change, also run Go with `-race` at the exact sha
-  (`HANDLINE_GO_RACE=1 tools/test-go.sh`: the variable adds `-race` to the Go tests, and only this run sets it; in the foreground with a 600000 ms Bash timeout, never in the
-  background); a count you quote is not a verdict. `tools/check.sh` runs nothing for documentation; for anything else
+  on the packages it touches (`HANDLINE_GO_RACE=1 tools/test-go.sh ./internal/<pkg>/...`: the variable adds `-race` to the Go tests, leaving the SQLite library uninstrumented, and only this run sets it; in the
+  foreground with a 600000 ms Bash timeout, never in the background); the whole suite under `-race` is the nightly run on main, which opens an issue when it fails.
+  A count you quote is not a verdict. `tools/check.sh` runs nothing for documentation; for anything else
   it runs, in order: the app checks (`pnpm turbo test typecheck lint` when an app or JS workspace file changed, else
   `pnpm --dir packages/app-data test`), the contract's generated files being current, then the Go suite (`tools/test-go.sh`).
 - Live checks: run them yourself, one short run each, and put the output in the task. They are opt-in:

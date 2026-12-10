@@ -6,7 +6,7 @@ One binary, built from `go/`, the daemon's module. It requires seven modules of 
 `go/kit` (shared utilities). `go/go.work` lists all eight. Run it with `-home DIR`; with no `-home` it refuses to start unless
 `-allow-real-home` says so. `handlined -h` lists every flag.
 
-`tools/test-go.sh` runs `go test` over every module (with `-race` when `HANDLINE_GO_RACE=1`); `--gates` runs the checks that are not a
+`tools/test-go.sh` runs `go test` over every module (with `-race`, the SQLite library left uninstrumented, when `HANDLINE_GO_RACE=1`); `--gates` runs the checks that are not a
 package's test (go.mod tidy, duplication, a cgo-free build, the contract fixtures against the built binary); `--fakes` runs the
 `-tags fakes` build's tests and fixtures.
 
