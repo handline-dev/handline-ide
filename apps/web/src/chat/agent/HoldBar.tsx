@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Hourglass } from 'lucide-react';
 import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
 import { activityOf, holdLine, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsLine } from '#src/ui/WaitsOn.tsx';
@@ -26,13 +27,22 @@ export function useHoldLine(agent: string) {
   const act = a ? activityOf(a) : null;
   const login = useNeedsLogin(a, act);
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
-  const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a) : (holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
+  const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   const shownElsewhere = asked || login || a?.needs_you?.source === 'daemon';
   if (a && waits && !shownElsewhere) return { act: act!, line: (<WaitsLine w={waits} />) as ReactNode, waits: true };
   if (!a || !act || !line || shownElsewhere) return null;
   return { act, line: (<Linked text={line} />) as ReactNode, waits: false };
 }
+
+/** Held back for its machine's load: the daemon's first sentence only ("Waiting: Mac mini is at its CPU limit"), where the dots would be. */
+const loadLine = (a: { status?: { reason: string; text: string } | null }) =>
+  a.status?.reason === 'load'
+    ? a.status.text
+        .trim()
+        .split(/(?<=\.)\s/)[0]
+        .replace(/\.$/, '') || null
+    : null;
 
 /** A closed agent a message woke, until the message is typed: who, and the daemon's step. */
 const wakingLine = (a: Parameters<typeof holdLine>[0] & { name: string }) => [`Waking ${a.name}…`, holdLine(a)].filter(Boolean).join(' · ');
@@ -70,7 +80,8 @@ export function FootRow({
       {!busy && hold ? (
         <span className="flex items-center gap-2 text-xs text-muted">
           <span className="grid size-4 shrink-0 place-items-center">
-            <ActivityIcon act={hold.act} />
+            {/* A held wait has no mark of its own (it rests in the sidebar); here, in the dots' place, it says it waits. */}
+            {hold.act === 'held' ? <Hourglass size={14} aria-hidden /> : <ActivityIcon act={hold.act} />}
           </span>
           <span className="min-w-0 truncate">{hold.line}</span>
         </span>
