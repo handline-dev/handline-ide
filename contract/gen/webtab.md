@@ -5,7 +5,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
-| `webtab.set` | owner | yes | `tab`, `url`, `title`, `endpoint`, `open?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
+| `webtab.set` | owner | yes | `tab`, `url`, `title`, `endpoint`, `can_back?`, `can_forward?`, `loading?`, `open?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.drop` | owner | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.serve` | owner | yes | `stop?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.open` | agent | yes | `url?`, `request_id` | `{tab, endpoint}` | `refused`, `bad_request` | role, state, input_holder | not from the app |
@@ -21,7 +21,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `webtab.set`
 
-The desktop app tells the daemon one of its web tabs an agent can drive: its address, its title and the endpoint its page is served on. Sent again on each change of address or title and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it. A set with open is the tab an agent's webtab.open waits for: that agent uses it and opened it.
+The desktop app tells the daemon one of its web tabs an agent can drive: its address, its title and the endpoint its page is served on. Sent again on each change of address, title or what its bar shows (can_back, can_forward, loading) and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it. A set with open is the tab an agent's webtab.open waits for: that agent uses it and opened it.
 
 ### `webtab.drop`
 

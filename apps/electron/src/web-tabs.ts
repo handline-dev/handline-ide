@@ -9,12 +9,13 @@ import type { EndpointPage } from '#src/web-endpoint.ts';
 import { followPerson, type HoldPage } from '#src/web-hold.ts';
 import { TabWatches, type WatchPage } from '#src/web-watch.ts';
 
-type PageEvent = 'destroyed' | 'did-navigate' | 'did-navigate-in-page' | 'page-title-updated';
+type PageEvent = 'destroyed' | 'did-navigate' | 'did-navigate-in-page' | 'page-title-updated' | 'did-start-loading' | 'did-stop-loading';
 /** The part of a web tab's page this follows. */
 export interface TabPage extends EndpointPage, HoldPage, WatchPage {
   readonly id: number;
   hostWebContents: unknown;
   getType(): string;
+  isLoading(): boolean;
   on(event: PageEvent, listener: () => void): unknown;
   on(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
   removeListener(event: PageEvent, listener: () => void): unknown;
@@ -194,7 +195,7 @@ export class WebTabs {
       this.said.delete(tab);
       this.drop(tab);
     };
-    const events: PageEvent[] = ['did-navigate-in-page', 'page-title-updated'];
+    const events: PageEvent[] = ['did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading'];
     for (const ev of events) page.on(ev, tell);
     page.on('did-navigate', navigated);
     page.on('destroyed', gone);
@@ -249,6 +250,9 @@ export class WebTabs {
       tab,
       url: h.page.getURL(),
       title: h.page.getTitle(),
+      can_back: h.page.navigationHistory.canGoBack(),
+      can_forward: h.page.navigationHistory.canGoForward(),
+      loading: h.page.isLoading(),
       endpoint: h.endpoint,
       request_id: rid(),
       ...(open ? { open } : {}),

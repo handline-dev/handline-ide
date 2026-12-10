@@ -4,9 +4,12 @@ import type { WebTabNotice } from '@handline/client';
 import { PageCast, within, type CastPage, type Frame } from '#src/web-cast.ts';
 import { MARK_TYPED } from '#src/web-hold.ts';
 import { followPasskeys, type PasskeyPage } from '#src/web-passkey.ts';
-import { sendScreenInput, type KeyPage, type ScreenInput } from '#src/web-input.ts';
+import { movePage, sendScreenInput, type KeyPage, type NavPage, type ScreenInput } from '#src/web-input.ts';
 
-export type WatchPage = CastPage & KeyPage & PasskeyPage & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
+export type WatchPage = CastPage &
+  KeyPage &
+  NavPage &
+  PasskeyPage & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
 type Ask = Extract<WebTabNotice, { kind: 'webtab_watch' | 'webtab_input' }>;
 type InputAsk = Extract<Ask, { kind: 'webtab_input' }>;
 export interface WatchDeps {
@@ -54,6 +57,7 @@ export class TabWatches {
     if (!page || page.isDestroyed()) return;
     const ev = n.event as ScreenInput;
     try {
+      if (ev.kind === 'nav') return movePage(page, ev);
       // pasted text fires no input event, which marks the password field a key lands in (web-hold.ts)
       if (ev.kind === 'text') {
         await within(page.executeJavaScript(MARK_TYPED), INPUT_MS).catch(() => undefined);

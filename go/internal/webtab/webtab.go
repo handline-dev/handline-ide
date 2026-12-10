@@ -19,8 +19,30 @@ import (
 // Tab is one web tab as the app told it.
 type Tab struct {
 	ID, URL, Title string
+	Bar            *Bar // nil: an app that does not say
 	endpoint       string
 	conn           *rpc.Conn
+}
+
+// Bar is what a browser's bar shows of the tab's page: whether its history goes back or forward, and whether it loads now.
+type Bar struct{ CanBack, CanForward, Loading bool }
+
+// barOf is webtab.set's bar, nil unless it says all of it.
+func barOf(p map[string]any) *Bar {
+	back, ok1 := p["can_back"].(bool)
+	forward, ok2 := p["can_forward"].(bool)
+	loading, ok3 := p["loading"].(bool)
+	if !ok1 || !ok2 || !ok3 {
+		return nil
+	}
+	return &Bar{CanBack: back, CanForward: forward, Loading: loading}
+}
+
+func (b *Bar) equal(o *Bar) bool {
+	if b == nil || o == nil {
+		return b == o
+	}
+	return *b == *o
 }
 
 // Endpoint is the tab's DevTools endpoint, with its token.
@@ -120,9 +142,10 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 	conn := c.Root()
 	t.mu.Lock()
 	was := t.tabs[id]
-	t.tabs[id] = Tab{ID: id, URL: address, Title: title, endpoint: endpoint, conn: conn}
+	bar := barOf(p)
+	t.tabs[id] = Tab{ID: id, URL: address, Title: title, Bar: bar, endpoint: endpoint, conn: conn}
 	moved := ""
-	if was.URL != address || was.Title != title {
+	if was.URL != address || was.Title != title || !was.Bar.equal(bar) {
 		moved = t.users[id]
 	}
 	first := !t.seen[conn]

@@ -1476,7 +1476,7 @@
      },
      "can_back": {
       "type": "boolean",
-      "description": "For source browser: whether the page has history to go back to, as a browser's Back button reads; absent when not known, as for the app's web tab or an agent on another machine."
+      "description": "For source browser: whether the page has history to go back to, as a browser's Back button reads; absent when not known, as for an agent on another machine."
      },
      "can_forward": {
       "type": "boolean",

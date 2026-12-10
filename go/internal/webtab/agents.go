@@ -335,16 +335,15 @@ func (t *Tabs) changedAgent(agent string) {
 	}
 }
 
-// Page is the address and title of the tab agent uses; ok is false when it uses none.
-func (t *Tabs) Page(agent string) (url, title string, ok bool) {
+// Page is the tab agent uses, as the app last told it; ok is false when it uses none.
+func (t *Tabs) Page(agent string) (tab Tab, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	tab := t.mineLocked(agent)
-	if tab == "" {
-		return "", "", false
+	id := t.mineLocked(agent)
+	if id == "" {
+		return Tab{}, false
 	}
-	cur := t.tabs[tab]
-	return cur.URL, cur.Title, true
+	return t.tabs[id], true
 }
 
 // Mine is the tab agent uses and its endpoint; ok is false when it uses none.

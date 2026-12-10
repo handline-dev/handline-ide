@@ -130,10 +130,41 @@ func TestAWebTabsPageMoveTellsItsAgentsView(t *testing.T) {
 		t.Errorf("told %v, want ann once: only the move tells", told)
 	}
 	mu.Unlock()
-	if url, title, ok := tabs.Page(ann); !ok || url != "https://a.test/" || title != "A" {
-		t.Errorf("the page: %q %q %v", url, title, ok)
+	if p, ok := tabs.Page(ann); !ok || p.URL != "https://a.test/" || p.Title != "A" || p.Bar != nil {
+		t.Errorf("the page: %+v %v", p, ok)
 	}
-	if _, _, ok := tabs.Page("nobody"); ok {
+	if _, ok := tabs.Page("nobody"); ok {
 		t.Error("an agent with no tab has no page")
+	}
+
+	bar := func(b Bar, rid string) {
+		result(t, w.call("webtab.set", fmt.Sprintf(`"tab":"t1","url":"https://a.test/","title":"A","endpoint":"http://127.0.0.1:4104/%s",`+
+			`"can_back":%v,"can_forward":%v,"loading":%v,"request_id":%q`, token, b.CanBack, b.CanForward, b.Loading, rid)))
+	}
+	bar(Bar{CanBack: true, Loading: true}, "b1")
+	bar(Bar{CanBack: true, Loading: true}, "b2")
+	mu.Lock()
+	if !slices.Equal(told, []string{ann, ann}) {
+		t.Errorf("told %v, want once more: the bar changed once", told)
+	}
+	mu.Unlock()
+	if p, _ := tabs.Page(ann); p.Bar == nil || *p.Bar != (Bar{CanBack: true, Loading: true}) {
+		t.Errorf("the bar: %+v", p.Bar)
+	}
+	nav := func(how, url string) error { return tabs.Input(ann, screenpipe.Input{Kind: "nav", Go: how, URL: url}) }
+	if nav("forward", "") == nil || nav("open", "file:///etc/hosts") == nil {
+		t.Error("a move the tab cannot make was taken")
+	}
+	for _, m := range [][2]string{{"back", ""}, {"reload", ""}, {"stop", ""}, {"open", "https://b.test/"}} {
+		if err := nav(m[0], m[1]); err != nil {
+			t.Errorf("%s: %v", m[0], err)
+		}
+		if ev, _ := w.notice("webtab_input")["event"].(map[string]any); ev["kind"] != "nav" || ev["go"] != m[0] || ev["url"] != m[1] {
+			t.Errorf("the app got %v for %s", ev, m[0])
+		}
+	}
+	bar(Bar{CanForward: true}, "b3")
+	if nav("back", "") == nil || nav("forward", "") != nil {
+		t.Error("back with nothing there was taken, or forward with a page there refused")
 	}
 }

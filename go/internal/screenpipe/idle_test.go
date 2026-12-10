@@ -131,9 +131,9 @@ func gateOf(r map[string]any) string {
 	return g
 }
 
-// A bar's move reaches the agent's own browser; a device and the app's web tab are refused it, as unsupported, and a move not a bar's
-// is a bad request.
-func TestANavGoesOnlyToTheOwnBrowser(t *testing.T) {
+// A bar's move reaches the agent's page, in its own browser or the app's web tab, from its holder only; one that cannot be made is
+// refused, gate state. A device is refused it as unsupported, and a move not a bar's is a bad request.
+func TestANavGoesOnlyToAPage(t *testing.T) {
 	w := newWorld(t)
 	c := dial(t, w.founder, "founder")
 	result(t, c.call("screen.attach", page))
@@ -161,9 +161,17 @@ func TestANavGoesOnlyToTheOwnBrowser(t *testing.T) {
 	tab.openTab()
 	p := dial(t, tab.founder, "founder")
 	result(t, p.call("screen.attach", page))
+	reload := page + `,"event":{"kind":"nav","go":"reload"}`
+	if r := p.call("screen.input", reload+req()); gateOf(r) != "input_holder" {
+		t.Errorf("a nav on the web tab before a take: %v", r)
+	}
 	result(t, p.call("screen.take", page+req()))
-	if r := p.call("screen.input", page+`,"event":{"kind":"nav","go":"reload"}`+req()); gateOf(r) != "unsupported" {
-		t.Errorf("a nav on the web tab: %v", r)
+	result(t, p.call("screen.input", reload+req()))
+	tab.src.mu.Lock()
+	got = tab.src.inputs[len(tab.src.inputs)-1]
+	tab.src.mu.Unlock()
+	if got.Kind != "nav" || got.Go != "reload" {
+		t.Errorf("the web tab got %+v", got)
 	}
 	if ev, err := ParseInput(map[string]any{"kind": "nav", "go": "open", "url": "about:blank"}); err != nil || ev.Wire()["url"] != "about:blank" ||
 		ev.Wire()["go"] != "open" {

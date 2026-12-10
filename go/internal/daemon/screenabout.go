@@ -17,8 +17,12 @@ func (d *Daemon) screenAbout(agent, source string) map[string]any {
 	}
 	switch source {
 	case "browser":
-		if url, title, ok := d.webtabs.Page(agent); ok {
-			return page(url, title)
+		if tab, ok := d.webtabs.Page(agent); ok {
+			out := page(tab.URL, tab.Title)
+			if b := tab.Bar; b != nil {
+				out["can_back"], out["can_forward"], out["loading"] = b.CanBack, b.CanForward, b.Loading
+			}
+			return out
 		}
 		return d.ownPage(agent)
 	case sim.Source:
