@@ -3661,68 +3661,18 @@
      "machine": {
       "type": "object",
       "properties": {
-       "ram_total_bytes": {
-        "type": "integer"
-       },
-       "ram_used_bytes": {
-        "type": "integer"
-       },
-       "ram_free_bytes": {
-        "type": "integer",
-        "description": "Free for use: macOS free, inactive and speculative pages; Linux MemAvailable."
-       },
-       "load_1m": {
-        "type": "number",
-        "description": "The 1-minute load average; compare with cores."
-       },
-       "cores": {
-        "type": "integer"
-       },
        "disk_free_bytes": {
         "type": "integer",
         "description": "Free space of the volume the daemon home is on."
        },
        "disk_total_bytes": {
         "type": "integer"
-       },
-       "load_per_core": {
-        "type": "number",
-        "description": "load_1m divided by cores (150 percent is 1.5)."
-       },
-       "ram_free_pct": {
-        "type": "integer",
-        "description": "ram_free_bytes in percent of ram_total_bytes; the free-memory floor is compared with this."
        }
       },
       "required": [
-       "ram_total_bytes",
-       "ram_used_bytes",
-       "ram_free_bytes",
-       "load_1m",
-       "cores",
        "disk_free_bytes",
-       "disk_total_bytes",
-       "load_per_core",
-       "ram_free_pct"
+       "disk_total_bytes"
       ]
-     },
-     "agents_total": {
-      "type": "object",
-      "properties": {
-       "cpu_pct": {
-        "type": "number",
-        "description": "CPU in percent of one core, summed over every agent's tree."
-       },
-       "rss_bytes": {
-        "type": "integer",
-        "description": "Resident memory summed over every agent's tree."
-       }
-      },
-      "required": [
-       "cpu_pct",
-       "rss_bytes"
-      ],
-      "description": "What all agents with a terminal pane use together."
      },
      "start_hold": {
       "oneOf": [
@@ -3740,7 +3690,6 @@
      "at",
      "agents",
      "machine",
-     "agents_total",
      "start_hold"
     ]
    },

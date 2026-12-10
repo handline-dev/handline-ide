@@ -149,7 +149,6 @@ export function coreCall({
         cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
         cpu_hour_pct: 34,
         mem_pct: 58,
-        load: null,
         battery: null,
         version: MASTER_VERSION,
         updating: false,

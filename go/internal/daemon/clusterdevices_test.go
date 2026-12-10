@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/scheduler/procload"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // clusterOf is a master with its own device and a lent box of the owner's that has beaten once, and the founder's own app on the socket.
@@ -23,6 +26,12 @@ func clusterOf(t *testing.T) (d *Daemon, own, box string, app *client) {
 	cfg := tlsConfig(t, dir)
 	cfg.SocketFile, cfg.Auth = filepath.Join(dir, "d.sock"), fakeAuth{key: "k"}
 	cfg.UpdateEvery = time.Hour // each test steps the cluster update itself
+	cfg.Load = &procload.Tracker{
+		Table:   func() ([]procload.Raw, error) { return nil, nil },
+		Listen:  func() ([]procload.Listener, error) { return nil, nil },
+		Machine: func() (sysres.Machine, error) { return sysres.Machine{RAMTotal: 32 << 30, RAMFree: 8 << 30}, nil },
+		Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
+	}
 	if d, err = Start(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -85,19 +94,25 @@ func TestDevicesListCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 	if gate := gateOf(hl.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"9","ready":"9.1"}}`)); gate != "app" {
 		t.Fatalf("app.state from another client than the app: gate %q", gate)
 	}
+	if err := d.load.Sample(time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
 	rows := rowsByID(t, app)
 	m := rows[own]
 	if m["master"] != true || m["online"] != true || fmt.Sprint(m["agents"]) != "map[keys:[a1 a2] total:2 working:1]" || m["update_to"] != "0.43.0" ||
 		m["version"] != orNilStr(d.nodes.Version) {
 		t.Fatalf("the master's row: %v", m)
 	}
+	if m["cores"] != float64(runtime.NumCPU()) || m["ram_total"] != float64(32<<30) {
+		t.Fatalf("the master's cores and memory are its sampler's: %v %v", m["cores"], m["ram_total"])
+	}
 	b := rows[box]
 	if b["master"] != false || b["online"] != true || fmt.Sprint(b["agents"]) != "map[keys:[b1 b2] total:2 working:1]" || b["cpu_pct"] != float64(50) ||
-		b["mem_pct"] != float64(75) || b["version"] != "v0" || b["update_to"] != nil {
+		b["mem_pct"] != float64(75) || b["cores"] != float64(4) || b["ram_total"] != float64(16<<30) || b["version"] != "v0" || b["update_to"] != nil {
 		t.Fatalf("the lent box's row: %v", b)
 	}
 	d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: "0.42.0", Ready: "0.44.0", Channel: "canary"}}, time.Now())
-	if b := rowsByID(t, app)[box]; b["update_to"] != "0.42.1" || b["cpu_pct"] != nil {
+	if b := rowsByID(t, app)[box]; b["update_to"] != "0.42.1" || b["cpu_pct"] != nil || b["cores"] != nil || b["ram_total"] != nil {
 		t.Fatalf("the box with its app behind the master's release and no load read: %v", b)
 	}
 	d.nodes.SetClock(func() time.Time { return time.Now().Add(time.Hour) })

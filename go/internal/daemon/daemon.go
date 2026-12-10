@@ -462,12 +462,9 @@ func (d *Daemon) readsEnv() reads.Env {
 		renv.AgentAway = d.nodes.AwayWords
 		renv.NodeOnline = func(node string) bool { return d.nodes.State(node).Up }
 		renv.NodeLoggedIn = d.nodes.LoggedIn
-		renv.NodeHeard = func(node string) (map[string]any, bool, string, bool) {
+		renv.NodeHeard = func(node string) (bool, string, bool) {
 			b, _, ok := d.nodes.Heard(node)
-			l := b.Load
-			return map[string]any{"cores": l.Cores, "cpu_pct": int(l.CPU + 0.5), "ram_total": l.RAMTotal, "ram_free": l.RAMFree,
-					"agents_rss": l.AgentsRSS},
-				b.Battery, b.Version, ok
+			return b.Battery, b.Version, ok
 		}
 		renv.NodeMem = func(node string) *int {
 			if !d.nodes.State(node).Up {

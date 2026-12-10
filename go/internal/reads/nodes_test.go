@@ -31,9 +31,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null,"updating":false,"move_offer":false`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"set_aside":null,"version":null,"app":null,"updating":false,"move_offer":false`
 	}
-	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null,"updating":false,"move_offer":false`
+	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null,"updating":false,"move_offer":false`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","update":null,"master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
@@ -42,7 +42,7 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	if !sameJSON(string(b), want) {
 		t.Fatalf("%s", b)
 	}
-	e.NodeHeard = func(node string) (map[string]any, bool, string, bool) { return nil, false, "older1", node == "bbbb" }
+	e.NodeHeard = func(node string) (bool, string, bool) { return false, "older1", node == "bbbb" }
 	v, err = e.nodeStatus(nil, nil)
 	if err != nil {
 		t.Fatal(err)

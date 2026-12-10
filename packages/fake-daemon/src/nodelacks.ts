@@ -10,7 +10,6 @@ type Lack = { agent: string; why: string };
 export type Lent = Partial<{
   online: boolean;
   last_seen: Timestamp;
-  load: { cores: number; cpu_pct: number; ram_total: number; ram_free: number; agents_rss: number };
   battery: boolean;
   /** Its memory in use in percent, null with no heartbeat. */
   mem_pct: number | null;

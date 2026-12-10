@@ -83,12 +83,12 @@ export function MachineSections({ load }: { load: Load | null }) {
           <div className="flex flex-col gap-3">
             {cpu !== null && (
               <Row icon={<Cpu size={16} />} label="CPU" pct={Math.min(100, cpu)} tone={hotTone(cpu)}>
-                {cpu}% busy <span className="text-muted">· {mc.cores} cores</span>
+                {cpu}% busy {load?.cores ? <span className="text-muted">· {load.cores} cores</span> : null}
               </Row>
             )}
             {mem !== null && (
               <Row icon={<MemoryStick size={16} />} label="Memory" pct={mem} tone={hotTone(mem)}>
-                {mem}% used <span className="text-muted">of {bytesText(mc.ram_total_bytes)}</span>
+                {mem}% used {load?.ramTotal ? <span className="text-muted">of {bytesText(load.ramTotal)}</span> : null}
               </Row>
             )}
             <Row icon={<HardDrive size={16} />} label="Disk" pct={diskUsed} low={diskLow} lowWord="Disk low">
