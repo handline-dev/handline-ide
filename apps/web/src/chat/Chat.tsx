@@ -241,7 +241,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const top = useNearEnd<HTMLDivElement, HTMLDivElement>({
     root: stream,
     more: chat.loadOlder,
-    enabled: chat.hasOlder && !chat.loadingOlder,
+    enabled: chat.hasOlder && !chat.loadingOlder && !chat.olderFailed,
     atTop: true,
     margin: 400,
   });

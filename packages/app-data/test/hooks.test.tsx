@@ -139,6 +139,50 @@ describe('a read', () => {
   });
 });
 
+describe('older chat pages', () => {
+  const longChat = async () => {
+    const c = await connected();
+    for (let n = 0; n < 40; n++) c.daemon.chat.seed(ARCH, { from: 'human', to: ARCH, body: `m${n}` });
+    return c;
+  };
+  it('page from the daemon ids, past a send not numbered yet', async () => {
+    const { store, client } = await longChat();
+    const call = client.call.bind(client);
+    const spy = vi.spyOn(client, 'call').mockImplementation(async (method: string, params: Record<string, unknown>) => {
+      const r = (await call(method as never, params as never)) as { messages?: { id: number; state?: string }[] };
+      if (method === 'chat.messages' && params.before === undefined)
+        r.messages = [...r.messages!, { ...r.messages![0], id: -1, state: 'failed' }];
+      return r;
+    });
+    const p = probe(() => useChat(ARCH));
+    await mount(store, p.node);
+    await until(() => p.get().status === 'ready', 'the conversation');
+    p.get().loadOlder();
+    await until(
+      () => spy.mock.calls.some((c) => c[0] === 'chat.messages' && (c[1] as { before?: number }).before !== undefined),
+      'the older page',
+    );
+    const older = spy.mock.calls.find((c) => c[0] === 'chat.messages' && (c[1] as { before?: number }).before !== undefined)!;
+    expect((older[1] as { before?: number }).before).toBeGreaterThan(0);
+  });
+
+  it('a failed older page is not asked again by itself', async () => {
+    const { store, client } = await longChat();
+    const call = client.call.bind(client);
+    vi.spyOn(client, 'call').mockImplementation(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'chat.messages' && params.before !== undefined) throw new RpcError('bad_request', 'no');
+      return call(method as never, params as never);
+    });
+    const p = probe(() => useChat(ARCH));
+    await mount(store, p.node);
+    await until(() => p.get().status === 'ready', 'the conversation');
+    expect(p.get().olderFailed).toBe(false);
+    p.get().loadOlder();
+    await until(() => p.get().olderFailed, 'the failed older page');
+    expect(p.get().loadingOlder).toBe(false);
+  });
+});
+
 describe('a read the daemon refuses or does not serve', () => {
   it('keeps the last data under an error, and is not retried when refused', async () => {
     let n = 0;

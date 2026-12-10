@@ -17,7 +17,7 @@ import { toRefs } from '@handline/app-core/shared';
 import { useStore } from '@handline/app-react';
 import type { ChatMessage, TranscriptItem, Working } from '@handline/client';
 import { mapPages, type Pages } from '#src/cache.ts';
-import { NOT_WORKING, type MsgPage, type TrPage } from '#src/chat-events.ts';
+import { isProvisional, NOT_WORKING, type MsgPage, type TrPage } from '#src/chat-events.ts';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { qk } from '#src/reads.ts';
 import { forgetRow, newOperationId, operationOf, type Delivery, type SendTask } from '#src/send-ops.ts';
@@ -55,6 +55,8 @@ export interface Chat {
   moreMessages: boolean;
   moreItems: boolean;
   loadingOlder: boolean;
+  /** The last older page failed: the top asks no more until the chat is read again, so a refused read does not repeat at every render. */
+  olderFailed: boolean;
   loadOlder: () => void;
   /** Reads both again (the error block's Retry). */
   refetch: () => void;
@@ -80,7 +82,11 @@ function chatQueries(store: ReturnType<typeof useStore>, daemon: string, agent: 
         (p, messages) => ({ ...p, messages }),
       ),
       queryFn: ({ pageParam }) => store.client.call('chat.messages', { agent, before: pageParam, limit: PAGE }),
-      getNextPageParam: (last: MsgPage) => (last.more && last.messages.length ? Math.min(...last.messages.map((x) => x.id)) : undefined),
+      getNextPageParam: (last: MsgPage) => {
+        // A send not yet numbered (or failed) sits in the newest page with a negative id; the daemon's ids alone place the cursor.
+        const ids = last.messages.filter((x) => !isProvisional(x)).map((x) => x.id);
+        return last.more && ids.length ? Math.min(...ids) : undefined;
+      },
     }),
     infiniteQueryOptions({
       queryKey: qk.transcript(daemon, agent),
@@ -98,7 +104,7 @@ function chatQueries(store: ReturnType<typeof useStore>, daemon: string, agent: 
 
 type Paged<P> = Pick<
   UseInfiniteQueryResult<InfiniteData<P>>,
-  'data' | 'isError' | 'isPending' | 'error' | 'hasNextPage' | 'isFetchingNextPage' | 'refetch' | 'fetchNextPage'
+  'data' | 'isError' | 'isPending' | 'error' | 'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'refetch' | 'fetchNextPage'
 >;
 
 /** What both chat hooks share: the place a reader holds, and the feed that keeps the chat live. */
@@ -138,6 +144,7 @@ function chatOf({
     moreMessages: !!msgs.hasNextPage,
     moreItems: !!tr.hasNextPage,
     loadingOlder: msgs.isFetchingNextPage || tr.isFetchingNextPage,
+    olderFailed: msgs.isFetchNextPageError || tr.isFetchNextPageError,
     refetch: () => {
       void msgs.refetch();
       void tr.refetch();
