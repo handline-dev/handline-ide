@@ -288,7 +288,8 @@ const permissionWaitS = 3600 + 30
 // askPermission is the PermissionRequest hook's output: the founder's answer through permission.ask, or {} when there is none (the daemon
 // is down, the hour passed, or the input is not an object), and the agent's own dialog shows in its terminal. An AskUserQuestion is
 // never asked: an allow would carry no answers. The question lives as long as the call: when the connection breaks before a reply (the
-// daemon restarted), the same question is asked again of the daemon that comes back, within the same hour, so its card returns.
+// daemon restarted), the same question is asked again of the daemon that comes back, within the same hour, under the same key, so its
+// card returns.
 // An allow that carries a rule (an Always allow) applies it to the running session, which asks no more for it.
 func askPermission(c *hlclient.Client, tool string, input any) string {
 	in, ok := input.(map[string]any)
@@ -296,6 +297,7 @@ func askPermission(c *hlclient.Client, tool string, input any) string {
 		return "{}"
 	}
 	end := time.Now().Add(permissionWaitS * time.Second)
+	ask := newRequestID() // the same on every try, so a daemon that comes back takes back the card of the one before
 	var res map[string]any
 	for broke := false; ; {
 		waiting := *c
@@ -303,7 +305,7 @@ func askPermission(c *hlclient.Client, tool string, input any) string {
 			return "{}"
 		}
 		var err error
-		res, err = waiting.Call("permission.ask", map[string]any{"tool": tool, "input": in})
+		res, err = waiting.Call("permission.ask", map[string]any{"tool": tool, "input": in, "ask": ask})
 		if err == nil {
 			break
 		}

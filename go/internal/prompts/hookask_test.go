@@ -101,7 +101,7 @@ func TestASecondQuestionWaitsAndAnEndedCallClosesItsOwn(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	second := make(chan bool, 1)
 	go func() {
-		_, answered, _ := e.AskPermission(ctx, backendKey(e), "Bash", map[string]any{"command": "two"})
+		_, answered, _ := e.AskPermission(ctx, backendKey(e), "", "Bash", map[string]any{"command": "two"})
 		second <- answered
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -129,7 +129,7 @@ func TestAQuestionClosedUnderItsCallEndsTheCallUnanswered(t *testing.T) {
 	e := testEnv(t)
 	register(t, e)
 	call, b := ask(t, e, "rm -rf build")
-	if err := e.closeRow(b.ID, time.Now().Unix()); err != nil {
+	if err := e.closeRow(b.ID, time.Now().Unix(), Withdrawn); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -280,7 +280,7 @@ func TestALiveQuestionIsNoOrphanThoughItsRefreshIsLate(t *testing.T) {
 	if _, err := e.DB.Exec("UPDATE prompt_blocks SET last_seen = ? WHERE id = ?", now-StaleS-60, b.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.closeOrphans(backendKey(e), now); err != nil {
+	if err := e.closeOrphans(backendKey(e), "", now); err != nil {
 		t.Fatal(err)
 	}
 	if open, _ := e.OpenOf(backendKey(e)); open == nil || open.ID != b.ID {
@@ -297,7 +297,7 @@ func TestALiveQuestionIsNoOrphanThoughItsRefreshIsLate(t *testing.T) {
 		"VALUES(?, 'permission', 'screen', 't', '[]', '{}', 1, ?, ?)", backendKey(e), now-StaleS-60, now-StaleS-60); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.closeOrphans(backendKey(e), now); err != nil {
+	if err := e.closeOrphans(backendKey(e), "", now); err != nil {
 		t.Fatal(err)
 	}
 	var gone sql.NullInt64

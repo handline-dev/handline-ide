@@ -63,7 +63,7 @@ func TestAnAgentsViewWaitsWhileItsPromptIsOpenAndRunsOnceItIsAnsweredWithNoTick(
 	}
 	done := make(chan result, 1)
 	go func() {
-		d, answered, err := env.AskPermission(context.Background(), bob, "Bash", map[string]any{"command": "cd " + wt + "; go test ./..."})
+		d, answered, err := env.AskPermission(context.Background(), bob, "", "Bash", map[string]any{"command": "cd " + wt + "; go test ./..."})
 		done <- result{d, answered, err}
 	}()
 	var id int64

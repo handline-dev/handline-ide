@@ -40,6 +40,7 @@ func (d *Daemon) wirePrompts() {
 	d.logins = newLogins(cfg)
 	d.prompts = prompts.New(db, cfg.Home, &reads.Env{DB: db, Home: cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion()})
 	d.prompts.Changed = cfg.PromptChanged
+	d.prompts.Started, d.prompts.Stopping = d.started, d.stop
 	d.prompts.Chat = func(agent string) bool {
 		if cfg.ChatPort == nil {
 			return false
@@ -53,6 +54,23 @@ func (d *Daemon) wirePrompts() {
 	}
 	if cfg.OnPrompts != nil {
 		cfg.OnPrompts(d.prompts)
+	}
+}
+
+// promptSweepLoop closes, until the daemon closes, the asks' rows that no call took back after a restart or a Chat reader's return.
+func (d *Daemon) promptSweepLoop() {
+	defer d.wg.Done()
+	t := time.NewTicker(prompts.StaleS * time.Second / 3)
+	defer t.Stop()
+	for {
+		select {
+		case <-d.stop:
+			return
+		case <-t.C:
+			if err := d.prompts.SweepOrphans(); err != nil {
+				d.cfg.Log("  prompts: closing the asks nobody took back: %v", err)
+			}
+		}
 	}
 }
 
@@ -283,6 +301,8 @@ func (d *Daemon) runLoops() {
 	}()
 	d.wg.Add(1)
 	go d.healthLoop()
+	d.wg.Add(1)
+	go d.promptSweepLoop()
 	d.wg.Add(1)
 	go d.tallyLoop()
 	d.wg.Add(1)

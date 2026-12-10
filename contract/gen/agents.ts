@@ -625,6 +625,8 @@ export interface AgentsMethods {
   tool: string;
   /** The tool call's input as the hook gives it (tool_input): for Bash, command and description. */
   input: { [key: string]: unknown };
+  /** A key the hook's run makes once and sends on each of its tries: a try after a daemon restart, with the same key, takes back the agent's open prompt of the one before (the same prompt id), its text from this call. Without it each try opens a new prompt. */
+  ask?: string;
 }; result: {
     /** The founder's answer; null when the call ended with none (an hour passed, or the agent runs in Chat mode), and the agent's own dialog shows in its terminal. */
     behavior: ("allow" | "deny") | null;

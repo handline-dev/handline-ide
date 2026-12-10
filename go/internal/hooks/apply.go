@@ -420,6 +420,9 @@ func ToolCommand(input map[string]any) (command, reason string) {
 	return "", reason
 }
 
+// AnsweredInTerminal is how a hook's permission question ends that was answered at the agent's own dialog.
+const AnsweredInTerminal = "Answered in the terminal"
+
 // closeHookQuestion ends the permission question of the call that has now run (or failed): it was answered at the agent's own dialog, so
 // nobody can answer it here. The call waiting on it sees its row closed at its next refresh. The PermissionRequest payload carries no
 // tool_use_id, so the call is matched by tool and command; a parallel call to another tool or command leaves it be.
@@ -430,8 +433,9 @@ func closeHookQuestion(tx *sql.Tx, agent string, raw map[string]any, at int64) e
 		return nil
 	}
 	command, _ := ToolCommand(input)
-	_, err := tx.Exec("UPDATE prompt_blocks SET gone_at = ? WHERE agent = ? AND gone_at IS NULL AND json_extract(detail, '$.source') = 'hook' "+
-		"AND json_extract(detail, '$.tool') = ? AND json_extract(detail, '$.command') = ?", at, agent, tool, command)
+	_, err := tx.ExecContext(context.Background(), "UPDATE prompt_blocks SET gone_at = ?, answer_label = COALESCE(answer_label, ?) WHERE agent = ? AND gone_at IS NULL "+
+		"AND json_extract(detail, '$.source') = 'hook' AND json_extract(detail, '$.tool') = ? AND json_extract(detail, '$.command') = ?",
+		at, AnsweredInTerminal, agent, tool, command)
 	return err
 }
 

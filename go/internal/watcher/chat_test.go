@@ -211,15 +211,18 @@ func TestAPromptIsToldWhenItOpensAndOnceMoreWhenItCloses(t *testing.T) {
 	}
 }
 
-// A closed prompt's item says its answer: what prompt.answer kept on the block, or, answered in the terminal, outside with when it closed.
+// A closed prompt's item says how it ended: what prompt.answer kept on the block, or the label the daemon wrote when it closed it, at
+// its close.
 func TestAClosedPromptCarriesItsAnswer(t *testing.T) {
 	r := newChatRig(t)
 	ins := "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) VALUES(?, 'question', 'f', 't', '[]', '{}', 1, 1, 1)"
 	exec(t, r.d, ins, "amy")
 	exec(t, r.d, ins, "bob")
+	exec(t, r.d, ins, "cal")
 	c := r.chat()
 	r.scan(c)
 	exec(t, r.d, "UPDATE prompt_blocks SET answered_at = 7, answer_ok = 1, answer_label = 'Other', answer_note = 'main', answer_by = 'casey' WHERE agent = 'amy'")
+	exec(t, r.d, "UPDATE prompt_blocks SET answer_label = 'Withdrawn' WHERE agent = 'bob'")
 	exec(t, r.d, "UPDATE prompt_blocks SET gone_at = 9")
 	r.scan(c)
 	answers := map[string]string{}
@@ -232,8 +235,11 @@ func TestAClosedPromptCarriesItsAnswer(t *testing.T) {
 	if want := `{"at":"1970-01-01T00:00:07Z","by":"casey","label":"Other","note":"main"}`; answers["amy"] != want {
 		t.Fatalf("answered in Handline: %s", answers["amy"])
 	}
-	if want := `{"at":"1970-01-01T00:00:09Z","outside":true}`; answers["bob"] != want {
-		t.Fatalf("answered in the terminal: %s", answers["bob"])
+	if want := `{"at":"1970-01-01T00:00:09Z","by":"","label":"Withdrawn"}`; answers["bob"] != want {
+		t.Fatalf("closed by the daemon: %s", answers["bob"])
+	}
+	if answers["cal"] != "null" {
+		t.Fatalf("closed with no label: %s", answers["cal"])
 	}
 }
 

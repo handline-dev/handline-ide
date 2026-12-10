@@ -32,8 +32,10 @@ type Port struct {
 	// OnSession is told the session id the CLI runs under; OnTurnEnd that a turn ended. Either may be nil.
 	OnSession func(agent, id string)
 	OnTurnEnd func(agent string, failed bool)
+	// OnRead is told that a reader of agent's holder opened, so the asks the holder gives again are read from now. Nil tells nothing.
+	OnRead func(agent string)
 	// Ask is a person's answer to a tool ask, waited for until ctx ends (the session went, or the CLI took the ask back); ok false is no
-	// answer. Nil answers every ask no.
+	// answer. A ctx whose cause is agent.ErrAskHeld ended because the reader went while the CLI still waits. Nil answers every ask no.
 	Ask func(ctx context.Context, agent string, ask agent.Event) (a agent.AskAnswer, ok bool)
 	// Write and Open reach the holder; nil is package holder.
 	Write func(socket string, line []byte) error
@@ -73,7 +75,7 @@ type session struct {
 
 type pendingAsk struct {
 	seq    int64
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 }
 
 func (p *Port) state(a string) *session {
@@ -256,11 +258,15 @@ func (p *Port) Watch(ctx context.Context, a string) {
 	s.watching = err == nil
 	p.mu.Unlock()
 	if err == nil {
+		if p.OnRead != nil {
+			p.OnRead(a)
+		}
 		go p.read(a, c, r)
 	}
 }
 
 func (p *Port) read(a string, c agent.Chat, r *holder.Reader) {
+	why := agent.ErrAskHeld // the CLI still waits on its asks unless the holder says it exited
 	defer func() {
 		r.Close()
 		p.mu.Lock()
@@ -272,7 +278,7 @@ func (p *Port) read(a string, c agent.Chat, r *holder.Reader) {
 		s.reader, s.seen, s.ackedFor = nil, 0, 0
 		p.mu.Unlock()
 		for _, ask := range asks {
-			ask.cancel()
+			ask.cancel(why)
 		}
 		for _, op := range lost {
 			p.failed(a, op, "the session ended before it took the message", true)
@@ -291,6 +297,7 @@ func (p *Port) read(a string, c agent.Chat, r *holder.Reader) {
 		}
 		if rec.Holder == "exit" { // the CLI is gone, and with it every ask: all of it is read
 			_ = r.Ack(rec.Seq)
+			why = nil
 			return
 		}
 		p.handle(a, c, rec)
@@ -357,7 +364,7 @@ func (p *Port) handle(a string, c agent.Chat, rec holder.Record) {
 	case agent.EventCancel:
 		p.mu.Lock()
 		if ask, ok := p.state(a).asks[ev.Request]; ok {
-			ask.cancel()
+			ask.cancel(nil)
 		}
 		p.mu.Unlock()
 	case agent.EventRequest:
@@ -374,7 +381,7 @@ func (p *Port) ask(a string, c agent.Chat, ev agent.Event, seq int64) {
 		p.mu.Unlock()
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 	me := &pendingAsk{seq: seq, cancel: cancel}
 	s.asks[ev.Request] = me
 	p.mu.Unlock()
@@ -390,7 +397,7 @@ func (p *Port) ask(a string, c agent.Chat, ev agent.Event, seq int64) {
 		return ok
 	}
 	go func() {
-		defer cancel()
+		defer cancel(nil)
 		if p.waited != nil {
 			defer p.waited(ev.Request)
 		}
@@ -418,7 +425,7 @@ func (p *Port) cancelAsks(a, keep string) {
 	defer p.mu.Unlock()
 	for id, ask := range p.state(a).asks {
 		if id != keep {
-			ask.cancel()
+			ask.cancel(nil)
 		}
 	}
 }
