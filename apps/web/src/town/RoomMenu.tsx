@@ -1,13 +1,15 @@
 // An office's menu, from its name in the town's bar: the team's name (Enter renames it, workspace.set; a name the daemon refuses says
 // why in a toast), the office's layout, Compact or Roomy, kept per office in this browser, and for a roomy one another arrangement.
 import { useWrite } from '@handline/app-data';
-import { ChevronDown, Dices, LayoutGrid, Move } from 'lucide-react';
+import { ChevronDown, Dices, DoorOpen, LayoutGrid, Move } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
+import type { Visits } from '#src/town/Visit.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
+import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 
@@ -15,7 +17,7 @@ import { useNarrow } from '#src/ui/narrow.ts';
 export const useDensity = (team: string) =>
   usePersisted<Density>(`town/density/${team}`, 'wide', (d) => (DENSITIES.includes(d) ? d : 'wide'));
 
-/** `fixed`: the HQ, whose name and layout are its own: its name alone, no menu. */
+/** `fixed`: the HQ, whose name and layout are its own, or an office being visited: its name alone, no menu. */
 export function RoomMenu(props: {
   team: string;
   name: string;
@@ -29,6 +31,7 @@ export function RoomMenu(props: {
   onReroll: () => void;
   /** Starts arranging the office, for one the office's rules let arrange it. */
   onArrange?: () => void;
+  visits?: Visits;
 }) {
   const { name, fixed, onArrange } = props;
   const [open, setOpen] = useState(false);
@@ -58,9 +61,13 @@ export function RoomMenu(props: {
   );
 }
 
-function Room({ team, name, density, arranged, onPick, onReroll, onArrange }: Parameters<typeof RoomMenu>[0]) {
+/** How many offices to visit are listed before one is searched for. */
+const LISTED = 8;
+
+function Room({ team, name, density, arranged, onPick, onReroll, onArrange, visits }: Parameters<typeof RoomMenu>[0]) {
   const set = useWrite('workspace.set');
   const [typed, setTyped] = useState(name);
+  const officeOf = (key: string) => visits?.offices.find((o) => o.key === key);
   const rename = () => {
     const next = workspaceNameOf(typed);
     // Nothing a name can be made of (no Latin letter) keeps the name it has.
@@ -92,6 +99,21 @@ function Room({ team, name, density, arranged, onPick, onReroll, onArrange }: Pa
         <Button variant="soft" icon={<Move />} onClick={onArrange}>
           Arrange office
         </Button>
+      )}
+      {visits && visits.offices.length > 0 && (
+        <NamePicker
+          trigger={
+            <Button variant="soft" icon={<DoorOpen />}>
+              Visit another office
+            </Button>
+          }
+          everyone={visits.offices.map((o) => o.key)}
+          likely={visits.offices.slice(0, LISTED).map((o) => o.key)}
+          label={(key) => officeOf(key)?.name ?? key}
+          note={(key) => officeOf(key)?.place}
+          placeholder="Find an office"
+          onPick={visits.go}
+        />
       )}
     </div>
   );

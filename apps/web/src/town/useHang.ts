@@ -1,10 +1,9 @@
 // The changes the pin panel makes (HangPanel.tsx): hang a thing on a piece, take one down, and the founder's lock and share, each one
 // office.change on the version read; a file or picture is uploaded first and hung by its attachment's id.
-import { classify, sentence, useUploadImage, useWrite } from '@handline/app-data';
+import { useUploadImage, useWrite } from '@handline/app-data';
 import { useEffect, useRef, useState } from 'react';
-import { refusalOf } from '#src/town/arrange.ts';
 import type { PinKind } from '#src/town/pins.ts';
-import type { Held } from '#src/town/useArrange.ts';
+import { whyOf, type Held } from '#src/town/useArrange.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 type Op =
@@ -12,11 +11,6 @@ type Op =
   | { op: 'unhang'; piece: string; pin_id: string }
   | { op: 'lock' | 'unlock'; piece: string }
   | { op: 'share'; piece: string; on: boolean };
-
-const whyOf = (e: unknown) => {
-  const f = classify(e);
-  return f.kind === 'refused' ? refusalOf(f.reason) : sentence(f) || 'No answer from Handline';
-};
 
 /** Hanging on `workspace`'s office as `held` holds it. */
 export function useHang({ workspace, held }: { workspace: string; held: Held | null }) {

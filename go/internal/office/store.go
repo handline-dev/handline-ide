@@ -139,7 +139,7 @@ func kept(q db.Q, ws, id int64) (made, error) {
 
 // changes is ws's last limit changes, newest first (contract OfficeChange).
 func changes(q db.Q, ws int64, limit int) ([]map[string]any, error) {
-	rows, err := q.Query("SELECT id, version, by, at, ops, said, undoes, undone_by FROM office_changes WHERE workspace = ? ORDER BY id DESC LIMIT ?",
+	rows, err := q.Query("SELECT id, version, by, at, ops, touched, said, undoes, undone_by FROM office_changes WHERE workspace = ? ORDER BY id DESC LIMIT ?",
 		ws, limit)
 	if err != nil {
 		return nil, err
@@ -148,17 +148,46 @@ func changes(q db.Q, ws int64, limit int) ([]map[string]any, error) {
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, version, at int64
-		var by, ops, said string
+		var by, ops, touched, said string
 		var undoes, undone sql.NullInt64
-		if err := rows.Scan(&id, &version, &by, &at, &ops, &said, &undoes, &undone); err != nil {
+		if err := rows.Scan(&id, &version, &by, &at, &ops, &touched, &said, &undoes, &undone); err != nil {
 			return nil, err
 		}
 		var list []any
 		_ = json.Unmarshal([]byte(ops), &list)
 		out = append(out, map[string]any{"id": id, "version": version, "by": by, "at": time.Unix(at, 0).UTC().Format(time.RFC3339),
-			"ops": list, "said": said, "undoes": nullable(undoes), "undone_by": nullable(undone)})
+			"ops": list, "said": said, "pieces": piecesOf(touched), "undoes": nullable(undoes), "undone_by": nullable(undone)})
 	}
 	return out, rows.Err()
+}
+
+// piecesOf is each piece a change touched (raw, its touches as kept) with the kind it became, or was when it went. A desk whose seat
+// alone moved up as another desk went is not one of them: it stands as it did.
+func piecesOf(raw string) []map[string]any {
+	var touched []Touch
+	_ = json.Unmarshal([]byte(raw), &touched)
+	out := []map[string]any{}
+	for _, t := range touched {
+		p := t.After
+		if p == nil {
+			p = t.Before
+		}
+		if p == nil || t.reseated() {
+			continue
+		}
+		out = append(out, map[string]any{"id": t.ID, "kind": p.Kind})
+	}
+	return out
+}
+
+// reseated is whether the piece stands as it did but for its args, which hold a desk's seat.
+func (t Touch) reseated() bool {
+	if t.Before == nil || t.After == nil {
+		return false
+	}
+	was := clonePiece(*t.Before)
+	was.Args = t.After.Args
+	return same(&was, t.After)
 }
 
 func nullable(n sql.NullInt64) any {

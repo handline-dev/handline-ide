@@ -27,7 +27,7 @@ export function opOf(carried: Carried | null): Op | null {
 }
 
 /** The refusal of a change as the screen says it, or the failure's own sentence. */
-const whyOf = (e: unknown) => {
+export const whyOf = (e: unknown) => {
   const f = classify(e);
   return f.kind === 'refused' ? refusalOf(f.reason) : sentence(f) || 'No answer from Handline';
 };
@@ -96,6 +96,11 @@ export function useArrange({ workspace, held }: { workspace: string; held: Held 
       sending.current = false;
     }
   };
+  /** `change` was taken back, the office now at `version`: it is not left to undo. */
+  const undone = (change: number, version: number) => {
+    mine.current = Math.max(mine.current, version);
+    setDone((d) => d.filter((x) => x !== change));
+  };
   const removable = (piece: string) => layout?.pieces.find((p) => p.id === piece)?.kind !== 'founderDesk';
 
   return {
@@ -146,13 +151,13 @@ export function useArrange({ workspace, held }: { workspace: string; held: Held 
       if (last === undefined) return;
       try {
         const r = await undo.mutateAsync({ workspace, change: last });
-        mine.current = Math.max(mine.current, r.version);
-        setDone((d) => d.filter((x) => x !== last));
+        undone(last, r.version);
       } catch (e) {
         toast(whyOf(e), { tone: 'warning' });
       }
     },
     undoing: undo.isPending,
+    undone,
     /** Arranging ends or the office is reset: what was done before is not taken back from here. */
     forget: () => setDone([]),
     /** A change is on its way to the daemon. */
@@ -197,11 +202,13 @@ export function useArrangeKeys(a: Arranging | null) {
     if (!a || notMine(e.target) || chorded(e)) return;
     const by = NUDGE[e.key];
     const remove = e.key === 'Delete' || e.key === 'Backspace';
-    if (!by && !remove && e.key !== 'Escape' && !WALK.has(e.code)) return;
+    // With nothing to put down or let go, Escape closes what is open over the office (useEscape).
+    const escape = e.key === 'Escape' && !!(a.carried || a.picked);
+    if (!by && !remove && !escape && !WALK.has(e.code)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.repeat && !by) return;
-    if (e.key === 'Escape') return a.carried ? a.cancel() : a.pick(null);
+    if (escape) return a.carried ? a.cancel() : a.pick(null);
     if (a.picked && by) a.nudge(a.picked, by);
     if (a.picked && remove) a.remove(a.picked);
   });

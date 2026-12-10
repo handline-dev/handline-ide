@@ -1,0 +1,129 @@
+// An office's history: the bar's History button, and its panel at the right of the office, newest first: who changed what, when, what
+// they said of it, and Undo, or who took it back.
+import { useNameOf, useRead } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
+import { History, Undo2, X } from 'lucide-react';
+import { ago } from '#src/format/time.ts';
+import { rowsOf, whatOf, type Row } from '#src/town/changes.ts';
+import { useUndo } from '#src/town/useUndo.ts';
+import { useTownShown } from '#src/town/Windows.tsx';
+import { Button } from '#src/ui/Button.tsx';
+import { Empty } from '#src/ui/Empty.tsx';
+import { Mark } from '#src/ui/Face.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { ListLoading } from '#src/ui/Loading.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
+import { useNarrow } from '#src/ui/narrow.ts';
+import { useEscape } from '#src/ui/useEscape.ts';
+
+/** Opens the history, or shuts it. */
+export function HistoryButton({ open, onFlip }: { open: boolean; onFlip: () => void }) {
+  const narrow = useNarrow();
+  if (narrow)
+    return (
+      <IconButton label="History" aria-pressed={open} onClick={onFlip}>
+        <History size={16} />
+      </IconButton>
+    );
+  return (
+    <Button size="sm" icon={<History />} aria-pressed={open} className={open ? 'bg-selected' : ''} onClick={onFlip}>
+      History
+    </Button>
+  );
+}
+
+/** The history of `workspace`'s office; `bottom`: how much of the pane's bottom it keeps clear of; `undoes`: whoever looks may take a change
+ *  back, told to `onUndone`. */
+export function OfficeHistory({
+  workspace,
+  undoes,
+  bottom,
+  onUndone,
+  onClose,
+}: {
+  workspace: string;
+  undoes: boolean;
+  bottom: number;
+  onUndone: (change: number, version: number) => void;
+  onClose: () => void;
+}) {
+  const { rightCover } = useTownShown();
+  const narrow = useNarrow();
+  const read = useRead('office.changes', { workspace });
+  const { busy, undo } = useUndo(workspace, onUndone);
+  useEscape(onClose);
+  const all = read.data?.changes;
+  return (
+    <div
+      className={`pointer-events-none absolute top-3 z-10 flex flex-col ${narrow ? 'left-3' : 'w-96'}`}
+      style={{ right: 12 + rightCover, bottom }}
+    >
+      <div data-no-walk className="pointer-events-auto flex min-h-0 flex-col rounded-lg border border-border bg-bg text-sm">
+        <div className="flex shrink-0 items-center gap-2 py-2 pr-2 pl-3">
+          <History size={14} className="text-muted" />
+          <span className="font-medium">History</span>
+          <span className="flex-1" />
+          <IconButton label="Close" onClick={onClose}>
+            <X size={14} />
+          </IconButton>
+        </div>
+        <div className="flex min-h-0 flex-col overflow-y-auto">
+          {!all && !read.isError && <ListLoading rows={3} />}
+          {!all && read.isError && <LoadFailed what="History" retry={read.refetch} error={read.error} className="px-3" />}
+          {all?.length === 0 && <Empty text="No changes" />}
+          {rowsOf(all ?? []).map((row) => (
+            <ChangeRow
+              key={row.change.id}
+              workspace={workspace}
+              row={row}
+              what={whatOf(row.change, all ?? [])}
+              busy={'undo' in row && busy === row.undo}
+              onUndo={undoes ? (change) => void undo(change) : undefined}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChangeRow({
+  workspace,
+  row,
+  what,
+  busy,
+  onUndo,
+}: {
+  workspace: string;
+  row: Row;
+  what: string;
+  busy: boolean;
+  onUndo?: (change: number) => void;
+}) {
+  const me = useMe();
+  const nameOf = useNameOf(workspace);
+  const called = (key: string) => (key === me ? 'You' : nameOf(key));
+  const { by, at, said } = row.change;
+  return (
+    <div className="flex items-start gap-2 border-t border-border px-3 py-2">
+      <Mark who={by} mine={by === me} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="break-words">
+          <span className="font-medium">{called(by)}</span> {what} <span className="whitespace-nowrap text-muted">· {ago(at)}</span>
+        </span>
+        {said && <span className="break-words text-muted">“{said}”</span>}
+        {'undoneBy' in row && (
+          <span className="flex items-center gap-1 text-muted">
+            <Undo2 size={12} />
+            Undone by {row.undoneBy === me ? 'you' : called(row.undoneBy)}
+          </span>
+        )}
+      </div>
+      {'undo' in row && onUndo && (
+        <Button size="sm" icon={<Undo2 />} busy={busy} onClick={() => onUndo(row.undo)}>
+          Undo
+        </Button>
+      )}
+    </div>
+  );
+}

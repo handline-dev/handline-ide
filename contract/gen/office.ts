@@ -87,7 +87,7 @@ export type Office = {
   };
 };
 
-/** One change to an office: the version it made, who made it and when, its ops, what its maker said, the change it undid (undoes) and the one that undid it (undone_by). */
+/** One change to an office: the version it made, who made it and when, its ops, what its maker said, the pieces it touched, the change it undid (undoes) and the one that undid it (undone_by). */
 export type OfficeChange = {
   id: number;
   version: number;
@@ -95,6 +95,11 @@ export type OfficeChange = {
   at: Timestamp;
   ops: OfficeOp[];
   said: string;
+  /** The pieces it touched, each with the kind it is or was, one taken away since included; absent from older daemons. */
+  pieces?: {
+    id: string;
+    kind: string;
+  }[];
   undoes: unknown;
   undone_by: unknown;
 };

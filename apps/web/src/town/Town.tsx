@@ -20,6 +20,7 @@ import { NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
 import { looksOf } from '#src/town/sheet.ts';
 import { Inside } from '#src/town/Inside.tsx';
+import type { Visits } from '#src/town/Visit.tsx';
 import { InBar, TownBar } from '#src/town/TownBar.tsx';
 import { CityView, type Sign } from '#src/town/CityView.tsx';
 import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
@@ -73,15 +74,18 @@ export function TownTab() {
   const [pane, aspect] = useAspect();
   const city = useMemo(() => cityOf(houses, aspect), [houses, aspect]);
   const [picked, setPicked] = useState<string | null>(() => lastPlace()?.house ?? null);
+  // The office the one shown is visited from, so it only shows.
+  const [from, setFrom] = useState<string | null>(() => lastPlace()?.from ?? null);
   // A joined building gone back to waits for its cluster's read, rather than show the city first.
   const pending = !joined || joined.some((a) => a.pending);
   const read = mine && !!joined && !(pending && picked && splitSpace(picked).cluster);
   const [windows, setWindows] = usePersisted<Windows>('town-places', NONE);
   // The demo office's tour (Tour.tsx) is up in place of the town until it ends or the founder goes anywhere.
   const [touring, setTouring] = useState(false);
-  useTownHistory({ house: picked, windows }, (p) => {
+  useTownHistory({ house: picked, from, windows }, (p) => {
     setTouring(false);
     setPicked(p.house);
+    setFrom(p.from);
     setWindows(p.windows);
   });
   const houseOf = (key: string) => houses.find((h) => h.key === key);
@@ -117,6 +121,8 @@ export function TownTab() {
   const enter = (key: string) => {
     stepTown();
     setTouring(false);
+    // Gone to again (one of its people, from anywhere), an office being visited still is.
+    if (key !== picked) setFrom(null);
     setLeft(key);
     setPicked(key);
   };
@@ -163,10 +169,19 @@ export function TownTab() {
     setToured(true);
     setTouring(true);
   };
+  const visitsFrom = (here: string): Visits => ({
+    offices: houses.filter((h) => h.key !== here).map(({ key, name }) => ({ key, name, place: signs[key]?.place })),
+    go: (key) => {
+      enter(key);
+      setFrom(here);
+    },
+    back: from ? () => enter(from) : undefined,
+  });
   const backToTown = () => {
     stepTown();
     setTouring(false);
     setPicked(null);
+    setFrom(null);
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -182,7 +197,9 @@ export function TownTab() {
             ) : house ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <InHouse house={house}>
-                  {(own) => <Inside key={house.key} house={own} cameIn={left === house.key} onBack={backToTown} />}
+                  {(own) => (
+                    <Inside key={house.key} house={own} cameIn={left === house.key} onBack={backToTown} visits={visitsFrom(house.key)} />
+                  )}
                 </InHouse>
               </div>
             ) : (

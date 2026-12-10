@@ -1,11 +1,12 @@
 // The town in the steps Back and Forward walk (layout/nav.ts): a step carries where the founder is in the town (the office, or the
-// city) and its windows. Entering or leaving an office and bringing up a tab are steps; any other change rewrites the step it is on.
+// city, and whether the office is visited) and its windows. Entering or leaving an office and bringing up a tab are steps; any other change rewrites the step it is on.
 // Choosing the town's mode is no step: the town's Back stops at the step the town opened on.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { nav, useTownCanGo } from '#src/layout/nav.ts';
 import type { Windows } from '#src/town/windows.ts';
 
-export type Place = { house: string | null; windows: Windows };
+/** `from`: the office `house` is visited from, null when it is not visited. */
+export type Place = { house: string | null; from: string | null; windows: Windows };
 
 /** The next town change is a step of its own, not a rewrite of the step it is on. */
 const next = { push: false };

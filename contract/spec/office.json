@@ -942,7 +942,7 @@
    },
    "OfficeChange": {
     "type": "object",
-    "description": "One change to an office: the version it made, who made it and when, its ops, what its maker said, the change it undid (undoes) and the one that undid it (undone_by).",
+    "description": "One change to an office: the version it made, who made it and when, its ops, what its maker said, the pieces it touched, the change it undid (undoes) and the one that undid it (undone_by).",
     "properties": {
      "id": {
       "type": "integer"
@@ -964,6 +964,25 @@
      },
      "said": {
       "type": "string"
+     },
+     "pieces": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "kind"
+       ]
+      },
+      "description": "The pieces it touched, each with the kind it is or was, one taken away since included; absent from older daemons."
      },
      "undoes": {
       "type": [

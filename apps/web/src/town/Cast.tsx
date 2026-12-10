@@ -83,14 +83,26 @@ function shadowsOf(drawn: Drawn, me: Walker | null, movers: Movers) {
 
 /** The names under the people and the desks, over everyone, so nobody standing by a desk hides its name; and each walker's under its
  *  feet, moved at each step. */
-export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; scale: number }) {
+export function Names({
+  drawn,
+  crowd,
+  scale,
+  hires = true,
+}: {
+  drawn: Drawn;
+  crowd: Crowd;
+  scale: number;
+  /** The empty desk says Hire. */
+  hires?: boolean;
+}) {
   const walking = useWalking(crowd);
   const font = nameSize(scale);
   const office = useOfficeNow();
+  const labels = (d: Drawn) => labelsOf(d, walking, font).filter((l) => hires || l.item.key !== 'hire');
   const root = useRef<SVGGElement>(null);
   // Lined up again from each place the camera passes, outside React renders: where each goes, and how much of it fits.
   useNewest(office, (d) => {
-    const lined = new Map(lineUp(labelsOf(d, walking, font), font, (t) => textWidth(t, font)).map((l) => [l.item.key, l]));
+    const lined = new Map(lineUp(labels(d), font, (t) => textWidth(t, font)).map((l) => [l.item.key, l]));
     for (const el of root.current?.querySelectorAll<SVGGElement>('[data-at]') ?? []) {
       const l = lined.get(el.dataset.at ?? '');
       el.style.display = l ? '' : 'none';
@@ -117,7 +129,7 @@ export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; sca
           <WalkerName text={crowd.get().get(key)?.name ?? key} size={font} halo={font * HALO} />
         </AtFeet>
       ))}
-      {labelsOf(drawn, walking, font).map((l) => (
+      {labels(drawn).map((l) => (
         <g key={l.item.key} data-at={l.item.key}>
           <Label x={0} y={0} font={font} text={l.text} fill={l.item.fill} />
         </g>

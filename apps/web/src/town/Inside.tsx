@@ -45,6 +45,10 @@ import { EDIT_PITCH } from '#src/town/view.ts';
 import { ArrangeBar, ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
 import { ArrangeTray, TRAY_H } from '#src/town/ArrangeTray.tsx';
 import { Hanging, hangsOn } from '#src/town/Hanging.tsx';
+import { HistoryButton, OfficeHistory } from '#src/town/OfficeHistory.tsx';
+import { Told } from '#src/town/Told.tsx';
+import { VisitBar, type Visits } from '#src/town/Visit.tsx';
+import { useNarrow } from '#src/ui/narrow.ts';
 import type { Office as KeptOffice } from '@handline/client';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
 
@@ -65,6 +69,9 @@ function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
   return [ref, size];
 }
 
+/** How much of the pane's bottom the history keeps clear of: the zoom buttons. */
+const HISTORY_CLEAR = 112;
+
 type Props = {
   house: House;
   /** The founder walked in by the door, which then shuts behind it. */
@@ -76,10 +83,13 @@ type Props = {
   spot?: string | null;
   /** An example office's layout, wide when left out. */
   shown?: Density;
+  /** The offices to visit from here; `back` in it: this one is being visited, so it only shows. */
+  visits?: Visits;
 };
 
 export function Inside(props: Props) {
-  const { house, demo = false, shown } = props;
+  const { house, demo = false, shown, visits } = props;
+  const visiting = !!visits?.back;
   const crowd = useCrowd();
   // One size whatever the room or the pane: a room smaller than the pane sits in its middle, a bigger one follows the founder. One walking
   // to its desk sits before its screen lights.
@@ -99,7 +109,9 @@ export function Inside(props: Props) {
   const [arranging, setArranging] = useState(false);
   const editing: Held | null = arranging && held?.layout ? { version: held.version, layout: held.layout } : null;
   const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, arranged: editing ?? arranged, where: room });
-  useOfferOffice({ workspace: house.key, held, drawn: kept ? drawn?.plan.offer : null });
+  // Visited, it only shows, whatever the founder may do in it.
+  const seen = visiting && held ? { ...held, may: { arrange: false, hang: false } } : held;
+  useOfferOffice({ workspace: house.key, held, drawn: kept && !visiting ? drawn?.plan.offer : null });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InBar side="left">
@@ -113,20 +125,22 @@ export function Inside(props: Props) {
           <RoomMenu
             team={house.key}
             name={house.name}
-            fixed={house.hq}
+            fixed={house.hq || visiting}
             density={density}
             arranged={!!arranged}
             onDensity={setDensity}
             onPick={() => void pickLayout(density, (d) => <Preview house={house} shown={d} />).then((d) => d && setDensity(d))}
             onReroll={reroll}
+            visits={visits}
             onArrange={held?.may.arrange && held.layout && !arranging ? () => setArranging(true) : undefined}
           />
         )}
         <HereWord />
       </InBar>
+      {visits?.back && <VisitBar onBack={visits.back} />}
       {/* Until the worker hands over the first drawing, the pane stays empty. */}
       {drawn ? (
-        <InRoom {...props} crowd={crowd} office={office} drawn={drawn} held={held} editing={editing} onDone={() => setArranging(false)} />
+        <InRoom {...props} crowd={crowd} office={office} drawn={drawn} held={seen} editing={editing} onDone={() => setArranging(false)} />
       ) : (
         <div className="relative flex min-h-0 flex-1" />
       )}
@@ -146,6 +160,7 @@ function InRoom({
   drawn,
   held,
   editing,
+  visits,
   onDone,
 }: Props & { crowd: Crowd; office: Office; drawn: Drawn; held: KeptOffice | null; editing: Held | null; onDone: () => void }) {
   const [pane, [pw, ph]] = useSize();
@@ -157,6 +172,11 @@ function InRoom({
   const seen = tilt.pitch === null ? drawn : tiltedOf(drawn, tilt.pitch);
   const arranging = useArrange({ workspace: house.key, held: editing });
   const a = editing ? arranging : null;
+  const [history, setHistory] = useState(false);
+  const narrow = useNarrow();
+  // After a reset nothing of a change is left to take back.
+  const undoes = !!held?.may.arrange && held.arranged && !narrow;
+  const historyButton = <HistoryButton open={history} onFlip={() => setHistory((h) => !h)} />;
   useArrangeKeys(a);
   const done = () => {
     arranging.cancel();
@@ -317,7 +337,7 @@ function InRoom({
                     </Layer>
                     <People founder={founder} crowd={crowd} cheers={cheers} />
                     <Layer drawn={seen} scale={scale} shown={shown}>
-                      <Names drawn={drawn} crowd={crowd} scale={scale} />
+                      <Names drawn={drawn} crowd={crowd} scale={scale} hires={!visits?.back} />
                     </Layer>
                     {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
                   </OfficePicture>
@@ -336,7 +356,10 @@ function InRoom({
                   )}
                 </div>
               </MotionsOf>
-              {!demo && t === 0 && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
+              {!demo && t === 0 && (
+                <Targets drawn={drawn} scale={scale} house={house} hires={!visits?.back} founder={founder} onOut={goOut} />
+              )}
+              {held?.arranged && t === 0 && <Told held={held} scale={scale} undoes={undoes} />}
               {held && pinned && t === 0 && (
                 <Hanging
                   key={pinned}
@@ -353,9 +376,26 @@ function InRoom({
         </Followed>
         {!near && <ZoomButtons can={can} step={step} />}
         {!demo && t === 0 && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} />}
+        {held && !visits?.back && !editing && <InBar side="right">{historyButton}</InBar>}
+        {held && history && !visits?.back && (
+          <OfficeHistory
+            workspace={house.key}
+            undoes={undoes}
+            bottom={editing ? TRAY_H : HISTORY_CLEAR}
+            onUndone={arranging.undone}
+            onClose={() => setHistory(false)}
+          />
+        )}
         {a && editing && (
           <>
-            <ArrangeBar a={a} workspace={house.key} layout={editing.layout} people={house.people.length} onDone={done} />
+            <ArrangeBar
+              a={a}
+              workspace={house.key}
+              layout={editing.layout}
+              people={house.people.length}
+              history={historyButton}
+              onDone={done}
+            />
             {k === 1 && <ArrangeTray a={a} />}
           </>
         )}

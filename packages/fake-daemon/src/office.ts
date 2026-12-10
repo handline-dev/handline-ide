@@ -57,7 +57,7 @@ export class FakeOffices {
       case 'office.change':
         return this.change({ ws, k, p, actor, owner });
       default:
-        return this.undo({ ws, k, p, actor });
+        return this.undo({ ws, k, p, by: owner ? OWNER : actor.name });
     }
   }
 
@@ -100,12 +100,13 @@ export class FakeOffices {
     const said = typeof p.said === 'string' ? p.said : '';
     const id = this.nextChange++;
     k.made.set(id, { before: from, after: next });
-    const row = { id, version: k.version + 1, by: actor.name, at: this.host.iso(), ops, said, undoes: null, undone_by: null };
+    const pieces = touchedBy(from, next);
+    const row = { id, version: k.version + 1, by: by.key, at: this.host.iso(), ops, said, pieces, undoes: null, undone_by: null };
     k.changes.unshift(row);
-    return this.moved({ ws, k, what: { change: id, by: actor.name, said } }, { version: k.version + 1, change: id, placed, said });
+    return this.moved({ ws, k, what: { change: id, by: by.key, said } }, { version: k.version + 1, change: id, placed, said });
   }
 
-  private undo({ ws, k, p, actor }: { ws: string; k: Kept; p: Record<string, unknown>; actor: Actor }) {
+  private undo({ ws, k, p, by }: { ws: string; k: Kept; p: Record<string, unknown>; by: string }) {
     const made = k.made.get(Number(p.change));
     if (!made || k.arranged !== made.after)
       throw refused({ gate: 'state', reason: 'the office changed since: undo the later change first' });
@@ -115,15 +116,18 @@ export class FakeOffices {
     const row = {
       id,
       version: k.version + 1,
-      by: actor.name,
+      by,
       at: this.host.iso(),
       ops: [],
       said: '',
+      pieces: touchedBy(made.after, made.before),
       undoes: Number(p.change),
       undone_by: null,
     };
+    const undone = k.changes.find((c) => c.id === Number(p.change));
+    if (undone) undone.undone_by = id;
     k.changes.unshift(row);
-    return this.moved({ ws, k, what: { change: id, by: actor.name, said: '' } }, { version: k.version + 1, change: id });
+    return this.moved({ ws, k, what: { change: id, by, said: '' } }, { version: k.version + 1, change: id });
   }
 
   private moved<T>({ ws, k, what }: { ws: string; k: Kept; what: { change: number | null; by: string; said: string } }, answer: T): T {
@@ -140,6 +144,13 @@ export class FakeOffices {
 }
 
 type Working = OfficeLayout & { placed: string[]; moved: string[] };
+
+/** The pieces that differ between an office before and after a change, each with its kind. */
+const touchedBy = (before: OfficeLayout, after: OfficeLayout) => {
+  const now = new Map(after.pieces.map((p) => [p.id, p]));
+  const were = new Map(before.pieces.map((p) => [p.id, p]));
+  return [...new Map([...were, ...now]).values()].filter((p) => were.get(p.id) !== now.get(p.id)).map(({ id, kind }) => ({ id, kind }));
+};
 
 const shifted = (r: OfficeRect, [sx, sz]: number[]): OfficeRect => ({
   x0: r.x0 + sx * OFFICE_SQUARE,

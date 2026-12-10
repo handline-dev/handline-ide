@@ -3,6 +3,7 @@
 import { useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { Check, CircleAlert, Move, Pencil, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { desksOf, footprintOf, labelOf, type Rect } from '#src/town/arrange.ts';
 import { useKindPictures } from '#src/town/kindPictures.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
@@ -22,12 +23,15 @@ export function ArrangeBar({
   workspace,
   layout,
   people,
+  history,
   onDone,
 }: {
   a: Arranging;
   workspace: string;
   layout: OfficeLayout;
   people: number;
+  /** The History button. */
+  history: ReactNode;
   onDone: () => void;
 }) {
   const owner = useHello()?.role === 'owner';
@@ -56,6 +60,7 @@ export function ArrangeBar({
         <Button size="sm" icon={<Undo2 />} disabled={!a.canUndo} busy={a.undoing} onClick={() => void a.undo()}>
           Undo
         </Button>
+        {history}
         {owner && (
           <Button size="sm" icon={<RotateCcw />} onClick={askReset}>
             Reset

@@ -144,6 +144,7 @@ export function Targets({
   scale,
   house,
   founder,
+  hires = true,
   onOut,
 }: {
   drawn: Drawn;
@@ -151,6 +152,8 @@ export function Targets({
   /** The newest of its people: the drawing keeps them as they were when it was last drawn. */
   house: House;
   founder: Founder;
+  /** The empty desk hires. */
+  hires?: boolean;
   /** The door was clicked. */
   onOut: () => void;
 }) {
@@ -255,7 +258,7 @@ export function Targets({
           {...dragsOpen(workspaceOf(workspace.key), workspace.name)}
         />
       )}
-      {hire && workspace && (
+      {hire && hires && workspace && (
         <button type="button" title={`Hire an agent for ${workspace.name}`} data-at="hire" className={look(false)} onClick={hireAgent} />
       )}
       {/* The HQ's dotted person: an agent picked here is pinned, so it sits in the HQ. */}

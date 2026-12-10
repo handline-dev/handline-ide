@@ -55,6 +55,8 @@ export type Plan = {
   front: { geometry: Geometry; blocks: Block[]; doors: Hinged[] };
   flags: Uint8Array;
   tags: Map<string, number>;
+  /** How high each piece of the kept layout stands, in metres, by its id. */
+  tall: Map<string, number>;
   /** The office as drawn, for the daemon to keep while nobody has arranged it; null once arranged. */
   offer: OfficeLayout | null;
 };
@@ -70,6 +72,13 @@ export type Shot = {
   people: string[];
   screens: Screen[];
 };
+
+/** How high each piece drawn by `blocks` stands. */
+function tallOf(blocks: readonly Block[]): Map<string, number> {
+  const tall = new Map<string, number>();
+  for (const { piece, to } of blocks) if (piece) tall.set(piece, Math.max(tall.get(piece) ?? 0, to[1]));
+  return tall;
+}
 
 /** The office for `input`, laid out now; `shot` places what is in it as seen from a place. */
 export function officeOf({ house, dark, density, layout, arranged }: Input) {
@@ -127,6 +136,7 @@ export function officeOf({ house, dark, density, layout, arranged }: Input) {
     front: { geometry: geometryOf({ ...range, blocks: wallBlocks }, doors), blocks: wallBlocks, doors },
     flags,
     tags,
+    tall: tallOf(insideBlocks),
     offer: made?.offer ?? null,
   };
   /** What falls where from place `stop`. */

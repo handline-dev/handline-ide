@@ -6,13 +6,16 @@ import type { Seen } from '#src/town/scene3d.ts';
 
 type ToPixel = (x: number, y: number, z: number) => [number, number];
 
-const cornersOf = (b: Block): [number, number, number][] =>
+/** Where a block stands, in metres. */
+type Solid = Pick<Block, 'from' | 'to'>;
+
+const cornersOf = (b: Solid): [number, number, number][] =>
   [b.from[0], b.to[0]].flatMap((x) =>
     [b.from[1], b.to[1]].flatMap((y) => [b.from[2], b.to[2]].map((z): [number, number, number] => [x, y, z])),
   );
 
 /** The box in picture pixels round `blocks` as `toPixel` puts them, a pixel more each way. */
-export function boxAround(blocks: readonly Block[], toPixel: ToPixel): Box {
+export function boxAround(blocks: readonly Solid[], toPixel: ToPixel): Box {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const b of blocks)
     for (const [x, y, z] of cornersOf(b)) {

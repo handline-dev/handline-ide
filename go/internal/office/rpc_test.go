@@ -114,6 +114,13 @@ func TestAnOfficeIsChangedOnlyByWhomItsRulesLetAndOnlyFromWhatTheyRead(t *testin
 	}
 	result(t, moveSofa("", 4, "[0,0]", ""))
 	refusedRPC(t, call("", "office.undo", w+`,"change":1`), "reset since")
+
+	desk := first(office(t, "roomy4"), "desk").ID // the desks after it move up a seat
+	result(t, call("", "office.change", fmt.Sprintf(`%s,"base":5,"ops":[{"op":"remove","piece":%q}]`, w, desk)))
+	last := result(t, call("", "office.changes", w))["changes"].([]any)[0].(map[string]any)
+	if got, want := fmt.Sprint(last["pieces"]), fmt.Sprint([]any{map[string]any{"id": desk, "kind": "desk"}}); got != want {
+		t.Fatalf("a removal names the piece it took away alone: %s, want %s", got, want)
+	}
 }
 
 func TestADifferentOfferMovesTheVersionOnSoAChangeFromTheOldOneIsRefused(t *testing.T) {
