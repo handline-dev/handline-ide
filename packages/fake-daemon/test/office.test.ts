@@ -36,3 +36,35 @@ test('an office keeps what was offered till a change arranges it, then keeps tha
   await until(() => seen.filter((e) => e.type === 'office.changed').length === 2, 'office.changed');
   client.close();
 });
+
+test('a change places a kind, refuses one onto another, and its undo puts the office back', async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const workspace = daemon.spaces.list()[0].key;
+  await client.call('office.offer', {
+    workspace,
+    layout: { ...layout(4), d: 4, floor: { x0: 0, z0: 0, x1: 4, z1: 4 } },
+    request_id: 'o-1',
+  });
+  const placed = await client.call('office.change', {
+    workspace,
+    base: 1,
+    ops: [{ op: 'place', kind: 'desk', at: [5, 5] }],
+    request_id: 'o-2',
+  });
+  assert.deepEqual(placed.placed, ['p2']);
+  const onDesk = client.call('office.change', {
+    workspace,
+    base: 2,
+    ops: [{ op: 'place', kind: 'sofa', at: [5, 6] }],
+    dry_run: true,
+    request_id: 'o-3',
+  });
+  await assert.rejects(onDesk, /p3 would stand on something/);
+  await client.call('office.undo', { workspace, change: Number(placed.change), request_id: 'o-4' });
+  assert.deepEqual(
+    (await client.call('office.get', { workspace })).layout?.pieces.map((p) => p.id),
+    ['p1'],
+  );
+  client.close();
+});

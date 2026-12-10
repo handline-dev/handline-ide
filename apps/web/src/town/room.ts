@@ -46,6 +46,8 @@ export type Block = {
   solid?: boolean;
   /** Drawn as this piece of a model (models.gen.ts: its name and which coloured part), fitted into the block's box. */
   model?: [string, number];
+  /** The id of the piece of a kept layout that drew it (kept.ts), so a click on it picks that piece to arrange. */
+  piece?: string;
 };
 /** Where a person is: on a desk chair (its tag), on a sofa, at a table with a laptop (an agent's temp, drawn as its agent `of`), or
  *  standing (`door`, as one starting does inside the door); (x, z) on the floor. */

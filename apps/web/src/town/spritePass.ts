@@ -61,11 +61,12 @@ uniform int skip;
 uniform bool see;
 uniform float seeThrough;
 uniform float up;
+uniform float shown;
 in vec2 uv;
 out vec4 colour;
 /** The room's object id (x) and depth in metres (y) at picture pixel p, top-down. */
 vec2 roomAt(ivec2 p) { return texelFetch(info, ivec2(p.x, int(size.y) - 1 - p.y), 0).rg; }
-void main() {
+void paint() {
   // A sheet pixel bigger than a screen pixel is one flat square whose edge blends over one screen pixel, so every line keeps one width at
   // any size; smaller, the finer of the two sheet sizes nearest the screen's, smoothly scaled from there.
   vec2 texels = uv * vec2(textureSize(sheet, 0));
@@ -95,6 +96,11 @@ void main() {
   if (!mine && room.y >= near) return;
   if (see && (bits & 4) != 0) colour *= seeThrough;
   else discard;
+}
+/** The people fade out together as the office is arranged (shown 0-1). */
+void main() {
+  paint();
+  colour *= shown;
 }`;
 
 /** Where the people are drawn: the picture `size`d, `scale` times as big, on a canvas `ratio` canvas pixels to a layout pixel whose top
@@ -105,8 +111,8 @@ export type Frame = { size: [number, number]; scale: number; ratio: number; lean
  *  tags' numbers. */
 export type Room = { info: WebGLTexture | null; flags: WebGLTexture | null; tags: ReadonlyMap<string, number> };
 
-/** What one drawing of the people takes. */
-type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number };
+/** What one drawing of the people takes: `shown`, how much they show (0-1), as they fade out for the office to be arranged. */
+type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number; shown?: number };
 
 /** The frame of `frames` shown at `now` (ms), and when the next one is due. With `idle`, it holds the first frame and plays the `n` once
  *  in each stretch of about `idle` ms, at a point in it that looks random, its own for each stretch and `phase`. */
@@ -199,7 +205,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
   };
   /** Draws `sprites`, back to front, at `now` (ms, Date.now), over what the canvas holds. `moving` while one of them still moves (a cheer),
    *  `next` when one steps to its next frame (ms, Date.now; Infinity for none). */
-  const draw = ({ sprites, room, frame, now }: Drawing): { moving: boolean; next: number } => {
+  const draw = ({ sprites, room, frame, now, shown = 1 }: Drawing): { moving: boolean; next: number } => {
     const { size, scale, ratio, lean, origin } = frame;
     const [w0, h0] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     gl.useProgram(program);
@@ -216,6 +222,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform2f(where('canvas'), w0, h0);
     gl.uniform1f(where('height'), h0);
     gl.uniform1f(where('seeThrough'), 1 - SEE_THROUGH);
+    gl.uniform1f(where('shown'), shown);
     let [moving, next] = [false, Infinity];
     for (const s of sprites) {
       const sheet = sheetOf(s.url, s.look);

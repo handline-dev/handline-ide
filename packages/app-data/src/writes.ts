@@ -287,6 +287,10 @@ export const patches: Record<string, Patch> = {
   },
   // Desks have no feed: their list is read again.
   'desk.pin': { touches: (d) => [qk.allDesks(d)] },
+  // An office change that fails is said where it is arranged: red where it is carried, or in a toast. Its dry runs, one a square while a
+  // piece is carried, leave the error line alone.
+  'office.change': { quiet: true, asks: () => true },
+  'office.undo': { asks: () => true },
   'chat.seen': { quiet: true },
   'chat.seen_all': { touches: (d) => [qk.agents(d)] },
   'task.seen': { quiet: true },

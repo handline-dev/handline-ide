@@ -10,7 +10,8 @@ import type { Box, Cast } from '#src/town/people.ts';
 import { SQUARE } from '#src/town/room.ts';
 import { nearestTile } from '#src/town/walk.ts';
 import type { Density } from '#src/town/fit.ts';
-import { viewOf } from '#src/town/view.ts';
+import { viewAt } from '#src/town/view.ts';
+import { topsOf } from '#src/town/projected.ts';
 import type { Stage } from '#src/town/crowd.ts';
 import type { Screen } from '#src/town/monitors.tsx';
 import type { Lean } from '#src/town/pan.ts';
@@ -147,9 +148,9 @@ export function officeStore(port: Port, first: { stop?: number | null } = {}) {
 export type Office = ReturnType<typeof officeStore>;
 
 /** What the page shows from the worker's `shot`: the camera's helpers made again here from the plan's numbers. */
-function drawnOf(plan: Plan, shot: Shot): Drawn {
+function drawnOf(plan: Plan, shot: Shot, pitch: number | null = null): Drawn {
   const { frame, floor } = plan;
-  const seen = viewOf({ ...frame, eye: shot.eye });
+  const seen = viewAt(frame, shot.eye, pitch);
   const walk = groundOf(seen, frame, { ...PACE, tile: SQUARE, floor });
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
   const ground = {
@@ -167,9 +168,21 @@ function drawnOf(plan: Plan, shot: Shot): Drawn {
     stage: plan.stage,
     screens: shot.screens,
     lean: { eye: shot.eye, w: frame.w, side: seen.side, middle: seen.middle },
-    shape: roomShape(seen.toPixel, frame, plan.highest),
+    shape: roomShape(seen.toPixel, frame, pitch === null ? plan.highest : seen.toPixel(frame.w / 2, frame.wallH, 0)[1]),
     stops: { start: plan.start, last: plan.last },
   };
+}
+
+const NOBODY: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
+
+/** `drawn`'s room with the camera looking down `pitch` (view.ts viewAt), as it tilts to arrange the office: nobody in it, and the front
+ *  wall's top per column worked out again for that camera. */
+export function tiltedOf(drawn: Drawn, pitch: number): Drawn {
+  const { plan } = drawn;
+  const seen = viewAt(plan.frame, drawn.lean.eye, pitch);
+  const top = topsOf({ blocks: plan.front.blocks, toPixel: seen.toPixel, w: seen.w, h: seen.h });
+  const shot: Shot = { eye: drawn.lean.eye, cast: NOBODY, boxes: new Map(), door: null, top, people: [], screens: [] };
+  return drawnOf(plan, shot, pitch);
 }
 
 /** The office for what `house` shows, laid out again only when that changes, not on each poll; null until its first drawing arrives.

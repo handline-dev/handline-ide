@@ -11,9 +11,9 @@ import type { ScreenAt } from '#src/town/monitors.tsx';
 import type { Plan, Swing } from '#src/town/officeWork.ts';
 import { SCREEN_LIT } from '#src/town/furniture.ts';
 import { SEE_THROUGH, SHADOW } from '#src/town/palette.ts';
-import { DOOR } from '#src/town/room.ts';
+import { DOOR, FRONT } from '#src/town/room.ts';
 import { spritePassOf, type SpritePass } from '#src/town/spritePass.ts';
-import { viewOf } from '#src/town/view.ts';
+import { viewAt } from '#src/town/view.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** setSize leaves the canvas's CSS size alone. */
@@ -47,6 +47,12 @@ export type Look = {
   wallRows: [number, number] | null;
   /** How far into evening it is, 0-1 (daylight.ts). */
   evening: number;
+  /** How steeply the camera looks down, in radians, while it tilts to arrange the office; null as the room has it. */
+  pitch: number | null;
+  /** How far the floor's squares are shown, 0-1, while the office is arranged. */
+  grid: number;
+  /** How much the people show, 0-1: they fade out for the office to be arranged. */
+  people: number;
 };
 
 /** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through. `moving`
@@ -84,10 +90,13 @@ function paint({
     lean: look.lean,
   };
   const info = textureOf(renderer, b.inside.info);
-  const screens = { info, flags: b.flags, glow: SCREEN_LIT, list: look.screens };
-  copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.shadows, shade: SHADOW, screens });
+  // A lit screen's lines are placed for the room's own camera: tilted to arrange it, the screens show dark.
+  const screens = { info, flags: b.flags, glow: SCREEN_LIT, list: look.pitch === null ? look.screens : [] };
+  copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.people < 1 ? [] : look.shadows, shade: SHADOW, screens });
   const room = { info, flags: b.flags, tags: b.plan.tags };
-  const drawn = people.draw({ sprites: look.sprites, room, frame: at, now: Date.now() });
+  const shown = look.people;
+  const drawn =
+    shown > 0 ? people.draw({ sprites: look.sprites, room, frame: at, now: Date.now(), shown }) : { moving: false, next: Infinity };
   const rows = look.wallRows;
   if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
   // three.js takes no VAO bound as its own, so none is left bound.
@@ -134,6 +143,9 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     seeThrough: false,
     wallRows: null,
     evening: 0,
+    pitch: null,
+    grid: 0,
+    people: 1,
   };
   const builds = buildsOf({ renderer, gone: () => gone, shown: schedule });
   const wall = { alpha: 1, at: 0 };
@@ -150,13 +162,14 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   /** `b`'s room and front wall drawn again by three.js where the camera, the door, the wall's rows or the time of day moved. */
   const drawRoom = (b: Built, eye: number) => {
     const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
-    const evening = look.evening ?? 0;
-    const moved = b.eye !== at || b.evening !== evening;
+    const [evening, pitch, grid] = [look.evening ?? 0, look.pitch ?? null, look.grid ?? 0];
+    const moved = b.eye !== at || b.evening !== evening || b.pitch !== pitch || b.grid !== grid;
     if (moved) {
       b.inside.evening(evening);
       b.front.evening(evening);
-      b.evening = evening;
-      [b.view, b.eye] = [viewOf({ ...b.plan.frame, eye: at }), at];
+      b.inside.squares(grid, [0, 0, b.plan.frame.w, b.plan.frame.d - FRONT]);
+      [b.evening, b.pitch, b.grid] = [evening, pitch, grid];
+      [b.view, b.eye] = [viewAt(b.plan.frame, at, pitch), at];
       b.inside.draw(b.view);
     }
     const [swing, rows] = [JSON.stringify(look.swing), JSON.stringify(look.wallRows)];
@@ -201,6 +214,16 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
       if (change.seeThrough !== undefined && change.seeThrough !== look.seeThrough) wall.at = performance.now();
       Object.assign(look, change);
       drawSoon();
+    },
+    /** The kept layout's piece shown at picture pixel (x, y) of the room as drawn now, the people and the front wall left out; null
+     *  for none. One pixel read back from the room's object ids, for a press. */
+    pieceAt: (x: number, y: number): string | null => {
+      const b = builds.built();
+      const [px, py] = [Math.floor(x), Math.floor(y)];
+      if (!b || Math.min(px, py) < 0 || px >= b.view.w || py >= b.view.h) return null;
+      const read = new Float32Array(4);
+      renderer.readRenderTargetPixels(b.targets.inside.info, px, b.view.h - 1 - py, 1, 1, read);
+      return b.inside.meta[Math.round(read[0])]?.piece ?? null;
     },
     dispose: () => {
       canvas.removeEventListener('webglcontextlost', onLost);

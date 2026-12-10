@@ -75,7 +75,7 @@ export type Shot = {
 export function officeOf({ house, dark, density, layout, arranged }: Input) {
   const darkSet = new Set(dark ? dark.split(',') : []);
   const laid = arranged
-    ? keptRoom({ kept: keptOfLayout(arranged.layout), house, dark: darkSet })
+    ? keptRoom({ kept: keptOfLayout(arranged.layout), house, dark: darkSet, ids: arranged.layout.pieces.map((p) => p.id) })
     : fittedRoom({ house, dark: darkSet, density, layout });
   const yard = yardOf(withHelpers(laid));
   const fitted = inLine(yard, house.visitors ?? []);

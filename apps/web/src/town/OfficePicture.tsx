@@ -1,7 +1,17 @@
 // The office's canvas (officeGL.ts draws it): the room from where the camera stands now (Followed.tsx), the people pushed onto it (Cast.tsx People), the
 // front wall over them with its door (OfficeDoor). Drawn at the screen's pixels over what the pane shows, its own lean on what was placed
 // drawn into it and the page's lean on it undone (leantOf), so no step of the way blurs a pixel.
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  createContext,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { officeGLOf, type OfficeGL } from '#src/town/officeGL.ts';
 import { leantOf } from '#src/town/officeView.tsx';
 import { RoomPlacing } from '#src/town/Followed.tsx';
@@ -14,20 +24,30 @@ import { useEvening } from '#src/town/daylight.ts';
 /** The office's drawing, for what is drawn into it. */
 const Office = createContext<OfficeGL | null>(null);
 
+/** How the office is on its way to being arranged (tilt.ts): the camera's pitch (null the room's own), how much the floor's squares and
+ *  the people show. */
+export type Tilt = { pitch: number | null; grid: number; people: number };
+
 /** `drawn`'s room drawn `scale` times as big, the front wall going see-through while someone reaches into it (`seeThrough`); `children`
- *  draw into it or over it. */
+ *  draw into it or over it. Tilted, `drawn` is as that camera sees it (office.ts tiltedOf). */
 export function OfficePicture({
   drawn,
   scale,
   seeThrough,
+  tilt,
   onPoint,
+  onPress,
   children,
 }: {
   drawn: Drawn;
   scale: number;
   seeThrough: boolean;
+  tilt: Tilt;
   /** The pointer moving over it or clicking, at that pixel of the picture as placed, or leaving it. */
   onPoint?: (what: 'move' | 'leave' | 'click', at?: [number, number]) => void;
+  /** Instead, while the office is arranged: the pointer pressed, moved, let go or lost, at that pixel (null off the picture); pressed,
+   *  with the kept layout's piece under it (null none). */
+  onPress?: (what: 'down' | 'move' | 'up' | 'cancel', at: [number, number] | null, piece: string | null) => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -60,7 +80,9 @@ export function OfficePicture({
   useLayoutEffect(() => gl?.set({ evening }), [gl, evening]);
   // From the newest drawing: passing a place renders nothing.
   const office = useOfficeNow();
-  useNewest(office, (d) => gl?.set({ seeThrough, wallRows: wallRowsOf(d) }));
+  const tilted = tilt.pitch !== null;
+  useNewest(office, (d) => gl?.set({ seeThrough, wallRows: wallRowsOf(tilted ? drawn : d) }));
+  useLayoutEffect(() => gl?.set({ ...tilt, ...(tilted && { wallRows: wallRowsOf(drawn) }) }), [gl, tilt, tilted, drawn]);
   useScreens(gl && ((screens) => gl.set({ screens })), drawn.screens, {
     now: () => office?.shown()?.screens ?? drawn.screens,
     follow: office?.subscribe,
@@ -80,17 +102,33 @@ export function OfficePicture({
     if (p) onPoint?.(what, p);
     else if (what === 'move') onPoint?.('leave');
   };
+  const press = (what: 'down' | 'move' | 'up' | 'cancel', e: PointerEvent<HTMLCanvasElement>) => {
+    // Pressed, the canvas keeps the pointer till it is let go, so a drag goes on past the picture's edge.
+    if (what === 'down') e.currentTarget.setPointerCapture(e.pointerId);
+    onPress?.(what, at(e), what === 'down' ? pieceUnder(e) : null);
+  };
+  /** The piece drawn under the pointer, read from the room as the canvas shows it now: unleant, at the camera's own place. */
+  const pieceUnder = (e: MouseEvent<HTMLCanvasElement>) => {
+    const p = placing?.get();
+    if (!p || !gl) return null;
+    const { origin } = leantOf(p, w, h);
+    return gl.pieceAt((e.nativeEvent.offsetX + origin[0]) / scale, (e.nativeEvent.offsetY + origin[1]) / scale);
+  };
+  const handlers = onPress
+    ? {
+        onPointerDown: (e: PointerEvent<HTMLCanvasElement>) => press('down', e),
+        onPointerMove: (e: PointerEvent<HTMLCanvasElement>) => press('move', e),
+        onPointerUp: (e: PointerEvent<HTMLCanvasElement>) => press('up', e),
+        onPointerCancel: (e: PointerEvent<HTMLCanvasElement>) => press('cancel', e),
+      }
+    : {
+        onPointerMove: onPoint && ((e: PointerEvent<HTMLCanvasElement>) => point('move', e)),
+        onPointerLeave: onPoint && (() => onPoint('leave')),
+        onClick: onPoint && ((e: MouseEvent<HTMLCanvasElement>) => point('click', e)),
+      };
   return (
     <Office value={gl}>
-      <canvas
-        key={life}
-        ref={ref}
-        className="absolute origin-top-left"
-        style={PIXELATED}
-        onPointerMove={onPoint && ((e) => point('move', e))}
-        onPointerLeave={onPoint && (() => onPoint('leave'))}
-        onClick={onPoint && ((e) => point('click', e))}
-      />
+      <canvas key={life} ref={ref} className="absolute origin-top-left" style={PIXELATED} {...handlers} />
       {children}
     </Office>
   );

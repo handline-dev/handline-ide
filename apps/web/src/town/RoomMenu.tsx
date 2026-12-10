@@ -1,7 +1,7 @@
 // An office's menu, from its name in the town's bar: the team's name (Enter renames it, workspace.set; a name the daemon refuses says
 // why in a toast), the office's layout, Compact or Roomy, kept per office in this browser, and for a roomy one another arrangement.
 import { useWrite } from '@handline/app-data';
-import { ChevronDown, Dices, LayoutGrid } from 'lucide-react';
+import { ChevronDown, Dices, LayoutGrid, Move } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -9,6 +9,7 @@ import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { useNarrow } from '#src/ui/narrow.ts';
 
 /** An office's layout, kept per office. */
 export const useDensity = (team: string) =>
@@ -26,11 +27,25 @@ export function RoomMenu(props: {
   /** Opens the layouts to pick from (LayoutPick.tsx). */
   onPick: () => void;
   onReroll: () => void;
+  /** Starts arranging the office, for one the office's rules let arrange it. */
+  onArrange?: () => void;
 }) {
-  const { name, fixed } = props;
+  const { name, fixed, onArrange } = props;
+  const [open, setOpen] = useState(false);
+  // A phone only looks at an office: arranging one takes a pointer and room.
+  const narrow = useNarrow();
   if (fixed) return <span className="truncate font-medium">{name}</span>;
+  const arrange =
+    onArrange && !narrow
+      ? () => {
+          setOpen(false);
+          onArrange();
+        }
+      : undefined;
   return (
     <Popover
+      open={open}
+      onOpenChange={setOpen}
       trigger={
         <button type="button" className="flex min-w-0 items-center gap-1 rounded-md px-1 font-medium hover:bg-hover">
           <span className="truncate">{name}</span>
@@ -38,12 +53,12 @@ export function RoomMenu(props: {
         </button>
       }
     >
-      <Room {...props} />
+      <Room {...props} onArrange={arrange} />
     </Popover>
   );
 }
 
-function Room({ team, name, density, arranged, onPick, onReroll }: Parameters<typeof RoomMenu>[0]) {
+function Room({ team, name, density, arranged, onPick, onReroll, onArrange }: Parameters<typeof RoomMenu>[0]) {
   const set = useWrite('workspace.set');
   const [typed, setTyped] = useState(name);
   const rename = () => {
@@ -71,6 +86,11 @@ function Room({ team, name, density, arranged, onPick, onReroll }: Parameters<ty
         <Button variant="soft" onClick={onReroll}>
           <Dices size={14} />
           Another layout
+        </Button>
+      )}
+      {onArrange && (
+        <Button variant="soft" icon={<Move />} onClick={onArrange}>
+          Arrange office
         </Button>
       )}
     </div>

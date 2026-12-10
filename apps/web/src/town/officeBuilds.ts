@@ -6,7 +6,7 @@ import { disposeTargets, liveOf, targetsOf, type Live, type Targets } from '#src
 import type { Plan } from '#src/town/officeWork.ts';
 import { WALL_T } from '#src/town/room.ts';
 import type { Indoor } from '#src/town/scene3d.ts';
-import { viewOf, type View } from '#src/town/view.ts';
+import { largestTilted, viewOf, type View } from '#src/town/view.ts';
 
 /** A plan made ready to draw, and where the camera and the door were when it was last drawn by three.js. */
 export type Built = {
@@ -20,6 +20,8 @@ export type Built = {
   swing: string | null;
   rows: string | null;
   evening: number | null;
+  pitch: number | null;
+  grid: number | null;
 };
 
 /** The plans `renderer` makes ready; `shown` hears when one is swapped in; nothing more is made once `gone`. */
@@ -50,15 +52,29 @@ export function buildsOf({ renderer, gone, shown }: { renderer: THREE.WebGLRende
   /** The room and its front wall for `plan`, shown once the graphics card has compiled them, the last shown till then. */
   const build = (plan: Plan, eye: number) => {
     const view = viewOf({ ...plan.frame, eye });
-    const size = { w: view.w, h: view.h, lift: view.lift };
-    const targets = targetsFor(view.w, view.h);
+    // Big enough for the camera tilted down to arrange the office, and every pitch on the way.
+    const size = largestTilted(plan.frame);
+    const targets = targetsFor(size.w, size.h);
     const indoor: Indoor = [-WALL_T, -WALL_T, plan.frame.w + WALL_T, plan.frame.d];
     const inside = liveOf({ renderer, room: { blocks: [] }, geometry: plan.inside, view: size, targets: targets.inside, indoor });
     const { geometry, blocks, doors } = plan.front;
     const front = liveOf({ renderer, room: { blocks }, geometry, view: size, doors, targets: targets.front, indoor });
     front.join(inside.under);
     const flags = dataTextureOf(gl, plan.flags, FLAGS_W);
-    const made: Built = { plan, inside, front, flags, targets, view, eye: null, swing: null, rows: null, evening: null };
+    const made: Built = {
+      plan,
+      inside,
+      front,
+      flags,
+      targets,
+      view,
+      eye: null,
+      swing: null,
+      rows: null,
+      evening: null,
+      pitch: null,
+      grid: null,
+    };
     renderer.resetState();
     next = made;
     const wanted = () => !ended && !gone() && next === made;

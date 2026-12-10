@@ -81,6 +81,8 @@ export type Live = {
   evening: (evening: number) => void;
   /** Draws only picture rows `rows` (from the top, the last left out) from the next drawing on, the rest left clear; null all of them. */
   clip: (rows: [number, number] | null) => void;
+  /** The floor's squares shown `grid` of the way (0 none) inside `squares` (x0, z0, x1, z1 metres), from the next drawing on. */
+  squares: (grid: number, squares: Indoor) => void;
   dispose: () => void;
 };
 
@@ -169,13 +171,14 @@ async function compiled({
   }
 }
 
-/** A room's `geometry` (scene3d.ts geometryOf) drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift`
- *  (view.ts); `doors` can swing. `room`: its blocks, for where a picture under it joins. */
+/** A room's `geometry` (scene3d.ts geometryOf) drawn live by `renderer`, into pictures of up to `w` by `h` pixels, each drawing the size
+ *  of the view it is drawn through, in their bottom left corner; `doors` can swing. `room`: its blocks, for where a picture under it
+ *  joins. */
 export function liveOf({
   renderer,
   room,
   geometry,
-  view: { w, h, lift },
+  view: { w, h },
   doors = [],
   targets: given,
   indoor = null,
@@ -183,14 +186,14 @@ export function liveOf({
   renderer: THREE.WebGLRenderer;
   room: Pick<Room, 'blocks'>;
   geometry: Geometry;
-  view: Pick<View, 'w' | 'h' | 'lift'>;
+  view: Pick<View, 'w' | 'h'>;
   doors?: Hinged[];
   /** Where it draws, kept by whoever gave them; its own when left out. */
   targets?: Targets;
   /** The room's box, lit from within in the evening; null when all of it is outdoors. */
   indoor?: Indoor | null;
 }): Live {
-  const built = sceneOf(geometry, lift);
+  const built = sceneOf(geometry, 1);
   const doorOf = new Map(doors.map((d, i) => [d.tag, i + 1]));
   const targets = given ?? targetsOf(w, h);
   const tFlags = flagsOf(built.meta);
@@ -220,7 +223,19 @@ export function liveOf({
   const joinArea = (view: View) => {
     const box = boxAround(room.blocks, view.toPixel);
     const [x0, y0, x1, y1] = [Math.floor(box.x), Math.floor(box.y), Math.ceil(box.x + box.w), Math.ceil(box.y + box.h)];
-    (shading.uniforms.uJoin.value as THREE.Vector4).set(x0, h - y1, x1, h - y0);
+    (shading.uniforms.uJoin.value as THREE.Vector4).set(x0, view.h - y1, x1, view.h - y0);
+  };
+  /** The rows `clip` keeps, set on the targets as each drawing's size has them. */
+  let rowsKept: [number, number] | null = null;
+  /** Each pass draws `view`'s size into the bottom left of its target, the rows kept alone when clipped. */
+  const sizeTo = (view: View) => {
+    built.lifted(view.lift);
+    (shading.uniforms.uSize.value as THREE.Vector2).set(view.w, view.h);
+    for (const t of Object.values(targets)) {
+      t.viewport.set(0, 0, view.w, view.h);
+      t.scissorTest = !!rowsKept;
+      if (rowsKept) t.scissor.set(0, view.h - rowsKept[1], view.w, rowsKept[1] - rowsKept[0]);
+    }
   };
 
   const pass = (target: THREE.WebGLRenderTarget | null, scene: THREE.Scene, camera: THREE.Camera) => {
@@ -236,6 +251,7 @@ export function liveOf({
   };
   let first = true;
   const draw = (view: View) => {
+    sizeTo(view);
     if (joined) joinArea(view);
     renderer.shadowMap.needsUpdate = first;
     first = false;
@@ -258,10 +274,7 @@ export function liveOf({
   };
   const under = { info: targets.info.texture, flags: tFlags };
   const clip = (rows: [number, number] | null) => {
-    for (const t of Object.values(targets)) {
-      t.scissorTest = !!rows;
-      if (rows) t.scissor.set(0, h - rows[1], w, rows[1] - rows[0]);
-    }
+    rowsKept = rows;
   };
   const compile = (view: View, wanted: () => boolean) =>
     compiled({ renderer, built, camera: view.camera, flat: { scene: flat, quad, still }, shaders: [shading], wanted });
@@ -271,6 +284,7 @@ export function liveOf({
     clip,
     draw,
     evening: (evening: number) => built.daylight(evening, indoor),
+    squares: built.squaresShown,
     shaded: targets.shaded.texture,
     info: targets.info.texture,
     under,

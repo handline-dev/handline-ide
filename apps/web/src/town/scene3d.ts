@@ -3,7 +3,7 @@
 // window and the lines on a lit screen are drawn from world positions, so they line up whatever the room's size.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Kind, Room } from '#src/town/room.ts';
+import { SQUARE, type Kind, type Room } from '#src/town/room.ts';
 import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Rect } from '#src/town/walk.ts';
 import { EVENING_IN, EVENING_OUT, EVENING_YARD, KIND_COLOUR, LIT_KINDS, SKY_DAY, SKY_EVENING, WALL_TOP } from '#src/town/palette.ts';
@@ -12,8 +12,8 @@ import { DIM, hingesOf, SWING_GLSL, type Hinged } from '#src/town/swing.ts';
 
 const SUN = new THREE.Vector3(0.45, -1, -0.3).normalize(); // from the windows, back and upper left
 
-/** What a pixel's object is: its block's kind, and the tag the room gave it. */
-export type Meta = { kind: Kind | 'none'; tag?: string; part?: string };
+/** What a pixel's object is: its block's kind, the tag the room gave it, and the kept layout's piece that drew it. */
+export type Meta = { kind: Kind | 'none'; tag?: string; part?: string; piece?: string };
 /** A room as a camera sees it: what each object id is, and `solid`, what stands on the floor, as footprints (the founder walks around
  *  them). */
 export type Seen = View & { meta: Meta[]; solid: Rect[] };
@@ -60,6 +60,8 @@ const vec3Of = (rgb: readonly number[], scale = 1) => `vec3(${rgb.map((v) => (v 
 const BASE_FRAGMENT = /* glsl */ `
   uniform float uEvening;
   uniform vec4 uIndoor;
+  uniform float uGrid;
+  uniform vec4 uSquares;
   const vec3 EVENING_IN = ${vec3Of(EVENING_IN)};
   const vec3 EVENING_OUT = ${vec3Of(EVENING_OUT)};
   const vec3 EVENING_YARD = ${vec3Of(EVENING_YARD)};
@@ -112,6 +114,11 @@ const BASE_FRAGMENT = /* glsl */ `
       if (fract(u / 0.6) < 0.09 || fract(w.y / 1.1) < 0.07) c = vec3(118.0, 128.0, 146.0) / 255.0;
       else c *= 0.97 + 0.06 * step(0.5, fract((u + w.y) / 0.9));
     }
+    // Arranged (uGrid, 0-1 as it comes up), the floor inside uSquares shows the squares things move by, one picture pixel wide lines.
+    vec2 sq = w.xz / ${SQUARE.toFixed(4)};
+    vec2 off = abs(fract(sq + 0.5) - 0.5) / max(fwidth(sq), vec2(1e-5));
+    bool onFloor = vNormal.y > 0.5 && w.y < 0.03 && w.x > uSquares.x && w.y > -0.03 && w.z > uSquares.y && w.x < uSquares.z && w.z < uSquares.w;
+    if (uGrid > 0.0 && onFloor && min(off.x, off.y) < 0.5) c = mix(c, vec3(1.0), 0.45 * uGrid);
     if (vGlow < 1.5 && uPattern != 2) {
       vec2 p = w.xz + vNormal.xz * 0.02;
       bool inside = p.x > uIndoor.x && p.y > uIndoor.y && p.x < uIndoor.z && p.y < uIndoor.w;
@@ -150,7 +157,7 @@ export function metaOf(blocks: Room['blocks']): { meta: Meta[]; ids: number[] } 
   const meta: Meta[] = [{ kind: 'none' }];
   const parts = new Map<string, number>();
   const ids = blocks.map((b) => {
-    const id = (b.part && parts.get(b.part)) || meta.push({ kind: b.kind, tag: b.tag, part: b.part }) - 1;
+    const id = (b.part && parts.get(b.part)) || meta.push({ kind: b.kind, tag: b.tag, part: b.part, piece: b.piece }) - 1;
     if (b.part) parts.set(b.part, id);
     return id;
   });
@@ -245,6 +252,8 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
   const uSwing = { value: new THREE.Vector3() };
   const uEvening = { value: 0 };
   const uIndoor = { value: new THREE.Vector4() };
+  const uGrid = { value: 0 };
+  const uSquares = { value: new THREE.Vector4(0, 0, extent.w, extent.d) };
   const scene = new THREE.Scene();
   const light = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   light.onBeforeCompile = (shader) => {
@@ -258,7 +267,7 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
       .replace('#include <project_vertex>', `transformed = swung(transformed, tSwing, 1.0);\n${PROJECT_GLSL}`);
     shader.vertexShader = `uniform float uLift;\n${SWING_GLSL}\n${turned}`;
   };
-  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uEvening, uIndoor } };
+  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uEvening, uIndoor, uGrid, uSquares } };
   const mats: Record<Pass, THREE.Material> = {
     base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
     light,
@@ -300,12 +309,21 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
     uEvening.value = evening;
     uIndoor.value.set(...(indoor ?? [0, 0, 0, 0]));
   };
+  /** The floor's squares shown `grid` of the way (0 none, 1 all) inside `squares` (x0, z0, x1, z1 metres). */
+  const squaresShown = (grid: number, squares: Indoor) => {
+    uGrid.value = grid;
+    uSquares.value.set(...squares);
+  };
+  /** A camera whose shaders lift by `lift` from the next drawing on (view.ts). */
+  const lifted = (lift: number) => {
+    uLift.value = lift;
+  };
   const dispose = () => {
     for (const m of Object.values(mats)) m.dispose();
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, use, swing, daylight, dispose };
+  return { scene, meta, use, swing, daylight, squaresShown, lifted, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

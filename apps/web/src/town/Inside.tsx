@@ -38,6 +38,12 @@ import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
+import { tiltedOf } from '#src/town/office.ts';
+import type { Tilt } from '#src/town/OfficePicture.tsx';
+import { pitchAt, tiltAt, useTilt } from '#src/town/tilt.ts';
+import { EDIT_PITCH } from '#src/town/view.ts';
+import { ArrangeBar, ArrangeFloor, ArrangeOver, ArrangeTray, TRAY_H } from '#src/town/Arrange.tsx';
+import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
 const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
@@ -86,7 +92,10 @@ export function Inside(props: Props) {
   // The HQ and an example office are drawn as the town fits them; a team's office as the daemon keeps it.
   const kept = !demo && !house.hq;
   const { arranged, held } = useKeptOffice(house.key, kept);
-  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, arranged, where: room });
+  // Arranged, the office is drawn from the layout the daemon holds, so its pieces are the ones a change names.
+  const [arranging, setArranging] = useState(false);
+  const editing: Held | null = arranging && held?.layout ? { version: held.version, layout: held.layout } : null;
+  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, arranged: editing ?? arranged, where: room });
   useOfferOffice({ workspace: house.key, held, drawn: kept ? drawn?.plan.offer : null });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -107,12 +116,17 @@ export function Inside(props: Props) {
             onDensity={setDensity}
             onPick={() => void pickLayout(density, (d) => <Preview house={house} shown={d} />).then((d) => d && setDensity(d))}
             onReroll={reroll}
+            onArrange={held?.may.arrange && held.layout && !arranging ? () => setArranging(true) : undefined}
           />
         )}
         <HereWord />
       </InBar>
       {/* Until the worker hands over the first drawing, the pane stays empty. */}
-      {drawn ? <InRoom {...props} crowd={crowd} office={office} drawn={drawn} /> : <div className="relative flex min-h-0 flex-1" />}
+      {drawn ? (
+        <InRoom {...props} crowd={crowd} office={office} drawn={drawn} editing={editing} onDone={() => setArranging(false)} />
+      ) : (
+        <div className="relative flex min-h-0 flex-1" />
+      )}
     </div>
   );
 }
@@ -127,8 +141,25 @@ function InRoom({
   crowd,
   office,
   drawn,
-}: Props & { crowd: Crowd; office: Office; drawn: Drawn }) {
+  editing,
+  onDone,
+}: Props & { crowd: Crowd; office: Office; drawn: Drawn; editing: Held | null; onDone: () => void }) {
   const [pane, [pw, ph]] = useSize();
+  // Arranged, the people fade and the camera tilts down to the floor's squares at the room's middle (tilt.ts); `seen` is the room as
+  // that camera has it.
+  const t = useTilt(!!editing);
+  const { people: shown, k } = tiltAt(t);
+  const tilt: Tilt = { pitch: k > 0 ? pitchAt(k) : null, grid: k, people: shown };
+  const seen = tilt.pitch === null ? drawn : tiltedOf(drawn, tilt.pitch);
+  const arranging = useArrange({ workspace: house.key, held: editing });
+  const a = editing ? arranging : null;
+  useArrangeKeys(a);
+  const done = () => {
+    arranging.cancel();
+    arranging.pick(null);
+    arranging.forget();
+    onDone();
+  };
   usePlaced(crowd, drawn.stage);
   // An example office's room fills its pane; a team's is drawn at one size whatever the pane.
   const room = demo && pw > 0 && ph > 0 && drawn.w > 0 ? roomFit(drawn.shape, [pw, ph]) : null;
@@ -157,10 +188,19 @@ function InRoom({
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
   const lit = useSpot({ drawn, spot });
+  // Where the founder stood as arranging began, kept: the founder does not walk while it is arranged.
+  const [here, setHere] = useState<Pair | null>(null);
+  if (editing && !here) setHere(founder.get()?.at ?? drawn.ground.entry);
+  else if (!editing && k === 0 && here) setHere(null);
+  const middle: Pair = [drawn.plan.frame.w / 2, drawn.plan.frame.d / 2];
+  const hold: Pair | null = k > 0 && here ? [here[0] + (middle[0] - here[0]) * k, here[1] + (middle[1] - here[1]) * k] : null;
   // In an example office, what is lit is brought up close, the view kept inside the walls.
   const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD, shown: within }) : null;
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
-  const scale = near ? near.scale : shownAt(zoom);
+  // Arranged, the view goes out as it tilts till the whole room is in it, over the tray.
+  const own = shownAt(zoom);
+  const whole = pw > 0 ? Math.min(own, within(roomFit(tiltedOf(drawn, EDIT_PITCH).shape, [pw, ph - TRAY_H]).scale)) : own;
+  const scale = near ? near.scale : own + (whole - own) * k;
   const focus: Pair | null = near?.mid ?? room?.mid ?? null;
   // Come in by the door, the founder faces into the room while it swings shut, the view opening on the team (Followed).
   useEffect(() => {
@@ -226,8 +266,9 @@ function InRoom({
         <Followed
           pane={pane}
           founder={founder}
-          room={roomOf(drawn)}
-          newest={{ room: () => roomOf(office.shown() ?? drawn), follow: office.subscribe }}
+          room={roomOf(seen)}
+          newest={hold ? undefined : { room: () => roomOf(office.shown() ?? drawn), follow: office.subscribe }}
+          hold={hold}
           size={[pw, ph]}
           scale={scale}
           still={demo}
@@ -240,42 +281,64 @@ function InRoom({
               <MotionsOf value={motions}>
                 <div
                   className="relative"
-                  style={{ width: drawn.w * scale, height: drawn.h * scale }}
+                  style={{ width: seen.w * scale, height: seen.h * scale }}
                   role="img"
                   aria-label={`${house.name}'s office`}
                 >
-                  <Layer drawn={drawn} scale={scale}>
+                  <Layer drawn={seen} scale={scale}>
                     <Lawn
                       w={drawn.stage.floor.cols * drawn.stage.floor.cell}
                       d={drawn.stage.floor.rows * drawn.stage.floor.cell}
                       y={-SLAB}
                       dusk={EVENING_YARD}
+                      toPixel={tilt.pitch === null ? undefined : seen.ground.toPixel}
                     />
                   </Layer>
-                  <OfficePicture drawn={drawn} scale={scale} seeThrough={seeThrough} onPoint={pointAtRoom}>
-                    <Layer drawn={drawn} scale={scale}>
+                  <OfficePicture
+                    drawn={seen}
+                    scale={scale}
+                    seeThrough={seeThrough}
+                    tilt={tilt}
+                    onPoint={t === 0 ? pointAtRoom : undefined}
+                    onPress={a && tilt.pitch !== null ? pressOf(a, seen.ground.toFloor) : undefined}
+                  >
+                    <Layer drawn={seen} scale={scale} shown={shown}>
                       <FloorCursor at={cursor.at} />
                       {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
                     </Layer>
                     <People founder={founder} crowd={crowd} cheers={cheers} />
-                    <Layer drawn={drawn} scale={scale}>
+                    <Layer drawn={seen} scale={scale} shown={shown}>
                       <Names drawn={drawn} crowd={crowd} scale={scale} />
                     </Layer>
                     {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
                   </OfficePicture>
-                  <Layer drawn={drawn} scale={scale}>
+                  <Layer drawn={seen} scale={scale} shown={shown}>
                     <Bubbles drawn={drawn} crowd={crowd} />
                     <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
                     {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
                   </Layer>
+                  {a && editing && k === 1 && (
+                    <>
+                      <Layer drawn={seen} scale={scale}>
+                        <ArrangeFloor a={a} layout={editing.layout} toPixel={seen.ground.toPixel} />
+                      </Layer>
+                      <ArrangeOver a={a} layout={editing.layout} toPixel={seen.ground.toPixel} scale={scale} />
+                    </>
+                  )}
                 </div>
               </MotionsOf>
-              {!demo && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
+              {!demo && t === 0 && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
             </>
           )}
         </Followed>
         {!near && <ZoomButtons can={can} step={step} />}
-        {!demo && <NearWindow founder={founder} things={things} rows={stageRows(drawn.stage)} sought={sought} />}
+        {!demo && t === 0 && <NearWindow founder={founder} things={things} rows={stageRows(drawn.stage)} sought={sought} />}
+        {a && editing && (
+          <>
+            <ArrangeBar a={a} workspace={house.key} layout={editing.layout} people={house.people.length} onDone={done} />
+            {k === 1 && <ArrangeTray a={a} />}
+          </>
+        )}
       </div>
     </OfficeNow>
   );
@@ -290,14 +353,27 @@ function Preview({ house, shown }: { house: House; shown: Density }) {
   return <Inside key={shown} house={copy} cameIn={false} onBack={() => undefined} demo shown={shown} />;
 }
 
-/** One layer of what is drawn over or under the office's pictures, in the pictures' own pixels; it takes no clicks. */
-function Layer({ drawn, scale, children }: { drawn: { w: number; h: number }; scale: number; children: ReactNode }) {
+/** One layer of what is drawn over or under the office's pictures, in the pictures' own pixels; it takes no clicks. `shown`: how much it
+ *  shows, fading out with the people as the office is arranged; gone at 0. */
+function Layer({
+  drawn,
+  scale,
+  shown = 1,
+  children,
+}: {
+  drawn: { w: number; h: number };
+  scale: number;
+  shown?: number;
+  children: ReactNode;
+}) {
+  if (shown <= 0) return null;
   return (
     <svg
       width={drawn.w * scale}
       height={drawn.h * scale}
       viewBox={`0 0 ${drawn.w} ${drawn.h}`}
       className="pointer-events-none absolute top-0 left-0 overflow-visible"
+      style={shown < 1 ? { opacity: shown } : undefined}
     >
       {children}
     </svg>

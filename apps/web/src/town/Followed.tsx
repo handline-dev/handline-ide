@@ -55,6 +55,8 @@ export function Followed(props: {
   opening?: { team: Pair; door: Pair } | null;
   /** Where the camera stands across, in metres, as it moves. */
   onEye?: (eye: number) => void;
+  /** A floor point the view follows instead of the founder: the room's middle while it is arranged. */
+  hold?: Pair | null;
   children: ReactNode;
 }) {
   const { pane, founder, room, scale, still = false } = props;
@@ -68,12 +70,13 @@ export function Followed(props: {
   const follow = props.newest?.follow;
   const focus = props.focus ?? null;
   const [fx, fy] = focus ?? [];
+  const [hx, hz] = props.hold ?? [];
   // An example office stands still: React places it, so its glide starts from where it was drawn.
   const held = still && room && pw > 0 ? placementOf({ me: null, room, pane: [pw, ph], scale, still: { focus } }) : null;
   useLayoutEffect(() => {
     if (!room || pw <= 0) return;
     const place = () => {
-      const me = founder.get()?.at ?? null;
+      const me: Pair | null = hx !== undefined && hz !== undefined ? [hx, hz] : (founder.get()?.at ?? null);
       const o = opened.current;
       if (o && me) o.k = Math.max(o.k, openingShare(me, o.door));
       const k = o?.k ?? 1;
@@ -95,7 +98,7 @@ export function Followed(props: {
     if (still) return;
     const offs = [founder.subscribe(place), ...(follow ? [follow(place)] : [])];
     return () => offs.forEach((off) => off());
-  }, [placing, founder, room, follow, pw, ph, scale, still, fx, fy]);
+  }, [placing, founder, room, follow, pw, ph, scale, still, fx, fy, hx, hz]);
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_YARD);
   const pinScroll = (e: UIEvent<HTMLDivElement>) => {

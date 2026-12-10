@@ -4,7 +4,9 @@
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { SLAB, WALL_T, type Room } from '#src/town/room.ts';
 
-const PITCH = (57 * Math.PI) / 180;
+/** How steeply the office camera looks down, in radians; while an office is arranged it looks nearly straight down (EDIT_PITCH). */
+export const PITCH = (57 * Math.PI) / 180;
+export const EDIT_PITCH = (80 * Math.PI) / 180;
 const LIFT = 1.5;
 const DISTANCE = 24; // metres from the room's middle: far enough that the perspective stays gentle
 /** How tall the room's measure of a person stands, in picture pixels: so that an agent's figure (poses.ts FIGURE_TALL), drawn a picture
@@ -23,6 +25,8 @@ export type View = {
   lift: number;
   w: number;
   h: number;
+  /** Picture pixels per unit of the camera's own projection: another view keeping it keeps the floor's size in the picture. */
+  s: number;
   toPixel: (x: number, y: number, z: number) => [number, number];
   /** How far a point on the floor at picture row y moves across the picture, in pixels, for each metre the camera moves right: a + b y.
    *  The middle depth stays put; a row nearer moves one way, a row farther the other, and a point above the floor moves as its row's
@@ -32,8 +36,12 @@ export type View = {
   middle: [number, number];
 };
 
-/** The camera on a room and the picture's size: whole pixels, the room and its walls inside with a small margin. */
-export function viewOf(room: Pick<Room, 'w' | 'd' | 'wallH' | 'eye' | 'eyes' | 'pitch' | 'distance' | 'personPx' | 'yard'>): View {
+/** The camera on a room and the picture's size: whole pixels, the room and its walls inside with a small margin. A person stands
+ *  `personPx` tall, unless `s` keeps the floor as big as another view of it has it. */
+export function viewOf(
+  room: Pick<Room, 'w' | 'd' | 'wallH' | 'eye' | 'eyes' | 'pitch' | 'distance' | 'personPx' | 'yard'>,
+  keep: { s?: number } = {},
+): View {
   const centre = new Vector3(room.eye ?? room.w / 2, 0, room.d / 2);
   const pitch = room.pitch ?? PITCH;
   const eye = centre.clone().add(new Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(room.distance ?? DISTANCE));
@@ -51,7 +59,7 @@ export function viewOf(room: Pick<Room, 'w' | 'd' | 'wallH' | 'eye' | 'eyes' | '
   };
   const [, foot] = raw(centre.x, 0, centre.z);
   const [, head] = raw(centre.x, PERSON_M, centre.z);
-  const s = (room.personPx ?? PERSON_PX) / (head - foot);
+  const s = keep.s ?? (room.personPx ?? PERSON_PX) / (head - foot);
   const [t, H] = [WALL_T, room.wallH];
   // Across the camera's whole range (`eyes`) too: the picture keeps one size and its middle stays put wherever the camera stands.
   const mid = -new Vector3(centre.x, 0, centre.z).applyMatrix4(view).z;
@@ -99,7 +107,7 @@ export function viewOf(room: Pick<Room, 'w' | 'd' | 'wallH' | 'eye' | 'eyes' | '
   const across = (z: number) => middle[1] - s / -new Vector3(centre.x, 0, z).applyMatrix4(view).z;
   const [y0, y1] = [toPixel(centre.x, 0, 0)[1], toPixel(centre.x, 0, room.d)[1]];
   const b = (across(room.d) - across(0)) / (y1 - y0);
-  return { camera, lift, w, h, toPixel, side: [across(0) - b * y0, b], middle };
+  return { camera, lift, w, h, s, toPixel, side: [across(0) - b * y0, b], middle };
 }
 
 /** The vertex shader's ending that does the same sum as `toPixel`; it needs `transformed` and a `uLift` uniform. */
@@ -111,3 +119,22 @@ export const PROJECT_GLSL = /* glsl */ `
   vec4 mvPosition = vec4(tFloor.x * tK, (tFloor.y + tWorld.y * uLift) * tK, tTrue.z, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 `;
+
+/** The camera on `frame` across from `eye`, looking down `pitch` (the room's own when null) with the floor kept as big as there. */
+export function viewAt(frame: Parameters<typeof viewOf>[0], eye: number, pitch: number | null): View {
+  const own = viewOf({ ...frame, eye });
+  return pitch === null ? own : viewOf({ ...frame, eye, pitch }, { s: own.s });
+}
+
+/** The biggest picture `frame` takes at any pitch on the way from the room's own to EDIT_PITCH: a picture between the two can be
+ *  bigger than either. */
+export function largestTilted(frame: Parameters<typeof viewOf>[0]): { w: number; h: number } {
+  const from = frame.pitch ?? PITCH;
+  let [w, h] = [0, 0];
+  for (let i = 0; i <= 16; i++) {
+    const v = viewAt(frame, frame.eye ?? frame.w / 2, from + ((EDIT_PITCH - from) * i) / 16);
+    [w, h] = [Math.max(w, v.w), Math.max(h, v.h)];
+  }
+  // A few pixels over, for a pitch between two of those looked at.
+  return { w: w + 8, h: h + 8 };
+}
