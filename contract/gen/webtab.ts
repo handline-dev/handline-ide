@@ -10,6 +10,12 @@ export interface WebtabMethods {
   title: string;
   /** http://127.0.0.1:<port>/<token>: the page's DevTools endpoint, /json/list and its websocket under it. The token is a secret. */
   endpoint: string;
+  /** Whether the page has history to go back to. */
+  can_back?: boolean;
+  /** Whether it has history to go forward to. */
+  can_forward?: boolean;
+  /** True while the page loads. */
+  loading?: boolean;
   /** The webtab_open notice's open this tab answers: a tab the app opened because an agent asked for one. */
   open?: string;
   request_id: RequestId;

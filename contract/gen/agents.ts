@@ -397,7 +397,7 @@ export type AgentScreen = {
   url?: string;
   /** For source browser: that page's title. For source window: the title of the window the agent captured last. */
   title?: string;
-  /** For source browser: whether the page has history to go back to, as a browser's Back button reads; absent when not known, as for the app's web tab or an agent on another machine. */
+  /** For source browser: whether the page has history to go back to, as a browser's Back button reads; absent when not known, as for an agent on another machine. */
   can_back?: boolean;
   /** For source browser: whether it has history to go forward to; absent as can_back. */
   can_forward?: boolean;

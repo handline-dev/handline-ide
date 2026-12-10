@@ -1,6 +1,7 @@
 // The agent's keys and text for a web tab's page, sent the way the page's own input comes. DevTools key input goes to whatever the app
 // window has focused, so with the person in the chat composer the agent's typing would land there; the page's own input calls
 // (sendInputEvent, insertText) reach the page's focused field and leave the window's focus alone.
+import { attachable } from '#src/web-address.ts';
 
 /** The part of a page (Electron's WebContents) the agent's keys use. */
 export interface KeyPage {
@@ -110,7 +111,7 @@ const charCode = (text: string, keyCode: string): string => (text === '\r' ? 'En
 
 /** A person's input from a watch of the page (screen.input's ScreenInput, sent on as webtab_input). */
 export type ScreenInput = {
-  kind: 'mouse' | 'wheel' | 'key' | 'text';
+  kind: 'mouse' | 'wheel' | 'key' | 'text' | 'nav';
   action?: string;
   x?: number;
   y?: number;
@@ -122,7 +123,28 @@ export type ScreenInput = {
   code?: string;
   text?: string;
   modifiers?: number;
+  go?: string;
+  url?: string;
 };
+
+/** The part of a page (Electron's WebContents) a browser bar's move uses. */
+export interface NavPage {
+  navigationHistory: { canGoBack(): boolean; canGoForward(): boolean; goBack(): void; goForward(): void };
+  reload(): void;
+  stop(): void;
+  loadURL(url: string): Promise<void>;
+}
+
+/** Moves the page as a browser's bar does, without waiting for it to load: a Stop pressed meanwhile is not held behind it. */
+export function movePage(page: NavPage, ev: ScreenInput): void {
+  const h = page.navigationHistory;
+  if (ev.go === 'back' && h.canGoBack()) h.goBack();
+  else if (ev.go === 'forward' && h.canGoForward()) h.goForward();
+  else if (ev.go === 'reload') page.reload();
+  else if (ev.go === 'stop') page.stop();
+  // loadURL fires no will-navigate, which keeps the page's own moves to these addresses; a failed load shows as the page's own failure
+  else if (ev.go === 'open' && ev.url && attachable(ev.url)) void page.loadURL(ev.url).catch(() => undefined);
+}
 
 /** The editing command a shortcut runs (Cmd on a Mac, else Ctrl): a key sent into a page does not reach the app's Edit menu, which
  * runs them in the person's own window. */

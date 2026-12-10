@@ -36,7 +36,7 @@ Close one of an agent's screens: its browser, its devices or the window it captu
 
 ### `screen.input`
 
-A mouse, wheel, key, text or nav event into the source, from its holder only. Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry. On the app's web tab the event goes to the page through the app (webtab_input), as the person's own. A nav event into a source other than an agent's own browser is refused, gate unsupported: a device has no history, and the app's web tab has its own bar. A back or forward with nothing there is refused, gate state.
+A mouse, wheel, key, text or nav event into the source, from its holder only. Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry. On the app's web tab the event goes to the page through the app (webtab_input), as the person's own. A nav event into a device is refused, gate unsupported. A back or forward with nothing there, or an open on the app's web tab of an address that is not http or https, is refused, gate state.
 
 ### `screen.act`
 

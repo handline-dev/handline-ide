@@ -9,7 +9,8 @@ const caller = { senderFrame: { url: `${ORIGIN}/`, parent: null }, sender: host 
 
 function setup() {
   const on = new Map<string, Set<() => void>>();
-  const s = { url: 'https://example.com/', title: 'Example', destroyed: false };
+  const s = { url: 'https://example.com/', title: 'Example', destroyed: false, back: false, forward: false, loading: false };
+  const moves: string[] = [];
   const page = {
     id: 3,
     hostWebContents: host,
@@ -17,6 +18,19 @@ function setup() {
     isDestroyed: () => s.destroyed,
     getURL: () => s.url,
     getTitle: () => s.title,
+    isLoading: () => s.loading,
+    navigationHistory: {
+      canGoBack: () => s.back,
+      canGoForward: () => s.forward,
+      goBack: () => void moves.push('back'),
+      goForward: () => void moves.push('forward'),
+    },
+    reload: () => void moves.push('reload'),
+    stop: () => void moves.push('stop'),
+    loadURL: (url: string) => {
+      moves.push(url);
+      return new Promise(() => undefined);
+    },
     on: (ev: string, f: () => void) => void (on.get(ev) ?? on.set(ev, new Set()).get(ev)!).add(f),
     removeListener: (ev: string, f: () => void) => void on.get(ev)?.delete(f),
   } as unknown as TabPage;
@@ -97,6 +111,7 @@ function setup() {
     pictured,
     inputs,
     byWatch,
+    moves,
     told,
     listeners: () => [...on.values()].reduce((n, x) => n + x.size, 0),
   };
@@ -156,7 +171,7 @@ test('a tab closed, or shown again, while its endpoint is being made is not told
   await Promise.all([u.tabs.show(caller, { tab: 'w1', id: 3 }), u.tabs.show(caller, { tab: 'w1', id: 3 })]);
   assert.deepEqual(u.told(), [['webtab.set', 'w1', 'https://example.com/', 'Example', 'http://127.0.0.1:4100/tok']]);
   assert.deepEqual(u.served, ['serve', 'serve']);
-  assert.equal(u.listeners(), 6, "the page events and the person's press and key");
+  assert.equal(u.listeners(), 8, "the page events and the person's press and key");
 });
 
 test('the page is served anew when the agent driving it changes, and a tab opened for an ask carries that ask once', async () => {
@@ -364,4 +379,39 @@ test("a watch's drag carries its pressed button, and its shortcuts run the page'
     [['leftbuttondown'], []],
   );
   assert.deepEqual(edits, ['selectAll', 'copy', 'undo', 'redo']);
+});
+
+test("a bar's move from a watch moves the tab's page, one that cannot be made does nothing, and no load holds the next", async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  const nav = (go: string, url?: string) => t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'nav', go, url } } as never);
+  for (const go of ['back', 'forward', 'reload']) nav(go);
+  nav('open', 'https://example.com/a');
+  nav('open', 'file:///etc/hosts');
+  nav('stop');
+  for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(t.moves, ['reload', 'https://example.com/a', 'stop']);
+  t.s.back = t.s.forward = true;
+  nav('back');
+  nav('forward');
+  for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(t.moves.slice(3), ['back', 'forward']);
+});
+
+test('a tab tells what its bar shows, again when its page starts and stops loading', async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.s.loading = t.s.back = true;
+  t.emit('did-start-loading');
+  t.s.loading = false;
+  t.s.forward = true;
+  t.emit('did-stop-loading');
+  assert.deepEqual(
+    t.calls.map(([, p]) => [p.can_back, p.can_forward, p.loading]),
+    [
+      [false, false, false],
+      [true, false, true],
+      [true, true, false],
+    ],
+  );
 });

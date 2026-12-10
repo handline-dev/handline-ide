@@ -36,6 +36,30 @@
      }
     },
     {
+     "name": "can_back",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "Whether the page has history to go back to."
+     }
+    },
+    {
+     "name": "can_forward",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "Whether it has history to go forward to."
+     }
+    },
+    {
+     "name": "loading",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "True while the page loads."
+     }
+    },
+    {
      "name": "open",
      "required": false,
      "schema": {
@@ -72,7 +96,7 @@
    "x-gates": [
     "role"
    ],
-   "description": "Sent again on each change of address or title and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it. A set with open is the tab an agent's webtab.open waits for: that agent uses it and opened it."
+   "description": "Sent again on each change of address, title or what its bar shows (can_back, can_forward, loading) and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it. A set with open is the tab an agent's webtab.open waits for: that agent uses it and opened it."
   },
   {
    "name": "webtab.drop",

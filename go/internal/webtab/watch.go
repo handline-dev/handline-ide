@@ -3,6 +3,8 @@ package webtab
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"net/url"
 
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -69,7 +71,8 @@ func (t *Tabs) mineLocked(agent string) string {
 	return ""
 }
 
-// Input sends a person's input to the web tab agent uses, through the app, which gives it to the page as the person's own.
+// Input sends a person's input to the web tab agent uses, through the app, which gives it to the page as the person's own. A bar's move
+// the tab cannot make is an error: back or forward with nothing there, or an address a web tab does not load.
 func (t *Tabs) Input(agent string, ev screenpipe.Input) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -77,7 +80,28 @@ func (t *Tabs) Input(agent string, ev screenpipe.Input) error {
 	if tab == "" || t.host == nil {
 		return screenpipe.ErrNotOpen
 	}
+	if err := canMove(t.tabs[tab], ev); err != nil {
+		return err
+	}
 	t.tellLocked("webtab_input", map[string]any{"tab": tab, "event": ev.Wire()})
+	return nil
+}
+
+func canMove(tab Tab, ev screenpipe.Input) error {
+	if ev.Kind != "nav" {
+		return nil
+	}
+	switch {
+	case ev.Go == "back" && tab.Bar != nil && !tab.Bar.CanBack:
+		return errors.New("there is no page to go back to")
+	case ev.Go == "forward" && tab.Bar != nil && !tab.Bar.CanForward:
+		return errors.New("there is no page to go forward to")
+	case ev.Go == "open":
+		u, err := url.Parse(ev.URL)
+		if err != nil || ev.URL != "about:blank" && u.Scheme != "http" && u.Scheme != "https" {
+			return errors.New("a web tab opens an http or https address")
+		}
+	}
 	return nil
 }
 
