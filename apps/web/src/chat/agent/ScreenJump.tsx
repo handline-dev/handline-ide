@@ -9,7 +9,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
 import { revealWebTab } from '#src/layout/webTabsHere.tsx';
 import { pickScreen } from '#src/tools/screenPick.ts';
-import { webAgents, webTabHere } from '#src/tools/webAgents.ts';
+import { useWebTabsHere } from '#src/tools/webHere.ts';
 import { webAsked } from '#src/tools/webPages.tsx';
 import { WORD } from '#src/tools/ScreenTab.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -104,6 +104,9 @@ function Opener({
   const Icon = ICON[screen.source];
   const tab = useOpenable('screen', { focus: () => pickScreen(agent, screen.source), onOpen: () => onOpened?.() });
   const showWeb = useShowWeb();
+  const here = useWebTabsHere();
+  // A page in the app on another Mac is watched in the agent's screen view, as a browser of its own is: a copy of it here is not its page.
+  const webTab = screen.web_tab && here.has(screen.web_tab) ? screen.web_tab : null;
   const props =
     screen.source === 'window'
       ? {
@@ -112,11 +115,11 @@ function Opener({
             onOpened?.();
           },
         }
-      : screen.web_tab
+      : webTab
         ? {
             onClick: (e: MouseEvent) => {
               e.preventDefault();
-              showWeb(screen.web_tab!, screen.url);
+              showWeb(webTab, screen.url);
               onOpened?.();
             },
           }
@@ -133,18 +136,14 @@ function Opener({
   );
 }
 
-/** Brings up the agent's Web tab `id`. A page this app holds, in the background too, keeps its id, so the agent's page goes on in the
- * tab; one held by the app on another Mac opens here as a page of its own. */
+/** Brings up the agent's Web tab `id`, one this app holds, in the background too: it keeps its id, so the agent's page goes on in it. */
 export function useShowWeb() {
   // eslint-disable-next-line no-restricted-syntax -- a held page reopens under its own tab id, which useOpenable cannot pass
   const openTab = useOpenTab();
   return (id: string, url?: string) => {
     if (revealWebTab(id)) return;
-    const s = webAgents.get();
     const asked = webAsked(id) ?? url;
-    if (webTabHere(s, id) && asked) openTab(webOf(asked), 'side', id);
-    else if (url) openTab(webOf(url), 'tab');
-    else toast('Open on another Mac', { tone: 'warning' });
+    if (asked) openTab(webOf(asked), 'side', id);
   };
 }
 

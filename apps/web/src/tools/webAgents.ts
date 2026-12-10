@@ -82,9 +82,6 @@ export const forget = (s: WebAgents, tabs: readonly string[]): WebAgents => {
 export const hasWebTab = (s: WebAgents, agent: string) =>
   Object.values(s.owners).includes(agent) || Object.values(s.tabs).some((d) => d.agent === agent);
 
-/** Whether this app holds Web tab `tab`, laid or in the background. */
-export const webTabHere = (s: WebAgents, tab: string) => !!s.owners[tab] || s.away.some((k) => k.tab === tab);
-
 /** A kept tab leaves the kept list: its chat took it into the layout, or its agent let go of it before. */
 export const unkeep = (s: WebAgents, tab: string): WebAgents => ({ ...s, kept: s.kept.filter((k) => k.tab !== tab) });
 

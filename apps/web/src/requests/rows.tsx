@@ -32,6 +32,7 @@ import { alertWords, WARN, WARN_WORD } from '#src/requests/warnings.ts';
 import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
+import { OpenPage } from '#src/tools/OpenPage.tsx';
 
 // @sort-keys
 const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
@@ -276,7 +277,7 @@ export function turnOpens(p: PendingRequest, asker?: string | null): string | nu
   return p.agent ? chatOf(p.agent) : 'requests';
 }
 
-/** In Requests' own list, a proposal's answers always show; the others' on hover. */
+/** In Requests' own list, a proposal's answers always show; the others' on hover. A turn's Open page shows in their place. */
 const answersShown = (p: PendingRequest) => p.source === 'proposal';
 
 /** Something waiting on the founder: what is asked, who asks (an agent, or the daemon itself), how long ago. */
@@ -346,7 +347,7 @@ export function TurnLine({
         lead: leadOf(p),
         who: whoOf(),
         wait: until ? `back ${until}` : ago(p.last_at),
-        answers: answersShown(p) ? <TurnQuick p={p} /> : undefined,
+        answers: answersShown(p) ? <TurnQuick p={p} /> : p.page ? <OpenPage agent={p.page.agent} /> : undefined,
         below: <Holds p={p} />,
       })}
       meta={

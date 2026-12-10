@@ -6,6 +6,7 @@ import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
 import { awayEnded, guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
+import { heldHere } from '#src/tools/webHere.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
 import { followLive } from '#src/tools/webLive.ts';
@@ -168,6 +169,7 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
       const start = !p ? webTitles.start(tab, url) : p.asked !== url ? url : p.url;
       closedByPerson.delete(tab);
       pages.set(tab, { tab, url: start, asked: url, reload: p?.reload ?? 0, on: at });
+      heldHere(tab);
       changed();
     }
   }, [tab, url, cluster, node]);
@@ -417,6 +419,7 @@ function openAsked() {
   for (const o of s.opening) {
     const tab = newId();
     pages.set(tab, { tab, url: o.url, asked: o.url, reload: 0, on: null });
+    heldHere(tab);
     opens.set(tab, o.open);
     webAgents.keep(o.open, tab);
   }

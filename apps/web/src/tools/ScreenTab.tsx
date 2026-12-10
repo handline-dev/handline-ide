@@ -8,6 +8,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { BrowserBar } from '#src/tools/BrowserBar.tsx';
 import { usePickedScreen } from '#src/tools/screenPick.ts';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
+import { useWebTabsHere } from '#src/tools/webHere.ts';
 import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
 import { SimButtons } from '#src/tools/SimButtons.tsx';
@@ -15,12 +16,14 @@ import { ScreenShotSend } from '#src/tools/ScreenShotSend.tsx';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
-/** The sources the agent has open, the one in use first. A browser it drives in the app's Web tab shows there, not here; a window has no pictures. */
+/** The sources the agent has open, the one in use first. A browser it drives in a Web tab of this app shows there, not
+ * here; one in the app on another Mac shows here; a window has no pictures. */
 export function useScreens(agent: string) {
-  // An agent's browser in a Web tab here is that tab, not a picture: its row may lag (no web_tab yet, or after a let go).
+  // An agent's browser in a Web tab here is that tab, not a picture: its row may lag (no web_tab yet).
   const web = useSyncExternalStore(webAgents.subscribe, () => hasWebTab(webAgents.get(), agent));
+  const here = useWebTabsHere();
   const list = (useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? []).filter(
-    (s) => s.source !== 'window' && !s.web_tab && !(web && s.source === 'browser'),
+    (s) => s.source !== 'window' && (s.web_tab ? !here.has(s.web_tab) : !(web && s.source === 'browser')),
   );
   return [...list].sort((a, b) => Number(b.in_use) - Number(a.in_use));
 }
