@@ -1,15 +1,13 @@
 import type { Account } from '@handline/client';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
-import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
 import { useAccountUsage, useAccounts, useWrite } from '@handline/app-data';
-import { RefreshCw, Settings, TriangleAlert } from 'lucide-react';
-import { focusAfter } from '@handline/app-core/usage';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { InCluster, useCluster, useJoined } from '#src/connection/clusters.tsx';
+import { InCluster, useJoined } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { useFocused } from '#src/layout/focus.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -35,7 +33,6 @@ import {
   type View,
   type Win,
 } from '#src/usage/UsageViews.tsx';
-import { useTabState } from '#src/persist/tabState.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 
 /** The week left of all the accounts as a graph, then every account on one row: its windows, the agents on it, its login. An account asked for from
@@ -46,8 +43,6 @@ export function Usage() {
   const [view, setView] = usePersisted<View>('usage:view', 'accounts');
   const [win, setWin] = usePersisted<Win>('usage:window', '24h');
   const [range, setRange] = usePersisted<CostRange>('usage:cost-range', '7d');
-  // The account the graph is focused on; null: all of them.
-  const [focus, setFocus] = usePersisted<string | null>('usage:focus', null);
   const accounts = list.data?.accounts ?? [];
   const box = useRef<HTMLDivElement>(null);
   const [marked, setMarked] = useState<string | null>(null);
@@ -61,7 +56,7 @@ export function Usage() {
     <ScrollFade keep="usage" className="min-h-0 flex-1">
       <Page>
         <div ref={box} className="flex flex-col gap-3 py-4">
-          <Outlook labels={Object.fromEntries(accounts.map((a) => [a.name, a.label]))} focus={focus} onAll={() => setFocus(null)} />
+          <Outlook labels={Object.fromEntries(accounts.map((a) => [a.name, a.label]))} />
           {/* Under the graph, one view at a time. */}
           {/* The views' bar stays at the top while their list scrolls; the view's own range sits at its right. */}
           <div className="@container sticky top-0 z-10 -mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 bg-bg px-4 py-2">
@@ -80,7 +75,7 @@ export function Usage() {
             <LoadFailed what="Accounts" retry={list.refetch} error={list.error} busy={list.isFetching} />
           )}
           <div className={`@container flex flex-col ${view === 'accounts' ? '' : 'hidden'}`}>
-            <AccountRows marked={marked} focus={focus} onFocus={(n) => setFocus(focusAfter(focus, n))} />
+            <AccountRows marked={marked} />
             {joined.map((j) => (
               <InCluster key={j.id} id={j.id} dim>
                 <AccountRows marked={null} word={<HereWord />} />
@@ -100,48 +95,40 @@ export function Usage() {
 }
 
 /** Each account on one row, to read them all at once: its name, its two windows, and the agents on it; another cluster's with its name. */
-function AccountRows({
-  marked,
-  word,
-  focus,
-  onFocus,
-}: {
-  marked: string | null;
-  word?: ReactNode;
-  /** This cluster's rows only: a click on a row focuses the graph on it. */
-  focus?: string | null;
-  onFocus?: (name: string) => void;
-}) {
-  const cluster = useCluster();
+function AccountRows({ marked, word }: { marked: string | null; word?: ReactNode }) {
   const accounts = useAccounts().data?.accounts ?? [];
   // The plan (Ultra, Max, Pro) comes only with the usage read.
   const usage = useAccountUsage().data?.accounts ?? [];
   const plans = new Map(usage.map((u) => [u.name, u.plan]));
   // Why the daemon would not pick an account now (its week cap, an ended subscription); absent when it would.
   const notPicked = new Map(usage.flatMap((u) => (u.not_picked ? [[u.name, u.not_picked] as const] : [])));
-  // The account whose settings are open under its row, as Settings > Accounts opens a row.
-  const [open, setOpen] = useTabState<string | null>('account-open', null);
-  const keep = useKeepPlace(open);
+  // The account opened under its row by a click on it; it closes when focus leaves the account.
+  const [open, setOpen] = useState<string | null>(null);
+  const toggle = (name: string) => setOpen(open === name ? null : name);
+  const keyToggle = (e: KeyboardEvent, name: string) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    toggle(name);
+  };
   return (
     <>
       {accounts.map((a) => (
-        <div key={a.name} className="border-b border-border">
+        <div
+          key={a.name}
+          tabIndex={-1}
+          onBlur={(e) => open === a.name && !e.currentTarget.contains(e.relatedTarget) && setOpen(null)}
+          className="border-b border-border outline-none"
+        >
           <section
             data-account={a.name}
-            {...(onFocus && {
-              role: 'button',
-              tabIndex: 0,
-              'aria-pressed': focus === a.name,
-              'aria-label': `${focus === a.name ? 'Show all accounts in the graph' : `Show ${a.label} in the graph`}`,
-              // A button inside the row (rename, read again, settings, an agent) keeps its own click.
-              onClick: (e: MouseEvent) => !(e.target as Element).closest('button,a') && onFocus(a.name),
-              onKeyDown: (e: KeyboardEvent) => {
-                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-                e.preventDefault();
-                onFocus(a.name);
-              },
-            })}
-            className={`relative flex scroll-mt-4 flex-col gap-2 @md:flex-row @md:items-center @md:gap-x-6 py-3 transition-colors ${onFocus ? 'cursor-pointer' : ''} ${marked === a.name || focus === a.name ? 'bg-selected' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-expanded={open === a.name}
+            aria-label={`${open === a.name ? 'Close' : 'Open'} ${a.label}`}
+            // A button inside the row (rename, read again, an agent) keeps its own click.
+            onClick={(e: MouseEvent) => !(e.target as Element).closest('button,a') && toggle(a.name)}
+            onKeyDown={(e: KeyboardEvent) => keyToggle(e, a.name)}
+            className={`relative flex scroll-mt-4 cursor-pointer flex-col gap-2 @md:flex-row @md:items-center @md:gap-x-6 py-3 transition-colors ${marked === a.name ? 'bg-selected' : ''}`}
           >
             <div className="@container min-w-0 flex-1 pr-16 @md:pr-0">
               <AccountFacts
@@ -160,16 +147,6 @@ function AccountRows({
               ) : (
                 <ReadAgain account={a} />
               )}
-              <IconButton
-                label={`Settings for ${a.label}`}
-                {...keep}
-                aria-expanded={cluster ? undefined : open === a.name}
-                onClick={() =>
-                  cluster ? openSettings({ section: 'accounts', account: a.name, cluster }) : setOpen(open === a.name ? null : a.name)
-                }
-              >
-                <Settings size={14} />
-              </IconButton>
             </div>
           </section>
           <Unfold open={open === a.name} className="pb-3">
