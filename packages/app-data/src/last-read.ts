@@ -1,9 +1,13 @@
 // What the app last read, kept on the device, so a launch that cannot reach the daemon opens on it instead of an empty frame.
-import { dehydrate, hydrate, type QueryClient } from '@tanstack/react-query';
+import { defaultShouldDehydrateQuery, dehydrate, hydrate, type QueryClient } from '@tanstack/react-query';
 import type { KV, KeptCaller, Store } from '@handline/app-core/shared';
+import { reads } from '#src/reads.ts';
 
 const MAX = 3_000_000; // characters; a bigger cache is not kept rather than crowd out the rest of the device's storage
 const SAVE_AFTER = 30_000;
+/** Reads never kept, as a device's storage may be a file agents can read: the accounts' emails, and the environment values among the
+ * settings, which may be keys. */
+const PRIVATE = new Set<unknown>([reads['accounts.list'].resource, reads['settings.list'].resource]);
 
 const keys = (daemon: string) => ({ caller: `kept:caller:${daemon}`, cache: `kept:cache:${daemon}` });
 
@@ -58,7 +62,7 @@ export function keepData({ kv, daemon, store, qc }: { kv: KV; daemon: string; st
     const caller = store.caller();
     if (!caller) return;
     write(kv, k.caller, caller);
-    write(kv, k.cache, dehydrate(qc));
+    write(kv, k.cache, dehydrate(qc, { shouldDehydrateQuery: (q) => defaultShouldDehydrateQuery(q) && !PRIVATE.has(q.queryKey[2]) }));
   };
   const soon = () => {
     timer ??= setTimeout(save, SAVE_AFTER);

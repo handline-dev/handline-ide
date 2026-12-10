@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appLink, codeFrom, forgetToken, heldDevice, invite, loadToken, rememberCluster } from '#src/connection/pairing.ts';
 
 const FP = 'ab'.repeat(32);
@@ -80,5 +80,19 @@ describe('a token per cluster, as its doors change', () => {
     rememberCluster({ store: s, url: b, master: 'node-1', doors: [a, b] });
     forgetToken(s, a);
     expect(loadToken(s, b)).toBe('new');
+  });
+});
+
+describe('in the desktop app', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("the token is the shell's, and the page's storage gets none", () => {
+    vi.stubGlobal('window', { handline: { api: 1, token: () => 'tok' } });
+    const m = new Map<string, string>();
+    const s = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    const a = 'ws://100.64.0.1:7443/rpc';
+    expect(loadToken(s, a)).toBe('tok');
+    rememberCluster({ store: s, url: a, master: 'node-1', doors: [a] });
+    forgetToken(s, a);
+    expect(JSON.parse(m.get('cluster:node-1')!)).toEqual({ token: '', device: null, doors: [a] });
   });
 });

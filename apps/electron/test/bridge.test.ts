@@ -56,6 +56,17 @@ test('onFullScreen tells the state at once and each change, until it is stopped'
   assert.deepEqual(seen, [false, true, false]);
 });
 
+test("the page's token is the one at load, then the last the shell sent; '' is none", () => {
+  const push = new Map<string, (e: unknown, arg: unknown) => void>();
+  const ipc: Ipc = { invoke: async () => ({}), on: (c, f) => void push.set(c, f) };
+  const api = makeApi(ipc, { token: 'first' });
+  assert.equal(api.token!(), 'first');
+  push.get(CHANNELS.deviceToken)!(null, 'second');
+  assert.equal(api.token!(), 'second');
+  push.get(CHANNELS.deviceToken)!(null, '');
+  assert.equal(api.token!(), null);
+});
+
 test('onWake hears each wake until it is stopped', () => {
   const f = fakeIpc();
   const api = makeApi(f.ipc);

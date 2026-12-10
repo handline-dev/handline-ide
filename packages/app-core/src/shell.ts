@@ -255,6 +255,8 @@ export interface ShellApi {
   onFullScreen?(cb: (full: boolean) => void): () => void;
   /** The Mac woke from sleep. Returns the way to stop listening. */
   onWake?(cb: () => void): () => void;
+  /** This page's device token, null while the shell has none: kept in memory, never in the page's storage. */
+  token?(): string | null;
   /** The shell has a new device token for this page (after a first pairing, or a daemon started again), or '' with why it has none to
    *  give. Returns the way to stop listening. */
   onToken?(cb: (token: string, why: string | null) => void): () => void;

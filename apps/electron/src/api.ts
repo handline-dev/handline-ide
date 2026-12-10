@@ -7,7 +7,8 @@ export interface Ipc {
   on(channel: string, f: (event: unknown, arg: unknown, more?: unknown) => void): unknown;
 }
 
-export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
+/** `token` is the page's device token at load, null while there is none. */
+export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () => number; token?: string | null } = {}): ShellApi {
   // What comes before the page registered (a click, a link the app was opened with) is kept and delivered to the first listener.
   const waiting: NavigateTo[] = [];
   let listener: ((to: NavigateTo) => void) | null = null;
@@ -105,6 +106,7 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     leaveCluster: (id) => call(CHANNELS.leaveCluster, id),
     promoteCluster: (id) => call(CHANNELS.promoteCluster, id),
     onClusters: clusters.on,
+    token: () => (lastToken ?? token) || null,
     onToken(cb) {
       tokenListeners.add(cb);
       if (lastToken !== null) cb(lastToken, lastWhy);

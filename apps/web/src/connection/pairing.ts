@@ -1,5 +1,9 @@
 import { DaemonClient, RpcError, redeemPairing, webSocketTransport, type Transport } from '@handline/client';
 import type { KV } from '@handline/app-core/shared';
+import { shell } from '#src/shell.ts';
+
+/** The desktop shell holds this page's token, in memory: none is read from or written to the page's storage, a file on disk. */
+const heldByShell = (): boolean => !!shell()?.token;
 
 const key = (url: string) => `token:${url}`;
 // The device a token is for, by the address it was paired at; and per cluster (its master's node id) once the cluster named itself, with
@@ -42,11 +46,11 @@ const clusterOf = (store: KV | null, url: string): Held | null => {
 };
 
 /** A connected cluster named its master and doors: what this address holds is kept for the cluster with that door list, replacing the
- *  last one, and each door points to it. */
+ *  last one, and each door points to it. The desktop app's record has no token. */
 export function rememberCluster({ store, url, master, doors }: { store: KV | null; url: string; master: string; doors: string[] }): void {
   const was = clusterOf(store, url);
-  const token = read(store, key(url)) ?? was?.token;
-  if (!token) return;
+  const token = heldByShell() ? '' : (read(store, key(url)) ?? was?.token);
+  if (!token && !heldByShell()) return;
   const list = [...new Set([url, ...doors])];
   write(store, clusterKey(master), JSON.stringify({ token, device: read(store, deviceKey(url)) ?? was?.device ?? null, doors: list }));
   for (const d of list) write(store, doorKey(d), master);
@@ -65,8 +69,10 @@ export const needsToken = (url: string): boolean => {
   }
 };
 
-/** The token for `url`: its own, else its cluster's when the cluster listed this address as one of its doors. */
+/** The token for `url`: the shell's in the desktop app; in a browser its own, else its cluster's when the cluster listed this address as one of its doors. */
 export function loadToken(store: KV | null, url: string): string | null {
+  const held = shell()?.token;
+  if (held) return held();
   return read(store, key(url)) ?? (clusterOf(store, url)?.token || null);
 }
 
@@ -159,6 +165,7 @@ export async function pairWith({
 /** A refused token goes, its address's and its cluster's when the cluster holds that same token; the device id stays, so pairing again
  *  replaces that device. */
 export function forgetToken(store: KV | null, url: string): void {
+  if (heldByShell()) return;
   const refused = loadToken(store, url);
   const held = clusterOf(store, url);
   write(store, key(url), ''); // KV has no remove; an empty value reads as none

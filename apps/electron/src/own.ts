@@ -369,7 +369,9 @@ export function ownDaemon(o: OwnOptions): Own {
   draw();
   // The key stays in this process; the page gets the device token only, from its own origin's top frame.
   const tokens = keptToken(userHome, o.home, log);
-  let token: string | null = tokens.read()?.token ?? null;
+  const filed = tokens.read();
+  // Any other is about to be replaced; a joined home pairs with nothing at start, and keeps it for a Leave.
+  let token: string | null = filed?.memoryOnly || joinedOf(userHome, o.home) ? (filed?.token ?? null) : null;
   let ownHost: string | null = null;
   let failure: string | null = null;
   let settled = false; // ready() has ended: the token is what it will be, unless the daemon comes up later
@@ -425,8 +427,9 @@ export function ownDaemon(o: OwnOptions): Own {
     await owner.start();
     ownHost = onTailnet(o.listen) ? o.listen.split(':')[0] : null; // named even when nothing started: the page shows the reason (grant)
     if (owner.state !== 'running') return o.listen;
-    if (!joinedOf(userHome, o.home)) await pair(false); // a joined home's page uses the join's token (pageToken)
-    late.paired = true;
+    const joined = joinedOf(userHome, o.home) !== null;
+    if (!joined) await pair(false); // a joined home's page uses the join's token (pageToken)
+    late.paired = joined || token !== null;
     link.set('connected', { address: o.listen });
     return o.listen;
   }
