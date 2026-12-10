@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Event, OfficeLayout } from '@handline/client';
+import { setup, until } from '#src/helpers.ts';
+
+const layout = (w: number): OfficeLayout => ({
+  v: 1,
+  w,
+  d: 3,
+  wallH: 2,
+  entry: [1, 3],
+  flip: false,
+  floor: { x0: 0, z0: 0, x1: w, z1: 3 },
+  fixed: [],
+  fixed_solid: [],
+  pieces: [{ id: 'p1', kind: 'sofa', args: {}, shift: [0, 0], solid: [], bounds: { x0: 0, z0: 0, x1: 1, z1: 1 } }],
+  next: 1,
+});
+
+test('an office keeps what was offered till a change arranges it, then keeps that, and each step tells the office topic', async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const seen: Event[] = [];
+  client.onEvent((e) => seen.push(e));
+  await client.subscribe(['office']);
+  const workspace = daemon.spaces.list()[0].key;
+  const get = () => client.call('office.get', { workspace });
+  assert.deepEqual(await get(), { ...(await get()), version: 0, arranged: false, layout: null });
+  await client.call('office.offer', { workspace, layout: layout(4), request_id: 'o-1' });
+  await client.call('office.offer', { workspace, layout: layout(4), request_id: 'o-2' });
+  assert.equal((await get()).version, 1);
+  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'move', piece: 'p1', by: [2, 1] }], request_id: 'o-3' });
+  await client.call('office.offer', { workspace, layout: layout(5), request_id: 'o-4' });
+  const now = await get();
+  assert.deepEqual([now.version, now.arranged, now.layout?.w, now.layout?.pieces[0].shift], [2, true, 4, [2, 1]]);
+  await until(() => seen.filter((e) => e.type === 'office.changed').length === 2, 'office.changed');
+  client.close();
+});

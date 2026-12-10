@@ -40,6 +40,7 @@ import { moduleCall } from '#src/modules.ts';
 import { FakeScreens } from '#src/screens.ts';
 import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
+import { FakeOffices } from '#src/office.ts';
 
 export class FakeDaemon {
   readonly sessions = new Map<string, Session>();
@@ -73,6 +74,7 @@ export class FakeDaemon {
   readonly spaces: FakeWorkspaces = new FakeWorkspaces(this);
   /** The kept rules: workspace.rules and the owner's workspace.rule.set. */
   readonly rules = new FakeRules(this);
+  readonly offices = new FakeOffices(this);
   /** An agent's role, standing context and memory notes: agent.context and agent.memory, and the owner's writes to them. */
   readonly context = new FakeAgentContext(this);
   /** The recurring messages schedules.list gives; a seed or a test puts its rows in. */

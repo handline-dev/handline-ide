@@ -37,6 +37,7 @@ import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
+import { useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
 const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
@@ -82,7 +83,11 @@ export function Inside(props: Props) {
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);
   const desks = useToDesks(crowd);
-  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, where: room });
+  // The HQ and an example office are drawn as the town fits them; a team's office as the daemon keeps it.
+  const kept = !demo && !house.hq;
+  const { arranged, held } = useKeptOffice(house.key, kept);
+  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, arranged, where: room });
+  useOfferOffice({ workspace: house.key, held, drawn: kept ? drawn?.plan.offer : null });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InBar side="left">
@@ -98,6 +103,7 @@ export function Inside(props: Props) {
             name={house.name}
             fixed={house.hq}
             density={density}
+            arranged={!!arranged}
             onDensity={setDensity}
             onPick={() => void pickLayout(density, (d) => <Preview house={house} shown={d} />).then((d) => d && setDensity(d))}
             onReroll={reroll}

@@ -159,7 +159,7 @@ describe('an office laid out by the worker', () => {
   };
   const house = (activity: string) =>
     ({ key: 'h', turn: 0, people: [{ key: 'a', name: 'a', activity, queue: 0, cached: false }] }) as unknown as House;
-  const input = (activity: string) => ({ house: house(activity), dark: '', density: 'roomy' as const, layout: 0 });
+  const input = (activity: string) => ({ house: house(activity), dark: '', density: 'roomy' as const, layout: 0, arranged: null });
   const floor = squaresOf({ w: 4, d: 4, solid: [], tile: 0.5 });
   const plan = {
     start: 2,

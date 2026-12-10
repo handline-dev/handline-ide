@@ -3,6 +3,7 @@ import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { DENSITIES, fittedRoom } from '#src/town/fit.ts';
 import { keptOf, keptRoom } from '#src/town/kept.ts';
+import { keptOfLayout, offerOf, sameLayout } from '#src/town/offer.ts';
 import { SQUARE, type Room } from '#src/town/room.ts';
 import { placeOf } from '#src/town/steady.ts';
 import { footprints } from '#src/town/scene3d.ts';
@@ -82,5 +83,20 @@ describe('keptRoom', () => {
     expect(again.blocks.length).toBe(room.blocks.length);
     expect(changed.length).toBeGreaterThan(0);
     for (const b of changed) expect(b.part ?? '').toMatch(/@1,-2$/);
+  });
+
+  it('draws an office the daemon keeps as it was offered, and an offer read back is the same offer', () => {
+    const sorted = (r: Room) => r.blocks.map((b) => JSON.stringify(b)).sort();
+    for (const density of DENSITIES) {
+      const h = house(5, 1);
+      const room = fittedRoom({ house: h, density });
+      const offered = offerOf(room, h)!;
+      const back = JSON.parse(JSON.stringify(offered)) as typeof offered;
+      expect(sameLayout(offered, { ...back, w: back.w })).toBe(true);
+      expect(sameLayout(offered, { ...back, next: back.next + 1 })).toBe(false);
+      const again = keptRoom({ kept: keptOfLayout(back), house: h });
+      expect(sorted(again), density).toEqual(sorted(room));
+      expect(where(again), density).toEqual(where(room));
+    }
   });
 });

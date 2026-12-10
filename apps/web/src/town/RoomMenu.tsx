@@ -20,6 +20,8 @@ export function RoomMenu(props: {
   name: string;
   fixed?: boolean;
   density: Density;
+  /** Arranged by hand: drawn as arranged, whatever the layout picked. */
+  arranged?: boolean;
   onDensity: (d: Density) => void;
   /** Opens the layouts to pick from (LayoutPick.tsx). */
   onPick: () => void;
@@ -41,7 +43,7 @@ export function RoomMenu(props: {
   );
 }
 
-function Room({ team, name, density, onPick, onReroll }: Parameters<typeof RoomMenu>[0]) {
+function Room({ team, name, density, arranged, onPick, onReroll }: Parameters<typeof RoomMenu>[0]) {
   const set = useWrite('workspace.set');
   const [typed, setTyped] = useState(name);
   const rename = () => {
@@ -59,11 +61,13 @@ function Room({ team, name, density, onPick, onReroll }: Parameters<typeof RoomM
       <Field label="Name">
         <Input value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={rename} onKeyDown={renameOnEnter} />
       </Field>
-      <Button variant="soft" onClick={onPick}>
-        <LayoutGrid size={14} />
-        Layout: {WORD[density]}
-      </Button>
-      {density === 'roomy' && (
+      {!arranged && (
+        <Button variant="soft" onClick={onPick}>
+          <LayoutGrid size={14} />
+          Layout: {WORD[density]}
+        </Button>
+      )}
+      {!arranged && density === 'roomy' && (
         <Button variant="soft" onClick={onReroll}>
           <Dices size={14} />
           Another layout

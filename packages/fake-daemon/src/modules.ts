@@ -29,6 +29,7 @@ import { taskCall } from '#src/taskcall.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
+import type { FakeOffices } from '#src/office.ts';
 
 /** What the areas need of the daemon that hosts them. */
 export interface ModuleHost {
@@ -40,6 +41,7 @@ export interface ModuleHost {
   readonly work: FakeWork;
   readonly spaces: FakeWorkspaces;
   readonly rules: FakeRules;
+  readonly offices: FakeOffices;
   readonly context: FakeAgentContext;
   readonly schedules: FakeSchedules;
   readonly screens: FakeScreens;
@@ -150,6 +152,8 @@ const AREAS: Area[] = [
   ({ d, method, p, ok }) => (d.work.owns(method) ? { value: d.work.call(method, p, ok) } : null),
   ({ d, c, method, p, ok }) => (d.spaces.owns(method) ? { value: d.spaces.call({ method, p, ok, actor: d.actor(c) }) } : null),
   ({ d, c, method, p, ok }) => (d.rules.owns(method) ? { value: d.rules.call({ method, p, ok, actor: d.actor(c) }) } : null),
+  ({ d, c, method, p, ok }) =>
+    d.offices.owns(method) ? { value: d.offices.call({ method, p, ok, actor: d.actor(c), owner: c.role === 'owner' }) } : null,
   ({ d, c, method, p, ok }) => (d.context.owns(method) ? { value: d.context.call({ method, p, ok, actor: d.actor(c) }) } : null),
   (call) => (call.method === 'screen.close' ? { value: closeScreen(call) } : null),
   ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),

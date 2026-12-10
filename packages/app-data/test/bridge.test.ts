@@ -257,6 +257,16 @@ describe('accounts, status, operations, devices, prompts', () => {
     expect(stale(['d', D, 'devices'])).toBe(true);
     expect(stale(['d', D, 'nodes'])).toBe(true);
   });
+  it("an office change reads that office and its changes again, and no other workspace's", () => {
+    for (const w of ['a', 'b']) {
+      qc.setQueryData(['d', D, 'office', w], { version: 1 });
+      qc.setQueryData(['d', D, 'office-changes', w], { changes: [] });
+    }
+    apply('office.changed', { workspace: 'a', version: 2, change: 1, by: 'founder', said: '' }, { topic: 'office' });
+    expect(stale(['d', D, 'office', 'a'])).toBe(true);
+    expect(stale(['d', D, 'office-changes', 'a'])).toBe(true);
+    expect(stale(['d', D, 'office', 'b'])).toBe(false);
+  });
 });
 
 describe('gap and reconnect', () => {

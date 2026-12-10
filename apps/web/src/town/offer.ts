@@ -1,9 +1,9 @@
 // An office as the daemon keeps it (contract OfficeLayout): the layout it was drawn from, each piece with an id and its footprints, solid
 // what one walks round and bounds all of it, so the daemon checks a change without drawing anything (go/internal/office).
 import type { Methods } from '@handline/client';
-import { keptOf } from '#src/town/kept.ts';
+import { keptOf, type Kept } from '#src/town/kept.ts';
 import type { House } from '#src/town/model.ts';
-import { redraw } from '#src/town/pieces.ts';
+import { redraw, type Json } from '#src/town/pieces.ts';
 import { crew, FRONT, pen, SQUARE, type Block, type Room } from '#src/town/room.ts';
 
 export type OfficeLayout = Methods['office.offer']['params']['layout'];
@@ -38,3 +38,40 @@ export function offerOf(room: Room, house: House): OfficeLayout | null {
     next: pieces.length,
   };
 }
+
+/** A layout the daemon keeps, as the town draws it (kept.ts keptRoom): it keeps no place among the fixed blocks, so each piece is
+ *  drawn after them. */
+export function keptOfLayout(layout: OfficeLayout): Kept {
+  const { w, d, wallH, entry, flip } = layout;
+  const fixed = layout.fixed as unknown as Kept['fixed'];
+  return {
+    fixed,
+    pieces: layout.pieces.map(({ kind, args, shift }) => ({
+      at: fixed.length,
+      kind,
+      args: args as { [k: string]: Json },
+      shift: [shift[0] ?? 0, shift[1] ?? 0],
+    })),
+    flip,
+    w,
+    d,
+    wallH,
+    entry: [entry[0], entry[1]],
+  };
+}
+
+/** Plain data in one key order, so two layouts compare by what they hold. */
+const ordered = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(ordered)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.entries(v)
+            .filter(([, x]) => x !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, x]) => [k, ordered(x)]),
+        )
+      : v;
+
+/** Whether two layouts hold the same, whatever order their keys came in. */
+export const sameLayout = (a: OfficeLayout | null, b: OfficeLayout | null) => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));

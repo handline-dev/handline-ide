@@ -130,6 +130,11 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: qk.resource(d, 'node.status') });
     reread(qc, { queryKey: qk.resource(d, 'devices.list') });
   },
+  'office.changed': ({ qc, d }, e) => {
+    const { workspace } = data<{ workspace: string }>(e);
+    reread(qc, { queryKey: keyOf(d, 'office.get', { workspace }) });
+    reread(qc, { queryKey: keyOf(d, 'office.changes', { workspace }) });
+  },
   'prefs.changed': ({ qc, d }, e) => put<Prefs>({ qc, key: qk.prefs(d), value: data<Prefs>(e), cursor: e.cursor }),
   // The daemon's warnings come and go only here; any change to the Requests view is one of these.
   'for_you.opened': forYou,
