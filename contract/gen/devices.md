@@ -6,8 +6,12 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
 | `devices.list` | member |  | none | `{devices, push_platforms}` |  |  | `devices`, fed by devices |
-| `device.pair` | member | yes | `name?`, `ttl_s?`, `person?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link}` | `refused` | network | decided: pair |
-| `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `request_id` | `Accepted & {token, device, node}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
+| `device.pair` | member | yes | `name?`, `ttl_s?`, `person?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay}` | `refused` | network | decided: pair |
+| `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
+| `signin.status` | owner |  | `wait_s?` | `{signed_in, email, owner, pending, error}` |  |  | not cached |
+| `signin.start` | owner | yes | `code?`, `request_id` | `{signed_in, email, owner, pending, error}` | `refused` | signin | decided: sign in |
+| `signin.out` | owner | yes | `request_id` | `Accepted` |  |  | decided: sign out |
+| `device.relay` | member | yes | `enc_pub`, `renew?`, `request_id` | `{relay}` | `refused`, `not_found` | device | not from the app |
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: revoke |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `devices.update_all` | agent | yes | `request_id` | `{updated, refused}` | `refused` | build | decided: update all |
@@ -41,6 +45,22 @@ Make a one-time pairing code. Founder only. The code is single use and expires: 
 ### `device.redeem`
 
 Trade a pairing code for a device token. The only method an unpaired network caller may call. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which, with words a person reads ("This link is no longer valid: make a new one on the other Mac (Connect a device)"), which the app shows as they are; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server of the code's person that joined before (the same node id, or the same machine) joins again: it keeps its device id and node, its device takes the new token, name and address, its old token's connections close, and it is On. A node id this master has as another person's machine, or as its own, is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing).
+
+### `signin.status`
+
+Whether this master is signed in at the account server, which a device on another network needs, and a sign-in in progress. Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, signed out) or the wait ends, so the app follows a sign-in without polling.
+
+### `signin.start`
+
+Sign this master in at the account server: Connect a device, the first time a device elsewhere is connected. With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its cluster's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`.
+
+### `signin.out`
+
+Sign this master out of the account server: it leaves the relay and is removed from the account's devices. The devices joined over the relay reach this master only on the same network until it signs in again.
+
+### `device.relay`
+
+A paired device's own call for its place on the relay. A device paired before its master signed in is registered at the account server on its first call; every call answers the owner machines' public keys as they are now, so a device keeps reaching a master that moved. relay is null while the master is not signed in. Only a paired device calls it, gate `device`.
 
 ### `device.revoke`
 

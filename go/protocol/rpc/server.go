@@ -86,11 +86,13 @@ type Server struct {
 	// Gate, when set, lets each write in or refuses it (a master handing over to another takes no writes), and counts those running.
 	Gate *WriteGate
 	// Tally, when set, counts each call this server answers.
-	Tally        *Tally
-	capabilities []func() map[string]any
-	methods      map[string]Method
-	order        []string
-	founder      string
+	Tally *Tally
+	// SameNetworkOnly, when set, names the methods a connection through the relay is refused (live screens): only text crosses it.
+	SameNetworkOnly func(method string) bool
+	capabilities    []func() map[string]any
+	methods         map[string]Method
+	order           []string
+	founder         string
 }
 
 // baseCapabilities is what hello reports under capabilities before any feature adds its own: one entry per line, in alphabetical order,
@@ -228,6 +230,12 @@ func (c *Conn) Root() *Conn {
 
 // HelloClient is the client the connection's hello named.
 func (c *Conn) HelloClient() string { return c.helloClient }
+
+// RelayDoor is the Door of a connection that came through the relay (ServeNet): another device's stream, end to end encrypted.
+const RelayDoor = "relay"
+
+// SameNetworkOnly is the refusal of what does not cross the relay.
+const SameNetworkOnly = "same network only"
 
 // NetGate is what a network server knows of paired devices: a call from a connection that no device token
 // opened is refused before any method runs.
@@ -562,6 +570,9 @@ func (c *Conn) route(msg any) (routed, error) {
 		c.logRefusal(name, m.Role)
 		return routed{}, Refused(fmt.Sprintf("%s is for a %s or above; this caller is %s", name, m.Role, c.Caller.Role), "role", "")
 	}
+	if c.Door == RelayDoor && c.srv.SameNetworkOnly != nil && c.srv.SameNetworkOnly(name) {
+		return routed{}, Refused(SameNetworkOnly, "relay", "")
+	}
 	sentKey := ""
 	if m.Write {
 		sentKey = paramsKey(params)
@@ -574,7 +585,7 @@ func (c *Conn) route(msg any) (routed, error) {
 	beside := m.Waits || m.Read
 	at := c
 	if beside {
-		at = &Conn{srv: c.srv, tr: c.tr, Pid: c.Pid, Remote: c.Remote, Caller: c.Caller, saidHello: c.saidHello, done: c.done,
+		at = &Conn{srv: c.srv, tr: c.tr, Pid: c.Pid, Remote: c.Remote, Door: c.Door, Caller: c.Caller, saidHello: c.saidHello, done: c.done,
 			helloClient: c.helloClient, cwd: c.cwd, root: c.Root()}
 	}
 	return routed{waits: beside, read: m.Read && !m.Waits, on: at, run: func() (any, error) {

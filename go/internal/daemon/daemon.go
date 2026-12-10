@@ -84,8 +84,10 @@ type Config struct {
 	Log               func(format string, args ...any)
 	Auth              authority.Authority // nil: the protected store of Home
 
-	WebDir    string // the built web UI the listener serves on its own origin; empty serves none
-	Advertise string // the host:port a pairing code names, when it differs from where the listener binds
+	WebDir string // the built web UI the listener serves on its own origin; empty serves none
+	// AccountServer is where a sign-in on this master goes (https://host); "" for $HANDLINE_ACCOUNT_SERVER, else Handline's own.
+	AccountServer string
+	Advertise     string // the host:port a pairing code names, when it differs from where the listener binds
 	// AddressesHome is the home whose network_addresses the doors serve, "" for Home: a cluster engine serves those of its Mac's own
 	// daemon, a fact about the machine, read live so a change in that home's Settings reaches the engine at its next relisten.
 	AddressesHome string
@@ -195,6 +197,7 @@ type Daemon struct {
 	ln        net.Listener
 	local     *rpc.Server
 	net       *netDoors
+	signin    signIn           // the owner's sign-in at the account server, while one is in progress
 	dev       *devices.Manager // nil unless the network listener is on
 	backs     portBacks        // the /port relays waiting for their runner's back-dial
 	app       appShell         // the Mac app around this daemon, as its shell tells it
@@ -490,7 +493,9 @@ func (d *Daemon) readsEnv() reads.Env {
 			}
 			return d.nodes.MinutesAtOrOver(node, d.nodes.Now(), pct)
 		}
-		renv.MoveOffer = func() bool { return (&settings.Settings{Home: d.cfg.Home}).Flag(nodes.MoveOfferKey, nodes.MoveOfferDefault) }
+		renv.MoveOffer = func() bool {
+			return (&settings.Settings{Home: d.cfg.Home}).Flag(nodes.MoveOfferKey, nodes.MoveOfferDefault)
+		}
 		renv.NodeNewest = d.newestVersion
 		renv.NodeUpdating, renv.ClusterUpdate = d.nodeUpdating, d.updateView
 		renv.NodeBlockers = func(node string, clis []string) any { return d.nodes.Blockers(node, clis) }
@@ -575,6 +580,8 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	runs.Register(s, d.runs, d.leases.View)
 	schedules.Register(s, d.cfg.Home)
 	s.Register("connection.addresses", rpc.Method{Handler: d.connectionAddresses, Read: true})
+	s.SameNetworkOnly = sameNetworkOnly
+	d.registerSignIn(s)
 	stream.StampCursor(s, d.hub.Log)
 	return s
 }

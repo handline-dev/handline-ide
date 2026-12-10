@@ -1,0 +1,139 @@
+package daemon
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/accountsrv/accounttest"
+	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/relay"
+	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/devices"
+)
+
+// startSignedIn is a master signed in at a test account server, its relay door open.
+func startSignedIn(t *testing.T) (*Daemon, *accounttest.Server) {
+	t.Helper()
+	t.Setenv("HANDLINE_AGENT", "")
+	as := accounttest.Start()
+	t.Cleanup(as.Close)
+	cfg := tlsConfig(t, t.TempDir())
+	cfg.Auth = fakeAuth{key: "k", agent: "a"}
+	cfg.AccountServer = as.URL
+	d, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	return d, as
+}
+
+func signedIn(t *testing.T, d *Daemon) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(hangWait)
+	for {
+		st, changed := d.signInStatus()
+		if st["signed_in"] == true || time.Now().After(deadline) {
+			return st
+		}
+		select {
+		case <-changed:
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func TestADeviceCodeSignInOpensTheRelayDoor(t *testing.T) {
+	d, as := startSignedIn(t)
+	st, err := d.startSignIn("")
+	pending, _ := st.(map[string]any)["pending"].(map[string]any)
+	if err != nil || pending["user_code"] != "TESTCODE" {
+		t.Fatalf("%v %v", st, err)
+	}
+	if got := signedIn(t, d); got["signed_in"] != true || got["owner"] != true || got["email"] != "owner@example.com" {
+		t.Fatalf("not signed in: %v", got)
+	}
+	d.net.mu.Lock()
+	open := d.net.relay != nil
+	d.net.mu.Unlock()
+	key, _ := accountsrv.StaticKey(d.cfg.Home)
+	if ds := as.Devices(); !open || len(ds) != 1 || !ds[0].Owner || ds[0].EncPub != relay.EncodeKey(key.Public) {
+		t.Fatalf("relay door open %v, devices %+v", open, ds)
+	}
+}
+
+// A machine on another network joins with the link: its door does not answer, so it reaches the master over the relay, sealed to the
+// master's key, and keeps its own key there; only text crosses, and revoking it removes it at the account server.
+func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
+	d, as := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	q, ok := d.relayLink()
+	if !ok || q.Get("nk") == "" || q.Get("tk") == "" || q.Get("as") != as.URL {
+		t.Fatalf("link: %v %v", q, ok)
+	}
+	code, _, _ := d.dev.PairAt(time.Minute, devices.Door{}, "")
+	link := "https://127.0.0.1:1/#pair=" + url.QueryEscape(code) + "&" + q.Encode() // a door nobody answers at
+
+	home := t.TempDir()
+	t.Cleanup(func() { _ = joined.Forget(home); _ = joined.ForgetBoard(home); _ = accountsrv.Forget(home) })
+	m, err := hlclient.Join(home, link, "far", "server", "n-far", "hw-far")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk, _ := accountsrv.StaticKey(d.cfg.Home)
+	k, ok := accountsrv.Load(home)
+	if !ok || !k.Owner || k.Server != as.URL || !slices.Contains(m.Keys, relay.EncodeKey(mk.Public)) || len(m.Keys) != 2 { // its own too
+		t.Fatalf("kept %+v %v, keys %v", k, ok, m.Keys)
+	}
+	if d.accountDevice(m.Device) != k.Device {
+		t.Fatalf("the master keeps %q for the device, the account server %q", d.accountDevice(m.Device), k.Device)
+	}
+
+	ws, err := hlclient.DialRelayDoor(home, "/rpc", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	c := &wsClient{t: t, ws: ws}
+	if r := c.ask(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"test/1","protocol":1,"token":"` + m.Token + `"}}`); r["result"] == nil {
+		t.Fatalf("hello over the relay: %v", r)
+	}
+	r := c.ask(`{"jsonrpc":"2.0","id":2,"method":"screen.attach","params":{"agent":"a"}}`)
+	if b, _ := json.Marshal(r); !strings.Contains(string(b), "same network only") {
+		t.Fatalf("a live screen over the relay: %v", r)
+	}
+	if r := c.ask(`{"jsonrpc":"2.0","id":3,"method":"devices.list","params":{}}`); r["result"] == nil {
+		t.Fatalf("text over the relay: %v", r)
+	}
+	if _, err := hlclient.DialRelayDoor(home, "/port?node=n&port=1", nil); err == nil || !strings.Contains(err.Error(), "bad handshake") {
+		t.Fatalf("an agent's web page over the relay: %v", err)
+	}
+	for _, p := range as.Relay.Seen() {
+		if bytes.Contains(p, []byte(m.Token)) || bytes.Contains(p, []byte("hello")) {
+			t.Fatal("the relay saw plaintext")
+		}
+	}
+
+	if found, err := d.dev.Revoke(m.Device); !found || err != nil {
+		t.Fatal(found, err)
+	}
+	deadline := time.Now().Add(hangWait)
+	for gone := false; !gone; {
+		gone = true
+		for _, dv := range as.Devices() {
+			gone = gone && dv.ID != k.Device
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the revoked device is still at the account server")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

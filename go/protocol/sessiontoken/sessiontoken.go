@@ -27,6 +27,7 @@ import (
 const (
 	NS        = "session-tokens" // the store folder keeps its name; renaming it would orphan the records
 	FounderNS = "founder-keys"   // the daemon's key for the founder's own callers; hidden from sessions
+	RelayNS   = "relay-keys"     // this home's account server grant and its static key for the relay; hidden from sessions
 	maxDepth  = 64
 )
 
@@ -244,13 +245,14 @@ func (t *Tokens) Chain(pid int) []Ancestor {
 
 // HiddenFolders are the key folders a session must not read, the founder's secrets among them.
 func (t *Tokens) HiddenFolders() []string {
-	return []string{filepath.Join(t.Store.Root, FounderNS), filepath.Join(t.Store.Root, secrets.NS)}
+	return []string{filepath.Join(t.Store.Root, FounderNS), filepath.Join(t.Store.Root, secrets.NS), filepath.Join(t.Store.Root, RelayNS)}
 }
 
 // EnsureKeyFolders makes the folders exist before a launch hides them; quietly nothing when the store is unwritable.
 func (t *Tokens) EnsureKeyFolders() {
 	_ = t.Store.Ensure(FounderNS)
 	_ = t.Store.Ensure(secrets.NS)
+	_ = t.Store.Ensure(RelayNS)
 }
 
 func newKey() string {

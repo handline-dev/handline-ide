@@ -45,3 +45,27 @@ unloaded. Two limits, both settings of the relay:
 - A cap in bytes a second per account, always on. A second's worth may pass at once, and one frame larger than that
   passes when the account owes nothing; after that the sender is answered `slow`.
 - Past the token's monthly `allowance` (when not 0) the account is held to a lower rate, the slowed rate.
+
+## Between devices
+
+Inside a frame's payload, two devices talk end to end; the relay cannot read it. A dialing device (a joined machine, the
+app, a phone) opens a session with its master, and streams inside the session, each carrying what a TCP connection to the
+master's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/relay`.
+
+- **Keys:** every machine and app has a static X25519 key, kept in the protected store's `relay-keys` folder, which no
+  agent session reads. Its public key is `enc_pub` at the account server. The pairing link carries the master's public
+  key, and a joined device is given every owner machine's, so it reaches a master that moved with no new pairing.
+- **Session:** Noise `Noise_IK_25519_ChaChaPoly_SHA256`, prologue the ASCII bytes `handline relay v1`. The dialer is
+  the initiator and knows the master's static key; only the device holding that key can answer, so the dialer needs to
+  know no relay device id: it sends a hello sealed to each key it trusts to every `owner` peer on the relay. The master
+  takes any dialer; what it may do is its device token's to say inside the session.
+- **Payload:** one byte of type, the session id (4 bytes, big endian, the dialer's pick), then a Noise message: `1` the
+  dialer's handshake message, `2` the master's answer, `3` a transport message. A new hello from a device replaces its
+  session.
+- **Inside a transport message:** the stream id (4 bytes, big endian; the dialer's, odd from 1), one byte of op, and
+  for op `2` the stream's bytes, at most 65,514 a message: `1` open, `2` data, `3` close (both ways). There is no flow
+  control: a reader that falls 16 MiB behind ends its stream.
+- **A lost frame** (`gone`, `slow`, the peer leaving, the link ending) ends the session and its streams, since the Noise
+  nonces of what follows no longer match; the dialer opens a new one.
+- **Text only:** on a relayed stream the master answers the board, chat, terminal, files and diffs, and a Ready's
+  pictures; live screens and agent web pages answer `same network only`.

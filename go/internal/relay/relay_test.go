@@ -1,0 +1,214 @@
+package relay
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/handline/handline/go/internal/relay/relaytest"
+)
+
+type fakeRelay struct {
+	*relaytest.Relay
+	srv *httptest.Server
+}
+
+func newFakeRelay(t *testing.T) *fakeRelay {
+	r := relaytest.New()
+	mux := http.NewServeMux()
+	mux.Handle("/v1/relay", r)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return &fakeRelay{Relay: r, srv: srv}
+}
+
+func token(s string) func() (string, error) { return func() (string, error) { return s, nil } }
+
+func renewing(s string) func(bool) (string, error) {
+	return func(bool) (string, error) { return s, nil }
+}
+
+func keypair(t *testing.T) Keypair {
+	k, err := NewKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// master keeps an owner machine on r with key, serving an echo on every stream; stop ends it.
+func master(t *testing.T, r *fakeRelay, device string, key Keypair) (stop func()) {
+	ln := NewListener()
+	quit := make(chan struct{})
+	go Keep(r.srv.URL, renewing(device+":owner"), key, ln, quit, t.Logf)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { _, _ = io.Copy(c, c); c.Close() }()
+		}
+	}()
+	var once sync.Once
+	stop = func() { once.Do(func() { close(quit); ln.Close() }) }
+	t.Cleanup(stop)
+	return stop
+}
+
+func dialer(r *fakeRelay, device string, keys ...[]byte) *Dialer {
+	return &Dialer{Base: r.srv.URL, Token: token(device + ":device"), Key: Keypair{}, Keys: func() [][]byte { return keys }}
+}
+
+func dial(t *testing.T, d *Dialer) net.Conn {
+	t.Helper()
+	if d.Key.Public == nil {
+		d.Key = keypair(t)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := d.DialContext(ctx, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+func echo(t *testing.T, c net.Conn, b []byte) {
+	t.Helper()
+	go func() { _, _ = c.Write(b) }()
+	got := make([]byte, len(b))
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadFull(c, got); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, b) {
+		t.Fatal("the echo differs from what was sent")
+	}
+}
+
+func TestADeviceReachesItsMasterEndToEndAndTheRelaySeesOnlyCiphertext(t *testing.T) {
+	r := newFakeRelay(t)
+	mk := keypair(t)
+	master(t, r, "m1", mk)
+	d := dialer(r, "phone", mk.Public)
+	c := dial(t, d)
+	secret := []byte("the board says: ship it")
+	echo(t, c, secret)
+	big := bytes.Repeat([]byte("0123456789abcdef"), 1<<16) // 1 MiB, many transport messages
+	echo(t, dial(t, d), big)
+	echo(t, c, []byte("still open beside another"))
+	for _, p := range r.Seen() {
+		if bytes.Contains(p, []byte("ship it")) || bytes.Contains(p, []byte("0123456789abcdef")) {
+			t.Fatal("the relay saw plaintext")
+		}
+	}
+}
+
+func TestADialRefusesAMasterWithAnotherKey(t *testing.T) {
+	r := newFakeRelay(t)
+	master(t, r, "m1", keypair(t))
+	d := dialer(r, "phone", keypair(t).Public)
+	d.Key = keypair(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if _, err := d.DialContext(ctx, "", ""); !errors.Is(err, ErrNoMaster) {
+		t.Fatalf("got %v, want ErrNoMaster", err)
+	}
+}
+
+func TestAMovedMasterIsReachedWithTheKeysTheDeviceKeeps(t *testing.T) {
+	r := newFakeRelay(t)
+	k1, k2 := keypair(t), keypair(t)
+	stop := master(t, r, "m1", k1)
+	d := dialer(r, "phone", k1.Public, k2.Public)
+	c := dial(t, d)
+	echo(t, c, []byte("before"))
+	stop()
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil {
+		t.Fatal("a stream outlived its master")
+	}
+	master(t, r, "m2", k2)
+	echo(t, dial(t, d), []byte("after"))
+}
+
+func TestADroppedFrameEndsTheSessionAndTheNextDialMakesANewOne(t *testing.T) {
+	r := newFakeRelay(t)
+	mk := keypair(t)
+	master(t, r, "m1", mk)
+	d := dialer(r, "phone", mk.Public)
+	c := dial(t, d)
+	echo(t, c, []byte("one"))
+	r.SlowNext()
+	_, _ = c.Write([]byte("dropped"))
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(make([]byte, 8)); !errors.Is(err, ErrSessionEnded) {
+		t.Fatalf("got %v, want ErrSessionEnded", err)
+	}
+	echo(t, dial(t, d), []byte("two"))
+}
+
+func TestHTTPAndAWebSocketRunOverTheRelay(t *testing.T) {
+	r := newFakeRelay(t)
+	mk := keypair(t)
+	ln := NewListener()
+	quit := make(chan struct{})
+	t.Cleanup(func() { close(quit); ln.Close() })
+	go Keep(r.srv.URL, renewing("m1:owner"), mk, ln, quit, t.Logf)
+	up := websocket.Upgrader{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/hi", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "hello over the relay") })
+	mux.HandleFunc("/ws", func(w http.ResponseWriter, req *http.Request) {
+		ws, err := up.Upgrade(w, req, nil)
+		if err != nil {
+			return
+		}
+		defer ws.Close()
+		for {
+			typ, m, err := ws.ReadMessage()
+			if err != nil {
+				return
+			}
+			_ = ws.WriteMessage(typ, m)
+		}
+	})
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { srv.Close() })
+
+	d := dialer(r, "laptop", mk.Public)
+	d.Key = keypair(t)
+	client := &http.Client{Transport: &http.Transport{DialContext: d.DialContext}, Timeout: 5 * time.Second}
+	resp, err := client.Get("http://master/hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(body) != "hello over the relay" {
+		t.Fatalf("body %q", body)
+	}
+	wd := websocket.Dialer{NetDialContext: d.DialContext, HandshakeTimeout: 5 * time.Second}
+	ws, resp, err := wd.Dial("ws://master/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	defer ws.Close()
+	_ = ws.WriteMessage(websocket.TextMessage, []byte(`{"method":"hello"}`))
+	_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, m, err := ws.ReadMessage(); err != nil || string(m) != `{"method":"hello"}` {
+		t.Fatalf("got %q, %v", m, err)
+	}
+}

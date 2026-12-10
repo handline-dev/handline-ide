@@ -64,3 +64,15 @@ func RenameDevice(q Q, id, name string) (found, taken bool, err error) {
 	}
 	return here > 0, here > 0, nil
 }
+
+// AccountDevice is device id's id at the account server, "" while it has none.
+func AccountDevice(q Q, id string) (acct string, err error) {
+	err = q.QueryRow("SELECT COALESCE(MAX(account_device), '') FROM devices WHERE id = ?", id).Scan(&acct)
+	return acct, err
+}
+
+// SetAccountDevice keeps acct as device id's id at the account server.
+func SetAccountDevice(q Q, id, acct string) error {
+	_, err := q.Exec("UPDATE devices SET account_device = ? WHERE id = ?", acct, id)
+	return err
+}

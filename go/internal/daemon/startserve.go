@@ -151,6 +151,7 @@ func (d *Daemon) wireDevices() {
 	}
 	d.dev.MakeMaster = d.makeMaster
 	d.dev.PushPlatforms = d.push.Platforms()
+	d.wireRelay()
 }
 
 // makeMaster asks the runner of device to take over as the master.
@@ -233,10 +234,12 @@ func (d *Daemon) firstLook() (*watcher.Watcher, chan stream.Entry) {
 func (d *Daemon) listen() error {
 	cfg := d.cfg
 	if cfg.Listen != "" { // before the local socket serves, so no call reads d.net while it is set
-		if _, err := listenNetwork(cfg, d); err != nil {
+		n, err := listenNetwork(cfg, d)
+		if err != nil {
 			d.Close()
 			return err
 		}
+		n.startRelay()
 		if d.moves() {
 			if err := d.keepOwnDoor(); err != nil {
 				cfg.Log("master: its door was not kept: %v", err)
