@@ -67,6 +67,27 @@ test('hl device join gets a link: the one pasted, or one made from the address a
   assert.throws(() => joinLink({ link: 'https://example.com' }));
 });
 
+test("a signed-in master's link keeps the relay for hl device join, and needs no trusted address", () => {
+  const relay = '&as=https%3A%2F%2Facct.test&nk=KEY&tk=TICKET';
+  assert.equal(
+    joinLink({ link: `https://mac.local:7443/#pair=abc&fp=${FP}${relay}` }),
+    `handline://pair?host=mac.local%3A7443&code=abc&fp=${FP}&nk=KEY&tk=TICKET&as=https%3A%2F%2Facct.test`,
+  );
+  assert.deepEqual(offerFrom({ link: 'https://192.168.1.5:7443/#pair=abc&nk=KEY&tk=TICKET' }), {
+    host: '192.168.1.5:7443',
+    fingerprint: null,
+    code: 'abc',
+    relay: { nk: 'KEY', tk: 'TICKET' },
+  });
+  assert.equal(
+    joinLink({ link: 'handline://pair?host=192.168.1.5%3A7443&code=abc&nk=KEY&tk=TICKET' }),
+    'handline://pair?host=192.168.1.5%3A7443&code=abc&nk=KEY&tk=TICKET',
+  );
+  assert.throws(() => joinLink({ link: 'https://192.168.1.5:7443/#pair=abc&nk=KEY' }), /Tailscale/);
+  assert.throws(() => joinLink({ link: 'https://mac.local:7443/#pair=abc&fp=%26host%3Devil&nk=KEY&tk=TICKET' }), /fingerprint/);
+  assert.throws(() => joinLink({ link: 'https://evil.test/?code=abc&nk=KEY&tk=TICKET' }));
+});
+
 test('the link remembers the version as the short sha', () => {
   const l = new Link();
   l.setVersion('0123456789abcdef');

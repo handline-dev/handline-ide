@@ -115,11 +115,30 @@ export interface OfferInput {
   code?: string;
 }
 
-export function offerFrom(i: OfferInput): PairingOffer {
+/** What a signed-in master's link adds for a device elsewhere: its public key (nk), a one-time relay ticket (tk), and the account server
+ * when it is not Handline's (as). */
+export interface RelayOffer {
+  nk: string;
+  tk: string;
+  as?: string;
+}
+
+export type Offer = PairingOffer & { relay?: RelayOffer };
+
+export function offerFrom(i: OfferInput): Offer {
   const link = i.link?.trim();
-  const web = link && /^https?:\/\/([^/#?]+)\/?#pair=([^&]+)(?:&fp=([0-9a-fA-F]{64}))?$/.exec(link); // Copy link's invite
-  if (web) return offerOf(`handline://pair?host=${encodeURIComponent(web[1])}&code=${web[2]}${web[3] ? `&fp=${web[3]}` : ''}`);
-  if (link) return offerOf(link);
+  if (link) {
+    const u = URL.canParse(link) ? new URL(link) : null;
+    const web = u && /^https?:$/.test(u.protocol) && u.hash.startsWith('#pair=') ? new URLSearchParams(u.hash.slice(1)) : null;
+    const q = web ?? u?.searchParams;
+    const code = web?.get('pair') ?? q?.get('code') ?? '';
+    const host = web ? u!.host : (q?.get('host') ?? '');
+    const fp = q?.get('fp') ?? '';
+    if (web && fp && !/^[0-9a-f]{64}$/i.test(fp)) throw new Error("the link's certificate fingerprint is not 64 hex digits");
+    const uri = web ? `handline://pair?host=${encodeURIComponent(host)}&code=${encodeURIComponent(code)}${fp ? `&fp=${fp}` : ''}` : link;
+    const pairLink = web !== null || (u?.protocol === 'handline:' && u.hostname === 'pair');
+    return withRelay(uri, pairLink ? relayOf(q) : undefined, { host, code });
+  }
   const address = i.address
     ?.trim()
     .replace(/^[a-z]+:\/\//, '')
@@ -140,11 +159,32 @@ function offerOf(uri: string): PairingOffer {
   return parsePairingUri(uri);
 }
 
+function relayOf(q: URLSearchParams | null | undefined): RelayOffer | undefined {
+  const nk = q?.get('nk'),
+    tk = q?.get('tk'),
+    as = q?.get('as');
+  return nk && tk ? { nk, tk, ...(as ? { as } : {}) } : undefined;
+}
+
+/** A pairing link with the relay is good even when its address cannot be trusted directly (no fingerprint, not Tailscale): the join
+ * goes over the relay, sealed to nk. Any other fault of the link still throws. */
+function withRelay(uri: string, relay: RelayOffer | undefined, raw: { host: string; code: string }): Offer {
+  if (!relay) return offerOf(uri);
+  try {
+    return { ...offerOf(uri), relay };
+  } catch (e) {
+    if (!raw.code || !raw.host || !/Tailscale/.test(String(e))) throw e;
+    return { host: raw.host, fingerprint: null, code: raw.code, relay };
+  }
+}
+
 /** The link `hl device join` takes, from what the person gave; a bad link or an untrusted address throws its own sentence. */
 export function joinLink(i: OfferInput): string {
   const o = offerFrom(i);
-  const fp = o.fingerprint ? `&fp=${o.fingerprint}` : '';
-  return `handline://pair?host=${encodeURIComponent(o.host)}&code=${encodeURIComponent(o.code)}${fp}`;
+  const q = new URLSearchParams({ host: o.host, code: o.code });
+  if (o.fingerprint) q.set('fp', o.fingerprint);
+  if (o.relay) for (const [k, v] of Object.entries(o.relay)) q.set(k, v);
+  return `handline://pair?${q.toString()}`;
 }
 
 /** Where the window reaches the master. */
