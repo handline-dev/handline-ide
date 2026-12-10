@@ -31,6 +31,8 @@ export interface ActivityItem {
   to?: string;
   /** A later step for the person that is still open (Comment.later_open). */
   later?: boolean;
+  /** The agent's page the comment asks the person to use (Comment.page). */
+  page?: TaskDetail['comments'][number]['page'];
   /** On a run: the command the agent asked the founder to run, as proposal.list shows it. */
   proposal?: Entry['proposal'];
 }
@@ -138,6 +140,7 @@ export function activityOf({
       edited: !!m.edited_at,
       ...(m.later && m.later_open ? { later: true } : {}),
       ...(m.to ? { to: m.to } : {}),
+      ...(m.page ? { page: m.page } : {}),
       ...(m.revises != null ? { revises: m.revises } : {}),
       ...passedWith(m.id),
     };

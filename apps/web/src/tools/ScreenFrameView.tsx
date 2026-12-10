@@ -1,8 +1,9 @@
 // The frame, fitted whole to the pane, with the agent's marks over it; the person's first press or key takes it, and from then their
-// pointer, wheel and keys go in.
+// pointer, wheel and keys go in. Keys reach a hidden text field, so text an input method makes (Korean, accents) goes in as it is
+// committed: a key that types nothing goes as a key event, typed text as text.
 import { useScreenInput, type Watched } from '@handline/app-data';
 import type { ScreenSource } from '@handline/client';
-import { useRef, type PointerEvent, type WheelEvent, type KeyboardEvent, type ClipboardEvent } from 'react';
+import { useRef, type PointerEvent, type WheelEvent, type KeyboardEvent, type ClipboardEvent, type SyntheticEvent } from 'react';
 import { useSize } from '#src/ui/useSize.ts';
 import { fitOf, keyOf, mouseOf, toFrame } from '#src/tools/screenInput.ts';
 import { ScreenMarks } from '#src/tools/ScreenMarks.tsx';
@@ -28,6 +29,8 @@ export function ScreenFrameView({
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box, (el) => ({ width: el.clientWidth, height: el.clientHeight }), null as { width: number; height: number } | null);
   const lastMove = useRef(0);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const downs = useRef(new Set<string>()); // keys whose down went as a key event, so only those send their up
   const { frame } = watched;
   const input = useScreenInput(agent, source);
   // Input from the press that takes it waits for the take, so it lands after it in order.
@@ -53,7 +56,8 @@ export function ScreenFrameView({
       lastMove.current = e.timeStamp;
     }
     if (action === 'down') {
-      (e.currentTarget as HTMLElement).focus();
+      e.preventDefault(); // the field keeps the focus
+      field.current?.focus({ preventScroll: true });
       e.currentTarget.setPointerCapture(e.pointerId); // its release comes here even outside the view
     }
     send(mouseOf(action, p, e)); // a touch's down and up are a click
@@ -64,20 +68,41 @@ export function ScreenFrameView({
     if (!p || !own()) return;
     send({ kind: 'wheel', ...p, dx: Math.round(e.deltaX), dy: Math.round(e.deltaY) });
   };
-  const sendKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing || (!holds && e.metaKey) || !own()) return; // an app shortcut does not take it
+  const sendKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // While an input method composes, and for a key that types, the field takes it: its text comes on input.
+    const composing = e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229; // 229: Safari's key that ends a composition
+    if (composing || e.key === 'Process' || e.key === 'Dead') return;
+    if (!e.ctrlKey && !e.metaKey && e.key.length === 1) return;
+    if ((!holds && e.metaKey) || !own()) return; // an app shortcut does not take it
     if ((e.metaKey || e.ctrlKey) && e.key === 'v') return; // the paste below sends the text
     e.preventDefault();
+    downs.current.add(e.code);
     send(keyOf('down', e));
   };
-  const sendPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+  const sendUp = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((holds || taking.current) && downs.current.delete(e.code)) send(keyOf('up', e));
+  };
+  // Keys still down when the field loses the focus are let go, so none stays held on the page.
+  const letGo = () => {
+    for (const code of downs.current) send({ kind: 'key', action: 'up', key: '', code, modifiers: 0 });
+    downs.current.clear();
+  };
+  // What the field holds once nothing composes: the committed text. Read from the field, so a browser that also fires input after the
+  // composition ends sends it once.
+  const sendText = (e: SyntheticEvent<HTMLTextAreaElement>, { composing }: { composing: boolean }) => {
+    const el = e.currentTarget;
+    if (composing) return;
+    if (el.value && own()) send({ kind: 'text', text: el.value });
+    el.value = '';
+  };
+  const sendPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    e.preventDefault();
     const text = e.clipboardData.getData('text');
-    if (holds && text) send({ kind: 'text', text });
+    if (text && own()) send({ kind: 'text', text });
   };
   return (
     <div
       ref={box}
-      tabIndex={frame ? 0 : -1}
       aria-label="Screen"
       className={`relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-surface outline-none ${holds ? 'cursor-default' : ''}`}
       onPointerMove={(e) => pointer('move', e)}
@@ -85,10 +110,24 @@ export function ScreenFrameView({
       onPointerUp={(e) => pointer('up', e)}
       onContextMenu={(e) => holds && e.preventDefault()}
       onWheel={sendWheel}
-      onKeyDown={sendKey}
-      onKeyUp={(e) => (holds || taking.current) && send(keyOf('up', e))}
-      onPaste={sendPaste}
+      onMouseDown={(e) => frame && e.preventDefault()}
     >
+      <textarea
+        ref={field}
+        tabIndex={frame ? 0 : -1}
+        aria-label="Type on the screen"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0"
+        onKeyDown={sendKey}
+        onKeyUp={sendUp}
+        onBlur={letGo}
+        onInput={(e) => sendText(e, { composing: e.nativeEvent.isComposing })}
+        onCompositionEnd={(e) => sendText(e, { composing: false })}
+        onPaste={sendPaste}
+      />
       {frame && (
         <img
           alt=""

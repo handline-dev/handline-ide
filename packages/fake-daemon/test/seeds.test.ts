@@ -81,13 +81,13 @@ test('review: a task tagged review whose first comment names two pictures the da
   assert.equal(daemon.uploads.get({ id: images[0] }).mime, 'image/png');
 });
 
-test('chat-actions: the open task the founder owns has a body, a time box, three comments (one a later step) and a running stretch', async () => {
+test('chat-actions: the open task the founder owns has a body, a time box, four comments (one a later step) and a running stretch', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'chat-actions');
   await client.start();
   const t = await client.call('task.get', { task: 6902 });
   assert.equal(t.state, 'doing');
-  assert.equal(t.comments.length, 3);
+  assert.equal(t.comments.length, 4);
   assert.equal(t.comments[2]?.later_open, true);
   assert.ok(t.body.includes('three steps'));
   client.close();

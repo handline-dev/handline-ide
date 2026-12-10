@@ -1,9 +1,11 @@
 // An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types; a press in it takes it over.
-import { useAgents, useNameOf, useScreen, useWrite } from '@handline/app-data';
+import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
-import type { ScreenSource } from '@handline/client';
-import { Globe, Hand, Monitor, MousePointerClick, Smartphone } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import type { ScreenInput, ScreenSource } from '@handline/client';
+import { Globe, Hand, Monitor, MousePointerClick, Smartphone, X } from 'lucide-react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { toast } from '#src/ui/toast.tsx';
+import { BrowserBar } from '#src/tools/BrowserBar.tsx';
 import { usePickedScreen } from '#src/tools/screenPick.ts';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
 import { uuid } from '#src/ui/uuid.ts';
@@ -45,6 +47,8 @@ export function ScreenTab({ agent }: { agent: string }) {
       inUse={!!screens.find((s) => s.source === source)?.in_use}
       device={screens.find((s) => s.source === source)?.device ?? null}
       platform={screens.find((s) => s.source === source)?.platform ?? null}
+      passkey={!!screens.find((s) => s.source === source)?.passkey_pending}
+      page={pageOf(screens.find((s) => s.source === source))}
     />
   );
 }
@@ -55,12 +59,16 @@ function Source({
   inUse,
   device,
   platform,
+  passkey,
+  page,
 }: {
   agent: string;
   source: ScreenSource;
   inUse: boolean;
   device: string | null;
   platform: string | null;
+  passkey: boolean;
+  page: Page | null;
 }) {
   const store = useStore();
   const name = useNameOf()(agent);
@@ -70,33 +78,49 @@ function Source({
   const mine = !!holder && holder.kind !== 'agent' && holder.name === store.callerName;
   const other = !!holder && holder.kind !== 'agent' && !mine;
   const takeIt = () => take.mutateAsync({ agent, source, force: other, request_id: uuid() });
+  const send = useScreenPress(agent, source);
+  // The bar moves the agent's own browser, taking it first as a press in the page does.
+  const go = (event: ScreenInput) =>
+    void (async () => {
+      if (!mine) await takeIt();
+      await send(event);
+    })().catch((e: unknown) => toast(why(e), { tone: 'warning' }));
+  // A passkey the page asks for cannot reach it here: said once when it starts asking, then gone.
+  useEffect(() => {
+    if (passkey) toast("Passkey can't be used here");
+  }, [passkey]);
   const act = w.action && ACT[w.action.kind];
-  const doing = act ? `${name} · ${act}` : name;
+  const doing = act ? `${name} is driving · ${act}` : `${name} is driving`;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
-        {source === 'sim' && <SimButtons agent={agent} platform={platform} holds={mine} take={takeIt} />}
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
-          {source === 'sim' ? (
-            <Smartphone size={14} aria-hidden className="shrink-0 text-muted" />
-          ) : (
-            <Globe size={14} aria-hidden className="shrink-0 text-muted" />
-          )}
-          <span className="truncate">{device ?? WORD[source]}</span>
-        </span>
-        <span
-          role="status"
-          className={`flex shrink-0 items-center gap-1.5 px-1 text-xs ${mine ? 'text-warning' : other ? 'text-muted' : 'text-accent'}`}
+      {page ? (
+        <BrowserBar
+          at={page.url}
+          title={page.title ?? undefined}
+          canBack={page.canBack}
+          canForward={page.canForward}
+          canReload={!!page.url}
+          loading={page.loading}
+          onGo={(g) => go({ kind: 'nav', go: g })}
+          onOpen={(url) => go({ kind: 'nav', go: 'open', url })}
         >
-          {mine || other ? (
-            <Hand size={12} aria-hidden />
-          ) : (
-            <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
-          )}
-          {mine ? 'You have it' : other ? `${holder.name} has it` : doing}
-        </span>
-        <ScreenShotSend agent={agent} name={name} frame={w.frame} />
-      </div>
+          <ScreenShotSend agent={agent} name={name} frame={w.frame} />
+        </BrowserBar>
+      ) : (
+        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
+          {source === 'sim' && <SimButtons agent={agent} platform={platform} holds={mine} take={takeIt} />}
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
+            {source === 'sim' ? (
+              <Smartphone size={14} aria-hidden className="shrink-0 text-muted" />
+            ) : (
+              <Globe size={14} aria-hidden className="shrink-0 text-muted" />
+            )}
+            <span className="truncate">{device ?? WORD[source]}</span>
+            <span className="shrink-0 text-xs text-muted">{source === 'sim' ? 'Simulator' : `${name}'s browser`}</span>
+          </span>
+          <ScreenShotSend agent={agent} name={name} frame={w.frame} />
+        </div>
+      )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Who drives, as a glow at the screen's edge: the agent's accent, the person's own warning; another person's none. */}
         <ScreenFrameView
@@ -107,9 +131,44 @@ function Source({
           take={takeIt}
           glow={other ? null : mine ? 'warning' : 'accent'}
         />
+        <span
+          role="status"
+          className={`absolute bottom-36 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-1.5 pl-3 text-xs ${mine ? 'text-warning' : other ? 'text-muted' : 'text-accent'}`}
+        >
+          {mine || other ? (
+            <Hand size={12} aria-hidden />
+          ) : (
+            <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
+          )}
+          {mine ? 'You have it' : other ? `${holder.name} has it` : doing}
+          {!mine && (
+            <button
+              type="button"
+              aria-label="Take over"
+              title="Take over"
+              onClick={() => void takeIt()}
+              className="rounded-full p-0.5 text-muted hover:text-text"
+            >
+              <X size={12} aria-hidden />
+            </button>
+          )}
+        </span>
       </div>
     </div>
   );
+}
+
+type Page = { url: string; title: string | null; canBack: boolean; canForward: boolean; loading: boolean };
+
+/** The page the browser shows: its address, as a browser's bar has it, and its title; null for a simulator. */
+function pageOf(
+  s:
+    | { source: ScreenSource; url?: string | null; title?: string | null; can_back?: boolean; can_forward?: boolean; loading?: boolean }
+    | undefined,
+): Page | null {
+  if (!s || s.source !== 'browser') return null;
+  // Not known (an agent on another machine): the buttons stay on, as the Web tab's do in a browser.
+  return { url: s.url ?? '', title: s.title ?? null, canBack: s.can_back ?? true, canForward: s.can_forward ?? true, loading: !!s.loading };
 }
 
 /** What the row calls the agent's last act. */

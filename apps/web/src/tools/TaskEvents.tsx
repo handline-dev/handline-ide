@@ -18,6 +18,7 @@ import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { ReadBy } from '#src/tools/ReadBy.tsx';
 import { showComment } from '#src/tools/TaskTurn.ts';
+import { OpenPage } from '#src/tools/OpenPage.tsx';
 import { clock } from '#src/format/time.ts';
 import { showHistory } from '#src/tools/TaskDiff.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -292,6 +293,11 @@ export function CommentRow({
           {i.images && i.images.length > 0 && (
             <div className="mt-2">
               <MessageImages images={i.images} small={turn && ready} />
+            </div>
+          )}
+          {i.page && (
+            <div className="mt-2 flex">
+              <OpenPage agent={i.page.agent} />
             </div>
           )}
           <ReadBy readers={i.readers} />

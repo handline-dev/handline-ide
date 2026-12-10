@@ -339,7 +339,16 @@ export const SEEDS: Record<string, Seed> = {
     s.fx.view = {
       ...s.fx.view,
       screens: [
-        { source: 'browser', in_use: true, url: 'http://localhost:5173/editor', title: 'Sprite editor' },
+        // A sign-in page that asks for a passkey, which nobody can give it in a watch.
+        {
+          source: 'browser',
+          in_use: true,
+          url: 'https://accounts.example.com/signin',
+          title: 'Sign in',
+          passkey_pending: true,
+          can_back: true,
+          can_forward: false,
+        },
         { source: 'sim', in_use: false, platform: 'ios', device: 'iPhone 16', app: 'Harbor' },
         { source: 'window', in_use: false, app: 'Handline', title: 'Settings' },
       ],

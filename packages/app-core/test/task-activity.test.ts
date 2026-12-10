@@ -134,6 +134,19 @@ test('a later comment is marked while open and reads as plain once answered', ()
   assert.equal(answered.later, undefined);
 });
 
+test("a comment carrying an agent's page keeps it, and another carries none", () => {
+  const page = { agent: 'a1', source: 'browser' as const };
+  const [asks, plain] = activityOf({
+    comments: [
+      { id: 1, task: 1, author: 'a1', at: '2026-01-01T00:00:01Z', text: 'Sign in', page },
+      { id: 2, task: 1, author: 'a1', at: '2026-01-01T00:00:02Z', text: 'x' },
+    ],
+    timeline: [],
+  });
+  assert.deepEqual(asks.page, page);
+  assert.equal(plain.page, undefined);
+});
+
 test('the ask row is the shown comment, else the turn event carrying the hidden comment, else none', () => {
   const shown = activityOf({
     comments: [{ id: 9, task: 1, author: 'ui', at: '2026-01-01T00:00:02Z', text: 'Ready' }],

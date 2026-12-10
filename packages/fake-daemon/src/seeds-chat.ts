@@ -303,6 +303,15 @@ export const CHAT_SEEDS: Record<string, Seed> = {
           later: ME,
           later_open: true,
         },
+        // A sign-in only the founder can do, on the agent's own page.
+        {
+          id: 9504,
+          task: 6902,
+          author: ARCH,
+          at: iso(-3),
+          text: 'Please sign in to the store console on my page.',
+          page: { agent: ARCH, source: 'browser' },
+        },
       ],
     });
     d.chat.seed(ARCH, {

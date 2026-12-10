@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, Camera, ExternalLink, Laptop, RotateCw, SquareDashedMousePointer, X } from 'lucide-react';
+import { Camera, ExternalLink, Laptop, SquareDashedMousePointer } from 'lucide-react';
 import { LAST_CHAT, toChat } from '#src/chat/toChat.ts';
 import { chatOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type KeyboardEvent, type SubmitEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { read, usePersisted } from '#src/persist/kv.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { useNameOf } from '@handline/app-data';
@@ -14,11 +14,10 @@ import { WebSlot, webPage, useWebRemote } from '#src/tools/webPages.tsx';
 import { useMachine } from '#src/tools/webMachine.ts';
 import { webAgents } from '#src/tools/webAgents.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { Input } from '#src/ui/Field.tsx';
+import { BrowserBar, type BarGo } from '#src/tools/BrowserBar.tsx';
 import { WebMore } from '#src/tools/WebMore.tsx';
 import { useWebSize, webSizes } from '#src/tools/webSizes.ts';
 import { useWebTitles } from '#src/tools/webTitles.ts';
-import { addressOf } from '#src/tools/webAddress.ts';
 import { WebFailed } from '#src/tools/WebFailed.tsx';
 import { WebFind } from '#src/tools/WebFind.tsx';
 import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
@@ -54,12 +53,6 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const live = useWebTitles()[tab];
   const at = live?.url;
   const failed = live?.failed;
-  const [typed, setTyped] = useState(at ?? url);
-  const [seen, setSeen] = useState(at);
-  if (at !== seen) {
-    setSeen(at);
-    if (at) setTyped(at);
-  }
   const size = useWebSize(tab);
   const page = webPage(tab);
   const canShoot = !!shell()?.capturePreview;
@@ -87,13 +80,12 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     if (a === page.at()) page.reload();
     else if (a === url && !page.load(a)) page.reload();
     setUrl(a);
-    setTyped(a);
   };
   const pickServer = (u: string) => {
     setFrom(agent);
     open(u);
   };
-  const nav = (go: 'back' | 'forward' | 'reload') => (go === 'reload' ? page.reload() : page.go(go));
+  const nav = (go: BarGo) => (go === 'reload' ? page.reload() : go === 'stop' ? page.stop() : page.go(go));
   // Open Link in New Tab, picked in the page's menu, which the shell hands on.
   useEffect(() => linkOpens.on(tab, (u) => openTab(webOf(u), 'here')), [tab, openTab]);
   // Cmd-F and Cmd-L the page left alone, which the shell hands on.
@@ -107,11 +99,6 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     bar(k);
     e.preventDefault();
     e.stopPropagation();
-  };
-  const openAddress = (e: SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const a = addressOf(typed);
-    if (a) open(a);
   };
   const openDevTools = () => {
     const id = page.id();
@@ -128,32 +115,19 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={keys}>
-      <form className="relative flex h-9 shrink-0 items-center gap-1 border-b border-border px-2" onSubmit={openAddress}>
-        <IconButton label="Back" onClick={() => nav('back')} disabled={webview ? !live?.back : !url}>
-          <ArrowLeft size={14} />
-        </IconButton>
-        <IconButton label="Forward" onClick={() => nav('forward')} disabled={webview ? !live?.forward : !url}>
-          <ArrowRight size={14} />
-        </IconButton>
-        {live?.loading ? (
-          <IconButton label="Stop" onClick={() => page.stop()}>
-            <X size={14} />
-          </IconButton>
-        ) : (
-          <IconButton label="Reload" onClick={() => nav('reload')} disabled={!url}>
-            <RotateCw size={14} />
-          </IconButton>
-        )}
-        {agent && <ServerPicker agent={agent} current={url} onPick={pickServer} />}
-        <Input
-          ref={addressRef}
-          autoFocus={!url}
-          className="h-7 flex-1"
-          placeholder="localhost:5173 or an address"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          onFocus={(e) => e.target.select()}
-        />
+      <BrowserBar
+        at={at ?? url}
+        asked={url}
+        canBack={webview ? !!live?.back : !!url}
+        canForward={webview ? !!live?.forward : !!url}
+        canReload={!!url}
+        loading={!!live?.loading}
+        onGo={nav}
+        onOpen={open}
+        addressRef={addressRef}
+        autoFocus={!url}
+        before={agent && <ServerPicker agent={agent} current={url} onPick={pickServer} />}
+      >
         {remote && machine && (
           <span className="flex shrink-0 items-center gap-1 text-xs text-muted" title={`Served from ${machine.name}`}>
             <Laptop size={12} aria-hidden />
@@ -193,12 +167,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
             <ExternalLink size={14} />
           </a>
         )}
-        {live?.loading && (
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
-            <div className="page-loading h-full w-1/4 bg-accent" />
-          </div>
-        )}
-      </form>
+      </BrowserBar>
       {finding > 0 && url && <WebFind tab={tab} asked={finding} onClose={() => setFinding(0)} />}
       {url ? (
         <WebSlot tab={tab} url={url} on={machine && { cluster: machine.cluster, node: machine.node }}>
