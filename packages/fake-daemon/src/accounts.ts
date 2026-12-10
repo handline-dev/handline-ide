@@ -1,6 +1,7 @@
 // The fake daemon's accounts: gauges, who is on each, and the settings the page edits, on the accounts topic.
 import type { Account, Timestamp } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
+import { FIVE_S, WEEK_S, withOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
 
 /** The code a test daemon's login takes as right; any other ends the login failed. */
@@ -120,8 +121,8 @@ export class FakeAccounts {
     this.add({
       name: 'alpha',
       email: 'alpha@example.com',
-      five_hour: { used_pct: 41, resets_at: at(2.2), source: 'measured', outlook: 'ok' },
-      weekly: { used_pct: 62, resets_at: at(70), source: 'measured', outlook: 'ok' },
+      five_hour: { used_pct: 41, resets_at: at(2.2), source: 'measured' },
+      weekly: { used_pct: 62, resets_at: at(70), source: 'measured' },
       pace: paceOf(62, 70),
       label: 'alpha',
       plan: 'Pro',
@@ -133,8 +134,8 @@ export class FakeAccounts {
       name: 'beta',
       label: 'review',
       email: 'review.team@example.com',
-      five_hour: { used_pct: 88, resets_at: at(1), source: 'measured', outlook: 'short' },
-      weekly: { used_pct: 30, resets_at: at(100), source: 'estimated', outlook: 'ok' },
+      five_hour: { used_pct: 88, resets_at: at(1), source: 'measured' },
+      weekly: { used_pct: 30, resets_at: at(100), source: 'estimated' },
       pace: paceOf(30, 100),
       cycle: { on: true, end: '2026-10-28', end_is_default: false },
       machines: [RUNNER_NODE],
@@ -365,11 +366,19 @@ export class FakeAccounts {
     this.emit(this.view(r));
   }
 
+  /** Each account's week reset in unix seconds, for week_short. */
+  weekResets(): Map<string, number> {
+    const at = (r: Account) => (r.weekly?.resets_at ? Math.floor(Date.parse(r.weekly.resets_at) / 1000) : 0);
+    return new Map(this.rows.map((r) => [r.name, at(r)]));
+  }
+
   private view(r: Account): Account {
     const agents = this.agentsOn(r.name);
     const running = [...this.host.sessions.values()].filter((s) => s.fx.account === r.name && ['running', 'waiting'].includes(s.fx.state));
     return {
       ...r,
+      five_hour: withOutlook(r.five_hour, FIVE_S, Date.parse(this.now())),
+      weekly: withOutlook(r.weekly, WEEK_S, Date.parse(this.now())),
       agents,
       // The runners it is logged in on are kept; this machine's own login is its login_state.
       machines: [...(r.login_state === 'ok' ? [SELF_NODE] : []), ...r.machines],

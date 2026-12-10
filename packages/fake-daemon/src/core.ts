@@ -2,6 +2,8 @@
 import { METHODS, PROTOCOL, ROLE_ORDER, type MethodName, type Role, type Timestamp, type Topic } from '@handline/contract';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
+import { weekShort } from '#src/pace-outlook.ts';
+import { budget } from '#src/usage-budget.ts';
 import { MASTER_VERSION } from '#src/nodelacks.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
@@ -115,6 +117,7 @@ export function coreCall({
         missing: withInstall(d, missing),
         vendors: withInstall(d, d.admin.vendors),
         health: d.admin.health,
+        weekShort: weekShort(budget((a) => d.accounts.planFee(a)).accounts, d.accounts.weekResets(), Date.parse(d.iso()) / 1000),
       });
     }
     case 'load.get':
