@@ -650,6 +650,10 @@
         "web_link": {
          "type": "string",
          "description": "The pairing link, what the QR carries: http(s)://host:port/#pair=code, with &fp= the fingerprint on a self-made certificate. https on the Tailscale name when the tailnet has HTTPS (no fingerprint), http on it otherwise; a Wi-Fi door's link is for a Mac's app, which pins the fingerprint, as a Wi-Fi door serves no web page."
+        },
+        "relay": {
+         "type": "boolean",
+         "description": "Whether web_link carries the relay for a device on another network: nk, the master's public key; tk, a one-time ticket for the relay; as, the account server when it is not Handline's own. The code then also redeems through the relay."
         }
        },
        "required": [
@@ -734,6 +738,14 @@
      "description": "The device id this client held for this daemon before it paired again. When it is a device of the same person and no machine's, it is revoked in the same write that adds the new one: its token stops working at once, its connections close and device.revoked is sent. Any other id (unknown, another person's, a machine's) is ignored."
     },
     {
+     "name": "enc_pub",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The joining device's public key (X25519, base64url): with it a master signed in at the account server registers the device there and answers relay."
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -763,6 +775,33 @@
           "null"
          ],
          "description": "The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine."
+        },
+        "relay": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "The device's place on the relay, when the master is signed in at the account server: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay.",
+         "properties": {
+          "server": {
+           "type": "string"
+          },
+          "device": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "owner": {
+           "type": "boolean"
+          },
+          "keys": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
         }
        },
        "required": [
@@ -788,6 +827,290 @@
     "already_joined"
    ],
    "description": "The only method an unpaired network caller may call. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which, with words a person reads (\"This link is no longer valid: make a new one on the other Mac (Connect a device)\"), which the app shows as they are; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server of the code's person that joined before (the same node id, or the same machine) joins again: it keeps its device id and node, its device takes the new token, name and address, its old token's connections close, and it is On. A node id this master has as another person's machine, or as its own, is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing)."
+  },
+  {
+   "name": "signin.status",
+   "summary": "Whether this master is signed in at the account server, which a device on another network needs, and a sign-in in progress.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "wait_s",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120
+     },
+     "description": "Wait up to this many seconds for the state to change before answering (0, the default, answers at once)."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "signed_in": {
+       "type": "boolean"
+      },
+      "email": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "The account's email, on the machine that signed in."
+      },
+      "owner": {
+       "type": "boolean",
+       "description": "Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay."
+      },
+      "pending": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "description": "A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in.",
+       "properties": {
+        "user_code": {
+         "type": "string"
+        },
+        "verify_url": {
+         "type": "string"
+        },
+        "expires_at": {
+         "$ref": "#/components/schemas/Timestamp"
+        }
+       }
+      },
+      "error": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Why the last sign-in did not finish."
+      }
+     },
+     "required": [
+      "signed_in",
+      "email",
+      "owner",
+      "pending",
+      "error"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [],
+   "description": "Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, signed out) or the wait ends, so the app follows a sign-in without polling.",
+   "x-app-cache": false
+  },
+  {
+   "name": "signin.start",
+   "summary": "Sign this master in at the account server: Connect a device, the first time a device elsewhere is connected.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "code",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The one-time code a browser sign-in gave the app's loopback listener; without it the daemon starts a device code sign-in."
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "signed_in": {
+       "type": "boolean"
+      },
+      "email": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "The account's email, on the machine that signed in."
+      },
+      "owner": {
+       "type": "boolean",
+       "description": "Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay."
+      },
+      "pending": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "description": "A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in.",
+       "properties": {
+        "user_code": {
+         "type": "string"
+        },
+        "verify_url": {
+         "type": "string"
+        },
+        "expires_at": {
+         "$ref": "#/components/schemas/Timestamp"
+        }
+       }
+      },
+      "error": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Why the last sign-in did not finish."
+      }
+     },
+     "required": [
+      "signed_in",
+      "email",
+      "owner",
+      "pending",
+      "error"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "sign in"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "x-gates": [
+    "signin"
+   ],
+   "description": "With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its cluster's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`."
+  },
+  {
+   "name": "signin.out",
+   "summary": "Sign this master out of the account server: it leaves the relay and is removed from the account's devices.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "sign out"
+   },
+   "x-since": 1,
+   "errors": [],
+   "description": "The devices joined over the relay reach this master only on the same network until it signs in again."
+  },
+  {
+   "name": "device.relay",
+   "summary": "A paired device's own call for its place on the relay.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "enc_pub",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The device's public key (X25519, base64url)."
+    },
+    {
+     "name": "renew",
+     "required": false,
+     "schema": {
+      "type": "boolean"
+     },
+     "description": "Register the device again with a new key: it lost the one it had."
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "relay": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "description": "The device's place on the relay, when the master is signed in at the account server: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay.",
+       "properties": {
+        "server": {
+         "type": "string"
+        },
+        "device": {
+         "type": "string"
+        },
+        "key": {
+         "type": "string"
+        },
+        "owner": {
+         "type": "boolean"
+        },
+        "keys": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     },
+     "required": [
+      "relay"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "device"
+   ],
+   "description": "A device paired before its master signed in is registered at the account server on its first call; every call answers the owner machines' public keys as they are now, so a device keeps reaching a master that moved. relay is null while the master is not signed in. Only a paired device calls it, gate `device`.",
+   "x-app-write": false
   },
   {
    "name": "device.revoke",

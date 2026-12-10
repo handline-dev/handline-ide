@@ -16,8 +16,8 @@ type NoRoom struct {
 	Room  string `json:"room"`
 }
 
-// ReadNoRoom is the NoRoom a meta value holds; ok is false for a value that is not one.
-func ReadNoRoom(value string) (n NoRoom, ok bool) {
+// readNoRoom is the NoRoom a meta value holds; ok is false for a value that is not one.
+func readNoRoom(value string) (n NoRoom, ok bool) {
 	return n, json.Unmarshal([]byte(value), &n) == nil && n.Since > 0
 }
 
@@ -27,7 +27,7 @@ func SetNoRoom(q Q, acct string, n NoRoom) error {
 	if err != nil {
 		return err
 	}
-	if kept, ok := ReadNoRoom(v); ok && kept.Kind == n.Kind {
+	if kept, ok := readNoRoom(v); ok && kept.Kind == n.Kind {
 		n.Since = kept.Since
 	}
 	raw, err := json.Marshal(n)
@@ -49,7 +49,7 @@ func NoRooms(q Q) (map[string]NoRoom, error) {
 		if err != nil {
 			return nil, err
 		}
-		if n, ok := ReadNoRoom(v); ok {
+		if n, ok := readNoRoom(v); ok {
 			out[strings.TrimPrefix(name, NoRoomPrefix)] = n
 		}
 	}

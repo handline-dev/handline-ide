@@ -137,6 +137,8 @@ type Manager struct {
 	DoorFor func(host string) (d Door, ok bool)
 	// Changed, when set, is told that the hosts in demand may have changed: a code was used or a device revoked.
 	Changed func()
+	// Relay, when set, adds the relay to pairing and joining while this master is signed in at the account server.
+	Relay *Relay
 	// Self is the master's own node id: its own device (EnsureOwn) is listed as master and not revoked, as no one paired it.
 	Self string
 	// Switched, when set, is told that its person switched the machine node On or Off (the on setting): whether new work can start anywhere

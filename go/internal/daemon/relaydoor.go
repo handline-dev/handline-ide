@@ -1,0 +1,219 @@
+package daemon
+
+import (
+	"net"
+	"net/http"
+	"net/url"
+
+	"github.com/gorilla/websocket"
+
+	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/relay"
+	"github.com/handline/handline/go/internal/traffic"
+	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// relayDoor is the master's door on the relay: the devices that cannot reach a door of it directly dial it there, end to end
+// encrypted (docs/relay.md, Between devices). It serves /rpc as every door does, its connections marked rpc.RelayDoor, so only text
+// crosses it: live screens are refused (rpc.Server.SameNetworkOnly) and so are the agents' web pages.
+type relayDoor struct {
+	l    *networkListener
+	stop chan struct{}
+	kept chan struct{} // closed once Keep has let its link go
+}
+
+// startRelay opens the relay door while this home is signed in as an owner machine; nothing when it is not, or the door is open. Only
+// the acting master opens it: a machine of the cluster runs in runner mode, which never does, so a device's hello sealed to the owner
+// machines' keys is answered by the master alone, and one home never both listens and dials on the relay.
+func (n *netDoors) startRelay() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.closed || n.relay != nil {
+		return
+	}
+	k, ok := accountsrv.Load(n.cfg.Home)
+	if !ok || !k.Owner {
+		return
+	}
+	key, err := accountsrv.StaticKey(n.cfg.Home)
+	if err != nil {
+		n.cfg.Log("relay: %v - the relay door stays closed", err)
+		return
+	}
+	ln := relay.NewListener()
+	l := &networkListener{ln: ln, conns: map[net.Conn]struct{}{}}
+	up := websocket.Upgrader{CheckOrigin: n.pageOrigin}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/rpc", n.serveRPC(l, &up, rpc.RelayDoor))
+	mux.HandleFunc("/port", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
+	})
+	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
+	stop := make(chan struct{})
+	tokens := &accountsrv.Tokens{C: accountsrv.New(k.Server), Key: k.Key}
+	kept := make(chan struct{})
+	go func() {
+		defer close(kept)
+		relay.Keep(k.Server, tokens.Fresh, key, ln, stop, n.cfg.Log)
+	}()
+	go func() { _ = l.srv.Serve(ln) }()
+	n.relay = &relayDoor{l: l, stop: stop, kept: kept}
+	n.cfg.Log("relay: this master is on the relay of %s", k.Server)
+}
+
+// stopRelay closes the relay door and every connection through it.
+func (n *netDoors) stopRelay() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.stopRelayLocked()
+}
+
+func (n *netDoors) stopRelayLocked() {
+	if n.relay == nil {
+		return
+	}
+	r := n.relay
+	n.relay = nil
+	close(r.stop)
+	// Its connections close once the link is gone, so none waits on a relay that does not take a write; and not under n.mu.
+	go func() {
+		<-r.kept
+		r.l.close()
+	}()
+}
+
+// sameNetworkOnly is what a connection through the relay is refused: the live screens and the web tabs.
+func sameNetworkOnly(method string) bool { return traffic.ScreenMethod(method) }
+
+// wireRelay has pairing and joining carry the relay while this master is signed in.
+func (d *Daemon) wireRelay() {
+	if d.dev == nil {
+		return
+	}
+	d.dev.Relay = &devices.Relay{Link: d.relayLink, Enroll: d.relayEnroll}
+	before := d.dev.BeforeRevoke
+	d.dev.BeforeRevoke = func(device string) {
+		if before != nil {
+			before(device)
+		}
+		d.unenroll(device)
+	}
+}
+
+// relayLink is what a pairing link adds for a device elsewhere: this master's public key, a one-time ticket for the relay, and the
+// account server when it is not Handline's own.
+func (d *Daemon) relayLink() (url.Values, bool) {
+	k, ok := accountsrv.Load(d.cfg.Home)
+	if !ok || !k.Owner {
+		return nil, false
+	}
+	key, err := accountsrv.StaticKey(d.cfg.Home)
+	if err != nil {
+		d.cfg.Log("relay: %v - the pairing link carries no relay", err)
+		return nil, false
+	}
+	tk, err := accountsrv.New(k.Server).Ticket(k.Key)
+	if err != nil {
+		d.cfg.Log("relay: no ticket for the pairing link: %v", err)
+		return nil, false
+	}
+	q := url.Values{"nk": {relay.EncodeKey(key.Public)}, "tk": {tk}}
+	if k.Server != accountsrv.Production {
+		q.Set("as", k.Server)
+	}
+	return q, true
+}
+
+// accountDevice is device's id at the account server, "" when it has none.
+func (d *Daemon) accountDevice(device string) string {
+	id, err := dbpkg.AccountDevice(d.db, device)
+	if err != nil {
+		d.cfg.Log("relay: %s's id at the account server: %v", device, err)
+	}
+	return id
+}
+
+// relayEnroll registers dv at the account server with its public key encPub, the first time or again when renew, and answers what it
+// keeps: the server, its id there, its key when made now, whether it is an owner machine, and the owner machines' public keys.
+func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[string]any, error) {
+	k, ok := accountsrv.Load(d.cfg.Home)
+	if !ok || !k.Owner {
+		return nil, nil
+	}
+	if _, err := relay.DecodeKey(encPub); err != nil {
+		return nil, rpc.BadRequestError("enc_pub is the device's public key, 32 bytes in base64url", "enc_pub", rpc.InvalidParams)
+	}
+	c := accountsrv.New(k.Server)
+	out := map[string]any{"server": k.Server}
+	acct := d.accountDevice(dv.ID)
+	if acct == "" || renew {
+		id, key, owner, err := d.register(c, k.Key, dv, acct, encPub)
+		if err != nil {
+			return nil, err
+		}
+		out["device"], out["key"], out["owner"] = id, key, owner
+	} else {
+		out["device"] = acct
+	}
+	keys, err := ownerKeys(c, k.Key)
+	if err != nil {
+		return nil, err
+	}
+	out["keys"] = keys
+	return out, nil
+}
+
+// register registers dv at the account server with encPub in place of old ("" for none), and keeps its id there.
+func (d *Daemon) register(c *accountsrv.Client, ownerKey string, dv devices.Device, old, encPub string) (id, key string, owner bool, err error) {
+	if old != "" {
+		if err := c.RemoveDevice(ownerKey, old); err != nil {
+			d.cfg.Log("relay: %s's old registration was not removed: %v", dv.Name, err)
+		}
+	}
+	kind := "desktop"
+	if dv.Kind == "ios" || dv.Kind == "android" {
+		kind = "phone"
+	}
+	owner = dv.Node != "" && (dv.Role == "owner" || dv.Person == "" && dv.Role == "") // the owner's own Mac or server
+	if id, key, err = c.AddDevice(ownerKey, kind, owner, encPub); err != nil {
+		return "", "", false, err
+	}
+	if err := dbpkg.SetAccountDevice(d.db, dv.ID, id); err != nil {
+		if rerr := c.RemoveDevice(ownerKey, id); rerr != nil {
+			d.cfg.Log("relay: %s's registration was not taken back: %v", dv.Name, rerr)
+		}
+		return "", "", false, err
+	}
+	return id, key, owner, nil
+}
+
+// ownerKeys is the public key of every owner machine of the cluster, the ones a device may take as its master.
+func ownerKeys(c *accountsrv.Client, key string) ([]string, error) {
+	ds, err := c.Devices(key)
+	if err != nil {
+		return nil, err
+	}
+	keys := []string{}
+	for _, dv := range ds {
+		if dv.Owner && dv.EncPub != "" {
+			keys = append(keys, dv.EncPub)
+		}
+	}
+	return keys, nil
+}
+
+// unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires.
+func (d *Daemon) unenroll(device string) {
+	acct := d.accountDevice(device)
+	k, ok := accountsrv.Load(d.cfg.Home)
+	if acct == "" || !ok || !k.Owner {
+		return
+	}
+	go func() {
+		if err := accountsrv.New(k.Server).RemoveDevice(k.Key, acct); err != nil {
+			d.cfg.Log("relay: revoked device %s was not removed at the account server: %v", device, err)
+		}
+	}()
+}

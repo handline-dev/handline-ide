@@ -141,6 +141,7 @@ type netDoors struct {
 	chosen      bool                        // network_addresses was set at the last relisten
 	picked      string                      // the host a pairing names when it names none; "" for the default door
 	devHosts    []string                    // the paired devices' hosts at the last read that worked
+	relay       *relayDoor                  // this master's door on the relay, while it is signed in as an owner machine
 	closed      bool
 }
 
@@ -420,7 +421,27 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 	}
 	up := websocket.Upgrader{CheckOrigin: n.pageOrigin} // a browser page this door or an owner's machine served; the token decides the rest
 	mux := http.NewServeMux()
-	mux.HandleFunc("/rpc", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/rpc", n.serveRPC(l, &up, ip))
+	mux.HandleFunc("/port", func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) })
+	if n.ui != nil && spec.web {
+		mux.Handle("/", n.ui)
+	}
+	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
+	go func() { _ = l.srv.Serve(l.ln) }()
+	switch {
+	case spec.tls:
+		n.cfg.Log("network listener on %s, certificate %s", l.ln.Addr(), l.Fingerprint())
+	case spec.ts != nil:
+		n.cfg.Log("network listener on %s, plain HTTP and Tailscale's certificate", l.ln.Addr())
+	default:
+		n.cfg.Log("network listener on %s, plain HTTP (no certificate)", l.ln.Addr())
+	}
+	return l, nil
+}
+
+// serveRPC serves the JSON-RPC WebSocket of the door l, whose IP is door (rpc.RelayDoor for the relay's).
+func (n *netDoors) serveRPC(l *networkListener, up *websocket.Upgrader, door string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		ws, err := up.Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -436,23 +457,8 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 			return
 		}
 		defer l.drop(c)
-		n.rs.ServeNet(traffic.Wrap(rpc.NewWSTransport(ws), &n.d.traffic, n.d.deviceKind), remoteHost(r.RemoteAddr), ip, func() { ws.Close() })
-	})
-	mux.HandleFunc("/port", func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) })
-	if n.ui != nil && spec.web {
-		mux.Handle("/", n.ui)
+		n.rs.ServeNet(traffic.Wrap(rpc.NewWSTransport(ws), &n.d.traffic, n.d.deviceKind), remoteHost(r.RemoteAddr), door, func() { ws.Close() })
 	}
-	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
-	go l.srv.Serve(l.ln)
-	switch {
-	case spec.tls:
-		n.cfg.Log("network listener on %s, certificate %s", l.ln.Addr(), l.Fingerprint())
-	case spec.ts != nil:
-		n.cfg.Log("network listener on %s, plain HTTP and Tailscale's certificate", l.ln.Addr())
-	default:
-		n.cfg.Log("network listener on %s, plain HTTP (no certificate)", l.ln.Addr())
-	}
-	return l, nil
 }
 
 // tlsSource is -cert and -key when given, else the certificate the daemon made for its LAN doors (made the first time one is needed).
@@ -617,6 +623,7 @@ func (n *netDoors) close() {
 		delete(n.open, ip)
 	}
 	n.served = nil
+	n.stopRelayLocked()
 }
 
 // plain is plain mode: a listener given no certificate serves plain HTTP/ws, and only on a Tailscale or loopback address.

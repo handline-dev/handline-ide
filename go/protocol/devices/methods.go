@@ -77,8 +77,9 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		} else if !ok {
 			return nil, off()
 		}
+		link, relayed := m.relayLink(code, WebLink(door, code))
 		return map[string]any{"accepted": true, "code": code, "pairing": pairing, "expires_at": expires.UTC().Format("2006-01-02T15:04:05Z"),
-			"expires_in_s": int64(ttl / time.Second), "fingerprint": door.Fingerprint, "web_link": WebLink(door, code)}, nil
+			"expires_in_s": int64(ttl / time.Second), "fingerprint": door.Fingerprint, "web_link": link, "relay": relayed}, nil
 	}})
 	s.Register("device.redeem", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		code, ok := p["code"].(string)
@@ -116,7 +117,15 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		row := m.Row(d)
 		row["pairing"] = pairing
 		emit("device.paired", row, nil, d.Name+" paired")
-		return map[string]any{"accepted": true, "token": token, "device": d.ID, "node": orNil(d.Node)}, nil
+		res := map[string]any{"accepted": true, "token": token, "device": d.ID, "node": orNil(d.Node)}
+		pub, _ := p["enc_pub"].(string)
+		// The device is paired whatever the account server says: one not registered now is on its next connection (device.relay).
+		if r, err := m.enroll(d, pub, renewKey); err != nil && m.Log != nil {
+			m.Log("devices: %s was not registered at the account server: %v", d.Name, err)
+		} else if r != nil {
+			res["relay"] = r
+		}
+		return res, nil
 	}})
 	s.Register("device.revoke", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, ok := p["device"].(string)
@@ -141,6 +150,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 	}})
 	registerUpdate(s, m)
 	registerRename(s, m, emit)
+	registerRelay(s, m)
 	s.Register("device.make_master", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, ok := p["device"].(string)
 		if !ok {

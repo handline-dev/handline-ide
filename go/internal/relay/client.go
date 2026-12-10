@@ -1,0 +1,161 @@
+package relay
+
+import (
+	"context"
+	"errors"
+	"net"
+	"sync"
+	"time"
+)
+
+// Dialer opens streams to the master over the relay, as a net.Dialer opens TCP connections: one link and one session are kept and
+// shared by every stream, and made again when they end.
+type Dialer struct {
+	Base  string                 // the account server, https://host
+	Token func() (string, error) // a relay token for this device
+	Key   Keypair                // this device's static key
+	Keys  func() [][]byte        // the owner machines' public keys this device trusts as its master
+
+	mu      sync.Mutex
+	ep      *Endpoint
+	connect sync.Mutex // one handshake at a time: two at once would each replace the other's session at the master
+}
+
+// DialContext opens a stream to the master; network and address are ignored (the master is whichever owner machine answers).
+func (d *Dialer) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+	keys := d.Keys()
+	if len(keys) == 0 {
+		return nil, errors.New("relay: no master's key is known here")
+	}
+	ep, err := d.endpoint()
+	if err != nil {
+		return nil, err
+	}
+	d.connect.Lock()
+	s, err := ep.Connect(ctx, keys)
+	d.connect.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return s.Open()
+}
+
+func (d *Dialer) endpoint() (*Endpoint, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ep != nil && !d.ep.Down() {
+		return d.ep, nil
+	}
+	tok, err := d.Token()
+	if err != nil {
+		return nil, err
+	}
+	l, err := Dial(d.Base, tok)
+	if err != nil {
+		return nil, err
+	}
+	d.ep = NewEndpoint(d.Key, nil)
+	d.ep.Serve(l)
+	return d.ep, nil
+}
+
+// Close ends the link and every stream on it.
+func (d *Dialer) Close() {
+	d.mu.Lock()
+	ep := d.ep
+	d.ep = nil
+	d.mu.Unlock()
+	if ep != nil {
+		ep.mu.Lock()
+		l := ep.link
+		ep.mu.Unlock()
+		l.Close()
+	}
+}
+
+// Listener is the streams other devices open to this one over the relay, as a net.Listener: an http.Server serves it as it serves a door.
+type Listener struct {
+	ch   chan net.Conn
+	done chan struct{}
+	once sync.Once
+}
+
+// NewListener is a listener with nothing on it yet.
+func NewListener() *Listener {
+	return &Listener{ch: make(chan net.Conn, 64), done: make(chan struct{})}
+}
+
+// take hands c to Accept; false when the listener is closed or its backlog full.
+func (l *Listener) take(c net.Conn) bool {
+	select {
+	case <-l.done:
+		return false
+	default:
+	}
+	select {
+	case l.ch <- c:
+		return true
+	default:
+		return false
+	}
+}
+
+func (l *Listener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *Listener) Close() error {
+	l.once.Do(func() { close(l.done) })
+	return nil
+}
+
+func (l *Listener) Addr() net.Addr { return Addr{Device: "relay"} }
+
+// Keep holds this owner machine on the relay for ln until stop closes: it connects with a token from token, answers the devices that
+// dial it, and connects again when the link ends, after a wait that grows while it keeps failing. token(true) is asked once the relay
+// said the last token expired, so one kept by a skewed clock is not given again. log says why a link ended or could not be made.
+func Keep(base string, token func(expired bool) (string, error), key Keypair, ln *Listener, stop <-chan struct{}, log func(string, ...any)) {
+	wait, renew := time.Second, false
+	for {
+		l, err := connect(base, func() (string, error) { return token(renew) })
+		renew = false
+		if err == nil {
+			ep := NewEndpoint(key, ln.take)
+			ep.Serve(l)
+			up := time.Now()
+			select {
+			case <-stop:
+				l.Close()
+				return
+			case <-l.Done():
+			}
+			err = l.Err()
+			if time.Since(up) > time.Minute {
+				wait = time.Second
+			}
+			if renew = expired(err); renew {
+				wait = time.Second
+			}
+		}
+		log("relay: %v; connecting again in %s", err, wait)
+		select {
+		case <-stop:
+			return
+		case <-time.After(wait):
+		}
+		wait = min(wait*2, time.Minute)
+	}
+}
+
+func connect(base string, token func() (string, error)) (*Link, error) {
+	tok, err := token()
+	if err != nil {
+		return nil, err
+	}
+	return Dial(base, tok)
+}
