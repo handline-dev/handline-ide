@@ -222,6 +222,9 @@ type Manager struct {
 	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, "" when it does not
 	// (loadgate); nil holds nothing.
 	LoadHeld func(agent string) string
+	// PassLoad lets agent's next session past its machine's CPU limit (loadgate.Gate.Pass) when a person's message passes the hold: the
+	// start marks that message delivered before its terminal opens, so the machine asked then sees no message waiting; nil passes nothing.
+	PassLoad func(agent string)
 	// FreshOwed is whether agent's wake starts a new session rather than resume the one that closed its last task (fresh_after_task);
 	// nil is never.
 	FreshOwed func(q db.Q, agent string) (bool, error)
@@ -260,6 +263,9 @@ func (m *Manager) loadHeld(agent string) string {
 	held, head := m.holds(agent, why)
 	if held != "" || head == nil || pause.IsPaused(why) {
 		return held
+	}
+	if m.PassLoad != nil {
+		m.PassLoad(agent)
 	}
 	if !must(db.RequestHasEvent(m.Q, "load_limit_passed", head.ID)) {
 		must(db.AddEvent(m.Q, agent, "load_limit_passed", db.KV{K: "held", V: why}, db.KV{K: "request_id", V: head.ID}))
