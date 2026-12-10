@@ -113,16 +113,24 @@ func (s *Store) get(_ *rpc.Conn, p map[string]any) (any, error) {
 			return nil, badParam("offset is where the chunk starts in the file", "offset")
 		}
 	}
-	var g *GetOut
-	var err error
+	rel := ""
 	if v := p["path"]; v != nil {
-		rel, ok := v.(string)
-		switch {
-		case !ok:
+		switch rel, ok = v.(string); {
+		case !ok || rel == "":
 			return nil, badParam("path is a file's path inside the folder", "path")
 		case thumb:
 			return nil, badParam("a folder's file has no small copy: get it without thumb", "thumb")
 		}
+	}
+	return s.Chunk(id, rel, thumb, offset)
+}
+
+// Chunk is attachment.get's answer: one chunk of attachment id from offset, of its file rel when it is a folder ("" for its own
+// bytes), of its small copy for thumb.
+func (s *Store) Chunk(id, rel string, thumb bool, offset int64) (map[string]any, error) {
+	var g *GetOut
+	var err error
+	if rel != "" {
 		g, err = s.GetFile(id, rel, offset)
 	} else {
 		g, err = s.Get(id, thumb, offset)

@@ -14,6 +14,7 @@ import (
 func (r *rig) away(t *testing.T, at string) *fileontest.Away {
 	t.Helper()
 	a := fileontest.Place(t, r.wt)
+	r.folders = append(r.folders, at)
 	if _, err := r.env.DB.Exec("UPDATE agent_state SET worktree = ? WHERE agent = 'alice'", "repo::"+at); err != nil {
 		t.Fatal(err)
 	}

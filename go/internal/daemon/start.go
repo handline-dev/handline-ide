@@ -35,6 +35,7 @@ import (
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
+	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
 
@@ -292,7 +293,9 @@ func (d *Daemon) wireHooks() {
 	d.hooks = &hooks.Recorder{DB: db, Home: cfg.Home, Log: cfg.Log, Turns: cfg.Turns, Elsewhere: d.nodes.Elsewhere}
 	hookEnv := &session.Env{DB: db, Home: cfg.Home}
 	d.hooks.Nudge = hookEnv.FounderNudge
-	d.files = &filerw.Env{DB: db, Log: cfg.Log}
+	files := attachments.New(cfg.Home)
+	d.files = &filerw.Env{DB: db, Log: cfg.Log, Home: cfg.Home, Folders: func() ([]string, error) { return team.OpenFolders(db) },
+		Attachments: &filerw.Attachments{Dir: files.Dir, Chunk: files.Chunk}}
 	d.hooks.Background = func(agent string, raw map[string]any) {
 		_ = hookEnv.NoteBackground(agent, raw)
 		d.files.Touched(agent, raw) // names the agent on a shared doc its edit changed

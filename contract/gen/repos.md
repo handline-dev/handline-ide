@@ -16,8 +16,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `desks.list` | agent |  | `repo?` | `{desks}` |  |  | not cached |
 | `desk.pin` | owner | yes | `desk`, `to?`, `request_id` | `Accepted` | `bad_request` |  | decided: pin a desk |
 | `files.list` | member |  | `agent`, `query?`, `limit?` | `{files, more}` | `bad_request`, `not_found` |  | `files`, snapshot |
-| `file.read` | owner |  | `agent`, `path` | `{text, size, truncated, mtime, etag}` | `bad_request`, `not_found`, `refused` |  | `file`, snapshot |
-| `file.write` | owner | yes | `agent`, `path`, `text`, `etag`, `request_id` | `{size, mtime, etag}` | `bad_request`, `not_found`, `refused` | denied, stale, too_big | decided: save file |
+| `file.read` | owner |  | `agent?`, `path` | `{text, size, truncated, mtime, etag}` | `bad_request`, `not_found`, `refused` | denied | `file`, snapshot |
+| `file.write` | owner | yes | `agent?`, `path`, `text`, `etag`, `request_id` | `{size, mtime, etag}` | `bad_request`, `not_found`, `refused` | denied, stale, too_big | decided: save file |
+| `file.get` | owner |  | `agent?`, `path`, `offset?`, `thumb?` | `{mime, bytes, offset, data, done}` | `bad_request`, `not_found`, `refused` | denied, machine | not cached |
 | `doc.open` | owner |  | `agent`, `path` | `{doc, version, text}` | `bad_request`, `not_found`, `refused` | too_big | not cached |
 | `doc.push` | owner | yes | `agent`, `path`, `doc`, `version`, `updates`, `request_id` | `{version}` | `bad_request`, `not_found`, `refused` | behind, reopen, too_big | uncached: edit |
 | `doc.pull` | owner |  | `agent`, `path`, `doc`, `version` | `{version, updates}` | `bad_request`, `not_found`, `refused` | reopen | not cached |
@@ -69,11 +70,15 @@ The files of an agent's worktree, for the chat's @ menu. The files are what git 
 
 ### `file.read`
 
-The founder reads a text file in an agent's worktree.
+The founder reads a text file in a workspace's folders.
 
 ### `file.write`
 
-The founder replaces or creates a .md or .json file in an agent's worktree, if it is still what the etag says.
+The founder replaces or creates a .md or .json file in a workspace's folders, if it is still what the etag says.
+
+### `file.get`
+
+The founder reads any file's bytes by its path, a chunk at a time, for drawing a picture or a video or saving it. A file with another hard link, or one that is a symlink, is refused, gate denied or bad_request (field path). A file on a machine that does not answer is refused, gate machine. The daemon logs the path and size once per file, never its content.
 
 ### `doc.open`
 

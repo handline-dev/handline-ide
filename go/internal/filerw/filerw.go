@@ -25,9 +25,14 @@ const MaxBytes = 1 << 20
 
 // Env is what the two methods read: the board for the agent's worktree, and the log a write is recorded in.
 type Env struct {
-	DB    db.Q
-	Log   func(format string, args ...any)
-	locks fileLocks // one write at a time to a file, so the etag check and the replace are one step
+	DB  db.Q
+	Log func(format string, args ...any)
+	// Home is the Handline home, Folders the workspaces' folders and worktrees: where a path opens (reach).
+	Home    string
+	Folders func() ([]string, error)
+	// Attachments is the store a path inside it is read from by its attachment's id, nil for none.
+	Attachments *Attachments
+	locks       fileLocks // one write at a time to a file, so the etag check and the replace are one step
 	// beforeReplace runs between the checks and the replace: a test swaps a folder for a link there.
 	beforeReplace func()
 	docs          docs
@@ -45,6 +50,7 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("files.list", rpc.Method{Handler: e.list})
 	s.Register("file.read", rpc.Method{Verbatim: true, Handler: e.read})
 	s.Register("file.write", rpc.Method{Handler: e.write})
+	s.Register("file.get", rpc.Method{Verbatim: true, Handler: e.get})
 	s.Register("doc.open", rpc.Method{Verbatim: true, Handler: e.openDoc})
 	s.Register("doc.push", rpc.Method{Verbatim: true, Unkept: true, OwnEvent: true, Handler: e.pushDoc}) // a retry is judged again: collab pulls
 	s.Register("doc.pull", rpc.Method{Verbatim: true, Handler: e.pullDoc})
@@ -56,35 +62,16 @@ var (
 	deniedDirs  = []string{".git", ".claude", ".github", ".husky", ".codex", ".cursor", ".vscode", ".devcontainer", "hooks"}
 	deniedNames = []string{"settings.json", "settings.local.json", ".mcp.json", "mcp.json", "hooks.json", "package.json", ".claude.json",
 		"tsconfig.json", "turbo.json", "deno.json", "composer.json", "lefthook.json"}
-	// secretNames are files that hold an account's login or keys: never read, whatever folder they are in.
-	secretNames = []string{".credentials.json", ".claude.json", "auth.json"}
 )
 
-// single refuses an opened file with a second hard link: its other name may be a login file, which no name check sees.
-func single(fi fileon.Info, rel string) error {
-	if fi.Links > 1 {
+// single refuses an opened file with a second hard link, whose other name may be a login file, which no name check sees, and one that
+// is not the file checked before it was opened: a link put in its place meanwhile.
+func single(checked, opened fileon.Info, rel string) error {
+	if opened.Links > 1 {
 		return denied(rel + " has another hard link: it is not read")
 	}
-	return nil
-}
-
-// readable refuses a file that holds a login or key, by its name as given and as its links resolve.
-func (e *Env) readable(given string) error {
-	names := []string{path.Base(given)}
-	if abs := e.absolute(given); abs != "" {
-		if real, err := fileon.Real(abs); err == nil {
-			names = append(names, filepath.Base(real))
-		} else if dir, err := fileon.Real(path.Dir(abs)); err == nil {
-			names = append(names, filepath.Base(filepath.Join(dir, path.Base(abs))))
-		}
-	}
-	for _, n := range names {
-		n = strings.ToLower(n)
-		for _, s := range secretNames {
-			if n == s || strings.HasPrefix(n, s+".") {
-				return denied(given + " holds a login or key: it is never read")
-			}
-		}
+	if checked.Dev != opened.Dev || checked.Ino != opened.Ino {
+		return denied(rel + " changed as it was opened: it is not read")
 	}
 	return nil
 }
@@ -153,16 +140,12 @@ func bad(message, field string) error { return rpc.BadRequestError(message, fiel
 
 func denied(message string) error { return rpc.Refused(message, "denied", "") }
 
-// target is the root a path is read under, on the machine it is on, and the path inside it: a relative path is the agent's worktree's,
-// an absolute or ~/ one is the file it names. The root refuses, at every component and at the moment of use, any path that leaves it,
-// so a folder swapped for a link between a check and a write leads nowhere.
+// target is the open folder a path is read under (reach), on the machine it is on, and the path inside it. The root refuses, at every
+// component and at the moment of use, any path that leaves it, so a folder swapped for a link between a check and a write leads nowhere.
 func (e *Env) target(p map[string]any) (agent, rel string, root fileon.Tree, err error) {
 	agent, _ = p["agent"].(string)
 	given, _ := p["path"].(string)
-	if agent == "" {
-		return "", "", nil, bad("agent is an agent's name", "agent")
-	}
-	dir, rel, err := e.place(agent, given)
+	dir, rel, err := e.reach(agent, given)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -275,11 +258,6 @@ func text(b []byte, cut bool) (string, bool) {
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
 
 func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
-	if given, _ := p["path"].(string); given != "" {
-		if err := e.readable(given); err != nil {
-			return nil, err
-		}
-	}
 	_, rel, root, err := e.target(p)
 	if err != nil {
 		return nil, err
@@ -296,7 +274,7 @@ func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, failed(err, bad("cannot read "+rel, "path"))
 	}
-	if err := single(opened, rel); err != nil {
+	if err := single(fi, opened, rel); err != nil {
 		return nil, err
 	}
 	truncated := fi.Size > MaxBytes
@@ -312,7 +290,7 @@ func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
 }
 
 func checkWritable(rel string) error {
-	parts := strings.Split(strings.ToLower(rel), "/")
+	parts := strings.Split(fold(rel), "/")
 	for _, dir := range parts[:len(parts)-1] {
 		for _, d := range deniedDirs {
 			if dir == d {
@@ -402,7 +380,11 @@ func (e *Env) write(c *rpc.Conn, p map[string]any) (any, error) {
 		if dev, _ := c.Caller.Info["name"].(string); dev != "" {
 			who += " (" + dev + ")"
 		}
-		e.Log("  file.write by %s: %s in the worktree of %s (%d bytes)", who, rel, agent, len(body))
+		given, _ := p["path"].(string)
+		if agent != "" && e.absolute(given) == "" {
+			given += " in the worktree of " + agent
+		}
+		e.Log("  file.write by %s: %s (%d bytes)", who, given, len(body))
 	}
 	return map[string]any{"size": nfi.Size, "mtime": stamp(nfi.Mod), "etag": tag}, nil
 }

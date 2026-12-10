@@ -53,3 +53,27 @@ test('a file over 1 MiB is read in part and never written back', async () => {
   );
   client.close();
 });
+
+test('file.get serves a picture and a video by path in chunks, and refuses a path outside the folders and a key file', async () => {
+  const { client } = setup();
+  await client.start();
+  for (const [p, mime] of [
+    [{ agent: ARCH, path: 'docs/shot.jpg' }, 'image/jpeg'],
+    [{ path: '/work/handline/docs/demo.mp4' }, 'video/mp4'],
+  ] as const) {
+    let off = 0;
+    for (;;) {
+      const r = await client.call('file.get', { ...p, offset: off });
+      assert.equal(r.mime, mime);
+      off += Buffer.from(r.data, 'base64').length;
+      if (r.done) {
+        assert.equal(off, r.bytes);
+        break;
+      }
+    }
+  }
+  await assert.rejects(client.call('file.get', { path: '/etc/hosts' }), /outside the workspace folders/);
+  await assert.rejects(client.call('file.get', { path: '/work/handline/.env' }), /holds a login or key/);
+  await assert.rejects(client.call('file.get', { path: 'docs/shot.jpg' }), /relative path/);
+  client.close();
+});

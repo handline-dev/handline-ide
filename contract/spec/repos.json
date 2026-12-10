@@ -1028,14 +1028,15 @@
   },
   {
    "name": "file.read",
-   "summary": "The founder reads a text file in an agent's worktree.",
+   "summary": "The founder reads a text file in a workspace's folders.",
    "paramStructure": "by-name",
    "params": [
     {
      "name": "agent",
-     "required": true,
+     "required": false,
      "schema": {
-      "$ref": "#/components/schemas/Who"
+      "$ref": "#/components/schemas/Who",
+      "description": "The agent whose worktree a relative path is in; an absolute or ~/ path needs none. A relative path without it is bad_request, field agent."
      }
     },
     {
@@ -1043,7 +1044,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise."
+      "description": "Relative to the agent's worktree, or an absolute or ~/ path, with `/` between parts. No .., no empty or . part, no backslash: bad_request (field path) otherwise. The path opens only inside a workspace's folders (its folder, the folders added to it and its worktrees) or the Handline home, judged on its real location after links, and no part of it inside that folder may be a symlink; elsewhere it is refused, gate denied (\"outside the workspace folders\"). A file that holds a login, key or env values (.credentials.json, .claude.json, auth.json, .env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, .npmrc, .netrc, or anything under a .ssh, .aws, .gnupg, .kube or .docker folder) is refused, gate denied (\"holds a login or key\")."
      }
     }
    ],
@@ -1099,18 +1100,22 @@
     {
      "$ref": "#/components/errors/refused"
     }
+   ],
+   "x-gates": [
+    "denied"
    ]
   },
   {
    "name": "file.write",
-   "summary": "The founder replaces or creates a .md or .json file in an agent's worktree, if it is still what the etag says.",
+   "summary": "The founder replaces or creates a .md or .json file in a workspace's folders, if it is still what the etag says.",
    "paramStructure": "by-name",
    "params": [
     {
      "name": "agent",
-     "required": true,
+     "required": false,
      "schema": {
-      "$ref": "#/components/schemas/Who"
+      "$ref": "#/components/schemas/Who",
+      "description": "The agent whose worktree a relative path is in; an absolute or ~/ path needs none. A relative path without it is bad_request, field agent."
      }
     },
     {
@@ -1118,7 +1123,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise."
+      "description": "Relative to the agent's worktree, or an absolute or ~/ path, with `/` between parts. No .., no empty or . part, no backslash: bad_request (field path) otherwise. The path opens only inside a workspace's folders (its folder, the folders added to it and its worktrees) or the Handline home, judged on its real location after links, and no part of it inside that folder may be a symlink; elsewhere it is refused, gate denied (\"outside the workspace folders\"). A file that holds a login, key or env values (.credentials.json, .claude.json, auth.json, .env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, .npmrc, .netrc, or anything under a .ssh, .aws, .gnupg, .kube or .docker folder) is refused, gate denied (\"holds a login or key\")."
      }
     },
     {
@@ -1192,6 +1197,104 @@
      "$ref": "#/components/errors/refused"
     }
    ]
+  },
+  {
+   "name": "file.get",
+   "summary": "The founder reads any file's bytes by its path, a chunk at a time, for drawing a picture or a video or saving it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "The agent whose worktree a relative path is in; an absolute or ~/ path needs none. A relative path without it is bad_request, field agent."
+     }
+    },
+    {
+     "name": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "As file.read's path. A path inside the daemon's attachment store is that attachment, read through the store by its id (a folder's file by its path inside it), as attachment.get reads it."
+     }
+    },
+    {
+     "name": "offset",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Where to read from. Default 0; past the end is bad_request, field offset."
+     }
+    },
+    {
+     "name": "thumb",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "For an attachment's image: its small copy, as attachment.get's thumb. Ignored for any other file. Default false."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "mime": {
+       "type": "string",
+       "maxLength": 100,
+       "description": "The type the file's first bytes say (a video's by its ending when they do not), or the attachment's."
+      },
+      "bytes": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "The size of the whole file."
+      },
+      "offset": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "data": {
+       "type": "string",
+       "contentEncoding": "base64",
+       "description": "At most 512 KiB of file; the rest is another call at offset + the length read."
+      },
+      "done": {
+       "type": "boolean",
+       "description": "True when this reply reaches the end."
+      }
+     },
+     "required": [
+      "mime",
+      "bytes",
+      "offset",
+      "data",
+      "done"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "x-gates": [
+    "denied",
+    "machine"
+   ],
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "A file with another hard link, or one that is a symlink, is refused, gate denied or bad_request (field path). A file on a machine that does not answer is refused, gate machine. The daemon logs the path and size once per file, never its content."
   },
   {
    "name": "doc.open",
