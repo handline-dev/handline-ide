@@ -43,7 +43,12 @@ export type SharedSource = {
 };
 export type SharedUpdate = { client: string; changes: WireChangeSet; by?: string };
 export type DocSource = FileSource | SharedSource;
-export type SyncStatus = 'loading' | 'saved' | 'editing' | 'saving' | { failed: string };
+export type SyncStatus =
+  | 'loading'
+  | 'saved'
+  | 'editing'
+  | 'saving'
+  | { failed: string; /** The file could not be opened, so there is no editor: why. */ unread?: unknown };
 
 const FAR = 'far';
 /** Lit updates fade after this long. */
@@ -229,7 +234,7 @@ export function MarkdownEditor({
           });
           say('saved');
         },
-        (e) => say({ failed: e instanceof Error ? e.message : String(e) }),
+        (e) => say({ failed: e instanceof Error ? e.message : String(e), unread: e }),
       );
       const poll = setInterval(() => {
         if (document.visibilityState === 'visible') void pull();
@@ -415,7 +420,7 @@ function shared({
       });
       say('saved');
     } catch (e) {
-      say({ failed: e instanceof Error ? e.message : String(e) });
+      say({ failed: e instanceof Error ? e.message : String(e), unread: e });
     }
   };
 

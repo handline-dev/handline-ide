@@ -17,13 +17,27 @@ type Handle = { view: EditorView | null };
 
 const size = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
-export function CodeView({ agent, path, line, missing }: { agent: string; path: string; line?: number; missing: () => ReactNode }) {
+export function CodeView({
+  agent,
+  path,
+  line,
+  missing,
+  other,
+}: {
+  agent: string | null;
+  path: string;
+  line?: number;
+  missing: () => ReactNode;
+  /** In this view's place, for a file that is not text. */
+  other: () => ReactNode;
+}) {
   const read = useFileText(agent, path);
   const editor = useRef<Handle>(null);
   const find = () => {
     const v = editor.current?.view;
     if (v) openSearchPanel(v);
   };
+  if (read.kind === 'other') return other();
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <FileHeader path={path} line={line}>
@@ -44,6 +58,7 @@ export function CodeView({ agent, path, line, missing }: { agent: string; path: 
         </div>
       )}
       {read.kind === 'missing' && missing()}
+      {read.kind === 'refused' && <FileNotice title={read.reason} />}
       {read.kind === 'failed' && <FileNotice title="Couldn't read the file" detail={read.message} />}
       {read.kind === 'shown' && <CodeEditor ref={editor} text={read.text} lang={langOf(path)} line={line} />}
     </div>
@@ -84,7 +99,7 @@ export function FileHeader({
 export function FileNotice({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm">
-      <p className="font-medium text-fg">{title}</p>
+      <p className="max-w-full font-medium text-fg [overflow-wrap:anywhere]">{title}</p>
       {children}
       {detail && (
         <details className="max-w-md text-xs text-muted">

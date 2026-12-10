@@ -54,7 +54,7 @@ const chunkBase64 = (part: Blob) =>
     r.readAsDataURL(part);
   });
 
-const unbase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const unbase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 /** Sends the file chunk by chunk. Every chunk has its own operation id, and a chunk that did not get an answer is sent again under the same
  * one, so a lost reply is never written twice; a daemon holding a different length (`offset` refused) is followed from what it says it

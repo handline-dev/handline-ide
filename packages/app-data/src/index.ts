@@ -20,6 +20,7 @@ export * from '#src/screen-live.ts';
 export * from '#src/image-drafts.ts';
 export * from '#src/kept.ts';
 export * from '#src/doc-calls.ts';
+export * from '#src/file-bytes.ts';
 export * from '#src/task-changes.ts';
 export * from '#src/chat-read.ts';
 export { useReading } from '#src/reading.ts';

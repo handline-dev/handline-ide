@@ -1,4 +1,5 @@
 // What a `file:` link names: its path, the line it points at, and which view shows it. Pure.
+import { RpcError } from '@handline/client';
 
 /** A link's path and, when it ends in `:<line>` (or `:<line>:<column>`), that line. */
 export type FileLink = { path: string; line?: number };
@@ -10,6 +11,15 @@ export function parseFileLink(raw: string): FileLink {
 }
 
 export const isMarkdownPath = (path: string) => /\.(md|markdown)$/i.test(path);
+
+/** A path with a root of its own, which needs no agent's worktree to be in. */
+export const isRooted = (path: string) => /^~?\//.test(path);
+
+/** Whether the daemon turned down the path itself: what is there is not text (file.read), or no file it opens. */
+export const badPath = (e: unknown) => e instanceof RpcError && e.code === 'bad_request' && e.data?.field === 'path';
+
+/** Pictures, by their ending. */
+export const isPicturePath = (path: string) => /\.(png|jpe?g|gif|webp)$/i.test(path);
 
 /** Files that are never text, so no read is spent on them. */
 const BINARY =
