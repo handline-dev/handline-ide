@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/scheduler/loadgate"
 )
 
 func TestAPauseHoldsUntilItsUntilAndASecondKeepsItsSince(t *testing.T) {
@@ -85,5 +86,8 @@ func TestStartsAreHeldByTheHoldOrByEveryMachineOff(t *testing.T) {
 	}
 	if !HoldsAll(MachineHeld("Mac mini is set to Off")) {
 		t.Fatal("its machine unable to take it passes a person's message")
+	}
+	if !Waits(loadgate.Busy("Mac mini is at its CPU limit")) || !Waits(NoDeviceOn) || Waits("tmux: no server running") {
+		t.Fatal("a refusal for the CPU limit or no machine is a wait; any other is a failure")
 	}
 }

@@ -251,7 +251,7 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	// A start that could not be tried (git cannot run, no descriptors) is no failed start of the agent's own: it is not counted.
 	check(err)
 	first := strings.SplitN(said, "\n", 2)[0]
-	if !ok && pause.HoldsAll(said) {
+	if !ok && pause.Waits(said) {
 		m.Log("  %s: %s", agent, first)
 		return fmt.Sprintf("%s: waits - %s", addr.Ref(agent), first), nil
 	}
@@ -451,7 +451,11 @@ func (m *Manager) freshFrom(agent, session string) {
 func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o WakeOpts) (bool, string) {
 	force, warm, cause, restartedBy := o.Force, o.Warm, o.Cause, o.RestartedBy
 	// The load holds the daemon's own wakes; one a person asked for, a restart, or one that continues work already begun goes.
-	if !force && !o.Person && !m.continuesWork(agent, row) {
+	// Only these go past the machine's CPU limit at the launch too: an agent's forced wake the limit refuses there waits.
+	goesPast := o.Person || m.continuesWork(agent, row)
+	if goesPast {
+		m.passLoad(agent)
+	} else if !force {
 		if why := m.loadHeld(agent); why != "" {
 			return false, why
 		}
@@ -814,6 +818,9 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		_, statErr := os.Stat(pf)
 		taken = os.IsNotExist(statErr)
 		_ = os.Remove(pf)
+		if pause.Waits(why) { // no terminal opened: the next try resumes as this one would have
+			break
+		}
 		// A session held at the folder-trust screen writes no session file, so its launch never reads as started, and the failed wake told
 		// nobody. Only that screen is read here: a shell's leftover numbered lines can read as another dialog.
 		if h := must(db.Terminal(m.Q, agent)); h != "" && m.Term.TrustPromptShowing(h) {
@@ -852,7 +859,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			}
 		}
 	}
-	if !ok && pause.HoldsAll(why) { // no machine that is On can take it: it waits, and no failure is counted
+	if !ok && pause.Waits(why) { // it waits, and no failure is counted
 		m.wakeDropped(agent, why)
 		return false, why
 	}

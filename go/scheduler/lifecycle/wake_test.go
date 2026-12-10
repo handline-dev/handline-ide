@@ -1218,6 +1218,43 @@ func TestAWakeHeldByNoMachineOnDropsItsSlot(t *testing.T) {
 	}
 }
 
+// A wake that goes past its machine's CPU limit passes the launch too; a launch the limit still refuses is a wait: one try, no fresh
+// fallback over the resume, and no failure counted.
+func TestAWakeRefusedForCPULoadWaits(t *testing.T) {
+	m, d, _ := newManager(t)
+	d.waitingMsg, d.tookPrompt = "hi", true
+	busy := loadgate.Busy("Mac mini is at its CPU limit")
+	var passed []string
+	m.LoadHeld = func(string) string { return busy }
+	m.PassLoad = func(agent string) { passed = append(passed, agent) }
+	sp := m.Spawn.(*fakeSpawn)
+	sp.said = busy
+	_ = db.SetTerminal(m.Q, "a", "", "/wt")
+	_ = db.SetClosed(m.Q, "a", "sess-1")
+	for i := range states.MaxFailures + 1 {
+		if ok, said, _ := m.WakeAgentLocked("a", WakeOpts{Force: true, Person: true}); ok || said != busy || len(sp.startedIn) != i+1 || len(passed) != i+1 {
+			t.Fatalf("%v %q, starts %d, passed %d", ok, said, len(sp.startedIn), len(passed))
+		}
+	}
+	var failed int
+	_ = m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'wake_failed'").Scan(&failed)
+	if row, _ := db.GetAgentState(m.Q, "a"); failed != 0 || row.Failures != 0 || row.State == states.Stalled {
+		t.Fatalf("failed %d, %+v", failed, row)
+	}
+	n := len(passed)
+	if _, _, _ = m.WakeAgentLocked("a", WakeOpts{Force: true}); len(passed) != n {
+		t.Fatal("an agent's forced wake went past the CPU limit")
+	}
+	d.head = &db.Request{ID: 9, TS: m.now(), Requester: actor.OwnerKey, Target: "a"}
+	if _, _, _ = m.WakeAgentLocked("a", WakeOpts{}); len(passed) != n+1 {
+		t.Fatal("the daemon's wake for the founder's message did not pass the launch")
+	}
+	m.LoadHeld = func(string) string { return pause.MachineHeld("Mac mini is set to Off") }
+	if _, _, _ = m.WakeAgentLocked("a", WakeOpts{Person: true}); len(passed) != n+1 {
+		t.Fatal("a pass was given with no CPU limit holding")
+	}
+}
+
 // Nothing waiting for it: a full session is not woken to start fresh.
 func TestAClosedFullSessionIsNotWokenForNothing(t *testing.T) {
 	m, d, tm := newManager(t)

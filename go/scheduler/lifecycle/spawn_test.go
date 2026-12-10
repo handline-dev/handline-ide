@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
@@ -121,6 +122,10 @@ func TestStartInOpensTheTerminalInTheKeptWorktreeAndChecksASessionCameUp(t *test
 	h.refused = pause.MachineHeld("Mac mini is set to Off")
 	if ok, said, _ := s.StartIn("a", wt, "x"); ok || said != h.refused {
 		t.Fatalf("no machine On that can take it is a wait, said as it is: %v %q", ok, said)
+	}
+	h.refused = loadgate.Busy("Mac mini is at its CPU limit")
+	if ok, said, _ := s.StartIn("a", wt, "x"); ok || said != h.refused {
+		t.Fatalf("its machine at its CPU limit is a wait, said as it is: %v %q", ok, said)
 	}
 }
 

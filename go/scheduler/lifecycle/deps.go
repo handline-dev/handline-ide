@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepool"
@@ -222,8 +223,9 @@ type Manager struct {
 	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, "" when it does not
 	// (loadgate); nil holds nothing.
 	LoadHeld func(agent string) string
-	// PassLoad lets agent's next session past its machine's CPU limit (loadgate.Gate.Pass) when a person's message passes the hold: the
-	// start marks that message delivered before its terminal opens, so the machine asked then sees no message waiting; nil passes nothing.
+	// PassLoad lets agent's next session past its machine's CPU limit (loadgate.Gate.Pass), so the launch keeps a start's choice to go
+	// past it: a person's message is marked delivered before its terminal opens, and the machine asked then sees none waiting; nil passes
+	// nothing.
 	PassLoad func(agent string)
 	// FreshOwed is whether agent's wake starts a new session rather than resume the one that closed its last task (fresh_after_task);
 	// nil is never.
@@ -271,6 +273,14 @@ func (m *Manager) loadHeld(agent string) string {
 		must(db.AddEvent(m.Q, agent, "load_limit_passed", db.KV{K: "held", V: why}, db.KV{K: "request_id", V: head.ID}))
 	}
 	return ""
+}
+
+// passLoad carries a start's choice to go past its machine's CPU limit to the launch, whose placement asks the limit again: a start
+// that went on would otherwise be refused there and counted as failed.
+func (m *Manager) passLoad(agent string) {
+	if m.PassLoad != nil && m.LoadHeld != nil && loadgate.IsBusy(m.LoadHeld(agent)) {
+		m.PassLoad(agent)
+	}
 }
 
 // Holds is whether the hold why (the load, the founder's pause, no machine that can take it; "" for none) holds a start of agent: held is

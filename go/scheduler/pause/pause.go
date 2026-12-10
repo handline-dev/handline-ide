@@ -47,6 +47,10 @@ func HoldsAll(why string) bool {
 	return strings.HasPrefix(why, NoDeviceOn) || loadgate.IsHeld(why) && strings.HasSuffix(why, machineEnd)
 }
 
+// Waits is whether a start refused for why is a wait, not a failure: nothing can run it now (HoldsAll), or its machine is at its CPU
+// limit (loadgate.IsBusy). It goes by itself once that ends, and counts toward no failed-start limit.
+func Waits(why string) bool { return HoldsAll(why) || loadgate.IsBusy(why) }
+
 // Why starts are held everywhere (StartsHeld): the hold (daemon.pause), or no device On.
 const (
 	HeldByHold     = "hold"
