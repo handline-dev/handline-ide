@@ -182,6 +182,35 @@ test('an answer to a prompt that ended sends nothing and says how it ended', asy
   client.close();
 });
 
+test('an answered prompt ends with the label the daemon gives that answer', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const option = (key: string, answer?: 'yes' | 'no') => ({ key, label: key, ...(answer && { answer }) });
+  const allow = [option('allow', 'yes'), option('always', 'yes'), option('deny', 'no')];
+  const cases = [
+    ['permission', allow, 'allow', 'Allowed'],
+    ['permission', allow, 'always', 'Allowed always'],
+    ['permission', allow, 'deny', 'Denied'],
+    ['permission', [option('yes', 'yes'), option('no', 'no')], 'yes', 'Allowed'],
+    ['question', [option('1'), option('esc')], '1', 'Answered'],
+    ['question', [option('1'), option('esc')], { text: 'esc' }, 'Answered'],
+    ['question', [option('1'), option('esc')], 'esc', 'Cancelled'],
+  ] as const;
+  for (const [i, [kind, options, choice, label]] of cases.entries()) {
+    const id = `ask-${i}`;
+    const s = daemon.sessions.get(W)!;
+    s.prompt = { id, agent: W, kind, command: 'pnpm test', lines: [], options: [...options], since: new Date().toISOString() };
+    await client.answerPrompt(W, id, choice);
+    daemon.settle();
+    assert.equal(s.state, 'idle');
+    await assert.rejects(client.answerPrompt(W, id, choice), (e: RpcError) => {
+      assert.deepEqual(e.data!.prompt, { id, answer_label: label, answer_by: 'web-test' });
+      return e.gate === 'prompt_settled';
+    });
+  }
+  client.close();
+});
+
 test('at the wall keys pass and typed input is refused', async () => {
   const { client, daemon } = setup();
   Object.assign(daemon.sessions.get(W)!, { structured: false, hasTerminal: true }); // seeded as a structured session; this one types at a terminal

@@ -236,7 +236,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     } else throw badRequest('this prompt takes one of its option keys', 'choice');
     for (const k of given) script.record({ s, kind: 'key', value: k, actor: actor.name });
     script.control({ s, actor, kind: 'prompt.answer', text: `${actor.name} answered ${given.join(', ')}` });
-    script.answer(s, given[0], actor);
+    script.answer(s, typeof text === 'string' ? null : given[0], actor);
     return script.accepted('Answered.');
   },
   'input.take': (h) => {
