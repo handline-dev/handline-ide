@@ -163,7 +163,7 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 		tid, _ := it["task"].(int64)
 		var line any
 		agent := it["agent"]
-		var warning map[string]any
+		var warning, page map[string]any
 		switch kind {
 		case "comment":
 			line = it["title"]
@@ -183,11 +183,15 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 			if a := asked[tid]; a != nil {
 				requests = a.requests
 				if a.turn && kind == "task" {
-					turn, err := queryOne(e.DB, "SELECT "+db.TurnAskSQL("u")+" AS ask, pushed_by FROM task_turns u WHERE task_id = ? ORDER BY pos DESC LIMIT 1", tid)
+					turn, err := queryOne(e.DB, "SELECT "+db.TurnAskSQL("u")+" AS ask, pushed_by, "+
+						"(SELECT page FROM task_comments WHERE id = u.comment) AS page FROM task_turns u WHERE task_id = ? ORDER BY pos DESC LIMIT 1", tid)
 					if err != nil {
 						return nil, nil, err
 					}
 					agent = turn.str("pushed_by")
+					if turn.set("page") {
+						page = map[string]any{"agent": turn.str("page"), "source": "browser"}
+					}
 					l, err := e.readyLed(tid, turn.str("ask"))
 					if err != nil {
 						return nil, nil, err
@@ -206,6 +210,9 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 				}
 				if warning != nil {
 					prev["warning"] = warning
+				}
+				if page != nil {
+					prev["page"] = page
 				}
 				continue
 			}
@@ -229,6 +236,9 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 			out = pendingRow(nil, it["title"].(string), ask, []int64{}, unread{}, it["since"])
 		}
 		out["need"], out["source"], out["id"], out["agent"], out["ask"], out["warning"] = need, kind, id, agent, line, warning
+		if page != nil {
+			out["page"] = page
+		}
 		if l, put := it["later"]; put {
 			out["later"] = l
 		}
