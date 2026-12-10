@@ -11,7 +11,7 @@ import (
 
 // screenAbout is what an agent's source on this machine shows, as AgentView.screens names it: the page of the web tab it drives or of
 // its own browser, or the device it booted last and the app it launched. A runner's agent's is not known here. It answers from memory.
-func (d *Daemon) screenAbout(agent, source string) map[string]string {
+func (d *Daemon) screenAbout(agent, source string) map[string]any {
 	if d.screens.Node != nil && d.screens.Node(agent) != "" {
 		return nil
 	}
@@ -26,7 +26,7 @@ func (d *Daemon) screenAbout(agent, source string) map[string]string {
 		if b == nil {
 			return nil
 		}
-		out := map[string]string{"platform": b.Platform, "device": b.Name, "udid": b.ID}
+		out := map[string]any{"platform": b.Platform, "device": b.Name, "udid": b.ID}
 		if b.App != "" {
 			out["app"] = b.App
 		}
@@ -35,8 +35,8 @@ func (d *Daemon) screenAbout(agent, source string) map[string]string {
 	return nil
 }
 
-func page(url, title string) map[string]string {
-	out := map[string]string{"url": url}
+func page(url, title string) map[string]any {
+	out := map[string]any{"url": url}
 	if title != "" {
 		out["title"] = title
 	}
@@ -52,7 +52,7 @@ type pageFollows struct {
 
 // pageFollow is one browser followed: the page last read, and a poke that reads it again.
 type pageFollow struct {
-	page   map[string]string
+	page   map[string]any
 	poke   chan struct{}
 	done   chan struct{}
 	failed bool      // the follow could not start: it is tried again once the state file changes, or the agent acts
@@ -87,7 +87,7 @@ func stateTime(dir string) time.Time {
 }
 
 // ownPage is the page the agent's own browser is on, as its follow last read it; the first ask starts the follow.
-func (d *Daemon) ownPage(agent string) map[string]string {
+func (d *Daemon) ownPage(agent string) map[string]any {
 	dir := browser.AgentDir(d.cfg.Home, agent)
 	f := &d.pages
 	f.mu.Lock()
@@ -143,7 +143,7 @@ func (d *Daemon) followPage(agent, dir string, pf *pageFollow) {
 		pf.end()
 		d.screens.Refresh(agent, "browser") // the browser is gone: its page with it
 	}
-	stop, err := browser.Follow(dir, poke, ended)
+	following, err := browser.Follow(dir, poke, ended)
 	f.mu.Lock()
 	if err != nil {
 		if f.on[agent] == pf {
@@ -156,10 +156,10 @@ func (d *Daemon) followPage(agent, dir string, pf *pageFollow) {
 	f.mu.Unlock()
 	pf.mu.Lock()
 	gone := pf.ended
-	pf.stop = stop
+	pf.stop = following.Stop
 	pf.mu.Unlock()
 	if gone { // it ended while it started
-		stop()
+		following.Stop()
 		return
 	}
 	if !mine {
@@ -167,9 +167,10 @@ func (d *Daemon) followPage(agent, dir string, pf *pageFollow) {
 		return
 	}
 	for {
-		var now map[string]string
-		if url, title, ok := browser.Where(dir); ok {
-			now = page(url, title)
+		var now map[string]any
+		if spot, ok := browser.Where(dir); ok {
+			now = page(spot.URL, spot.Title)
+			now["can_back"], now["can_forward"], now["loading"] = spot.CanBack, spot.CanForward, following.Loading(spot.ID)
 		}
 		f.mu.Lock()
 		pf.page = now

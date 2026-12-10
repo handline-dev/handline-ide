@@ -2,6 +2,7 @@ package screenpipe
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
 	"time"
 )
@@ -31,6 +32,7 @@ const maxText = 16384
 var (
 	DeviceButtons = []string{"home", "back", "appswitch"}
 	Turns         = []string{"portrait", "left", "right", "upsidedown"}
+	Moves         = []string{"back", "forward", "reload", "stop", "open"}
 )
 
 // OnDevice is whether ev is a device's button or turn, which only a device takes.
@@ -44,7 +46,7 @@ func ParseInput(v any) (Input, error) {
 	}
 	str := func(k string) string { s, _ := m[k].(string); return s }
 	ev := Input{Kind: str("kind"), Action: str("action"), Button: str("button"), Key: str("key"), Code: str("code"), Text: str("text"),
-		Name: str("name"), To: str("to")}
+		Name: str("name"), To: str("to"), Go: str("go"), URL: str("url")}
 	ev.X, _ = num(m["x"])
 	ev.Y, _ = num(m["y"])
 	ev.DX, _ = num(m["dx"])
@@ -80,8 +82,15 @@ func ParseInput(v any) (Input, error) {
 		if !slices.Contains(Turns, ev.To) {
 			return Input{}, bad("a rotate event turns to portrait, left, right or upsidedown", "event")
 		}
+	case "nav":
+		if !slices.Contains(Moves, ev.Go) {
+			return Input{}, bad("a nav event goes back, forward, reload, stop or open", "event")
+		}
+		if u, err := url.Parse(ev.URL); ev.Go == "open" && (err != nil || u.Scheme == "") {
+			return Input{}, bad("a nav open names a whole address with its scheme, as https://example.com", "event")
+		}
 	default:
-		return Input{}, bad("event kind is mouse, wheel, key, text, button or rotate", "event")
+		return Input{}, bad("event kind is mouse, wheel, key, text, button, rotate or nav", "event")
 	}
 	return ev, nil
 }
@@ -89,5 +98,6 @@ func ParseInput(v any) (Input, error) {
 // Wire is ev as ParseInput reads it.
 func (ev Input) Wire() map[string]any {
 	return map[string]any{"kind": ev.Kind, "action": ev.Action, "x": ev.X, "y": ev.Y, "dx": ev.DX, "dy": ev.DY, "button": ev.Button,
-		"clicks": ev.Clicks, "key": ev.Key, "code": ev.Code, "text": ev.Text, "modifiers": ev.Modifiers, "name": ev.Name, "to": ev.To}
+		"clicks": ev.Clicks, "key": ev.Key, "code": ev.Code, "text": ev.Text, "modifiers": ev.Modifiers, "name": ev.Name, "to": ev.To,
+		"go": ev.Go, "url": ev.URL}
 }

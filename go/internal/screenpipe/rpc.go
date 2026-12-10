@@ -152,6 +152,9 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 	if ev.OnDevice() && k.source != "sim" {
 		return nil, bad("a "+pageWord(k.source)+" has no buttons to press or turn", "event")
 	}
+	if ev.Kind == "nav" && k.source != "browser" {
+		return nil, rpc.Refused("a "+pageWord(k.source)+" has no address to move", "unsupported", "")
+	}
 	h.mu.Lock()
 	h.init()
 	hd := h.holds[h.holdKey(k)]
@@ -172,6 +175,9 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 	ch.mu.Lock()
 	src := ch.src
 	ch.mu.Unlock()
+	if _, tab := src.(TabSource); tab && ev.Kind == "nav" {
+		return nil, rpc.Refused(k.agent+"'s page is the app's web tab: move it with the tab's own bar", "unsupported", "")
+	}
 	if err := src.Input(ev); err != nil {
 		return nil, rpc.Refused("the input did not reach "+k.agent+"'s "+k.source+": "+err.Error(), "state", "")
 	}

@@ -1474,6 +1474,18 @@
       "type": "string",
       "description": "For source browser: that page's title. For source window: the title of the window the agent captured last."
      },
+     "can_back": {
+      "type": "boolean",
+      "description": "For source browser: whether the page has history to go back to, as a browser's Back button reads; absent when not known, as for the app's web tab or an agent on another machine."
+     },
+     "can_forward": {
+      "type": "boolean",
+      "description": "For source browser: whether it has history to go forward to; absent as can_back."
+     },
+     "loading": {
+      "type": "boolean",
+      "description": "For source browser: true while the page loads, as a browser shows Stop for Reload; absent as can_back."
+     },
      "platform": {
       "type": "string",
       "description": "For source sim: ios or android."

@@ -364,6 +364,28 @@ func (s *Cast) Input(ev screenpipe.Input) error {
 			}
 		}
 		_, err = c.call("Input.dispatchKeyEvent", p)
+	case "nav":
+		err = move(c, ev.Go, ev.URL)
+	}
+	return err
+}
+
+// move moves c's page as a browser's bar does, without waiting for the page to load: a Stop pressed meanwhile is not held behind it.
+func move(c *conn, how, url string) error {
+	var err error
+	switch how {
+	case "back":
+		_, _, err = goTo(c, -1)
+	case "forward":
+		_, _, err = goTo(c, 1)
+	case "reload":
+		_, err = c.call("Page.reload", nil)
+	case "stop":
+		_, err = c.call("Page.stopLoading", nil)
+	case "open": // answered once the server does: the answer is left unread, and a failure shows as the browser's own error page
+		c.next++
+		_ = c.ws.SetWriteDeadline(time.Now().Add(callWithin))
+		err = c.ws.WriteJSON(map[string]any{"id": c.next, "method": "Page.navigate", "params": map[string]any{"url": url}})
 	}
 	return err
 }

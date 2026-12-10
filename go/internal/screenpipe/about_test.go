@@ -11,10 +11,10 @@ func TestSourcesNameWhatEachShows(t *testing.T) {
 	w := newWorld(t)
 	var mu sync.Mutex
 	url := "https://a.test/"
-	w.hub.About = func(agent, source string) map[string]string {
+	w.hub.About = func(agent, source string) map[string]any {
 		mu.Lock()
 		defer mu.Unlock()
-		return map[string]string{"url": url, "title": "A"}
+		return map[string]any{"url": url, "title": "A"}
 	}
 	changes := make(chan string, 10)
 	w.hub.Changed = func(agent string) { changes <- agent }

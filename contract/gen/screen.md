@@ -10,7 +10,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.take` | owner | yes | `agent`, `source`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `bad_request` | role, input_holder, state | decided: take over |
 | `screen.give_back` | owner | yes | `agent`, `source`, `request_id` | `Accepted & {holder}` | `refused`, `bad_request` | role, input_holder | decided: return control |
 | `screen.close` | owner | yes | `agent`, `source`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state | decided: close |
-| `screen.input` | owner | yes | `agent`, `source`, `event`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state | uncached: key |
+| `screen.input` | owner | yes | `agent`, `source`, `event`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state, unsupported | uncached: key |
 | `screen.act` | agent |  | `source`, `kind`, `box?` | `Accepted` | `refused`, `bad_request` | role, input_holder | not cached |
 | `screen.status` | agent |  | `source` | `{holder, watchers, machine}` | `refused`, `bad_request` | role | not cached |
 
@@ -36,7 +36,7 @@ Close one of an agent's screens: its browser, its devices or the window it captu
 
 ### `screen.input`
 
-A mouse, wheel, key or text event into the source, from its holder only. Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry. On the app's web tab the event goes to the page through the app (webtab_input), as the person's own.
+A mouse, wheel, key, text or nav event into the source, from its holder only. Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry. On the app's web tab the event goes to the page through the app (webtab_input), as the person's own. A nav event into a source other than an agent's own browser is refused, gate unsupported: a device has no history, and the app's web tab has its own bar. A back or forward with nothing there is refused, gate state.
 
 ### `screen.act`
 

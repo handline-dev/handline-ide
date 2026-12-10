@@ -109,7 +109,7 @@ func TestAFailedPageFollowWaitsForAChange(t *testing.T) {
 	}
 }
 
-// The own browser's page is named from its follow, which reads it again when the page moves.
+// The own browser's page is named from its follow, with where its history goes and whether it loads, read again when the page moves.
 func TestTheOwnBrowsersPageIsFollowed(t *testing.T) {
 	engine := os.Getenv("HANDLINE_TEST_CHROME")
 	if engine == "" {
@@ -146,6 +146,7 @@ func TestTheOwnBrowsersPageIsFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	testfiles.Until(t, "the move read", 10*time.Second, 20*time.Millisecond, func() bool {
-		return d.screenAbout("a1", "browser")["title"] == "Two"
+		a := d.screenAbout("a1", "browser")
+		return a["title"] == "Two" && a["can_back"] == true && a["can_forward"] == false && a["loading"] == false
 	})
 }

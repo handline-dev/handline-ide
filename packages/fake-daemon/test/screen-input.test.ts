@@ -4,7 +4,7 @@ import { type RpcError, type ScreenInput, type ScreenSource } from '@handline/cl
 import { applySeeds } from '#src/seeds.ts';
 import { setup } from '#src/helpers.ts';
 
-test('screen.input takes a button or a rotate on a device only; a page refuses them as bad_request', async () => {
+test('screen.input takes a button or a rotate on a device only and a nav on a page only', async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'screen-view');
   const ARCH = daemon.screens.busy!.agent;
@@ -27,5 +27,10 @@ test('screen.input takes a button or a rotate on a device only; a page refuses t
     assert.equal(((await input('sim', event, `si-d${n}`)) as { said: string }).said, 'sent');
   }
   assert.equal(((await input('browser', { kind: 'text', text: 'hi' }, 'si-t')) as { said: string }).said, 'sent');
+  assert.equal(((await input('browser', { kind: 'nav', go: 'back' }, 'si-n')) as { said: string }).said, 'sent');
+  await assert.rejects(
+    input('sim', { kind: 'nav', go: 'back' }, 'si-dn'),
+    (e: RpcError) => (e.data as { gate?: string }).gate === 'unsupported',
+  );
   client.close();
 });

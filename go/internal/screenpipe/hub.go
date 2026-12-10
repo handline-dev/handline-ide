@@ -43,7 +43,7 @@ type Hub struct {
 	Look func(agent, kind string, box any)
 	// About is what the agent's source shows, as AgentView.screens names it: a browser's url and title, a device's platform, device,
 	// udid and app. It is asked off the hub's lock, each time a view is worked out, so it answers from memory; nil adds nothing.
-	About func(agent, source string) map[string]string
+	About func(agent, source string) map[string]any
 	// IdleGiveBack is how long a person's hold taken in a watch lasts with no input from them before it goes back to the agent, 0 for
 	// never; it is asked off the hub's lock when the hold is taken and when that time has passed. nil is DefaultIdleGiveBack for every
 	// agent.
@@ -61,7 +61,7 @@ type Hub struct {
 	holds   map[key]*hold
 	used    map[key]time.Time
 	open    map[key]bool              // a source of the agent's own that runs; the app's web tab it drives is WebTab's, never here
-	told    map[key]map[string]string // what About said each source showed when the view was last worked out
+	told    map[key]map[string]any // what About said each source showed when the view was last worked out
 	windows map[string]*window
 	timers  map[key]func()
 	conns   map[*rpc.Conn]map[key]bool
@@ -160,7 +160,7 @@ func (h *Hub) init() {
 	if h.chans == nil {
 		h.chans, h.holds, h.used, h.open = map[key]*channel{}, map[key]*hold{}, map[key]time.Time{}, map[key]bool{}
 		h.timers, h.conns = map[key]func(){}, map[*rpc.Conn]map[key]bool{}
-		h.told, h.windows = map[key]map[string]string{}, map[string]*window{}
+		h.told, h.windows = map[key]map[string]any{}, map[string]*window{}
 	}
 }
 
@@ -403,7 +403,7 @@ func (h *Hub) Sources(agent string) []any {
 }
 
 // about is what About says agent's source shows, nil when nothing is known.
-func (h *Hub) about(agent, source string) map[string]string {
+func (h *Hub) about(agent, source string) map[string]any {
 	if h.About == nil {
 		return nil
 	}

@@ -123,6 +123,54 @@ func TestAButtonOnAPageIsRefused(t *testing.T) {
 	}
 }
 
+// gateOf is the gate a refusal names, "" for none.
+func gateOf(r map[string]any) string {
+	e, _ := r["error"].(map[string]any)
+	d, _ := e["data"].(map[string]any)
+	g, _ := d["gate"].(string)
+	return g
+}
+
+// A bar's move reaches the agent's own browser; a device and the app's web tab are refused it, as unsupported, and a move not a bar's
+// is a bad request.
+func TestANavGoesOnlyToTheOwnBrowser(t *testing.T) {
+	w := newWorld(t)
+	c := dial(t, w.founder, "founder")
+	result(t, c.call("screen.attach", page))
+	result(t, c.call("screen.take", page+req()))
+	result(t, c.call("screen.input", page+`,"event":{"kind":"nav","go":"open","url":"https://example.com/a"}`+req()))
+	w.src.mu.Lock()
+	got := w.src.inputs[len(w.src.inputs)-1]
+	w.src.mu.Unlock()
+	if got.Kind != "nav" || got.Go != "open" || got.URL != "https://example.com/a" {
+		t.Errorf("the page got %+v", got)
+	}
+	for _, ev := range []string{`{"kind":"nav","go":"home"}`, `{"kind":"nav","go":"open","url":"example.com"}`} {
+		if r := c.call("screen.input", page+`,"event":`+ev+req()); gateOf(r) != "" || refusal(r) == "" {
+			t.Errorf("%s: %v", ev, r)
+		}
+	}
+	const dev = `"agent":"a1","source":"sim"`
+	result(t, c.call("screen.attach", dev))
+	result(t, c.call("screen.take", dev+req()))
+	if r := c.call("screen.input", dev+`,"event":{"kind":"nav","go":"back"}`+req()); gateOf(r) != "unsupported" {
+		t.Errorf("a nav on a device: %v", r)
+	}
+	tab := newWorld(t)
+	tab.hub.WebTab = func(agent string) string { return "t1" }
+	tab.openTab()
+	p := dial(t, tab.founder, "founder")
+	result(t, p.call("screen.attach", page))
+	result(t, p.call("screen.take", page+req()))
+	if r := p.call("screen.input", page+`,"event":{"kind":"nav","go":"reload"}`+req()); gateOf(r) != "unsupported" {
+		t.Errorf("a nav on the web tab: %v", r)
+	}
+	if ev, err := ParseInput(map[string]any{"kind": "nav", "go": "open", "url": "about:blank"}); err != nil || ev.Wire()["url"] != "about:blank" ||
+		ev.Wire()["go"] != "open" {
+		t.Errorf("an open: %+v %v", ev, err)
+	}
+}
+
 // The end of a hold of an agent's page is told with who held it; a device's is not, and a page that never was held tells nothing.
 func TestAPagesHoldThatEndsIsToldWithItsHolder(t *testing.T) {
 	w := newWorld(t)

@@ -134,9 +134,10 @@
        "key",
        "text",
        "button",
-       "rotate"
+       "rotate",
+       "nav"
       ],
-      "description": "button: a device's button (sim only); rotate: turns the device (sim only)."
+      "description": "button: a device's button (sim only); rotate: turns the device (sim only); nav: moves the page as a browser's own bar does (browser only)."
      },
      "action": {
       "type": "string",
@@ -206,6 +207,21 @@
        "upsidedown"
       ],
       "description": "A rotate event's: the way the device turns to."
+     },
+     "go": {
+      "type": "string",
+      "enum": [
+       "back",
+       "forward",
+       "reload",
+       "stop",
+       "open"
+      ],
+      "description": "A nav event's: back or forward in the page's history, reload, stop its loading, or open url."
+     },
+     "url": {
+      "type": "string",
+      "description": "A nav open's address, whole with its scheme (https://example.com): the app's bar makes one from what is typed."
      }
     },
     "required": [
@@ -503,7 +519,7 @@
   },
   {
    "name": "screen.input",
-   "summary": "A mouse, wheel, key or text event into the source, from its holder only.",
+   "summary": "A mouse, wheel, key, text or nav event into the source, from its holder only.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -559,9 +575,10 @@
    "x-gates": [
     "role",
     "input_holder",
-    "state"
+    "state",
+    "unsupported"
    ],
-   "description": "Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry. On the app's web tab the event goes to the page through the app (webtab_input), as the person's own."
+   "description": "Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry. On the app's web tab the event goes to the page through the app (webtab_input), as the person's own. A nav event into a source other than an agent's own browser is refused, gate unsupported: a device has no history, and the app's web tab has its own bar. A back or forward with nothing there is refused, gate state."
   },
   {
    "name": "screen.act",
