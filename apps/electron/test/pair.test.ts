@@ -26,6 +26,7 @@ function daemon(key: string) {
       if (method === 'device.pair')
         return founder ? ok({ code: 'C0DE', uri: 'handline://pair?host=h&code=C0DE', expires_at: '2026-01-01T00:00:00Z' }) : no('role');
       if (method === 'device.redeem') {
+        if (devices.includes(params.replaces)) devices.splice(devices.indexOf(params.replaces), 1);
         if (params.code !== 'C0DE') return no('pairing code');
         devices.push(`d${++n}`);
         return ok({ token: `tok${n}`, device: `d${n}` });
@@ -78,9 +79,6 @@ test('a token an older app kept in its data folder is moved to the protected sto
   file.adopt(old);
   assert.deepEqual(file.read(), { token: 'tok1', device: 'd1' });
   assert.equal(fs.existsSync(old), false);
-  const g = daemon('K');
-  g.devices.push('d1');
-  assert.equal(await ensureToken({ d: { readKey: () => 'K', open: g.open, name: 'x' }, file, wait: async () => undefined }), 'tok1');
   new TokenFile(old).write({ token: 'stale', device: 'd0' });
   file.adopt(old);
   assert.deepEqual(file.read(), { token: 'tok1', device: 'd1' }, 'a token kept in the store is not replaced by a leftover');
@@ -110,7 +108,20 @@ test('a kept token is reused while the daemon lists its device, and replaced whe
   g.devices.length = 0; // revoked
   assert.equal(await stillPaired(d, 'd1'), false);
   assert.equal(await ensureToken({ d, file, wait }), 'tok2');
-  assert.deepEqual(file.read(), { token: 'tok2', device: 'd2' });
+  assert.deepEqual(file.read(), { token: 'tok2', device: 'd2', memoryOnly: true });
+});
+
+test('a token a page may have written to its storage is replaced once, its device gone, though the daemon still lists it', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pair-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = new TokenFile(path.join(dir, 'device'));
+  file.write({ token: 'old', device: 'd0' });
+  const g = daemon('K');
+  g.devices.push('d0');
+  const start = () => ensureToken({ d: { readKey: () => 'K', open: g.open, name: 'x' }, file, wait: async () => undefined });
+  assert.equal(await start(), 'tok1');
+  assert.deepEqual(g.devices, ['d1']);
+  assert.equal(await start(), 'tok1');
 });
 
 test('it waits for the daemon to make its key, then pairs; with no key at all it gives up', async (t) => {

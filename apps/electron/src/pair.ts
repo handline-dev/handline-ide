@@ -44,6 +44,9 @@ export interface Kept {
   device: string;
 }
 
+/** A kept token; `memoryOnly` when no page ever wrote it to its storage: one without it may lie there, and is replaced. */
+type Filed = Kept & { memoryOnly?: boolean };
+
 export class NoFounderKey extends Error {
   constructor() {
     super('your key is not there yet');
@@ -123,15 +126,16 @@ export class TokenFile {
   constructor(file: string) {
     this.file = file;
   }
-  read(): Kept | null {
+  read(): Filed | null {
     try {
-      const v = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<Kept>;
-      return typeof v.token === 'string' && typeof v.device === 'string' ? { token: v.token, device: v.device } : null;
+      const v = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<Filed>;
+      if (typeof v.token !== 'string' || typeof v.device !== 'string') return null;
+      return { token: v.token, device: v.device, ...(v.memoryOnly === true && { memoryOnly: true }) };
     } catch {
       return null;
     }
   }
-  write(k: Kept): void {
+  write(k: Filed): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const tmp = `${this.file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(k), { mode: 0o600 });
@@ -140,12 +144,13 @@ export class TokenFile {
   /** Takes the token an older app kept at `old`, a plain file any agent session could read, unless one is kept here; then deletes it. */
   adopt(old: string): void {
     const was = new TokenFile(old).read();
-    if (was && !this.read()) this.write(was);
+    if (was && !this.read()) this.write({ token: was.token, device: was.device });
     fs.rmSync(old, { force: true });
   }
 }
 
-/** The token to hand the page: the kept one while the daemon still lists it, else a new pairing. Retries while the daemon makes its key. */
+/** The token to hand the page: the kept one while the daemon still lists it, else a new pairing, in
+ * place of the kept one, whose token dies. Retries while the daemon makes its key. */
 export async function ensureToken({
   d,
   file,
@@ -160,11 +165,11 @@ export async function ensureToken({
   refused?: boolean;
 }): Promise<string> {
   const kept = file.read();
-  if (kept && !refused && (await stillPaired(d, kept.device)) !== false) return kept.token;
+  if (kept?.memoryOnly && !refused && (await stillPaired(d, kept.device)) !== false) return kept.token;
   for (let i = 1; ; i++) {
     try {
       const k = await pairSelf(d, kept?.device);
-      file.write(k);
+      file.write({ ...k, memoryOnly: true });
       return k.token;
     } catch (e) {
       if (!(e instanceof NoFounderKey) || i >= tries) throw e;

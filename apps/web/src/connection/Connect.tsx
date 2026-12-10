@@ -22,7 +22,7 @@ export function Connect({ children }: { children: ReactNode }) {
   const [failure] = useState(() => storage?.getItem('shell:daemon-failure') || null);
   const [token, setToken] = useState(() => (needsToken(url) ? loadToken(storage, url) : null));
   const [lost, setLost] = useState(false);
-  // The desktop shell's newer device token (the preload has already kept it): the page connects with it, no reload.
+  // The desktop shell's newer device token: the page connects with it, no reload.
   // In the shell a page without a token waits for the shell's word (a token, or '' for none) on the app's skeleton, not the pairing form.
   const [shellSaidNone, setShellSaidNone] = useState(() => !shell()?.onToken || !storage?.getItem('shell:token-pending'));
   // Why the desktop app could not pair itself: said with Try again, as the desktop app never shows the pairing form.

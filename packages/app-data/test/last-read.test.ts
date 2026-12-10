@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Store } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
-import { keepData, makeQueryClient, restoreKept } from '#src/index.ts';
+import { keepData, makeQueryClient, qk, restoreKept } from '#src/index.ts';
 
 const kv = () => {
   const m = new Map<string, string>();
@@ -66,5 +66,24 @@ describe('last read', () => {
     const daemon = vi.fn(async () => ({ comments: ['old', 'new'] }));
     expect(await qc2.fetchQuery({ queryKey: key, queryFn: daemon, staleTime: Infinity })).toEqual({ comments: ['old', 'new'] });
     expect(daemon).toHaveBeenCalledOnce();
+  });
+
+  it('keeps no accounts and no settings list, whose answers hold emails and environment values', () => {
+    vi.useFakeTimers();
+    const k = kv();
+    const s = store();
+    s.restore({ me: 'human', author: 'human', device: 'd1', name: 'Mac', served: ['accounts.list'] });
+    s.conn = 'open';
+    const qc = makeQueryClient();
+    const off = keepData({ kv: k, daemon: 'ws://m', store: s, qc });
+    qc.setQueryData(qk.accounts('ws://m'), { accounts: [{ email: 'a@example.com' }] });
+    qc.setQueryData(qk.resource('ws://m', 'settings.list'), { settings: [{ key: 'env.API_KEY', value: 'sk-1' }] });
+    qc.setQueryData(qk.agents('ws://m'), { agents: [{ key: 'lead' }] });
+    vi.advanceTimersByTime(31_000);
+    off();
+    vi.useRealTimers();
+    const kept = [...k.m.values()].join();
+    expect(kept).toContain('lead');
+    expect(kept).not.toMatch(/example|sk-1/);
   });
 });
