@@ -431,12 +431,23 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	letGo := false
+	if !in.TurnPassed { // a pass closes the task for its agent, who let it go before
+		if letGo, err = lettingGo(tx, by, tid); err != nil {
+			return nil, err
+		}
+	}
 	won, err := db.MarkTaskDone(tx, tid, mark, via)
 	if err != nil {
 		return nil, err
 	}
 	if !won {
 		return nil, refusal(fmt.Sprintf("task T%d was marked done by someone else just now", tid))
+	}
+	if letGo {
+		if err := clearProgress(tx, by, tid); err != nil {
+			return nil, err
+		}
 	}
 	ev := []kv{{"task_id", tid}, {"done", mark}, {"from", from}}
 	for _, f := range db.AnswersKV(in.Answers) {
@@ -466,7 +477,11 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &DoneResult{Said: fmt.Sprintf("task T%d done (%s)", tid, mark), Owner: t.Acting, Told: notes, Finished: true, Keep: finalize}, nil
+	said := fmt.Sprintf("task T%d done (%s)", tid, mark)
+	if letGo {
+		said += "\n" + LetGo
+	}
+	return &DoneResult{Said: said, Owner: t.Acting, Told: notes, Finished: true, Keep: finalize}, nil
 }
 
 // doneText is what a task's end says to whoever it tells: "T<n> done by <by>: <evidence on one line>".

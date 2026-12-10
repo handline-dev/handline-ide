@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -37,6 +38,36 @@ func setProgress(tx *sql.Tx, agent, note string) (string, error) {
 	}
 	return db.MsgName(tx, head.ID), db.SetMeta(tx, requestProgressKey(head.ID), note)
 }
+
+// lettingGo says whether agent's done or handoff of task tid lets go of the task it is on: tid is its current task.
+func lettingGo(tx *sql.Tx, agent string, tid int64) (bool, error) {
+	if actor.IsPerson(agent) {
+		return false, nil
+	}
+	cur, held, err := db.CurrentTask(tx, agent)
+	return held && cur == tid, err
+}
+
+// clearProgress drops the notes agent keeps on task tid as it lets the task go: the task's own and those on tid's requests to agent,
+// never a note on other work.
+func clearProgress(tx *sql.Tx, agent string, tid int64) error {
+	reqs, err := db.TaskRequests(tx, tid)
+	if err != nil {
+		return err
+	}
+	for _, r := range reqs {
+		if r.Target != agent {
+			continue
+		}
+		if err := db.SetMeta(tx, requestProgressKey(r.ID), ""); err != nil {
+			return err
+		}
+	}
+	return db.SetMeta(tx, taskProgressKey(tid), "")
+}
+
+// LetGo is what the reply to a done or handoff that lets the caller's task go adds: the turn has nothing left in it.
+const LetGo = "Nothing more to do on it: its progress note is cleared and your next task is typed in when it comes, so end the turn here."
 
 // progress is task.progress: the caller's note on what is done and what is left, kept where the handoff and the wake prompt read it.
 func progress(c *rpc.Conn, p map[string]any) (any, error) {

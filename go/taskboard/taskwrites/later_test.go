@@ -108,7 +108,7 @@ func TestADoneWithLaterStepsWaitsOnTheFounder(t *testing.T) {
 		if open := openLater(t, sdb); len(open) != 0 {
 			t.Fatalf("the founder's comment left %+v open", open)
 		}
-		if said := okSaid(t, run("worker", "d2", "task.done", `,"evidence":"fixed"`)); said != "task T1 done (fixed)" {
+		if said := okSaid(t, run("worker", "d2", "task.done", `,"evidence":"fixed"`)); said != "task T1 done (fixed)\n"+LetGo {
 			t.Fatalf("a done with none open said %q", said)
 		}
 	}
@@ -133,7 +133,7 @@ func TestAHandoffWithLaterStepsWaitsOnTheFounder(t *testing.T) {
 	if open := openLater(t, sdb); len(open) != 0 {
 		t.Fatalf("the founder's pass left %+v open", open)
 	}
-	if said := okSaid(t, run("other", "d", "task.done", `,"evidence":"landed"`)); said != "task T1 done (landed)" {
+	if said := okSaid(t, run("other", "d", "task.done", `,"evidence":"landed"`)); said != "task T1 done (landed)\n"+LetGo {
 		t.Fatalf("the next holder's done said %q", said)
 	}
 }
@@ -208,7 +208,7 @@ func TestASendBackAnswersTheLaterSteps(t *testing.T) {
 	if open := openLater(t, sdb); len(open) != 0 {
 		t.Fatalf("the send-back left %+v open", open)
 	}
-	if said := okSaid(t, run("worker", "d2", "task.done", `,"evidence":"shipped"`)); said != "task T1 done (shipped)" {
+	if said := okSaid(t, run("worker", "d2", "task.done", `,"evidence":"shipped"`)); said != "task T1 done (shipped)\n"+LetGo {
 		t.Fatalf("the next done said %q", said)
 	}
 }

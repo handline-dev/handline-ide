@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"database/sql"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -152,5 +153,45 @@ func TestProgressKeepsAStepCountOnTheTaskUntilANoteWithoutOne(t *testing.T) {
 		if e == nil || e["data"].(map[string]any)["code"] != "bad_request" {
 			t.Fatalf("%s: %v", bad, r[0])
 		}
+	}
+}
+
+// A done or handoff of the task the caller is on clears the notes it kept on that task and says the turn has nothing left; one of a task
+// it is not on, or one by someone else, leaves every note alone.
+func TestLettingATaskGoClearsItsProgressAndSaysTheTurnIsOver(t *testing.T) {
+	t.Parallel()
+	sdb, mk := discardEnv(t)
+	exec(t, sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'a', 'worker', 'manager', 1, 1), (2, 'b', 'worker', 'manager', 1, 1), (3, 'c', 'worker', 'manager', 1, 1), (4, 'd', 'worker', 'manager', 1, 1)")
+	exec(t, sdb, "INSERT INTO meta(name, value, updated) VALUES('progress-task:1', 'half', 1), ('progress-task:2', 'half', 1), ('progress-task:3', 'half', 1), ('progress-task:4', 'half', 1)")
+	exec(t, sdb, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'WORKING', 1, 1)")
+	said := func(r map[string]any) string {
+		if r["error"] != nil {
+			t.Fatalf("%v", r)
+		}
+		return r["result"].(map[string]any)["said"].(string)
+	}
+	note := func(tid int) string {
+		var v sql.NullString
+		if err := sdb.QueryRow(keyed(sdb, fmt.Sprintf("SELECT value FROM meta WHERE name = 'progress-task:%d'", tid))).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v.String
+	}
+	on := func(tid int) {
+		exec(t, sdb, fmt.Sprintf("UPDATE agent_state SET current_task = %d WHERE agent = 'worker'", tid))
+	}
+	if s := said(call(t, mk("worker", &fakeTeller{}), `{"jsonrpc":"2.0","id":1,"method":"task.done","params":{"task":4,"evidence":"dup","request_id":"d0"}}`)[0]); strings.Contains(s, LetGo) || note(1) != "half" || note(4) != "half" {
+		t.Fatalf("done of a task it is not on: %q, notes %q %q", s, note(1), note(4))
+	}
+	if s := said(call(t, mk("worker", &fakeTeller{}), `{"jsonrpc":"2.0","id":2,"method":"task.done","params":{"task":1,"evidence":"shipped","request_id":"d1"}}`)[0]); !strings.HasSuffix(s, "\n"+LetGo) || note(1) != "" {
+		t.Fatalf("done of the task it is on: %q, note %q", s, note(1))
+	}
+	on(2)
+	if s := said(call(t, mk("worker", &fakeTeller{}), `{"jsonrpc":"2.0","id":3,"method":"task.handoff","params":{"task":2,"to":"manager","note":"yours","request_id":"h1"}}`)[0]); !strings.HasSuffix(s, "\n"+LetGo) || note(2) != "" {
+		t.Fatalf("handoff of the task it is on: %q, note %q", s, note(2))
+	}
+	on(3)
+	if s := said(call(t, mk("manager", &fakeTeller{}), `{"jsonrpc":"2.0","id":4,"method":"task.done","params":{"task":3,"evidence":"not needed","request_id":"d2"}}`)[0]); strings.Contains(s, LetGo) || note(3) != "half" {
+		t.Fatalf("done by its opener, not its holder: %q, note %q", s, note(3))
 	}
 }

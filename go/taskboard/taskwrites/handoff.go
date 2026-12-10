@@ -142,9 +142,14 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		in := &handoffIn{tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, sum: sum, freshEyes: freshEyes, files: files,
 			store: store, agents: agents}
 		var hold *laterHold
+		letGo := false
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			hold, in.out = nil, handoffOut{}
 			if err := claimImages(tx, home, me, said, "", "note"); err != nil {
+				return nil, err
+			}
+			var err error
+			if letGo, err = lettingGo(tx, me, tid); err != nil {
 				return nil, err
 			}
 			g, err := finishGate(tx, tid, me, to, screen, hasRecord(freshEyes, files))
@@ -180,6 +185,17 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if err != nil {
 				return nil, err
 			}
+			if letGo { // only once the task has left the caller: a refused ask leaves it theirs
+				after, err := getTask(tx, tid)
+				if err != nil {
+					return nil, err
+				}
+				if letGo = after != nil && after.Acting != me; letGo {
+					if err := clearProgress(tx, me, tid); err != nil {
+						return nil, err
+					}
+				}
+			}
 			return in.answer()
 		})
 		asked := in.out.asked
@@ -199,6 +215,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if tail := tell.HandedOver(h); tail != "" {
 				out["said"] = out["said"].(string) + "\n" + tail
 			}
+		}
+		if letGo {
+			out["said"] = out["said"].(string) + "\n" + LetGo
 		}
 		if comment := in.out.comment; comment != 0 {
 			told := sum.leads(said)
