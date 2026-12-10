@@ -1,3 +1,4 @@
+import { History } from 'lucide-react';
 import { useId } from 'react';
 import { clock } from '#src/format/time.ts';
 
@@ -16,10 +17,16 @@ function Wave() {
   );
 }
 
-/** Where the agent started a new session: one quiet line. `why` and the time show on hover; a click opens the details when there are any. */
+/** Where the agent started a new session, a mark of its own between the steps: `why` said, the time on hover; a click opens the details when there are any. */
 export function SessionLine({ at, why, onOpen }: { at: string; why: string; onOpen?: () => void }) {
   const hint = `${why} · ${clock(at)}`;
-  const words = 'px-2 text-xs';
+  const words = 'flex shrink-0 items-center gap-1.5 px-2 text-xs text-fg';
+  const label = (
+    <>
+      <History size={12} aria-hidden className="text-muted" />
+      {why}
+    </>
+  );
   return (
     <div className="-mt-2 mb-6 flex h-6 items-center gap-2 text-muted">
       <Wave />
@@ -27,15 +34,15 @@ export function SessionLine({ at, why, onOpen }: { at: string; why: string; onOp
         <button
           type="button"
           title={hint}
-          aria-label={`New session: ${hint}`}
+          aria-label={hint}
           onClick={onOpen}
-          className={`${words} rounded-sm hover:text-fg focus-visible:ring-2 focus-visible:ring-accent`}
+          className={`${words} rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-accent`}
         >
-          New session
+          {label}
         </button>
       ) : (
         <span title={hint} className={words}>
-          New session
+          {label}
         </span>
       )}
       <Wave />

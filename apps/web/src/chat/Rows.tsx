@@ -44,8 +44,10 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf, live }));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
   const inside = (r: (typeof tasked)[number]) =>
-    !('events' in r) && r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move';
-  const joined = joinRuns({ rows: tasked, quiet, inside, merge: mergeRestarts });
+    !('events' in r) && r.kind === 'item' && !!r.item.session?.resumed && r.item.session.cause !== 'move';
+  // A compaction stands as its own line, so it is never merged into a restart taken into a run of steps.
+  const merge = (a: (typeof tasked)[number], b: (typeof tasked)[number]) => (inside(a) && !inside(b) ? null : mergeRestarts(a, b));
+  const joined = joinRuns({ rows: tasked, quiet, inside, merge });
   const isRecord = (r: (typeof joined)[number]) => !('events' in r) && r.kind === 'record';
   const hold = holdTopRecord(joined, {
     older: view.older,

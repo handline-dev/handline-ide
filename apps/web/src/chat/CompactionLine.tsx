@@ -59,7 +59,7 @@ export function compactionLabel(s: { cause?: string; resumed?: boolean; changed?
   return `Restarted${what ? `: ${what}` : ''}`;
 }
 
-/** Where a new conversation of the agent began, or it restarted into the same one: a centred line between rules, with its handoff note when it had one. */
+/** Where the agent's conversation was compacted, or it restarted into the same one: a centred line between rules, with its handoff note when it had one. */
 export function CompactionLine({
   at,
   cause,
