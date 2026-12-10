@@ -275,10 +275,11 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) {
 		At: time.Now().Unix(), Node: best.Node, Number: says.Number})
 }
 
-// becomeRunner holds the writes, keeps m as the master this home joined with its own device's token, and has main stop the tick and
-// start it again: as a runner, which sets this board aside unchanged.
+// becomeRunner holds the writes, keeps m as the master this home joined with its own device's token and the owner machines' keys, and
+// has main stop the tick and start it again: as a runner, which sets this board aside unchanged.
 func (d *Daemon) becomeRunner(m joined.Master) {
 	d.master.hold(d.ownName() + " is no longer the master: it joins the master at " + m.Addr)
+	m.Keys = d.relayKeys()
 	if err := joined.KeepSetAside(d.cfg.Home, joined.SetAside{Since: time.Now().Unix(), Master: m.Number}); err != nil {
 		d.cfg.Log("master: the set-aside board was not noted: %v", err)
 	}
