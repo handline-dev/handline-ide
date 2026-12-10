@@ -24,6 +24,13 @@ export interface Host {
 }
 type Who = { caller: Caller };
 
+/** How an answered prompt ended, in the daemon's words; `key` is the option picked, null for typed text. */
+const answerLabel = (prompt: Prompt, key: string | null): string => {
+  if (prompt.kind === 'question') return key === 'esc' ? 'Cancelled' : 'Answered';
+  if (key === 'always') return 'Allowed always';
+  return key === 'allow' || prompt.options.find((o) => o.key === key)?.answer === 'yes' ? 'Allowed' : 'Denied';
+};
+
 export class ScriptCore {
   readonly timeline = new Timeline();
   /** The shells shell.open started and shell.close has not ended, by handle. */
@@ -171,22 +178,27 @@ export class ScriptCore {
     s.prompt = null;
   }
 
-  answer(s: Session, key: string, actor: Actor) {
+  /** Answers s's prompt with an option's key, or null for typed text. */
+  answer(s: Session, key: string | null, actor: Actor) {
+    const label = s.prompt ? answerLabel(s.prompt, key) : 'Denied';
+    const command = s.prompt?.command;
     if (s.prompt) this.host.emit('for_you', 'for_you.closed', { data: { kind: 'prompt', id: s.prompt.id, count: 0 } });
-    this.endPrompt(s, key === '1' || key === 'allow' ? 'Allowed' : 'Denied', actor.name);
-    if (key === '1') {
+    this.endPrompt(s, label, actor.name);
+    if (label === 'Answered' || label === 'Cancelled') {
+      s.queue = [() => this.setState(s, 'idle')];
+    } else if (label !== 'Denied') {
       s.queue = [
         () => {
           this.setState(s, 'running');
-          this.write(s, `● Ran git push origin ${s.fx.branch}`);
+          this.write(s, `● Ran ${command ?? 'it'}`);
         },
-        () => this.write(s, '● Pushed. Done.'),
+        () => this.write(s, command?.startsWith('git push') ? '● Pushed. Done.' : '● Done.'),
         () => this.setState(s, 'idle'),
       ];
     } else {
       s.queue = [
         () => {
-          this.write(s, '● Understood, I will not push.');
+          this.write(s, command?.startsWith('git push') ? '● Understood, I will not push.' : '● Understood.');
           this.setState(s, 'idle');
         },
       ];

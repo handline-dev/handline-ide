@@ -54,6 +54,14 @@ export type RefusalData = {
   hint?: string;
   /** With gates proposal_changed and proposal_settled: the proposal as it is now. */
   proposal?: Proposal;
+  /** With gate prompt_settled: the prompt, as it ended. */
+  prompt?: {
+    id: string;
+    /** How it ended, as the chat's prompt item says it: Allowed, Allowed always, Denied, Answered, Cancelled or Withdrawn (open set); null when the daemon kept none. */
+    answer_label: string | null;
+    /** Who answered; null when no person did. */
+    answer_by: string | null;
+  };
   /** With gate confirm: what the call would do and who is told. */
   plan?: string;
   /** With gate duplicate_title: the open task the new one repeats. */

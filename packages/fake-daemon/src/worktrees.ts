@@ -6,7 +6,7 @@ import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { FakeDesks } from '#src/desks.ts';
 import { MAIN_TSX } from '#src/sample-files.ts';
-import { fileGet } from '#src/fileget.ts';
+import { fileGet, MEDIA, placeOf } from '#src/fileget.ts';
 
 /** The methods this answers. */
 const WORKTREES =
@@ -189,7 +189,6 @@ export const factsWorktrees = (): Worktree[] => [
 
 /** The folders and file names file.write never touches, and the only endings it writes, as the contract's `denied` gate says. */
 const DENIED_DIRS = ['.git', '.claude', '.github', '.husky', '.codex', '.cursor', '.vscode', '.devcontainer', 'hooks'];
-const SECRET_NAMES = ['.credentials.json', '.claude.json', 'auth.json'];
 const DENIED_NAMES = [
   'settings.json',
   'settings.local.json',
@@ -208,11 +207,11 @@ const etagOf = (text: string) => createHash('sha256').update(text).digest('hex')
 const FILE_CAP = 1 << 20;
 
 export class FakeWorktrees {
-  /** The files file.read serves, by `agent:path`; file.write changes them. */
+  /** The files file.read serves, by full path; file.write changes them. */
   files = new Map<string, { text: string; mtime: string }>([
-    ['handline.architect:docs/big.md', { text: 'a'.repeat((1 << 20) + 10), mtime: '2026-10-17T09:00:00Z' }],
-    ['handline.architect:docs/notes.md', { text: '# Notes\n\n- the File tab\n', mtime: '2026-10-17T09:00:00Z' }],
-    ['handline.architect:src/app/Main.tsx', { text: MAIN_TSX, mtime: '2026-10-17T09:00:00Z' }], // local-ref-ok: the fake's own agent
+    ['/work/handline/docs/big.md', { text: 'a'.repeat((1 << 20) + 10), mtime: '2026-10-17T09:00:00Z' }],
+    ['/work/handline/docs/notes.md', { text: '# Notes\n\n- the File tab\n', mtime: '2026-10-17T09:00:00Z' }],
+    ['/work/handline/src/app/Main.tsx', { text: MAIN_TSX, mtime: '2026-10-17T09:00:00Z' }],
   ]);
 
   /** What files.list sees of each agent's worktree: git's tracked and untracked files, the ignored ones already left out. */
@@ -359,7 +358,7 @@ export class FakeWorktrees {
       case 'file.write':
         return this.file(method, p);
       case 'file.get':
-        return fileGet(p);
+        return fileGet(p, this.files);
       default:
         throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
     }
@@ -393,24 +392,10 @@ export class FakeWorktrees {
   }
 
   private file(method: string, p: Record<string, unknown>): unknown {
-    const { agent, path } = p;
-    if (typeof agent !== 'string' || !agent) throw invalidParams('agent is an agent name', 'agent');
-    if (
-      typeof path !== 'string' ||
-      !path ||
-      /[\\\0]/.test(path) ||
-      path
-        .replace(/^(~\/|\/)/, '')
-        .split('/')
-        .some((x) => x === '' || x === '.' || x === '..')
-    )
-      throw invalidParams("path is a file's path", 'path');
-    const key = `${agent}:${path}`;
-    const have = this.files.get(key);
-    const base = path.split('/').pop()!.toLowerCase();
-    if (SECRET_NAMES.some((n) => base === n || base.startsWith(`${n}.`)))
-      throw refused({ gate: 'denied', reason: `${path} holds a login or key: it is never read` });
+    const { path, full } = placeOf(p);
+    const have = this.files.get(full);
     if (method === 'file.read') {
+      if (MEDIA.has(full)) throw invalidParams(`${path} is not text`, 'path');
       if (!have) throw new Failure('not_found', `${path} is not there`, { what: 'file' });
       const cut = have.text.length > FILE_CAP;
       return { text: have.text.slice(0, FILE_CAP), size: have.text.length, truncated: cut, mtime: have.mtime, etag: etagOf(have.text) };
@@ -433,7 +418,7 @@ export class FakeWorktrees {
     if (have ? etagOf(have.text) !== etag : etag !== '')
       throw refused({ gate: 'stale', reason: `${path} changed since that etag: read it again` });
     const mtime = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-    this.files.set(key, { text, mtime });
+    this.files.set(full, { text, mtime });
     return { size: text.length, mtime, etag: etagOf(text) };
   }
 }

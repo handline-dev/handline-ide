@@ -1,4 +1,5 @@
-// The fake daemon's file.get: a picture and a video by path, a chunk at a time, only inside the workspace folders and never a key file.
+// Where the fake daemon's file methods open a path (only inside the workspace folders, never a key file), and its file.get: a picture, a
+// video or a text file by path, a chunk at a time.
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { CHUNK } from '#src/attachments.ts';
 import { BEFORE_JPG } from '#src/seedpictures.ts';
@@ -10,8 +11,8 @@ const FOLDERS = ['/work/handline', '/work/handline.worktrees.noindex', '~/.handl
 /** The worktree a relative path is in, by agent. */
 const WORKTREE: Record<string, string> = { 'handline.architect': '/work/handline' }; // local-ref-ok: the fake's own agent
 
-/** The files file.get serves, by full path. */
-const FILES = new Map<string, { mime: string; bytes: Buffer }>([
+/** The pictures and videos, by full path: file.get serves them, and file.read refuses them as no text. */
+export const MEDIA = new Map<string, { mime: string; bytes: Buffer }>([
   ['/work/handline/docs/shot.jpg', { mime: 'image/jpeg', bytes: BEFORE_JPG }],
   ['/work/handline/docs/demo.mp4', { mime: 'video/mp4', bytes: DEMO_MP4 }],
 ]);
@@ -28,8 +29,8 @@ const secret = (path: string): boolean => {
   return inKeyDir || login || key || ['.pem', '.key', '.p12'].some((s) => name.endsWith(s));
 };
 
-export function fileGet(p: Record<string, unknown>): unknown {
-  const { agent, path, offset = 0 } = p;
+/** The file a call's path names, by the one rule of file.read, file.write and file.get: as given, and in full. */
+export function placeOf({ agent, path }: Record<string, unknown>): { path: string; full: string } {
   if (
     typeof path !== 'string' ||
     !path ||
@@ -37,7 +38,6 @@ export function fileGet(p: Record<string, unknown>): unknown {
     path.split('/').some((x, i) => (x === '' && i > 0) || x === '.' || x === '..')
   )
     throw invalidParams("path is a file's path", 'path');
-  if (!Number.isInteger(offset) || (offset as number) < 0) throw invalidParams('offset is where the chunk starts in the file', 'offset');
   let full = path;
   if (!path.startsWith('/') && !path.startsWith('~/')) {
     if (typeof agent !== 'string' || !agent) throw invalidParams('agent is the agent whose worktree a relative path is in', 'agent');
@@ -47,7 +47,16 @@ export function fileGet(p: Record<string, unknown>): unknown {
   }
   if (secret(full)) throw refused({ gate: 'denied', reason: `${path} holds a login or key` });
   if (!FOLDERS.some((f) => full.startsWith(`${f}/`))) throw refused({ gate: 'denied', reason: `${path} is outside the workspace folders` });
-  const file = FILES.get(full);
+  return { path, full };
+}
+
+/** file.get; `texts` are the text files, by full path. */
+export function fileGet(p: Record<string, unknown>, texts: Map<string, { text: string }>): unknown {
+  const { offset = 0 } = p;
+  if (!Number.isInteger(offset) || (offset as number) < 0) throw invalidParams('offset is where the chunk starts in the file', 'offset');
+  const { path, full } = placeOf(p);
+  const text = texts.get(full);
+  const file = text ? { mime: 'text/plain; charset=utf-8', bytes: Buffer.from(text.text) } : MEDIA.get(full);
   if (!file) throw new Failure('not_found', `${path} is not there`, { what: 'file' });
   const at = offset as number;
   if (at > file.bytes.length) throw invalidParams('offset is within the file', 'offset');
