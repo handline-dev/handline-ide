@@ -809,7 +809,15 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	r.sendMu.Lock()
 	r.sent[agent] = homefiles.Stamps(r.cfg.Home, r.agentFiles(dir)...) // what came down is what the master has
 	r.sendMu.Unlock()
+	// The key folders the session is kept from are this machine's store's, which another user name or home path puts elsewhere.
+	keys := sessiontoken.New(r.cfg.Home)
+	keys.EnsureKeyFolders()
+	store, _ := got["protected"].(string)
+	if !filepath.IsAbs(store) || filepath.Base(filepath.Dir(store)) != "protected" {
+		store = ""
+	}
 	logins := func(v any) any {
+		v = homefiles.Swap(v, store, keys.Store.Root)
 		return homefiles.Swap(v, paths.AccountsDir(r.cfg.Home), paths.AccountsDir(r.cfg.AccountsHome))
 	}
 	out := map[string]any{"argv": logins(got["argv"]), "env": logins(got["env"]), "warnings": got["warnings"]}

@@ -1,6 +1,7 @@
 // The app pairs itself: it is the founder's own process, so it proves the founder key to the daemon's local socket, asks for a code,
 // and trades the code for a device token on a second connection. The key is read here, used for those two calls and dropped: it is
 // never logged, never handed to the page and never stored again. Only the device token is kept.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PROTOCOL, type Transport } from '@handline/client';
@@ -22,6 +23,13 @@ export const protectedDir = (userHome: string, home: string): string =>
 export function founderKeyFile(userHome: string, home: string): string {
   return path.join(protectedDir(userHome, home), 'founder-keys', 'key');
 }
+
+/** The device token of the app on data folder `data`, beside the founder key, in the folder agent sessions are refused a read of: one
+ * per data folder, so a dev instance on its own (HANDLINE_DATA) stays its own device. */
+export const deviceTokenFile = (userHome: string, home: string, data: string): string => {
+  const of = createHash('sha256').update(path.resolve(data)).digest('hex').slice(0, 12);
+  return path.join(protectedDir(userHome, home), 'founder-keys', `device-${of}`);
+};
 
 export interface PairDeps {
   /** The founder key, or null while there is none (the daemon has not run yet). */
@@ -109,7 +117,7 @@ export async function stillPaired(d: PairDeps, device: string): Promise<boolean 
   }
 }
 
-/** The kept token: one small file in the app's own data folder, readable by this user only. */
+/** The kept token: one small file, readable by this user only. */
 export class TokenFile {
   private file: string;
   constructor(file: string) {
@@ -125,7 +133,15 @@ export class TokenFile {
   }
   write(k: Kept): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(this.file, JSON.stringify(k), { mode: 0o600 });
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(k), { mode: 0o600 });
+    fs.renameSync(tmp, this.file);
+  }
+  /** Takes the token an older app kept at `old`, a plain file any agent session could read, unless one is kept here; then deletes it. */
+  adopt(old: string): void {
+    const was = new TokenFile(old).read();
+    if (was && !this.read()) this.write(was);
+    fs.rmSync(old, { force: true });
   }
 }
 
