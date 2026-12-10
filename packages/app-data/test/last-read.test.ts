@@ -45,4 +45,26 @@ describe('last read', () => {
     expect(k.m.size).toBe(0);
     vi.useRealTimers();
   });
+
+  it('opens on kept data but reads every kept entry again from the daemon, though a fed read never goes stale by time', async () => {
+    vi.useFakeTimers();
+    const k = kv();
+    const s = store();
+    s.restore({ me: 'human', author: 'human', device: 'd1', name: 'Mac', served: ['task.get'] });
+    s.conn = 'open';
+    const qc = makeQueryClient();
+    const off = keepData({ kv: k, daemon: 'ws://m', store: s, qc });
+    const key = ['ws://m', 'task', 'task.get', { task: 7 }];
+    qc.setQueryData(key, { comments: ['old'] });
+    vi.advanceTimersByTime(31_000);
+    off();
+    vi.useRealTimers();
+
+    const qc2 = makeQueryClient();
+    restoreKept({ kv: k, daemon: 'ws://m', store: store(), qc: qc2 });
+    expect(qc2.getQueryData(key)).toEqual({ comments: ['old'] });
+    const daemon = vi.fn(async () => ({ comments: ['old', 'new'] }));
+    expect(await qc2.fetchQuery({ queryKey: key, queryFn: daemon, staleTime: Infinity })).toEqual({ comments: ['old', 'new'] });
+    expect(daemon).toHaveBeenCalledOnce();
+  });
 });

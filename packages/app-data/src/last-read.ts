@@ -39,7 +39,12 @@ export function restoreKept({ kv, daemon, store, qc }: { kv: KV; daemon: string;
   if (!caller?.served?.length) return false;
   store.restore(caller);
   const cache = read<unknown>(kv, k.cache);
-  if (cache) hydrate(qc, cache);
+  if (cache) {
+    hydrate(qc, cache);
+    // Kept data shows until the daemon answers, but none of it counts as fresh: a fed read is never stale by time, and the first open is
+    // not a resume, so without this a view opened on kept data would keep it until that data's next event.
+    void qc.invalidateQueries({ refetchType: 'none' });
+  }
   return true;
 }
 
