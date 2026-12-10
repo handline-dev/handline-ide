@@ -1,39 +1,42 @@
+import { LOOKS } from '@handline/client';
 import { describe, expect, it } from 'vitest';
-import { stageRows } from '#src/town/crowd.ts';
+import { stageLooks } from '#src/town/crowd.ts';
+import { BOTTOMS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
 import type { Person } from '#src/town/model.ts';
-import { figureRows, figuresOf, PEOPLE } from '#src/town/sheet.ts';
+import { lookOf, looksOf } from '#src/town/sheet.ts';
 
-describe('figureRows', () => {
-  it('gives teammates different people and leaves an unknown key without one, so it falls back to its letter', () => {
-    const rows = figureRows([
-      { key: 'a', workspace: 'w' },
-      { key: 'b', workspace: 'w' },
-      { key: 'c', workspace: 'v' },
+describe('what an agent is drawn as', () => {
+  it("is its daemon's look, whoever else is there, and nothing for an unknown key, so it falls back to its letter", () => {
+    const look = { head: 'hood', top: 'red', bottom: 'tan' };
+    const looks = looksOf([
+      { key: 'a', look },
+      { key: 'b', look },
     ]);
-    expect(rows.get('a')).not.toBe(rows.get('b'));
-    expect([...rows.values()].every((r) => r >= 0 && r < PEOPLE)).toBe(true);
-    expect(rows.get('human')).toBeUndefined();
+    expect([looks.get('a'), looks.get('b'), looks.get('human')]).toEqual([look, look, undefined]);
   });
 
-  it('gives everyone of a team a different person while there are enough', () => {
-    const team = (n: number) => [...figuresOf(Array.from({ length: n }, (_, i) => ({ key: `agent-${i}` }))).values()];
-    expect(new Set(team(PEOPLE)).size).toBe(PEOPLE);
-    expect(team(PEOPLE + 3).every((r) => r >= 0 && r < PEOPLE)).toBe(true);
+  it('is a whole person by its key while it has none, or one of a head not known here', () => {
+    const none = lookOf({ key: 'a1' });
+    expect(PEOPLE).toContain(none);
+    expect(lookOf({ key: 'a1', look: { head: 'nobody', top: 'red', bottom: 'tan' } })).toBe(none);
   });
 
-  it('gives each the same person whatever order the team comes in, as an office with its lead first and the agents list agree', () => {
-    // Nearly as many as there are people, so who chooses first decides who gets which.
-    const team = Array.from({ length: PEOPLE - 2 }, (_, i) => ({ key: `a${i}`, name: `agent-${String(i).padStart(2, '0')}` }));
-    const listed = figuresOf(team);
-    expect(figuresOf([...team].reverse())).toEqual(listed);
-    expect(figureRows(team.map((p) => ({ ...p, workspace: 'w' })))).toEqual(listed);
+  it('draws a temp as its agent: the card and the figure read one look', () => {
+    const person = (key: string, look: number): Person => ({
+      key,
+      name: key,
+      look: PEOPLE[look],
+      activity: 'resting',
+      doing: null,
+      queue: 0,
+      cached: false,
+    });
+    const looks = stageLooks({ people: [person('a1', 3), person('a1-2', 5)], looks: new Map([['a1-2', 'a1']]) });
+    expect([looks.get('a1'), looks.get('a1-2')]).toEqual([PEOPLE[3], PEOPLE[3]]);
   });
 
-  it('draws a temp as its agent: the card and the figure read one row', () => {
-    const person = (key: string, name: string) => ({ key, name }) as Person;
-    const team = [person('a0', 'agent-a'), person('a1', 'agent-b'), person('a2', 'agent-c')];
-    const rows = stageRows({ people: [...team, person('a1-2', 'agent-b-2')], looks: new Map([['a1-2', 'a1']]) });
-    expect(rows.get('a1-2')).toBe(rows.get('a1'));
-    for (const p of team) expect(rows.get(p.key)).toBe(figuresOf(team).get(p.key));
+  it("has a picture for every look the daemon gives: the same people in the same clothes, in the contract's order", () => {
+    expect(PEOPLE.map(({ head, top, bottom }) => ({ head, top, bottom }))).toEqual(LOOKS.people);
+    expect(LOOKS.people.every((p) => p.top in TOPS && p.bottom in BOTTOMS)).toBe(true);
   });
 });

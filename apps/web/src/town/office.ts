@@ -8,6 +8,7 @@ import type { House } from '#src/town/model.ts';
 import { loadOf } from '#src/town/marks.ts';
 import type { Box, Cast } from '#src/town/people.ts';
 import { SQUARE } from '#src/town/room.ts';
+import { lookKey, lookOf } from '#src/town/sheet.ts';
 import { nearestTile } from '#src/town/walk.ts';
 import type { Density } from '#src/town/fit.ts';
 import { viewAt } from '#src/town/view.ts';
@@ -45,7 +46,7 @@ export type Drawn = {
 /** The place the camera stands at for the founder at `x` across the room. */
 export const stopOf = (drawn: Pick<Drawn, 'stops'>, x: number) => Math.max(0, Math.min(drawn.stops.last, Math.round(x / STOP)));
 
-/** What a drawing shows: its decisions, each person's name, state, bag and whether it has mail for the founder, and whose screen stays
+/** What a drawing shows: its decisions, each person's name, look, state, bag and whether it has mail for the founder, and whose screen stays
  *  dark, so a poll that changes nothing draws nothing. */
 const sigOf = ({ house, dark, density, layout, arranged }: Input) =>
   [
@@ -56,9 +57,9 @@ const sigOf = ({ house, dark, density, layout, arranged }: Input) =>
     house.turn,
     ...house.people.map(
       (p) =>
-        `${p.key}:${p.tag ?? p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
+        `${p.key}:${p.tag ?? p.name}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
     ),
-    ...(house.visitors ?? []).map((v) => `visit:${v.key}:${v.name}:${v.visit?.tag}`),
+    ...(house.visitors ?? []).map((v) => `visit:${v.key}:${v.name}:${lookKey(lookOf(v))}:${v.visit?.tag}`),
     dark,
   ].join(' ');
 

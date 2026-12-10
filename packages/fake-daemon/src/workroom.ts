@@ -3,6 +3,7 @@
 import type { AgentOptions, Operation, Repo, Timestamp } from '@handline/contract';
 import { AGENTS, type AgentFixture } from '#src/fixtures.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
+import { assignLooks } from '#src/looks.ts';
 import { identOf, segment } from '#src/names.ts';
 import { newSession, view, type Session, type TaskCounter } from '#src/session.ts';
 import { EFFORTS } from '#src/settings-defaults.ts';
@@ -168,6 +169,7 @@ export class FakeWork {
     if (fails) return report({ state: 'failed', message: fails, result: { agent: madeName(fx.name), registered: false } });
     const s = newSession(fx, this.now());
     this.host.sessions.set(fx.name, s);
+    assignLooks(this.host.sessions);
     this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) });
     report({ steps_done: 1, step: STEPS[1] });
     await this.wait();
@@ -181,6 +183,7 @@ export class FakeWork {
     report({ steps_done: 2, step: STEPS[2] });
     await this.wait();
     const up = newSession({ ...fx, state: 'idle', session: `s-${fx.name}` }, this.now());
+    up.settings.look = s.settings.look;
     this.host.sessions.set(fx.name, up);
     this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(up, this.host.tasks) });
     report({ state: 'done', steps_done: 3, step: null, message: null, result: { agent: madeName(fx.name), registered: true } });

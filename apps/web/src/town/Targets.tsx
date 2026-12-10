@@ -3,7 +3,7 @@
 // fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
-import type { AgentView } from '@handline/client';
+import type { AgentLook, AgentView } from '@handline/client';
 import { Plus } from 'lucide-react';
 import { useState, type DragEvent, useRef, type MouseEvent } from 'react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
@@ -21,7 +21,7 @@ import type { House, Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { type Box } from '#src/town/people.ts';
 import { nameSize } from '#src/town/Cast.tsx';
-import { stageRows } from '#src/town/crowd.ts';
+import { stageLooks } from '#src/town/crowd.ts';
 import { PersonCard, useChanged } from '#src/town/PersonCard.tsx';
 import { useWithSeats } from '#src/sidebar/Beside.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
@@ -43,7 +43,7 @@ const look = (on: boolean) =>
 function PersonTarget({
   person,
   agent,
-  row,
+  face,
   at,
   shown,
   quiet,
@@ -53,7 +53,8 @@ function PersonTarget({
 }: {
   person: Person;
   agent: AgentView | undefined;
-  row: number | undefined;
+  /** What it is drawn as, for its card's face. */
+  face: AgentLook | undefined;
   /** Its key among the targets placed (spotsOf). */
   at: string;
   shown: boolean;
@@ -120,7 +121,7 @@ function PersonTarget({
           <P.Popup className={`${floatingSurface} p-1`}>
             <PersonCard
               person={person}
-              row={row}
+              look={face}
               agent={agent}
               changed={changed}
               action={going && <SetGoingButton agent={person.key} going={going} terminal={{ onClick: onTerminal }} />}
@@ -174,7 +175,7 @@ export function Targets({
     return workspaces.find((w) => w.key === ws)?.name ?? '';
   };
   const nameOf = (key: string) => unpinned.find((a) => a.key === key)?.name ?? key;
-  const rows = stageRows(drawn.stage);
+  const looks = stageLooks(drawn.stage);
   const { mine, hire, join, desks, papers, spots, board } = drawn.cast;
   const door = drawn.front.door;
   const decisions = house.turn;
@@ -193,7 +194,7 @@ export function Targets({
         key={id}
         person={person}
         agent={agents?.find((a) => a.key === person.key)}
-        row={rows.get(person.key)}
+        face={looks.get(person.key)}
         at={id}
         shown={shows(opens)}
         quiet={walking}

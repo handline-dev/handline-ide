@@ -68,7 +68,7 @@ var settingKinds = map[string]byte{
 	"move_background_wait_s": 'i',
 	"compact_at_task_end":    'b', "compact_now_stops_turn": 'b', "no_silence_reminder": 'b',
 	"lean_prompt": 'b', ScreenFixLinesKey: 'i', ScreenFixKnownFoldersKey: 'b', "cost_ask_times": 'i',
-	"look": 'i', "screen_give_back_s": 'i',
+	"look": 's', "screen_give_back_s": 'i',
 }
 
 // settingKeys is settingKinds' keys in order, for the SELECT.
@@ -451,6 +451,9 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 				return 0, err
 			}
 			at.lead = true
+		}
+		if err := AssignLooks(q); err != nil {
+			return 0, err
 		}
 	}
 	var set []yamlcompat.Pair

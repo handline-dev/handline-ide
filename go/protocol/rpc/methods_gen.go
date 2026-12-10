@@ -262,8 +262,24 @@ var specMethods = []SpecMethod{
 	{Name: "webtab.continue", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 }
 
-// Looks is how many rows the people sheet holds (x-looks), the first LooksOwnClothes of them people in their own clothes.
-const (
-	Looks           = 25
-	LooksOwnClothes = 13
-)
+// LookPeople are the people the agents are drawn as (x-looks), in look order: each one's head and its clothes' colours.
+var LookPeople = []struct{ Head, Top, Bottom string }{
+	{"beanie", "green", "charcoal"},
+	{"hood", "teal", "navy"},
+	{"afro", "yellow", "charcoal"},
+	{"bob", "cream", "steel"},
+	{"cap", "orange", "charcoal"},
+	{"pony", "amber", "denim"},
+	{"specs", "wine", "khaki"},
+	{"ginger", "sky", "charcoal"},
+	{"buzz", "sage", "tan"},
+	{"hijab", "navy", "grey"},
+	{"bun", "blue", "charcoal"},
+	{"silver", "purple", "charcoal"},
+	{"locs", "graphite", "olive"},
+	{"bucket", "red", "charcoal"},
+	{"flatcap", "brown", "brown"},
+	{"long", "lilac", "charcoal"},
+	{"braids", "olive", "charcoal"},
+	{"glasses", "slate", "charcoal"},
+}

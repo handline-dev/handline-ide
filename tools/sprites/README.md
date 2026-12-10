@@ -7,7 +7,7 @@ layers in `apps/web/public/town/source/`:
 
 It writes `apps/web/public/town/agents/body/<pose>-<view>.png` (the shared body, headless, one 48x80 cell a frame, left to
 right), `apps/web/public/town/agents/heads/<name>.png` (each person's head) and `apps/web/src/town/figures.gen.ts` (where each
-frame's head goes, each person's head and colours, where each person's figure is). Never edit those by hand. The app puts a
+frame's head goes, the people's heads, the colours they can wear, where each person's figure is). Never edit those by hand. The app puts a
 person together when it first draws them (`apps/web/src/town/dress.ts`).
 
 - Sheets: `walk-front`, `walk-back`, `walk-side` (standing, left foot, standing, right foot), `type-front`, `type-back`,
@@ -17,8 +17,10 @@ person together when it first draws them (`apps/web/src/town/dress.ts`).
 
 ## The layers
 
-`people.json` holds `tops` (each body column's neck row), `order` (the people in look order) and, per person, the
-colour of their `sweater` and, when not the body's grey, their `trousers`. Their hands take their face's skin.
+`people.json` holds `tops` (each body column's neck row), `order` (the people in look order), the colours of the `sweaters` and
+the `trousers` by name, and, per person, which of them they wear. Their hands take their face's skin. An agent's look is any
+person's head with any of these colours; the daemon reads the names from the contract (`x-looks` in
+`contract/spec/agents.json`), which lists the same people.
 
 - `body.png`: the headless body, 48x56 cells: 0 seated from behind, 1 seated with a mug, 2-4 walking toward the viewer
   (standing, left foot, right foot), 5-7 away, 8-10 to the left, 11 typing, 12 lifting the mug to the mouth, 13 seated to the
@@ -31,4 +33,4 @@ colour of their `sweater` and, when not the body's grey, their `trousers`. Their
 
 A new person: generate the three views of the head with an image model beside existing heads enlarged on the same grid,
 snap the result to its pixel grid, cut each view into a 48x56 cell placed as above, and add the name and clothes to
-`people.json`.
+`people.json` and to `x-looks`.

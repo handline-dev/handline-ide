@@ -1,5 +1,4 @@
 // An agent's settings, as setting.set writes them at an agent.
-import { LOOKS } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import type { Actor } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
@@ -49,8 +48,6 @@ function check(key: string, v: unknown): string {
   }
   if (ONE_OF[key] && !ONE_OF[key].includes(v)) throw badRequest(`${key} is one of ${ONE_OF[key].join(', ')}`, key);
   if (WHOLE.has(key) && !/^[0-9]*$/.test(v)) throw badRequest(`${key} is a whole number`, key);
-  if (key === 'look' && v && !(/^[0-9]{1,3}$/.test(v) && Number(v) < LOOKS.count))
-    throw badRequest(`look must be a whole number from 0 to ${LOOKS.count - 1}`, key);
   if (key === 'context_k' && !v) throw badRequest('context_k is a whole number', key);
   if (key === 'model' && !v.trim()) throw badRequest('model is not empty', key);
   if (key === 'sandbox_allow' && v.split('\n').some((l) => l.trim() && !ENTRY.test(l.trim())))

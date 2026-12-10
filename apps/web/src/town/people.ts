@@ -1,6 +1,7 @@
 // The people in the 3D room as pixel-art layers (poses.ts), drawn at screen resolution over the room. At its desk, typing while it works
 // and sitting while it waits; resting with a live cache, sitting in its chair sipping coffee now and then; with it gone, on a sofa;
 // starting, standing by the founder's desk. Nearer room parts hide them (cover.ts).
+import type { AgentLook } from '@handline/client';
 import type { Person } from '#src/town/model.ts';
 import {
   ACROSS_SEAT,
@@ -20,7 +21,8 @@ import {
 } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
-import { rowsHere } from '#src/town/visitors.ts';
+import { PEOPLE } from '#src/town/figures.gen.ts';
+import { lookOf, looksOf } from '#src/town/sheet.ts';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
@@ -64,8 +66,8 @@ export type Name = { person: Person; x: number; y: number; up?: boolean };
  *  of or behind it, and the picture row it ends at (`cut`), if not its box's. */
 export type Figure = {
   person: Person;
-  /** The person it is drawn as (dress.ts): a temp as its agent. */
-  look: number;
+  /** What it is drawn as (dress.ts): a temp as its agent. */
+  look: AgentLook;
   pose: Posed;
   box: Box;
   z: number;
@@ -183,7 +185,7 @@ function onSofa(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, les
 export function castOf(frame: Seen, room: Room): Cast {
   const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
   const tags = tagsOf(room.blocks, frame);
-  const looks = rowsHere(room.people);
+  const looks = looksOf(room.people);
   const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
   const depthOf = (x: number, y: number, z: number) => -new Vector3(x, y, z).applyMatrix4(frame.camera.matrixWorldInverse).z;
   /** The cell box with its figure's feet (or seat) centred at (cx, bottom). */
@@ -217,7 +219,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     const p = place.person;
     /** A pose with its feet (or seat) at `at`; what of it shows, from the top of its head, in the columns its figure takes. */
     const draw = ({ pose, at: [cx, bottom], rule, more }: Drawing): Box => {
-      const look = looks.get(place.of ?? p.key) ?? 0;
+      const look = looks.get(place.of ?? p.key) ?? lookOf(p);
       const figure: Figure = { person: p, look, pose, box: boxFor(pose, cx, bottom), z: place.z, rule, ...more };
       const tall = headOver(pose, look);
       cast.figures.push(figure);
@@ -289,9 +291,9 @@ export function castOf(frame: Seen, room: Room): Cast {
     const [x, z] = room.join;
     const [fx, fy] = frame.toPixel(x, 0, z);
     const cell = boxFor(STANDING, fx, fy);
-    // The dotted figure is the first look's (Cast.tsx).
-    const { left, right } = figureOf(STANDING, 0);
-    const tall = headOver(STANDING, 0);
+    // The dotted figure is the first person's (Cast.tsx).
+    const { left, right } = figureOf(STANDING, PEOPLE[0]);
+    const tall = headOver(STANDING, PEOPLE[0]);
     cast.join = { x: cell.x + left, y: fy - tall, w: right - left, h: tall, cell };
   }
   // The team's board is read from just behind it, in the room.

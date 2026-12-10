@@ -7,17 +7,17 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { ACTIVITY_WORD, markActOf } from '#src/layout/agentList.ts';
 import { useMe } from '@handline/app-react';
-import { useFigureRow } from '#src/ui/Face.tsx';
+import { useAgentLook } from '#src/ui/Face.tsx';
 import { Face as Figure } from '#src/town/mode.tsx';
 
 function Head({ who, size, dim }: { who: string; size: number; dim: boolean }) {
-  const row = useFigureRow()(who);
+  const look = useAgentLook()(who);
   return (
     <span
       className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-hover ${dim ? 'opacity-50 grayscale' : ''}`}
       style={{ width: size, height: size }}
     >
-      {row !== undefined && <Figure row={row} size={size} whole />}
+      {look && <Figure look={look} size={size} whole />}
     </span>
   );
 }

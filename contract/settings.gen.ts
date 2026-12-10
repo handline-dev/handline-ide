@@ -97,7 +97,7 @@ export const SETTINGS = {
   "cycle": { label: "Month cycle", group: "Account", scopes: ["account"], kind: "bool", default: false },
   "cycle_end": { label: "Last day of the cycle", group: "Account", scopes: ["account"], kind: "text", default: null },
   "plan_fee": { label: "Plan fee", group: "Account", scopes: ["account"], kind: "number", min: 0, max: 100000, default: null },
-  "look": { label: "Look", group: "General", scopes: ["agent"], kind: "int", min: 0, max: 24, default: null },
+  "look": { label: "Look", group: "General", scopes: ["agent"], kind: "text", default: null },
   "undo_s": { label: "Undo", group: "General", scopes: ["cluster"], kind: "int", min: 0, max: 30, default: 5 },
   "web_quiet_s": { label: "Web tab quiet", group: "General", scopes: ["cluster"], kind: "int", min: 0, max: 30, default: 2 },
   "projects_folder": { label: "New project folder", group: "General", scopes: ["cluster"], kind: "text", default: null },

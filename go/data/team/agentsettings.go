@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
-	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // An agent's own fields as the agent detail reads them, and the one write of one of them (SetField), which setting.set and a settings
@@ -73,10 +72,8 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 
 // lookText is the agent's look as the form's text, "" before the daemon gave it one.
 func lookText(cfg Config) string {
-	if n, ok := cfg["look"].(int64); ok {
-		return strconv.FormatInt(n, 10)
-	}
-	return ""
+	text, _ := cfg["look"].(string)
+	return text
 }
 
 // SetField writes one of the agent's own fields (the registry's field settings) through Register, which keeps every other field as
@@ -89,7 +86,7 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 	}
 	text, _ := value.(string)
 	on, _ := value.(bool)
-	n, isInt := wholeNumber(value)
+	n, _ := wholeNumber(value)
 	var o RegisterOpts
 	switch key {
 	case "model":
@@ -121,14 +118,8 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 		}
 		o.Chrome, o.MCPConfig = &chrome, &mcp
 	case "handoff_note", "look":
-		var v any // none of its own: the global switch, or a look the daemon gives again
-		if value != nil {
-			v = value
-			if isInt {
-				v = n
-			}
-		}
-		return "", r.SetKeys(agent, []yamlcompat.Pair{{Key: key, Val: v}})
+		// nil is none of its own: the global switch, or a look the daemon gives again
+		return "", r.SetKeys(agent, []yamlcompat.Pair{{Key: key, Val: value}})
 	default:
 		return fmt.Sprintf("%s is not an agent's own field", key), nil
 	}
@@ -174,8 +165,8 @@ func FieldProblem(key string, value any) string {
 			return fmt.Sprintf("repo %s is not a folder", quote(repo))
 		}
 	case "look":
-		if value != nil && (!isInt || n < 0 || n >= rpc.Looks) {
-			return fmt.Sprintf("look must be a whole number from 0 to %d", rpc.Looks-1)
+		if _, ok := ParseLook(text); value != nil && !ok {
+			return LookRule()
 		}
 	}
 	return ""

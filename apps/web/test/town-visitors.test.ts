@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { House, Person } from '#src/town/model.ts';
-import { inLine, rowsHere, withVisitors } from '#src/town/visitors.ts';
-import { figuresOf } from '#src/town/sheet.ts';
+import { inLine, withVisitors } from '#src/town/visitors.ts';
 import { planOf } from '#src/town/plan.ts';
 import { onSquares } from '#src/town/ground.ts';
 import { footprints } from '#src/town/scene3d.ts';
@@ -45,13 +44,11 @@ describe('who comes to an office to wait on the founder', () => {
     expect(hq.visitors).toBeUndefined();
   });
 
-  it('looks as its own office draws it, and takes no figure from the people of the office it visits', () => {
-    const [, b] = withVisitors(houses, asking);
-    const home = figuresOf(houses[0].people);
-    expect(b.visitors?.[0].visit?.row).toBe(home.get('a1'));
-    const rows = rowsHere([...b.people, ...(b.visitors ?? [])]);
-    expect(rows.get('b1')).toBe(figuresOf(b.people).get('b1'));
-    expect(rows.get('a1')).toBe(home.get('a1'));
+  it('looks as it does in its own office', () => {
+    const look = { head: 'hood', top: 'red', bottom: 'tan' };
+    const home = { ...houses[0], people: houses[0].people.map((p) => ({ ...p, look })) };
+    const [, b] = withVisitors([home, ...houses.slice(1)], asking);
+    expect(b.visitors?.[0].look).toBe(look);
   });
 
   it('leaves an office alone when only its own people ask', () => {
@@ -61,7 +58,7 @@ describe('who comes to an office to wait on the founder', () => {
 });
 
 describe('the line by the door', () => {
-  const visitors = ['x', 'y', 'z'].map((k, i) => ({ ...person(k), activity: 'you' as const, visit: { tag: '', row: i } }));
+  const visitors = ['x', 'y', 'z'].map((k) => ({ ...person(k), activity: 'you' as const, visit: { tag: '' } }));
   const plan = planOf({ house: house('w', ['w1', 'w2']) });
   const stage = (line: Person[]): Stage => {
     const fitted = inLine(plan, line);

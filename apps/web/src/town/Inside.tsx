@@ -17,7 +17,7 @@ import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
-import { stageRows, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
+import { stageLooks, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { litFrame, roomFit } from '#src/town/pan.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
@@ -346,7 +346,7 @@ function InRoom({
           )}
         </Followed>
         {!near && <ZoomButtons can={can} step={step} />}
-        {!demo && t === 0 && <NearWindow founder={founder} things={things} rows={stageRows(drawn.stage)} />}
+        {!demo && t === 0 && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} />}
         {a && editing && (
           <>
             <ArrangeBar a={a} workspace={house.key} layout={editing.layout} people={house.people.length} onDone={done} />

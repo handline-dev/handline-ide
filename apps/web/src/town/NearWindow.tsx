@@ -2,6 +2,7 @@
 // phone). It follows the founder and closes as it walks off; its pin makes it a tab in a window that stays. Enter while walking goes into
 // its box, Esc there goes back to walking; Esc while walking, or ×, shuts it until the next stop.
 import { chorded } from '@handline/app-core/shared';
+import type { AgentLook } from '@handline/client';
 import { Footprints, Pin, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
@@ -36,8 +37,8 @@ export function useNear(founder: Founder, things: Near[]): Near | null {
   return near && (things.find((t) => t.key === near.key) ?? null);
 }
 
-/** `rows`: each person's figure on the people sheet, for its face. */
-export function NearWindow({ founder, things, rows }: { founder: Founder; things: Near[]; rows: ReadonlyMap<string, number> }) {
+/** `looks`: what each person is drawn as, for its face. */
+export function NearWindow({ founder, things, looks }: { founder: Founder; things: Near[]; looks: ReadonlyMap<string, AgentLook> }) {
   const { show, pin, shows, keeps, narrow, nearBox, nearUp } = useTownShown();
   const here = useCluster();
   const near = useNear(founder, things);
@@ -74,7 +75,7 @@ export function NearWindow({ founder, things, rows }: { founder: Founder; things
   }, [floats]);
   if (!open) return null;
   const p = near.person;
-  const row = p && rows.get(p.key);
+  const look = p && looks.get(p.key);
   const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: opensIn(here, near.opens) });
   const box = narrow
     ? 'inset-x-0 bottom-0 h-1/2 border-t'
@@ -87,7 +88,7 @@ export function NearWindow({ founder, things, rows }: { founder: Founder; things
       style={narrow ? undefined : { width: nearBox.width }}
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
-        {row !== undefined && <Face row={row} size={20} />}
+        {look && <Face look={look} size={20} />}
         <span className="truncate font-medium">{p?.name ?? near.title}</span>
         <span className="flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted">
           <Footprints size={12} />

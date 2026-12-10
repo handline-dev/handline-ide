@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { litOf, SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
 import { figureSpan, type Box, type Cast } from '#src/town/people.ts';
+import { PEOPLE } from '#src/town/figures.gen.ts';
 import type { Person } from '#src/town/model.ts';
 import { STANDING } from '#src/town/poses.ts';
 
@@ -14,7 +15,7 @@ function add(
   { cx, top, head, name, up = false }: { cx: number; top: number; head: number; name: number; up?: boolean },
 ) {
   const p = person(key);
-  cast.figures.push({ person: p, look: 0, pose: STANDING, box: cell(cx, top), z: 0, rule: { a: 0, b: 0 } });
+  cast.figures.push({ person: p, look: PEOPLE[0], pose: STANDING, box: cell(cx, top), z: 0, rule: { a: 0, b: 0 } });
   cast.heads.push({ key, x: cx, y: head });
   cast.names.push({ person: p, x: cx, y: name, up });
   return p;
@@ -27,7 +28,7 @@ describe('litOf', () => {
     cast.spots.push({ ...cell(100, 40), person: p, at: [1, 1] });
     cast.bubbles.push({ key: 'a', x: 110, y: 44, w: 19, h: 19 });
     const { box } = litOf(cast, 'a')!;
-    const span = figureSpan({ box: cell(100, 40), pose: STANDING, look: 0 });
+    const span = figureSpan({ box: cell(100, 40), pose: STANDING, look: PEOPLE[0] });
     expect(box).toEqual({ x: span.x, y: 44, w: 129 - span.x, h: 92 + 10 - 44 });
   });
 
@@ -39,7 +40,7 @@ describe('litOf', () => {
     add(cast, 'across', { cx: 100, top: 95, head: 100, name: 150 });
     add(cast, 'beside', { cx: 140, top: 40, head: 50, name: 45, up: true });
     const { box } = litOf(cast, 'a')!;
-    const span = figureSpan({ box: cell(100, 40), pose: STANDING, look: 0 });
+    const span = figureSpan({ box: cell(100, 40), pose: STANDING, look: PEOPLE[0] });
     expect([box.x, box.x + box.w]).toEqual([span.x, span.x + span.w]);
     expect([box.y, box.y + box.h]).toEqual([35, 100 - SPOT_PAD - 2]);
     // However close the one across, its own head stays lit.

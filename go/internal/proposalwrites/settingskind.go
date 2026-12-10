@@ -273,7 +273,7 @@ func fieldTexts(r *team.Roster, e *Env, agent string) (map[string]string, error)
 	for _, d := range settingsreg.Defs {
 		if d.Store() == "field" && d.Has(settingsreg.Agent) {
 			out[d.Key] = settingsreg.TextOf(settingsreg.FieldValue(d, form[d.Key]))
-			if form[d.Key] == "default" || d.Key == "look" && form[d.Key] == "" { // none of its own: no value it could be set to is so
+			if form[d.Key] == "default" { // none of its own: no value it could be set to is so
 				out[d.Key] = form[d.Key]
 			}
 		}

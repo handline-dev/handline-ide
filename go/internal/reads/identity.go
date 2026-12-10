@@ -15,12 +15,12 @@ import (
 )
 
 // Ident is who an agent is, as its view says it: its name within its workspace, the workspace's key, its owner's key, and for a temp
-// the key of the agent it was hired from ("" for an agent of its own), the task it is at work on (0 when idle), and its look (Valid
-// once the daemon gave it one).
+// the key of the agent it was hired from ("" for an agent of its own), the task it is at work on (0 when idle), and its look (nil
+// until the daemon gave it one).
 type Ident struct {
 	Name, Workspace, Owner, HiredFrom string
 	HiredFor                          int64
-	Look                              sql.NullInt64
+	Look                              *team.Look
 }
 
 // Idents is every agent's Ident by its key.
@@ -34,8 +34,12 @@ func Idents(q db.Q) (map[string]Ident, error) {
 	for rs.Next() {
 		var id, ws int64
 		var it Ident
-		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &it.Look); err != nil {
+		var look sql.NullString
+		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &look); err != nil {
 			return nil, err
+		}
+		if l, ok := team.ParseLook(look.String); ok {
+			it.Look = &l
 		}
 		it.Workspace = actor.Key(actor.Workspace, ws)
 		out[actor.Key(actor.Agent, id)] = it
@@ -57,8 +61,8 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 	if it.HiredFor != 0 {
 		view["hired_for"] = it.HiredFor
 	}
-	if it.Look.Valid {
-		view["look"] = it.Look.Int64
+	if l := it.Look; l != nil {
+		view["look"] = map[string]any{"head": l.Head, "top": l.Top, "bottom": l.Bottom}
 	}
 }
 

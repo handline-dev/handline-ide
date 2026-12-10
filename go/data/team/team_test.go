@@ -84,6 +84,10 @@ func TestRegisterMakesTheWorkspaceAndItsLeadAndReadsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, ok := ParseLook(lookText(cfg)); !ok { // given with its row, not at the next tick
+		t.Fatalf("a new agent's look is %v", cfg["look"])
+	}
+	delete(cfg, "look")
 	want := Config{"name": "shop/ui", "repo": repo, "model": DefaultModel, "effort": "high", "enabled": true, "sandbox": false}
 	if len(cfg) != len(want) {
 		t.Fatalf("%v, want %v", cfg, want)

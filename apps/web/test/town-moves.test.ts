@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PEOPLE } from '#src/town/figures.gen.ts';
 import type { Activity } from '#src/layout/agentList.ts';
 import { crowdOf, SPEED, stepped, toDesks, type Mover, type Stage } from '#src/town/crowd.ts';
 import type { House, Person } from '#src/town/model.ts';
@@ -144,7 +145,7 @@ describe('a person whose place changes', () => {
   it('never moves further than its speed allows in a frame, and ends where its walk ends', () => {
     const seat = was.seats.get('a') as Seat;
     const route = routeOf({ floor: now.floor, door: now.door, from: seat, to: now.seats.get('a')! });
-    let m: Mover = { at: route[0], path: route.slice(1), facing: 'down', walked: 0, look: 0, name: 'a', leaving: false };
+    let m: Mover = { at: route[0], path: route.slice(1), facing: 'down', walked: 0, look: PEOPLE[0], name: 'a', leaving: false };
     for (let i = 0; i < 2000 && m.path.length; i++) {
       const next = stepped(m, 1 / 60);
       expect(Math.hypot(next.at[0] - m.at[0], next.at[1] - m.at[1])).toBeLessThanOrEqual(SPEED / 60 + 1e-9);
@@ -186,12 +187,21 @@ describe('a person whose place changes', () => {
 
   it('goes out of the door looking as it did, though gone from the team', () => {
     const crowd = crowdOf();
-    const two = laid([{ ...person('a', 'working'), name: 'Ana' }, person('b', 'working')]);
+    const ana = { ...person('a', 'working'), name: 'Ana', look: { head: 'hood', top: 'red', bottom: 'tan' } };
+    const two = laid([ana, person('b', 'working')]);
     crowd.place(stageOf(two));
+    const gone = () => {
+      const a = crowd.get().get('a');
+      return a && { name: a.name, look: a.look, leaving: a.leaving, end: a.path.at(-1) };
+    };
+    const out = { name: 'Ana', look: ana.look, leaving: true, end: two.door.out };
     const one = laid([person('b', 'working')]);
     crowd.place(stageOf(one));
-    const a = crowd.get().get('a');
-    expect(a && { name: a.name, leaving: a.leaving, end: a.path.at(-1) }).toEqual({ name: 'Ana', leaving: true, end: two.door.out });
+    expect(gone()).toEqual(out);
+    // Someone else getting up while it is still on its way out leaves it so.
+    const moved = laid([person('b', 'resting')]);
+    crowd.place(stageOf(moved));
+    expect(gone()).toEqual(out);
     crowd.place(null);
   });
 });

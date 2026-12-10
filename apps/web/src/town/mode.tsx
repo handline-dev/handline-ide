@@ -2,7 +2,7 @@
 // its own chunk on first use, and the light pieces other screens draw: an agent's face and the help page's marks.
 // The re-exports come first: they are leaves, so a screen in an import cycle through here still finds them set.
 export { Face } from '#src/town/face.tsx';
-export { figureRows, MAIL_BUBBLE } from '#src/town/sheet.ts';
+export { looksOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
 export { SWATCH } from '#src/town/palette.ts';
 // Town's place in the browser's history keeps step from the start, Town shown or not: a reload's entry forgets it, Back finds it.
 import '#src/town/history.ts';

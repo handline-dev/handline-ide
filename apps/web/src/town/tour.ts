@@ -1,5 +1,6 @@
 // The town's look around: a tour of a demo office, made of example people that are never a real team.
 import type { Activity } from '#src/layout/agentList.ts';
+import { PEOPLE } from '#src/town/figures.gen.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { motionOf } from '#src/town/motion.ts';
 
@@ -8,12 +9,15 @@ export const DEMO = 'tour:demo';
 
 const person = ({
   key,
+  look,
   activity,
   doing,
   queue = 0,
   steps = null,
 }: {
   key: string;
+  /** Which of PEOPLE it is drawn as. */
+  look: number;
   activity: Activity;
   doing: string | null;
   queue?: number;
@@ -21,6 +25,7 @@ const person = ({
 }): Person => ({
   key: `${DEMO}:${key}`,
   name: key,
+  look: PEOPLE[look],
   activity,
   doing,
   queue,
@@ -29,14 +34,14 @@ const person = ({
   motion: motionOf(activity, doing),
 });
 
-const lead = person({ key: 'lead', activity: 'working', doing: 'Edit plan.md', queue: 2 });
+const lead = person({ key: 'lead', look: 12, activity: 'working', doing: 'Edit plan.md', queue: 2 });
 const people = [
   lead,
-  person({ key: 'builder', activity: 'working', doing: 'Bash pnpm test', queue: 1, steps: { done: 2, total: 5 } }),
-  person({ key: 'writer', activity: 'you', doing: null }),
-  person({ key: 'checker', activity: 'working', doing: 'Read app.tsx' }),
-  person({ key: 'scout', activity: 'resting', doing: null }),
-  person({ key: 'tester', activity: 'resting', doing: null }),
+  person({ key: 'builder', look: 7, activity: 'working', doing: 'Bash pnpm test', queue: 1, steps: { done: 2, total: 5 } }),
+  person({ key: 'writer', look: 15, activity: 'you', doing: null }),
+  person({ key: 'checker', look: 13, activity: 'working', doing: 'Read app.tsx' }),
+  person({ key: 'scout', look: 0, activity: 'resting', doing: null }),
+  person({ key: 'tester', look: 3, activity: 'resting', doing: null }),
 ];
 
 export const DEMO_HOUSE: House = {

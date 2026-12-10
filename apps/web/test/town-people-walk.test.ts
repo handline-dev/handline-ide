@@ -54,10 +54,9 @@ describe("a look's figure", () => {
   it("takes its own columns, mirrored with the pose, and places any look from the middle look's head", () => {
     const right = walking('right', 0);
     const left = walking('left', 0);
-    const [r, l] = [figureOf(right, 3), figureOf(left, 3)];
+    const [r, l] = [figureOf(right, PEOPLE[3]), figureOf(left, PEOPLE[3])];
     expect([l.left, l.right]).toEqual([48 - r.right, 48 - r.left]);
     const tops = FIGURES['walk-front'].map((f) => f[0]).sort((a, b) => a - b);
     expect(figureOf(walking('down', 0)).top).toBe(tops[tops.length >> 1]);
-    expect(figureOf(walking('down', 0), PEOPLE.length)).toEqual(figureOf(walking('down', 0), 0));
   });
 });

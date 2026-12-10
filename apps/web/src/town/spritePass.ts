@@ -1,12 +1,14 @@
 // People drawn onto their room's canvas at the screen's pixels, each a quad of its sheet, leant from where it was placed (pan.ts); where
 // the room's own drawing of ids and depths stands in front of it (cover.ts), not drawn, so the room shows through; a wall in front of the
 // founder lets it show faintly.
+import type { AgentLook } from '@handline/client';
 import { CHEER_MS } from '#src/town/cheers.ts';
 import { FLAGS_W, hopAt, type Sprite } from '#src/town/cover.ts';
 import { dressed, UP } from '#src/town/dress.ts';
 import { bindOn, cornersOf, programOf, readyOf, unpack, type LeanBy } from '#src/town/gl.ts';
 import { SEE_THROUGH } from '#src/town/palette.ts';
 import { WALK_URLS } from '#src/town/poses.ts';
+import { lookKey } from '#src/town/sheet.ts';
 
 /** The depth taken where nothing is drawn, in metres. */
 const FARTHEST = 16_777_215 / 1024;
@@ -168,11 +170,11 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     loaded();
   };
   /** The sheet at `url`, worn by `look` when it is an agent's (dress.ts). */
-  const sheetOf = (url: string, look?: number) => {
-    const key = look === undefined ? url : `${url}#${look}`;
+  const sheetOf = (url: string, look?: AgentLook) => {
+    const key = look ? `${url}#${lookKey(look)}` : url;
     if (sheets.has(key)) return sheets.get(key) ?? null;
     sheets.set(key, null);
-    if (look !== undefined) {
+    if (look) {
       dressed(url, look).then(
         (c) => upload(key, c, UP),
         (e: unknown) => {

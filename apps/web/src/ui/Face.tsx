@@ -1,6 +1,7 @@
 // Someone in a task: their face (an agent's Town figure, else the initial in a circle) and name, the one look for a writer or an owner wherever a task shows one.
 // An agent's face carries its state as a dot at the bottom right; a person's has none.
 import { nameOf } from '@handline/app-core/shared';
+import type { AgentLook } from '@handline/client';
 import { useAgents, useDirectory, useNameOf, useOwnerOf } from '@handline/app-data';
 import { ACTIVITY_WORD, activityOf, type Activity } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
@@ -8,7 +9,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { goAgent } from '#src/layout/openTab.tsx';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
-import { Face as Figure, figureRows } from '#src/town/mode.tsx';
+import { Face as Figure, looksOf } from '#src/town/mode.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 
 // @sort-keys
@@ -48,11 +49,11 @@ function AgentLink({ who: key, mine, className, children }: { who: string; mine:
   );
 }
 
-/** Each agent's Town figure row, as Town draws it; undefined for a person or an agent not listed. */
-export function useFigureRow(): (key: string) => number | undefined {
+/** What each agent is drawn as, in Town too; undefined for a person or an agent not listed. */
+export function useAgentLook(): (key: string) => AgentLook | undefined {
   const agents = useAgents().data?.agents;
-  const rows = useMemo(() => figureRows(agents ?? []), [agents]);
-  return (key) => rows.get(key);
+  const looks = useMemo(() => looksOf(agents ?? []), [agents]);
+  return (key) => looks.get(key);
 }
 
 /** An agent's Town face in a circle, the initial for a person or an unknown agent, and an agent's state dot. `size` 16 for a tight row. */
@@ -60,14 +61,14 @@ export function Mark({ who: key, mine = false, size = 24 }: { who: string; mine?
   const who = useOwnerOf()(key); // a seat draws as its agent
   const name = useNameOf()(who);
   const act = useActivity(who);
-  const row = useFigureRow()(who);
+  const look = useAgentLook()(who);
   const box = size === 16 ? 'size-4' : 'size-6';
   return (
     // Its own size, so a row that stretches its children (a comment's) does not move the dot down with it.
     <span className={`relative ${box} shrink-0`}>
-      {row !== undefined && !mine ? (
+      {look && !mine ? (
         <span className="grid size-full place-items-center overflow-hidden rounded-full bg-hover">
-          <Figure row={row} size={size} />
+          <Figure look={look} size={size} />
         </span>
       ) : (
         <span

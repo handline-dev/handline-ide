@@ -3,6 +3,7 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -132,15 +133,15 @@ func TestAViewCarriesItsLook(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO workspaces(id, name, folder, added_folders, created_at) VALUES(5, 'shop', '/p', '[]', 0)")
-	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, look) VALUES(7, 5, 'ui', 'p1', 0, 3), (8, 5, 'api', 'p1', 0, NULL)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, look) VALUES(7, 5, 'ui', 'p1', 0, 'hood/teal/navy'), (8, 5, 'api', 'p1', 0, NULL)")
 	ids, err := Idents(e.DB)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[string]any{"a7": int64(3), "a8": nil} {
+	for key, want := range map[string]any{"a7": map[string]any{"head": "hood", "top": "teal", "bottom": "navy"}, "a8": nil} {
 		view := map[string]any{}
 		WithIdent(view, key, ids)
-		if view["look"] != want {
+		if !reflect.DeepEqual(view["look"], want) {
 			t.Fatalf("%s: look %v, want %v", key, view["look"], want)
 		}
 	}

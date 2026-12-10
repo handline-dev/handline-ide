@@ -1,5 +1,6 @@
 // What hides a person drawn on the graphics card (spritePass.ts): what each of the room's objects is, beside its drawing's ids and depths
 // (live.ts info); and each person's rule for which of the room's pixels stand in front of it.
+import type { AgentLook } from '@handline/client';
 import type { Meta } from '#src/town/scene3d.ts';
 import { DOOR, WALLS } from '#src/town/room.ts';
 import { FLAT } from '#src/town/people.ts';
@@ -65,8 +66,8 @@ export function byRow({
 export type Sprite = {
   key: string;
   url: string;
-  /** An agent's: the person wearing its pose sheet (dress.ts). */
-  look?: number;
+  /** An agent's: the look wearing its pose sheet (dress.ts). */
+  look?: AgentLook;
   cell: Box;
   box: Box;
   shown?: number;

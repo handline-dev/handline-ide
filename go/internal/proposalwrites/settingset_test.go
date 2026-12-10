@@ -303,15 +303,15 @@ func TestAnEnvironmentVariableTakesItsNarrowestValueAndResetFallsBackToTheWiderO
 	}
 }
 
-// An agent sets its own look, in range only, and a reset takes it away for the daemon to give one again.
-func TestAnAgentSetsItsLookInRangeAndResetClearsIt(t *testing.T) {
+// An agent sets its own look, of the parts there are only, and a reset takes it away for the daemon to give one again.
+func TestAnAgentSetsItsLookAndResetClearsIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	if d := errOf(t, r.settingSet("bob", `"key":"look","agent":"bob","value":25`, "l1")); d["code"] == nil {
-		t.Fatalf("look 25: %v", d)
+	if d := errOf(t, r.settingSet("bob", `"key":"look","agent":"bob","value":"nobody/teal/navy"`, "l1")); d["code"] == nil {
+		t.Fatalf("a head nobody has: %v", d)
 	}
-	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","value":24`, "l2"))
-	if it := r.item("look", settingsreg.Agent, "bob"); !settingsreg.Same(it.Value, 24) || !it.Differs {
+	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","value":"beanie/teal/navy"`, "l2"))
+	if it := r.item("look", settingsreg.Agent, "bob"); it.Value != "beanie/teal/navy" || !it.Differs {
 		t.Fatalf("set: %+v", it)
 	}
 	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","reset":true`, "l3"))

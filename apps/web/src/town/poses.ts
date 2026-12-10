@@ -1,7 +1,9 @@
 // The agents' figures: each look's poses, each seen from the front, the side (facing right; mirrored for left) or the back, a sheet each,
 // a frame a cell, left to right, put together from the shared body and the look's head (dress.ts).
+import type { AgentLook } from '@handline/client';
 import type { Sheet } from '#src/town/look.ts';
 import { FIGURES } from '#src/town/figures.gen.ts';
+import { headOf } from '#src/town/sheet.ts';
 
 export type PoseName = 'walk' | 'sit' | 'type' | 'sip' | 'chair' | 'sofa';
 export type View = 'front' | 'side' | 'back';
@@ -60,15 +62,13 @@ export function walking(facing: Facing, walked: number): Posed {
 
 /** Where look `look`'s figure is in `pose`'s first frame, in sheet pixels: its top row and its columns from `left` to before `right`, as
  *  drawn (mirrored when the pose is). Without a look, the middle look's top: where any look's body is placed from. */
-export function figureOf({ name, flip }: Pick<Posed, 'name' | 'flip'>, look?: number): { top: number; left: number; right: number } {
+export function figureOf({ name, flip }: Pick<Posed, 'name' | 'flip'>, look?: AgentLook): { top: number; left: number; right: number } {
   const all = FIGURES[name];
   if (!all?.length) throw new Error(`no agents' sheet ${name}`);
   const [top, l, r] =
-    look === undefined
-      ? [[...all.map((f) => f[0])].sort((a, b) => a - b)[all.length >> 1], 0, CELL[0]]
-      : all[((look % all.length) + all.length) % all.length];
+    look === undefined ? [[...all.map((f) => f[0])].sort((a, b) => a - b)[all.length >> 1], 0, CELL[0]] : all[headOf(look)];
   return flip ? { top, left: CELL[0] - r, right: CELL[0] - l } : { top, left: l, right: r };
 }
 
 /** How far the head's top stands over the feet in `pose`, in sheet pixels: look `look`'s, or the middle look's. */
-export const headOver = (pose: Pick<Posed, 'name' | 'flip'>, look?: number) => CELL[1] - 1 - figureOf(pose, look).top;
+export const headOver = (pose: Pick<Posed, 'name' | 'flip'>, look?: AgentLook) => CELL[1] - 1 - figureOf(pose, look).top;

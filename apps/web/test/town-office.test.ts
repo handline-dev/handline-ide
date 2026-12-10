@@ -159,6 +159,10 @@ describe('an office laid out by the worker', () => {
   };
   const house = (activity: string) =>
     ({ key: 'h', turn: 0, people: [{ key: 'a', name: 'a', activity, queue: 0, cached: false }] }) as unknown as House;
+  const wearing = (top: string): House => ({
+    ...house('working'),
+    people: house('working').people.map((p) => ({ ...p, look: { head: 'hood', top, bottom: 'tan' } })),
+  });
   const input = (activity: string) => ({ house: house(activity), dark: '', density: 'roomy' as const, layout: 0, arranged: null });
   const floor = squaresOf({ w: 4, d: 4, solid: [], tile: 0.5 });
   const plan = {
@@ -205,6 +209,15 @@ describe('an office laid out by the worker', () => {
     // Opened again, the worker hears again what it is drawn from.
     office.open();
     expect(asks.at(-1)).toMatchObject({ stop: 3, input: input('working') });
+  });
+
+  it('draws again for one whose look changed', () => {
+    const { port, asks } = portOf();
+    const office = officeStore(port);
+    const close = office.open();
+    for (const top of ['red', 'red', 'teal']) office.want({ ...input('working'), house: wearing(top) });
+    expect(asks).toHaveLength(2);
+    close();
   });
 
   it('starts where the camera stands, and says why the worker could not lay it out', () => {

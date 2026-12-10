@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
-import { figuresOf } from '#src/town/sheet.ts';
 import { FRONT, inFront, roomOf, SQUARE, WALL_H, WALL_T, WALLS, type Block, type Room } from '#src/town/room.ts';
 
 const person = (key: string, activity: Activity): Person => ({ key, name: key, activity, doing: null, queue: 0, cached: false });
@@ -64,10 +63,6 @@ describe("roomOf (the HQ's)", () => {
     expect(gaps[0][1]).toBeLessThan(wall.from[2]);
     expect(gaps[1][0]).toBeGreaterThan(wall.to[2]);
     expect(gaps[1][1]).toBeLessThanOrEqual(r.d - FRONT);
-  });
-
-  it('gives teammates different figures while there are enough', () => {
-    expect(new Set(figuresOf(['a', 'b', 'c', 'd', 'e', 'f'].map((k) => person(k, 'working'))).values()).size).toBe(6);
   });
 
   it("seats the HQ's pinned agents round coffee tables, one to a sofa, whatever they are doing, with no desks but the founder's", () => {

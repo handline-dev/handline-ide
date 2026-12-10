@@ -18,14 +18,14 @@ import { askFocus } from '#src/chat/focusAsked.ts';
 import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
 import { NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
-import { figuresOf } from '#src/town/sheet.ts';
+import { looksOf } from '#src/town/sheet.ts';
 import { Inside } from '#src/town/Inside.tsx';
 import { InBar, TownBar } from '#src/town/TownBar.tsx';
 import { CityView, type Sign } from '#src/town/CityView.tsx';
 import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
 import { TownList, usePictureShown } from '#src/town/List.tsx';
 import { InHouse, JoinedTowns, type Away } from '#src/town/joined.tsx';
-import { chatIn, facesOf } from '#src/town/awayKeys.ts';
+import { chatIn } from '#src/town/awayKeys.ts';
 import { opensIn, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { Tour } from '#src/town/Tour.tsx';
 import { TourNote } from '#src/town/TourNote.tsx';
@@ -100,13 +100,13 @@ export function TownTab() {
       hq: true,
     };
   }, [town, pins, allTurn]);
-  // A person's chat tab shows their face, as drawn in their office; one of no workspace, as drawn in the HQ.
-  const rows = useMemo(() => new Map([...figuresOf(hq.people), ...houses.flatMap(facesOf)]), [hq, houses]);
+  // A person's chat tab shows their face.
+  const looks = useMemo(() => looksOf([...hq.people, ...houses.flatMap((h) => h.people)]), [hq, houses]);
   const iconFor = (opens: string | undefined) => {
     const { cluster, agent } = splitSpace(opens ?? '');
     const who = agent.startsWith('chat:') ? spaceOf(cluster, agent.slice(5)) : null;
-    const row = who === null ? undefined : rows.get(who);
-    return row === undefined ? undefined : <Face row={row} />;
+    const look = who === null ? undefined : looks.get(who);
+    return look && <Face look={look} />;
   };
   const house = picked === HQ ? hq : picked ? houseOf(picked) : undefined;
   const working = houses.reduce((n, h) => n + h.working, 0);

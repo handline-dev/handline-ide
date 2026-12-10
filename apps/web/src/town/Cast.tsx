@@ -12,6 +12,7 @@ import { useNewest, useOfficeNow, useSpots } from '#src/town/spots.ts';
 import { touches } from '#src/town/officeShape.ts';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { shadowAt, type Box, type Cast, type Figure } from '#src/town/people.ts';
+import { PEOPLE } from '#src/town/figures.gen.ts';
 import { BUBBLE, hashOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
 import { STANDING, walking } from '#src/town/poses.ts';
 import { worn } from '#src/town/dress.ts';
@@ -271,7 +272,7 @@ let outline: Promise<string> | null = null;
 /** The standing figure's dotted outline, drawn from its sheet once it is made. */
 function outlineOf(): Promise<string> {
   if (!outline) {
-    outline = worn(STANDING.sheet.url, 0).then(dotted);
+    outline = worn(STANDING.sheet.url, PEOPLE[0]).then(dotted);
     outline.catch(() => {
       outline = null;
     });

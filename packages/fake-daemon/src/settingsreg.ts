@@ -2,7 +2,7 @@
 // workspace or a device, setting.set at each (Accepted), and spend.week; enough for the settings screens and Cmd-K.
 import { SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@handline/contract';
 import { badRequest, invalidParams, refused, unknownSetting } from '#src/errors.ts';
-import { lookOf } from '#src/looks.ts';
+import { lookIn, lookOf } from '#src/looks.ts';
 import type { Session } from '#src/session.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
@@ -62,7 +62,7 @@ const seed = (): Item[] => [
   env('NODE_ENV', 'development'),
   env('PORT', '5173'),
   row('park_timeout_s'),
-  // the agent's own row of the people sheet, no default: one the daemon gave (looks.ts), or none yet
+  // the agent's own look, no default: one the daemon gave (looks.ts), or none yet
   row('look'),
   row('undo_s'),
   // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
@@ -110,7 +110,7 @@ function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string 
     return { ...r, differ };
   }
   const s = r.key === 'look' ? k.sessions.get(target) : undefined;
-  if (s) return { ...r, value: lookOf(s), differs: lookOf(s) !== null, differ: undefined };
+  if (s) return { ...r, value: s.settings.look || null, differs: lookOf(s) !== null, differ: undefined };
   const mine = `${scope}:${target}:${r.key}`;
   const value = k.own.has(mine) ? k.own.get(mine) : r.value;
   return { ...r, value, default: r.value, differs: !same(value, r.value), differ: undefined };
@@ -142,6 +142,7 @@ function set(k: Kept, p: Record<string, unknown>): string {
   if (!reset && !kindOK(r, p.value)) throw invalidParams(`${r.key} takes a ${r.kind} value`, 'value');
   if (scope === 'device') throw refused({ gate: 'app', reason: 'no Mac app that reads updates is open on this machine' });
   const at = k.rows.indexOf(r);
+  if (r.key === 'look' && !reset && !lookIn(String(p.value))) throw badRequest('look must be <head>/<top>/<bottom>', 'value');
   const s = r.key === 'look' ? k.sessions.get(target) : undefined;
   if (s)
     s.settings.look = reset ? '' : String(p.value); // reset: the daemon gives one again

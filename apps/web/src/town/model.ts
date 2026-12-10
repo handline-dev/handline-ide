@@ -1,10 +1,11 @@
 // What the town draws, from what the app already reads: a house per workspace with its lead and its people, and how many of the founder's
 // turn the daemon counts in it.
-import type { AgentView, PendingRequest, Workspace } from '@handline/client';
+import type { AgentLook, AgentView, PendingRequest, Workspace } from '@handline/client';
 import { activityOf, holdLine, waitsOf, type Activity } from '#src/layout/agentList.ts';
 import type { Waits } from '#src/ui/WaitsOn.tsx';
 import { motionOf, type Motion } from '#src/town/motion.ts';
 import { withSeats } from '@handline/app-core/shared';
+import { lookOf } from '#src/town/sheet.ts';
 import { withVisitors } from '#src/town/visitors.ts';
 
 /** The kinds of a turn row that ask the founder for an answer. */
@@ -16,6 +17,8 @@ const ASKS: PendingRequest['kind'][] = ['allow', 'decide', 'ask'];
 export type Person = {
   key: string;
   name: string;
+  /** What it is drawn as (sheet.ts lookOf). */
+  look?: AgentLook;
   activity: Activity;
   doing: string | null;
   queue: number;
@@ -37,9 +40,8 @@ export type Person = {
   helpers?: Person[];
   /** What its name tag says in the HQ, among people of every office: its office's name and its own. */
   tag?: string;
-  /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none;
-   *  `row`, its figure on the people sheet as its own office gives it, so it looks the same here. */
-  visit?: { tag: string; row: number };
+  /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none. */
+  visit?: { tag: string };
 };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
 export type House = {
@@ -71,6 +73,7 @@ function townActivity(a: AgentView): Activity {
 const personOf = (a: AgentView, now: number, team: string): Person => ({
   key: a.key,
   name: a.name,
+  look: lookOf(a),
   activity: townActivity(a),
   doing: a.task?.title ?? a.doing?.text ?? null,
   queue: a.task_count ?? 0,

@@ -1,6 +1,8 @@
-// The agents' people (tools/sprites/people.py): one body every person shares, a sheet a pose, and each person's head and colours, put
-// together here when a person is first drawn.
-import { PEOPLE, POSES } from '#src/town/figures.gen.ts';
+// The agents' people (tools/sprites/people.py): one body every person shares, a sheet a pose, and a look's head and colours, put
+// together here when it is first drawn.
+import type { AgentLook } from '@handline/client';
+import { BOTTOMS, PEOPLE, POSES, TOPS } from '#src/town/figures.gen.ts';
+import { headOf } from '#src/town/sheet.ts';
 
 /** Where the pictures are: body/<pose>.png, the shared body, and heads/<name>.png, a person's head toward us, away and to the left. */
 export const DIR = `${import.meta.env.BASE_URL}town/agents/`;
@@ -11,11 +13,8 @@ export const UP = 4;
 
 const CELL_W = 48;
 
-/** Look `look`'s person; a look past the last is one round again. */
-export function personOf(look: number): (typeof PEOPLE)[number] {
-  const n = PEOPLE.length;
-  return PEOPLE[((Math.floor(look) % n) + n) % n];
-}
+/** What each of the body's colours becomes in `look`; a colour not known here leaves the body's own. */
+export const coloursOf = (look: AgentLook) => [...(TOPS[look.top] ?? []), ...(BOTTOMS[look.bottom] ?? []), ...PEOPLE[headOf(look)].skin];
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 
@@ -41,7 +40,7 @@ function canvasOf(w: number, h: number, { read }: { read: boolean }): [HTMLCanva
   return [c, g];
 }
 
-/** `body` in a person's own colours: each of its colours in `colours` swapped for theirs. */
+/** `body` in a look's colours: each of its colours in `colours` swapped for theirs. */
 function recoloured(body: HTMLImageElement, colours: readonly (readonly [number, number])[]): HTMLCanvasElement {
   const [c, g] = canvasOf(body.naturalWidth, body.naturalHeight, { read: true });
   g.drawImage(body, 0, 0);
@@ -60,13 +59,12 @@ function recoloured(body: HTMLImageElement, colours: readonly (readonly [number,
 
 /** The pose sheet at `url` (DIR's, as walk-front.png) as look `look` wears it, at the sheet's own size: the body in their colours, their
  *  head on its neck in each frame, and what the body holds over its head (a mug lifted to the mouth) drawn over it again. */
-export async function worn(url: string, look: number): Promise<HTMLCanvasElement> {
+export async function worn(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
   const name = url.slice(DIR.length).replace(/\.png$/, '');
   const pose = POSES[name];
   if (!pose) throw new Error(`no agents' sheet ${name}`);
-  const person = personOf(look);
-  const [body, head] = await Promise.all([imageOf(`${DIR}body/${name}.png`), imageOf(`${DIR}heads/${person.head}.png`)]);
-  const own = recoloured(body, person.colours);
+  const [body, head] = await Promise.all([imageOf(`${DIR}body/${name}.png`), imageOf(`${DIR}heads/${PEOPLE[headOf(look)].head}.png`)]);
+  const own = recoloured(body, coloursOf(look));
   const [sheet, g] = canvasOf(own.width, own.height, { read: false });
   g.drawImage(own, 0, 0);
   const hh = head.naturalHeight;
@@ -82,7 +80,7 @@ export async function worn(url: string, look: number): Promise<HTMLCanvasElement
 }
 
 /** The pose sheet at `url` as look `look` wears it, enlarged UP times. */
-export async function dressed(url: string, look: number): Promise<HTMLCanvasElement> {
+export async function dressed(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
   const sheet = await worn(url, look);
   const [big, b] = canvasOf(sheet.width * UP, sheet.height * UP, { read: false });
   b.imageSmoothingEnabled = false;

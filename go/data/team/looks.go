@@ -2,7 +2,9 @@ package team
 
 import (
 	"database/sql"
-	"unicode/utf16"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
@@ -10,21 +12,52 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// An agent's look is the row of the people sheet it is drawn as (rpc.Looks rows, the first rpc.LooksOwnClothes people in their own
-// clothes). The daemon gives each agent one once and never moves it; the founder or the agent changes it as a setting.
+// Look is what an agent is drawn as: the head of one of rpc.LookPeople, and the colours of their tops and bottoms it wears. The daemon
+// gives each agent one once, a person's whole, and never moves it; the founder or the agent changes it as a setting.
+type Look struct{ Head, Top, Bottom string }
 
-// LookOrder is the rows an agent of key prefers, best first: the people in their own clothes from a row its key's hash picks, then the
-// others from the same hash. The app drew agents by this order before looks were kept, so the faces it showed stay.
-func LookOrder(key string, count, own int) []int64 {
+// Text is l as the look setting holds it, head/top/bottom, which ParseLook reads.
+func (l Look) Text() string { return l.Head + "/" + l.Top + "/" + l.Bottom }
+
+var lookHeads, lookTops, lookBottoms = func() (heads, tops, bottoms []string) {
+	add := func(list []string, s string) []string {
+		if slices.Contains(list, s) {
+			return list
+		}
+		return append(list, s)
+	}
+	for _, p := range rpc.LookPeople {
+		heads, tops, bottoms = add(heads, p.Head), add(tops, p.Top), add(bottoms, p.Bottom)
+	}
+	return heads, tops, bottoms
+}()
+
+// ParseLook is text as a look; false when it is none.
+func ParseLook(text string) (Look, bool) {
+	parts := strings.Split(text, "/")
+	if len(parts) != 3 {
+		return Look{}, false
+	}
+	l := Look{parts[0], parts[1], parts[2]}
+	return l, slices.Contains(lookHeads, l.Head) && slices.Contains(lookTops, l.Top) && slices.Contains(lookBottoms, l.Bottom)
+}
+
+// LookRule says what a look is, to one who gave a value that is none.
+func LookRule() string {
+	return fmt.Sprintf("look must be <head>/<top>/<bottom>: head one of %s; top one of %s; bottom one of %s",
+		strings.Join(lookHeads, ", "), strings.Join(lookTops, ", "), strings.Join(lookBottoms, ", "))
+}
+
+// lookOrder is the people an agent of key takes its look from, best first: all of them, from the one its key's hash picks.
+func lookOrder(key string) []Look {
 	h := uint32(7)
 	for _, r := range key {
-		h = h*31 + uint32(utf16.Encode([]rune{r})[0]) // the app's charCodeAt(0) of each code point
+		h = h*31 + uint32(r)
 	}
-	out := make([]int64, 0, count)
-	for _, part := range [][2]int{{0, own}, {own, count - own}} {
-		for i := range part[1] {
-			out = append(out, int64(part[0])+int64((uint64(h)+uint64(i))%uint64(part[1])))
-		}
+	n := len(rpc.LookPeople)
+	out := make([]Look, n)
+	for i := range out {
+		out[i] = Look(rpc.LookPeople[(uint64(h)+uint64(i))%uint64(n)])
 	}
 	return out
 }
@@ -32,123 +65,113 @@ func LookOrder(key string, count, own int) []int64 {
 type lookRow struct {
 	id, ws     int64
 	name, from string
-	look       sql.NullInt64
+	look       *Look // nil for none yet
 }
 
-// looks is the looks agents hold while a pass gives more.
+// looks is the heads agents have while a pass gives more.
 type looks struct {
-	held  map[int64]map[int64]bool // by workspace
-	named map[string][]lookRow     // by agent name
+	held  map[int64]map[string]bool // by workspace
+	named map[string][]lookRow      // by agent name
 }
 
-func (h *looks) hold(r lookRow, l int64) {
+func (h *looks) hold(r lookRow, l Look) {
 	if h.held[r.ws] == nil {
-		h.held[r.ws] = map[int64]bool{}
+		h.held[r.ws] = map[string]bool{}
 	}
-	h.held[r.ws][l] = true
-	r.look = sql.NullInt64{Int64: l, Valid: true}
+	h.held[r.ws][l.Head] = true
+	r.look = &l
 	h.named[r.name] = append(h.named[r.name], r)
 }
 
-// pick is r's first row no teammate holds, with sameName among those one no agent of its name in another workspace holds; its first
-// row when its teammates hold them all.
-func (h *looks) pick(r lookRow, sameName bool) int64 {
-	order := LookOrder(actor.Key(actor.Agent, r.id), rpc.Looks, rpc.LooksOwnClothes)
-	var free []int64
+// pick is the first person in r's order whose head no teammate has, among those first one whose head no agent of r's name in another
+// workspace has; its first when its teammates have every head.
+func (h *looks) pick(r lookRow) Look {
+	order := lookOrder(actor.Key(actor.Agent, r.id))
+	var free []Look
 	for _, l := range order {
-		if !h.held[r.ws][l] {
+		if !h.held[r.ws][l.Head] {
 			free = append(free, l)
 		}
 	}
-	if len(free) == 0 {
-		return order[0]
-	}
-	if sameName {
-		for _, l := range free {
-			if !h.elsewhere(r, l) {
-				return l
-			}
+	for _, l := range free {
+		if !h.elsewhere(r, l) {
+			return l
 		}
 	}
-	return free[0]
+	if len(free) > 0 {
+		return free[0]
+	}
+	return order[0]
 }
 
-// elsewhere is whether an agent of r's name outside its workspace holds look l.
-func (h *looks) elsewhere(r lookRow, l int64) bool {
+// elsewhere is whether an agent of r's name outside its workspace has l's head.
+func (h *looks) elsewhere(r lookRow, l Look) bool {
 	for _, o := range h.named[r.name] {
-		if o.ws != r.ws && o.look.Int64 == l {
+		if o.ws != r.ws && o.look.Head == l.Head {
 			return true
 		}
 	}
 	return false
 }
 
-// AssignLooks gives every agent with no look one, as a level trigger, in one transaction: a seat its agent's (and follows it when it
-// changes); any other agent, in agents.list order, pick's row. The first run, when no agent holds one yet, picks as the app did
-// (teammates only, seats taking a row too), so no face on screen moves.
+// AssignLooks gives every agent with no look one, when an agent is made and as a level trigger, in one transaction: a seat its
+// agent's (and follows it when it changes); any other agent, in agents.list order, pick's.
 func AssignLooks(q db.Q) error {
 	return inTx(q, func(q db.Q) error {
 		rows, err := lookRows(q)
 		if err != nil {
 			return err
 		}
-		first := true
-		h := &looks{held: map[int64]map[int64]bool{}, named: map[string][]lookRow{}}
-		for _, r := range rows {
-			if r.look.Valid {
-				first = false
-				h.hold(r, r.look.Int64)
-			}
-		}
+		h := &looks{held: map[int64]map[string]bool{}, named: map[string][]lookRow{}}
 		byKey := map[string]*lookRow{}
 		for i := range rows {
-			byKey[actor.Key(actor.Agent, rows[i].id)] = &rows[i]
+			r := &rows[i]
+			byKey[actor.Key(actor.Agent, r.id)] = r
+			if r.look != nil {
+				h.hold(*r, *r.look)
+			}
 		}
-		var seats []*lookRow
+		give := func(r *lookRow) error {
+			l := h.pick(*r)
+			h.hold(*r, l)
+			return setLook(q, r, l)
+		}
+		for i := range rows {
+			if r := &rows[i]; r.look == nil && r.from == "" {
+				if err := give(r); err != nil {
+					return err
+				}
+			}
+		}
 		for i := range rows {
 			r := &rows[i]
-			if r.from != "" {
-				seats = append(seats, r)
-			}
-			if r.look.Valid || r.from != "" && !first {
+			if r.from == "" {
 				continue
 			}
-			l := h.pick(*r, !first)
-			h.hold(*r, l)
-			if r.from == "" {
-				if err := setLook(q, r, l); err != nil {
-					return err
+			if of, ok := byKey[r.from]; ok && of.look != nil {
+				if r.look == nil || *r.look != *of.look {
+					err = setLook(q, r, *of.look)
 				}
+			} else if r.look == nil {
+				err = give(r)
 			}
-		}
-		for _, r := range seats {
-			if of, ok := byKey[r.from]; ok && of.look.Valid {
-				if !r.look.Valid || r.look.Int64 != of.look.Int64 {
-					if err := setLook(q, r, of.look.Int64); err != nil {
-						return err
-					}
-				}
-			} else if !r.look.Valid {
-				l := h.pick(*r, true)
-				h.hold(*r, l)
-				if err := setLook(q, r, l); err != nil {
-					return err
-				}
+			if err != nil {
+				return err
 			}
 		}
 		return nil
 	})
 }
 
-func setLook(q db.Q, r *lookRow, l int64) error {
-	if _, err := q.Exec("UPDATE agents SET look = ? WHERE id = ?", l, r.id); err != nil {
+func setLook(q db.Q, r *lookRow, l Look) error {
+	if _, err := q.Exec("UPDATE agents SET look = ? WHERE id = ?", l.Text(), r.id); err != nil {
 		return err
 	}
-	r.look = sql.NullInt64{Int64: l, Valid: true}
+	r.look = &l
 	return nil
 }
 
-// lookRows is every agent in agents.list order.
+// lookRows is every agent in agents.list order; a kept look whose head or colours are gone is none.
 func lookRows(q db.Q) ([]lookRow, error) {
 	rs, err := q.Query(`SELECT a.id, a.workspace, a.name, COALESCE(a.hired_from, ''), a.look FROM agents a
 		JOIN workspaces w ON w.id = a.workspace ` + paths.ListOrder)
@@ -159,8 +182,12 @@ func lookRows(q db.Q) ([]lookRow, error) {
 	var out []lookRow
 	for rs.Next() {
 		var r lookRow
-		if err := rs.Scan(&r.id, &r.ws, &r.name, &r.from, &r.look); err != nil {
+		var look sql.NullString
+		if err := rs.Scan(&r.id, &r.ws, &r.name, &r.from, &look); err != nil {
 			return nil, err
+		}
+		if l, ok := ParseLook(look.String); ok {
+			r.look = &l
 		}
 		out = append(out, r)
 	}

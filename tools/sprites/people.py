@@ -4,8 +4,8 @@
 
 Writes apps/web/public/town/agents/body/<pose>-<view>.png, the body every person shares, headless, one 48x80 cell a frame, left to
 right; apps/web/public/town/agents/heads/<name>.png, each person's head; and apps/web/src/town/figures.gen.ts: where each frame's head
-goes, each person's head and colours, and where each person's figure is. The app puts a person's head on the body, in their colours,
-when it loads them (dress.ts)."""
+goes, the people's heads, the colours they can wear, and where each person's figure is. The app puts a person's head on the body, in
+their colours, when it loads them (dress.ts)."""
 import json
 import os
 import shutil
@@ -138,12 +138,15 @@ def skin(head):
     return [light, tuple(int(round(v * s / l)) for v, s, l in zip(light, SKIN[1], SKIN[0]))]
 
 
-def colours(person, head):
-    """What each of the body's colours becomes for a person, as (body's, theirs) pairs."""
-    swap = list(zip(SWEATER, ramp(SWEATER, person['sweater'])))
-    if 'trousers' in person:
-        swap += zip(TROUSERS, ramp(TROUSERS, person['trousers']))
-    return swap + list(zip(SKIN, skin(head)))
+def swaps(body, theirs):
+    """What each of the body's colours becomes, as figures.gen.ts writes it: [body's, theirs] pairs, those that stay as they are left out."""
+    return '[' + ', '.join(f'[{hexed(a)}, {hexed(b)}]' for a, b in zip(body, theirs) if tuple(a) != tuple(b)) + ']'
+
+
+def palette(name, gen, colours):
+    """figures.gen.ts's `name`: what the body's ramp `gen` becomes in each of `colours`, by its name."""
+    rows = [f"  {k}: {swaps(gen, gen if tuple(c) == gen[0] else ramp(gen, c))}," for k, c in colours.items()]
+    return f'export const {name}: Record<string, Swaps> = {{\n' + '\n'.join(rows) + '\n};\n'
 
 
 def hexed(c):
@@ -176,24 +179,30 @@ def main():
     for k in meta['order']:
         ys, xs = np.nonzero(placed(heads[k][:, :HW], hy)[:, :, 3])
         boxes.append(f'[{xs.min()}, {ys.min()}, {xs.max() + 1}, {ys.max() + 1}]')
-        swap = ', '.join(f'[{hexed(a)}, {hexed(b)}]' for a, b in colours(meta['people'][k], heads[k]))
-        people.append(f"  {{ head: '{k}', colours: [{swap}] }},")
+        who = meta['people'][k]
+        people.append(f"  {{ head: '{k}', top: '{who['sweater']}', bottom: '{who['trousers']}', skin: {swaps(SKIN, skin(heads[k]))} }},")
     rows = '\n'.join(f"  '{name}': [{', '.join(f)}]," for name, f in figures.items())
     with open(os.path.join(WEB, 'src', 'town', 'figures.gen.ts'), 'w') as gen:
         gen.write(
             '// Made by tools/sprites/people.py from the people\'s layers: never edit by hand.\n'
-            '/** The people, in look order: their head\'s sheet (public/town/agents/heads/<head>.png) and what each of the shared body\'s\n'
-            ' *  colours becomes on them, as [the body\'s, theirs], 0xRRGGBB. */\n'
-            'export const PEOPLE: readonly { head: string; colours: readonly (readonly [number, number])[] }[] = [\n'
+            '/** What colours of the shared body become, as [the body\'s, theirs], 0xRRGGBB. */\n'
+            'type Swaps = readonly (readonly [number, number])[];\n'
+            '/** The people, in look order: their head\'s sheet (public/town/agents/heads/<head>.png), the colours of their own sweater (of\n'
+            ' *  TOPS) and trousers (of BOTTOMS), and what the skin of the body\'s hands becomes on them. */\n'
+            'export const PEOPLE: readonly { head: string; top: string; bottom: string; skin: Swaps }[] = [\n'
             + '\n'.join(people) + '\n];\n'
+            '/** The colours a sweater can be, by name. */\n'
+            + palette('TOPS', SWEATER, meta['sweaters'])
+            + '/** The colours trousers can be, by name. */\n'
+            + palette('BOTTOMS', TROUSERS, meta['trousers']) +
             '/** Each agents\' sheet, by name: whether it faces right (its heads mirrored), and per frame the head drawn (0 toward us, 1 away,\n'
             ' *  2 to the left), the cell row its top goes on, and how many rows from the cell\'s top the body draws over it again. */\n'
             'export const POSES: Record<string, { right: boolean; frames: readonly (readonly [number, number, number])[] }> = {\n'
             + '\n'.join(placing) + '\n};\n'
-            '/** Each agents\' sheet, by name: for each look, its first frame\'s figure as [top row, first column, column past the last], in\n'
+            '/** Each agents\' sheet, by name: for each person, its first frame\'s figure as [top row, first column, column past the last], in\n'
             ' *  sheet pixels. */\n'
             f'export const FIGURES: Record<string, readonly (readonly [number, number, number])[]> = {{\n{rows}\n}};\n'
-            '/** Each look\'s head alone, toward the viewer in walk-front\'s first frame, as [left, top, right, bottom] (right and bottom past\n'
+            '/** Each person\'s head alone, toward the viewer in walk-front\'s first frame, as [left, top, right, bottom] (right and bottom past\n'
             ' *  its last), in sheet pixels. */\n'
             f'export const HEADS: readonly (readonly [number, number, number, number])[] = [{", ".join(boxes)}];\n')
 

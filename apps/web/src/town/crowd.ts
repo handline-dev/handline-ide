@@ -2,9 +2,10 @@
 // frame, and sits once it arrives; its seated figure is not drawn meanwhile. The office first shown, or laid out anew at another width,
 // puts everyone where they are with no walk. Lives outside React, as the founder's walk does: only what draws a mover follows it.
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { AgentLook } from '@handline/client';
 import type { Person } from '#src/town/model.ts';
 import { type Facing } from '#src/town/poses.ts';
-import { rowsHere } from '#src/town/visitors.ts';
+import { lookOf, looksOf } from '#src/town/sheet.ts';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { LIT } from '#src/town/room.ts';
 import type { Floor, Spot } from '#src/town/walk.ts';
@@ -16,8 +17,8 @@ export type Mover = {
   path: Spot[];
   facing: Facing;
   walked: number;
-  /** The person it is drawn as (dress.ts). */
-  look: number;
+  /** What it is drawn as (dress.ts). */
+  look: AgentLook;
   name: string;
   leaving: boolean;
 };
@@ -32,14 +33,14 @@ export type Stage = {
   looks?: ReadonlyMap<string, string>;
   layout: string;
 };
-/** Each person's sheet row on `stage`: the team's as every screen gives them, a temp its agent's, a visitor its own office's. */
-export function stageRows({ people, looks }: Pick<Stage, 'people' | 'looks'>): Map<string, number> {
-  const rows = rowsHere(people.filter((p) => !looks?.has(p.key)));
+/** What each person on `stage` is drawn as: its own look, a temp its agent's. */
+export function stageLooks({ people, looks }: Pick<Stage, 'people' | 'looks'>): Map<string, AgentLook> {
+  const all = looksOf(people);
   for (const [temp, agent] of looks ?? []) {
-    const row = rows.get(agent);
-    if (row !== undefined) rows.set(temp, row);
+    const look = all.get(agent);
+    if (look) all.set(temp, look);
   }
-  return rows;
+  return all;
 }
 export type Movers = ReadonlyMap<string, Mover>;
 export type Crowd = {
@@ -114,14 +115,14 @@ export function crowdOf(): Crowd {
     const next = new Map<string, Mover>();
     // One gone from the team walks out as it looked.
     const people = new Map([...was.people, ...s.people].map((p) => [p.key, p]));
-    const [looks, looksWere] = [stageRows(s), stageRows(was)];
+    const [looks, looksWere] = [stageLooks(s), stageLooks(was)];
     for (const key of moving) {
       const now = movers.get(key);
       const to = s.seats.get(key) ?? null;
       const route = routeOf({ floor: s.floor, door: s.door, from: now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null), to });
       const as = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
-      const look = looks.get(as) ?? looksWere.get(as) ?? 0;
-      const m = { at: route[0], path: route.slice(1), look, name: nameOf(people.get(key)) ?? key, leaving: !to };
+      const look = looks.get(as) ?? looksWere.get(as) ?? now?.look ?? lookOf({ key });
+      const m = { at: route[0], path: route.slice(1), look, name: nameOf(people.get(key)) ?? now?.name ?? key, leaving: !to };
       next.set(key, { facing: 'down', walked: 0, ...now, ...m });
     }
     movers = next;

@@ -1,7 +1,7 @@
 // The card that opens while the pointer rests on a person or its desk in an office (Targets.tsx): who it is, its state, what it does and
 // on what, and what the sidebar's agent card adds (tasks beside its own, device, jobs), with its branch's changes to open in a window.
 import { useAgentStrip, useRead } from '@handline/app-data';
-import type { AgentView, Worktree } from '@handline/client';
+import type { AgentLook, AgentView, Worktree } from '@handline/client';
 import { ChevronRight, Cpu, GitBranch } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
@@ -55,17 +55,17 @@ function ChangesLine({ person, row }: { person: Person; row: Worktree }) {
   );
 }
 
-/** `row`: its figure on the people sheet, for its face; `action`: what gets it going when it is stopped or on hold; `agent`: its
+/** `look`: what it is drawn as, for its face; `action`: what gets it going when it is stopped or on hold; `agent`: its
  *  row in agents.list, for its seats, device and jobs; `changed`: its worktree while it has changes. */
 export function PersonCard({
   person: p,
-  row,
+  look,
   action,
   agent,
   changed,
 }: {
   person: Person;
-  row: number | undefined;
+  look: AgentLook | undefined;
   action?: ReactNode;
   agent?: AgentView;
   changed?: Worktree;
@@ -85,7 +85,7 @@ export function PersonCard({
   return (
     <div className="flex w-72 flex-col gap-2 p-2 text-sm">
       <div className="flex items-center gap-2.5">
-        {row !== undefined && <Face row={row} size={40} whole />}
+        {look && <Face look={look} size={40} whole />}
         <div className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-baseline gap-1.5">
             <span className="truncate font-medium">{p.name}</span>

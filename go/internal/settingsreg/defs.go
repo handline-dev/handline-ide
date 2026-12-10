@@ -18,7 +18,6 @@ import (
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/settings"
@@ -284,7 +283,7 @@ var Defs = []Def{
 	account("cycle_end", "Last day of the cycle", Text, nil),
 	ranged(account("plan_fee", "Plan fee", Number, nil), 0, usage.MaxFee),
 	// General
-	ranged(field("look", "Look", "General", Int, nil), 0, rpc.Looks-1),
+	field("look", "Look", "General", Text, nil),
 	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
 	ranged(cfg(WebQuietKey, "Web tab quiet", "General", only, Int, int64(WebQuietS)), 0, WebQuietMax),
 	checked(cfg(team.ProjectsKey, "New project folder", "General", only, Text, nil), "folder"),
