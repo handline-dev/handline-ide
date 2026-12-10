@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/portpipe"
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -302,6 +304,53 @@ func TestPortRefusesWithAStatusAndAReason(t *testing.T) {
 	}
 	if _, status, _ := openPort(d, token, self, mine, ""); status != 401 {
 		t.Fatalf("a revoked device: %d", status)
+	}
+}
+
+// A /port refused after its upgrade (its device revoked, or the door closed, before the splice was bound) still sees a normal close,
+// not a cut connection.
+func TestPortRefusedAfterTheUpgradeClosesNormally(t *testing.T) {
+	d, _ := startPort(t)
+	revoked, id := pair(t, d, "air")
+	if _, err := d.dev.Revoke(id); err != nil {
+		t.Fatal(err)
+	}
+	live, _ := pair(t, d, "phone")
+	for _, c := range []struct {
+		name, token string
+		l           *networkListener
+	}{
+		{"revoked device", revoked, &networkListener{conns: map[net.Conn]struct{}{}}},
+		{"closed door", live, &networkListener{}},
+	} {
+		held := make(chan bool, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+			if err != nil {
+				close(held)
+				return
+			}
+			closeWS := portpipe.Closer(ws)
+			defer closeWS()
+			_, ok := d.net.holdPort(c.l, ws, c.token, closeWS)
+			held <- ok
+		}))
+		ws, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if ok, upgraded := <-held; !upgraded || ok {
+			t.Fatalf("%s: upgraded %v, held %v", c.name, upgraded, ok)
+		}
+		if err := ws.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := ws.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+			t.Fatalf("%s: a refused hold cut the connection: %v", c.name, err)
+		}
+		ws.Close()
+		srv.Close()
 	}
 }
 
