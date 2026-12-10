@@ -39,9 +39,17 @@ export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAg
       return { ...s, opening: [...s.opening.filter((o) => o.open !== n.open), { open: n.open, agent: n.agent, url: n.url }] };
     case 'webtab_close':
       return { ...tab(n.tab, () => NONE), closing: [...s.closing.filter((t) => t !== n.tab), n.tab] };
-    case 'webtab_user':
+    case 'webtab_user': {
       // A new user ends the pause: the daemon gave the tab on.
-      return tab(n.tab, (d) => (d.agent === (n.agent ?? null) ? d : { ...NONE, agent: n.agent ?? null }));
+      const next = tab(n.tab, (d) => (d.agent === (n.agent ?? null) ? d : { ...NONE, agent: n.agent ?? null }));
+      if (n.agent) return next;
+      // No user: the agent let go of it (its session ended). It is no one's now: a tab the person has laid stays, one only kept for
+      // its chat closes, and a background one ends (awayEnded).
+      const owners = { ...next.owners };
+      delete owners[n.tab];
+      const kept = next.kept.some((k) => k.tab === n.tab);
+      return { ...next, owners, closing: kept ? [...next.closing.filter((t) => t !== n.tab), n.tab] : next.closing };
+    }
     case 'webtab_look':
       return tab(n.tab, (d) => (d.agent ? { ...d, look: { act: n.act, box: n.box ?? null, at: now } } : d));
     case 'webtab_held':

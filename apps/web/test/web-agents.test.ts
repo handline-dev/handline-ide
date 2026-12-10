@@ -77,6 +77,16 @@ describe('web tabs an agent uses', () => {
     expect(hasWebTab(run(EMPTY, { kind: 'webtab_user', tab: 't', agent: 'ann' }), 'ann')).toBe(true);
   });
 
+  it('lets a tab go when its agent does: no Web tab of its any more, a kept one closes, a laid one stays', () => {
+    const k = keep(run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'about:blank' }), 'o1', 't1');
+    const gone = run(k, { kind: 'webtab_user', tab: 't1', agent: null });
+    expect(hasWebTab(gone, 'bob')).toBe(false);
+    expect(keptClosing(gone)).toEqual(['t1']);
+    const laid = run(unkeep(k, 't1'), { kind: 'webtab_user', tab: 't1', agent: null });
+    expect(hasWebTab(laid, 'bob')).toBe(false);
+    expect(laid.closing).toEqual([]);
+  });
+
   it('labels a web tab by its live title, else its live host, else the address it opened, else Web', () => {
     expect(webLabel({ title: 'Docs', url: 'https://a.com/x' }, 'web:about:blank')).toBe('Docs');
     expect(webLabel({ url: 'https://a.com/x' }, 'web:about:blank')).toBe('a.com');
