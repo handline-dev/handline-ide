@@ -10,7 +10,8 @@ import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
 import { LiveLine, StepGroup, folds, stepLine } from '#src/chat/StepGroup.tsx';
 import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
-import { ReadImageRow, readAttachment } from '#src/chat/ReadImage.tsx';
+import { ReadImageRow } from '#src/chat/ReadImage.tsx';
+import { isPicturePath } from '#src/viewer/fileTarget.ts';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
  *  subagent's steps sit under the call that started it. */
@@ -144,10 +145,9 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
   );
 }
 
-/** A file it read: a picture the founder attached opens in place; any other file opens in a tab, by the app's one click scheme. */
+/** A file it read: a picture opens in place; any other file opens in a tab, by the app's one click scheme. */
 function ReadRow({ i }: { i: TranscriptItem }) {
-  const pic = readAttachment(i.text!);
-  if (pic) return <ReadImageRow label={i.description || stepLine(i)} pic={pic} />;
+  if (isPicturePath(i.text!)) return <ReadImageRow label={i.description || stepLine(i)} path={i.text!} />;
   return <ReadFile i={i} />;
 }
 

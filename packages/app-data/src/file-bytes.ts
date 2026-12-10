@@ -1,0 +1,92 @@
+// A file's bytes by its path (file.get): read in chunks for drawing a picture or a video, or for saving any file.
+import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useStore } from '@handline/app-react';
+import type { DaemonClient } from '@handline/client';
+import { unbase64 } from '#src/attachments.ts';
+import { useData, useServes } from '#src/provider.ts';
+
+/** A file by its path: `agent` is whose worktree a relative path is in, null for an absolute or ~/ one opened from nowhere of an agent's. */
+export type FileRef = { agent: string | null; path: string };
+/** What a file is, and its bytes: null for one read only to learn its type and size. */
+export type FileBytes = { mime: string; size: number; blob: Blob | null };
+
+/** A file an app draws: its whole bytes are worth reading. */
+const drawn = (mime: string) => /^(image|video)\//.test(mime);
+
+/** Reads a file to its end; with `drawnOnly`, one that is neither a picture nor a video stops at its first chunk, with no bytes. */
+export async function readFile(
+  client: Pick<DaemonClient, 'call'>,
+  { agent, path }: FileRef,
+  opts: { thumb?: boolean; drawnOnly?: boolean; signal?: AbortSignal; onProgress?: (read: number, size: number) => void } = {},
+): Promise<FileBytes> {
+  const parts: Uint8Array[] = [];
+  let offset = 0;
+  for (;;) {
+    const r = await client.call('file.get', { path, offset, ...(agent && { agent }), ...(opts.thumb && { thumb: true }) });
+    opts.signal?.throwIfAborted();
+    if (opts.drawnOnly && !drawn(r.mime)) return { mime: r.mime, size: r.bytes, blob: null };
+    const part = unbase64(r.data);
+    parts.push(part);
+    offset += part.length;
+    opts.onProgress?.(offset, r.bytes);
+    if (r.done || !part.length) return { mime: r.mime, size: r.bytes, blob: new Blob(parts as BlobPart[], { type: r.mime }) };
+  }
+}
+
+/** A blob as an object URL while it shows; null until then. */
+function useObjectUrl(blob: Blob | null): string | null {
+  const [made, setMade] = useState<{ blob: Blob; url: string } | null>(null);
+  useEffect(() => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    // The URL is made here, so that the effect's end lets it go.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMade({ blob, url });
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+  return made && made.blob === blob ? made.url : null;
+}
+
+export type FileView =
+  | { kind: 'loading'; read: number; size: number | null }
+  /** A picture or a video, as an object URL. */
+  | { kind: 'drawn'; url: string; mime: string; size: number }
+  /** Any other file: only its type and size are read. */
+  | { kind: 'other'; mime: string; size: number }
+  | { kind: 'failed'; error: unknown };
+
+/** A file as a screen draws it, read anew each time it is opened (`thumb`: an attachment's small copy). Its key does not start with the
+ * daemon, so a reconnect does not read it again under a playing video. */
+export function useFile(
+  { agent, path }: FileRef,
+  { thumb = false }: { thumb?: boolean } = {},
+): FileView & { retry: () => void; retrying: boolean } {
+  const { client } = useStore();
+  const { daemon } = useData();
+  const { open } = useServes('file.get');
+  const [got, setGot] = useState({ path, read: 0, size: null as number | null });
+  // The client is the daemon's, which the key names.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  const q = useQuery({
+    queryKey: ['file.get', daemon, agent, path, thumb],
+    queryFn: ({ signal }) =>
+      readFile(client, { agent, path }, { thumb, drawnOnly: true, signal, onProgress: (read, size) => setGot({ path, read, size }) }),
+    enabled: open,
+    staleTime: Infinity,
+    gcTime: 0,
+    structuralSharing: false,
+  });
+  const url = useObjectUrl(q.data?.blob ?? null);
+  const again = { retry: () => void q.refetch(), retrying: q.isFetching };
+  if (q.data && !q.data.blob) return { kind: 'other', mime: q.data.mime, size: q.data.size, ...again };
+  if (q.data && url) return { kind: 'drawn', url, mime: q.data.mime, size: q.data.size, ...again };
+  if (q.error) return { kind: 'failed', error: q.error, ...again };
+  return { kind: 'loading', ...(got.path === path ? { read: got.read, size: got.size } : { read: 0, size: null }), ...again };
+}
+
+/** Reads a whole file, for saving it. */
+export function useReadFile(agent: string | null): (path: string) => Promise<Blob> {
+  const { client } = useStore();
+  return useCallback(async (path: string) => (await readFile(client, { agent, path })).blob!, [client, agent]);
+}

@@ -1,4 +1,4 @@
-import { classify, useDocCalls, useRead, useServes } from '@handline/app-data';
+import { classify, sentence, useDocCalls, useRead, useServes } from '@handline/app-data';
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import {
@@ -32,26 +32,35 @@ import { usePersisted } from '#src/persist/kv.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
+import { FileNotice } from '#src/viewer/CodeView.tsx';
+import { badPath, splitPath } from '#src/viewer/fileTarget.ts';
 
 type Mode = 'markdown' | 'rich';
 const HINT = 'Markdown: # heading, - list, **bold**';
 const UNNAMED = 'Name it first ↑';
 const clean = (p: string) => p.trim().replace(/^\.\//, '');
 
-/** A Markdown file of the agent's worktree that the person and the agents edit at once (editor/MarkdownEditor). Laid out like the
+/** A Markdown file of the agent's worktree (or any by its absolute path, with no agent) that the person and the agents edit at once (editor/MarkdownEditor). Laid out like the
  * Web tab: New, Open and the path on top, the file under it, and a toolbar at the bottom with undo and redo, formatting in the rich
  * look, what is saved, and the switch between the source and the rich look. With no file it is a new one, written once named. */
-export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: string; start?: string }) {
+export function MarkdownTab({ agent, tab, start = '' }: { agent: string | null; tab: string; start?: string }) {
   const [path, setPath] = usePersisted(`tab/${tab}/path`, start);
   const [mode, setMode] = usePersisted<Mode>(`tab/${tab}/mode`, 'markdown');
   // The file the editor was opened on: a new file keeps its editor when it is named, so what was written stays.
   const [opened, setOpened] = useState(path);
   const [typed, setTyped] = useState(path);
   const [status, setStatus] = useState<SyncStatus>('loading');
+  // Why the file could not be opened: it stands in the editor's place.
+  const [unread, setUnread] = useState<unknown>(null);
   const list = useId();
   const address = useRef<HTMLInputElement>(null);
   const editor = useRef<EditorHandle>(null);
-  const files = useRead('files.list', { agent, query: typed.endsWith('.md') ? typed : `${typed}.md`, limit: 20 }, { keepRows: true });
+  const files = useRead(
+    'files.list',
+    { agent: agent ?? '', query: typed.endsWith('.md') ? typed : `${typed}.md`, limit: 20 },
+    { keepRows: true, enabled: !!agent },
+  );
   const md = (files.data?.files ?? []).filter((f) => /\.md$/i.test(f.path));
   const calls = useDocCalls(agent);
   // Where writes go, read as they happen: a new file gets its path when it is named.
@@ -102,12 +111,13 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
       return f.kind === 'refused' && (f.gate === 'behind' || f.gate === 'reopen') ? f.gate : null;
     },
   }));
-  const source: DocSource = opened && docs ? shared : file;
+  const source: DocSource = opened && docs && agent ? shared : file;
   const open = (p: string) => {
     name(p);
     setPath(p);
     setOpened(p);
     setTyped(p);
+    setUnread(null);
   };
   const act = (f: (v: EditorView) => unknown) => {
     const v = editor.current?.view;
@@ -136,7 +146,10 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
     if (md.some((f) => f.path === e.target.value)) open(e.target.value);
   };
   const showSyncStatus = (s: SyncStatus) => {
-    if (typeof s === 'object') toast(s.failed, { tone: 'warning' });
+    if (typeof s === 'object') {
+      if (s.unread) setUnread(s.unread);
+      else toast(s.failed, { tone: 'warning' });
+    }
     setStatus(s);
   };
   return (
@@ -165,15 +178,19 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
           ))}
         </datalist>
       </form>
-      <MarkdownEditor
-        key={opened || 'new'}
-        keep={`file:${agent}:${opened || tab}`}
-        ref={editor}
-        source={source}
-        rich={mode === 'rich'}
-        hint={HINT}
-        onStatus={showSyncStatus}
-      />
+      {unread != null ? (
+        <Unread error={unread} name={splitPath(named).name} retry={() => setUnread(null)} />
+      ) : (
+        <MarkdownEditor
+          key={opened || 'new'}
+          keep={`file:${agent}:${opened || tab}`}
+          ref={editor}
+          source={source}
+          rich={mode === 'rich'}
+          hint={HINT}
+          onStatus={showSyncStatus}
+        />
+      )}
       <div className="flex h-9 shrink-0 items-center gap-0.5 border-t border-border px-2 text-xs text-muted">
         <Tool label="Undo (⌘Z)" icon={<Undo2 size={14} />} onClick={() => act(undo)} />
         <Tool label="Redo (⇧⌘Z)" icon={<Redo2 size={14} />} onClick={() => act(redo)} />
@@ -211,6 +228,17 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Why a file is not open: the daemon's reason for one it does not open, or a Retry. */
+function Unread({ error, name, retry }: { error: unknown; name: string; retry: () => void }) {
+  const why = classify(error);
+  if (why.kind === 'not_found' || why.kind === 'refused' || badPath(error)) return <FileNotice title={sentence(why)} />;
+  return (
+    <div className="flex flex-1 items-center justify-center">
+      <LoadFailed what={name} error={error} retry={retry} layout="page" />
     </div>
   );
 }
