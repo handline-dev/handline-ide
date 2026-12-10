@@ -15,6 +15,8 @@ const STEEL: RGB = [176, 182, 192];
 const INK: RGB = [52, 56, 70];
 const CHAIR_LEG: RGB = [150, 154, 166];
 const CUSHION: RGB = [210, 212, 218];
+/** A turned-out chair's, darker, to stand out from the white desk behind it. */
+const CUSHION_SHADE: RGB = [178, 182, 200];
 export const SCREEN_LIT: RGB = [150, 190, 235];
 const SCREEN_DARK: RGB = [58, 62, 78];
 const POT: RGB = [240, 238, 232];
@@ -45,17 +47,30 @@ export function desk({ put, x, z, tag }: { put: Put; x: number; z: number; tag: 
   put({ from: [x0 + 0.05, 0.12, z0 + 0.03], to: [x1 - 0.05, DESK_TOP - 0.03, z0 + 0.05], kind: 'thing', part, colour: STEEL });
 }
 
+/** How high the seat of a desk chair turned out to the camera is, in metres: its sitter's feet reach the floor. */
+export const OUT_SEAT = 0.2;
+
 /** A desk chair 0.3 m across: a cross of legs on castors under a post, a seat, a back and two arms. Its back is toward the camera, the
- *  sitter facing the desk; `turned`, its back is to the desk, the sitter facing the camera. */
+ *  sitter facing the desk; `turned`, its back is to the desk, the sitter facing the camera; `out`, with no desk between
+ *  us and the sitter, it is lower and wider than them, so its back, seat and arms show round them. */
 export function chair({
   put,
   x,
   z,
   tag,
   turned = false,
-}: { put: Put; x: number; z: number; tag: string } & { turned?: boolean | undefined }) {
+  out = false,
+}: {
+  put: Put;
+  x: number;
+  z: number;
+  tag: string;
+  turned?: boolean;
+  out?: boolean;
+}) {
   const part = `chair:${x},${z}`;
   const [cx, cz] = [x + 0.142, z - 0.13];
+  const cloth = out ? CUSHION_SHADE : CUSHION;
   put({ from: [cx - 0.13, 0.02, cz - 0.02], to: [cx + 0.13, 0.05, cz + 0.02], kind: 'thing', part, tag, colour: CHAIR_LEG });
   put({ from: [cx - 0.02, 0.02, cz - 0.13], to: [cx + 0.02, 0.05, cz + 0.13], kind: 'thing', part, colour: CHAIR_LEG });
   for (const [dx, dz] of [
@@ -72,13 +87,32 @@ export function chair({
       colour: CHAIR_LEG,
       round: 'x',
     });
-  put({ from: [cx - 0.022, 0.05, cz - 0.022], to: [cx + 0.022, 0.2, cz + 0.022], kind: 'thing', part, colour: STEEL, round: 'y' });
-  put({ from: [x, 0.2, z - 0.27], to: [x + 0.285, 0.25, z - 0.02], kind: 'thing', part, colour: CUSHION, solid: true });
+  const wide = out ? 0.07 : 0;
+  const seat = out ? OUT_SEAT : 0.25;
+  const top = out ? 0.57 : 0.6;
+  const inset = out ? 0 : 0.02;
+  const [x0, x1] = [x - wide, x + 0.285 + wide];
+  put({
+    from: [cx - 0.022, 0.05, cz - 0.022],
+    to: [cx + 0.022, seat - 0.05, cz + 0.022],
+    kind: 'thing',
+    part,
+    colour: STEEL,
+    round: 'y',
+  });
+  const cushion = (from: number, to: number, more?: { solid: true }) =>
+    put({ from: [from, seat - 0.05, z - 0.27], to: [to, seat, z - 0.02], kind: 'thing', part, colour: cloth, ...more });
+  // The floor it takes is the same turned out, so a layout (offer.ts) does not change as its sitter rests.
+  cushion(x, x + 0.285, { solid: true });
+  if (out) {
+    cushion(x0, x);
+    cushion(x + 0.285, x1);
+  }
   const back = turned ? z - 0.27 : z - 0.06;
-  put({ from: [x + 0.02, 0.22, back], to: [x + 0.265, 0.6, back + 0.06], kind: 'thing', part, colour: CUSHION });
-  for (const ax of [x - 0.01, x + 0.265]) {
-    put({ from: [ax, 0.25, z - 0.2], to: [ax + 0.03, 0.29, z - 0.06], kind: 'thing', part, colour: CHAIR_LEG });
-    put({ from: [ax + 0.005, 0.2, z - 0.15], to: [ax + 0.025, 0.25, z - 0.12], kind: 'thing', part, colour: CHAIR_LEG });
+  put({ from: [x0 + inset, seat - 0.03, back], to: [x1 - inset, top, back + 0.06], kind: 'thing', part, colour: cloth });
+  for (const ax of [x0 - 0.01, x1 - 0.02]) {
+    put({ from: [ax, seat, z - 0.2], to: [ax + 0.03, seat + 0.04, z - 0.06], kind: 'thing', part, colour: CHAIR_LEG });
+    put({ from: [ax + 0.005, seat - 0.05, z - 0.15], to: [ax + 0.025, seat, z - 0.12], kind: 'thing', part, colour: CHAIR_LEG });
   }
 }
 

@@ -3,7 +3,7 @@
 import type { Sheet } from '#src/town/look.ts';
 import { FIGURES } from '#src/town/figures.gen.ts';
 
-export type PoseName = 'walk' | 'sit' | 'type' | 'sip' | 'sofa';
+export type PoseName = 'walk' | 'sit' | 'type' | 'sip' | 'chair' | 'sofa';
 export type View = 'front' | 'side' | 'back';
 export type Facing = 'down' | 'up' | 'left' | 'right';
 /** Each facing's way on the floor, (x, z). */
@@ -14,12 +14,12 @@ const CELL = [48, 80] as const;
 export const FIGURE_TALL = 61;
 /** The row of a front cell at a desk's far edge: the desk hides what is under it. */
 export const DESK_EDGE = 58;
-/** Each pose's frames: the walk's standing, left foot, standing, right foot; a sip's mug held, then lifted. */
-const FRAMES: Record<PoseName, number> = { walk: 4, sit: 1, type: 1, sip: 4, sofa: 1 };
+/** Each pose's frames: the walk's standing, left foot, standing, right foot; a sip's, also on a chair, mug held, then lifted. */
+const FRAMES: Record<PoseName, number> = { walk: 4, sit: 1, type: 1, sip: 4, chair: 4, sofa: 1 };
 /** How long a frame of a pose shows, in ms; a walk steps with the distance walked instead, and a pose of one frame holds it. */
-const FRAME_MS: Partial<Record<PoseName, number>> = { sip: 320 };
+const FRAME_MS: Partial<Record<PoseName, number>> = { sip: 320, chair: 320 };
 /** About how long a pose that plays now and then holds its first frame between plays, in ms: a sip of coffee, at random within it. */
-const IDLE_MS: Partial<Record<PoseName, number>> = { sip: 20_000 };
+const IDLE_MS: Partial<Record<PoseName, number>> = { sip: 20_000, chair: 20_000 };
 /** Metres walked per frame of the walk: its four frames are two steps. */
 const WALK_STEP = 0.16;
 const VIEW: Record<Facing, View> = { down: 'front', up: 'back', left: 'side', right: 'side' };
