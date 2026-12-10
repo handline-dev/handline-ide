@@ -160,7 +160,8 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                 title={nameOf(agent.key)}
                 selected={markOf(pick.shown, pick.here, agent.key)}
                 onShow={() => pick.onSelect(agent.key)}
-                icon={waitsOf(agent) ? <WaitsMark /> : <ActivityIcon act={activityOf(agent)} />}
+                mark={waitsOf(agent) ? <WaitsMark /> : <ActivityIcon act={activityOf(agent)} />}
+                dim={!waitsOf(agent) && activityOf(agent) === 'asleep'}
                 // One line with its task counts: why it waits is in the hover card, but for a problem that needs the person.
                 trail={
                   <span className="flex items-center gap-1.5">

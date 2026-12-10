@@ -11,6 +11,8 @@ export function Row({
   icon,
   selected = false,
   trail,
+  mark,
+  dim = false,
   note,
   unread = 0,
   menu = true,
@@ -18,7 +20,12 @@ export function Row({
 }: {
   opens: string;
   title: string;
-  icon: ReactNode;
+  /** Before the title; a row without one starts its title flush left. */
+  icon?: ReactNode;
+  /** At the very right, after the trail (an agent's status). */
+  mark?: ReactNode;
+  /** The title in the muted colour (an asleep agent). */
+  dim?: boolean;
   /** True for the focused pane's item; 'other' for one another pane shows, lit more quietly. */
   selected?: boolean | 'other';
   /** Drawn at the right end, muted (a time). */
@@ -44,9 +51,10 @@ export function Row({
       className="group flex cursor-default flex-col rounded-md px-2 py-0.5 text-base text-fg outline-none select-none focus-visible:bg-hover aria-[current]:bg-selected data-[other]:bg-selected-other data-[spring]:bg-hover"
     >
       <span className="flex h-5 items-center gap-1.5 group-aria-[current]:font-medium">
-        <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>
-        <span className="flex-1 truncate">{title}</span>
+        {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
+        <span className={`flex-1 truncate transition-colors ${dim ? 'text-muted' : ''}`}>{title}</span>
         {trail && <span className="shrink-0 text-xs text-muted tabular-nums">{trail}</span>}
+        {mark && <span className="grid size-4 shrink-0 place-items-center">{mark}</span>}
       </span>
       {/* Under the title, from the name's left edge. */}
       <AnimatePresence initial={false}>
@@ -58,7 +66,7 @@ export function Row({
             transition={ease}
             className="flex items-center gap-1.5 overflow-hidden text-xs text-muted"
           >
-            <span className="w-4 shrink-0" />
+            {icon && <span className="w-4 shrink-0" />}
             <span className="min-w-0 flex-1 truncate">{note}</span>
             {unread > 0 && <span className="shrink-0 font-medium text-fg tabular-nums">{unread}</span>}
           </motion.span>

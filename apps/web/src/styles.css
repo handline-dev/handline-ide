@@ -363,13 +363,37 @@ body {
   background: color-mix(in oklch, var(--color-accent) 30%, transparent);
 }
 
-/* The starting mark: the asleep ring, turning slowly. */
+/* A turning mark (a task's running icon). */
 .spin-slow {
   animation: ring-turn 3s linear infinite;
 }
 @keyframes ring-turn {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* An agent's mark (ui/activityIcon.tsx): working breathes, starting fades in and out. */
+.dot-breath {
+  animation: dot-breath 2.4s ease-in-out infinite;
+}
+.dot-fade {
+  animation: dot-fade 1.6s ease-in-out infinite;
+}
+@keyframes dot-breath {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes dot-fade {
+  50% {
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot-breath,
+  .dot-fade {
+    animation: none;
   }
 }
 
