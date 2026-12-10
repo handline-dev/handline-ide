@@ -9,7 +9,7 @@ export const TERMINAL_CAPS = { terminal_format: ['text', 'bytes', 'styled'], ter
 export const TEXT_CAPS = { terminal_format: ['text'], terminal_hosts: { fake: ['text'] } };
 
 // Writes whose reply is never replayed: a retry runs again and is judged on its own (a token is handed out once; a login code is kept nowhere).
-export const UNKEPT = new Set(['device.pair', 'device.redeem', 'account.login_code']);
+export const UNKEPT = new Set(['device.pair', 'device.redeem', 'account.login_code', 'signin.start', 'signin.out']);
 
 export interface Conn {
   transport: Transport;

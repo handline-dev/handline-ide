@@ -4,8 +4,10 @@ import { countdown } from '#src/format/time.ts';
 import qrcode from 'qrcode-generator';
 import { Check, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSignIn } from '@handline/app-data';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { usePair, type Pairing } from '#src/settings/data/pair.ts';
+import { PairSignIn, PairSignInFooter } from '#src/settings/PairSignIn.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { lightDevice } from '#src/settings/data/litDevice.ts';
 import { Secret } from '#src/ui/Secret.tsx';
@@ -80,7 +82,16 @@ function Sheet({ close }: { close: () => void }) {
       },
       () => undefined,
     );
-  useEffect(make, []); // eslint-disable-line react-hooks/exhaustive-deps -- one code when the sheet opens
+  const signin = useSignIn();
+  const [local, setLocal] = useState(false);
+  const asking = !local && (signin.state === 'out' || signin.state === 'waiting');
+  const ready = signin.state === 'in' || local;
+  useEffect(() => {
+    if (ready) make();
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps -- one code once the sign-in is settled
+  useEffect(() => {
+    if (signin.error) toast(signin.error, { tone: 'warning' });
+  }, [signin.error]);
 
   useEffect(() => {
     if (!invite) return;
@@ -123,8 +134,18 @@ function Sheet({ close }: { close: () => void }) {
       </div>
     );
   return (
-    <ModalFrame title="Connect a device" size="lg" footer={footer}>
-      {shown}
+    <ModalFrame
+      title="Connect a device"
+      size="lg"
+      footer={
+        asking ? (
+          <PairSignInFooter waiting={signin.state === 'waiting'} signIn={() => void signin.signIn()} skip={() => setLocal(true)} />
+        ) : (
+          footer
+        )
+      }
+    >
+      {asking ? <PairSignIn code={signin.code} url={signin.url} /> : shown}
     </ModalFrame>
   );
 }

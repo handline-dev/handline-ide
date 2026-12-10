@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import type { Device, NetworkAddress, Timestamp } from '@handline/contract';
 import { OWNER } from '#src/names.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
+import { FakeSignIn } from '#src/signin.ts';
 
 /** The fake's self-made certificate's fingerprint. */
 const FAKE_FP = 'f'.repeat(64);
@@ -12,6 +13,8 @@ const LAN_IP = '192.168.1.20';
 export const TS_IP = '100.101.1.2';
 const TS_NAME = 'mac.tail1.ts.net';
 const TTL_S = 300;
+/** What a signed-in master's link adds: its public key and a one-time relay ticket. */
+const RELAY_LINK = '&nk=' + 'k'.repeat(43) + '&tk=tk_fake';
 
 /** The fake machine's addresses and the IP each is served on: a name rides on the IP of its door. */
 const ADDRESSES: { host: string; kind: NetworkAddress['kind']; iface: string; ip: string; medium?: NetworkAddress['medium'] }[] = [
@@ -35,9 +38,11 @@ export class FakePairing {
   private paired = new Map<string, string>();
 
   private now: () => Date;
+  readonly signin: FakeSignIn;
 
   constructor(now: () => Date) {
     this.now = now;
+    this.signin = new FakeSignIn(now);
   }
 
   /** A one-time code on no door, for a test or a dev link: it redeems through any. */
@@ -107,13 +112,15 @@ export class FakePairing {
       if (a.kind === 'lan' || a.kind === 'mdns') door = { host, scheme: 'https', fp: FAKE_FP };
     }
     const c = this.code(door.host, ADDRESSES.find((x) => x.host === door.host)!.ip, ttlS);
+    const relay = this.signin.signedIn;
     return accepted('Pairing code made.', {
       code: c.code,
       pairing: c.pairing,
       expires_at: new Date(c.expires).toISOString(),
       expires_in_s: ttlS,
       fingerprint: door.fp,
-      web_link: `${door.scheme}://${door.host}:7443/#pair=${c.code}${door.fp ? `&fp=${door.fp}` : ''}`,
+      web_link: `${door.scheme}://${door.host}:7443/#pair=${c.code}${door.fp ? `&fp=${door.fp}` : ''}${relay ? RELAY_LINK : ''}`,
+      relay,
     });
   }
 

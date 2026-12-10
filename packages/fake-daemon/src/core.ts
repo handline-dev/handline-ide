@@ -79,6 +79,36 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
   };
 }
 
+function nodeStatus(d: CoreHost) {
+  const at = d.iso();
+  const own = { id: 'm-fake', person: OWNER, name: 'mac', joined_at: at, last_seen: at, master_number: 1 };
+  const mine = {
+    ...own,
+    master: true,
+    self: true,
+    online: true,
+    on: d.admin.masterOn,
+    blockers: [],
+    device: null,
+    cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
+    cpu_hour_pct: 34,
+    mem_pct: 58,
+    load: null,
+    battery: null,
+    version: MASTER_VERSION,
+    updating: false,
+    move_offer: false,
+  };
+  const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
+  return {
+    master: { id: own.id, number: 1 },
+    nodes,
+    cluster: d.admin.cluster(at),
+    newest: newestOf(nodes),
+    update: d.admin.clusterUpdate.status(),
+  };
+}
+
 /** The methods that belong to no area; refused as unsupported when it is none of them. */
 export function coreCall({
   d,
@@ -135,35 +165,8 @@ export function coreCall({
       };
     case 'people.list':
       return { people: PEOPLE };
-    case 'node.status': {
-      const at = d.iso();
-      const own = { id: 'm-fake', person: OWNER, name: 'mac', joined_at: at, last_seen: at, master_number: 1 };
-      const mine = {
-        ...own,
-        master: true,
-        self: true,
-        online: true,
-        on: d.admin.masterOn,
-        blockers: [],
-        device: null,
-        cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
-        cpu_hour_pct: 34,
-        mem_pct: 58,
-        load: null,
-        battery: null,
-        version: MASTER_VERSION,
-        updating: false,
-        move_offer: false,
-      };
-      const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
-      return {
-        master: { id: own.id, number: 1 },
-        nodes,
-        cluster: d.admin.cluster(at),
-        newest: newestOf(nodes),
-        update: d.admin.clusterUpdate.status(),
-      };
-    }
+    case 'node.status':
+      return nodeStatus(d);
     case 'agent.get': {
       const s = agent();
       return detail(s, d.tasks, d.spaces.modeOf(s.fx.name));
@@ -183,6 +186,10 @@ export function coreCall({
       return installTool(d, p);
     case 'device.pair':
       return d.pairing.pair({ accepted: ok, host: p.host, chosen: d.admin.addresses().network_addresses ?? null, ttl: p.ttl_s });
+    case 'signin.status':
+    case 'signin.start':
+    case 'signin.out':
+      return d.pairing.signin.call(method, p, () => ok('Signed out.'));
     case 'device.redeem': {
       const { token, device, pairing } = d.pairing.redeem(p, c.door, d.iso());
       d.admin.join(device);
