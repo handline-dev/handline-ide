@@ -20,7 +20,7 @@ import { fade as fadeIn } from '#src/motion.ts';
 import { CommandsOf } from '#src/chat/CommandBlock.tsx';
 
 /** One line of the chat: a compaction, or a message or reply (its pictures above its text) with copy and quote on hover. A line with neither draws nothing.
- * It fades in when it arrives; lines already there when the chat opens just show (AnimatePresence initial off, in the stream). */
+ * It fades in when it arrives; lines already there when the chat opens just show (`fade` off). */
 /** What a message is sent in reply to: a message (its parent) or one of the agent's replies (parent_item), with the words picked from it. */
 export type Reply = { kind: 'message' | 'item'; id: number; text: string; quote?: string };
 

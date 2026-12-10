@@ -16,7 +16,7 @@ import { useAgentDetail, useNameOf, useProposals, useTasks } from '@handline/app
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
 import { useState, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { moveNoteAfter } from '#src/chat/agent/AccountSwitch.tsx';
 import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
 import { RunAsk } from '#src/chat/RunAsk.tsx';
@@ -106,7 +106,8 @@ export function ChatRows({
   const cardsAt = cards?.at;
   const after = cardsAt ? rows.findIndex((r) => ('events' in r ? (r.events.at(-1)?.at ?? '') : r.at) > cardsAt) : -1;
   return (
-    <AnimatePresence initial={false}>
+    // No presence around the rows: a sent row's key changes when the daemon numbers it, and a presence would draw both for a frame.
+    <>
       {rows.map((r, i, all) => [
         i === after && cards?.node,
         'events' in r ? (
@@ -149,6 +150,6 @@ export function ChatRows({
         ),
       ])}
       {after < 0 && cards?.node}
-    </AnimatePresence>
+    </>
   );
 }

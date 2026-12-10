@@ -10,10 +10,12 @@ import { toast } from '#src/ui/toast.tsx';
 
 export function GroupRows({ group, left, toggle }: { group: Proposal[]; left: Set<number>; toggle: (id: number) => void }) {
   const nameOf = useNameOf();
+  // Rows there when the card first draws just show; only a row joining later opens in.
+  const [shown] = useState(() => new Set(group.map((p) => p.id)));
   return (
     <div className="flex flex-col rounded-md border border-border">
       {group.map((p, i) => (
-        <div key={p.id} className={`grow-in ${i ? 'border-t border-border' : ''}`}>
+        <div key={p.id} className={`${shown.has(p.id) ? '' : 'grow-in'} ${i ? 'border-t border-border' : ''}`}>
           <label className={`flex min-h-0 flex-wrap items-center gap-2 px-3 py-2 ${left.has(p.id) ? 'text-muted' : ''}`}>
             <input type="checkbox" checked={!left.has(p.id)} onChange={() => toggle(p.id)} />
             <span className={`w-40 shrink-0 truncate ${left.has(p.id) ? '' : 'text-fg'}`}>{nameOf(p.agent)}</span>
