@@ -23,8 +23,10 @@ func (a Addr) String() string { return "relay:" + a.Device }
 
 // stream is one connection inside a session, as a net.Conn: bytes in order, both ends closing it whole.
 type stream struct {
-	s  *Session
-	id uint32
+	s    *Session
+	id   uint32
+	sent uint32 // frames sent on it, under s.smu
+	recv uint32 // frames taken from the other end, on the link's read loop only
 
 	mu     sync.Mutex
 	buf    []byte
@@ -119,7 +121,7 @@ func (c *stream) Write(p []byte) (int, error) {
 			return n, io.ErrClosedPipe
 		}
 		k := min(len(p), maxChunk)
-		if err := c.s.sendOp(c.id, opData, p[:k]); err != nil {
+		if err := c.s.sendOp(c, opData, p[:k]); err != nil {
 			return n, err
 		}
 		n += k
@@ -137,10 +139,10 @@ func (c *stream) Close() error {
 	}
 	c.mu.Unlock()
 	c.nudge()
-	c.s.forget(c.id)
 	if !was {
-		_ = c.s.sendOp(c.id, opClose, nil) // a session that ended closed it already
+		_ = c.s.sendOp(c, opClose, nil) // a session that ended closed it already; sent while held, so a sync between lists it
 	}
+	c.s.forget(c.id)
 	return nil
 }
 

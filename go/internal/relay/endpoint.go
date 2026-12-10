@@ -208,14 +208,17 @@ func (e *Endpoint) PeerDown(device string) {
 	e.Lost(device, 0)
 }
 
-// Lost ends the session with device: a frame to it was dropped, and the Noise nonces of what follows would no longer match. Held by the
-// account's rate too: the relay drops frames past the cap, which a session cannot take back, so the streams on it end and their
-// owners dial again.
-func (e *Endpoint) Lost(device string, _ time.Duration) {
+// Lost is a frame to device the relay dropped. Held by the account's rate (retry > 0), the session goes on and only the streams that
+// missed a frame end (Session.lost); with device gone or out of reach, the session ends and its owners dial again.
+func (e *Endpoint) Lost(device string, retry time.Duration) {
 	e.mu.Lock()
 	s := e.sessions[device]
 	e.mu.Unlock()
-	if s != nil {
+	switch {
+	case s == nil:
+	case retry > 0:
+		s.lost(retry)
+	default:
 		s.end(ErrSessionEnded)
 	}
 }
