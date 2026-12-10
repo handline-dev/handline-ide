@@ -44,6 +44,9 @@ func TestADocIsOneOverBothDoorsAndTheAgentsHookNamesItsDiskUpdate(t *testing.T) 
 	if _, err := d.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('bob', 'IDLE', 0, ?)", "repo::"+wt); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := d.db.Exec("INSERT INTO worktree_folders(path, repo) VALUES(?, 'repo')", wt); err != nil {
+		t.Fatal(err)
+	}
 	file := filepath.Join(wt, "a.md")
 	if err := os.WriteFile(file, []byte("one\n"), 0o644); err != nil {
 		t.Fatal(err)

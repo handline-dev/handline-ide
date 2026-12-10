@@ -111,22 +111,35 @@ func (t remote) Read(rel string, max int64) ([]byte, Info, error) {
 	return nil, Info{}, &Unreachable{errors.New(rel + " kept changing while it was read: try again")}
 }
 
+func (t remote) ReadAt(rel string, off, n int64) ([]byte, Info, error) {
+	return t.piece(rel, off, min(n, Chunk))
+}
+
+// piece is one read call: n bytes of rel from off, at most Chunk.
+func (t remote) piece(rel string, off, n int64) ([]byte, Info, error) {
+	got, err := t.call("read", map[string]any{"rel": rel, "off": strconv.FormatInt(off, 10), "n": strconv.FormatInt(n, 10)})
+	if err != nil {
+		return nil, Info{}, err
+	}
+	info, err := infoFromWire(got["info"])
+	if err != nil {
+		return nil, Info{}, err
+	}
+	s, ok := got["data"].(string)
+	data, err := base64.StdEncoding.DecodeString(s)
+	if !ok || err != nil {
+		return nil, Info{}, &Unreachable{errWire}
+	}
+	return data, info, nil
+}
+
 // readOnce reads rel in pieces; same is false when a piece came from another file or the file changed between them.
 func (t remote) readOnce(rel string, max int64) (b []byte, first Info, same bool, err error) {
 	for off := int64(0); off < max; {
 		n := min(int64(Chunk), max-off)
-		got, err := t.call("read", map[string]any{"rel": rel, "off": strconv.FormatInt(off, 10), "n": strconv.FormatInt(n, 10)})
+		data, info, err := t.piece(rel, off, n)
 		if err != nil {
 			return nil, Info{}, false, err
-		}
-		info, err := infoFromWire(got["info"])
-		if err != nil {
-			return nil, Info{}, false, err
-		}
-		s, ok := got["data"].(string)
-		data, err := base64.StdEncoding.DecodeString(s)
-		if !ok || err != nil {
-			return nil, Info{}, false, &Unreachable{errWire}
 		}
 		if off == 0 {
 			first = info

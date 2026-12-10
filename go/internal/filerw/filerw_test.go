@@ -27,6 +27,8 @@ type rig struct {
 	srv  *rpc.Server
 	env  *Env
 	logs []string
+	// folders are the workspaces' folders and worktrees paths open in: the worktree, and what a test adds.
+	folders []string
 }
 
 func newRig(t *testing.T) *rig {
@@ -43,11 +45,12 @@ func newRig(t *testing.T) *rig {
 	if _, err := d.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('alice', 'IDLE', 0, ?)", "repo::"+wt); err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, wt: wt}
+	r := &rig{t: t, wt: wt, folders: []string{wt}}
 	s := rpc.NewServer(auth{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = d
 	// The watch is left out of tests not about it: a look between their steps would take a change in early.
-	r.env = &Env{DB: d, Log: func(f string, a ...any) { r.logs = append(r.logs, fmt.Sprintf(f, a...)) }, WatchEvery: time.Hour}
+	r.env = &Env{DB: d, Log: func(f string, a ...any) { r.logs = append(r.logs, fmt.Sprintf(f, a...)) }, WatchEvery: time.Hour,
+		Folders: func() ([]string, error) { return r.folders, nil }}
 	Register(s, r.env)
 	r.srv = s
 	return r
@@ -127,21 +130,6 @@ func TestReadReturnsTheTextItsSizeAndAnEtag(t *testing.T) {
 	res = result(t, r.call("file.read", map[string]any{"agent": "alice", "path": "big.md"}))
 	if res["truncated"] != true || len(res["text"].(string)) != MaxBytes || res["size"] != float64(MaxBytes+10) {
 		t.Fatalf("a long file is cut at the cap: truncated %v, %d chars", res["truncated"], len(res["text"].(string)))
-	}
-}
-
-func TestAnAbsolutePathReadsTheFileItNames(t *testing.T) {
-	r := newRig(t)
-	outside := t.TempDir()
-	os.WriteFile(outside+"/notes.md", []byte("# notes\n"), 0o644)
-	res := result(t, r.call("file.read", map[string]any{"agent": "alice", "path": outside + "/notes.md"}))
-	if res["text"] != "# notes\n" {
-		t.Fatalf("%v", res)
-	}
-	os.Mkdir(outside+"/.claude", 0o755)
-	m := r.call("file.write", map[string]any{"agent": "alice", "path": outside + "/.claude/x.md", "text": "x", "etag": "", "request_id": "abs"})
-	if refusal(m) != "denied" {
-		t.Fatalf("a write under .claude/ outside the worktree: %v", m)
 	}
 }
 

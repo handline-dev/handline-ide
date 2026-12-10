@@ -141,7 +141,7 @@ func load(root fileon.Tree, rel string) (s string, crlf bool, err error) {
 	if err != nil {
 		return "", false, failed(err, bad("cannot read "+rel, "path"))
 	}
-	if err := single(opened, rel); err != nil {
+	if err := single(fi, opened, rel); err != nil {
 		return "", false, err
 	}
 	if len(b) > MaxBytes {
@@ -160,9 +160,6 @@ func load(root fileon.Tree, rel string) (s string, crlf bool, err error) {
 func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	_, given, err := docPath(p)
 	if err != nil {
-		return nil, err
-	}
-	if err := e.readable(given); err != nil {
 		return nil, err
 	}
 	agent, rel, root, err := e.target(p)

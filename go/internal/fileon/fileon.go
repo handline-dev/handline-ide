@@ -53,6 +53,8 @@ type Tree interface {
 	LstatAll(rels []string) ([]*Info, error)
 	// Read is up to max bytes of rel from one opening of it, and that file's Info (its Links count its names).
 	Read(rel string, max int64) ([]byte, Info, error)
+	// ReadAt is up to n bytes of rel from off, at most Chunk, and the opened file's Info.
+	ReadAt(rel string, off, n int64) ([]byte, Info, error)
 	// Hash is the sha256 of all of rel, in hex.
 	Hash(rel string) (string, error)
 	// Count is the lines of rel as git counts a new file's, read where it is; none for one over max bytes.
@@ -166,6 +168,10 @@ func (l local) LstatAll(rels []string) ([]*Info, error) {
 
 func (l local) Read(rel string, max int64) ([]byte, Info, error) {
 	return l.readAt(rel, 0, max)
+}
+
+func (l local) ReadAt(rel string, off, n int64) ([]byte, Info, error) {
+	return l.readAt(rel, off, min(n, Chunk))
 }
 
 func (l local) readAt(rel string, off, n int64) ([]byte, Info, error) {

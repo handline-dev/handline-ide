@@ -6,10 +6,11 @@ import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { FakeDesks } from '#src/desks.ts';
 import { MAIN_TSX } from '#src/sample-files.ts';
+import { fileGet } from '#src/fileget.ts';
 
 /** The methods this answers. */
 const WORKTREES =
-  /^(repos\.list|repos\.recent|repo\.facts|repo\.set|folder\.init|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|desks\.list|desk\.pin)$/;
+  /^(repos\.list|repos\.recent|repo\.facts|repo\.set|folder\.init|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
 
 const REPOS: Repo[] = [
   {
@@ -357,6 +358,8 @@ export class FakeWorktrees {
       case 'file.read':
       case 'file.write':
         return this.file(method, p);
+      case 'file.get':
+        return fileGet(p);
       default:
         throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
     }

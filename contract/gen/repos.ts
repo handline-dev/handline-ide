@@ -184,8 +184,9 @@ export interface ReposMethods {
     more: boolean;
   } };
   "file.read": { params: {
-  agent: Who;
-  /** Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise. */
+  /** The agent whose worktree a relative path is in; an absolute or ~/ path needs none. A relative path without it is bad_request, field agent. */
+  agent?: Who;
+  /** Relative to the agent's worktree, or an absolute or ~/ path, with `/` between parts. No .., no empty or . part, no backslash: bad_request (field path) otherwise. The path opens only inside a workspace's folders (its folder, the folders added to it and its worktrees) or the Handline home, judged on its real location after links, and no part of it inside that folder may be a symlink; elsewhere it is refused, gate denied ("outside the workspace folders"). A file that holds a login, key or env values (.credentials.json, .claude.json, auth.json, .env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, .npmrc, .netrc, or anything under a .ssh, .aws, .gnupg, .kube or .docker folder) is refused, gate denied ("holds a login or key"). */
   path: string;
 }; result: {
     /** UTF-8 text; the first 1 MiB when the file is longer (truncated). */
@@ -199,8 +200,9 @@ export interface ReposMethods {
     etag: string;
   } };
   "file.write": { params: {
-  agent: Who;
-  /** Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise. */
+  /** The agent whose worktree a relative path is in; an absolute or ~/ path needs none. A relative path without it is bad_request, field agent. */
+  agent?: Who;
+  /** Relative to the agent's worktree, or an absolute or ~/ path, with `/` between parts. No .., no empty or . part, no backslash: bad_request (field path) otherwise. The path opens only inside a workspace's folders (its folder, the folders added to it and its worktrees) or the Handline home, judged on its real location after links, and no part of it inside that folder may be a symlink; elsewhere it is refused, gate denied ("outside the workspace folders"). A file that holds a login, key or env values (.credentials.json, .claude.json, auth.json, .env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, .npmrc, .netrc, or anything under a .ssh, .aws, .gnupg, .kube or .docker folder) is refused, gate denied ("holds a login or key"). */
   path: string;
   /** The whole new content: UTF-8 text without NUL, at most 1 MiB; for a .json file, valid JSON. */
   text: string;
@@ -212,6 +214,26 @@ export interface ReposMethods {
     mtime: Timestamp;
     /** The new file's etag. */
     etag: string;
+  } };
+  "file.get": { params: {
+  /** The agent whose worktree a relative path is in; an absolute or ~/ path needs none. A relative path without it is bad_request, field agent. */
+  agent?: Who;
+  /** As file.read's path. A path inside the daemon's attachment store is that attachment, read through the store by its id (a folder's file by its path inside it), as attachment.get reads it. */
+  path: string;
+  /** Where to read from. Default 0; past the end is bad_request, field offset. */
+  offset?: number;
+  /** For an attachment's image: its small copy, as attachment.get's thumb. Ignored for any other file. Default false. */
+  thumb?: boolean;
+}; result: {
+    /** The type the file's first bytes say (a video's by its ending when they do not), or the attachment's. */
+    mime: string;
+    /** The size of the whole file. */
+    bytes: number;
+    offset: number;
+    /** At most 512 KiB of file; the rest is another call at offset + the length read. */
+    data: string;
+    /** True when this reply reaches the end. */
+    done: boolean;
   } };
   "doc.open": { params: {
   agent: Who;
@@ -275,6 +297,7 @@ export const REPOS_METHODS: { [K in keyof ReposMethods]: { role: Role; callers: 
   "files.list": { role: "member", callers: null, write: false, since: 1 },
   "file.read": { role: "owner", callers: null, write: false, since: 1 },
   "file.write": { role: "owner", callers: null, write: true, since: 1 },
+  "file.get": { role: "owner", callers: null, write: false, since: 1 },
   "doc.open": { role: "owner", callers: null, write: false, since: 1 },
   "doc.push": { role: "owner", callers: null, write: true, since: 1 },
   "doc.pull": { role: "owner", callers: null, write: false, since: 1 },
@@ -282,7 +305,7 @@ export const REPOS_METHODS: { [K in keyof ReposMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "repo.facts" | "worktrees.list" | "worktree.diff" | "desks.list" | "files.list" | "file.read" | "doc.open" | "doc.pull" | "doc.close"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "repo.facts" | "worktrees.list" | "worktree.diff" | "desks.list" | "files.list" | "file.read" | "file.get" | "doc.open" | "doc.pull" | "doc.close"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "repos.list": {"resource": "repos", "feed": null},
   "repos.recent": {"resource": "recent_repos", "feed": null},
   "repo.facts": {"resource": "repo_facts", "feed": null},
@@ -291,6 +314,7 @@ export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "repo.fact
   "desks.list": false,
   "files.list": {"resource": "files", "feed": null},
   "file.read": {"resource": "file", "feed": null},
+  "file.get": false,
   "doc.open": false,
   "doc.pull": false,
   "doc.close": false,
