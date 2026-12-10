@@ -211,3 +211,21 @@ func TestARequestsRowOfAReadyLeadsWithItsSummaryLine(t *testing.T) {
 		t.Fatalf("asks %v", asks)
 	}
 }
+
+// A turn row carries the page of the comment that asks the turn, so the row can open it; a turn whose comment has none carries no page.
+func TestATurnRowCarriesThePageOfTheCommentThatAsksIt(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'sign in', 'bob', 'p1', 1, 'p1'), (2, 'plain', 'bob', 'p1', 1, 'p1')")
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at, page) VALUES(5, 1, 'bob', 'Sign in here', 10, 'bob'), (6, 2, 'bob', 'Look', 10, NULL)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, comment) VALUES(1, 1, 'p1', '', 'bob', 30, 5), (2, 1, 'p1', '', 'bob', 30, 6)")
+	pages := map[int64]any{}
+	for _, r := range pending(t, e)["answer"].([]map[string]any) {
+		if p, has := r["page"]; has {
+			pages[r["task"].(int64)] = p
+		}
+	}
+	if p, _ := pages[1].(map[string]any); p["agent"] != "bob" || p["source"] != "browser" || len(pages) != 1 {
+		t.Fatalf("pages %v", pages)
+	}
+}

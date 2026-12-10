@@ -588,6 +588,11 @@ export type PendingRequest = {
   holds?: number[];
   /** The daemon's warning on the row: set on a warning row, and on a task row where a stronger item (an ask, a decision, a permission) outranks a warning the task also has; null otherwise. Absent from a daemon that does not send it. */
   warning?: PendingWarning | null;
+  /** The page the comment asking the founder's turn carries (Comment.page), so the row can show Open page, whatever item names the row; absent when the row has no turn or its comment carries no page. */
+  page?: {
+    agent: Who;
+    source: ScreenSource;
+  };
 };
 
 /** One turn on a task (docs/design/turns.md): the agent or person who acts on the task while it is on top. */
