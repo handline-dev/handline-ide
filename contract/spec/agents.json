@@ -1515,7 +1515,7 @@
   }
  },
  "x-looks": {
-  "description": "The people sheet the agents are drawn from (apps/web/public/town/people.png): a row per look, first each person in their own clothes, then heads in another's clothes. The daemon and the app read the count from here.",
+  "description": "How many looks the agents are drawn as. The daemon and the app read the count from here.",
   "count": 25,
   "own_clothes": 13
  },

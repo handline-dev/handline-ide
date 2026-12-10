@@ -1,11 +1,11 @@
-// The town's people sheet and which person each agent is, apart from the 3D room, so any screen can draw an agent's face cheaply.
+// Which person each agent is, apart from the 3D room, so any screen can draw an agent's face cheaply.
 import { PEOPLE as DRESSED } from '#src/town/figures.gen.ts';
 
 /** A person's speech bubble, and the same bubble in blue with three dots: one with messages to the founder unread. */
 export const BUBBLE = `${import.meta.env.BASE_URL}town/bubble.png`;
 export const MAIL_BUBBLE = `${import.meta.env.BASE_URL}town/mail.png`;
-/** The sheet's cells: a row per person, a column per pose. */
-export const SHEET = { cell: [144, 240], size: [576, 6000], walk: 183 } as const;
+/** How tall a walking person stands on the founder's sheets (look.ts), in sheet pixels: a sheet without its own `tall` is drawn to it. */
+export const SHEET = { walk: 183 } as const;
 /** How many people there are (dress.ts). */
 export const PEOPLE = DRESSED.length;
 

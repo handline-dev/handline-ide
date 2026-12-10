@@ -890,5 +890,5 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "agent.memory.remove": {"kind": "decided", "label": "remove a memory note"},
 };
 
-/** The people sheet the agents are drawn from (apps/web/public/town/people.png): a row per look, first each person in their own clothes, then heads in another's clothes. The daemon and the app read the count from here. */
+/** How many looks the agents are drawn as. The daemon and the app read the count from here. */
 export const LOOKS = { count: 25, ownClothes: 13 } as const;
