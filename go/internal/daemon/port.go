@@ -76,18 +76,21 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 }
 
 // holdPort counts ws among the door's connections and binds it to token's device, whose revocation then calls closeBoth; leave undoes
-// it. false when the daemon is closing or the device was revoked since the check.
+// it. false when the daemon is closing or the device was revoked since the check, ws then closed with a normal close frame first:
+// untrack closes the bare connection, which would cut that frame off.
 func (n *netDoors) holdPort(l *networkListener, ws *websocket.Conn, token string, closeBoth func()) (leave func(), ok bool) {
 	c := ws.UnderlyingConn()
 	if !n.d.trackWS(c) {
 		return nil, false
 	}
 	if !l.hold(c) {
+		closeBoth()
 		n.d.untrack(c)
 		return nil, false
 	}
 	release, ok := n.d.dev.Port(token, closeBoth)
 	if !ok {
+		closeBoth()
 		l.drop(c)
 		n.d.untrack(c)
 		return nil, false
