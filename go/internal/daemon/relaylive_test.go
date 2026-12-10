@@ -67,7 +67,7 @@ func TestLiveAMachineJoinsOverTheRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = d.dev.Revoke(m.Device); time.Sleep(2 * time.Second) })
+	t.Cleanup(func() { revokeAndWaitGone(t, d, m.Device) })
 	fmt.Fprintf(os.Stderr, "joined over the relay in %s\n", time.Since(began).Round(time.Millisecond))
 	ws, err := hlclient.DialRelayDoor(home, "/rpc", nil)
 	if err != nil {
@@ -80,4 +80,35 @@ func TestLiveAMachineJoinsOverTheRelay(t *testing.T) {
 		t.Fatalf("hello over the relay: %v", r)
 	}
 	fmt.Fprintf(os.Stderr, "hello over the relay answered in %s\n", time.Since(began).Round(time.Millisecond))
+}
+
+// revokeAndWaitGone revokes device and waits until the account server no longer lists it, since the daemon removes it there in
+// the background and the account must not keep it once the test ends.
+func revokeAndWaitGone(t *testing.T, d *Daemon, device string) {
+	acct := d.accountDevice(device)
+	if acct == "" {
+		t.Errorf("%s has no id at the account server", device)
+	}
+	if found, err := d.dev.Revoke(device); !found || err != nil {
+		t.Errorf("revoke %s: found %v, %v", device, found, err)
+		return
+	}
+	k, _ := accountsrv.Load(d.cfg.Home)
+	c := accountsrv.New(k.Server)
+	deadline := time.Now().Add(time.Minute)
+	for {
+		ds, err := c.Devices(k.Key)
+		gone := err == nil
+		for _, dv := range ds {
+			gone = gone && dv.ID != acct
+		}
+		if gone {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("the revoked device is still at the account server (%v)", err)
+			return
+		}
+		time.Sleep(time.Second)
+	}
 }
