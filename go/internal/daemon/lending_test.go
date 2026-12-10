@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -157,7 +158,7 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 		t.Fatal(err)
 	}
 	known, _ := d.dev.Know(m.Token)
-	if kept, ok := joined.Of(home); !ok || kept != m || m.Addr != d.NetworkAddr() || !known {
+	if kept, ok := joined.Of(home); !ok || !reflect.DeepEqual(kept, m) || m.Addr != d.NetworkAddr() || !known {
 		t.Fatalf("%+v %v", kept, ok)
 	}
 	if v, _ := joined.BoardOf(home); v != joined.OwnBoard { // its board, set aside at the runner's start, is its own to put back
