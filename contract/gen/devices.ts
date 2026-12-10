@@ -153,6 +153,8 @@ export interface DevicesMethods {
     fingerprint: string;
     /** The pairing link, what the QR carries: http(s)://host:port/#pair=code, with &fp= the fingerprint on a self-made certificate. https on the Tailscale name when the tailnet has HTTPS (no fingerprint), http on it otherwise; a Wi-Fi door's link is for a Mac's app, which pins the fingerprint, as a Wi-Fi door serves no web page. */
     web_link: string;
+    /** Whether web_link carries the relay for a device on another network: nk, the master's public key; tk, a one-time ticket for the relay; as, the account server when it is not Handline's own. The code then also redeems through the relay. */
+    relay?: boolean;
   } };
   "device.redeem": { params: {
   code: string;
@@ -164,12 +166,53 @@ export interface DevicesMethods {
   /** A one-way fingerprint of the machine's hardware id, the same for every home on it: with node, it finds the machine again when it joins from a new home. Ignored without node, and kept as none when it is not 1 to 64 letters, digits, - or _. */
   machine?: string;
   replaces?: string;
+  enc_pub?: string;
   request_id: RequestId;
 }; result: Accepted & {
     token: string;
     device: string;
     /** The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine. */
     node?: unknown;
+    /** The device's place on the relay, when the master is signed in at the account server: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
+    relay?: unknown;
+  } };
+  "signin.status": { params: {
+  wait_s?: number;
+}; result: {
+    signed_in: boolean;
+    /** The account's email, on the machine that signed in. */
+    email: unknown;
+    /** Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay. */
+    owner: boolean;
+    /** A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in. */
+    pending: unknown;
+    /** Why the last sign-in did not finish. */
+    error: unknown;
+  } };
+  "signin.start": { params: {
+  code?: string;
+  request_id: RequestId;
+}; result: {
+    signed_in: boolean;
+    /** The account's email, on the machine that signed in. */
+    email: unknown;
+    /** Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay. */
+    owner: boolean;
+    /** A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in. */
+    pending: unknown;
+    /** Why the last sign-in did not finish. */
+    error: unknown;
+  } };
+  "signin.out": { params: {
+  request_id: RequestId;
+}; result: Accepted };
+  "device.relay": { params: {
+  enc_pub: string;
+  renew?: boolean;
+  request_id: RequestId;
+}; result: {
+    /** The device's place on the relay, when the master is signed in at the account server: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
+    relay: unknown;
   } };
   "device.revoke": { params: {
   device: string;
@@ -397,6 +440,10 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "devices.list": { role: "member", callers: null, write: false, since: 1 },
   "device.pair": { role: "member", callers: null, write: true, since: 1 },
   "device.redeem": { role: "anonymous", callers: null, write: true, since: 1 },
+  "signin.status": { role: "owner", callers: null, write: false, since: 1 },
+  "signin.start": { role: "owner", callers: null, write: true, since: 1 },
+  "signin.out": { role: "owner", callers: null, write: true, since: 1 },
+  "device.relay": { role: "member", callers: null, write: true, since: 1 },
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
   "device.update": { role: "agent", callers: null, write: true, since: 1 },
   "devices.update_all": { role: "agent", callers: null, write: true, since: 1 },
@@ -421,8 +468,9 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "devices.list": {"resource": "devices", "feed": "devices"},
+  "signin.status": false,
   "app.state": false,
   "node.status": {"resource": "nodes", "feed": "nodes"},
   "node.forward": false,
@@ -441,9 +489,12 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.sta
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.rename" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.rename" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
+  "signin.start": {"kind": "decided", "label": "sign in"},
+  "signin.out": {"kind": "decided", "label": "sign out"},
+  "device.relay": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},
   "device.update": {"kind": "decided", "label": "update"},
   "devices.update_all": {"kind": "decided", "label": "update all"},

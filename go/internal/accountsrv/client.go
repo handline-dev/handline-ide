@@ -1,0 +1,218 @@
+// Package accountsrv is the daemon's side of the account server (docs/account-server.md): sign-in, the cluster's devices, join tickets
+// and relay tokens, and this home's grant and static key, kept in a protected folder no agent session can read.
+package accountsrv
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Production is the account server a build talks to unless the account_server setting names another.
+const Production = "https://api.handline.dev"
+
+// Error is the account server's refusal: its HTTP status and error code (authorization_pending, invalid_grant, forbidden, ...).
+type Error struct {
+	Status int
+	Code   string
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("account server: %s (%d)", e.Code, e.Status) }
+
+// Is says whether err is the account server's refusal with code.
+func Is(err error, code string) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Code == code
+}
+
+// Client calls one account server.
+type Client struct {
+	Base string // https://host
+	HTTP *http.Client
+}
+
+// New is a client of the account server at base.
+func New(base string) *Client {
+	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 20 * time.Second}}
+}
+
+// Check says whether base can be an account server's address: https, or http on loopback for a test.
+func Check(base string) error {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" {
+		return fmt.Errorf("not an account server address: %q", base)
+	}
+	if u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1") {
+		return nil
+	}
+	return fmt.Errorf("an account server is reached over https: %q", base)
+}
+
+func (c *Client) call(method, path, key string, body, out any) error {
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), method, c.Base+path, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("cannot reach the account server: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 400 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(raw, &e) != nil || e.Error == "" { // a body that is not the server's JSON
+			e.Error = http.StatusText(resp.StatusCode)
+		}
+		return &Error{Status: resp.StatusCode, Code: e.Error}
+	}
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("account server: an answer that is not JSON: %w", err)
+	}
+	return nil
+}
+
+// DeviceCode is a sign-in started on a machine without a browser: the person opens VerifyURL on any screen and approves UserCode.
+type DeviceCode struct {
+	DeviceCode string `json:"device_code"`
+	UserCode   string `json:"user_code"`
+	VerifyURI  string `json:"verification_uri"`
+	VerifyURL  string `json:"verification_uri_complete"`
+	ExpiresIn  int64  `json:"expires_in"`
+	Interval   int64  `json:"interval"`
+}
+
+// StartSignIn starts a device code sign-in for a device of kind (desktop or phone).
+func (c *Client) StartSignIn(kind string) (DeviceCode, error) {
+	var d DeviceCode
+	err := c.call("POST", "/v1/signin/device", "", map[string]any{"kind": kind}, &d)
+	return d, err
+}
+
+// Grant is a finished sign-in: the account, its cluster and this device with its key, which is shown once.
+type Grant struct {
+	Account struct {
+		ID    string `json:"id"`
+		Email string `json:"email"`
+	} `json:"account"`
+	Cluster string `json:"cluster"`
+	Device  struct {
+		ID    string `json:"id"`
+		Key   string `json:"key"`
+		Owner bool   `json:"owner"`
+	} `json:"device"`
+}
+
+// PollSignIn asks once whether the device code was approved: an *Error with authorization_pending or slow_down until it is.
+func (c *Client) PollSignIn(deviceCode, kind, encPub string) (Grant, error) {
+	return c.token(map[string]any{"device_code": deviceCode, "device": map[string]any{"kind": kind, "enc_pub": encPub}})
+}
+
+// FinishSignIn redeems the one-time code a browser sign-in gave the app's loopback listener.
+func (c *Client) FinishSignIn(code, kind, encPub string) (Grant, error) {
+	return c.token(map[string]any{"code": code, "device": map[string]any{"kind": kind, "enc_pub": encPub}})
+}
+
+func (c *Client) token(body map[string]any) (Grant, error) {
+	var g Grant
+	if err := c.call("POST", "/v1/signin/token", "", body, &g); err != nil {
+		return Grant{}, err
+	}
+	if g.Device.ID == "" || g.Device.Key == "" {
+		return Grant{}, errors.New("account server: a grant with no device key")
+	}
+	return g, nil
+}
+
+// Device is a device of the cluster as the account server lists it.
+type Device struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Owner  bool   `json:"owner"`
+	EncPub string `json:"enc_pub"`
+}
+
+// Devices lists the cluster's devices.
+func (c *Client) Devices(key string) ([]Device, error) {
+	var out struct {
+		Devices []Device `json:"devices"`
+	}
+	err := c.call("GET", "/v1/devices", key, nil, &out)
+	return out.Devices, err
+}
+
+// AddDevice registers a device of the cluster, from an owner machine; its key is shown once.
+func (c *Client) AddDevice(key, kind string, owner bool, encPub string) (id, devKey string, err error) {
+	var out struct {
+		ID  string `json:"id"`
+		Key string `json:"key"`
+	}
+	if err := c.call("POST", "/v1/devices", key, map[string]any{"kind": kind, "owner": owner, "enc_pub": encPub}, &out); err != nil {
+		return "", "", err
+	}
+	if out.ID == "" || out.Key == "" {
+		return "", "", errors.New("account server: a device with no key")
+	}
+	return out.ID, out.Key, nil
+}
+
+// RemoveDevice removes a device of the cluster; one already gone is no error.
+func (c *Client) RemoveDevice(key, id string) error {
+	err := c.call("DELETE", "/v1/devices/"+url.PathEscape(id), key, nil, nil)
+	if Is(err, "not_found") {
+		return nil
+	}
+	return err
+}
+
+// Ticket is a one-time ticket a joining machine redeems for a guest relay token, for 15 minutes.
+func (c *Client) Ticket(key string) (string, error) {
+	var out struct {
+		Ticket string `json:"ticket"`
+	}
+	err := c.call("POST", "/v1/tickets", key, nil, &out)
+	return out.Ticket, err
+}
+
+// Redeem spends a ticket for a guest relay token.
+func (c *Client) Redeem(ticket string) (string, error) {
+	var out struct {
+		Token string `json:"token"`
+	}
+	err := c.call("POST", "/v1/tickets/redeem", "", map[string]any{"ticket": ticket}, &out)
+	return out.Token, err
+}
+
+// RelayToken is a relay token for the device whose key this is, good for 24 hours, and when it expires (unix seconds).
+func (c *Client) RelayToken(key string) (string, int64, error) {
+	var out struct {
+		Token     string `json:"token"`
+		ExpiresAt int64  `json:"expires_at"`
+	}
+	err := c.call("POST", "/v1/relay-token", key, nil, &out)
+	return out.Token, out.ExpiresAt, err
+}

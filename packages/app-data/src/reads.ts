@@ -35,6 +35,8 @@ export const NOT_QUERIES = [
   'node.outranked',
   // A runner's own: the founder at its terminal makes it the master (hl node promote).
   'node.promote',
+  // The sign-in wait: a caller polls it until the person approves the code.
+  'signin.status',
   'subscribe',
   'unsubscribe',
   'events.feed',

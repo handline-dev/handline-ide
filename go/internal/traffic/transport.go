@@ -51,8 +51,8 @@ func envelope(raw []byte) (method, id string) {
 var liveScreen = map[string]bool{"screen.attach": true, "screen.detach": true, "screen.input": true, "screen.take": true,
 	"screen.give_back": true, "screen.close": true, "screen.act": true, "screen.status": true, "screen_frame": true}
 
-// screenMethod is whether a method is a live screen's (liveScreen) or the desktop app's web tabs' (webtab.*).
-func screenMethod(m string) bool {
+// ScreenMethod is whether a method is a live screen's (liveScreen) or the desktop app's web tabs' (webtab.*): what never crosses the relay.
+func ScreenMethod(m string) bool {
 	return liveScreen[m] || strings.HasPrefix(m, "webtab.")
 }
 
@@ -116,7 +116,7 @@ func (t *Transport) count(b []byte, way Way) {
 	}
 	traffic := Rest
 	switch {
-	case method != "" && screenMethod(method):
+	case method != "" && ScreenMethod(method):
 		traffic = Screen
 		if id != "" {
 			if len(asked) >= maxPending {

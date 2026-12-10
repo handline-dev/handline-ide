@@ -36,4 +36,6 @@ export const NOT_FROM_UI = [
   'webtab.use',
   'webtab.release',
   'webtab.close',
+  // A runner's own: it asks its master for the relay link it falls back on.
+  'device.relay',
 ] as const;

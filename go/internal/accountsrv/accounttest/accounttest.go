@@ -1,0 +1,176 @@
+// Package accounttest is the account server of docs/account-server.md on loopback for tests, with its relay (relaytest): a sign-in is
+// approved at once, a relay token is "<device>:<role>", and nothing is checked that the tests do not need.
+package accounttest
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/handline/handline/go/internal/relay/relaytest"
+)
+
+// anyDevice and ownerOnly are who may make a call: any device of the cluster, or an owner machine only.
+const anyDevice, ownerOnly = false, true
+
+// Device is a device as the server keeps it.
+type Device struct {
+	ID, Kind, Key, EncPub string
+	Owner                 bool
+}
+
+// Server is the account server and its relay.
+type Server struct {
+	URL   string
+	Relay *relaytest.Relay
+	srv   *httptest.Server
+
+	mu      sync.Mutex
+	next    int
+	devices map[string]*Device // by id
+	tickets map[string]bool
+}
+
+// Start serves an account server until Close.
+func Start() *Server {
+	s := &Server{Relay: relaytest.New(), devices: map[string]*Device{}, tickets: map[string]bool{}}
+	mux := http.NewServeMux()
+	mux.Handle("/v1/relay", s.Relay)
+	mux.HandleFunc("POST /v1/signin/device", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 200, map[string]any{"device_code": "dc", "user_code": "TESTCODE", "verification_uri": s.URL + "/device",
+			"verification_uri_complete": s.URL + "/device?code=TESTCODE", "expires_in": 900, "interval": 1})
+	})
+	mux.HandleFunc("POST /v1/signin/token", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Device struct {
+				Kind   string `json:"kind"`
+				EncPub string `json:"enc_pub"`
+			} `json:"device"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
+		owner := b.Device.Kind == "desktop"    // a desktop that signs in is an owner machine
+		d := s.add(b.Device.Kind, owner, b.Device.EncPub)
+		reply(w, 200, map[string]any{"account": map[string]any{"id": "acct1", "email": "owner@example.com"}, "cluster": "c1",
+			"device": map[string]any{"id": d.ID, "key": d.Key, "owner": d.Owner}})
+	})
+	mux.HandleFunc("GET /v1/devices", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		s.mu.Lock()
+		out := []map[string]any{}
+		for _, d := range s.devices {
+			out = append(out, map[string]any{"id": d.ID, "kind": d.Kind, "owner": d.Owner, "enc_pub": d.EncPub})
+		}
+		s.mu.Unlock()
+		reply(w, 200, map[string]any{"devices": out})
+	}))
+	mux.HandleFunc("POST /v1/devices", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		var b struct {
+			Kind   string `json:"kind"`
+			Owner  bool   `json:"owner"`
+			EncPub string `json:"enc_pub"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
+		d := s.add(b.Kind, b.Owner, b.EncPub)
+		reply(w, 201, map[string]any{"id": d.ID, "key": d.Key})
+	}))
+	mux.HandleFunc("DELETE /v1/devices/{id}", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		s.mu.Lock()
+		_, ok := s.devices[r.PathValue("id")]
+		delete(s.devices, r.PathValue("id"))
+		s.mu.Unlock()
+		if !ok {
+			reply(w, 404, map[string]any{"error": "not_found"})
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	mux.HandleFunc("POST /v1/tickets", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		s.mu.Lock()
+		s.next++
+		t := fmt.Sprintf("tk%d", s.next)
+		s.tickets[t] = true
+		s.mu.Unlock()
+		reply(w, 201, map[string]any{"ticket": t, "expires_at": time.Now().Add(15 * time.Minute).Unix()})
+	}))
+	mux.HandleFunc("POST /v1/tickets/redeem", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Ticket string `json:"ticket"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
+		s.mu.Lock()
+		ok := s.tickets[b.Ticket]
+		delete(s.tickets, b.Ticket)
+		s.next++
+		n := s.next
+		s.mu.Unlock()
+		if !ok {
+			reply(w, 400, map[string]any{"error": "invalid_ticket"})
+			return
+		}
+		reply(w, 200, map[string]any{"cluster": "c1", "token": fmt.Sprintf("guest-%d:guest", n), "expires_at": time.Now().Add(time.Hour).Unix()})
+	})
+	mux.HandleFunc("POST /v1/relay-token", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, d *Device) {
+		role := "device"
+		if d.Owner {
+			role = "owner"
+		}
+		reply(w, 200, map[string]any{"token": d.ID + ":" + role, "expires_at": time.Now().Add(24 * time.Hour).Unix()})
+	}))
+	s.srv = httptest.NewServer(mux)
+	s.URL = s.srv.URL
+	return s
+}
+
+// Close stops the server.
+func (s *Server) Close() { s.srv.Close() }
+
+// Devices is every device the server has.
+func (s *Server) Devices() []Device {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Device{}
+	for _, d := range s.devices {
+		out = append(out, *d)
+	}
+	return out
+}
+
+func (s *Server) add(kind string, owner bool, encPub string) *Device {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next++
+	d := &Device{ID: fmt.Sprintf("d%d", s.next), Kind: kind, Owner: owner, EncPub: encPub, Key: fmt.Sprintf("hld_%d", s.next)}
+	s.devices[d.ID] = d
+	return d
+}
+
+func (s *Server) auth(owner bool, h func(http.ResponseWriter, *http.Request, *Device)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		s.mu.Lock()
+		var by *Device
+		for _, d := range s.devices {
+			if d.Key == key {
+				by = d
+			}
+		}
+		s.mu.Unlock()
+		switch {
+		case by == nil:
+			reply(w, 401, map[string]any{"error": "unauthorized"})
+		case owner && !by.Owner:
+			reply(w, 403, map[string]any{"error": "forbidden"})
+		default:
+			h(w, r, by)
+		}
+	}
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

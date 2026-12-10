@@ -184,9 +184,9 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	return rid, err
 }
 
-// StoredState is the state a close with this intent leaves ("done" is answered, so landed; "rejected" is landed
+// storedState is the state a close with this intent leaves ("done" is answered, so landed; "rejected" is landed
 // if it had been delivered, else withdrawn).
-func StoredState(q Q, rid int64, intent string) (string, error) {
+func storedState(q Q, rid int64, intent string) (string, error) {
 	switch intent {
 	case "done", Landed:
 		return Landed, nil
@@ -652,7 +652,7 @@ func CloseIfQueued(q Q, rid int64, state, verdict string) (bool, error) {
 
 // closeWhere closes request rid if it is still queued and matches the condition and, which binds no parameters.
 func closeWhere(q Q, rid int64, state, verdict, and string) (bool, error) {
-	stored, err := StoredState(q, rid, state)
+	stored, err := storedState(q, rid, state)
 	if err != nil {
 		return false, err
 	}

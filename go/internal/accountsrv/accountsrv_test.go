@@ -1,0 +1,127 @@
+package accountsrv
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/protocol/sessiontoken"
+)
+
+func scratch(t *testing.T) string {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	return t.TempDir()
+}
+
+func TestTheGrantAndStaticKeyAreKeptWhereNoSessionReads(t *testing.T) {
+	home := scratch(t)
+	if _, ok := Load(home); ok {
+		t.Fatal("a grant before any sign-in")
+	}
+	k := Kept{Server: "https://acct.test", Cluster: "c1", Device: "d1", Key: "hld_x", Owner: true}
+	if err := Save(home, k); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := Load(home); !ok || got != k {
+		t.Fatalf("got %+v %v", got, ok)
+	}
+	a, err := StaticKey(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := StaticKey(home)
+	if !bytes.Equal(a.Private, b.Private) || len(a.Public) != 32 {
+		t.Fatal("the static key changed between reads")
+	}
+	if err := Forget(home); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Load(home); ok {
+		t.Fatal("a grant after Forget")
+	}
+	if c, _ := StaticKey(home); !bytes.Equal(c.Public, a.Public) {
+		t.Fatal("Forget dropped the static key the devices know")
+	}
+	dir := filepath.Join(protected.New(home).Root, NS)
+	if !slices.Contains(sessiontoken.New(home).HiddenFolders(), dir) {
+		t.Fatalf("%s is not hidden from sessions", dir)
+	}
+}
+
+func TestSignInPollsUntilApprovedAndTheDeviceCallsCarryTheKey(t *testing.T) {
+	polls, tokens := 0, 0
+	mux := http.NewServeMux()
+	reply := func(w http.ResponseWriter, status int, v any) {
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	mux.HandleFunc("POST /v1/signin/device", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 200, map[string]any{"device_code": "dc", "user_code": "ABCD", "verification_uri_complete": "https://x/device?c=ABCD", "interval": 5})
+	})
+	mux.HandleFunc("POST /v1/signin/token", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			DeviceCode string `json:"device_code"`
+			Device     struct {
+				EncPub string `json:"enc_pub"`
+			} `json:"device"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if polls++; polls == 1 {
+			reply(w, 400, map[string]any{"error": "authorization_pending"})
+			return
+		}
+		if b.DeviceCode != "dc" || b.Device.EncPub != "PUB" {
+			reply(w, 400, map[string]any{"error": "invalid_grant"})
+			return
+		}
+		reply(w, 200, map[string]any{"account": map[string]any{"id": "a1", "email": "o@x"}, "cluster": "c1",
+			"device": map[string]any{"id": "d1", "key": "hld_k", "owner": true}})
+	})
+	mux.HandleFunc("POST /v1/relay-token", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer hld_k" {
+			reply(w, 401, map[string]any{"error": "unauthorized"})
+			return
+		}
+		tokens++
+		reply(w, 200, map[string]any{"token": "v1.p.s", "expires_at": time.Now().Add(24 * time.Hour).Unix()})
+	})
+	mux.HandleFunc("DELETE /v1/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 404, map[string]any{"error": "not_found"})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := New(srv.URL)
+	d, err := c.StartSignIn("desktop")
+	if err != nil || d.UserCode != "ABCD" {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if _, err := c.PollSignIn(d.DeviceCode, "desktop", "PUB"); !Is(err, "authorization_pending") {
+		t.Fatalf("first poll: %v", err)
+	}
+	g, err := c.PollSignIn(d.DeviceCode, "desktop", "PUB")
+	if err != nil || g.Device.Key != "hld_k" || !g.Device.Owner || g.Cluster != "c1" {
+		t.Fatalf("%+v %v", g, err)
+	}
+	ts := &Tokens{C: c, Key: g.Device.Key}
+	for range 2 {
+		if tok, err := ts.Get(); err != nil || tok != "v1.p.s" {
+			t.Fatalf("%q %v", tok, err)
+		}
+	}
+	if tokens != 1 {
+		t.Fatalf("asked for %d tokens, want one kept", tokens)
+	}
+	if err := c.RemoveDevice("hld_k", "gone"); err != nil {
+		t.Fatalf("removing a device already gone: %v", err)
+	}
+	if _, err := (&Tokens{C: c, Key: "wrong"}).Get(); !Is(err, "unauthorized") {
+		t.Fatalf("a wrong key: %v", err)
+	}
+}
