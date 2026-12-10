@@ -19,7 +19,8 @@ CW, CH, BW, HW, HH = 48, 80, 48, 48, 44
 # How many rows a head's chin reaches down over its body's neck.
 SINK = 4
 # Body columns: 0 seated from behind, 1 seated with a mug, 2-4 walking toward us (standing, left foot, right foot), 5-7 away, 8-10 to
-# the left, 11 typing, 12 lifting the mug to the mouth, 13 seated to the left with a mug on the lap, 14 typing from behind.
+# the left, 11 typing, 12 lifting the mug to the mouth, 13 seated to the left with a mug on the lap, 14 typing from behind, 15 the legs
+# alone of one seated on a chair toward us.
 # Heads: 0 toward us, 1 away, 2 to the left.
 FRONT, BACK, LEFT = 0, 1, 2
 # Seated from behind, a body is placed by its neck, on this row of the cell, and its torso is shortened so its hem (the row this many
@@ -32,6 +33,8 @@ FEET = CH - 2
 WALK = range(2, 11)
 # The body lifting the mug: what of it lies above its neck (the hands and the mug) is drawn over the head.
 SIP = 12
+# On a chair toward us, a body is its column's rows above its waist (by column) over the legs of column LEGS.
+LEGS, WAIST = 15, {1: 43, SIP: 38}
 # Each sheet: its cells as (body column, head), and whether it faces right (the left-facing art mirrored).
 SHEETS = {
     'walk-front': ([(2, FRONT), (3, FRONT), (2, FRONT), (4, FRONT)], False),
@@ -42,6 +45,7 @@ SHEETS = {
     'sit-front': ([(1, FRONT)], False),
     'sit-back': ([(0, BACK)], False),
     'sip-front': ([(1, FRONT), (SIP, FRONT), (SIP, FRONT), (SIP, FRONT)], False),
+    'chair-front': ([(1, FRONT), (SIP, FRONT), (SIP, FRONT), (SIP, FRONT)], False),
     'sofa-front': ([(1, FRONT)], False),
     'sofa-side': ([(13, LEFT)], True),
 }
@@ -93,10 +97,18 @@ def column(body, tops, col):
     return cell, tops[col]
 
 
-def frame(body, tops, col):
-    """Body column `col` placed in its cell, the cell row its head's top goes on, and how many rows from the cell's top it draws over
-    the head (0: none)."""
+def on_chair(body, col):
+    """Body column `col` seated on a chair toward us: its upper body over the chair's legs."""
+    legs = body[:, BW * LEGS:BW * LEGS + BW]
+    return np.concatenate([body[:WAIST[col], BW * col:BW * col + BW], legs[:last_row(legs) + 1]])
+
+
+def frame(body, tops, col, chair):
+    """Body column `col` (with `chair`, seated on a chair toward us) placed in its cell, the cell row its head's top goes on, and how
+    many rows from the cell's top it draws over the head (0: none)."""
     cell, neck = column(body, tops, col)
+    if chair:
+        cell = on_chair(body, col)
     if col in BEHIND:
         y0 = NECK_BEHIND - neck
     else:
@@ -150,7 +162,7 @@ def main():
         shutil.copyfile(os.path.join(HERE, f'{k}-head.png'), os.path.join(out, 'heads', f'{k}.png'))
     placing, figures = [], {name: [] for name in SHEETS}
     for name, (cells, right) in SHEETS.items():
-        frames = [(col, face, *frame(body, meta['tops'], col)) for col, face in cells]
+        frames = [(col, face, *frame(body, meta['tops'], col, chair=name == 'chair-front')) for col, face in cells]
         sheet = np.concatenate([f[2][:, ::-1] if right else f[2] for f in frames], axis=1)
         Image.fromarray(sheet).save(os.path.join(out, 'body', f'{name}.png'), optimize=True)
         placing.append(f"  '{name}': {{ right: {'true' if right else 'false'}, frames: [{', '.join(f'[{face}, {hy}, {cover}]' for _, face, _, hy, cover in frames)}] }},")
@@ -159,7 +171,7 @@ def main():
             first = worn(cell, hy, cover, heads[k], face)
             ys, xs = np.nonzero((first[:, ::-1] if right else first)[:, :, 3])
             figures[name].append(f'[{ys.min()}, {xs.min()}, {xs.max() + 1}]')
-    hy = frame(body, meta['tops'], 2)[1]
+    hy = frame(body, meta['tops'], 2, chair=False)[1]
     boxes, people = [], []
     for k in meta['order']:
         ys, xs = np.nonzero(placed(heads[k][:, :HW], hy)[:, :, 3])

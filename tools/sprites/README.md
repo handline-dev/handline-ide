@@ -11,7 +11,8 @@ frame's head goes, each person's head and colours, where each person's figure is
 person together when it first draws them (`apps/web/src/town/dress.ts`).
 
 - Sheets: `walk-front`, `walk-back`, `walk-side` (standing, left foot, standing, right foot), `type-front`, `type-back`,
-  `sit-front`, `sit-back`, `sip-front` (the mug held, then lifted to the mouth three frames), `sofa-front`, `sofa-side`.
+  `sit-front`, `sit-back`, `sip-front` (the mug held, then lifted to the mouth three frames), `chair-front` (the same on a chair,
+  the legs down its front), `sofa-front`, `sofa-side`.
   Side sheets face right: the art faces left and is mirrored, heads too.
 
 ## The layers
@@ -21,8 +22,9 @@ colour of their `sweater` and, when not the body's grey, their `trousers`. Their
 
 - `body.png`: the headless body, 48x56 cells: 0 seated from behind, 1 seated with a mug, 2-4 walking toward the viewer
   (standing, left foot, right foot), 5-7 away, 8-10 to the left, 11 typing, 12 lifting the mug to the mouth, 13 seated to the
-  left with a mug on the lap, 14 typing from behind. Its sweater, trousers and hands are drawn in the fixed ramps
-  `people.py` names (`SWEATER`, `TROUSERS`, `SKIN`), which each person's colours replace.
+  left with a mug on the lap, 14 typing from behind, 15 the legs alone of one seated on a chair toward the viewer. Its sweater,
+  trousers and hands are drawn in the fixed ramps `people.py` names (`SWEATER`, `TROUSERS`, `SKIN`), which each person's colours
+  replace.
 - `<name>-head.png`: a person's head, 48x56 cells: toward the viewer, away, to the left, each placed where the others are
   (the face's skin over the same pixels, the chin on row 43). A head goes on the neck, its chin 4 rows down over it; what
   hangs below the chin (a scarf, braids) draws over the body.

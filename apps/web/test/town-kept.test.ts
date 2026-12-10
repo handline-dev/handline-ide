@@ -100,6 +100,18 @@ describe('keptRoom', () => {
     }
   });
 
+  it('offers the same office whether its people work or rest at their desks', () => {
+    const doing = (activity: Activity): House => {
+      const h = house(6, 0);
+      const people = h.people.map((p) => ({ ...p, activity, cached: true }));
+      return { ...h, lead: people[0], people };
+    };
+    for (const density of DENSITIES) {
+      const [work, rest] = [doing('working'), doing('resting')].map((h) => offerOf(fittedRoom({ house: h, density }), h)!);
+      expect(sameLayout(work, rest), density).toBe(true);
+    }
+  });
+
   it('marks each block of an office not arranged yet with its piece of the offer, as the office kept from it would', () => {
     for (const density of DENSITIES)
       for (const layout of [0, 18]) {

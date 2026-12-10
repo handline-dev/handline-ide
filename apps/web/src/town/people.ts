@@ -24,7 +24,7 @@ import { rowsHere } from '#src/town/visitors.ts';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
-import { DESK_TOP, SOFA_D, SOFA_TOP } from '#src/town/furniture.ts';
+import { DESK_TOP, OUT_SEAT, SOFA_D, SOFA_TOP } from '#src/town/furniture.ts';
 import { AHEAD, DESK_EDGE, figureOf, headOver, posed, STANDING, type PoseName, type Posed } from '#src/town/poses.ts';
 
 export const BUBBLE_PX = 19;
@@ -33,10 +33,9 @@ export const BUBBLE_PX = 19;
 
 /** How far a seated person's head stands over its chair's top, in picture pixels: low enough to leave the screen in view. */
 export const OVER_CHAIR = 25;
-/** The top of a desk chair's seat, in metres, and how much nearer than its sitter the seat's front edge is. */
-const CHAIR_SEAT_TOP = 0.25;
-const SEAT_FRONT = 0.08;
-/** How high the feet of one turned to the camera on a desk chair hang, in metres: under the seat, with the legs down. */
+/** How far before its seat the feet of one turned to the camera on a desk chair rest on the floor, in metres: just past the chair's foot. */
+const FEET_OUT = 0.12;
+/** How high the feet of one at a table hang, in metres: under the seat, with the legs down. */
 const CHAIR_SEAT = 0.1;
 /** How far over a head its name's bottom stays, in picture pixels: clear of the marks over it (Marks.tsx). */
 const NAME_OVER = 10;
@@ -146,14 +145,14 @@ type Drawing = { name: PoseName; pose: Posed; at: [number, number]; rule: Rule; 
 function facingUs(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, less: number) => Pick<Rule, 'a' | 'b'>): Drawing {
   const rule = byRowAt(place.z + 0.1, 0.05);
   if (place.how === 'table') return { name: 'type', pose: posed('type', 'front'), at: toPixel(place.x, CHAIR_SEAT, place.z + 0.1), rule };
+  // Its chair turned out from the desk: its body over the seat, its feet on the floor before the chair.
+  if (!place.down) {
+    const at: [number, number] = [toPixel(place.x, OUT_SEAT, place.z)[0], toPixel(place.x, 0, place.z + FEET_OUT)[1]];
+    return { name: 'chair', pose: posed('chair', 'front'), at, rule };
+  }
   const act = place.person.activity;
   const name = act === 'working' ? 'type' : act === 'resting' ? 'sip' : 'sit';
   const pose = posed(name, 'front');
-  // Its chair turned out from the desk: its lap on the seat, nothing of it under the seat's front edge, so the chair shows below it.
-  if (!place.down) {
-    const cut = toPixel(place.x, CHAIR_SEAT_TOP, place.z + SEAT_FRONT)[1];
-    return { name, pose, at: toPixel(place.x, CHAIR_SEAT, place.z + 0.1), rule, more: { cut } };
-  }
   const [cx, edge] = toPixel(place.x, DESK_TOP, place.z + ACROSS_SEAT);
   return { name, pose, at: [cx, edge - DESK_EDGE + pose.sheet.cell[1] - 1], rule };
 }

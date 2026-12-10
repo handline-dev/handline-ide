@@ -99,7 +99,7 @@ export const workDesk = piece(
     F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP, mouse: 0.34 });
     if (deco === 'plant') F.plant({ put, x: x + 0.07, z: z - 0.3, y: F.DESK_TOP, size: 0.24 });
     if (deco === 'mug') G.mug({ put, x: x + 0.06 + (seat % 2) * 0.03, z: z - 0.14, y: F.DESK_TOP, n: seat });
-    F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned });
+    F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned, out: turned });
     G.packed({ put, p, x, z, across: false });
     if (sits) ctx.places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned });
   },
