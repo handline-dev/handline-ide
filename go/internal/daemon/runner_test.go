@@ -31,6 +31,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 )
@@ -626,6 +627,36 @@ func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(dir, ".claude.json"))
 	if json.Unmarshal(b, &cfg) != nil || !cfg.Projects[rhome].Trusted || !cfg.Onboarded {
 		t.Fatalf("the runner's account config does not trust the session's folder %s: %s", rhome, b)
+	}
+}
+
+// A session launched on a runner is kept from that machine's key folders: the master names them in its own store, which another home
+// path or user name puts elsewhere, and the runner names its own instead, in the sandbox's list and in a Read rule alike.
+func TestARunnersSessionIsKeptFromItsOwnKeyFolders(t *testing.T) {
+	master, node, rhome, hl, _ := masterWithRunnerAs(t, nil, func(*runner.Config) {})
+	mine, theirs := protected.RootFor(rhome), protected.RootFor(master.cfg.Home)
+	out := filepath.Join(rhome, "hidden.txt")
+	master.nodes.Launch = func(n, agent string, params map[string]any) (*nodes.Launched, error) {
+		rule := "Read(/" + filepath.Join(theirs, joined.NS) + "/**)"
+		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", `printf '%s %s' "$HIDE" '` + rule + `' > ` + out + `; sleep 60`},
+			Env: []string{"HIDE=" + filepath.Join(theirs, "founder-keys")}}, nil
+	}
+	rn, _ := master.nodes.Runner(node)
+	if _, err := rn.Open("bob", rhome, hl+" launch bob"); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	for end := time.Now().Add(hangWait); time.Now().Before(end) && len(got) == 0; time.Sleep(100 * time.Millisecond) {
+		got, _ = os.ReadFile(out)
+	}
+	want := filepath.Join(mine, "founder-keys") + " Read(/" + filepath.Join(mine, joined.NS) + "/**)"
+	if string(got) != want {
+		t.Fatalf("the session was told to hide %q, want %q", got, want)
+	}
+	for _, ns := range []string{"founder-keys", joined.NS} {
+		if st, err := os.Stat(filepath.Join(mine, ns)); err != nil || !st.IsDir() {
+			t.Errorf("the runner's %s folder is not there to hide: %v", ns, err)
+		}
 	}
 }
 

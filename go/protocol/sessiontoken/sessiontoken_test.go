@@ -116,6 +116,21 @@ func TestTheFounderKey(t *testing.T) {
 	}
 }
 
+// A session is kept from every folder that holds a key or a device token, and each is there to hide before a launch names it.
+func TestTheHiddenFoldersHoldEveryKeyAndToken(t *testing.T) {
+	tk := tokens(t, nil)
+	tk.EnsureKeyFolders()
+	for i, ns := range []string{FounderNS, "secrets", RelayNS, "master"} {
+		dir := filepath.Join(tk.Store.Root, ns)
+		if got := tk.HiddenFolders(); i >= len(got) || got[i] != dir {
+			t.Fatalf("%s is not hidden: %v", ns, got)
+		}
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			t.Errorf("%s was not made: %v", dir, err)
+		}
+	}
+}
+
 func TestIsClaude(t *testing.T) {
 	for p, want := range map[string]bool{"/usr/local/bin/claude": true, "/opt/tools/share/claude/versions/2.1/claude-bin": true,
 		"/usr/bin/node": false, "": false, "/x/@anthropic-ai/claude-code/cli.js": true} {

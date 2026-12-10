@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { memoryPair, type Transport } from '@handline/client';
-import { ensureToken, founderKeyFile, NoFounderKey, pairSelf, stillPaired, TokenFile } from '#src/pair.ts';
+import { deviceTokenFile, ensureToken, founderKeyFile, NoFounderKey, pairSelf, stillPaired, TokenFile } from '#src/pair.ts';
 
 /** A daemon's local socket: founder hello with the right key, device.pair, device.redeem, devices.list. */
 function daemon(key: string) {
@@ -40,6 +40,51 @@ function daemon(key: string) {
 
 test('the key file is where the daemon keeps it, one folder per home', () => {
   assert.equal(founderKeyFile('/Users/a', '/Users/a/.handline'), '/Users/a/.config/handline/protected/-Users-a--handline/founder-keys/key'); // local-ref-ok
+});
+
+test('the device token is kept beside the founder key, in the folder agent sessions may not read, one per data folder', () => {
+  const app = deviceTokenFile('/u/a', '/u/a/.handline', '/u/a/data');
+  assert.match(app, /^\/u\/a\/\.config\/handline\/protected\/-u-a--handline\/founder-keys\/device-[0-9a-f]{12}$/);
+  assert.equal(deviceTokenFile('/u/a', '/u/a/.handline', '/u/a/data'), app);
+  assert.notEqual(deviceTokenFile('/u/a', '/u/a/.handline', '/u/a/dev-data'), app);
+});
+
+test('a fresh pairing writes the token only to the protected store, and a restart reuses it', async (t) => {
+  const user = fs.mkdtempSync(path.join(os.tmpdir(), 'pair-'));
+  t.after(() => fs.rmSync(user, { recursive: true, force: true }));
+  const old = path.join(user, 'userData', 'device.json');
+  const g = daemon('K');
+  const d = { readKey: () => 'K', open: g.open, name: 'x' };
+  const start = () => {
+    const file = new TokenFile(deviceTokenFile(user, path.join(user, '.handline'), path.dirname(old)));
+    file.adopt(old);
+    return ensureToken({ d, file, wait: async () => undefined });
+  };
+  assert.equal(await start(), 'tok1');
+  assert.equal(fs.existsSync(old), false);
+  const kept = deviceTokenFile(user, path.join(user, '.handline'), path.dirname(old));
+  assert.deepEqual(fs.readdirSync(path.dirname(kept)), [path.basename(kept)]);
+  assert.equal(fs.statSync(kept).mode & 0o777, 0o600);
+  assert.equal(await start(), 'tok1');
+  assert.equal(g.devices.length, 1);
+});
+
+test('a token an older app kept in its data folder is moved to the protected store once and its file deleted', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pair-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const old = path.join(dir, 'device.json');
+  new TokenFile(old).write({ token: 'tok1', device: 'd1' });
+  const file = new TokenFile(path.join(dir, 'store', 'device'));
+  file.adopt(old);
+  assert.deepEqual(file.read(), { token: 'tok1', device: 'd1' });
+  assert.equal(fs.existsSync(old), false);
+  const g = daemon('K');
+  g.devices.push('d1');
+  assert.equal(await ensureToken({ d: { readKey: () => 'K', open: g.open, name: 'x' }, file, wait: async () => undefined }), 'tok1');
+  new TokenFile(old).write({ token: 'stale', device: 'd0' });
+  file.adopt(old);
+  assert.deepEqual(file.read(), { token: 'tok1', device: 'd1' }, 'a token kept in the store is not replaced by a leftover');
+  assert.equal(fs.existsSync(old), false);
 });
 
 test('pairSelf proves the key, asks for a code and trades it for a token; no key file is its own error', async () => {

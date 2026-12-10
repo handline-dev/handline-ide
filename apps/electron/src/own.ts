@@ -15,7 +15,7 @@ import { commands, daemonPath, Owner, pathTimedOut, resolveClaude, type Cmd } fr
 import { joinedOf } from '#src/joined.ts';
 import { LatePair, spawnDetached } from '#src/own-spawn.ts';
 import { answers, lockHolder, stopLeftovers } from '#src/leftovers.ts';
-import { ensureToken, founderKeyFile, once, TokenFile, type PairDeps } from '#src/pair.ts';
+import { deviceTokenFile, ensureToken, founderKeyFile, once, TokenFile, type PairDeps } from '#src/pair.ts';
 import { grant } from '#src/grant.ts';
 import { onTailnet } from '#src/tailnet.ts';
 import { type Ask } from '#src/ask.ts';
@@ -305,6 +305,22 @@ function freshOf(given: string | null | undefined, now: string | null, give: (t:
   return now ? give(now) : null;
 }
 
+/** The app's device token in the protected store, with the one an older app left in its data folder moved there; while the store
+ * cannot be written, that old file, so the app keeps its pairing. */
+function keptToken(userHome: string, home: string, log: number): TokenFile {
+  const data = app.getPath('userData');
+  const tokens = new TokenFile(deviceTokenFile(userHome, home, data));
+  const old = path.join(data, 'device.json');
+  try {
+    tokens.adopt(old);
+    return tokens;
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    fs.writeSync(log, `${new Date().toISOString()} app: the device token is not in the protected store yet: ${why}\n`);
+    return fs.existsSync(old) ? new TokenFile(old) : tokens;
+  }
+}
+
 export function ownDaemon(o: OwnOptions): Own {
   const log = fs.openSync(daemonLogPath(), 'a');
   const userHome = os.homedir();
@@ -352,7 +368,7 @@ export function ownDaemon(o: OwnOptions): Own {
   logChanges(owner, log);
   draw();
   // The key stays in this process; the page gets the device token only, from its own origin's top frame.
-  const tokens = new TokenFile(path.join(app.getPath('userData'), 'device.json'));
+  const tokens = keptToken(userHome, o.home, log);
   let token: string | null = tokens.read()?.token ?? null;
   let ownHost: string | null = null;
   let failure: string | null = null;

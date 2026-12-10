@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/homefiles"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -385,7 +386,8 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	out := map[string]any{"argv": homefiles.Swap(got.Argv, r.Home, home), "env": homefiles.Swap(got.Env, r.Home, home),
-		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "trust": got.Trust, "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir}
+		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "trust": got.Trust, "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir,
+		"protected": swap(protected.RootFor(r.Home), r.Home, home)} // its key folders, as the swaps left them: the runner names its own
 	if h := got.Hold; h != nil {
 		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": homefiles.Swap(h.Init, r.Home, home), "secret": h.Secret}
 	}

@@ -1,7 +1,7 @@
 // Package protected is the protected store: what only the founder may say, kept where no agent can write it.
-// It lives outside the handline home, under ~/.config/handline/protected, which an agent's
-// sandbox does not list as writable; reading is open, but for its secrets folder (kit/secrets), which sessions are kept from. It holds
-// decisions, and there the founder's secrets for agents' sessions; no account credential belongs here.
+// It lives outside the handline home, under ~/.config/handline/protected, which an agent's sandbox does not list as writable; reading is
+// open, but for the folders of keys, tokens and secrets (sessiontoken HiddenFolders). It holds decisions and the founder's secrets for
+// agents' sessions; no account credential belongs here.
 // Put and Delete also refuse when $HANDLINE_AGENT names an agent, so where the sandbox is off the answer is still no from here:
 // a convenience, not the lock; the lock is the location.
 package protected

@@ -347,12 +347,12 @@ func Changed(was, now map[string]Stamp) (changed, gone []string) {
 }
 
 // Swap is v with every path under from in its texts (a string, or one in a list or map) made the same path under to: from as a whole
-// path, not the tail of a longer one.
+// path, not the tail of a longer one. A permission rule's absolute path, Read(//p/**), counts as a whole path too.
 func Swap(v any, from, to string) any {
 	if from == "" || from == to {
 		return v
 	}
-	re := regexp.MustCompile(`(^|[^\w./-])` + regexp.QuoteMeta(from) + `(/|[^\w-]|$)`)
+	re := regexp.MustCompile(`(^|[^\w./-]|\(/)` + regexp.QuoteMeta(from) + `(/|[^\w-]|$)`)
 	one := func(s string) string {
 		if !strings.Contains(s, from) {
 			return s

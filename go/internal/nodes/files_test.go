@@ -26,4 +26,7 @@ func TestPathsUnderTheMastersHomeAreTheRunnersAndAttachmentsAreFound(t *testing.
 	if got := swap("in /m/home. and /x/m/home/y", "/m/home", "/r/h"); got != "in /r/h. and /x/m/home/y" {
 		t.Fatalf("%q", got)
 	}
+	if got := swap(`["Read(//m/hm/k/**)","Read(/x/m/hm)"]`, "/m/hm", "/r/h"); got != `["Read(//r/h/k/**)","Read(/x/m/hm)"]` {
+		t.Fatalf("a permission rule's path: %q", got)
+	}
 }

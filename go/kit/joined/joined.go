@@ -9,6 +9,9 @@ import (
 
 const ns, name = "master", "credential"
 
+// NS is the store folder of what a home keeps of its masters, device tokens among it: a session is kept from reading it.
+const NS = ns
+
 // Master is the master's address, the certificate fingerprint pinned at join ("" for a plain door), the device token that is this
 // machine's credential there, its device id, and when it joined; Node and Number are the master's node id and master number as its
 // hello last said them (0 before one did).
