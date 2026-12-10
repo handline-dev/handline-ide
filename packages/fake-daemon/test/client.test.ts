@@ -159,7 +159,7 @@ test('scrollback pages in by absolute index', async () => {
   client.close();
 });
 
-test('a stale prompt answer sends nothing and names the open prompt', async () => {
+test('an answer to a prompt that ended sends nothing and says how it ended', async () => {
   const { client, daemon } = setup();
   await client.start();
   await client.startSession(A);
@@ -169,12 +169,15 @@ test('a stale prompt answer sends nothing and names the open prompt', async () =
   await client.sendKeys(A, 'esc'); // the prompt closes
   await client.sendInput(A, 'again');
   daemon.settle();
-  const [p2] = await client.openPrompts(A);
   const before = daemon.sessions.get(A)!.received.length;
   await assert.rejects(
     client.answerPrompt(A, p1.id, '1'),
-    (e: RpcError) => e.code === 'stale_prompt' && (e.data!.current as { id: string }).id === p2.id,
+    (e: RpcError) =>
+      e.code === 'refused' &&
+      e.data!.gate === 'prompt_settled' &&
+      (e.data!.prompt as { answer_label: string }).answer_label === 'Withdrawn',
   );
+  await assert.rejects(client.answerPrompt(A, 'never-raised', '1'), (e: RpcError) => e.code === 'not_found');
   assert.equal(daemon.sessions.get(A)!.received.length, before);
   client.close();
 });

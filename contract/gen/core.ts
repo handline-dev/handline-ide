@@ -1581,11 +1581,10 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
 
 export const PROTOCOL = 1;
 
-export type ErrorCode = "not_found" | "refused" | "stale_prompt" | "daemon_busy" | "bad_request" | "internal" | "daemon_down";
+export type ErrorCode = "not_found" | "refused" | "daemon_busy" | "bad_request" | "internal" | "daemon_down";
 export const RPC_CODES: { [K in ErrorCode]: number | null } = {
   not_found: -32001,
   refused: -32002,
-  stale_prompt: -32003,
   daemon_busy: -32004,
   bad_request: -32600,
   internal: -32603,

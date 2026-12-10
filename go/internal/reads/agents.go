@@ -429,7 +429,7 @@ func orNil(m map[string]any, k string) any {
 	return nil
 }
 
-// OpenPrompt is openPrompt for the code that answers one: the Prompt a stale answer carries.
+// OpenPrompt is the agent's open prompt as the spec's Prompt, as a view draws it.
 func (e *Env) OpenPrompt(name string) (any, error) { return e.openPrompt(name) }
 
 // openPrompt is the agent's open prompt as the spec's Prompt, while the screen watch has refreshed it within promptStaleS.

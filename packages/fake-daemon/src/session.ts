@@ -49,6 +49,8 @@ export interface Session {
   holder: InputHolder;
   unheld?: [number, number]; // the size before the viewers' first resize while nobody held the input
   prompt: Prompt | null;
+  /** How each prompt that closed ended, by its id: what prompt.answer's prompt_settled refusal carries. */
+  ended?: Record<string, { answer_label: string; answer_by: string | null }>;
   structured?: boolean; // played as a structured session by the transcript
   terminalHold?: 'asked' | 'on'; // agent.open_terminal's: asked mid-turn, or this session runs in a terminal until it ends
   queue: (() => void)[]; // the scripted turn, one step per tick

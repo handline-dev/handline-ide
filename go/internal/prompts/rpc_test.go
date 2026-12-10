@@ -36,25 +36,6 @@ func refusal(t *testing.T, err error, code string) *rpc.Error {
 
 func mustErr(_ any, err error) error { return err }
 
-func TestAStalePromptGetsTheCurrentOneAndNothingIsDone(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	register(t, e)
-	call, b := ask(t, e, "go vet ./...")
-	re := refusal(t, mustErr(answers(e, "not-the-open-one", "allow")), "stale_prompt")
-	if re.Data["current"] == nil {
-		t.Fatalf("a stale answer is told the current prompt: %v", re.Data)
-	}
-	if _, err := answers(e, b.Fingerprint, "allow"); err != nil {
-		t.Fatal(err)
-	}
-	reply(t, call)
-	re = refusal(t, mustErr(answers(e, b.Fingerprint, "allow")), "stale_prompt")
-	if re.Data["current"] != nil {
-		t.Fatalf("with no prompt open there is no current one: %v", re.Data)
-	}
-}
-
 func TestAKeyAHookQuestionDoesNotOfferIsABadRequest(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)

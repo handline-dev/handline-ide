@@ -48,7 +48,6 @@
   "internal/prefs/prefs.go": {"reads": 3, "writes": 1},
   "internal/prompts/alwaysrule.go": {"reads": 1, "writes": 0},
   "internal/prompts/answer.go": {"reads": 0, "writes": 1},
-  "internal/prompts/answered.go": {"reads": 0, "writes": 1},
   "internal/prompts/hookask.go": {"reads": 2, "writes": 3},
   "internal/proposalwrites/doers.go": {"reads": 1, "writes": 1},
   "internal/proposalwrites/propose.go": {"reads": 1, "writes": 0},

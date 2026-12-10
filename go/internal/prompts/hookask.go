@@ -336,21 +336,21 @@ func (e *Env) touch(id, now int64, q *question) (bool, error) {
 // answerHook hands the founder's choice to the call waiting on row.
 func (e *Env) answerHook(row *Block, c Choice) (bool, string) {
 	if !e.hooks.waiting(row.ID) {
-		return e.record(row, false, row.Agent+": the question is no longer waiting - nothing sent")
+		return false, row.Agent + ": the question is no longer waiting - nothing sent"
 	}
 	rule := ""
 	if c.Always { // kept whole before the call is let go, so a failure leaves the question to answer again
 		if rule = e.hooks.rule(row.ID); rule != "" {
 			if err := e.keepRule(row.Agent, rule); err != nil {
-				return e.record(row, false, row.Agent+": the rule was not kept - nothing sent: "+err.Error())
+				return false, row.Agent + ": the rule was not kept - nothing sent: " + err.Error()
 			}
 		} else if err := e.keepGrants(row.Agent, row.Grant()); err != nil {
-			return e.record(row, false, row.Agent+": the grant was not kept - nothing sent: "+err.Error())
+			return false, row.Agent + ": the grant was not kept - nothing sent: " + err.Error()
 		}
 	}
 	ch := e.hooks.take(row.ID)
 	if ch == nil {
-		return e.record(row, false, row.Agent+": the question is no longer waiting - nothing sent")
+		return false, row.Agent + ": the question is no longer waiting - nothing sent"
 	}
 	said := row.Agent + ": denied"
 	switch {
@@ -366,7 +366,7 @@ func (e *Env) answerHook(row *Block, c Choice) (bool, string) {
 		said = row.Agent + ": allowed"
 	}
 	// Recorded before the call is let go: the view it writes on closing reads the answer (answered_at) to end the waits it stood for.
-	ok, said := e.record(row, true, said)
+	ok, said := e.delivered(row, c, said)
 	ch <- Decision{Allow: c.Yes, Note: c.Note, Rule: rule, Answer: c.Answer}
 	return ok, said
 }

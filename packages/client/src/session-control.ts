@@ -40,7 +40,7 @@ export abstract class SessionControl {
   async openPrompts(agent: string): Promise<Prompt[]> {
     return (await this.call('prompt.list', { agent })).prompts;
   }
-  /** Names the prompt answered: a changed prompt is refused as `stale_prompt` (data.current is the open one) and nothing is sent. */
+  /** Names the prompt answered: one already answered or gone is refused, gate `prompt_settled` (data.prompt says how it ended), and nothing is sent. */
   answerPrompt(agent: string, prompt: string, choice: string | { text: string }) {
     return this.call('prompt.answer', { agent, prompt, choice });
   }

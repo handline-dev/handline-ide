@@ -21,7 +21,7 @@ func testEnv(t *testing.T) *Env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	e := New(db, home, &reads.Env{DB: db, Home: home, Started: time.Now()})
+	e := New(db, home)
 	e.Refresh = refreshInTests
 	return e
 }
@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 
 func openPrompt(t *testing.T, e *Env, agent string) map[string]any {
 	t.Helper()
-	p, err := e.Reads.OpenPrompt(agent)
+	p, err := (&reads.Env{DB: e.DB, Home: e.Home, Started: time.Now()}).OpenPrompt(agent)
 	if err != nil {
 		t.Fatal(err)
 	}

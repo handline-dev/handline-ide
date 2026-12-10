@@ -1,21 +1,22 @@
-// Package prompts is the one prompt an agent's screen shows, kept as a row the bridge reads and answers.
+// Package prompts is an agent's questions to a person, one open at a time, each kept as a prompt_blocks row the app reads and answers.
 //
-// The screen watch judges each agent's screen once and keeps a prompt_blocks row for what it shows: a permission prompt, an
-// AskUserQuestion, or a plain dialog, never two at once, in that priority. Answering presses keys only for what a fresh read of
-// the screen shows now: a prompt whose panel text, or (for a permission prompt) hook wait id, no longer matches the row is refused.
+// A row is raised by the call that asks and waits on it: the PermissionRequest hook's permission.ask, or a Chat session's stream. An
+// answer names its row by id and is handed to that call; an answer to a row already answered or gone is refused as settled, with how
+// it ended.
 package prompts
 
 import (
+	"context"
 	"crypto/sha1"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -29,10 +30,10 @@ type Env struct {
 	Home  string
 	Now   func() time.Time
 	Trust *team.Trust
-	// Reads draws the Prompt a stale answer carries.
-	Reads *reads.Env
 	// Refresh is how often a waiting hook call marks its question seen and looks for its agent having moved on; zero is StaleS/3 seconds.
 	Refresh time.Duration
+	// TakeBack is how long an answer to an open row no call waits on waits for a call to take it back; zero is StaleS seconds.
+	TakeBack time.Duration
 	// Changed is told agent's name once one of its prompt rows has opened or gone, so its view follows the card at once. Nil tells nothing.
 	Changed func(agent string)
 	// Chat is whether agent's session runs in Chat mode now, so its asks come on its stream and the hook's are not raised. Nil knows none.
@@ -45,6 +46,8 @@ type Env struct {
 	Stopping <-chan struct{}
 
 	hooks hookWaits
+	// answering makes an answer's hand-over and its record one step, so a second answer to the row finds it settled.
+	answering sync.Mutex
 	// graceMu guards graceFrom: by agent, when its asks were last given again (its Chat reader opened, or went with an ask waiting),
 	// so its open rows have StaleS from then to be taken back.
 	graceMu   sync.Mutex
@@ -107,16 +110,24 @@ type Block struct {
 	Answerable          bool
 	FirstSeen, LastSeen int64
 	GoneAt              sql.NullInt64
+	// AnsweredAt is when an answer reached its call; Label how the row ended and By who answered it.
+	AnsweredAt sql.NullInt64
+	AnswerOK   sql.NullBool
+	Label, By  sql.NullString
 }
 
-const blockCols = "id, agent, kind, fingerprint, title, panel, detail, wait_id, answerable, first_seen, last_seen, gone_at"
+// Settled is whether b is gone, or answered with the answer reaching its call: no answer reaches it any more.
+func (b *Block) Settled() bool { return b.GoneAt.Valid || b.AnsweredAt.Valid && b.AnswerOK.Valid && b.AnswerOK.Bool }
+
+const blockCols = "id, agent, kind, fingerprint, title, panel, detail, wait_id, answerable, first_seen, last_seen, gone_at, answered_at, " +
+	"answer_ok, answer_label, answer_by"
 
 func scanBlock(r interface{ Scan(...any) error }) (*Block, error) {
 	var b Block
 	var panel, detail string
 	var answerable int64
 	if err := r.Scan(&b.ID, &b.Agent, &b.Kind, &b.Fingerprint, &b.Title, &panel, &detail, &b.WaitID, &answerable,
-		&b.FirstSeen, &b.LastSeen, &b.GoneAt); err != nil {
+		&b.FirstSeen, &b.LastSeen, &b.GoneAt, &b.AnsweredAt, &b.AnswerOK, &b.Label, &b.By); err != nil {
 		return nil, err
 	}
 	b.Answerable = answerable != 0
@@ -149,6 +160,16 @@ func (e *Env) OpenBlockOf(agent string) (*Block, error) {
 	return b, nil
 }
 
+// named is agent's row whose id (fingerprint) is prompt, open or settled; nil when there is none.
+func (e *Env) named(agent, prompt string) (*Block, error) {
+	b, err := scanBlock(e.DB.QueryRowContext(context.Background(), "SELECT "+blockCols+
+		" FROM prompt_blocks WHERE agent = ? AND fingerprint = ? ORDER BY id DESC LIMIT 1", agent, prompt))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return b, err
+}
+
 func (e *Env) get(id int64) (*Block, error) {
 	b, err := scanBlock(e.DB.QueryRow("SELECT "+blockCols+" FROM prompt_blocks WHERE id = ?", id))
 	if err == sql.ErrNoRows {
@@ -175,13 +196,25 @@ func (e *Env) vendorOf(agent string) string {
 	return team.DefaultVendor
 }
 
-// StaleError is the refusal for an answer to a prompt that is not the one open now; current is that one, or nil.
-func StaleError(current any) *rpc.Error {
-	return &rpc.Error{RPCCode: -32003, Code: "stale_prompt", Message: "the prompt on screen is not the one answered; nothing was sent",
-		Data: map[string]any{"current": current}}
+// settledError is the refusal for an answer to row b, answered or gone: nothing was sent, and the prompt carries how it ended.
+func settledError(b *Block) *rpc.Error {
+	label, by := any(nil), any(nil)
+	if b.Label.Valid {
+		label = b.Label.String
+	}
+	if b.By.Valid && b.By.String != "" {
+		by = b.By.String
+	}
+	ended := "has ended"
+	if label != nil {
+		ended = "ended: " + b.Label.String
+	}
+	err := rpc.Refused("this prompt "+ended+"; nothing was sent", "prompt_settled", "")
+	err.Data["prompt"] = map[string]any{"id": b.Fingerprint, "answer_label": label, "answer_by": by}
+	return err
 }
 
 // New is the prompt code of one daemon.
-func New(db *sql.DB, home string, rd *reads.Env) *Env {
-	return &Env{DB: db, Home: home, Trust: team.NewTrust(home), Reads: rd}
+func New(db *sql.DB, home string) *Env {
+	return &Env{DB: db, Home: home, Trust: team.NewTrust(home)}
 }
