@@ -25,7 +25,6 @@ import (
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
-	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/agentload"
@@ -38,7 +37,7 @@ import (
 func (d *Daemon) wirePrompts() {
 	cfg, db := d.cfg, d.db
 	d.logins = newLogins(cfg)
-	d.prompts = prompts.New(db, cfg.Home, &reads.Env{DB: db, Home: cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion()})
+	d.prompts = prompts.New(db, cfg.Home)
 	d.prompts.Changed = cfg.PromptChanged
 	d.prompts.Started, d.prompts.Stopping = d.started, d.stop
 	d.prompts.Chat = func(agent string) bool {

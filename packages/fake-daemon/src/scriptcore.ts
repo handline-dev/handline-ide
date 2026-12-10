@@ -165,9 +165,15 @@ export class ScriptCore {
     });
   }
 
+  /** Closes s's prompt, kept as ended with label and who answered it (null for nobody). */
+  endPrompt(s: Session, label: string, by: string | null) {
+    if (s.prompt) s.ended = { ...s.ended, [s.prompt.id]: { answer_label: label, answer_by: by } };
+    s.prompt = null;
+  }
+
   answer(s: Session, key: string, actor: Actor) {
     if (s.prompt) this.host.emit('for_you', 'for_you.closed', { data: { kind: 'prompt', id: s.prompt.id, count: 0 } });
-    s.prompt = null;
+    this.endPrompt(s, key === '1' || key === 'allow' ? 'Allowed' : 'Denied', actor.name);
     if (key === '1') {
       s.queue = [
         () => {
@@ -190,7 +196,7 @@ export class ScriptCore {
 
   interruptTurn(s: Session, actor: Actor) {
     if (s.state === 'idle') return;
-    s.prompt = null;
+    this.endPrompt(s, 'Withdrawn', null);
     s.queue = [];
     this.write(s, '● Interrupted · What should Claude do instead?');
     this.setState(s, 'idle', actor);
@@ -296,7 +302,7 @@ export class ScriptCore {
   stopSession(s: Session, mode: unknown, actor: Actor) {
     if (mode !== 'exit' && mode !== 'close' && mode !== 'kill') throw badRequest('mode must be exit, close or kill', 'mode');
     if (!s.open) throw refused({ gate: 'state', reason: 'the agent has no open session' });
-    s.prompt = null;
+    this.endPrompt(s, 'Withdrawn', null);
     s.queue = [];
     s.open = false;
     if (s.terminalHold) s.structured = true; // the next session follows session_mode again

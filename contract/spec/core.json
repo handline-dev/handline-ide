@@ -4474,11 +4474,6 @@
     "message": "refused",
     "data": "RefusalData"
    },
-   "stale_prompt": {
-    "code": -32003,
-    "message": "stale_prompt",
-    "data": "{code, current: Prompt|null}; nothing was sent."
-   },
    "daemon_busy": {
     "code": -32004,
     "message": "daemon_busy",

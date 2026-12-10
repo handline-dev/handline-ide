@@ -4,18 +4,19 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// prompt.answer: the founder's allow or deny to a permission question an agent's hook is waiting on. prompt.list is the reads'. An
-// answer names the prompt by its id, the block's fingerprint. When the open prompt is another, nothing is done and the reply is
-// stale_prompt with the current one.
+// prompt.answer: a person's answer to a question an agent's call is waiting on. An answer names the prompt by its id, the row's
+// fingerprint, and reaches that row alone. A row already answered or gone is refused as prompt_settled, with how it ended.
 
-// Register adds prompt.answer.
+// Register adds prompt.answer and permission.ask. An answer may wait for its row's call (takeBack), so neither holds up the
+// connection's other calls.
 func Register(s *rpc.Server, e *Env) {
-	s.Register("prompt.answer", rpc.Method{Handler: e.answer})
+	s.Register("prompt.answer", rpc.Method{Waits: true, Handler: e.answer})
 	s.Register("permission.ask", rpc.Method{Waits: true, Handler: e.permissionAsk})
 }
 
@@ -86,37 +87,89 @@ func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	block, err := e.OpenBlockOf(name)
-	if err != nil {
-		return nil, err
-	}
-	if block == nil || block.Fingerprint != prompt {
-		current, err := e.Reads.OpenPrompt(name)
+	for try := 0; ; try++ {
+		block, err := e.awaited(c, name, prompt)
 		if err != nil {
 			return nil, err
 		}
-		return nil, StaleError(current)
-	}
-	pick, err := e.answerFor(block, choice)
-	if err != nil {
-		return nil, err
-	}
-	if pick.Always && !c.Caller.Allows("owner") { // it is a grant, and only the owner grants (access.grant)
-		return nil, rpc.Refused("only the owner can allow always: it keeps a grant or a rule for the agent's every session", "role", "")
-	}
-	if note, has := params["note"]; has {
-		text, ok := note.(string)
-		if !ok || !block.Waits() || block.Kind == "question" || pick.Yes {
-			return nil, bad("note is a deny's reason, for a permission question a call waits on", "note")
+		pick, err := e.answerFor(block, choice)
+		if err != nil {
+			return nil, err
 		}
-		pick.Note = strings.TrimSpace(text)
+		if pick.Always && !c.Caller.Allows("owner") { // it is a grant, and only the owner grants (access.grant)
+			return nil, rpc.Refused("only the owner can allow always: it keeps a grant or a rule for the agent's every session", "role", "")
+		}
+		if note, has := params["note"]; has {
+			text, ok := note.(string)
+			if !ok || !block.Waits() || block.Kind == "question" || pick.Yes {
+				return nil, bad("note is a deny's reason, for a permission question a call waits on", "note")
+			}
+			pick.Note = strings.TrimSpace(text)
+		}
+		pick.By, _ = c.Caller.Info["name"].(string)
+		res, err, again := e.deliver(block, pick)
+		if !again || try > 0 {
+			return res, err
+		}
 	}
-	ok, said := e.Answer(block.ID, pick)
-	if !ok {
-		return nil, rpc.Refused(said, "", "")
-	}
-	if err := e.recordAnswer(c, block, pick); err != nil {
-		return nil, err
-	}
-	return map[string]any{"accepted": true, "said": said}, nil
 }
+
+// deliver hands pick to the call waiting on block. again is that the call went meanwhile and left the row open for the call that asks
+// again (a Chat reader dropped): the answer waits for that one as for any row no call has yet.
+func (e *Env) deliver(block *Block, pick Choice) (res any, err error, again bool) {
+	e.answering.Lock()
+	defer e.answering.Unlock()
+	ok, said := e.Answer(block.ID, pick)
+	if ok {
+		return map[string]any{"accepted": true, "said": said}, nil, false
+	}
+	now, err := e.get(block.ID)
+	switch {
+	case err != nil:
+		return nil, err, false
+	case now != nil && now.Settled():
+		return nil, settledError(now), false
+	case now != nil && !now.GoneAt.Valid && now.Waits():
+		return nil, rpc.Refused(said, "", ""), true
+	}
+	return nil, rpc.Refused(said, "", ""), false
+}
+
+// awaited is agent's row named prompt once a call waits on it. A row open with no call yet (this daemon just started, and the call
+// that asks again has not taken it back) is waited for, TakeBack at most; a row no call takes back by then closes as Withdrawn. A row
+// answered or gone is the prompt_settled refusal, and one never raised not_found.
+func (e *Env) awaited(c *rpc.Conn, agent, prompt string) (*Block, error) {
+	wait := e.TakeBack
+	if wait == 0 {
+		wait = StaleS * time.Second
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		b, err := e.named(agent, prompt)
+		switch {
+		case err != nil:
+			return nil, err
+		case b == nil:
+			return nil, rpc.NotFoundError("no prompt " + prompt + " of " + agent)
+		case b.Settled():
+			return nil, settledError(b)
+		case !b.Waits() || e.hooks.waiting(b.ID):
+			return b, nil
+		case !time.Now().Before(deadline):
+			e.hooks.unlessWaited(b.ID, func() { err = e.closeRow(b.ID, e.now().Unix(), Withdrawn) })
+			if err != nil {
+				return nil, err
+			}
+			e.changed(agent)
+			continue // closed, or taken back at the last moment
+		}
+		select {
+		case <-c.Done():
+			return nil, rpc.Refused("the connection closed while the prompt waited for its call; nothing was sent", "", "")
+		case <-time.After(takeBackPoll):
+		}
+	}
+}
+
+// takeBackPoll is how often an answer looks for its row's call taking it back.
+const takeBackPoll = 100 * time.Millisecond

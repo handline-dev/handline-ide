@@ -12,7 +12,7 @@ import (
 
 // nextDaemon is the prompt code of a daemon started now on e's board, as after a restart.
 func nextDaemon(e *Env) *Env {
-	n := New(e.DB, e.Home, e.Reads)
+	n := New(e.DB, e.Home)
 	n.Refresh, n.Started = e.Refresh, time.Now()
 	return n
 }

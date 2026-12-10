@@ -213,8 +213,12 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const s = agent();
     script.gate(s, c);
     const open = s.prompt;
-    if (!open || open.id !== p.prompt)
-      throw new Failure('stale_prompt', 'That prompt is no longer the open one; nothing was sent.', { current: open });
+    if (!open || open.id !== p.prompt) {
+      const ended = s.ended?.[String(p.prompt)];
+      if (!ended) throw new Failure('not_found', `no prompt ${String(p.prompt)}`, { what: 'prompt' });
+      const reason = `this prompt ended: ${ended.answer_label}; nothing was sent`;
+      throw refused({ gate: 'prompt_settled', reason, data: { prompt: { id: p.prompt, ...ended } } });
+    }
     const keys = open.options.map((o) => o.key);
     const text = (p.choice as { text?: unknown } | null)?.text;
     let given: string[];

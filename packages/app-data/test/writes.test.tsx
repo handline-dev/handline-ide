@@ -387,7 +387,7 @@ describe('writes', () => {
   it('a stale prompt is refused, and the card gets the prompt that is open now', async () => {
     const current = { id: 'p2', agent: 'a', kind: 'permission', lines: [], options: [] };
     const stub = stubClient(() => {
-      throw new RpcError('stale_prompt', 'stale', { code: 'stale_prompt', current });
+      throw new RpcError('stale_prompt' as never, 'stale', { code: 'stale_prompt', current }); // an older daemon's code, until the app reads prompt_settled
     });
     const w = probe(() => useWrite('prompt.answer', 'a'));
     const { qc } = await mount(openStore(stub), w.node);
