@@ -3,7 +3,8 @@
 # `tools/test-go.sh --gates` runs what is not a package's test: go.mod tidy, dupl, a cgo-free build, the conformance fixtures.
 # `tools/test-go.sh --fakes` runs the fakes build (-tags fakes): its packages' tests, then the fixtures with the tick on.
 # tools/test.sh and tools/check.sh run all three; CI runs the packages in shards (tools/go-shard.sh) and each of the others in a job.
-# -race only when HANDLINE_GO_RACE=1, as the auditor sets it for a sha: a race build doubles the build cache, and every worktree runs this.
+# -race only when HANDLINE_GO_RACE=1, set for a sha on the packages a change touches (the nightly run on main covers them all): a race
+# build doubles the build cache, and every worktree runs this.
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here/../go" || exit 1
 if ! command -v go >/dev/null; then
@@ -34,7 +35,9 @@ nested="agentctl kit protocol data accounts taskboard scheduler"
 [ "${1:-}" = --gates ] && { gates=1; shift; }
 [ "${1:-}" = --fakes ] && { gates=1 fakes=1; shift; }
 run=()
-[ "${HANDLINE_GO_RACE:-}" = 1 ] && run=(-race)
+# The race build leaves the SQLite library (transpiled C, none of our code) without race and checkptr instrumentation: it
+# does most of the work in a test that opens a database, and instrumented it ran our heaviest packages 10 to 17 times slower.
+[ "${HANDLINE_GO_RACE:-}" = 1 ] && run=(-race "-gcflags=modernc.org/...=-race=false -d=checkptr=0")
 # A package's whole run, bounded where only a hang reaches: a loaded machine runs a slow package past go test's 10 minutes.
 run+=(-timeout 30m)
 if [ -z "$gates" ]; then
