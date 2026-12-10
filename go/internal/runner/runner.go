@@ -18,6 +18,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,6 +28,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/homefiles"
@@ -390,6 +392,38 @@ func (r *Runner) retire(addr string) {
 	}
 }
 
+// sameNetworkOnly is what a runner linked over the relay refuses its master: a live screen and an agent's web page, which never cross it.
+var sameNetworkOnly = map[string]bool{"runner.screen.attach": true, "runner.screen.input": true, "runner.port.open": true}
+
+// placeOnRelay asks the master for this machine's place on the relay once the link is up: a machine joined before its master signed
+// in is registered then, and every machine keeps the owner machines' keys as they are now, so it reaches a master that moved.
+func (r *Runner) placeOnRelay(l *rpc.Link) {
+	pub, err := hlclient.EncPub(r.cfg.Home)
+	if err != nil {
+		r.cfg.Log("runner: no key for the relay: %v", err)
+		return
+	}
+	_, has := accountsrv.Load(r.cfg.Home)
+	got, err := l.Call("device.relay", map[string]any{"enc_pub": pub, "renew": !has, "request_id": "relay-" + strconv.FormatInt(time.Now().UnixNano(), 10)},
+		hlclient.Quick)
+	if err != nil {
+		if e := (*rpc.Error)(nil); !errors.As(err, &e) || e.RPCCode != rpc.NoSuchMethod { // a master from before the relay
+			r.cfg.Log("runner: the master gave no place on the relay: %v", err)
+		}
+		return
+	}
+	place, _ := got["relay"].(map[string]any)
+	if err := hlclient.KeepRelay(r.cfg.Home, place); err != nil {
+		r.cfg.Log("runner: its place on the relay was not kept: %v", err)
+		return
+	}
+	if m, ok := joined.Of(r.cfg.Home); ok {
+		r.mu.Lock()
+		r.cfg.Master.Keys = m.Keys
+		r.mu.Unlock()
+	}
+}
+
 // linkIdle is how long the link waits for the master's next call before it dials again; the master drops an idle one after an hour.
 const linkIdle = rpc.IdleTimeout + time.Minute
 
@@ -398,8 +432,18 @@ const linkIdle = rpc.IdleTimeout + time.Minute
 func (r *Runner) linkOnce() (up bool, err error) {
 	m := r.master()
 	ws, err := hlclient.DialMaster(m.Addr, m.Fingerprint)
-	if err != nil {
-		return false, err
+	relayed := false
+	if err == nil {
+		hlclient.LetRelayGo(r.cfg.Home)
+	} else {
+		rws, rerr := hlclient.DialRelayDoor(r.cfg.Home, "/rpc", nil)
+		if rerr != nil {
+			if !errors.Is(rerr, hlclient.ErrNoRelay) {
+				err = fmt.Errorf("%w; over the relay: %w", err, rerr)
+			}
+			return false, err
+		}
+		ws, relayed = rws, true
 	}
 	var l *rpc.Link
 	l = rpc.NewLink(rpc.NewWSTransport(ws), func(method string, p map[string]any) (any, error) {
@@ -411,6 +455,9 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		r.wg.Add(1)
 		r.mu.Unlock()
 		defer r.wg.Done()
+		if relayed && sameNetworkOnly[method] {
+			return nil, rpc.Refused(rpc.SameNetworkOnly, "relay", "")
+		}
 		switch method { // a stream's notices go up this link, and end with it
 		case "runner.attach":
 			return r.attach(p, l.Notify)
@@ -450,7 +497,12 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		agents = append(agents, a)
 	}
 	r.mu.Unlock()
-	r.cfg.Log("runner: linked to the master at %s", m.Addr)
+	if relayed {
+		r.cfg.Log("runner: linked to the master over the relay")
+	} else {
+		r.cfg.Log("runner: linked to the master at %s", m.Addr)
+	}
+	go r.placeOnRelay(l)
 	if err := joined.ClearRemoved(r.cfg.Home); err != nil {
 		r.cfg.Log("runner: %v", err)
 	}

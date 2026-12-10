@@ -21,6 +21,8 @@ type Master struct {
 	Node        string `json:"node,omitempty"`
 	Number      int64  `json:"number,omitempty"`
 	Version     string `json:"version,omitempty"` // the master's Handline version as its last hello said: a kept build of it runs at start
+	// Keys are the cluster's owner machines' public keys (base64url X25519), any of which this machine takes as its master over the relay.
+	Keys []string `json:"keys,omitempty"`
 }
 
 // Of is the master home joined; false when it joined none.

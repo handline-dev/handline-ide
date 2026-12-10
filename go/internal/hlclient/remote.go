@@ -14,28 +14,51 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/protected"
 )
 
 // Join redeems a pairing link's code at the master it names, as this machine: name, kind (mac or server), node id and machine
-// (sysres.MachineID). The connection is pinned to the link's fingerprint. What it answers is kept in home's protected store; a machine
-// the master knows already keeps the node it had there, which becomes home's node id.
+// (sysres.MachineID). The master's door is tried first, pinned to the link's fingerprint; when it cannot be reached and the link carries
+// the relay, the master is reached there, sealed to its key. What it answers is kept in home's protected store; a machine the master
+// knows already keeps the node it had there, which becomes home's node id.
 func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 	if protected.InAgentSession() { // checked before the code is spent: its token could not be kept
 		return joined.Master{}, protected.ErrNotTheFounder
 	}
-	addr, code, fp, err := ParseLink(link)
+	l, err := ReadLink(link)
 	if err != nil {
 		return joined.Master{}, err
 	}
-	ws, err := DialMaster(addr, fp)
-	if err != nil {
+	addr, code, fp := l.Addr, l.Code, l.FP
+	var ws *websocket.Conn
+	viaRelay := false
+	if l.Direct {
+		ws, err = DialMaster(addr, fp)
+	}
+	if ws == nil && l.Ticket != "" {
+		var done func()
+		var rerr error
+		if ws, done, rerr = joinOverRelay(home, l); rerr != nil {
+			if err == nil {
+				return joined.Master{}, rerr
+			}
+			return joined.Master{}, fmt.Errorf("%w; over the relay: %w", err, rerr)
+		}
+		viaRelay = true
+		defer done()
+	} else if err != nil {
 		return joined.Master{}, err
 	}
 	defer ws.Close()
+	pub, err := EncPub(home)
+	if err != nil {
+		return joined.Master{}, err
+	}
 	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "device.redeem", "params": map[string]any{
-		"code": code, "name": name, "kind": kind, "node": node, "machine": machine, "request_id": "join-" + node + "-" + fmt.Sprint(time.Now().UnixNano())}}
+		"code": code, "name": name, "kind": kind, "node": node, "machine": machine, "enc_pub": pub,
+		"request_id": "join-" + node + "-" + fmt.Sprint(time.Now().UnixNano())}}
 	ws.SetWriteDeadline(time.Now().Add(Quick))
 	if err := ws.WriteJSON(req); err != nil {
 		return joined.Master{}, err
@@ -43,9 +66,10 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 	ws.SetReadDeadline(time.Now().Add(Quick))
 	var reply struct {
 		Result struct {
-			Token  string `json:"token"`
-			Device string `json:"device"`
-			Node   string `json:"node"`
+			Token  string         `json:"token"`
+			Device string         `json:"device"`
+			Node   string         `json:"node"`
+			Relay  map[string]any `json:"relay"`
 		} `json:"result"`
 		Error *struct {
 			Message string         `json:"message"`
@@ -80,10 +104,55 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 		}
 	}
 	m := joined.Master{Addr: addr, Fingerprint: fp, Token: reply.Result.Token, Device: reply.Result.Device, At: time.Now().Unix()}
+	if viaRelay {
+		m.Keys = []string{l.MasterKey}
+	}
 	if err := joined.Keep(home, m); err != nil {
 		return lost(err)
 	}
+	if err := KeepRelay(home, reply.Result.Relay); err != nil {
+		return lost(err)
+	}
+	// A machine that reached its master over the relay has no other way back to it: without its own place there it is not joined.
+	if _, ok := accountsrv.Load(home); viaRelay && !ok {
+		return lost(fmt.Errorf("the master joined %s but gave it no place on the relay (the account server did not answer it)", name))
+	}
+	m, _ = joined.Of(home)
 	return m, nil
+}
+
+// Link is a pairing link read: the master's door and code, the certificate fingerprint to pin, whether the door can be trusted
+// directly, and the relay it carries when its master is signed in: the master's public key, a one-time ticket and the account server
+// ("" for Handline's own).
+type Link struct {
+	Addr, Code, FP                   string
+	Direct                           bool
+	MasterKey, Ticket, AccountServer string
+}
+
+// ReadLink reads a pairing link as ParseLink does; a door it cannot trust is still a link when the relay is on it, which is then the
+// only way to the master: the master's key, not the address, is what the join trusts there.
+func ReadLink(link string) (Link, error) {
+	addr, code, fp, err := ParseLink(link)
+	var l Link
+	if u, perr := url.Parse(strings.TrimSpace(link)); perr == nil {
+		q := u.Query()
+		if u.Scheme == "http" || u.Scheme == "https" {
+			q, _ = url.ParseQuery(u.Fragment)
+		}
+		l.MasterKey, l.Ticket, l.AccountServer = q.Get("nk"), q.Get("tk"), q.Get("as")
+		if code == "" {
+			code = q.Get("pair")
+			if u.Scheme == "handline" {
+				code = q.Get("code")
+			}
+		}
+	}
+	if err != nil && (l.MasterKey == "" || l.Ticket == "" || code == "") {
+		return Link{}, err
+	}
+	l.Addr, l.Code, l.FP, l.Direct = addr, code, fp, err == nil
+	return l, nil
 }
 
 // ParseLink reads a pairing link: the browser link device.pair gives (http(s)://host:port/#pair=code, with &fp= on a self-made
