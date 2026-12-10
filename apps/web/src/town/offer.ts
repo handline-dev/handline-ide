@@ -15,12 +15,26 @@ const around = (rs: Rect[]): Rect =>
 
 /** `room`, drawn for `house`, as the daemon keeps it; null for one with no pieces (the HQ). */
 export function offerOf(room: Room, house: House): OfficeLayout | null {
+  return offered(room, house)?.offer ?? null;
+}
+
+/** `room` as offerOf keeps it, and `room` with each piece's blocks carrying the id the offer gives it: a piece is found by its blocks
+ *  before the office is arranged too. The same office drawn again is the same blocks in the same order (keptRoom). */
+export function offered(room: Room, house: House): { offer: OfficeLayout; room: Room } | null {
   const kept = keptOf(room);
   if (!kept) return null;
   const { put } = pen({ people: crew(house), dark: new Set(), places: [], decisions: house.turn, seats: [] });
   const spans = redraw(put, kept, SQUARE);
+  const blocks = [...room.blocks];
+  spans.forEach(([from, to], i) => {
+    for (let j = from; j < to; j++) blocks[j] = { ...blocks[j], piece: `p${i + 1}` };
+  });
+  return { offer: offerOfKept(kept, put.blocks, spans), room: { ...room, blocks } };
+}
+
+function offerOfKept(kept: Kept, drawn: Block[], spans: [number, number][]): OfficeLayout {
   const pieces = kept.pieces.map(({ kind, args }, i) => {
-    const blocks = put.blocks.slice(...spans[i]);
+    const blocks = drawn.slice(...spans[i]);
     const bounds = blocks.length ? around(blocks.map(rectOf)) : { x0: 0, z0: 0, x1: 0, z1: 0 };
     return { id: `p${i + 1}`, kind, args, shift: [0, 0], solid: blocks.filter((b) => b.solid).map(rectOf), bounds };
   });
@@ -32,7 +46,7 @@ export function offerOf(room: Room, house: House): OfficeLayout | null {
     entry: kept.entry,
     flip: kept.flip === true,
     floor: { x0: 0, z0: 0, x1: kept.w, z1: kept.d - FRONT },
-    fixed: kept.fixed as unknown as OfficeLayout['fixed'],
+    fixed: kept.fixed,
     fixed_solid: kept.fixed.filter((b) => b.solid).map(rectOf),
     pieces,
     next: pieces.length,
@@ -46,10 +60,10 @@ export function keptOfLayout(layout: OfficeLayout): Kept {
   const fixed = layout.fixed as unknown as Kept['fixed'];
   return {
     fixed,
-    pieces: layout.pieces.map(({ kind, args, shift }) => ({
+    pieces: layout.pieces.map(({ kind, args, shift, pins }) => ({
       at: fixed.length,
       kind,
-      args: args as { [k: string]: Json },
+      args: (pins?.length ? { ...args, pins: pins.map((p) => p.kind) } : args) as { [k: string]: Json },
       shift: [shift[0] ?? 0, shift[1] ?? 0],
     })),
     flip,

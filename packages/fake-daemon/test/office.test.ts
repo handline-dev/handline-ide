@@ -68,3 +68,25 @@ test('a change places a kind, refuses one onto another, and its undo puts the of
   );
   client.close();
 });
+
+test('a thing hangs on a board as the founder, a full easel refuses another, and it comes down', async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const workspace = daemon.spaces.list()[0].key;
+  const easel = { id: 'p2', kind: 'easel', args: {}, shift: [0, 0], solid: [], bounds: { x0: 2, z0: 0, x1: 2.4, z1: 0.3 } };
+  await client.call('office.offer', { workspace, layout: { ...layout(4), pieces: [...layout(4).pieces, easel] }, request_id: 'h-1' });
+  const pin = { kind: 'picture' as const, ref: 'a1', title: 'Plan' };
+  await client.call('office.change', { workspace, base: 1, ops: [{ op: 'hang', piece: 'p2', pin }], request_id: 'h-2' });
+  const hung = (await client.call('office.get', { workspace })).layout?.pieces[1].pins;
+  assert.deepEqual(
+    hung?.map((p) => [p.id, p.kind, p.by]),
+    [['h1', 'picture', 'human']],
+  );
+  await assert.rejects(
+    client.call('office.change', { workspace, base: 2, ops: [{ op: 'hang', piece: 'p2', pin }], request_id: 'h-3' }),
+    /full/,
+  );
+  await client.call('office.change', { workspace, base: 2, ops: [{ op: 'unhang', piece: 'p2', pin_id: 'h1' }], request_id: 'h-4' });
+  assert.deepEqual((await client.call('office.get', { workspace })).layout?.pieces[1].pins, []);
+  client.close();
+});

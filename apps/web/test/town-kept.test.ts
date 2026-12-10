@@ -3,7 +3,7 @@ import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { DENSITIES, fittedRoom } from '#src/town/fit.ts';
 import { keptOf, keptRoom } from '#src/town/kept.ts';
-import { keptOfLayout, offerOf, sameLayout } from '#src/town/offer.ts';
+import { keptOfLayout, offered, offerOf, sameLayout } from '#src/town/offer.ts';
 import { SQUARE, type Room } from '#src/town/room.ts';
 import { placeOf } from '#src/town/steady.ts';
 import { footprints } from '#src/town/scene3d.ts';
@@ -98,5 +98,19 @@ describe('keptRoom', () => {
       expect(sorted(again), density).toEqual(sorted(room));
       expect(where(again), density).toEqual(where(room));
     }
+  });
+
+  it('marks each block of an office not arranged yet with its piece of the offer, as the office kept from it would', () => {
+    for (const density of DENSITIES)
+      for (const layout of [0, 18]) {
+        const h = house(6, layout);
+        const dark = new Set(['p2']);
+        const made = offered(fittedRoom({ house: h, dark, density, layout }), h)!;
+        const ids = made.offer.pieces.map((p) => p.id);
+        const again = keptRoom({ kept: keptOfLayout(made.offer), house: h, dark, ids });
+        const tagged = (r: Room) => r.blocks.map((b) => JSON.stringify(b)).sort();
+        expect(tagged(made.room), `${density} ${layout}`).toEqual(tagged(again));
+        expect(new Set(made.room.blocks.flatMap((b) => (b.piece ? [b.piece] : []))), `${density} ${layout}`).toEqual(new Set(ids));
+      }
   });
 });

@@ -43,6 +43,8 @@ import type { Tilt } from '#src/town/OfficePicture.tsx';
 import { pitchAt, tiltAt, useTilt } from '#src/town/tilt.ts';
 import { EDIT_PITCH } from '#src/town/view.ts';
 import { ArrangeBar, ArrangeFloor, ArrangeOver, ArrangeTray, TRAY_H } from '#src/town/Arrange.tsx';
+import { Hanging, hangsOn } from '#src/town/Hanging.tsx';
+import type { Office as KeptOffice } from '@handline/client';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
@@ -123,7 +125,7 @@ export function Inside(props: Props) {
       </InBar>
       {/* Until the worker hands over the first drawing, the pane stays empty. */}
       {drawn ? (
-        <InRoom {...props} crowd={crowd} office={office} drawn={drawn} editing={editing} onDone={() => setArranging(false)} />
+        <InRoom {...props} crowd={crowd} office={office} drawn={drawn} held={held} editing={editing} onDone={() => setArranging(false)} />
       ) : (
         <div className="relative flex min-h-0 flex-1" />
       )}
@@ -141,9 +143,10 @@ function InRoom({
   crowd,
   office,
   drawn,
+  held,
   editing,
   onDone,
-}: Props & { crowd: Crowd; office: Office; drawn: Drawn; editing: Held | null; onDone: () => void }) {
+}: Props & { crowd: Crowd; office: Office; drawn: Drawn; held: KeptOffice | null; editing: Held | null; onDone: () => void }) {
   const [pane, [pw, ph]] = useSize();
   // Arranged, the people fade and the camera tilts down to the floor's squares at the room's middle (tilt.ts); `seen` is the room as
   // that camera has it.
@@ -241,9 +244,13 @@ function InRoom({
     founder.go(entry, () => setLeaving(founder.get()?.at ?? entry));
   };
 
-  const pointAtRoom = (what: 'move' | 'leave' | 'click', at?: [number, number]) => {
+  // The board, easel or screen whose pins are open (Hanging.tsx).
+  const [pinned, setPinned] = useState<string | null>(null);
+  const pointAtRoom = (what: 'move' | 'leave' | 'click', at?: [number, number], piece?: string | null) => {
     if (what === 'leave' || !at) return cursor.out();
     if (what === 'move') return cursor.over(...at);
+    if (piece && hangsOn(held, piece, drawn.plan.offer)) return setPinned(piece);
+    setPinned(null);
     setSought(null);
     // Stopped beside someone, the founder turns to them.
     founder.go((office.shown() ?? drawn).ground.toFloor(...at), () => {
@@ -328,6 +335,17 @@ function InRoom({
                 </div>
               </MotionsOf>
               {!demo && t === 0 && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
+              {held && pinned && t === 0 && (
+                <Hanging
+                  key={pinned}
+                  held={held}
+                  piece={pinned}
+                  people={house.people}
+                  toPixel={drawn.ground.toPixel}
+                  scale={scale}
+                  onClose={() => setPinned(null)}
+                />
+              )}
             </>
           )}
         </Followed>

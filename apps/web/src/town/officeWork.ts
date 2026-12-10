@@ -21,7 +21,7 @@ import type { Screen } from '#src/town/monitors.tsx';
 import { highestOn, touches } from '#src/town/officeShape.ts';
 import type { Block } from '#src/town/room.ts';
 import { keptRoom } from '#src/town/kept.ts';
-import { keptOfLayout, offerOf, type OfficeLayout } from '#src/town/offer.ts';
+import { keptOfLayout, offered, type OfficeLayout } from '#src/town/offer.ts';
 
 /** What an office is drawn from: `dark`, the keys, comma-joined, whose screens stay dark till they sit; `arranged`, the layout the
  *  founder arranged at its version, which it is drawn from instead of the density and layout, null when nobody has. */
@@ -74,9 +74,12 @@ export type Shot = {
 /** The office for `input`, laid out now; `shot` places what is in it as seen from a place. */
 export function officeOf({ house, dark, density, layout, arranged }: Input) {
   const darkSet = new Set(dark ? dark.split(',') : []);
-  const laid = arranged
-    ? keptRoom({ kept: keptOfLayout(arranged.layout), house, dark: darkSet, ids: arranged.layout.pieces.map((p) => p.id) })
-    : fittedRoom({ house, dark: darkSet, density, layout });
+  // Not arranged yet, the office drawn is the one offered, its pieces carrying the offer's ids.
+  const generated = arranged ? null : fittedRoom({ house, dark: darkSet, density, layout });
+  const made = generated && offered(generated, house);
+  const laid = generated
+    ? (made?.room ?? generated)
+    : keptRoom({ kept: keptOfLayout(arranged!.layout), house, dark: darkSet, ids: arranged!.layout.pieces.map((p) => p.id) });
   const yard = yardOf(withHelpers(laid));
   const fitted = inLine(yard, house.visitors ?? []);
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.
@@ -124,7 +127,7 @@ export function officeOf({ house, dark, density, layout, arranged }: Input) {
     front: { geometry: geometryOf({ ...range, blocks: wallBlocks }, doors), blocks: wallBlocks, doors },
     flags,
     tags,
-    offer: arranged ? null : offerOf(laid, house),
+    offer: made?.offer ?? null,
   };
   /** What falls where from place `stop`. */
   const shot = (stop: number): Shot => {

@@ -76,6 +76,8 @@ const town = unit(import.meta.dirname, {
     'settings/DeviceControls.tsx',
     'settings/data/devices.ts',
     'chat/agent/BackgroundItem.tsx',
+    // a picture hung in an office opens in the chat's picture viewer, and a file saves as a chat's does
+    'chat/MessageImages.tsx',
   ],
 });
 

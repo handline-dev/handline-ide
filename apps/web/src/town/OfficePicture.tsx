@@ -43,8 +43,8 @@ export function OfficePicture({
   scale: number;
   seeThrough: boolean;
   tilt: Tilt;
-  /** The pointer moving over it or clicking, at that pixel of the picture as placed, or leaving it. */
-  onPoint?: (what: 'move' | 'leave' | 'click', at?: [number, number]) => void;
+  /** The pointer moving over it or clicking, at that pixel of the picture as placed, or leaving it; a click, with the piece under it. */
+  onPoint?: (what: 'move' | 'leave' | 'click', at?: [number, number], piece?: string | null) => void;
   /** Instead, while the office is arranged: the pointer pressed, moved, let go or lost, at that pixel (null off the picture); pressed,
    *  with the kept layout's piece under it (null none). */
   onPress?: (what: 'down' | 'move' | 'up' | 'cancel', at: [number, number] | null, piece: string | null) => void;
@@ -99,7 +99,7 @@ export function OfficePicture({
   };
   const point = (what: 'move' | 'click', e: MouseEvent<HTMLCanvasElement>) => {
     const p = at(e);
-    if (p) onPoint?.(what, p);
+    if (p) onPoint?.(what, p, what === 'click' ? pieceUnder(e) : null);
     else if (what === 'move') onPoint?.('leave');
   };
   const press = (what: 'down' | 'move' | 'up' | 'cancel', e: PointerEvent<HTMLCanvasElement>) => {

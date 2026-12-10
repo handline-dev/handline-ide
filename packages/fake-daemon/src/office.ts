@@ -2,8 +2,9 @@
 // (move, place and remove, a piece moved or placed kept on the floor and off the others), their history, the undo of the last and a
 // reset. Each change tells the office topic.
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/contract';
-import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficeRect, Workspace } from '@handline/contract';
+import type { Actor, Office, OfficeChange, OfficeLayout, OfficeOp, OfficePiece, OfficeRect, Workspace } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
+import { OWNER } from '#src/names.ts';
 
 interface Kept {
   version: number;
@@ -86,7 +87,8 @@ export class FakeOffices {
     const from = k.arranged ?? k.offered;
     if (!from) throw refused({ gate: 'state', reason: 'nothing was offered to start from' });
     const ops = (p.ops ?? []) as OfficeOp[];
-    const after = ops.reduce(applied, { ...from, placed: [] as string[], moved: [] as string[] });
+    const by = { key: owner ? OWNER : actor.name, at: this.host.iso() };
+    const after = ops.reduce((l, op) => applied(l, op, by), { ...from, placed: [] as string[], moved: [] as string[] });
     for (const id of after.moved) {
       const why = misplaced(after, id);
       if (why) throw refused({ gate: 'state', reason: why });
@@ -146,9 +148,9 @@ const shifted = (r: OfficeRect, [sx, sz]: number[]): OfficeRect => ({
   z1: r.z1 + sz * OFFICE_SQUARE,
 });
 
-/** `l` with `op` done: a move by squares as shown (the other way along x when mirrored), a kind placed with its footprint's left back
- *  square on `at`, or a removal. */
-function applied(l: Working, op: OfficeOp): Working {
+/** `l` with `op` done by `by`: a move by squares as shown (the other way along x when mirrored), a kind placed with its footprint's left
+ *  back square on `at`, a removal, a thing hung or taken down, a lock or a share. */
+function applied(l: Working, op: OfficeOp, by: { key: string; at: string }): Working {
   if (op.op === 'place') {
     const kind = OFFICE_CATALOG.find((c) => c.id === op.kind);
     if (!kind || !op.at) throw badRequest(`no kind ${String(op.kind)}`, 'ops');
@@ -162,10 +164,33 @@ function applied(l: Working, op: OfficeOp): Working {
   }
   if (!l.pieces.some((x) => x.id === op.piece)) throw refused({ gate: 'state', reason: `there is no piece ${String(op.piece)}` });
   if (op.op === 'remove') return { ...l, pieces: l.pieces.filter((x) => x.id !== op.piece) };
-  if (op.op !== 'move' || !op.by) throw badRequest('the fake daemon moves, places and removes only', 'ops');
+  if (op.op !== 'move') return { ...l, ...pinned(l, op, by) };
+  if (!op.by) throw badRequest('move needs by', 'ops');
   const [dc, dr] = [l.flip ? -op.by[0] : op.by[0], op.by[1]];
   const pieces = l.pieces.map((x) => (x.id === op.piece ? { ...x, shift: [(x.shift[0] ?? 0) + dc, (x.shift[1] ?? 0) + dr] } : x));
   return { ...l, pieces, moved: [...l.moved, op.piece!] };
+}
+
+/** The office's pieces and next pin with `op` done on its piece: hang, unhang, lock, unlock or share. */
+function pinned(l: Working, op: OfficeOp, by: { key: string; at: string }): Pick<OfficeLayout, 'pieces' | 'next_pin'> {
+  const p = l.pieces.find((x) => x.id === op.piece)!;
+  const pins = p.pins ?? [];
+  const holds = OFFICE_CATALOG.find((c) => c.piece === (p.kind === 'teamBoard' ? 'board' : p.kind) && 'holds' in c);
+  let next = l.next_pin ?? 0;
+  let now: OfficePiece;
+  if (op.op === 'hang') {
+    if (!holds || !op.pin) throw refused({ gate: 'state', reason: `nothing hangs on ${p.id}` });
+    if (pins.length >= (p.kind === 'board' || p.kind === 'teamBoard' ? 12 : 1))
+      throw refused({ gate: 'state', reason: `${p.id} is full: take something down first` });
+    next++;
+    now = { ...p, pins: [...pins, { id: `h${next}`, ...op.pin, by: by.key, at: by.at }] };
+  } else if (op.op === 'unhang') {
+    if (!pins.some((x) => x.id === op.pin_id)) throw refused({ gate: 'state', reason: `${p.id} holds no ${String(op.pin_id)}` });
+    now = { ...p, pins: pins.filter((x) => x.id !== op.pin_id) };
+  } else if (op.op === 'lock' || op.op === 'unlock') now = { ...p, lock: op.op === 'lock' };
+  else if (op.op === 'share') now = { ...p, shared: op.on === true };
+  else throw badRequest(`no op ${op.op}`, 'ops');
+  return { pieces: l.pieces.map((x) => (x.id === p.id ? now : x)), next_pin: next };
 }
 
 /** Why piece `id` cannot stand where it is in `l`: off the floor or on another's footprint; null when it can. */
