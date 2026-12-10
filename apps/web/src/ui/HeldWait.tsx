@@ -1,7 +1,7 @@
 // A delete the daemon holds for a running turn: who it waits for, Stop now (proposal.apply_now) and Cancel (proposal.withdraw). The call
 // that asked keeps waiting and gives the one result.
 import type { Proposal } from '@handline/client';
-import { useNameOf, useRead, useWrite } from '@handline/app-data';
+import { unlessSettled, useNameOf, useRead, useWrite } from '@handline/app-data';
 import { CircleStop, Hourglass } from 'lucide-react';
 import { useState } from 'react';
 import { Button, useAction } from '#src/ui/Button.tsx';
@@ -58,7 +58,7 @@ export function HeldFooter({ p, stopText, cancelText, close }: { p: Proposal; st
         icon={<CircleStop size={14} />}
         busy={stop.busy}
         disabled={cancel.busy}
-        onClick={() => void stop.go(() => now.mutateAsync({ proposal: p.id }))}
+        onClick={() => void stop.go(() => now.mutateAsync({ proposal: p.id }).catch(unlessSettled))}
       >
         {stopText}
       </Button>

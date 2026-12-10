@@ -42,7 +42,7 @@ export const questionText = (p: Prompt) => {
 };
 
 function Card({ agent, p }: { agent: string; p: Prompt }) {
-  const a = usePromptAnswer(agent, p, undefined);
+  const a = usePromptAnswer(agent, p);
   const permission = p.kind === 'permission';
   let title: string;
   if (permission) {
@@ -180,7 +180,6 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
               )}
             </div>
           )}
-          {a.changed && <p className="text-xs text-danger">Prompt changed · not sent</p>}
         </div>
       </div>
       {shown}

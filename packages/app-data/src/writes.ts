@@ -2,12 +2,12 @@
 // A method in none of the four lists fails the guard test, so a new write is decided by a person before it ships.
 import { navOf } from '@handline/app-core/shared';
 import { taskAfter, type TaskEdit, type TaskVerb } from '@handline/app-core/tasks';
-import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Proposal, Settings, SettingsList, Task } from '@handline/client';
+import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Prompt, Proposal, Settings, SettingsList, Task } from '@handline/client';
 import { edit, provisionalId, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter } from '#src/account-after.ts';
 import { accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
-import { classify } from '#src/errors.ts';
+import { classify, isSettled } from '#src/errors.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
 import { keyOf, qk } from '#src/reads.ts';
 import { placeTask } from '#src/task-lists.ts';
@@ -259,6 +259,11 @@ const settings: Record<string, Patch> = {
   },
 };
 
+const changedProposal = (e: unknown) => {
+  const f = classify(e);
+  return f.kind === 'refused' && f.gate === 'proposal_changed';
+};
+
 const askedDirty = (e: unknown) => {
   const f = classify(e);
   return f.kind === 'refused' && f.gate === 'dirty';
@@ -296,19 +301,32 @@ export const patches: Record<string, Patch> = {
   'task.seen': { quiet: true },
   // A worktree that holds work is refused until the person answers; the screen asks, so no error line is raised.
   'agent.retire': { asks: askedDirty },
-  // A prompt the person answers: a stale one is refused and the card shows the prompt that is open now.
+  'workspace.delete': { asks: askedDirty },
+  // An answer to a prompt that has ended: its card goes.
   'prompt.answer': {
+    asks: isSettled,
     fail: (c, p, e) => {
-      const current = (e as { code?: string; data?: { current?: unknown } }).data?.current;
-      if ((e as { code?: string }).code !== 'stale_prompt') return false;
-      const agent = as<{ agent: string }>(p).agent;
-      c.qc.setQueryData(qk.prompts(c.d, agent), { prompts: current ? [current] : [] });
-      edit<{ prompt: unknown }>({ qc: c.qc, key: qk.agent(c.d, agent), fn: (d) => ({ ...d, prompt: current ?? null }) });
+      if (!isSettled(e)) return false;
+      const { agent, prompt } = as<{ agent: string; prompt: string }>(p);
+      edit<List<'prompts', Prompt>>({
+        qc: c.qc,
+        key: qk.prompts(c.d, agent),
+        fn: listOf('prompts', (l) => l.filter((x) => x.id !== prompt)),
+      });
+      edit<{ prompt?: Prompt | null }>({
+        qc: c.qc,
+        key: qk.agent(c.d, agent),
+        fn: (d) => (d.prompt?.id === prompt ? { ...d, prompt: null } : d),
+      });
       return true;
     },
   },
+  // A held change that ended meanwhile: trying again cannot help.
+  'proposal.apply_now': { asks: isSettled },
+  'proposal.withdraw': { asks: isSettled },
   // A decide on a proposal that changed or settled meanwhile: the refusal carries the proposal as it is now, and the card shows that.
   'proposal.decide': {
+    asks: (e) => isSettled(e) || changedProposal(e),
     fail: (c, _p, e) => {
       void c.qc.invalidateQueries({ queryKey: qk.hrs(c.d) });
       const proposal = (e as { data?: { proposal?: Proposal } }).data?.proposal;

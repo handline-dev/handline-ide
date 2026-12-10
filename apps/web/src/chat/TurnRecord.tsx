@@ -88,16 +88,14 @@ export function Step({ i }: { i: TranscriptItem }) {
     const command = i.prompt?.command ?? null;
     const gist = commandGist(command);
     const a = i.answer;
-    const ended = i.open
-      ? 'your turn'
-      : a && 'label' in a && a.label
-        ? `${a.label}${a.by ? ` by ${a.by}` : ''}`
-        : 'answered in the terminal';
+    const answered = a && `${a.label}${a.by ? ` by ${a.by}` : ''}`;
+    const ended = i.open ? 'your turn' : answered;
     return (
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-xs text-muted">
           <span className={i.open ? 'text-warning' : 'text-fg'}>Asked to use {i.prompt?.tool ?? 'a tool'}</span>
-          {gist && ` · ${gist}`} · {ended}
+          {gist && ` · ${gist}`}
+          {ended && ` · ${ended}`}
         </p>
         {command && <Code text={command} />}
       </div>

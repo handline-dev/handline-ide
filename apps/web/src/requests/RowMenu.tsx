@@ -1,6 +1,6 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
 import { bulkNames, bulkOf, laterChoices, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
-import { useNameOf, useWrite } from '@handline/app-data';
+import { unlessSettled, useNameOf, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -141,7 +141,10 @@ export function useRowActions() {
           const subject = viewRow(x.p)?.proposal?.subject;
           return {
             keys: x.keys,
-            run: () => decide.mutateAsync({ proposal: x.proposal, decision, ...(decision === 'approve' && subject ? { subject } : {}) }),
+            run: () =>
+              decide
+                .mutateAsync({ proposal: x.proposal, decision, ...(decision === 'approve' && subject ? { subject } : {}) })
+                .catch(unlessSettled),
           };
         }),
       ),

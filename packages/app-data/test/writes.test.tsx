@@ -384,17 +384,22 @@ describe('writes', () => {
     expect(log.indexOf('end b2')).toBeLessThan(log.indexOf('end a1'));
   });
 
-  it('a stale prompt is refused, and the card gets the prompt that is open now', async () => {
+  it('an answer to a prompt that has ended takes only that card away, and raises no error', async () => {
     const current = { id: 'p2', agent: 'a', kind: 'permission', lines: [], options: [] };
+    const ended = { id: 'p1', answer_label: 'Allowed', answer_by: 'laptop' };
     const stub = stubClient(() => {
-      throw new RpcError('stale_prompt' as never, 'stale', { code: 'stale_prompt', current }); // an older daemon's code, until the app reads prompt_settled
+      throw new RpcError('refused', 'this prompt ended', { code: 'refused', gate: 'prompt_settled', prompt: ended });
     });
     const w = probe(() => useWrite('prompt.answer', 'a'));
-    const { qc } = await mount(openStore(stub), w.node);
-    qc.setQueryData(qk.prompts(D, 'a'), { prompts: [{ ...current, id: 'p1' }] });
+    const store = openStore(stub);
+    const { qc } = await mount(store, w.node);
+    qc.setQueryData(qk.prompts(D, 'a'), { prompts: [{ ...current, id: 'p1' }, current] });
+    qc.setQueryData(qk.agent(D, 'a'), { prompt: { ...current, id: 'p1' } });
     act(() => w.get().mutate({ agent: 'a', prompt: 'p1', choice: '1' }));
     await until(() => w.get().isError, 'the refusal');
     expect(qc.getQueryData(qk.prompts(D, 'a'))).toEqual({ prompts: [current] });
+    expect(qc.getQueryData(qk.agent(D, 'a'))).toEqual({ prompt: null });
+    expect(store.error).toBeNull();
     expect(stub.count('prompt.answer')).toBe(1);
   });
 });

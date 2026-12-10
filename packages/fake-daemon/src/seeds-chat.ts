@@ -357,6 +357,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
         options: [],
         since: iso(-20),
       },
+      answer: { label: 'Withdrawn', by: '', at: iso(-20) },
     });
     d.chat.seed(ARCH, {
       from: ME,

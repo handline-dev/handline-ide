@@ -136,6 +136,7 @@ export function seedChat(chat: FakeChat, at: string): void {
     kind: 'prompt',
     open: false,
     prompt: { id: 'p1', agent: A, kind: 'permission', tool: 'Bash', command: 'git status', lines: [], options: [], since: ago(46) },
+    answer: { label: 'Withdrawn', by: '', at: ago(46) },
   });
   chat.seedItem(A, { at: ago(48), kind: 'tool', tool: 'Read', text: 'docs/notes.md' });
   chat.seedItem(A, {
@@ -153,7 +154,7 @@ export function seedChat(chat: FakeChat, at: string): void {
       ],
       since: ago(28),
     },
-    answer: { label: 'Gaps', by: me, at: ago(27) },
+    answer: { label: 'Answered', note: 'Gaps', by: me, at: ago(27) },
   });
   chat.seedItem(A, {
     at: ago(47),

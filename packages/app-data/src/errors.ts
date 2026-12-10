@@ -42,6 +42,17 @@ export function classify(e: unknown): Failure {
   }
 }
 
+/** A press that came after its ask had ended (answered, decided or gone elsewhere): a result, not a failure; nothing was sent. */
+export const isSettled = (e: unknown): boolean => {
+  const f = classify(e);
+  return f.kind === 'refused' && (f.gate === 'prompt_settled' || f.gate === 'proposal_settled');
+};
+
+/** A call's `catch` where an ask that has ended already is as good as done. */
+export const unlessSettled = (e: unknown): void => {
+  if (!isSettled(e)) throw e;
+};
+
 /** The sentence a refusal or failure shows, with the gate's hint in brackets. */
 export function sentence(f: Failure): string {
   switch (f.kind) {

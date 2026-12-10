@@ -1,5 +1,5 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
-import { classify, sentence, useProposals, useWrite } from '@handline/app-data';
+import { classify, isSettled, sentence, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core/requests';
 import { Check, Play, Settings, X } from 'lucide-react';
@@ -97,6 +97,7 @@ export function ProposalAnswers({
       },
       {
         onError: (e) => {
+          if (isSettled(e)) return; // the card shows how it ended
           const f = classify(e);
           if (f.kind === 'refused' && f.gate === 'proposal_changed') {
             setChanged(true);

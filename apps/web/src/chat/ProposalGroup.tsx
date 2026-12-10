@@ -1,7 +1,7 @@
 // One settings change asked of several agents (groupSameChange): a row per agent with its old and new value, a box to leave it out,
 // and one Deny all and one Allow for the boxes still ticked.
 import { changeRows } from '@handline/app-core/requests';
-import { sentence, classify, useNameOf, useWrite } from '@handline/app-data';
+import { sentence, classify, isSettled, useNameOf, useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check } from 'lucide-react';
 import { useState } from 'react';
@@ -52,6 +52,7 @@ export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<num
             approve ? { proposal: p.id, decision: 'approve', subject: p.subject } : { proposal: p.id, decision: 'reject' },
           );
         } catch (e) {
+          if (isSettled(e)) continue; // its card shows how it ended
           toast(`Couldn't answer ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
         }
       }
