@@ -40,8 +40,8 @@ export type ScreenBox = {
 };
 
 export type ScreenInput = {
-  /** button: a device's button (sim only); rotate: turns the device (sim only). */
-  kind: "mouse" | "wheel" | "key" | "text" | "button" | "rotate";
+  /** button: a device's button (sim only); rotate: turns the device (sim only); nav: moves the page as a browser's own bar does (browser only). */
+  kind: "mouse" | "wheel" | "key" | "text" | "button" | "rotate" | "nav";
   /** mouse: move, down or up; key: down or up. */
   action?: "move" | "down" | "up";
   x?: number;
@@ -64,6 +64,10 @@ export type ScreenInput = {
   name?: "home" | "back" | "appswitch";
   /** A rotate event's: the way the device turns to. */
   to?: "portrait" | "left" | "right" | "upsidedown";
+  /** A nav event's: back or forward in the page's history, reload, stop its loading, or open url. */
+  go?: "back" | "forward" | "reload" | "stop" | "open";
+  /** A nav open's address, whole with its scheme (https://example.com): the app's bar makes one from what is typed. */
+  url?: string;
 };
 
 export interface ScreenMethods {

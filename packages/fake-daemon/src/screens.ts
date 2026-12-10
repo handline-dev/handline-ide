@@ -69,6 +69,7 @@ export class FakeScreens {
     if (method === 'screen.close') return this.close({ agent, source, who, ok });
     const kind = (p.event as { kind?: unknown } | undefined)?.kind;
     if ((kind === 'button' || kind === 'rotate') && source !== 'sim') throw badRequest('a page has no buttons to press or turn', 'event');
+    if (kind === 'nav' && source !== 'browser') throw refused({ gate: 'unsupported', reason: 'a device has no address to move' });
     return ok('sent');
   }
 

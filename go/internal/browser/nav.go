@@ -22,31 +22,52 @@ func (p *Page) where() (string, error) {
 	return strings.TrimSpace(w.Title + "  " + w.URL), nil
 }
 
-// Go moves by steps in the page's history (-1 is back) and waits for the page there to load.
-func (p *Page) Go(steps int) (string, error) {
-	raw, err := p.c.call("Page.getNavigationHistory", nil)
-	if err != nil {
-		return "", err
+// history is the page's history on c, and where in it the page is.
+type history struct {
+	Current int `json:"currentIndex"`
+	Entries []struct {
+		ID  int    `json:"id"`
+		URL string `json:"url"`
+	} `json:"entries"`
+}
+
+func historyOf(c *conn) (history, error) {
+	var h history
+	raw, err := c.call("Page.getNavigationHistory", nil)
+	if err == nil {
+		err = json.Unmarshal(raw, &h)
 	}
-	var h struct {
-		Current int `json:"currentIndex"`
-		Entries []struct {
-			ID  int    `json:"id"`
-			URL string `json:"url"`
-		} `json:"entries"`
-	}
-	if err := json.Unmarshal(raw, &h); err != nil {
-		return "", err
-	}
+	return h, err
+}
+
+// can is whether the history has a page steps away (-1 is back).
+func (h history) can(steps int) bool {
 	to := h.Current + steps
-	if to < 0 || to >= len(h.Entries) {
+	return to >= 0 && to < len(h.Entries)
+}
+
+// goTo starts the move by steps in c's page's history (-1 is back) and says the index it moves to.
+func goTo(c *conn, steps int) (history, int, error) {
+	h, err := historyOf(c)
+	if err != nil {
+		return h, 0, err
+	}
+	if !h.can(steps) {
 		word := "forward"
 		if steps < 0 {
 			word = "back"
 		}
-		return "", errors.New("there is no page to go " + word + " to")
+		return h, 0, errors.New("there is no page to go " + word + " to")
 	}
-	if _, err := p.c.call("Page.navigateToHistoryEntry", map[string]any{"entryId": h.Entries[to].ID}); err != nil {
+	to := h.Current + steps
+	_, err = c.call("Page.navigateToHistoryEntry", map[string]any{"entryId": h.Entries[to].ID})
+	return h, to, err
+}
+
+// Go moves by steps in the page's history (-1 is back) and waits for the page there to load.
+func (p *Page) Go(steps int) (string, error) {
+	h, to, err := goTo(p.c, steps)
+	if err != nil {
 		return "", err
 	}
 	for end := time.Now().Add(loadWithin); ; time.Sleep(50 * time.Millisecond) {

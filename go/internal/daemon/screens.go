@@ -139,7 +139,7 @@ func (p pages) Open(agent string) bool { return p(agent) }
 // pageGivenBack gives the agent the tasks it asked a person on with its page, now that their hold of it ended, saying where the page is.
 func (d *Daemon) pageGivenBack(agent, name string) {
 	line := name + " gave back the page"
-	if url := d.screenAbout(agent, "browser")["url"]; url != "" {
+	if url, _ := d.screenAbout(agent, "browser")["url"].(string); url != "" {
 		line += " at " + url
 	}
 	if _, err := taskwrites.PageGivenBack(d.db, d.cfg.Home, d.teller(), agent, line); err != nil {

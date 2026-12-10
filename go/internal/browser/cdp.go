@@ -23,11 +23,12 @@ type conn struct {
 }
 
 type message struct {
-	ID     int             `json:"id"`
-	Method string          `json:"method"`
-	Params json.RawMessage `json:"params"`
-	Result json.RawMessage `json:"result"`
-	Error  *struct {
+	ID        int             `json:"id"`
+	Method    string          `json:"method"`
+	SessionID string          `json:"sessionId"` // an event of a page attached on a browser's connection: its session
+	Params    json.RawMessage `json:"params"`
+	Result    json.RawMessage `json:"result"`
+	Error     *struct {
 		Message string `json:"message"`
 	} `json:"error"`
 }
@@ -35,13 +36,19 @@ type message struct {
 // callWithin is how long one DevTools call may take unless the connection says otherwise.
 const callWithin = 30 * time.Second
 
-func dial(url string) (*conn, error) {
-	ws, _, err := websocket.DefaultDialer.Dial(url, nil)
+func dial(url string) (*conn, error) { return dialWithin(url, callWithin) }
+
+// dialWithin is a connection whose handshake and each call take at most within.
+func dialWithin(url string, within time.Duration) (*conn, error) {
+	ws, resp, err := (&websocket.Dialer{Proxy: websocket.DefaultDialer.Proxy, HandshakeTimeout: within}).Dial(url, nil)
+	if resp != nil {
+		resp.Body.Close()
+	}
 	if err != nil {
 		return nil, err
 	}
 	ws.SetReadLimit(256 << 20) // a full-page screenshot comes back in one message
-	return &conn{ws: ws, within: callWithin, loaded: map[string]bool{}}, nil
+	return &conn{ws: ws, within: within, loaded: map[string]bool{}}, nil
 }
 
 func (c *conn) close() { c.ws.Close() }
