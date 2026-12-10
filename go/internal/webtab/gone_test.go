@@ -51,7 +51,7 @@ func quiet(t *testing.T, w *peer, when string) {
 	}
 }
 
-// A restart is a session's end and the next session of the same agent: the tab stays open on its page, and the next session has it.
+// A dropped connection is no session's end: the tab stays open on its page, and the agent's next connection has it.
 func TestAWebTabOutlivesTheSessionThatOpenedIt(t *testing.T) {
 	tabs, w, a, ann, server := openedFor(t)
 	a.cl.Close()
@@ -104,4 +104,24 @@ func TestARetiredAgentsTabClosesUnlessAPersonHasIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A session's end lets go of the agent's tab and leaves its closing to the app, which knows whether a person has it open in a window.
+func TestASessionsEndLetsGoOfItsTabWithoutClosingIt(t *testing.T) {
+	tabs, w, _, ann, server := openedFor(t)
+	tabs.Ended(ann)
+	if u := w.notice("webtab_user"); u["tab"] != "t1" || u["agent"] != nil {
+		t.Fatalf("user notice: %v", u)
+	}
+	quiet(t, w, "after the session ended")
+	if _, _, ok := tabs.Mine(ann); ok || len(tabs.List()) != 1 {
+		t.Fatalf("after the end: mine %v, tabs %v", ok, tabs.List())
+	}
+	next := dialPeer(t, tabs, server(ann), "agent")
+	rows := result(t, next.call("webtab.list", ``))["tabs"].([]any)
+	if row := rows[0].(map[string]any); row["user"] != nil || row["opened_by"] != nil {
+		t.Fatalf("the tab after the end: %v", row)
+	}
+	tabs.Ended(ann)
+	quiet(t, w, "after a second end")
 }

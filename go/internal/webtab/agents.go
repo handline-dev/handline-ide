@@ -3,6 +3,7 @@ package webtab
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/handline/handline/go/protocol/rpc"
@@ -545,8 +546,7 @@ func (t *Tabs) list(c *rpc.Conn, _ map[string]any) (any, error) {
 	return map[string]any{"served": served, "tabs": append(append([]any{}, mineFirst...), rest...)}, nil
 }
 
-// Release lets go of agent's tab, closing it when it was opened for the agent: its hl browser close. A session's end keeps it, as the
-// agent's next session takes it up again (Mine).
+// Release lets go of agent's tab, closing it when it was opened for the agent: its hl browser close.
 func (t *Tabs) Release(agent string) {
 	t.reopen(agent)
 	tab, _, ok := t.Mine(agent)
@@ -589,6 +589,43 @@ func (t *Tabs) Gone(agent string) {
 	t.broadcast()
 	t.mu.Unlock()
 	t.left(agent)
+}
+
+// Ended lets go of the tabs of an agent whose session ended: the one it uses and those opened for it that nobody uses. The app is told
+// each is nobody's and decides what closes, as only it knows whether a person has the tab open in a window.
+func (t *Tabs) Ended(agent string) {
+	t.mu.Lock()
+	delete(t.shut, agent)
+	tab := t.mineLocked(agent)
+	var freed []string
+	for id, a := range t.byAgent {
+		if a != agent {
+			continue
+		}
+		if user := t.users[id]; user == "" || user == agent {
+			freed = append(freed, id)
+		}
+		delete(t.byAgent, id)
+	}
+	if tab != "" && !slices.Contains(freed, tab) {
+		freed = append(freed, tab)
+	}
+	slices.Sort(freed)
+	if len(freed) == 0 {
+		t.mu.Unlock()
+		return
+	}
+	for _, id := range freed {
+		delete(t.users, id)
+		delete(t.pending, id)
+		delete(t.taken, id)
+		t.tellLocked("webtab_user", map[string]any{"tab": id, "agent": nil})
+	}
+	t.broadcast()
+	t.mu.Unlock()
+	if tab != "" {
+		t.left(agent)
+	}
 }
 
 func (t *Tabs) release(c *rpc.Conn, _ map[string]any) (any, error) {

@@ -303,9 +303,11 @@ func (d *Daemon) wireHooks() {
 	}
 	d.hooks.TurnEnded = func(agent, kind string) {
 		proposalwrites.TurnEnded(agent)
-		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back.
+		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back, and lets go of
+		// its web tabs.
 		if kind == "SessionEnd" {
 			d.leases.ReleaseAgent(agent, "", allLeases, "the session ended")
+			d.webtabs.Ended(agent)
 		} else {
 			d.leases.ReleaseAgent(agent, "", holdsOnly, "the turn ended")
 		}
