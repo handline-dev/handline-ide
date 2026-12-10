@@ -137,3 +137,18 @@ func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// A master that steps down keeps the owner machines' keys with the master it joins, so it reaches that one over the relay at once.
+func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
+	d, _ := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = joined.Forget(d.cfg.Home) })
+	d.becomeRunner(joined.Master{Addr: "next:1", Token: "hld_x", Device: "dev_1", At: 7})
+	m, ok := joined.Of(d.cfg.Home)
+	mk, _ := accountsrv.StaticKey(d.cfg.Home)
+	if !ok || !slices.Equal(m.Keys, []string{relay.EncodeKey(mk.Public)}) {
+		t.Fatalf("kept %+v %v", m, ok)
+	}
+}

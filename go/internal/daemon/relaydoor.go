@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -203,6 +204,27 @@ func ownerKeys(c *accountsrv.Client, key string) ([]string, error) {
 	}
 	return keys, nil
 }
+
+// relayKeys is the owner machines' keys as the account server has them now, for this master to reach the next one over the relay as a
+// runner before its first link asks for them (device.relay); nil when it is not signed in as an owner machine or the server does not
+// answer in time.
+func (d *Daemon) relayKeys() []string {
+	k, ok := accountsrv.Load(d.cfg.Home)
+	if !ok || !k.Owner {
+		return nil
+	}
+	c := accountsrv.New(k.Server)
+	c.HTTP.Timeout = relayKeysWait
+	keys, err := ownerKeys(c, k.Key)
+	if err != nil {
+		d.cfg.Log("relay: the owner machines' keys were not kept for the next master: %v", err)
+		return nil
+	}
+	return keys
+}
+
+// relayKeysWait is how long a master that steps down waits for the owner machines' keys.
+const relayKeysWait = 5 * time.Second
 
 // unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires.
 func (d *Daemon) unenroll(device string) {
