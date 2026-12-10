@@ -62,10 +62,17 @@ master's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/r
 - **Payload:** one byte of type, the session id (4 bytes, big endian, the dialer's pick), then a Noise message: `1` the
   dialer's handshake message, `2` the master's answer, `3` a transport message. A new hello from a device replaces its
   session.
-- **Inside a transport message:** the stream id (4 bytes, big endian; the dialer's, odd from 1), one byte of op, and
-  for op `2` the stream's bytes, at most 65,514 a message: `1` open, `2` data, `3` close (both ways). There is no flow
-  control: a reader that falls 16 MiB behind ends its stream.
-- **A lost frame** (`gone`, `slow`, the peer leaving, the link ending) ends the session and its streams, since the Noise
-  nonces of what follows no longer match; the dialer opens a new one.
+- **A transport message** carries its Noise nonce in the clear (8 bytes, big endian) before the ciphertext, so a dropped
+  frame does not stop the ones after it; a nonce below one already taken is a replay and is dropped.
+- **Inside a transport message:** the stream id (4 bytes, big endian; the dialer's, odd from 1), one byte of op, the
+  stream's frame number from this side (4 bytes, big endian, the open's 0), and for op `2` the stream's bytes, at most
+  65,510 a message: `1` open, `2` data, `3` close (both ways), `4` sync. There is no flow control: a reader that falls
+  16 MiB behind ends its stream.
+- **A lost frame:** `slow` ends only the streams that missed a frame. A stream whose next frame number skips one ends
+  at both ends. After `retry_ms` the sender sends a sync on stream 0: the highest stream the other side opened that it
+  saw (4 bytes), then for each stream it holds its id and how many frames it sent (4 bytes each). The
+  receiver ends a stream whose count differs, or that the sender no longer holds though it saw it (a dropped close),
+  and closes at the sender one it does not hold. A side sends its opens in the order of their ids. `gone`, the peer leaving or the link ending ends the session and its
+  streams; the dialer opens a new one.
 - **Text only:** on a relayed stream the master answers the board, chat, terminal, files and diffs, and a Ready's
   pictures; live screens and agent web pages answer `same network only`.

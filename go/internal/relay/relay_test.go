@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -143,20 +144,69 @@ func TestAMovedMasterIsReachedWithTheKeysTheDeviceKeeps(t *testing.T) {
 	echo(t, dial(t, d), []byte("after"))
 }
 
-func TestADroppedFrameEndsTheSessionAndTheNextDialMakesANewOne(t *testing.T) {
+// A frame the account's rate dropped ends only its stream: at its next frame, or by the sync the slow notice brings when it was the
+// last; another stream of the session goes on.
+func TestADroppedFrameEndsOnlyItsStream(t *testing.T) {
 	r := newFakeRelay(t)
 	mk := keypair(t)
 	master(t, r, "m1", mk)
 	d := dialer(r, "phone", mk.Public)
-	c := dial(t, d)
-	echo(t, c, []byte("one"))
+	beside, last, gap := dial(t, d), dial(t, d), dial(t, d)
+	echo(t, beside, []byte("one"))
+	echo(t, last, []byte("one"))
+	echo(t, gap, []byte("one"))
+
 	r.SlowNext()
-	_, _ = c.Write([]byte("dropped"))
+	_, _ = last.Write([]byte("dropped"))
+	ended(t, last)
+	r.SlowNext()
+	_, _ = gap.Write([]byte("dropped"))
+	_, _ = gap.Write([]byte("after it"))
+	ended(t, gap)
+	echo(t, beside, []byte("still open"))
+}
+
+// A frame the master's answer lost ends that stream only: a stream it took and has not answered yet stays open.
+func TestAMastersDroppedFrameLeavesAStreamItHasNotAnswered(t *testing.T) {
+	r := newFakeRelay(t)
+	mk := keypair(t)
+	ln := NewListener()
+	quit := make(chan struct{})
+	t.Cleanup(func() { close(quit); ln.Close() })
+	go Keep(r.srv.URL, renewing("m1:owner"), mk, ln, quit, t.Logf)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				first := make([]byte, 1)
+				if _, err := io.ReadFull(c, first); err != nil {
+					return
+				}
+				if first[0] == 'd' {
+					r.SlowNext()
+				}
+				_, _ = c.Write(first)
+				_, _ = io.Copy(c, c)
+			}()
+		}
+	}()
+	d := dialer(r, "phone", mk.Public)
+	waiting, answered := dial(t, d), dial(t, d)
+	_, _ = answered.Write([]byte("d"))
+	ended(t, answered)
+	echo(t, waiting, []byte("answered at last"))
+}
+
+// ended is c ending with no byte read.
+func ended(t *testing.T, c net.Conn) {
+	t.Helper()
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, err := c.Read(make([]byte, 8)); !errors.Is(err, ErrSessionEnded) {
-		t.Fatalf("got %v, want ErrSessionEnded", err)
+	if n, err := c.Read(make([]byte, 16)); n > 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("read %d, %v: the stream did not end", n, err)
 	}
-	echo(t, dial(t, d), []byte("two"))
 }
 
 func TestHTTPAndAWebSocketRunOverTheRelay(t *testing.T) {
