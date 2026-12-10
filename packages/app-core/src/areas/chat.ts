@@ -4,7 +4,7 @@ export {
   type TaskCard,
   answeredQuestion,
   type TaskEvent,
-  cardAboveNamesTask,
+  commentLine,
   drawsNothing,
   dropFirstSession,
   knownUpTo,

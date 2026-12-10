@@ -1,5 +1,5 @@
 // How the chat's lines become what is drawn: task notices and task changes heard live gathered into task cards, each task in one card
-// only; and which lines draw nothing at all. A task comment the founder is part of is talk: its own line at its time, never in a card.
+// only; and which lines draw nothing at all. A task comment is a row of its task's card, never talk: it is read and answered in the task.
 import type { TranscriptItem } from '@handline/client';
 import { isPerson, unblockedStart, type TimelineEntry, type TurnRecord } from '#src/chat.ts';
 
@@ -20,6 +20,8 @@ export type TaskEvent = {
   at?: string;
   /** Who the task was given or handed to, for a made or handed task: matches a live change with its notice. */
   to?: string;
+  /** The task comment it is, by id: the same comment heard live and read from the chat is one row. */
+  comment?: number | null;
   /** The agent's own words to the person about the task (task.new say), drawn apart from the card's change line. */
   said?: string;
 };
@@ -69,6 +71,9 @@ const cardSay = (e: TimelineEntry | TurnRecord, agent: string, me: string) => {
   return m.from === agent && isPerson(m.to, me) && m.parent === null && m.tasks.length === 1;
 };
 
+/** A comment's line on its task's row: its first line. */
+export const commentLine = (text: string): string => `Commented: ${text.trim().split('\n')[0]}`;
+
 /** Whether a notice says a task was handed on, or made and given. */
 const noticeKind = (body: string) => (/^T\d+\s+handed\b/i.test(body) ? 'handoff' : 'add');
 
@@ -96,8 +101,11 @@ export function taskRuns({
         : [],
     ),
   );
+  const commented = new Set(
+    entries.flatMap((e) => (e.kind === 'item' && e.item.task_comment?.comment != null ? [e.item.task_comment.comment] : [])),
+  );
   const heard = live
-    .filter((ev) => !noticed.has(`${ev.kind}:${ev.id}:${ev.to}`))
+    .filter((ev) => !noticed.has(`${ev.kind}:${ev.id}:${ev.to}`) && !(ev.comment != null && commented.has(ev.comment)))
     .sort((a, b) => Date.parse(a.at ?? '') - Date.parse(b.at ?? ''));
   const add = (rows: TaskEvent[], key: string) => {
     const last = out.at(-1);
@@ -120,6 +128,25 @@ export function taskRuns({
       add(
         [{ key: `u${e.id}`, kind: 'start', id: `T${freed.task}`, title: '', detail: freed.detail, at: e.at, line: `item:${e.id}` }],
         `tasks:u${e.id}`,
+      );
+      continue;
+    }
+    const c = e.kind === 'item' ? e.item.task_comment : undefined;
+    if (c && c.text.trim()) {
+      add(
+        [
+          {
+            key: `c${e.id}`,
+            kind: 'comment',
+            id: `T${c.task}`,
+            title: '',
+            detail: commentLine(c.text),
+            comment: c.comment,
+            at: e.at,
+            line: `item:${e.id}`,
+          },
+        ],
+        `tasks:c${e.id}`,
       );
       continue;
     }
@@ -223,11 +250,3 @@ export function dropFirstSession(entries: TimelineEntry[], { older }: { older: b
 /** Nothing drawn yet but session lines: the chat shows its opening headline. */
 export const noMessageYet = (entries: readonly TimelineEntry[]): boolean =>
   entries.every((e) => drawsNothing(e) || (e.kind === 'item' && !!e.item.session));
-
-/** Whether the row at `i` is a task comment whose task is in the card right above it: that card already names the task. */
-export function cardAboveNamesTask(rows: readonly object[], i: number): boolean {
-  const r = rows[i] as Partial<Extract<TimelineEntry, { kind: 'item' }>>;
-  const task = r.kind === 'item' ? r.item?.task_comment?.task : undefined;
-  const above = rows[i - 1];
-  return task != null && !!above && 'events' in above && (above as TaskCard).events.some((e) => e.id === `T${task}`);
-}

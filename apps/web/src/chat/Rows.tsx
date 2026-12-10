@@ -1,7 +1,6 @@
 // A chat's rows, from its messages and transcript to what is drawn: the live stream and a found message's window draw the same lines.
 import {
   asksAsSteps,
-  cardAboveNamesTask,
   chatView,
   holdTopRecord,
   drawsNothing,
@@ -145,7 +144,6 @@ export function ChatRows({
             parentText={r.kind === 'message' && r.message.parent != null ? words.get(r.message.parent) : undefined}
             bash={r.kind === 'message' ? bash.get(r.message.id) : undefined}
             moveNote={r.kind === 'item' && r.item.account_moved ? moveNoteAfter(all, i) : undefined}
-            named={cardAboveNamesTask(all, i)}
             fade={i > known}
           />
         ),

@@ -11,7 +11,6 @@ import { CompactionLine } from '#src/chat/CompactionLine.tsx';
 import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
-import { TaskCommentLine } from '#src/chat/TaskCommentLine.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Quotable } from '#src/ui/Quotable.tsx';
@@ -44,7 +43,6 @@ export function ChatLine({
   parentText,
   bash,
   moveNote,
-  named = false,
   fade: fades = true,
 }: {
   e: TimelineEntry;
@@ -58,8 +56,6 @@ export function ChatLine({
   bash?: TranscriptItem;
   /** For a Moved to line: the handoff note of the session the move started. */
   moveNote?: string | null;
-  /** A task comment under a card that already names its task. */
-  named?: boolean;
   fade?: boolean;
 }) {
   const key = `${e.kind}:${e.id}`;
@@ -75,12 +71,6 @@ export function ChatLine({
     return (
       <motion.div data-id={key} {...fade}>
         <MoveLine agent={agent} at={e.at} moved={e.item.account_moved} failed={e.item.move_failed} note={moveNote} />
-      </motion.div>
-    );
-  if (e.kind === 'item' && e.item.task_comment)
-    return (
-      <motion.div data-id={key} {...fade}>
-        <TaskCommentLine said={e.item.task_comment} at={e.at} me={me} named={named} />
       </motion.div>
     );
   if (e.kind === 'item' && answeredQuestion(e.item))

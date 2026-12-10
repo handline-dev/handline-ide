@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
 import { joinRuns, type TimelineEntry } from '#src/chat.ts';
 import {
-  cardAboveNamesTask,
   drawsNothing,
   dropFirstSession,
   noMessageYet,
@@ -69,18 +68,20 @@ test('task notices in a row are one card, and a line that draws nothing between 
   );
 });
 
-test('a task comment with the founder is talk at its own time, never a task row; a deleted one draws nothing', () => {
+test('a task comment is a row of its task card, once even when also heard live; a deleted one draws nothing', () => {
   const comment = (id: number, text: string) =>
     item(id, { text: '', task_comment: { task: 10, comment: id, who: 'human', kind: 'answer', text } });
+  const live: TaskEvent[] = [{ key: 'l', kind: 'comment', id: 'T10', title: '', detail: 'Commented: yes', comment: 2, at: at(2) }]; // local-ref-ok
   const rows = taskRuns({
-    entries: [notice(1, 10), comment(2, 'yes'), msg(3, { body: 'next' }), comment(4, 'and')],
+    entries: [notice(1, 10), comment(2, 'yes\nmore'), msg(3, { body: 'next' }), comment(4, 'and')],
     agent: A,
     me: 'human',
     nameOf,
+    live,
   });
   assert.deepEqual(
-    rows.map((r) => ('events' in r ? r.events.map((e) => e.key) : `${r.kind}:${r.id}`)),
-    [['1:10'], 'item:2', 'message:3', 'item:4'],
+    rows.map((r) => ('events' in r ? r.events.map((e) => e.detail || e.key) : `${r.kind}:${r.id}`)),
+    [['Handed to lander', 'Commented: yes'], 'message:3', ['Commented: and']],
   );
   assert.equal(drawsNothing(comment(5, 'yes')), false);
   assert.equal(drawsNothing(comment(6, ' ')), true);
@@ -220,19 +221,4 @@ test('a first start draws no session line; a later one, or one under unread line
   assert.equal(noMessageYet([s(1)]), true);
   assert.equal(noMessageYet([s(1), msg(2, {})]), false);
   assert.equal(noMessageYet([s(1), item(2, {})]), false);
-});
-
-test('a task comment right under a card of its task is not named again; under another row or another task it is', () => {
-  const comment = (id: number, task: number) =>
-    item(id, { text: '', task_comment: { task, comment: id, who: 'human', kind: 'answer', text: 'yes' } });
-  const card = (task: number): TaskCard => ({
-    id: 'c',
-    key: 'c',
-    events: [{ key: 'k', kind: 'comment', id: `T${task}`, title: '', detail: '', at: at(1) }],
-  });
-  assert.equal(cardAboveNamesTask([card(10), comment(2, 10)], 1), true);
-  assert.equal(cardAboveNamesTask([card(11), comment(2, 10)], 1), false);
-  assert.equal(cardAboveNamesTask([msg(1, {}), comment(2, 10)], 1), false);
-  assert.equal(cardAboveNamesTask([comment(2, 10)], 0), false);
-  assert.equal(cardAboveNamesTask([card(10), msg(2, {})], 1), false);
 });

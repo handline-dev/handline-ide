@@ -2,7 +2,7 @@ import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
-import { type TaskEvent } from '@handline/app-core/chat';
+import { commentLine, type TaskEvent } from '@handline/app-core/chat';
 import { usePreview } from '#src/ui/refs.tsx';
 import { useFeed, useNameOf, useTaskChanges, useTasks } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';
@@ -60,6 +60,11 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
     <span className="flex min-w-0 gap-1.5 text-sm text-fg">
       <MessageSquare size={13} className="mt-1 shrink-0 text-muted" aria-hidden />
       <span className="line-clamp-3 break-words">{line}</span>
+    </span>
+  ) : now?.kind === 'comment' ? (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <MessageSquare size={13} className="shrink-0" aria-hidden />
+      <span className="truncate">{line}</span>
     </span>
   ) : (
     <span className="truncate">{line}</span>
@@ -153,7 +158,7 @@ function fromRow({
   const r = rows[0];
   if (r.field === 'blocked_by')
     return { key, at, kind: 'edit', id, title, detail: r.now ? `Waits on ${r.now}` : `No longer waits on ${r.was}` };
-  if (r.field === 'comment') return { key, at, kind: 'edit', id, title, detail: `Commented: ${r.now}` };
+  if (r.field === 'comment') return { key, at, kind: 'comment', id, title, detail: commentLine(r.now), comment: r.comment };
   if (r.field === 'body') return { key, at, kind: 'edit', id, title, detail: 'Brief edited' };
   if (r.field === 'state') return { key, at, kind: 'edit', id, title, detail: `Moved to ${r.now}` };
   return {
