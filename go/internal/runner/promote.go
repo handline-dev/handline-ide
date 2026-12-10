@@ -39,7 +39,7 @@ func (r *Runner) master() joined.Master {
 // obey makes m the master this runner obeys, kept for its next start.
 func (r *Runner) obey(m joined.Master) {
 	r.mu.Lock()
-	same := r.cfg.Master == m
+	same := reflect.DeepEqual(r.cfg.Master, m)
 	r.cfg.Master = m
 	r.mu.Unlock()
 	if same {

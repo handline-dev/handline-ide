@@ -1,0 +1,181 @@
+package hlclient
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/relay"
+	"github.com/handline/handline/go/kit/joined"
+)
+
+// ErrNoRelay is a home with no place on the relay: it joined before its master signed in, or the master never did.
+var ErrNoRelay = errors.New("no place on the relay: the machine joined before its master signed in, or the master never did")
+
+// relayWait bounds a dial over the relay: the link, the session with the master and the WebSocket's handshake.
+const relayWait = 30 * time.Second
+
+var (
+	dialersMu sync.Mutex
+	dialers   = map[string]*relay.Dialer{} // by home and device at the account server: one link to the relay per home
+)
+
+// relayDialer is home's dialer to its master over the relay, trusting the owner machines' keys its join keeps.
+func relayDialer(home string) (*relay.Dialer, error) {
+	k, ok := accountsrv.Load(home)
+	if !ok {
+		return nil, ErrNoRelay
+	}
+	if m, ok := joined.Of(home); !ok || len(m.Keys) == 0 {
+		return nil, ErrNoRelay
+	}
+	dialersMu.Lock()
+	defer dialersMu.Unlock()
+	id := home + "\x00" + k.Server + "\x00" + k.Device
+	if d := dialers[id]; d != nil {
+		return d, nil
+	}
+	key, err := accountsrv.StaticKey(home)
+	if err != nil {
+		return nil, err
+	}
+	tokens := &accountsrv.Tokens{C: accountsrv.New(k.Server), Key: k.Key}
+	d := &relay.Dialer{Base: k.Server, Token: tokens.Get, Key: key, Keys: func() [][]byte {
+		m, _ := joined.Of(home)
+		return decodeKeys(m.Keys)
+	}}
+	dialers[id] = d
+	return d, nil
+}
+
+// LetRelayGo closes home's link to the relay, once its master's door answers again.
+func LetRelayGo(home string) {
+	dialersMu.Lock()
+	var gone []*relay.Dialer
+	for id, d := range dialers {
+		if strings.HasPrefix(id, home+"\x00") {
+			gone = append(gone, d)
+			delete(dialers, id)
+		}
+	}
+	dialersMu.Unlock()
+	for _, d := range gone {
+		d.Close()
+	}
+}
+
+func decodeKeys(in []string) [][]byte {
+	var out [][]byte
+	for _, s := range in {
+		if b, err := relay.DecodeKey(s); err == nil {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// DialRelayDoor opens path on the master's door over the relay, as DialDoor does at its address: for a machine whose master is on
+// another network. ErrNoRelay when home has no place on the relay.
+func DialRelayDoor(home, path string, header http.Header) (*websocket.Conn, error) {
+	d, err := relayDialer(home)
+	if err != nil {
+		return nil, err
+	}
+	return dialOver(d, path, header)
+}
+
+func dialOver(d *relay.Dialer, path string, header http.Header) (*websocket.Conn, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), relayWait)
+	defer cancel()
+	wd := websocket.Dialer{NetDialContext: d.DialContext, HandshakeTimeout: relayWait}
+	ws, resp, err := wd.DialContext(ctx, "ws://master"+path, header)
+	if resp != nil && resp.Body != nil {
+		resp.Body.Close()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot reach the master over the relay: %w", err)
+	}
+	return ws, nil
+}
+
+// joinOverRelay opens the master's /rpc over the relay for a join: the ticket buys a guest token, and the session is sealed to the
+// master's key the link names. close lets the relay go once the join is done.
+func joinOverRelay(home string, l Link) (ws *websocket.Conn, close func(), err error) {
+	nk, err := relay.DecodeKey(l.MasterKey)
+	if err != nil {
+		return nil, nil, errors.New("the pairing link's master key (nk) is not a public key")
+	}
+	server := l.AccountServer
+	if server == "" {
+		server = accountsrv.Production
+	}
+	if err := accountsrv.Check(server); err != nil {
+		return nil, nil, err
+	}
+	tok, err := accountsrv.New(server).Redeem(l.Ticket)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the pairing link's relay ticket: %w", err)
+	}
+	key, err := accountsrv.StaticKey(home)
+	if err != nil {
+		return nil, nil, err
+	}
+	d := &relay.Dialer{Base: server, Token: func() (string, error) { return tok, nil }, Key: key,
+		Keys: func() [][]byte { return [][]byte{nk} }}
+	ws, err = dialOver(d, "/rpc", nil)
+	if err != nil {
+		d.Close()
+		return nil, nil, err
+	}
+	return ws, d.Close, nil
+}
+
+// KeepRelay keeps what a master answered of this machine's place on the relay (device.redeem's or device.relay's relay): its key at
+// the account server when one was made, and the owner machines' keys in the join. A nil answer keeps nothing.
+func KeepRelay(home string, r map[string]any) error {
+	if r == nil {
+		return nil
+	}
+	server, _ := r["server"].(string)
+	device, _ := r["device"].(string)
+	if key, _ := r["key"].(string); key != "" && server != "" && device != "" {
+		if err := accountsrv.Check(server); err != nil {
+			return err
+		}
+		owner, _ := r["owner"].(bool)
+		if err := accountsrv.Save(home, accountsrv.Kept{Server: server, Device: device, Key: key, Owner: owner}); err != nil {
+			return err
+		}
+	}
+	raw, _ := r["keys"].([]any)
+	keys := []string{}
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			if _, err := relay.DecodeKey(s); err == nil {
+				keys = append(keys, s)
+			}
+		}
+	}
+	m, ok := joined.Of(home)
+	if !ok || len(keys) == 0 {
+		return nil
+	}
+	m.Keys = keys
+	return joined.Keep(home, m)
+}
+
+// EncPub is home's public key as device.redeem and device.relay take it.
+func EncPub(home string) (string, error) {
+	k, err := accountsrv.StaticKey(home)
+	if err != nil {
+		return "", err
+	}
+	return relay.EncodeKey(k.Public), nil
+}

@@ -36,3 +36,18 @@ func TestAPairingLinkIsTrustedAsTheAppsTrustOne(t *testing.T) {
 		}
 	}
 }
+
+// A link that carries the relay is a link even at a door it cannot trust: the master's key is what the join trusts there, and the door
+// is not dialled.
+func TestALinkWithTheRelayIsReadAtADoorThatCannotBeTrusted(t *testing.T) {
+	l, err := ReadLink("https://192.168.0.5:7443/#pair=X&nk=KEY&tk=TK&as=https%3A%2F%2Facct.example")
+	if err != nil || l.Direct || l.Code != "X" || l.MasterKey != "KEY" || l.Ticket != "TK" || l.AccountServer != "https://acct.example" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if l, err := ReadLink("http://127.0.0.1:7443/#pair=X&nk=KEY&tk=TK"); err != nil || !l.Direct || l.Addr != "127.0.0.1:7443" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if _, err := ReadLink("https://192.168.0.5:7443/#pair=X&nk=KEY"); err == nil {
+		t.Fatal("a link with a key and no ticket was read at a door it cannot trust")
+	}
+}
