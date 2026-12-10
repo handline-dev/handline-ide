@@ -47,7 +47,6 @@ const MARKS: [ReactNode, string][] = [
   [both(<ActivityIcon act="working" />, square(SWATCH.lit)), 'Working'],
   [both(<ActivityIcon act="waking" />), 'Starting'],
   [both(<ActivityIcon act="you" />), 'Your turn'],
-  [both(<ActivityIcon act="held" />), 'Paused'],
   [both(<ActivityIcon act="error" />, square(SWATCH.stopped)), 'Stopped'],
   [both(<ActivityIcon act="resting" />, square(SWATCH.dark)), 'Idle'],
   [both(<ActivityIcon act="asleep" />), 'Asleep'],

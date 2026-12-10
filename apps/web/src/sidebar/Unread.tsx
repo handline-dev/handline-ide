@@ -79,7 +79,7 @@ export function UnreadRows({
           key={a.key}
           opens={chatOf(a.key)}
           title={names.get(a.key) ? `${names.get(a.key)}/${nameOf(a.key)}` : nameOf(a.key)}
-          icon={<ActivityIcon act={activityOf(a)} />}
+          icon={<ActivityIcon act={activityOf(a)} cacheUntil={a.cache_until} />}
           selected={selected?.(a.key) ?? false}
           onShow={() => onSelect(a.key)}
           note={holdLine(a) ? <Linked text={holdLine(a)!} /> : noteOf(directory, a)}

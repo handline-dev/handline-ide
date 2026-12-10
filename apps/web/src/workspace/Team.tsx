@@ -5,7 +5,8 @@ import { Crown } from 'lucide-react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
-import { ACTIVITY_WORD, activityOf } from '#src/layout/agentList.ts';
+import { ACTIVITY_WORD, markActOf } from '#src/layout/agentList.ts';
+import { useMe } from '@handline/app-react';
 import { useFigureRow } from '#src/ui/Face.tsx';
 import { Face as Figure } from '#src/town/mode.tsx';
 
@@ -24,7 +25,8 @@ function Head({ who, size, dim }: { who: string; size: number; dim: boolean }) {
 function Card({ a, lead }: { a: Agent; lead: boolean }) {
   const nameOf = useNameOf();
   const open = useOpenable(chatOf(a.key));
-  const act = activityOf(a);
+  const me = useMe();
+  const act = markActOf(a, me);
   const on = act === 'working' || act === 'waking' || act === 'you' || act === 'error';
   return (
     <button type="button" {...open} className="flex min-w-0 items-center gap-3 text-left outline-none focus-visible:underline">
@@ -35,7 +37,7 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
           <span className="truncate">{nameOf(a.key)}</span>
         </span>
         <span className="flex items-center gap-1 truncate text-xs text-muted">
-          <ActivityIcon act={act} />
+          <ActivityIcon act={act} cacheUntil={a.cache_until} />
           {ACTIVITY_WORD[act]}
         </span>
         <span className={`truncate text-xs ${a.task ? 'text-fg' : 'text-muted'}`}>{a.task ? a.task.title : 'No task'}</span>

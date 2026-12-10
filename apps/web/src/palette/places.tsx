@@ -76,7 +76,7 @@ export function usePlaces(): Place[] {
   const agents: Place[] = groups.flatMap(({ workspace, agents: inIt }) =>
     inIt.map((a) => ({
       key: `agent:${a.key}`,
-      icon: <ActivityIcon act={activityOf(a)} />,
+      icon: <ActivityIcon act={activityOf(a)} cacheUntil={a.cache_until} />,
       label: a.name,
       hint: workspace?.name,
       words: workspace?.name,

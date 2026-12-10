@@ -63,6 +63,9 @@ export function waitsOf(a: Pick<AgentLike, keyof DotFacts> & { waits_on?: { task
   return act === 'resting' || act === 'asleep' ? a.waits_on : null;
 }
 
+/** The agent's mark: a wait on a task in `me`'s turn is their turn; any other wait shows as rest. */
+export const markActOf = (a: Parameters<typeof waitsOf>[0], me: string): Activity => (waitsOf(a)?.holder === me ? 'you' : activityOf(a));
+
 /** Splits the list for the sidebar: the pinned agents in pin order, and the rest as they stood. */
 export function splitPinned<A extends AgentLike>(agents: readonly A[], pins: readonly string[]) {
   const pinned = agents.filter((a) => pins.includes(a.key)).sort((x, y) => pins.indexOf(x.key) - pins.indexOf(y.key));

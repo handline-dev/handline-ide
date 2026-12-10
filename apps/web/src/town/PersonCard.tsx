@@ -14,7 +14,7 @@ import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { Face } from '#src/town/face.tsx';
 import { kindOf, markOf, stepsOf, waitingOf } from '#src/town/marks.ts';
-import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
+import { WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { type Person } from '#src/town/model.ts';
 import { ACTIVITY_WORD } from '#src/layout/agentList.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
@@ -108,7 +108,7 @@ export function PersonCard({
       <Progress person={p} />
       {waits ? (
         <div className="flex items-center gap-1.5">
-          <WaitsMark />
+          <ActivityIcon act={p.activity} />
           <WaitsLine w={waits} />
         </div>
       ) : (

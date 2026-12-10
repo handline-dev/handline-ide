@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
 import { activityOf, holdLine, restarting, waitsOf } from '#src/layout/agentList.ts';
-import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
+import { WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { Dots } from '#src/chat/Dots.tsx';
@@ -69,7 +69,9 @@ export function FootRow({
     <div className={`h-5 transition-opacity ${busy || hold ? 'opacity-100' : 'opacity-0'}`} aria-hidden={!busy && !hold}>
       {!busy && hold ? (
         <span className="flex items-center gap-2 text-xs text-muted">
-          <span className="grid size-4 shrink-0 place-items-center">{hold.waits ? <WaitsMark /> : <ActivityIcon act={hold.act} />}</span>
+          <span className="grid size-4 shrink-0 place-items-center">
+            <ActivityIcon act={hold.act} />
+          </span>
           <span className="min-w-0 truncate">{hold.line}</span>
         </span>
       ) : move ? (

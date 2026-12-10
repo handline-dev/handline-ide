@@ -2,6 +2,7 @@ import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
@@ -22,8 +23,8 @@ import { ClusterWord } from '#src/connection/ClusterWord.tsx';
 import { useRef, useState, type ReactNode, type DragEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { spring } from '#src/motion.ts';
-import { activityOf, holdLine, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
-import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
+import { activityOf, holdLine, markActOf, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
+import { WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { chatOf, footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';
 import { useRequestsUnseen, useTurnCount } from '#src/requests/shared.tsx';
 import { UnreadDot } from '#src/ui/Dot.tsx';
@@ -108,6 +109,7 @@ type Pick = {
 function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pick; onMove: (names: string[]) => void; here?: string }) {
   // A workspace's section (`here`) names its agents as that workspace does; Pinned, which mixes workspaces, as from outside.
   const nameOf = useNameOf(here);
+  const me = useMe();
   const names = agents.map((a) => a.key);
   const group = names.join('|');
   const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
@@ -160,8 +162,8 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                 title={nameOf(agent.key)}
                 selected={markOf(pick.shown, pick.here, agent.key)}
                 onShow={() => pick.onSelect(agent.key)}
-                mark={waitsOf(agent) ? <WaitsMark /> : <ActivityIcon act={activityOf(agent)} />}
-                dim={!waitsOf(agent) && activityOf(agent) === 'asleep'}
+                mark={<ActivityIcon act={markActOf(agent, me)} cacheUntil={agent.cache_until} />}
+                dim={markActOf(agent, me) === 'asleep'}
                 // One line with its task counts: why it waits is in the hover card, but for a problem that needs the person.
                 trail={
                   <span className="flex items-center gap-1.5">

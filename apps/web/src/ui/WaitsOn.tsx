@@ -1,19 +1,10 @@
 // An agent that waits on another's task: an hourglass for its mark, and under its name the task it waits on, who acts on it, and how many more.
 import { useNameOf } from '@handline/app-data';
-import { Hourglass } from 'lucide-react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
 export type Waits = { task: number; holder: string | null; more: number };
-
-export function WaitsMark() {
-  return (
-    <span title="Waiting on a task" role="img" aria-label="Waiting on a task" className="inline-grid place-items-center">
-      <Hourglass size={14} className="text-warning opacity-70" />
-    </span>
-  );
-}
 
 /** "Waiting on T12 (holder) and 3 more tasks"; `short` (a sidebar row) drops the holder into the chip's tooltip. */
 export function WaitsLine({ w, short = false }: { w: Waits; short?: boolean }) {
