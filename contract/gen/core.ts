@@ -698,27 +698,9 @@ export type Resources = {
     rss_bytes: number;
   } };
   machine: {
-    ram_total_bytes: number;
-    ram_used_bytes: number;
-    /** Free for use: macOS free, inactive and speculative pages; Linux MemAvailable. */
-    ram_free_bytes: number;
-    /** The 1-minute load average; compare with cores. */
-    load_1m: number;
-    cores: number;
     /** Free space of the volume the daemon home is on. */
     disk_free_bytes: number;
     disk_total_bytes: number;
-    /** load_1m divided by cores (150 percent is 1.5). */
-    load_per_core: number;
-    /** ram_free_bytes in percent of ram_total_bytes; the free-memory floor is compared with this. */
-    ram_free_pct: number;
-  };
-  /** What all agents with a terminal pane use together. */
-  agents_total: {
-    /** CPU in percent of one core, summed over every agent's tree. */
-    cpu_pct: number;
-    /** Resident memory summed over every agent's tree. */
-    rss_bytes: number;
   };
   /** Why this machine holds new sessions now (it is at its CPU limit while an agent on it is mid-turn: text names the machine, as the status reason load does), null when starts may go. Level-triggered on the latest measure. */
   start_hold: string | null;

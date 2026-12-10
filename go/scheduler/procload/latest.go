@@ -65,8 +65,8 @@ func (t *Tracker) AgentsMemory() (at int64, rss map[string]int64) {
 	return s.At, rss
 }
 
-// Resources is the latest sample as daemon.status serves it: each agent's CPU (percent of one core) and memory, their sum, and the
-// machine; nil before the first.
+// Resources is the latest sample as daemon.status serves it: each agent's CPU (percent of one core) and memory, and the machine's disk;
+// nil before the first.
 func (t *Tracker) Resources() map[string]any {
 	t.mu.Lock()
 	s, ok := t.latest()
@@ -75,25 +75,11 @@ func (t *Tracker) Resources() map[string]any {
 		return nil
 	}
 	agents := map[string]any{}
-	var total Use
 	for name, u := range s.Agents {
-		if name == "" {
-			continue
+		if name != "" {
+			agents[name] = map[string]any{"cpu_pct": u.CPU, "rss_bytes": u.RSS}
 		}
-		agents[name] = map[string]any{"cpu_pct": u.CPU, "rss_bytes": u.RSS}
-		total.CPU += u.CPU
-		total.RSS += u.RSS
 	}
-	m := s.Machine
-	machine := map[string]any{
-		"ram_total_bytes": m.RAMTotal, "ram_used_bytes": m.RAMUsed, "ram_free_bytes": m.RAMFree, "load_1m": m.Load1, "cores": m.Cores,
-		"disk_free_bytes": m.DiskFree, "disk_total_bytes": m.DiskTotal, "load_per_core": 0.0, "ram_free_pct": 0}
-	if m.Cores > 0 {
-		machine["load_per_core"] = m.Load1 / float64(m.Cores)
-	}
-	if m.RAMTotal > 0 {
-		machine["ram_free_pct"] = int(m.RAMFree * 100 / m.RAMTotal)
-	}
-	return map[string]any{"at": time.Unix(s.At, 0).UTC().Format(time.RFC3339), "agents": agents,
-		"agents_total": map[string]any{"cpu_pct": total.CPU, "rss_bytes": total.RSS}, "machine": machine}
+	machine := map[string]any{"disk_free_bytes": s.Machine.DiskFree, "disk_total_bytes": s.Machine.DiskTotal}
+	return map[string]any{"at": time.Unix(s.At, 0).UTC().Format(time.RFC3339), "agents": agents, "machine": machine}
 }

@@ -42,6 +42,8 @@ const LOAD = {
   agents: { working: 1, total: 1, keys: ['a-7'] },
   cpu: 40,
   mem: 50,
+  cores: 10,
+  ramTotal: 32 * 2 ** 30,
   version: null,
   updateTo: null,
 };

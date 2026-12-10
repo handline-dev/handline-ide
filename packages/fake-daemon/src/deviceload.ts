@@ -1,6 +1,8 @@
 // The fake daemon's devices.list rows with the load and version a real daemon fills in.
 import { AGENTS } from '#src/fixtures.ts';
 
+const GB = 2 ** 30;
+
 /** The fake master's release, on its own devices.list row. */
 export const MASTER_RELEASE = '0.43.0';
 
@@ -36,6 +38,8 @@ export function listed(devices: Record<string, unknown>[], newest = ''): Record<
     agents: agentsOn(i),
     cpu_pct: [44, 92, 18, 35][i % 4],
     mem_pct: [58, 71, 35, 40][i % 4],
+    cores: [10, 12, 32, 8][i % 4],
+    ram_total: ([32, 64, 128, 16][i % 4] ?? 0) * GB,
     version,
     update_to,
   });

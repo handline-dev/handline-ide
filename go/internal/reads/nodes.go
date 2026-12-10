@@ -54,7 +54,7 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self || e.NodeOnline != nil && e.NodeOnline(id),
-			"on": on, "blockers": []any{}, "device": nil, "cpu_limit_pct": nil, "load": nil, "battery": nil, "version": nil, "door": nil,
+			"on": on, "blockers": []any{}, "device": nil, "cpu_limit_pct": nil, "battery": nil, "version": nil, "door": nil,
 			"set_aside": nil, "app": nil, "cpu_hour_pct": nil, "mem_pct": nil, "updating": e.NodeUpdating != nil && e.NodeUpdating(id)}
 		if id == self {
 			row["version"] = version.Sha
@@ -85,8 +85,8 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 			}
 		}
 		if id != self && e.NodeHeard != nil {
-			if load, battery, v, ok := e.NodeHeard(id); ok {
-				row["load"], row["battery"], row["version"] = load, battery, v
+			if battery, v, ok := e.NodeHeard(id); ok {
+				row["battery"], row["version"] = battery, v
 			}
 		}
 		if id != self && e.NodeCopy != nil {

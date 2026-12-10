@@ -52,7 +52,8 @@ type Devices = ReturnType<typeof useDevices>;
 function Resources({ row }: { row: DeviceRow }) {
   const cpu = row.load?.cpu ?? null;
   const mem = row.load?.mem ?? null;
-  const cores = row.node?.load?.cores;
+  const cores = row.load?.cores;
+  const ram = row.load?.ramTotal;
   return (
     <Block title="Resources">
       {cpu !== null || mem !== null ? (
@@ -73,7 +74,7 @@ function Resources({ row }: { row: DeviceRow }) {
               <span className="w-16 shrink-0">Memory</span>
               <Bar pct={mem} tone={hotTone(mem)} />
               <span className="w-48 shrink-0 text-right tabular-nums">
-                {mem}% used {row.node?.load ? <span className="text-muted">of {bytesText(row.node.load.ram_total)}</span> : null}
+                {mem}% used {ram ? <span className="text-muted">of {bytesText(ram)}</span> : null}
               </span>
             </div>
           )}

@@ -279,6 +279,9 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 			if cpu, _, ok := d.load.Busy(); ok {
 				v.CPU = devices.Percent(cpu, 100)
 			}
+			if m := d.load.LatestMachine(); m != nil {
+				v.Cores, v.RAMTotal = m.Cores, m.RAMTotal
+			}
 		}
 		v.Mem = d.nodeMem(node)
 		err = machineAgents(d.db, v, `SELECT agent, state = 'RUNNING' FROM agent_state
@@ -289,6 +292,7 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 			if b.Load.Cores > 0 { // a heartbeat that read no load
 				v.CPU = devices.Percent(b.Load.CPU, 100)
 			}
+			v.Cores, v.RAMTotal = b.Load.Cores, b.Load.RAMTotal
 		}
 		v.Mem = d.nodeMem(node)
 		err = machineAgents(d.db, v, `SELECT s.agent, COALESCE(a.state = 'RUNNING' AND COALESCE(a.closed_at, 0) = 0, 0) FROM node_sessions s

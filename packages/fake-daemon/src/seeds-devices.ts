@@ -9,7 +9,6 @@ import { RUNNER_NODE } from '#src/usage.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
-const GB = 1024 ** 3;
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
@@ -31,7 +30,6 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       kind: 'mac',
       on: true,
       lent: {
-        load: { cores: 12, cpu_pct: 38, ram_total: 64 * GB, ram_free: 29 * GB, agents_rss: 9 * GB },
         battery: false,
         lacks: [{ agent: 'site.docs', why: 'Studio: none of its accounts can start there' }],
         app: { version: '0.44.0', ready: '' },
@@ -42,7 +40,6 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       name: 'build-server',
       kind: 'server',
       on: false,
-      lent: { load: { cores: 32, cpu_pct: 4, ram_total: 128 * GB, ram_free: 100 * GB, agents_rss: 0 } },
     });
     d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4', mem_pct: 94 } });
     d.admin.lend({

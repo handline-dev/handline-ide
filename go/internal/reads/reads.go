@@ -66,9 +66,9 @@ type Env struct {
 	NodeOnline func(node string) bool
 	// NodeCopy is how far a runner's copy of the board is (nodes.Registry.CopyOf), nil for one that keeps none; nil shows none.
 	NodeCopy func(node string) any
-	// NodeHeard is a runner's newest heartbeat's load, battery and Handline version (nodes.Registry.Heard); ok false before its first
-	// since the master started, and nil shows none.
-	NodeHeard func(node string) (load map[string]any, battery bool, version string, ok bool)
+	// NodeHeard is a runner's newest heartbeat's battery and Handline version (nodes.Registry.Heard); ok false before its first since the
+	// master started, and nil shows none.
+	NodeHeard func(node string) (battery bool, version string, ok bool)
 	// NodeBusy is a machine's busy share over the last hour, in percent of the whole machine; ok false when nothing was read in it.
 	NodeBusy func(node string) (pct float64, ok bool)
 	// NodeFullMinutes is how many minutes of the last hour a machine was at or over pct busy, in percent of the whole machine.

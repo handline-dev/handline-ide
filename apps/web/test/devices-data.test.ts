@@ -50,10 +50,10 @@ const opts = { me: 'p1', here: null, now };
 
 describe('deviceRows', () => {
   it("puts the master's own Mac first with its own switch and blockers, and marks it here when the app is no paired device", () => {
-    const [m] = deviceRows({ devices: [], nodes: [master], agents: [{ key: 'ui', node: 'n-master' }], opts });
-    expect(m).toMatchObject({ id: 'n-master', master: true, here: true, mine: true, on: true, state: 'on', agents: ['ui'] });
+    const [m] = deviceRows({ devices: [], nodes: [master], opts });
+    expect(m).toMatchObject({ id: 'n-master', master: true, here: true, mine: true, on: true, state: 'on' });
     const blockers = [{ kind: 'login' as const, text: 'No Claude login' }];
-    expect(deviceRows({ devices: [], nodes: [{ ...master, on: false, blockers }], agents: [], opts })[0]).toMatchObject({
+    expect(deviceRows({ devices: [], nodes: [{ ...master, on: false, blockers }], opts })[0]).toMatchObject({
       on: false,
       state: 'off',
       blockers,
@@ -63,7 +63,7 @@ describe('deviceRows', () => {
   it("marks the master here, not the app's own pairing, when the app runs on the master's machine", () => {
     const app = dev('d-app', { name: 'Handline desktop' });
     const rows = (onMaster: boolean) =>
-      deviceRows({ devices: [app], nodes: [master], agents: [], opts: { ...opts, here: 'd-app', onMaster } }).map((r) => [r.id, r.here]);
+      deviceRows({ devices: [app], nodes: [master], opts: { ...opts, here: 'd-app', onMaster } }).map((r) => [r.id, r.here]);
     expect(rows(true)).toEqual([
       ['n-master', true],
       ['d-app', false],
@@ -76,20 +76,19 @@ describe('deviceRows', () => {
 
   it("lists the master's own device once, as its node row by its device id, and not at all before node.status has it", () => {
     const own = dev('d-own', { kind: 'mac', master: true });
-    expect(deviceRows({ devices: [own], nodes: [master], agents: [], opts }).map((r) => r.id)).toEqual(['d-own']);
-    expect(deviceRows({ devices: [own], nodes: [], agents: [], opts })).toEqual([]);
+    expect(deviceRows({ devices: [own], nodes: [master], opts }).map((r) => r.id)).toEqual(['d-own']);
+    expect(deviceRows({ devices: [own], nodes: [], opts })).toEqual([]);
   });
 
-  it("joins a Mac's device to its node: its switch, online, agents and what it lacks", () => {
+  it("joins a Mac's device to its node: its switch, online and what it lacks", () => {
     const studio = dev('d-studio', { kind: 'mac', on: true });
     const lacks = [{ agent: 'ui', why: 'its project is not there' }];
     const rows = deviceRows({
       devices: [studio],
       nodes: [master, node('n-studio', { device: 'd-studio', lacks })],
-      agents: [{ key: 'core', node: 'n-studio' }],
       opts,
     });
-    expect(rows[1]).toMatchObject({ id: 'd-studio', runner: true, on: true, state: 'on', agents: ['core'], lacks });
+    expect(rows[1]).toMatchObject({ id: 'd-studio', runner: true, on: true, state: 'on', lacks });
   });
 
   it('tells offline, off and starting apart, offline first', () => {
@@ -97,7 +96,6 @@ describe('deviceRows', () => {
       deviceRows({
         devices: [dev('d', { kind: 'mac', on, ...o })],
         nodes: n ? [node('n', { device: 'd', on, ...n })] : [],
-        agents: [],
         opts,
       })[0].state;
     const on = true;
@@ -113,7 +111,6 @@ describe('deviceRows', () => {
     const rows = deviceRows({
       devices: [dev('phone', { kind: 'ios' }), dev('bob-mac', { kind: 'mac', person: 'p2', on: false })],
       nodes: [],
-      agents: [],
       opts,
     });
     expect(rows.find((r) => r.id === 'phone')).toMatchObject({ runner: false, on: null, state: 'connected' });
@@ -127,7 +124,6 @@ describe('a Mac on another build', () => {
     deviceRows({
       devices: [dev('d', { kind: 'mac', on: true, person: o.person ?? 'p1' })],
       nodes: [m, node('n', { device: 'd', version: 'old', ...n })],
-      agents: [],
       opts: {
         ...opts,
         me: o.me ?? 'p1',
@@ -176,6 +172,8 @@ describe('deviceRows load', () => {
           agents: { working: 5, total: 12 },
           cpu_pct: 44,
           mem_pct: 58,
+          cores: 10,
+          ram_total: 32 * 2 ** 30,
           version: '0.43.0',
           update_to: null,
         }),
@@ -183,12 +181,19 @@ describe('deviceRows load', () => {
         dev('phone', { kind: 'ios' }),
       ],
       nodes: [node('m', { self: true, master: true })],
-      agents: [],
       opts: { me: 'p1', here: null },
     });
-    expect(rows[0].load).toMatchObject({ device: 'dm', cpu: 44, mem: 58, agents: { working: 5, total: 12 }, version: '0.43.0' });
+    expect(rows[0].load).toMatchObject({
+      device: 'dm',
+      cpu: 44,
+      mem: 58,
+      cores: 10,
+      ramTotal: 32 * 2 ** 30,
+      agents: { working: 5, total: 12 },
+      version: '0.43.0',
+    });
     expect(rows.find((r) => r.id === 'd1')?.load).toMatchObject({ device: 'd1', online: false, updateTo: '0.43.0' });
-    expect(rows.find((r) => r.id === 'phone')?.load).toMatchObject({ version: null, cpu: null });
+    expect(rows.find((r) => r.id === 'phone')?.load).toMatchObject({ version: null, cpu: null, cores: null, ramTotal: null });
   });
 });
 

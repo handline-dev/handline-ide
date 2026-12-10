@@ -188,6 +188,30 @@
       ],
       "description": "A machine's memory in use in percent, from where cpu_pct is. null as cpu_pct is."
      },
+     "cores": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A machine's logical cores, from where cpu_pct is: the master's from its first sample, a lent machine's from a heartbeat that read its load. null while offline or not measured, and for a phone or a browser."
+     },
+     "ram_total": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A machine's memory in bytes, from where cores is. null as cores is."
+     },
      "version": {
       "oneOf": [
        {
@@ -384,46 +408,6 @@
       ],
       "description": "The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured."
      },
-     "load": {
-      "oneOf": [
-       {
-        "type": "object",
-        "properties": {
-         "cores": {
-          "type": "integer"
-         },
-         "cpu_pct": {
-          "type": "integer",
-          "description": "The CPU every process uses, in percent of the whole machine: the figure its CPU limit is checked against."
-         },
-         "ram_total": {
-          "type": "integer",
-          "description": "Bytes."
-         },
-         "ram_free": {
-          "type": "integer",
-          "description": "Bytes."
-         },
-         "agents_rss": {
-          "type": "integer",
-          "description": "Bytes its agents' sessions use."
-         }
-        },
-        "required": [
-         "cores",
-         "cpu_pct",
-         "ram_total",
-         "ram_free",
-         "agents_rss"
-        ],
-        "additionalProperties": false
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A lent machine's newest heartbeat's measures, 0 for one it could not read; null on the master's own row (DaemonStatus has its own) and before its first heartbeat since the master started."
-     },
      "battery": {
       "oneOf": [
        {
@@ -433,7 +417,7 @@
         "type": "null"
        }
       ],
-      "description": "A lent machine runs on its battery now, from its newest heartbeat; null as load is."
+      "description": "A lent machine runs on its battery now, from its newest heartbeat; null on the master's own row and before its first heartbeat since the master started."
      },
      "version": {
       "oneOf": [

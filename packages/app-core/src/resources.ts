@@ -15,15 +15,12 @@ export function bytesText(n: number): string {
 
 export type UseRow = { agent: string; cpu: string; memory: string; cpuPct: number; rss: number };
 
-/** One row per agent, the heaviest first (CPU, then memory, then name), and the totals line over them. */
-export function useRows(r: Resources | null | undefined): { rows: UseRow[]; total: string } {
+/** One row per agent, the heaviest first (CPU, then memory, then name). */
+export function useRows(r: Resources | null | undefined): { rows: UseRow[] } {
   const rows = Object.entries(r?.agents ?? {})
     .map(([agent, u]) => ({ agent, cpu: `${Math.round(u.cpu_pct)}%`, memory: bytesText(u.rss_bytes), cpuPct: u.cpu_pct, rss: u.rss_bytes }))
     .sort((a, b) => b.cpuPct - a.cpuPct || b.rss - a.rss || a.agent.localeCompare(b.agent));
-  const cpu = rows.reduce((n, x) => n + x.cpuPct, 0);
-  const rss = rows.reduce((n, x) => n + x.rss, 0);
-  const n = rows.length;
-  return { rows, total: `${n} agent${n === 1 ? '' : 's'} · CPU ${Math.round(cpu)}% · ${bytesText(rss)}` };
+  return { rows };
 }
 
 /** Agents by what they use now, heaviest first: CPU, then memory, then name, so the list holds still between equal reads. */

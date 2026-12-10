@@ -218,8 +218,19 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 		t.Fatalf("the master's own row names a device: %v", r)
 	}
 	d.nodes.Hear("n-box", runner.Beat{Battery: true, Load: runner.Load{Cores: 8, CPU: 37.6, RAMTotal: 16 << 30, RAMFree: 4 << 30, AgentsRSS: 2 << 30}}, time.Now())
-	if r := row("n-box"); r["battery"] != true || fmt.Sprint(r["load"]) != "map[agents_rss:2.147483648e+09 cores:8 cpu_pct:38 ram_free:4.294967296e+09 ram_total:1.7179869184e+10]" {
-		t.Fatalf("after a heartbeat: load %v, battery %v", r["load"], r["battery"])
+	if r := row("n-box"); r["battery"] != true {
+		t.Fatalf("after a heartbeat: battery %v", r["battery"])
+	} else if _, has := r["load"]; has {
+		t.Fatalf("node.status still carries load: %v", r)
+	}
+	var listed map[string]any
+	for _, v := range c.ask(`{"jsonrpc":"2.0","id":6,"method":"devices.list","params":{}}`)["result"].(map[string]any)["devices"].([]any) {
+		if r := v.(map[string]any); r["id"] == dev {
+			listed = r
+		}
+	}
+	if listed == nil || listed["cores"] != float64(8) || listed["ram_total"] != float64(16<<30) || listed["cpu_pct"] != float64(38) {
+		t.Fatalf("the lent machine's devices.list row reads its heartbeat: %v", listed)
 	}
 	if r := setCPU("50"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != float64(50) || row("n-box")["on"] != true {
 		t.Fatalf("cpu_limit_pct 50: %v %v", r, row("n-box"))

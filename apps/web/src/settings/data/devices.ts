@@ -1,5 +1,5 @@
 // Settings > Devices: one list of every device, the master's own Mac first. A Mac's or a server's row joins its paired device (devices.list)
-// with its node (node.status: On or Off, online, what stops it) and the agents that stay on it (agents.list node).
+// with its node (node.status: On or Off, online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';
@@ -44,7 +44,6 @@ export type DeviceRow = {
   state: State;
   /** When it was last heard: offline since, or last seen. */
   since: string | null;
-  agents: string[];
   lacks: { agent: string; why: string }[];
   node: Node | null;
   stale: boolean;
@@ -67,6 +66,9 @@ export type Load = {
   agents: { working: number; total: number; keys: string[] } | null;
   cpu: number | null;
   mem: number | null;
+  cores: number | null;
+  /** Its memory in bytes. */
+  ramTotal: number | null;
   version: string | null;
   updateTo: string | null;
 };
@@ -79,6 +81,8 @@ const loadOf = (d: Device | undefined): Load | null =>
         agents: d.agents ? { working: d.agents.working, total: d.agents.total, keys: d.agents.keys ?? [] } : null,
         cpu: d.cpu_pct ?? null,
         mem: d.mem_pct ?? null,
+        cores: d.cores ?? null,
+        ramTotal: d.ram_total ?? null,
         version: d.version ?? null,
         updateTo: d.update_to ?? null,
       }
@@ -111,16 +115,13 @@ function stateOf(on: boolean, { online, heard }: { online: boolean; heard: boole
 export function deviceRows({
   devices,
   nodes,
-  agents,
   opts,
 }: {
   devices: Device[];
   nodes: Node[];
-  agents: { key: string; node?: string | null }[];
   /** onMaster: the app runs on the master's machine, whatever device it paired as. */
   opts: { me: string | null; here: string | null; onMaster?: boolean; buildAuto?: boolean; now?: number };
 }): DeviceRow[] {
-  const on = (node: string) => agents.filter((a) => a.node === node).map((a) => a.key);
   const self = nodes.find((n) => n.self);
   const rows: DeviceRow[] = [];
   if (self) {
@@ -137,7 +138,6 @@ export function deviceRows({
       blockers: self.blockers,
       state: stateOf(self.on, { online: true, heard: true }),
       since: self.last_seen,
-      agents: on(self.id),
       lacks: [],
       node: self,
       stale: false,
@@ -176,7 +176,6 @@ export function deviceRows({
       state:
         switched !== null ? stateOf(switched, { online, heard: !!node?.last_seen || d.connected }) : d.connected ? 'connected' : 'seen',
       since: node?.last_seen ?? d.last_seen,
-      agents: node ? on(node.id) : [],
       lacks: node?.lacks ?? [],
       node,
       stale: isStale(d, opts.now),
@@ -204,7 +203,6 @@ export function useHold() {
 export function useDevices() {
   const list = useRead('devices.list', {});
   const nodes = useRead('node.status', {});
-  const agents = useAgents();
   const status = useRead('daemon.status', {});
   const here = useThisDevice() ?? null;
   const me = useHello()?.caller.key ?? null;
@@ -220,7 +218,6 @@ export function useDevices() {
   const rows = deviceRows({
     devices: list.data?.devices ?? [],
     nodes: nodes.data?.nodes ?? [],
-    agents: agents.data?.agents ?? [],
     opts: { me, here, onMaster: useOnMaster(), buildAuto: values?.node_build_auto },
   });
   /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */

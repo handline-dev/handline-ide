@@ -46,6 +46,10 @@ export type Device = {
   cpu_pct?: number | null;
   /** A machine's memory in use in percent, from where cpu_pct is. null as cpu_pct is. */
   mem_pct?: number | null;
+  /** A machine's logical cores, from where cpu_pct is: the master's from its first sample, a lent machine's from a heartbeat that read its load. null while offline or not measured, and for a phone or a browser. */
+  cores?: number | null;
+  /** A machine's memory in bytes, from where cores is. null as cores is. */
+  ram_total?: number | null;
   /** A machine's Handline version: the master's own, a lent machine's from its newest heartbeat (null before its first since the master started). null for a phone or a browser. */
   version?: string | null;
   /** The version the device's Update (device.update) installs: for a lent machine on another build the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the cluster's newest (node.status newest), else the version its Mac app has ready. null when it runs the newest it can take, for a lent machine on the master's build (its engine follows the master), and for a phone or a browser. */
@@ -97,19 +101,7 @@ export type Node = {
   cpu_hour_pct?: number | null;
   /** The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured. */
   mem_pct?: number | null;
-  /** A lent machine's newest heartbeat's measures, 0 for one it could not read; null on the master's own row (DaemonStatus has its own) and before its first heartbeat since the master started. */
-  load?: {
-    cores: number;
-    /** The CPU every process uses, in percent of the whole machine: the figure its CPU limit is checked against. */
-    cpu_pct: number;
-    /** Bytes. */
-    ram_total: number;
-    /** Bytes. */
-    ram_free: number;
-    /** Bytes its agents' sessions use. */
-    agents_rss: number;
-  } | null;
-  /** A lent machine runs on its battery now, from its newest heartbeat; null as load is. */
+  /** A lent machine runs on its battery now, from its newest heartbeat; null on the master's own row and before its first heartbeat since the master started. */
   battery?: boolean | null;
   /** Its Handline version: the master's own row the master's, a lent machine's from its newest heartbeat (null before its first since the master started). One not the master row's takes no work until it runs the master's build (node_build_auto, device.update). */
   version?: string | null;
