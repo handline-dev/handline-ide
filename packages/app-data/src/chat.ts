@@ -1,6 +1,6 @@
 // Chat of one agent on the data layer: the person's messages and the agent's transcript as paged queries, and send as a write whose
 // row shows at once and, if refused, stays with its text and a Retry.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   infiniteQueryOptions,
   replaceEqualDeep,
@@ -123,27 +123,40 @@ function useChatBase(agent: string) {
   return { holdPlace, served, on: served && m.open, store: useStore(), daemon: useData().daemon };
 }
 
+/** The pages each read had when an older load began: until both reads have landed theirs, the chat draws these, so it grows once. */
+type Shown = { m: number; t: number } | null;
+
 function chatOf({
   msgs,
   tr,
   served,
   holdPlace,
+  shown,
+  began,
 }: {
   msgs: Paged<MsgPage>;
   tr: Paged<TrPage>;
   served: boolean;
   holdPlace: (held: boolean) => void;
+  shown: Shown;
+  began: (s: Shown) => void;
 }): Chat {
+  const loadingOlder = msgs.isFetchingNextPage || tr.isFetchingNextPage;
+  const held = loadingOlder ? shown : null;
+  const mPages = (msgs.data?.pages ?? []).slice(0, held?.m);
+  const tPages = (tr.data?.pages ?? []).slice(0, held?.t);
+  const mCut = !!held && (msgs.data?.pages.length ?? 0) > held.m;
+  const tCut = !!held && (tr.data?.pages.length ?? 0) > held.t;
   return {
     status: !served ? 'off' : msgs.isError || tr.isError ? 'error' : msgs.isPending || tr.isPending ? 'loading' : 'ready',
     error: msgs.error ?? tr.error,
-    messages: byId((msgs.data?.pages ?? []).map((p) => p.messages)).sort((a, b) => a.id - b.id),
-    items: byId([...(tr.data?.pages ?? [])].reverse().map((p) => p.items)).sort((a, b) => a.id - b.id),
+    messages: byId(mPages.map((p) => p.messages)).sort((a, b) => a.id - b.id),
+    items: byId([...tPages].reverse().map((p) => p.items)).sort((a, b) => a.id - b.id),
     working: tr.data?.pages[0]?.working ?? NOT_WORKING,
-    hasOlder: !!msgs.hasNextPage || !!tr.hasNextPage,
-    moreMessages: !!msgs.hasNextPage,
-    moreItems: !!tr.hasNextPage,
-    loadingOlder: msgs.isFetchingNextPage || tr.isFetchingNextPage,
+    hasOlder: !!msgs.hasNextPage || !!tr.hasNextPage || mCut || tCut,
+    moreMessages: !!msgs.hasNextPage || mCut,
+    moreItems: !!tr.hasNextPage || tCut,
+    loadingOlder,
     olderFailed: msgs.isFetchNextPageError || tr.isFetchNextPageError,
     refetch: () => {
       void msgs.refetch();
@@ -151,8 +164,10 @@ function chatOf({
     },
     holdPlace,
     loadOlder: () => {
-      if (msgs.hasNextPage) void msgs.fetchNextPage();
-      if (tr.hasNextPage) void tr.fetchNextPage();
+      if (loadingOlder) return;
+      began({ m: msgs.data?.pages.length ?? 0, t: tr.data?.pages.length ?? 0 });
+      if (msgs.hasNextPage) void msgs.fetchNextPage({ cancelRefetch: false });
+      if (tr.hasNextPage) void tr.fetchNextPage({ cancelRefetch: false });
     },
   };
 }
@@ -163,7 +178,8 @@ export function useChat(agent: string): Chat {
   const [mq, tq] = chatQueries(store, daemon, agent);
   const messages = useInfiniteQuery({ ...mq, enabled: on });
   const transcript = useInfiniteQuery({ ...tq, enabled: on });
-  return chatOf({ msgs: messages, tr: transcript, served, holdPlace });
+  const [shown, began] = useState<Shown>(null);
+  return chatOf({ msgs: messages, tr: transcript, served, holdPlace, shown, began });
 }
 
 /** useChat for a React Suspense boundary: it suspends until the first page of both the messages and the transcript is read, both asked at
@@ -177,7 +193,8 @@ export function useChatSuspense(agent: string): Chat {
   usePrefetchInfiniteQuery(tq);
   const messages = useSuspenseInfiniteQuery(mq);
   const transcript = useSuspenseInfiniteQuery(tq);
-  return chatOf({ msgs: messages, tr: transcript, served, holdPlace });
+  const [shown, began] = useState<Shown>(null);
+  return chatOf({ msgs: messages, tr: transcript, served, holdPlace, shown, began });
 }
 
 /** Whether a chat can be read now: the daemon serves it and is connected. */

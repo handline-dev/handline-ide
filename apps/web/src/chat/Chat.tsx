@@ -10,7 +10,18 @@ import { restartingLine } from '@handline/app-core/shared';
 import { useNearEnd } from '@handline/app-react';
 import { LAST_CHAT } from '#src/chat/toChat.ts';
 import { write } from '#src/persist/kv.ts';
-import { useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import {
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react';
 import { ContextRing } from '#src/chat/agent/ContextRing.tsx';
 import { COMPACTING_WORDS, useCompacting, useCompactNow } from '#src/chat/agent/compaction.ts';
 import { MoveSteps, PendingMove, SwitchWait, useSwitchLock } from '#src/chat/agent/AccountSwitch.tsx';
@@ -220,7 +231,8 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const fade = useScrollFade(stream);
   // Enters at the bottom, follows new lines while there, and keeps a reader above it on their line when
   // older pages or images land (the legacy chat's scroll, shared logic in app-core).
-  const scroll = useChatScroll({ stream, content, ready: true, agent, reading: chat.holdPlace });
+  const shown = useFilled({ agent, chat, stream, content });
+  const scroll = useChatScroll({ stream, content, ready: shown, agent, reading: chat.holdPlace });
   useImperativeHandle(ref, () => ({ sent: scroll.sent }), [scroll.sent]);
   // Lines added at the end (not an older page landing at the top): counted from the last line known.
   const last = useRef<string | null>(null);
@@ -241,13 +253,20 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const top = useNearEnd<HTMLDivElement, HTMLDivElement>({
     root: stream,
     more: chat.loadOlder,
-    enabled: chat.hasOlder && !chat.loadingOlder && !chat.olderFailed,
+    enabled: shown && chat.hasOlder && !chat.loadingOlder && !chat.olderFailed,
     atTop: true,
     margin: 400,
   });
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {!shown && (
+        <div className="absolute inset-0">
+          <Shell>
+            <ChatSkeleton />
+          </Shell>
+        </div>
+      )}
       <div
         ref={stream}
         onScroll={scroll.onScroll}
@@ -256,7 +275,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
         onTouchStart={scroll.driven}
         onKeyDown={scroll.driven}
         onPointerDown={scroll.driven}
-        className={`min-h-0 flex-1 overflow-y-auto ${SHARP_TOP}`}
+        className={`min-h-0 flex-1 overflow-y-auto ${SHARP_TOP} ${shown ? '' : 'invisible'}`}
         style={fade}
       >
         {/* At least as tall as the view, its lines at the bottom: a short chat sits on the box, as a messenger's does. */}
@@ -271,7 +290,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
                 <LinesLoading lines={1} label="Loading earlier steps" />
               </div>
             )}
-            {chat.loadingOlder && !lines.held && (
+            {shown && chat.loadingOlder && !lines.held && (
               <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted">
                 <Spinner />
                 Loading earlier messages
@@ -307,6 +326,45 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
       <JumpDown box={stream} onDown={scroll.bottom} />
     </div>
   );
+}
+
+/** Chats drawn once already: a reread (a reconnect) never brings their skeleton back. A small store, so the hook re-reads it. */
+const filledChats = new Set<string>();
+const filledHeard = new Set<() => void>();
+const hearFilled = (f: () => void) => {
+  filledHeard.add(f);
+  return () => void filledHeard.delete(f);
+};
+function markFilled(agent: string) {
+  filledChats.add(agent);
+  for (const f of filledHeard) f();
+}
+
+/** Whether the chat shows yet. On first open it waits, its rows drawn but hidden, while they are shorter than the view and older lines
+ * remain, reading older pages meanwhile; it shows once, when the rows fill the view or the chat's start is reached. */
+function useFilled({
+  agent,
+  chat,
+  stream,
+  content,
+}: {
+  agent: string;
+  chat: { hasOlder: boolean; loadingOlder: boolean; olderFailed: boolean; loadOlder: () => void };
+  stream: RefObject<HTMLDivElement | null>;
+  content: RefObject<HTMLDivElement | null>;
+}): boolean {
+  const filled = useSyncExternalStore(hearFilled, () => filledChats.has(agent));
+  // Each render of new rows measures again: the chat object is new whenever its lines are.
+  useLayoutEffect(() => {
+    const box = stream.current;
+    if (filled || !box) return;
+    const first = content.current?.querySelector('[data-id]');
+    const full = !!first && first.getBoundingClientRect().top <= box.getBoundingClientRect().top;
+    // A failed older page shows what is there rather than asking again and again.
+    if (!chat.hasOlder || full || chat.olderFailed) markFilled(agent);
+    else if (!chat.loadingOlder) chat.loadOlder();
+  }, [agent, filled, chat, stream, content]);
+  return filled;
 }
 
 /** A screen the agent opens while its chat shows opens beside it (screenToOpen), and the box keeps the focus. Mounted only while shown. */
