@@ -28,8 +28,9 @@ export function litOf(cast: Cast, spot: string): { box: Box; at: [number, number
   const below = name && !name.up ? name.y : Infinity;
   const body = cast.figures
     .filter((f) => f.person.key === spot)
-    .map(({ box, cut }) => {
-      const b = figureSpan(box);
+    .map((f) => {
+      const b = figureSpan(f);
+      const cut = f.cut;
       const [y0, y1] = [Math.max(b.y, head?.y ?? b.y), Math.min(b.y + b.h, cut ?? Infinity, below)];
       return { ...b, y: y0, h: Math.max(0, y1 - y0) };
     });

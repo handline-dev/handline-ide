@@ -1,0 +1,190 @@
+"""Builds the Town agents' pictures from the layers in apps/web/public/town/source (see README.md).
+
+    uv run -q --with pillow --with numpy python tools/sprites/people.py
+
+Writes apps/web/public/town/agents/body/<pose>-<view>.png, the body every person shares, headless, one 48x80 cell a frame, left to
+right; apps/web/public/town/agents/heads/<name>.png, each person's head; and apps/web/src/town/figures.gen.ts: where each frame's head
+goes, each person's head and colours, and where each person's figure is. The app puts a person's head on the body, in their colours,
+when it loads them (dress.ts)."""
+import json
+import os
+import shutil
+
+import numpy as np
+from PIL import Image
+
+WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'apps', 'web')
+HERE = os.path.join(WEB, 'public', 'town', 'source')
+CW, CH, BW, HW, HH = 48, 80, 48, 48, 44
+# How many rows a head's chin reaches down over its body's neck.
+SINK = 4
+# Body columns: 0 seated from behind, 1 seated with a mug, 2-4 walking toward us (standing, left foot, right foot), 5-7 away, 8-10 to
+# the left, 11 typing, 12 lifting the mug to the mouth, 13 seated to the left with a mug on the lap, 14 typing from behind.
+# Heads: 0 toward us, 1 away, 2 to the left.
+FRONT, BACK, LEFT = 0, 1, 2
+# Seated from behind, a body is placed by its neck, on this row of the cell, and its torso is shortened so its hem (the row this many
+# over its last, above its trousers and shoes) lies on SEAT_BEHIND: the row the office draws its chair's seat on, its head over the
+# chair's back (people.ts). Its legs run forward under the desk: of its trousers only the top row stays, so its heels show just under
+# the seat, either side of the chair's stem, and the chair's foot shows under them.
+BEHIND, NECK_BEHIND, HEM, SEAT_BEHIND, SHINS = {0, 14}, 43, 7, 61, 3
+# Every other body stands (or sits) on this row of the cell, one empty row under it; a walk on its standing frame's, so it does not bob.
+FEET = CH - 2
+WALK = range(2, 11)
+# The body lifting the mug: what of it lies above its neck (the hands and the mug) is drawn over the head.
+SIP = 12
+# Each sheet: its cells as (body column, head), and whether it faces right (the left-facing art mirrored).
+SHEETS = {
+    'walk-front': ([(2, FRONT), (3, FRONT), (2, FRONT), (4, FRONT)], False),
+    'walk-back': ([(5, BACK), (6, BACK), (5, BACK), (7, BACK)], False),
+    'walk-side': ([(8, LEFT), (9, LEFT), (8, LEFT), (10, LEFT)], True),
+    'type-front': ([(11, FRONT)], False),
+    'type-back': ([(14, BACK)], False),
+    'sit-front': ([(1, FRONT)], False),
+    'sit-back': ([(0, BACK)], False),
+    'sip-front': ([(1, FRONT), (SIP, FRONT), (SIP, FRONT), (SIP, FRONT)], False),
+    'sofa-front': ([(1, FRONT)], False),
+    'sofa-side': ([(13, LEFT)], True),
+}
+# The body's colours a person's own take the place of: the sweater's and the trousers' ramps, light to dark, and the hands' skin.
+SWEATER = [(86, 141, 164), (63, 107, 131), (43, 77, 98), (31, 52, 64)]
+TROUSERS = [(72, 72, 72), (54, 54, 54), (34, 34, 35)]
+SKIN = [(253, 210, 161), (213, 153, 97)]
+
+
+def squat(cell, neck):
+    """A body seated from behind with its torso shortened, rows dropped evenly from its middle, so its hem lands on SEAT_BEHIND, and its
+    shins dropped, its heels right under its seat."""
+    hem = last_row(cell) - HEM
+    drop = max(NECK_BEHIND - neck + hem - SEAT_BEHIND, 0)
+    band = range(max(neck + 4, hem - 3 * drop), hem - 1)
+    gone = {band[int(i)] for i in np.linspace(0, len(band) - 1, drop)} if drop else set()
+    gone |= set(range(hem + 2, hem + 2 + SHINS))
+    rows = [r for r in range(cell.shape[0]) if r not in gone]
+    out = np.zeros_like(cell)
+    out[:len(rows)] = cell[rows]
+    return out
+
+
+def over(base, top):
+    """`top` drawn over `base`, both RGBA arrays of one size, alpha kept whole (pixel art)."""
+    out = base.copy()
+    m = top[:, :, 3] > 0
+    out[m] = top[m]
+    return out
+
+
+def last_row(a):
+    return int(np.nonzero(a[:, :, 3].any(axis=1))[0][-1])
+
+
+def placed(a, y0):
+    """`a` with its row 0 on row `y0` of a cell, what falls outside the cell cut off."""
+    out = np.zeros((CH, CW, 4), np.uint8)
+    top, bottom = max(y0, 0), min(y0 + a.shape[0], CH)
+    out[top:bottom] = a[top - y0:bottom - y0]
+    return out
+
+
+def column(body, tops, col):
+    """Body column `col`, shortened when it sits with its back to us, and its neck row."""
+    cell = body[:, BW * col:BW * col + BW]
+    if col in BEHIND:
+        cell = squat(cell, tops[col])
+    return cell, tops[col]
+
+
+def frame(body, tops, col):
+    """Body column `col` placed in its cell, the cell row its head's top goes on, and how many rows from the cell's top it draws over
+    the head (0: none)."""
+    cell, neck = column(body, tops, col)
+    if col in BEHIND:
+        y0 = NECK_BEHIND - neck
+    else:
+        y0 = FEET - last_row(column(body, tops, 2)[0] if col in WALK else cell)
+    return placed(cell, y0), y0 + neck + SINK - HH, (y0 + neck + SINK if col == SIP else 0)
+
+
+def worn(cell, hy, cover, head, face):
+    """A frame as drawn: the body `cell`, head `face` of `head` with its top on row `hy`, then the body's first `cover` rows over it."""
+    out = over(cell, placed(head[:, HW * face:HW * face + HW], hy))
+    if cover:
+        out[:cover] = over(out[:cover], cell[:cover])
+    return out
+
+
+def ramp(gen, colour):
+    """`colour` shaded as `gen` is from its first, by brightness."""
+    luma = lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+    return [tuple(int(min(255, round(v * luma(g) / luma(gen[0])))) for v in colour) for g in gen]
+
+
+def skin(head):
+    """The face's own skin, the colour most of the middle of the head toward us is, and its shade as the body's hands shade theirs."""
+    cell = head[30:40, 16:32]
+    px = [tuple(int(v) for v in p[:3]) for p in cell[cell[:, :, 3] > 0]]
+    light = max(set(p for p in px if sum(p) > 150 and p[0] >= p[2]), key=px.count)
+    return [light, tuple(int(round(v * s / l)) for v, s, l in zip(light, SKIN[1], SKIN[0]))]
+
+
+def colours(person, head):
+    """What each of the body's colours becomes for a person, as (body's, theirs) pairs."""
+    swap = list(zip(SWEATER, ramp(SWEATER, person['sweater'])))
+    if 'trousers' in person:
+        swap += zip(TROUSERS, ramp(TROUSERS, person['trousers']))
+    return swap + list(zip(SKIN, skin(head)))
+
+
+def hexed(c):
+    return f'0x{c[0]:02x}{c[1]:02x}{c[2]:02x}'
+
+
+def main():
+    meta = json.load(open(os.path.join(HERE, 'people.json')))
+    body = np.array(Image.open(os.path.join(HERE, 'body.png')).convert('RGBA'))
+    heads = {k: np.array(Image.open(os.path.join(HERE, f'{k}-head.png')).convert('RGBA')) for k in meta['order']}
+    out = os.path.join(WEB, 'public', 'town', 'agents')
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(os.path.join(out, 'body'))
+    os.makedirs(os.path.join(out, 'heads'))
+    for k in meta['order']:
+        shutil.copyfile(os.path.join(HERE, f'{k}-head.png'), os.path.join(out, 'heads', f'{k}.png'))
+    placing, figures = [], {name: [] for name in SHEETS}
+    for name, (cells, right) in SHEETS.items():
+        frames = [(col, face, *frame(body, meta['tops'], col)) for col, face in cells]
+        sheet = np.concatenate([f[2][:, ::-1] if right else f[2] for f in frames], axis=1)
+        Image.fromarray(sheet).save(os.path.join(out, 'body', f'{name}.png'), optimize=True)
+        placing.append(f"  '{name}': {{ right: {'true' if right else 'false'}, frames: [{', '.join(f'[{face}, {hy}, {cover}]' for _, face, _, hy, cover in frames)}] }},")
+        for k in meta['order']:
+            _, face, cell, hy, cover = frames[0]
+            first = worn(cell, hy, cover, heads[k], face)
+            ys, xs = np.nonzero((first[:, ::-1] if right else first)[:, :, 3])
+            figures[name].append(f'[{ys.min()}, {xs.min()}, {xs.max() + 1}]')
+    hy = frame(body, meta['tops'], 2)[1]
+    boxes, people = [], []
+    for k in meta['order']:
+        ys, xs = np.nonzero(placed(heads[k][:, :HW], hy)[:, :, 3])
+        boxes.append(f'[{xs.min()}, {ys.min()}, {xs.max() + 1}, {ys.max() + 1}]')
+        swap = ', '.join(f'[{hexed(a)}, {hexed(b)}]' for a, b in colours(meta['people'][k], heads[k]))
+        people.append(f"  {{ head: '{k}', colours: [{swap}] }},")
+    rows = '\n'.join(f"  '{name}': [{', '.join(f)}]," for name, f in figures.items())
+    with open(os.path.join(WEB, 'src', 'town', 'figures.gen.ts'), 'w') as gen:
+        gen.write(
+            '// Made by tools/sprites/people.py from the people\'s layers: never edit by hand.\n'
+            '/** The people, in look order: their head\'s sheet (public/town/agents/heads/<head>.png) and what each of the shared body\'s\n'
+            ' *  colours becomes on them, as [the body\'s, theirs], 0xRRGGBB. */\n'
+            'export const PEOPLE: readonly { head: string; colours: readonly (readonly [number, number])[] }[] = [\n'
+            + '\n'.join(people) + '\n];\n'
+            '/** Each agents\' sheet, by name: whether it faces right (its heads mirrored), and per frame the head drawn (0 toward us, 1 away,\n'
+            ' *  2 to the left), the cell row its top goes on, and how many rows from the cell\'s top the body draws over it again. */\n'
+            'export const POSES: Record<string, { right: boolean; frames: readonly (readonly [number, number, number])[] }> = {\n'
+            + '\n'.join(placing) + '\n};\n'
+            '/** Each agents\' sheet, by name: for each look, its first frame\'s figure as [top row, first column, column past the last], in\n'
+            ' *  sheet pixels. */\n'
+            f'export const FIGURES: Record<string, readonly (readonly [number, number, number])[]> = {{\n{rows}\n}};\n'
+            '/** Each look\'s head alone, toward the viewer in walk-front\'s first frame, as [left, top, right, bottom] (right and bottom past\n'
+            ' *  its last), in sheet pixels. */\n'
+            f'export const HEADS: readonly (readonly [number, number, number, number])[] = [{", ".join(boxes)}];\n')
+
+
+if __name__ == '__main__':
+    main()

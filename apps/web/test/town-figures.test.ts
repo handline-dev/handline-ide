@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { stageRows } from '#src/town/crowd.ts';
 import type { Person } from '#src/town/model.ts';
-import { figureRows, figuresOf, OWN_CLOTHES, PEOPLE } from '#src/town/sheet.ts';
+import { figureRows, figuresOf, PEOPLE } from '#src/town/sheet.ts';
 
 describe('figureRows', () => {
   it('gives teammates different people and leaves an unknown key without one, so it falls back to its letter', () => {
@@ -15,17 +15,15 @@ describe('figureRows', () => {
     expect(rows.get('human')).toBeUndefined();
   });
 
-  it('gives everyone of a team a person in their own clothes before anyone a mixed one, and all different while there are enough', () => {
+  it('gives everyone of a team a different person while there are enough', () => {
     const team = (n: number) => [...figuresOf(Array.from({ length: n }, (_, i) => ({ key: `agent-${i}` }))).values()];
-    expect(team(OWN_CLOTHES).every((r) => r < OWN_CLOTHES)).toBe(true);
-    expect(new Set(team(OWN_CLOTHES)).size).toBe(OWN_CLOTHES);
     expect(new Set(team(PEOPLE)).size).toBe(PEOPLE);
     expect(team(PEOPLE + 3).every((r) => r >= 0 && r < PEOPLE)).toBe(true);
   });
 
   it('gives each the same person whatever order the team comes in, as an office with its lead first and the agents list agree', () => {
-    // More than there are people in their own clothes, so who chooses first decides who gets which.
-    const team = Array.from({ length: OWN_CLOTHES + 3 }, (_, i) => ({ key: `a${i}`, name: `agent-${String(i).padStart(2, '0')}` }));
+    // Nearly as many as there are people, so who chooses first decides who gets which.
+    const team = Array.from({ length: PEOPLE - 2 }, (_, i) => ({ key: `a${i}`, name: `agent-${String(i).padStart(2, '0')}` }));
     const listed = figuresOf(team);
     expect(figuresOf([...team].reverse())).toEqual(listed);
     expect(figureRows(team.map((p) => ({ ...p, workspace: 'w' })))).toEqual(listed);

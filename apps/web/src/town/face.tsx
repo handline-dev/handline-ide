@@ -2,21 +2,18 @@
 // so a face and a figure are one picture.
 import { useEffect, useState } from 'react';
 import { DIR, dressed, UP } from '#src/town/dress.ts';
+import { HEADS } from '#src/town/figures.gen.ts';
 
 const SHEET = `${DIR}walk-front.png`;
-/** In the sheet's first 48x80 cell: the whole head's middle column and side (every look's head layer lies within them), and the square
- *  round the face, from the hair over the brow to the chin, that reads at a tab's size. */
-const HEAD_MID = 23.5;
-const HEAD_SIDE = 31;
-const FACE: [number, number, number] = [14, 27, 20];
+/** How much of its head's size the square round a face takes, from the hair over the brow to the chin: what reads at a tab's size. */
+const FACE_PART = 0.72;
 
-type Head = { url: string; top: number };
-const heads = new Map<number, Promise<Head>>();
+const heads = new Map<number, Promise<string>>();
 /** The heads made so far, so a face mounted after its look is made draws at once. */
-const made = new Map<number, Head>();
+const made = new Map<number, string>();
 
-/** Look `look`'s dressed first cell as an image, and the top row of its head. */
-function headOf(look: number): Promise<Head> {
+/** Look `look`'s first cell walking toward the viewer, as an image url. */
+function headOf(look: number): Promise<string> {
   let head = heads.get(look);
   if (!head) {
     head = dressed(SHEET, look).then((sheet) => {
@@ -26,12 +23,9 @@ function headOf(look: number): Promise<Head> {
       const g = cell.getContext('2d');
       if (!g) throw new Error('no 2d canvas');
       g.drawImage(sheet, 0, 0, w, h, 0, 0, w, h);
-      const alpha = g.getImageData(0, 0, w, h).data;
-      let top = 0;
-      while (top < h && !rowInked(alpha, w, top)) top += 1;
-      const done = { url: cell.toDataURL(), top: Math.floor(top / UP) };
-      made.set(look, done);
-      return done;
+      const url = cell.toDataURL();
+      made.set(look, url);
+      return url;
     });
     head.catch(() => heads.delete(look));
     heads.set(look, head);
@@ -39,14 +33,18 @@ function headOf(look: number): Promise<Head> {
   return head;
 }
 
-const rowInked = (px: Uint8ClampedArray, w: number, y: number) => {
-  for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3]) return true;
-  return false;
-};
+/** The square, in sheet pixels, round look `look`'s whole head with a pixel to spare, or `whole` false round its face, down to the chin. */
+export function faceSquare(look: number, { whole }: { whole: boolean }): [number, number, number] {
+  const [l, t, r, b] = HEADS[((look % HEADS.length) + HEADS.length) % HEADS.length];
+  const [mid, side] = [(l + r) / 2, Math.max(r - l, b - t)];
+  if (whole) return [mid - side / 2 - 1, t - 1, side + 2];
+  const face = Math.round(side * FACE_PART);
+  return [mid - face / 2, b - face, face];
+}
 
 /** `whole`: the whole head, not only the face a tab's small mark has room for. */
 export function Face({ row, size = 16, whole = false }: { row: number; size?: number; whole?: boolean }) {
-  const [head, setHead] = useState<{ row: number; head: Head } | null>(() => {
+  const [head, setHead] = useState<{ row: number; head: string } | null>(() => {
     const h = made.get(row);
     return h ? { row, head: h } : null;
   });
@@ -61,10 +59,10 @@ export function Face({ row, size = 16, whole = false }: { row: number; size?: nu
     };
   }, [row]);
   const shown = head?.row === row ? head.head : (made.get(row) ?? null);
-  const [x, y, side] = whole ? [HEAD_MID - HEAD_SIDE / 2, (shown?.top ?? 0) - 1, HEAD_SIDE] : FACE;
+  const [x, y, side] = faceSquare(row, { whole });
   return (
     <svg width={size} height={size} viewBox={`${x * UP} ${y * UP} ${side * UP} ${side * UP}`} className="shrink-0 rounded-sm" aria-hidden>
-      {shown && <image href={shown.url} width={48 * UP} height={80 * UP} />}
+      {shown && <image href={shown} width={48 * UP} height={80 * UP} />}
     </svg>
   );
 }

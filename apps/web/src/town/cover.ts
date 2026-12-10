@@ -61,7 +61,7 @@ export function byRow({
 
 /** A person drawn: cell `cell` (sheet pixels) of the sheet at `url` in `box` (picture pixels), mirrored when `flip`, only its top `shown`
  *  picture rows, hopping from `hop` (ms, Date.now) for a cheer, hidden by the room as `rule` says (never, without one). `frames`: the cell
- *  steps right through `n` cells, one each `ms`, from `phase` ms in. */
+ *  steps right through `n` cells, one each `ms`, from `phase` ms in; with `idle`, once now and then (spritePass.ts frameAt). */
 export type Sprite = {
   key: string;
   url: string;
@@ -73,7 +73,7 @@ export type Sprite = {
   flip?: boolean;
   hop?: number;
   rule?: Rule;
-  frames?: { n: number; ms: number; phase: number };
+  frames?: { n: number; ms: number; phase: number; idle?: number };
 };
 
 /** How far up a cheering person is, in picture pixels, `ms` into the cheer: three times through it, two hops of 4 in its first 60%. */

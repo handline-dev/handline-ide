@@ -1,0 +1,43 @@
+{
+  "tops": [17, 21, 17, 17, 17, 17, 17, 16, 16, 21, 21, 21, 16, 20, 19],
+  "order": [
+    "beanie",
+    "hood",
+    "afro",
+    "bob",
+    "cap",
+    "pony",
+    "specs",
+    "ginger",
+    "buzz",
+    "hijab",
+    "bun",
+    "silver",
+    "locs",
+    "bucket",
+    "flatcap",
+    "long",
+    "braids",
+    "glasses"
+  ],
+  "people": {
+    "beanie": { "sweater": [92, 146, 80] },
+    "hood": { "sweater": [42, 132, 152], "trousers": [40, 64, 88] },
+    "afro": { "sweater": [232, 190, 88] },
+    "bob": { "sweater": [236, 228, 214], "trousers": [112, 121, 124] },
+    "cap": { "sweater": [228, 116, 62] },
+    "pony": { "sweater": [232, 172, 58], "trousers": [52, 80, 112] },
+    "specs": { "sweater": [150, 42, 72], "trousers": [176, 160, 108] },
+    "ginger": { "sweater": [117, 174, 209] },
+    "buzz": { "sweater": [119, 167, 114], "trousers": [168, 142, 110] },
+    "hijab": { "sweater": [52, 72, 122], "trousers": [140, 140, 140] },
+    "bun": { "sweater": [70, 100, 150] },
+    "silver": { "sweater": [149, 90, 210] },
+    "locs": { "sweater": [92, 92, 96], "trousers": [84, 90, 58] },
+    "bucket": { "sweater": [206, 84, 72] },
+    "flatcap": { "sweater": [140, 104, 74], "trousers": [88, 80, 72] },
+    "long": { "sweater": [176, 150, 206] },
+    "braids": { "sweater": [112, 132, 64] },
+    "glasses": { "sweater": [96, 108, 130] }
+  }
+}

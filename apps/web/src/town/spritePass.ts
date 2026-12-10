@@ -108,10 +108,29 @@ export type Room = { info: WebGLTexture | null; flags: WebGLTexture | null; tags
 /** What one drawing of the people takes. */
 type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number };
 
-/** The frame of `frames` shown at `now` (ms), and when the next one is due. */
-export function frameAt({ n, ms, phase }: NonNullable<Sprite['frames']>, now: number): { col: number; until: number } {
+/** The frame of `frames` shown at `now` (ms), and when the next one is due. With `idle`, it holds the first frame and plays the `n` once
+ *  in each stretch of about `idle` ms, at a point in it that looks random, its own for each stretch and `phase`. */
+export function frameAt({ n, ms, phase, idle }: NonNullable<Sprite['frames']>, now: number): { col: number; until: number } {
   const k = Math.floor((now + phase) / ms);
-  return { col: ((k % n) + n) % n, until: (k + 1) * ms - phase };
+  const at = (step: number) => step * ms - phase;
+  if (!idle) return { col: ((k % n) + n) % n, until: at(k + 1) };
+  const hold = Math.max(0, Math.round(idle / ms));
+  const span = hold + n;
+  const c = Math.floor(k / span);
+  const start = (cycle: number) => cycle * span + (scatter(cycle, phase) % (hold + 1));
+  const s = start(c);
+  if (k < s) return { col: 0, until: at(s + 1) };
+  if (k < s + n) return { col: k - s, until: at(k + 1) };
+  return { col: 0, until: at(start(c + 1) + 1) };
+}
+
+/** A whole number that looks random, the same for the same `a` and `b`. */
+function scatter(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b | 0, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return h >>> 0;
 }
 
 /** The people's pass on `gl`; `loaded` hears when a sheet it waited for has come. */

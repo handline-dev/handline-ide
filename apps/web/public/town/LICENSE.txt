@@ -1,4 +1,3 @@
 people.png, founder.png and bubble.png are Handline's own: drawn with an image model, only the background taken out.
-agents/ is made by tools/sprites/gen.py from Handline's own base sheet and the joint motion of the Universal Animation Library by
-Quaternius (CC0).
+agents/ is made by tools/sprites/people.py from Handline's own people layers (tools/sprites/people), drawn with an image model.
 The city (src/town/street.ts) and the office's furniture (src/town/furniture.ts) are built in code.

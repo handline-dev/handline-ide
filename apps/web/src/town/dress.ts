@@ -1,97 +1,91 @@
-// The agents' people (tools/sprites/looks.py): the one figure of the pose sheets in a person's skin tone, with their clothes and hair over
-// it, made once per sheet and look as one picture.
-/** Where the pose sheets and their layers are. */
+// The agents' people (tools/sprites/people.py): one body every person shares, a sheet a pose, and each person's head and colours, put
+// together here when a person is first drawn.
+import { PEOPLE, POSES } from '#src/town/figures.gen.ts';
+
+/** Where the pictures are: body/<pose>.png, the shared body, and heads/<name>.png, a person's head toward us, away and to the left. */
 export const DIR = `${import.meta.env.BASE_URL}town/agents/`;
 
-/** How many times a dressed sheet is enlarged, square pixels kept, before the graphics card scales it smoothly: a whole number, so
- *  its lines keep one width. */
+/** How many times a sheet is enlarged, square pixels kept, before the graphics card scales it smoothly: a whole number, so its lines
+ *  keep one width. */
 export const UP = 4;
 
-/** The people, each in their own clothes; the looks past them are one's head in another's clothes. */
-const OWN = 13;
-/** The looks past OWN: [whose head (skin and hair), whose clothes], as the agents have been drawn. */
-const MIXED: readonly (readonly [number, number])[] = [
-  [0, 5],
-  [5, 4],
-  [6, 12],
-  [12, 2],
-  [7, 10],
-  [10, 11],
-  [11, 3],
-  [3, 7],
-  [8, 9],
-  [9, 8],
-  [1, 6],
-  [2, 1],
-];
+const CELL_W = 48;
 
-/** Whose head and whose clothes look `look` wears. */
-export function dressOf(look: number): { head: number; clothes: number } {
-  const n = OWN + MIXED.length;
-  const l = ((Math.floor(look) % n) + n) % n;
-  if (l < OWN) return { head: l, clothes: l };
-  const [head, clothes] = MIXED[l - OWN];
-  return { head, clothes };
+/** Look `look`'s person; a look past the last is one round again. */
+export function personOf(look: number): (typeof PEOPLE)[number] {
+  const n = PEOPLE.length;
+  return PEOPLE[((Math.floor(look) % n) + n) % n];
 }
 
-/** One person's skin: each base skin colour (#rrggbb) to theirs. */
-type Tones = Readonly<Record<string, string>>;
+const images = new Map<string, Promise<HTMLImageElement>>();
 
-const rgbOf = (hex: string) => parseInt(hex.slice(1), 16);
-
-/** RGBA pixels with each colour of `tones` swapped, in place. */
-export function swapSkin(px: Uint8ClampedArray, tones: Tones) {
-  const to = new Map(Object.entries(tones).map(([a, b]) => [rgbOf(a), rgbOf(b)]));
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] === 0) continue;
-    const c = to.get((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]);
-    if (c === undefined) continue;
-    [px[i], px[i + 1], px[i + 2]] = [c >> 16, (c >> 8) & 255, c & 255];
+function imageOf(url: string): Promise<HTMLImageElement> {
+  let img = images.get(url);
+  if (!img) {
+    img = new Promise<HTMLImageElement>((ok, fail) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => fail(new Error(`no picture ${url}`));
+      i.src = url;
+    });
+    img.catch(() => images.delete(url));
+    images.set(url, img);
   }
+  return img;
 }
 
-let skins: Promise<readonly Tones[]> | null = null;
-/** The people's skin tones, asked once; asked again after a failure. */
-const skinsOf = () =>
-  (skins ??= fetch(`${DIR}skin.json`)
-    .then((r) => {
-      if (!r.ok) throw new Error(`skin.json: ${r.status}`);
-      return r.json() as Promise<Tones[]>;
-    })
-    .catch((e: unknown) => {
-      skins = null;
-      throw e;
-    }));
-
-const imageOf = (url: string) =>
-  new Promise<HTMLImageElement>((ok, fail) => {
-    const img = new Image();
-    img.onload = () => ok(img);
-    img.onerror = () => fail(new Error(`no sheet ${url}`));
-    img.src = url;
-  });
-
-/** The pose sheet at `url` (one of DIR's, as walk-front.png or type-front-over.png) worn by look `look`: the base in its head's skin
- *  tone, then its clothes, then its hair (no hair on a layer over a desk), enlarged UP times. */
-export async function dressed(url: string, look: number): Promise<HTMLCanvasElement> {
-  const name = url.slice(DIR.length, -'.png'.length);
-  const { head, clothes } = dressOf(look);
-  const layers = [`clothes-${clothes}-${name}`, ...(name.endsWith('-over') ? [] : [`hair-${head}-${name}`])];
-  const [tones, base, ...over] = await Promise.all([skinsOf(), imageOf(url), ...layers.map((l) => imageOf(`${DIR}${l}.png`))]);
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [base.naturalWidth, base.naturalHeight];
-  const g = canvas.getContext('2d', { willReadFrequently: true });
+function canvasOf(w: number, h: number, { read }: { read: boolean }): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const g = c.getContext('2d', { willReadFrequently: read });
   if (!g) throw new Error('no 2d canvas');
-  g.drawImage(base, 0, 0);
-  const px = g.getImageData(0, 0, canvas.width, canvas.height);
-  swapSkin(px.data, tones[head] ?? {});
+  return [c, g];
+}
+
+/** `body` in a person's own colours: each of its colours in `colours` swapped for theirs. */
+function recoloured(body: HTMLImageElement, colours: readonly (readonly [number, number])[]): HTMLCanvasElement {
+  const [c, g] = canvasOf(body.naturalWidth, body.naturalHeight, { read: true });
+  g.drawImage(body, 0, 0);
+  const px = g.getImageData(0, 0, c.width, c.height);
+  const swap = new Map(colours);
+  const d = px.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const to = swap.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+    if (to === undefined) continue;
+    [d[i], d[i + 1], d[i + 2]] = [to >> 16, (to >> 8) & 0xff, to & 0xff];
+  }
   g.putImageData(px, 0, 0);
-  for (const layer of over) g.drawImage(layer, 0, 0);
-  const big = document.createElement('canvas');
-  [big.width, big.height] = [canvas.width * UP, canvas.height * UP];
-  const b = big.getContext('2d');
-  if (!b) throw new Error('no 2d canvas');
+  return c;
+}
+
+/** The pose sheet at `url` (DIR's, as walk-front.png) as look `look` wears it, at the sheet's own size: the body in their colours, their
+ *  head on its neck in each frame, and what the body holds over its head (a mug lifted to the mouth) drawn over it again. */
+export async function worn(url: string, look: number): Promise<HTMLCanvasElement> {
+  const name = url.slice(DIR.length).replace(/\.png$/, '');
+  const pose = POSES[name];
+  if (!pose) throw new Error(`no agents' sheet ${name}`);
+  const person = personOf(look);
+  const [body, head] = await Promise.all([imageOf(`${DIR}body/${name}.png`), imageOf(`${DIR}heads/${person.head}.png`)]);
+  const own = recoloured(body, person.colours);
+  const [sheet, g] = canvasOf(own.width, own.height, { read: false });
+  g.drawImage(own, 0, 0);
+  const hh = head.naturalHeight;
+  pose.frames.forEach(([face, top, cover], i) => {
+    const x = i * CELL_W;
+    g.save();
+    if (pose.right) g.setTransform(-1, 0, 0, 1, 2 * x + CELL_W, 0);
+    g.drawImage(head, face * CELL_W, 0, CELL_W, hh, x, top, CELL_W, hh);
+    g.restore();
+    if (cover) g.drawImage(own, x, 0, CELL_W, cover, x, 0, CELL_W, cover);
+  });
+  return sheet;
+}
+
+/** The pose sheet at `url` as look `look` wears it, enlarged UP times. */
+export async function dressed(url: string, look: number): Promise<HTMLCanvasElement> {
+  const sheet = await worn(url, look);
+  const [big, b] = canvasOf(sheet.width * UP, sheet.height * UP, { read: false });
   b.imageSmoothingEnabled = false;
-  b.drawImage(canvas, 0, 0, big.width, big.height);
+  b.drawImage(sheet, 0, 0, big.width, big.height);
   return big;
 }

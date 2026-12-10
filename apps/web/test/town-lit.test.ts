@@ -27,7 +27,7 @@ describe('litOf', () => {
     cast.spots.push({ ...cell(100, 40), person: p, at: [1, 1] });
     cast.bubbles.push({ key: 'a', x: 110, y: 44, w: 19, h: 19 });
     const { box } = litOf(cast, 'a')!;
-    const span = figureSpan(cell(100, 40));
+    const span = figureSpan({ box: cell(100, 40), pose: STANDING, look: 0 });
     expect(box).toEqual({ x: span.x, y: 44, w: 129 - span.x, h: 92 + 10 - 44 });
   });
 
@@ -39,7 +39,7 @@ describe('litOf', () => {
     add(cast, 'across', { cx: 100, top: 95, head: 100, name: 150 });
     add(cast, 'beside', { cx: 140, top: 40, head: 50, name: 45, up: true });
     const { box } = litOf(cast, 'a')!;
-    const span = figureSpan(cell(100, 40));
+    const span = figureSpan({ box: cell(100, 40), pose: STANDING, look: 0 });
     expect([box.x, box.x + box.w]).toEqual([span.x, span.x + span.w]);
     expect([box.y, box.y + box.h]).toEqual([35, 100 - SPOT_PAD - 2]);
     // However close the one across, its own head stays lit.

@@ -7,8 +7,9 @@ import { SLAB, WALL_T, type Room } from '#src/town/room.ts';
 const PITCH = (57 * Math.PI) / 180;
 const LIFT = 1.5;
 const DISTANCE = 24; // metres from the room's middle: far enough that the perspective stays gentle
-/** How tall a standing person is in pixels, so the drawn people (about this tall in the sheet) need no resizing. */
-export const PERSON_PX = 39;
+/** How tall the room's measure of a person stands, in picture pixels: so that an agent's figure (poses.ts FIGURE_TALL), drawn a picture
+ *  pixel to a pixel of its sheet, stands as tall beside the furniture as a person would. */
+export const PERSON_PX = 59;
 /** How tall a person of median height stands on screen at the default zoom, in an office and in the city, in layout pixels. */
 export const NEAR_PX = 70;
 const PERSON_M = 0.86;

@@ -13,7 +13,8 @@ import { touches } from '#src/town/officeShape.ts';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { shadowAt, type Box, type Cast, type Figure } from '#src/town/people.ts';
 import { BUBBLE, hashOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
-import { STANDING, walking, type Posed } from '#src/town/poses.ts';
+import { STANDING, walking } from '#src/town/poses.ts';
+import { worn } from '#src/town/dress.ts';
 import { outlineDots } from '#src/town/outline.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import type { Cheering } from '#src/town/cheers.ts';
@@ -148,24 +149,28 @@ function moverSprite(drawn: Drawn, key: string, m: Mover): Sprite {
   return { ...walkerSprite(key, drawn.ground, { sheet: pose.sheet, at: m.at, col: pose.col, row: 0, flip: pose.flip }), look: m.look };
 }
 
-/** A placed person in its pose, sitting or standing still, down to its `cut`, then its layer over its desk; hopping from `cheer` while it
+/** A placed person in its pose, sitting or standing still, down to its `cut`; hopping from `cheer` while it
  *  cheers, its chair staying put. Each starts its frames at its own one, so a room does not move in step, yet all of a pose change frame
  *  at once, so the office is drawn again once a frame. */
-function figureSprites({ person, look, box, pose, cut, rule, over }: Figure, cheer?: number): Sprite[] {
-  const phase = pose.frames ? (hashOf(person.key) % pose.frames.n) * pose.frames.ms : 0;
-  const sprite = (p: Posed, r: typeof rule): Sprite => ({
-    key: person.key,
-    url: p.sheet.url,
-    look,
-    cell: { x: p.col * p.sheet.cell[0], y: 0, w: p.sheet.cell[0], h: p.sheet.cell[1] },
-    box,
-    flip: p.flip,
-    frames: p.frames && { ...p.frames, phase },
-    shown: cut === undefined ? undefined : cut - box.y,
-    hop: cheer,
-    rule: r,
-  });
-  return [sprite(pose, rule), ...(over ? [sprite(over.pose, over.rule)] : [])];
+function figureSprites({ person, look, box, pose, cut, rule }: Figure, cheer?: number): Sprite[] {
+  const f = pose.frames;
+  // One that plays its frames now and then starts anywhere in its stretch, so two of them do not play together.
+  const steps = f ? f.n + (f.idle ? Math.round(f.idle / f.ms) : 0) : 0;
+  const phase = f ? (hashOf(person.key) % steps) * f.ms : 0;
+  return [
+    {
+      key: person.key,
+      url: pose.sheet.url,
+      look,
+      cell: { x: pose.col * pose.sheet.cell[0], y: 0, w: pose.sheet.cell[0], h: pose.sheet.cell[1] },
+      box,
+      flip: pose.flip,
+      frames: pose.frames && { ...pose.frames, phase },
+      shown: cut === undefined ? undefined : cut - box.y,
+      hop: cheer,
+      rule,
+    },
+  ];
 }
 
 /** The bubbles over those waiting for the founder and those with mail for them, once they sit. */
@@ -263,29 +268,19 @@ const DOT = 2;
 /** The standing figure's dotted outline as an image, once made. */
 let outline: Promise<string> | null = null;
 
-/** The standing figure's dotted outline, drawn from its sheet once it has loaded. */
+/** The standing figure's dotted outline, drawn from its sheet once it is made. */
 function outlineOf(): Promise<string> {
-  outline ??= new Promise<string>((resolve, reject) => {
-    const sheet = new Image();
-    const fail = (e: unknown) => {
+  if (!outline) {
+    outline = worn(STANDING.sheet.url, 0).then(dotted);
+    outline.catch(() => {
       outline = null;
-      reject(e instanceof Error ? e : new Error('the figure sheet did not load'));
-    };
-    sheet.onerror = fail;
-    sheet.onload = () => {
-      try {
-        resolve(dotted(sheet));
-      } catch (e) {
-        fail(e);
-      }
-    };
-    sheet.src = STANDING.sheet.url;
-  });
+    });
+  }
   return outline;
 }
 
-/** The dotted outline of the standing figure on its loaded sheet, as an image url. */
-function dotted(sheet: HTMLImageElement): string {
+/** The dotted outline of the standing figure on its sheet, as an image url. */
+function dotted(sheet: HTMLCanvasElement): string {
   const [cw, ch] = STANDING.sheet.cell;
   const read = Object.assign(document.createElement('canvas'), { width: cw, height: ch }).getContext('2d')!;
   read.drawImage(sheet, -STANDING.col * cw, 0);
