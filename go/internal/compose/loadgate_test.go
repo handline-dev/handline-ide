@@ -7,6 +7,8 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/sessionrpc"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -90,5 +92,25 @@ func TestAPersonsWakePassesTheCPULimit(t *testing.T) {
 	_, _, _ = c.Wake(sessionrpc.Call{Person: true, By: "founder"}, "bob")
 	if !lc.Gate.Passed("bob") || lc.Gate.Held("bob") != "" {
 		t.Fatal("a person's wake did not pass the CPU limit")
+	}
+}
+
+// A wake the founder's message passes the CPU limit for passes it at the machine too, which no longer sees the message once it is told.
+func TestTheFoundersMessagePassesTheMachinesCPULimit(t *testing.T) {
+	p, home := rigWith(t, func(*Config) {})
+	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
+	lc.Gate.Paused = func(string) string { return loadgate.Busy("Mac mini is at its CPU limit") }
+	if err := db.SetTerminal(p.db, "bob", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetClosed(p.db, "bob", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddRequest(p.db, db.NewRequest{Requester: actor.OwnerKey, Target: "bob", Body: "look at this", Kind: "say"}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = lc.Manager.WakeAgent("bob", lifecycle.WakeOpts{})
+	if !lc.Gate.Passed("bob") || lc.Gate.Passed("carol") {
+		t.Fatal("the founder's message did not pass bob's machine")
 	}
 }

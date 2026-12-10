@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -1010,6 +1011,50 @@ func TestTheLoadNeverHoldsTheFoundersSay(t *testing.T) {
 	}
 	if _, said, _ := m.WakeAgent("harbor", WakeOpts{}); strings.Contains(said, "held: machine load") {
 		t.Fatalf("the daemon's wake for the founder's say was held: %q", said)
+	}
+}
+
+// The founder's message to an agent closed while its machine is at its CPU limit: the wake passed the hold, then marked the message
+// delivered, so the machine asked as the terminal opened saw no person's message and refused. The pass is given to the machine's hold too.
+func TestAFoundersMessageCarriesItsPassToTheMachine(t *testing.T) {
+	m, _, _ := newManager(t)
+	why := loadgate.Busy("Mac mini is at its CPU limit")
+	m.LoadHeld = func(string) string { return why }
+	var passed []string
+	m.PassLoad = func(agent string) { passed = append(passed, agent) }
+	if err := db.SetTerminal(m.Q, "designer", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetClosed(m.Q, "designer", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetAgentState(m.Q, "designer", states.Idle, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddRequest(m.Q, db.NewRequest{Requester: "lead", Target: "designer", Body: "fyi", Kind: "say"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.WakeAgent("designer", WakeOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(passed) != 0 {
+		t.Fatalf("an agent's say passed the machine: %v", passed)
+	}
+	if _, err := db.AddRequest(m.Q, db.NewRequest{Requester: actor.OwnerKey, Target: "designer", Body: "look at this", Kind: "say"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.WakeAgent("designer", WakeOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(passed, []string{"designer"}) {
+		t.Fatalf("the founder's message did not pass the machine: %v", passed)
+	}
+	passed, why = nil, pause.MachineHeld("Mac mini is set to Off")
+	if _, _, err := m.WakeAgent("designer", WakeOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(passed) != 0 {
+		t.Fatalf("a machine that cannot run it was passed: %v", passed)
 	}
 }
 
