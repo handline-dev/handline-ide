@@ -248,7 +248,7 @@ export function TaskTab({
                 {activity()}
               </Page>
             </ScrollFade>
-            <JumpDown box={scroller} />
+            <JumpDown box={scroller} aim={TURN_AIM} />
           </div>
           {box}
         </QuoteTo.Provider>
@@ -256,6 +256,8 @@ export function TaskTab({
     </FileDropArea>
   );
 }
+
+const TURN_AIM = { selector: '[data-turn-open]', label: 'Your turn' };
 
 /** Words that flash when they change after the task opened; drawn again for each change so each one flashes. */
 function Flash({ text, children }: { text: string; children: ReactNode }) {
