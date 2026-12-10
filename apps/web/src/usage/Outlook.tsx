@@ -16,7 +16,6 @@ import {
   guessLine,
   leftPath,
   lostAtLastReset,
-  resetMarks,
   weekResets,
 } from '@handline/app-core/usage';
 import type { Outlook as Data } from '@handline/client';
@@ -24,8 +23,6 @@ import { useOutlook } from '@handline/app-data';
 import { RotateCcw } from 'lucide-react';
 import { useState, type PointerEvent } from 'react';
 import { usePersisted } from '#src/persist/kv.ts';
-import { Button } from '#src/ui/Button.tsx';
-import { UsedPlot } from '#src/usage/AccountHistory.tsx';
 import { PlotLegend } from '#src/usage/PlotLegend.tsx';
 
 type Range = Data['range'];
@@ -40,82 +37,39 @@ const resetAt = (at: string) =>
   new Date(at).toLocaleString(APP_LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 type Lost = { account: string; at: string; pct: number; usd?: number | null } | null;
-type Mine = NonNullable<Data['by_account']>[number];
-
-/** One account's week as the whole graph draws it: its week left recorded, its pace line after it, and its own guessed loss at its reset. */
-function focused(o: Data, mine: Mine): { o: Data; lost: Lost } {
-  const left = (p: Mine['past'][number]) => ({ at: p.at, left_pct: p.week_left });
-  const f = mine.forecast;
-  return {
-    o: {
-      ...o,
-      past: mine.past.map(left),
-      trace: mine.week_trace,
-      future: mine.future.map((p) => ({ at: p.at, left_pct: p.line_left ?? p.week_left })),
-      by_account: [mine],
-    },
-    lost: f ? { account: mine.account, at: f.at, pct: f.unused_pct, usd: f.unused_usd } : null,
-  };
-}
-
-/** `focus`: the account a click on its row put alone on the graph; `onAll` goes back to all of them. */
-export function Outlook({ labels, focus, onAll }: { labels: Labels; focus?: string | null; onAll?: () => void }) {
+export function Outlook({ labels }: { labels: Labels }) {
   const [range, setRange] = usePersisted<Range>('usage:range', '7d');
   const q = useOutlook(range);
-  const mine = focus ? q.data?.by_account?.find((b) => b.account === focus) : undefined;
-  const view = q.data && (mine ? focused(q.data, mine) : { o: q.data, lost: lostAtLastReset(q.data) });
+  const view = q.data && { o: q.data, lost: lostAtLastReset(q.data) };
   return (
     <section aria-label="Week left" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
-          {view && <Readout o={view.o} name={mine && named(labels, mine.account)} />}
-          {mine && (
-            <Button variant="ghost" onClick={onAll}>
-              All accounts
-            </Button>
-          )}
-        </div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">{view && <Readout o={view.o} />}</div>
         <Segmented label="Range" value={range} options={RANGES} word={(r) => r} onChange={setRange} />
       </div>
       {q.isError && <LoadFailed what="Outlook" retry={q.refetch} error={q.error} busy={q.isFetching} />}
       {!view && !q.isError && <div className="h-60 animate-pulse rounded-md bg-surface" />}
-      {view &&
-        (mine?.five_hour ? (
-          <div className="grid gap-4 @2xl:grid-cols-2">
-            <FivePlot five={mine} now={view.o.now} />
-            <Plot o={view.o} lost={view.lost} labels={labels} />
-          </div>
-        ) : (
-          <Plot o={view.o} lost={view.lost} labels={labels} />
-        ))}
+      {view && <Plot o={view.o} lost={view.lost} labels={labels} />}
     </section>
   );
 }
 
-/** "All accounts · Week 43% left", or "alpha · Week 43% left" for one account. */
-function Readout({ o, name }: { o: Data; name?: string }) {
-  // The week left weighted by each account's budget, and that in plan money; one account's own when focused.
-  const mine = name !== undefined ? o.budget?.accounts.find((b) => o.by_account?.[0]?.account === b.account) : undefined;
+/** "All accounts · On pace", or when the accounts together run out first, when. */
+function Readout({ o }: { o: Data }) {
+  // The week left weighted by each account's budget, and that in plan money.
   const recorded = o.past.filter((p) => p.left_pct !== null).at(-1)?.left_pct ?? null;
-  const left = !mine ? (o.budget?.left_pct ?? recorded) : mine.used_pct === null ? null : 100 - mine.used_pct;
-  const money = budgetLeftWords(mine ?? o.budget);
-  // All accounts only: one account running out moves its agents to another, as its row says.
-  const out = left === null || name !== undefined ? null : poolRunsOut(o);
+  const left = o.budget?.left_pct ?? recorded;
+  const money = budgetLeftWords(o.budget);
+  const out = left === null ? null : poolRunsOut(o);
   const reset = out && resetAfter(o, out);
   const then =
     out && (creditsThenWords((o.budget?.accounts ?? []).map((a) => a.extra)) ?? (reset && `Then wait for reset ${resetAt(reset)}`));
-  const credits = name === undefined ? creditsMonthWords(o.budget?.extra_spent) : null;
+  const credits = creditsMonthWords(o.budget?.extra_spent);
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
       <strong title={left === null ? undefined : `Week ${shownLeft(left)}% left`} className="text-xl font-semibold text-fg tabular-nums">
-        {`${name ?? 'All accounts'} · `}
-        {left === null
-          ? 'Week: no reading'
-          : name !== undefined
-            ? `Week ${shownLeft(left)}% left`
-            : out
-              ? `Runs out before reset · ${resetAt(out)}`
-              : 'On pace'}
+        {'All accounts · '}
+        {left === null ? 'Week: no reading' : out ? `Runs out before reset · ${resetAt(out)}` : 'On pace'}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
       {then ? (
@@ -124,31 +78,6 @@ function Readout({ o, name }: { o: Data; name?: string }) {
         credits && <span className="text-sm text-warning tabular-nums">{credits}</span>
       )}
     </span>
-  );
-}
-
-/** One account's 5-hour window over the range up to now, each of its resets a dashed line. */
-function FivePlot({ five, now }: { five: Mine; now: string }) {
-  const from = Date.parse(five.past[0]?.at ?? now);
-  const to = Date.parse(now);
-  return (
-    <div className="flex min-w-0 flex-col">
-      <UsedPlot
-        title={`5-hour${five.five_runs_out_at ? ` · runs out ${resetAt(five.five_runs_out_at)}` : ''}`}
-        samples={five.five_trace}
-        from={from}
-        to={to}
-        marks={resetMarks({ resets: five.resets, window: '5h', from, to })}
-        tall
-      />
-      <div className="relative mt-2 h-5 text-xs text-muted">
-        {axisTicks(from, to).map((t) => (
-          <span key={t.at} className="absolute -translate-x-1/2" style={{ left: `${((t.at - from) / (to - from || 1)) * 100}%` }}>
-            {t.label}
-          </span>
-        ))}
-      </div>
-    </div>
   );
 }
 

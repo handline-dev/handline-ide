@@ -8,7 +8,7 @@ const H = 80;
 
 type Sample = { at: string; left: number | null };
 
-export function UsedPlot({
+function UsedPlot({
   title,
   samples,
   from,

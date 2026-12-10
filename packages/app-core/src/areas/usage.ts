@@ -3,7 +3,6 @@ export { loginRunning, shownLeft, shownLeftOfUsed, windowRead } from '#src/accou
 export {
   axisTicks,
   costByAgent,
-  focusAfter,
   guessLine,
   lostAtLastReset,
   poolRunsOut,

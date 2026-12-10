@@ -6,7 +6,6 @@ import {
   poolRunsOut,
   resetAfter,
   costByAgent,
-  focusAfter,
   guessLine,
   lostAtLastReset,
   lostByAccount,
@@ -24,14 +23,6 @@ describe('unusedLine', () => {
   it('is quiet under 10% and with no guess', () => {
     assert.equal(unusedLine({ at, unused_pct: 9.9, unused_usd: 1 }), null);
     assert.equal(unusedLine(null), null);
-  });
-});
-
-describe('focusAfter', () => {
-  it('focuses a clicked row, and a second click on it goes back to all', () => {
-    assert.equal(focusAfter(null, 'alpha'), 'alpha');
-    assert.equal(focusAfter('beta', 'alpha'), 'alpha');
-    assert.equal(focusAfter('alpha', 'alpha'), null);
   });
 });
 

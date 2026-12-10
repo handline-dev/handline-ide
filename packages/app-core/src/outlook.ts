@@ -58,9 +58,6 @@ export function unusedLine(f: Forecast | null | undefined): string | null {
   return `${Math.round(f.unused_pct)}%${usd} unused`;
 }
 
-/** The account the graph is focused on after a click on `name`'s row: a second click on the same row goes back to all (null). */
-export const focusAfter = (focused: string | null, name: string): string | null => (focused === name ? null : name);
-
 /** Under this long to the stop, or from this much of the 5-hour window used, the stop time is red. */
 const STOP_SOON_MS = 15 * 60_000;
 const STOP_NEAR_PCT = 95;
