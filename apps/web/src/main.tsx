@@ -18,7 +18,7 @@ import { ModalHost } from '#src/ui/modal.tsx';
 import { Navigations, useNavigationsUp } from '#src/layout/Navigations.tsx';
 import { ZoneHighlight } from '#src/ui/dnd.tsx';
 import { OpenMenuHost } from '#src/layout/openable.tsx';
-import { StoreToasts, ToastHost } from '#src/ui/toast.tsx';
+import { StoreToasts, ToastHost, ToastNames } from '#src/ui/toast.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useScreenLayout } from '#src/layout/screenLayout.ts';
 import { useIdeCarry } from '#src/layout/carry.ts';
@@ -209,6 +209,7 @@ createRoot(document.getElementById('root')!).render(
         <Navigations />
         <ModalHost />
         <StoreToasts />
+        <ToastNames />
         <OlderBuild />
       </Connect>
       <ToastHost />

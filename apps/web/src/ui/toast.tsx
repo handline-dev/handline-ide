@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { Refs } from '#src/ui/refs.tsx';
+import { useRefs } from '#src/ui/refs.tsx';
 
 /** Toasts: `toast('...')` from anywhere; one <ToastHost /> at the root draws them at the bottom center.
  * Each leaves by itself after `ms` (4s; null stays), by its X, by its `action`'s button, or by the function `toast` returns. */
@@ -46,8 +46,22 @@ export function useToastClear(left: number, right: number) {
   }, [left, right]);
 }
 
+/** How a toast's text writes <@key> as names: the host sits outside the connection, so the connected app hands it in (ToastNames). */
+const namer = createStore<{ write: (text: string) => string }>({ write: (text) => text });
+
+/** Inside the connection: lends the toasts the directory's names. */
+export function ToastNames() {
+  const refs = useRefs();
+  useEffect(() => {
+    namer.set({ write: refs });
+    return () => namer.set({ write: (text) => text });
+  }, [refs]);
+  return null;
+}
+
 export function ToastHost() {
   const list = useSyncExternalStore(subscribe, () => entries);
+  const { write } = namer.useValue();
   const { left, right } = clear.useValue();
   return (
     <div
@@ -73,7 +87,7 @@ export function ToastHost() {
               className="pointer-events-auto flex w-fit max-w-full items-start gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
             >
               <span className="mt-0.5 shrink-0">{icons[t.tone]}</span>
-              <span className="flex-1">{typeof t.message === 'string' ? <Refs text={t.message} /> : t.message}</span>
+              <span className="flex-1">{typeof t.message === 'string' ? write(t.message) : t.message}</span>
               {t.action && (
                 <button
                   type="button"

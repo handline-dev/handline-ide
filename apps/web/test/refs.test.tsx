@@ -17,7 +17,7 @@ vi.mock('@handline/app-data', () => ({
 }));
 
 import { Refs } from '#src/ui/refs.tsx';
-import { toast, ToastHost } from '#src/ui/toast.tsx';
+import { toast, ToastHost, ToastNames } from '#src/ui/toast.tsx';
 
 function render(node: React.ReactNode) {
   const container = document.createElement('div');
@@ -32,7 +32,12 @@ describe('daemon text with <@key> tokens', () => {
     expect(c.textContent).not.toContain('<@');
   });
   it('reads as names in a toast given a string', () => {
-    const c = render(<ToastHost />);
+    const c = render(
+      <>
+        <ToastNames />
+        <ToastHost />
+      </>,
+    );
     act(() => void toast('The switch did not start: <@a1> holds it'));
     expect(c.textContent).toContain('The switch did not start: @lead holds it');
   });
