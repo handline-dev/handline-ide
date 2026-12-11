@@ -249,6 +249,8 @@ export type DaemonHealth = {
   kind?: "pause" | "machine" | "need" | "account";
   /** For kind machine: the node id of the machine whose CPU limit holds the start. */
   machine?: string;
+  /** For kinds machine and account: how many agents that hold keeps back now. Absent otherwise. */
+  count?: number;
 };
 
 export type Repo = {

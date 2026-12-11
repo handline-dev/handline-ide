@@ -13,9 +13,13 @@ export function useStatusRow() {
   const machine = useMachine();
   const s = status.data;
   const paused = s?.paused ?? null;
+  // Agents waiting for an account are said by Usage, which opens where it is fixed; the dot and its line keep the other holds.
+  const account = !status.isError && s?.health?.kind === 'account' ? s.health : null;
   return {
-    level: status.isError ? 'down' : levelOf(s?.health?.level),
-    text: status.isError ? "Can't reach Handline" : (s?.health?.text ?? ''),
+    level: status.isError ? 'down' : account ? 'ok' : levelOf(s?.health?.level),
+    text: status.isError ? "Can't reach Handline" : account ? '' : (s?.health?.text ?? ''),
+    /** Agents held back waiting for an account: how many, and the daemon's line naming why. */
+    accountWait: account ? { count: account.count ?? 1, text: account.text } : null,
     /** What holds (DaemonHealth.kind) and, for a CPU limit, that machine's node id. */
     kind: status.isError ? undefined : s?.health?.kind,
     machine: s?.health?.machine,

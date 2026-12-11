@@ -45,6 +45,8 @@ export function StatusRow() {
   const usage = useOpenable('usage');
   // What the bar read last is stale while the master is gone: the bar says only that.
   const gone = useMasterGone();
+  const wait = s.accountWait;
+  const warn = wait !== null || s.weekShort;
   if (gone)
     return (
       <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted">
@@ -67,11 +69,17 @@ export function StatusRow() {
         <button
           type="button"
           {...usage}
-          title={s.weekLeft === null ? undefined : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
-          className={`flex items-center gap-1 tabular-nums hover:text-fg hover:underline ${s.weekShort ? 'text-warning' : ''}`}
+          title={wait ? wait.text : s.weekLeft === null ? undefined : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
+          className={`flex items-center gap-1 tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning' : ''}`}
         >
           <Gauge size={14} />
-          {s.weekLeft === null ? 'Usage' : s.weekShort ? 'Usage · Runs out before reset' : 'Usage · On pace'}
+          {wait
+            ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
+            : s.weekLeft === null
+              ? 'Usage'
+              : s.weekShort
+                ? 'Usage · Runs out before reset'
+                : 'Usage · On pace'}
         </button>
       </span>
       <SetAside />
@@ -86,10 +94,9 @@ export function StatusRow() {
 
 type Hold = ReturnType<typeof useStatusRow>['kind'];
 
-/** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: Usage for an account, the held machine's page for
- *  its CPU limit, else the devices. */
+/** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: the held machine's page for its CPU limit, else
+ *  the devices. Agents waiting for an account are Usage's to say. */
 function Reason({ level, text, kind, machine }: { level: Level; text: string; kind: Hold; machine: string | undefined }) {
-  const usage = useOpenable('usage');
   if (level === 'ok' || !text) return null;
   const Icon = level === 'down' ? Unplug : TriangleAlert;
   const body = (
@@ -105,10 +112,7 @@ function Reason({ level, text, kind, machine }: { level: Level; text: string; ki
         {body}
       </span>
     );
-  const open =
-    kind === 'account'
-      ? usage
-      : { onClick: () => openSettings({ section: 'devices', ...(kind === 'machine' && machine ? { device: machine } : {}) }) };
+  const open = { onClick: () => openSettings({ section: 'devices', ...(kind === 'machine' && machine ? { device: machine } : {}) }) };
   return (
     <button type="button" title={text} {...open} className={cls}>
       {body}

@@ -23,6 +23,10 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       machine: 'n-d-laptop',
     };
   },
+  /** An account at its usage limit holds a start while the week, all accounts together, is on pace. */
+  'account-hold': (d) => {
+    d.admin.health = { level: 'held', text: '2 agents wait for an account: a usage limit', since: ago(2), kind: 'account', count: 2 };
+  },
   devices: (d) => {
     d.admin.lend({
       id: 'd-studio',

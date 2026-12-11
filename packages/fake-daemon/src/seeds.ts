@@ -432,6 +432,7 @@ export const BY_NAME = [
   'git-install-failed',
   'cluster3',
   'machine-hold',
+  'account-hold',
   'move',
   'usage-real',
   'screen-view-sim',

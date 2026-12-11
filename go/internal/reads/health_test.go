@@ -18,14 +18,14 @@ func TestHealthIsHeldByTheFirstCauseThenOK(t *testing.T) {
 		{"paused first", healthIn{paused: "P", held: []machineWait{mini}, needs: []string{"D"}, waiting: []string{"full"}},
 			Health{Level: "held", Text: "P", Kind: "pause"}},
 		{"then a held start", healthIn{held: []machineWait{mini}, needs: []string{"D"}, waiting: []string{"full"}},
-			Health{Level: "held", Text: "1 agent waits: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1"}},
+			Health{Level: "held", Text: "1 agent waits: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1", Count: 1}},
 		{"counted on the first one's machine", healthIn{held: []machineWait{mini, air, mini}},
-			Health{Level: "held", Text: "2 agents wait: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1"}},
+			Health{Level: "held", Text: "2 agents wait: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1", Count: 2}},
 		{"then a need", healthIn{needs: []string{"D", "E"}, waiting: []string{"full"}}, Health{Level: "held", Text: "D", Kind: "need"}},
-		{"one agent waits", healthIn{waiting: []string{"wall"}}, Health{Level: "held", Text: "1 agent waits for an account: a usage limit", Kind: "account"}},
-		{"two wait", healthIn{waiting: []string{"wall", "full"}}, Health{Level: "held", Text: "2 agents wait for an account: a usage limit", Kind: "account"}},
+		{"one agent waits", healthIn{waiting: []string{"wall"}}, Health{Level: "held", Text: "1 agent waits for an account: a usage limit", Kind: "account", Count: 1}},
+		{"two wait", healthIn{waiting: []string{"wall", "full"}}, Health{Level: "held", Text: "2 agents wait for an account: a usage limit", Kind: "account", Count: 2}},
 		{"three wait", healthIn{waiting: []string{"full", "wall", "full"}},
-			Health{Level: "held", Text: "3 agents wait for an account: no room to start", Kind: "account"}},
+			Health{Level: "held", Text: "3 agents wait for an account: no room to start", Kind: "account", Count: 3}},
 	}
 	for _, c := range cases {
 		if got := healthOf(c.in); got != c.want {
@@ -99,5 +99,15 @@ func TestHealthHoldsForAMachineOnlyWhileItHoldsAStart(t *testing.T) {
 	h, err := e.Health()
 	if err != nil || h.Level != "held" || h.Text != "1 agent waits: Mac mini is at its CPU limit" || h.Kind != "machine" || h.Machine != "n1" {
 		t.Fatalf("a held start: %+v %v", h, err)
+	}
+}
+
+// The count reaches the wire for a hold that counts agents, and is left out when there is none.
+func TestHealthViewSaysTheCountOnlyWhenThereIsOne(t *testing.T) {
+	if v := (Health{Level: "held", Kind: "account", Count: 2}).view(); v["count"] != 2 {
+		t.Errorf("count %v, want 2", v["count"])
+	}
+	if v := (Health{Level: "held", Kind: "need"}).view(); v["count"] != nil {
+		t.Errorf("count %v, want absent", v["count"])
 	}
 }

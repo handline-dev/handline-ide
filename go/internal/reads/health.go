@@ -45,6 +45,8 @@ type Health struct {
 	Level, Text   string
 	Since         int64
 	Kind, Machine string
+	// Count is the agents a machine or account hold keeps back, for kinds machine and account.
+	Count int
 }
 
 // The DaemonHealth kinds: what a held level is about.
@@ -119,6 +121,9 @@ func (h Health) view() map[string]any {
 	if h.Machine != "" {
 		v["machine"] = h.Machine
 	}
+	if h.Count > 0 {
+		v["count"] = h.Count
+	}
 	return v
 }
 
@@ -146,11 +151,11 @@ func healthOf(in healthIn) Health {
 				count++
 			}
 		}
-		return Health{Level: healthHeld, Text: agentsWait(count) + ": " + first.cause, Kind: kindMachine, Machine: first.machine}
+		return Health{Level: healthHeld, Text: agentsWait(count) + ": " + first.cause, Kind: kindMachine, Machine: first.machine, Count: count}
 	case len(in.needs) > 0:
 		return Health{Level: healthHeld, Text: in.needs[0], Kind: kindNeed}
 	case len(in.waiting) > 0:
-		return Health{Level: healthHeld, Text: agentsWait(len(in.waiting)) + " for an account: " + accountWait[in.waiting[0]], Kind: kindAccount}
+		return Health{Level: healthHeld, Text: agentsWait(len(in.waiting)) + " for an account: " + accountWait[in.waiting[0]], Kind: kindAccount, Count: len(in.waiting)}
 	}
 	return Health{Level: healthOK}
 }

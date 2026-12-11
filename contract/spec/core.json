@@ -1907,6 +1907,10 @@
      "machine": {
       "type": "string",
       "description": "For kind machine: the node id of the machine whose CPU limit holds the start."
+     },
+     "count": {
+      "type": "integer",
+      "description": "For kinds machine and account: how many agents that hold keeps back now. Absent otherwise."
      }
     },
     "required": [
