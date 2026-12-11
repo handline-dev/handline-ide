@@ -1,6 +1,6 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
-// A click on a person or its desk opens its chat; elsewhere it walks there. Standing beside a person, desk or papers opens its chat, tasks or decisions
-// in the nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
+// A click on a person, a desk or its papers opens its chat or tasks; on the floor it walks there. Standing beside one opens the same in the
+// nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
@@ -28,7 +28,7 @@ import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
-import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
+import { NearWindow } from '#src/town/NearWindow.tsx';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
@@ -219,9 +219,6 @@ function InRoom({
   const seeThrough = useSeeThrough(office, founder, crowd);
   // The door opens for whoever comes near it once it is free, and shuts when nobody is near.
   const through = useThroughDoor(crowd, drawn.stage.door);
-  // What a click last sent the founder to: beside it, the nearby window shows that one.
-  const [sought, setSought] = useState<Sought | null>(null);
-  const seek = (key: string) => setSought((was) => ({ key, click: (was?.click ?? 0) + 1 }));
   // Where the founder stands to go out once the door is free, after a click on it.
   const [leaving, setLeaving] = useState<FloorSpot | null>(null);
   if (leaving && (!swing || (swing.crowd && swing.way === 'shut'))) {
@@ -251,7 +248,6 @@ function InRoom({
     if (what === 'move') return cursor.over(...at);
     if (piece && hangsOn(held, piece, drawn.plan.offer)) return setPinned(piece);
     setPinned(null);
-    setSought(null);
     // Stopped beside someone, the founder turns to them.
     founder.go((office.shown() ?? drawn).ground.toFloor(...at), () => {
       const me = founder.get();
@@ -334,7 +330,7 @@ function InRoom({
                   )}
                 </div>
               </MotionsOf>
-              {!demo && t === 0 && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
+              {!demo && t === 0 && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} />}
               {held && pinned && t === 0 && (
                 <Hanging
                   key={pinned}
@@ -350,7 +346,7 @@ function InRoom({
           )}
         </Followed>
         {!near && <ZoomButtons can={can} step={step} />}
-        {!demo && t === 0 && <NearWindow founder={founder} things={things} rows={stageRows(drawn.stage)} sought={sought} />}
+        {!demo && t === 0 && <NearWindow founder={founder} things={things} rows={stageRows(drawn.stage)} />}
         {a && editing && (
           <>
             <ArrangeBar a={a} workspace={house.key} layout={editing.layout} people={house.people.length} onDone={done} />

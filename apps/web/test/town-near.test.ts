@@ -37,11 +37,9 @@ describe('beside two people', () => {
   const left: Near = { ...a, key: 'left', at: [1, 1], where: [0.7, 1] };
   const right: Near = { ...b, key: 'right', at: [1, 1], where: [1.4, 1] };
   const me = (facing: 'left' | 'right' | 'up') => ({ ...still(1), facing });
-  const papers: Near = { key: 'papers:z', at: [1, 1], opens: 'tasks|z', title: 'Tasks · z' };
-  it('gives the one it faces, turning from one to the other, the clicked one first, and the nearest when it faces neither', () => {
+  it('gives the one it faces, turning from one to the other, and the nearest when it faces neither', () => {
     expect(nearOf({ me: me('right'), things: [left, right], was: null })?.key).toBe('right');
     expect(nearOf({ me: me('left'), things: [left, right], was: right })?.key).toBe('left');
-    expect(nearOf({ me: me('up'), things: [left, right, papers], was: null, sought: 'papers:z' })?.key).toBe('papers:z');
     expect(nearOf({ me: me('up'), things: [left, right], was: null })?.key).toBe('left');
     expect(facingTo([1, 1], [1.4, 1.1])).toBe('right');
     expect(facingTo([1, 1], [1.1, 0.6])).toBe('up');
@@ -50,10 +48,8 @@ describe('beside two people', () => {
 
 describe('two things on one spot', () => {
   const papers: Near = { key: 'papers:z', at: [1, 1], opens: 'tasks|z', title: 'Tasks · z' };
-  it('gives the one clicked, else the one listed first', () => {
+  it('gives the one listed first', () => {
     expect(nearOf({ me: still(1), things: [a, papers], was: null })?.key).toBe('a');
-    expect(nearOf({ me: still(1), things: [a, papers], was: null, sought: 'papers:z' })?.key).toBe('papers:z');
-    expect(nearOf({ me: still(1.5), things: [a, papers], was: null, sought: 'papers:z' })).toBeNull();
   });
 });
 

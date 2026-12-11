@@ -13,7 +13,6 @@ export function NamePicker({
   note,
   placeholder = 'Find someone',
   onPick,
-  onOpen,
 }: {
   trigger: ReactElement;
   everyone: string[];
@@ -23,7 +22,6 @@ export function NamePicker({
   note?: (name: string) => string | undefined;
   placeholder?: string;
   onPick: (name: string) => void;
-  onOpen?: () => void;
 }) {
   const [shown, setShown] = useState(false);
   const [find, setFind] = useState('');
@@ -39,7 +37,6 @@ export function NamePicker({
     setShown(o);
     setFind('');
     setAt(0);
-    if (o) onOpen?.();
   };
   const filterNames = (e: ChangeEvent<HTMLInputElement>) => {
     setFind(e.target.value);

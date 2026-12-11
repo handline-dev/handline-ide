@@ -33,26 +33,22 @@ function faced(at: Spot, facing: Facing, things: Near[]): Near | null {
   return best;
 }
 
-/** What the founder at `me` is beside now, among `things`, having been beside `was`. The one clicked to walk there (`sought`) wins;
- *  else, beside several, the one whose person it faces, so turning picks between them. Two things can share a spot (a desk's side is the
+/** What the founder at `me` is beside now, among `things`, having been beside `was`. Beside
+ *  several, the one whose person it faces, so turning picks between them. Two things can share a spot (a desk's side is the
  *  next desk's papers, two on a sofa the square between them): else the one whose person is nearer, else the one listed first. */
 export function nearOf({
   me,
   things,
   was,
-  sought,
 }: {
   me: { at: Spot; moving: boolean; facing?: Facing } | null;
   things: Near[];
   was: Near | null;
-  sought?: string | null;
 }): Near | null {
   if (!me) return null;
   const kept = was && things.find((t) => t.key === was.key);
   const stays = kept && apart(me.at, kept) <= LEFT ? kept : null;
   if (me.moving) return stays;
-  const asked = sought && things.find((t) => t.key === sought);
-  if (asked && apart(me.at, asked) <= BESIDE) return asked;
   const beside = things.filter((t) => apart(me.at, t) <= BESIDE);
   const looked = beside.length > 1 && me.facing ? faced(me.at, me.facing, beside) : null;
   if (looked) return looked;

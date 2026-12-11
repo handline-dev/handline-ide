@@ -15,12 +15,12 @@ import { notMine, type Founder } from '#src/town/founder.tsx';
 import { nearOf, type Near } from '#src/town/near.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 
-/** What the founder is beside, kept as it walks (`sought`: what a click sent it to); its person as `things` has it now. */
-export function useNear(founder: Founder, things: Near[], sought: Sought | null): Near | null {
+/** What the founder is beside, kept as it walks; its person as `things` has it now. */
+export function useNear(founder: Founder, things: Near[]): Near | null {
   const [near, setNear] = useState<Near | null>(null);
   const look = useEffectEvent(() =>
     setNear((was) => {
-      const now = nearOf({ me: founder.get(), things, was, sought: sought?.key });
+      const now = nearOf({ me: founder.get(), things, was });
       return now?.key === was?.key ? was : now;
     }),
   );
@@ -33,30 +33,17 @@ export function useNear(founder: Founder, things: Near[], sought: Sought | null)
       off();
     };
   }, [founder]);
-  // A click on another thing on the spot the founder already stands at moves nobody: look again.
-  useEffect(() => {
-    const again = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(again);
-  }, [sought]);
   return near && (things.find((t) => t.key === near.key) ?? null);
 }
 
-/** The thing a click last sent the founder to (near.ts thingsOf's key), and which click that was. */
-export type Sought = { key: string; click: number };
-
-/** `rows`: each person's figure on the people sheet, for its face; `sought`: the thing a click last sent the founder to. */
-export function NearWindow(props: { founder: Founder; things: Near[]; rows: ReadonlyMap<string, number>; sought: Sought | null }) {
-  const { founder, things, rows, sought } = props;
+/** `rows`: each person's figure on the people sheet, for its face. */
+export function NearWindow({ founder, things, rows }: { founder: Founder; things: Near[]; rows: ReadonlyMap<string, number> }) {
   const { show, pin, shows, keeps, narrow, nearBox, nearUp } = useTownShown();
   const here = useCluster();
-  const near = useNear(founder, things, sought);
-  // Shut by Esc or ×: stays shut while the founder is beside the same thing, until it is clicked again.
+  const near = useNear(founder, things);
+  // Shut by Esc or ×: stays shut while the founder is beside the same thing.
   const [shut, setShut] = useState<string | null>(null);
-  const [heard, setHeard] = useState(sought);
-  if (heard !== sought) {
-    setHeard(sought);
-    setShut(null);
-  } else if (shut && shut !== near?.key) setShut(null);
+  if (shut && shut !== near?.key) setShut(null);
   const pinned = !!near && keeps(near.opens);
   // Beside something already in a tab bar, that tab comes up, unless it is up already.
   const bringUp = useEffectEvent((key: string) => {

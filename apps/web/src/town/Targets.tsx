@@ -1,6 +1,6 @@
-// What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them). A person,
-// its desk or the founder's desk opens at once, with no walk; on papers or the board the founder walks there and the nearby window opens
-// on arrival. Cmd-click docks what it opens on the right, a drag opens it where let go; clicks between targets fall through to the floor.
+// What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them). What is
+// clicked opens at once, with no walk. Cmd-click docks what it opens on the right, a drag opens it where let go; clicks between targets
+// fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
@@ -144,7 +144,6 @@ export function Targets({
   house,
   founder,
   onOut,
-  onSeek,
 }: {
   drawn: Drawn;
   scale: number;
@@ -153,8 +152,6 @@ export function Targets({
   founder: Founder;
   /** The door was clicked. */
   onOut: () => void;
-  /** A click sent the founder to the thing with this key (near.ts thingsOf). */
-  onSeek: (key: string) => void;
 }) {
   const { show, pin: keep, shows } = useTownShown();
   const lookOf = (opens: string) => look(shows(opens));
@@ -208,15 +205,8 @@ export function Targets({
   };
   // Its decisions come up where the founder is; nobody walks.
   const openDesk = (e: MouseEvent<HTMLButtonElement>) => (pinChord(e) ? keep : show)(DESK.opens, DESK.title);
-  const goToBoard = (e: MouseEvent<HTMLButtonElement>) => {
-    if (!board || !workspace) return;
-    onSeek('board');
-    founder.go(board.at, () => founder.turn('down'));
-    if (pinChord(e)) keep(workspaceOf(workspace.key), workspace.name);
-  };
   const hireAgent = () => {
     if (!hire || !workspace) return;
-    founder.go(hire.at, () => founder.turn('right'));
     // Made, its chat comes up ready to type in, as the sidebar's add does.
     void newAgent(workspace).then((key) => {
       if (!key) return;
@@ -240,20 +230,16 @@ export function Targets({
       )}
       {desks.map((d) => personAt(d, `desk-${d.person.key}`))}
       {papers.map((p) => {
-        const goToPapers = (e: MouseEvent<HTMLButtonElement>) => {
-          onSeek(`papers:${p.person.key}`);
-          founder.go(p.at, () => founder.turn('up'));
-          if (pinChord(e)) keep(`tasks|${p.person.key}`, `Tasks · ${p.person.name}`);
-        };
+        const [opens, title] = [`tasks|${p.person.key}`, `Tasks · ${p.person.name}`];
         return (
           <button
             key={`papers-${p.person.key}`}
             type="button"
             title={papersTip(p.person)}
             data-at={`papers-${p.person.key}`}
-            className={look(shows(`tasks|${p.person.key}`))}
-            onClick={goToPapers}
-            {...dragsOpen(`tasks|${p.person.key}`, `Tasks · ${p.person.name}`)}
+            className={lookOf(opens)}
+            onClick={(e) => (pinChord(e) ? keep : show)(opens, title)}
+            {...dragsOpen(opens, title)}
           />
         );
       })}
@@ -264,7 +250,7 @@ export function Targets({
           title={workspace.name}
           data-at="board"
           className={lookOf(workspaceOf(workspace.key))}
-          onClick={goToBoard}
+          onClick={(e) => (pinChord(e) ? keep : show)(workspaceOf(workspace.key), workspace.name)}
           {...dragsOpen(workspaceOf(workspace.key), workspace.name)}
         />
       )}
@@ -280,7 +266,6 @@ export function Targets({
           words={(key) => `${nameOf(key)} ${teamOf(key)}`}
           note={teamOf}
           placeholder="Pin an agent"
-          onOpen={() => founder.go(join.at, () => founder.turn('right'))}
           onPick={addPin}
           trigger={
             <button

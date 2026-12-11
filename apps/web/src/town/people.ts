@@ -47,14 +47,12 @@ const SEAT_BACK = 0.6;
 /** A box in picture pixels. */
 export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
- *  the founder walks to first, and `face` which way it then looks: to its right at whoever sits at the desk, by default. `right`: the
- *  desk's other side, where it stands instead when that is nearer, looking left. */
+ *  the founder stands at to be beside it (near.ts), or `right`, the desk's other side. */
 /** `where` the person is itself, for which of two beside the founder faces and which one square two share is (near.ts). `around`: the
  *  other squares about one standing. */
 export type Spot = Box & {
   person: Person;
   at: [number, number];
-  face?: 'up';
   right?: [number, number];
   around?: [number, number][];
   where?: [number, number];
@@ -92,11 +90,11 @@ export type Cast = {
   /** `seat`: its chair, where the founder sits down from `at`. */
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
-  hire?: Box & { name: [number, number]; at: [number, number] };
+  hire?: Box & { name: [number, number] };
   /** In a team's office, its board inside the door (its page), with where the founder stands to read it. */
   board?: Box & { at: [number, number] };
   /** In the HQ, the dotted figure before the empty sofa where the next agent pinned would sit: its sheet cell in `cell`, its figure in the box. */
-  join?: Box & { cell: Box; at: [number, number] };
+  join?: Box & { cell: Box };
 };
 
 /** A figure's `box` (its whole sheet cell) narrowed to the columns its look's figure takes in its pose. */
@@ -269,7 +267,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     cast.spots.push({
       person: p,
       ...seen,
-      ...(sofa ? { ...inFrontOf(place), face: 'up' } : besideStanding(place)),
+      ...(sofa ? inFrontOf(place) : besideStanding(place)),
       where: [place.x, place.z],
     });
     // One come from another office waits on the founder wherever it stands.
@@ -282,11 +280,11 @@ export function castOf(frame: Seen, room: Room): Cast {
     const where: [number, number] | undefined = sat && [sat.x, sat.z];
     if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`), right: beside(`desk:${person.key}`, 'right'), where });
     const papers = boxAt(papersOf(`desk:${person.key}`));
-    // Just before its papers, at the desk's edge on their side (the left in a mirrored office), looking at them.
-    if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(room, `desk:${person.key}`)), face: 'up' });
+    // Just before its papers, at the desk's edge on their side (the left in a mirrored office).
+    if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(room, `desk:${person.key}`)) });
   }
   const hire = boxAt(HIRE_DESK);
-  if (hire) cast.hire = { ...hire, name: [hire.x + hire.w / 2, hire.y + hire.h + 1], at: beside(HIRE_DESK) };
+  if (hire) cast.hire = { ...hire, name: [hire.x + hire.w / 2, hire.y + hire.h + 1] };
   if (room.join) {
     const [x, z] = room.join;
     const [fx, fy] = frame.toPixel(x, 0, z);
@@ -294,7 +292,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     // The dotted figure is the first look's (Cast.tsx).
     const { left, right } = figureOf(STANDING, 0);
     const tall = headOver(STANDING, 0);
-    cast.join = { x: cell.x + left, y: fy - tall, w: right - left, h: tall, cell, at: [x, z] };
+    cast.join = { x: cell.x + left, y: fy - tall, w: right - left, h: tall, cell };
   }
   // The team's board is read from just behind it, in the room.
   const board = boxAt(TEAM_BOARD);
