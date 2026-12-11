@@ -6,13 +6,14 @@ import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '#src/debug-lease.ts';
-import { sendKey, sendPress, type KeyPage } from '#src/web-input.ts';
+import { sendKey, sendPress } from '#src/web-input.ts';
+import { devtoolsInput, InputMarks, type InputPage } from '#src/devtools-input.ts';
 import { attachable } from '#src/web-address.ts';
 import { sizeOf, type Size } from '#src/web-size.ts';
 
 type OnMessage = (...message: [event: unknown, method: string, params: unknown, sessionId?: string]) => void;
 /** The part of a page (Electron's WebContents) its endpoint uses. */
-export interface EndpointPage extends KeyPage {
+export interface EndpointPage extends InputPage {
   readonly id: number;
   isDestroyed(): boolean;
   getURL(): string;
@@ -103,9 +104,8 @@ export class PageEndpoints {
   private served = new Map<EndpointPage, Served>();
   private wss = new WebSocketServer({ noServer: true, maxPayload: 16 << 20 });
   private leases: DebugLeases;
-  /** The pages whose input is the agent's right now: set only around the page's own input calls, whose input events fire inside the
-   * call (sendInputEvent; insertText fires none). */
-  private agentInput = new Set<number>();
+  /** The agent's input, marked until its page fires its event. */
+  private marks = new InputMarks();
   /** Sizes the page's tab (web-size.ts): an agent's size is the tab's, the one the person picks. */
   private sized?: (page: EndpointPage, size: Size | null) => Promise<void>;
   /** When the person last pressed or typed on each page: the agent's input waits until that is quiet() ms old. */
@@ -159,29 +159,7 @@ export class PageEndpoints {
 
   /** Whether an input event the page fires now is the agent's, not the person's. */
   acting(page: { id: number }): boolean {
-    return this.agentInput.has(page.id);
-  }
-
-  /** The page with each input call marked as the agent's while it runs. */
-  private marked(page: EndpointPage): KeyPage {
-    const mark = <T>(f: () => T): T => {
-      this.agentInput.add(page.id);
-      try {
-        return f();
-      } finally {
-        this.agentInput.delete(page.id);
-      }
-    };
-    return {
-      sendInputEvent: (e) => mark(() => page.sendInputEvent(e)),
-      insertText: (t) => mark(() => page.insertText(t)),
-      selectAll: () => page.selectAll(),
-      copy: () => page.copy(),
-      cut: () => page.cut(),
-      paste: () => page.paste(),
-      undo: () => page.undo(),
-      redo: () => page.redo(),
-    };
+    return this.marks.has(page);
   }
 
   /** Stops serving the page: its token no longer answers and its connections close. */
@@ -327,13 +305,13 @@ export class PageEndpoints {
     if (page.isDestroyed()) throw new Error('the page is gone');
     if (this.sized && SIZE_METHODS.has(method)) return this.sized(page, agentSize(method, params));
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
-    const own = this.marked(page);
+    const own = devtoolsInput(page, (m, p) => page.debugger.sendCommand(m, p), this.marks);
     if (method === 'Input.insertText') return own.insertText(typeof params.text === 'string' ? params.text : '');
     if (method === 'Input.dispatchKeyEvent') {
       if (!(await sendKey(own, params))) throw new Error('not a key this page can be sent');
       return;
     }
-    if (method === 'Input.dispatchMouseEvent' && sendPress(own, params)) return;
+    if (method === 'Input.dispatchMouseEvent' && (await sendPress(own, params))) return;
     return page.debugger.sendCommand(method, params);
   }
 

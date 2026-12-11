@@ -1,18 +1,17 @@
-// The agent's keys and text for a web tab's page, sent the way the page's own input comes. DevTools key input goes to whatever the app
-// window has focused, so with the person in the chat composer the agent's typing would land there; the page's own input calls
-// (sendInputEvent, insertText) reach the page's focused field and leave the window's focus alone.
+// The agent's and a watch's keys, presses and text for a web tab's page, in the shape of Electron's input calls; devtools-input.ts
+// gives them to the page.
 import { attachable } from '#src/web-address.ts';
 
 /** The part of a page (Electron's WebContents) the agent's keys use. */
 export interface KeyPage {
-  sendInputEvent(e: KeyEvent | MouseEvent | Pointer): void;
+  sendInputEvent(e: KeyEvent | MouseEvent | Pointer): void | Promise<void>;
   insertText(text: string): Promise<void>;
-  selectAll(): void;
-  copy(): void;
-  cut(): void;
-  paste(): void;
-  undo(): void;
-  redo(): void;
+  selectAll(): void | Promise<void>;
+  copy(): void | Promise<void>;
+  cut(): void | Promise<void>;
+  paste(): void | Promise<void>;
+  undo(): void | Promise<void>;
+  redo(): void | Promise<void>;
 }
 type Modifier = 'alt' | 'control' | 'meta' | 'shift' | 'leftbuttondown' | 'middlebuttondown' | 'rightbuttondown';
 type KeyEvent = { type: 'keyDown' | 'char' | 'keyUp'; keyCode: string; modifiers?: Modifier[] };
@@ -59,7 +58,7 @@ export async function sendKey(page: KeyPage, p: Record<string, unknown>): Promis
   const down = type === 'keyDown' || type === 'rawKeyDown';
   if (!down && type !== 'keyUp' && type !== 'char') return false;
   if (commands.length && down) {
-    for (const c of commands) page[c]();
+    for (const c of commands) await page[c]();
     return true;
   }
   // A char event types one key's character; more (an emoji, a composed sequence) is typed as text, and a key that is only such text
@@ -71,13 +70,13 @@ export async function sendKey(page: KeyPage, p: Record<string, unknown>): Promis
   }
   if (type === 'char') {
     if (long) await page.insertText(text);
-    else page.sendInputEvent({ type: 'char', keyCode: charCode(text, keyCode), modifiers });
+    else await page.sendInputEvent({ type: 'char', keyCode: charCode(text, keyCode), modifiers });
     return true;
   }
-  page.sendInputEvent({ type: down ? 'keyDown' : 'keyUp', keyCode: keyCode || text, modifiers });
+  await page.sendInputEvent({ type: down ? 'keyDown' : 'keyUp', keyCode: keyCode || text, modifiers });
   // DevTools types the text of a keyDown with it; Electron's keyDown types nothing on its own.
   if (type === 'keyDown' && long) await page.insertText(text);
-  else if (type === 'keyDown' && text) page.sendInputEvent({ type: 'char', keyCode: charCode(text, keyCode), modifiers });
+  else if (type === 'keyDown' && text) await page.sendInputEvent({ type: 'char', keyCode: charCode(text, keyCode), modifiers });
   return true;
 }
 
@@ -86,7 +85,7 @@ const BUTTONS = ['left', 'middle', 'right'] as const;
 /** Input.dispatchMouseEvent's press or release, carried out on the page as the person's own comes; false for any other mouse event,
  * which goes to DevTools: only a press tells the person's input from the agent's. A press it cannot send this way throws: over
  * DevTools it would read as the person's. */
-export function sendPress(page: KeyPage, p: Record<string, unknown>): boolean {
+export async function sendPress(page: KeyPage, p: Record<string, unknown>): Promise<boolean> {
   const type = p.type === 'mousePressed' ? 'mouseDown' : p.type === 'mouseReleased' ? 'mouseUp' : null;
   if (!type) return false;
   const button = BUTTONS.find((b) => b === p.button);
@@ -95,7 +94,7 @@ export function sendPress(page: KeyPage, p: Record<string, unknown>): boolean {
   const clickCount = typeof p.clickCount === 'number' ? p.clickCount : 1;
   // the button held down, from which the page reads the event's buttons; a release holds none
   const down: Modifier[] = type === 'mouseDown' ? [`${button}buttondown` as Modifier] : [];
-  page.sendInputEvent({
+  await page.sendInputEvent({
     type,
     x: Math.round(p.x),
     y: Math.round(p.y),
@@ -167,7 +166,7 @@ export async function sendScreenInput(page: KeyPage, ev: ScreenInput, held?: str
     case 'mouse':
       if (ev.action === 'move') {
         const drag = BUTTONS.find((b) => b === held);
-        page.sendInputEvent({ type: 'mouseMove', x, y, modifiers: drag ? [...modifiers, `${drag}buttondown`] : modifiers });
+        await page.sendInputEvent({ type: 'mouseMove', x, y, modifiers: drag ? [...modifiers, `${drag}buttondown`] : modifiers });
         return true;
       }
       return sendPress(page, {
@@ -179,7 +178,7 @@ export async function sendScreenInput(page: KeyPage, ev: ScreenInput, held?: str
         modifiers: ev.modifiers,
       });
     case 'wheel': // DevTools' wheel delta is how far the page scrolls; Electron's is the wheel's turn, the other way
-      page.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -(ev.dx ?? 0), deltaY: -(ev.dy ?? 0), modifiers });
+      await page.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -(ev.dx ?? 0), deltaY: -(ev.dy ?? 0), modifiers });
       return true;
     case 'key': {
       const down = ev.action === 'down';

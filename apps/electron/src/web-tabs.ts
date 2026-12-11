@@ -17,9 +17,12 @@ export interface TabPage extends EndpointPage, HoldPage, WatchPage {
   getType(): string;
   isLoading(): boolean;
   on(event: PageEvent, listener: () => void): unknown;
-  on(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
+  on(event: 'before-input-event' | 'before-mouse-event' | 'input-event', listener: (e: unknown, input: { type: string }) => void): unknown;
   removeListener(event: PageEvent, listener: () => void): unknown;
-  removeListener(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
+  removeListener(
+    event: 'before-input-event' | 'before-mouse-event' | 'input-event',
+    listener: (e: unknown, input: { type: string }) => void,
+  ): unknown;
 }
 type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame' | 'webtab.passkey';
 export interface WebTabsDeps {

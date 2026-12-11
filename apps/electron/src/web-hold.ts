@@ -1,6 +1,6 @@
 // The person and an agent share a web tab's page: the person's press or key only makes the agent's input wait for quiet
 // (web-endpoint.ts). Their key in a password field holds the page (webtab.held) until they press elsewhere in the app or the page
-// navigates. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), set only around the page's own input calls.
+// navigates. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), held until the page fires the input's event.
 
 /** Puts the focused field in the page's record of password fields a person typed into, which the hold's end empties (the daemon's
  * emptyTyped, go/internal/browser/cast.go, reads the same record); true when the focus is a password field. */

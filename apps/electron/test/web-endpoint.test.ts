@@ -20,14 +20,8 @@ function fakePage(id = 7) {
     getTitle: () => 'Example',
     reload: () => void s.reloads++,
     reloadIgnoringCache: () => void s.reloads++,
-    sendInputEvent: (e) => void input.push(e),
-    insertText: async (t) => void input.push({ text: t }),
-    selectAll: () => void input.push('selectAll'),
-    copy: () => void input.push('copy'),
-    cut: () => void input.push('cut'),
-    paste: () => void input.push('paste'),
-    undo: () => void input.push('undo'),
-    redo: () => void input.push('redo'),
+    on: listen,
+    removeListener: (ev: string, f: (...a: never[]) => void) => void on.get(ev)?.delete(f),
     debugger: {
       isAttached: () => s.attached,
       attach() {
@@ -39,9 +33,10 @@ function fakePage(id = 7) {
         s.attached = false;
         s.detaches++;
       },
-      async sendCommand(method) {
+      async sendCommand(method, params) {
         if (!s.attached) throw new Error('not attached');
         sent.push(method);
+        if (method.startsWith('Input.')) input.push(params);
         return { did: method };
       },
       on: listen,
@@ -173,7 +168,7 @@ test('the page is driven over its websocket; what reaches past it is refused and
   c.ws.close();
 });
 
-test('a reload is the page’s own, and keys and text go to the page’s own input, never to the window’s focus', async (t) => {
+test('a reload is the page’s own, and keys and text go to the page over DevTools, as a key the page knows', async (t) => {
   const { endpoints, f, ws } = await served();
   t.after(() => endpoints.stop());
   const c = await connect(ws);
@@ -181,47 +176,37 @@ test('a reload is the page’s own, and keys and text go to the page’s own inp
   assert.equal(f.s.reloads, 1);
   await c.call('Input.insertText', { text: 'hi' });
   await c.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', text: '\r', modifiers: 0 });
-  await c.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', modifiers: 0 });
   await c.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowLeft', modifiers: 8 });
+  await c.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Backspace', modifiers: 0 });
   await c.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'a', modifiers: 4, commands: ['selectAll'] });
   assert.deepEqual(f.input, [
     { text: 'hi' },
-    { type: 'keyDown', keyCode: 'Enter', modifiers: [] },
-    { type: 'char', keyCode: 'Enter', modifiers: [] },
-    { type: 'keyUp', keyCode: 'Enter', modifiers: [] },
-    { type: 'keyDown', keyCode: 'Left', modifiers: ['shift'] },
-    'selectAll',
+    { type: 'rawKeyDown', modifiers: 0, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
+    { type: 'char', modifiers: 0, text: '\r' },
+    { type: 'rawKeyDown', modifiers: 8, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
+    { type: 'rawKeyDown', modifiers: 0, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
+    { type: 'rawKeyDown', commands: ['selectAll'] },
   ]);
-  assert.deepEqual(f.sent, [], 'none went over DevTools');
   c.ws.close();
 });
 
-test('a mouse press is the page’s own input, marked as the agent’s while it is sent; a move goes over DevTools', async (t) => {
+test('the agent’s press is marked as the agent’s until the page fires its event; a move goes over DevTools as sent', async (t) => {
   const { endpoints, f, ws } = await served();
   t.after(() => endpoints.stop());
-  const marks: boolean[] = [];
-  const send = f.page.sendInputEvent;
-  f.page.sendInputEvent = (e) => {
-    marks.push(endpoints.acting(f.page));
-    return send(e);
-  };
   const c = await connect(ws);
   await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 10.4, y: 20, button: 'left', clickCount: 1, modifiers: 4 });
-  await c.call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 10.4, y: 20, button: 'left', clickCount: 1 });
+  assert.deepEqual(f.input, [{ type: 'mousePressed', x: 10, y: 20, modifiers: 4, buttons: 1, button: 'left', clickCount: 1 }]);
+  assert.equal(endpoints.acting(f.page), true, 'marked while the page has not fired its event');
+  let read: boolean | null = null;
+  f.page.on('input-event', () => (read = endpoints.acting(f.page)));
+  f.emit('input-event', {}, { type: 'mouseDown' });
+  assert.equal(read, true, 'every listener of the event reads the mark');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(endpoints.acting(f.page), false, 'no mark is left after the event');
   await c.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 2 });
-  assert.deepEqual(f.input, [
-    { type: 'mouseDown', x: 10, y: 20, button: 'left', clickCount: 1, modifiers: ['meta', 'leftbuttondown'] },
-    { type: 'mouseUp', x: 10, y: 20, button: 'left', clickCount: 1, modifiers: [] },
-  ]);
-  assert.deepEqual(marks, [true, true]);
+  assert.deepEqual(f.input.at(-1), { type: 'mouseMoved', x: 1, y: 2 });
   const odd = await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 2, button: 'back' });
-  assert.match(
-    odd.error?.message ?? '',
-    /left, middle or right/,
-    'a press it cannot send as the page’s own is refused, not sent over DevTools',
-  );
-  assert.equal(endpoints.acting(f.page), false, 'no mark is left after the call');
-  assert.deepEqual(f.sent, ['Input.dispatchMouseEvent']);
+  assert.match(odd.error?.message ?? '', /left, middle or right/);
   c.ws.close();
 });
 
