@@ -3,7 +3,8 @@ import { useScreenPress } from '@handline/app-data';
 import type { ScreenInput } from '@handline/client';
 import { ArrowLeft, House, RotateCwSquare } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Button, useAction } from '#src/ui/Button.tsx';
+import { useAction } from '#src/ui/Button.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
 
 export function SimButtons({
   agent,
@@ -23,7 +24,7 @@ export function SimButtons({
     await send(event);
   };
   return (
-    <span className="flex shrink-0 items-center">
+    <span className="flex shrink-0 items-center gap-1">
       {platform === 'android' && (
         <Press label="Back" icon={<ArrowLeft size={14} aria-hidden />} run={() => press({ kind: 'button', name: 'back' })} />
       )}
@@ -43,9 +44,8 @@ export function SimButtons({
 function Press({ label, icon, run }: { label: string; icon: ReactNode; run: () => Promise<unknown> }) {
   const { busy, go } = useAction();
   return (
-    <Button variant="ghost" size="sm" busy={busy} onClick={() => void go(run)}>
+    <IconButton label={label} busy={busy} onClick={() => void go(run)}>
       {icon}
-      {label}
-    </Button>
+    </IconButton>
   );
 }

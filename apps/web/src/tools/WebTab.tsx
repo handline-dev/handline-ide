@@ -1,4 +1,4 @@
-import { Camera, ExternalLink, Laptop, SquareDashedMousePointer } from 'lucide-react';
+import { Camera, ExternalLink, SquareDashedMousePointer } from 'lucide-react';
 import { LAST_CHAT, toChat } from '#src/chat/toChat.ts';
 import { chatOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
@@ -9,6 +9,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { useNameOf } from '@handline/app-data';
 import { shell } from '#src/shell.ts';
 import { usePageShot } from '#src/tools/pageShot.ts';
+import { BarNames, machineWord } from '#src/tools/BarNames.tsx';
 import { ServerPicker } from '#src/tools/ServerPicker.tsx';
 import { WebSlot, webPage, useWebRemote } from '#src/tools/webPages.tsx';
 import { useMachine } from '#src/tools/webMachine.ts';
@@ -128,12 +129,6 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
         autoFocus={!url}
         before={agent && <ServerPicker agent={agent} current={url} onPick={pickServer} />}
       >
-        {remote && machine && (
-          <span className="flex shrink-0 items-center gap-1 text-xs text-muted" title={`Served from ${machine.name}`}>
-            <Laptop size={12} aria-hidden />
-            {machine.clusterName ? `${machine.name} · ${machine.clusterName}` : machine.name}
-          </span>
-        )}
         {url && canShoot && (
           <IconButton label={`Screenshot to send to ${to}`} onClick={needAgent(() => void capture())}>
             <Camera size={14} />
@@ -167,6 +162,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
             <ExternalLink size={14} />
           </a>
         )}
+        {remote && machine && <BarNames names={[machineWord(machine)]} icon="device" from="xl" />}
       </BrowserBar>
       {finding > 0 && url && <WebFind tab={tab} asked={finding} onClose={() => setFinding(0)} />}
       {url ? (

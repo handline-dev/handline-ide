@@ -59,7 +59,7 @@ export function BrowserBar({
     onOpen(a);
   };
   return (
-    <form className="relative flex h-9 shrink-0 items-center gap-1 border-b border-border px-2" onSubmit={submit}>
+    <form className="@container relative flex h-9 shrink-0 items-center gap-1 border-b border-border px-2" onSubmit={submit}>
       <IconButton label="Back" onClick={() => onGo('back')} disabled={!canBack}>
         <ArrowLeft size={14} />
       </IconButton>

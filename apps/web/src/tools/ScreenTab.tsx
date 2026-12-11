@@ -2,13 +2,16 @@
 import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import type { ScreenInput, ScreenSource } from '@handline/client';
-import { Globe, Hand, Monitor, MousePointerClick, Smartphone, X } from 'lucide-react';
+import { Hand, Monitor, MousePointerClick, X } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '#src/ui/toast.tsx';
 import { BrowserBar } from '#src/tools/BrowserBar.tsx';
+import { BarNames, machineWord } from '#src/tools/BarNames.tsx';
 import { usePickedScreen } from '#src/tools/screenPick.ts';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
 import { useWebTabsHere } from '#src/tools/webHere.ts';
+import { useMachine } from '#src/tools/webMachine.ts';
+import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
 import { SimButtons } from '#src/tools/SimButtons.tsx';
@@ -76,6 +79,9 @@ function Source({
   const store = useStore();
   const name = useNameOf()(agent);
   const w = useScreen(agent, source);
+  const machine = useMachine(agent);
+  const several = useMachines().many;
+  const on = several && machine ? [machineWord(machine)] : [];
   const take = useWrite('screen.take', agent);
   const holder = w.holder;
   const mine = !!holder && holder.kind !== 'agent' && holder.name === store.callerName;
@@ -108,20 +114,13 @@ function Source({
           onOpen={(url) => go({ kind: 'nav', go: 'open', url })}
         >
           <ScreenShotSend agent={agent} name={name} frame={w.frame} />
+          {on.length > 0 && <BarNames names={on} icon="device" from="sm" />}
         </BrowserBar>
       ) : (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
           {source === 'sim' && <SimButtons agent={agent} platform={platform} holds={mine} take={takeIt} />}
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
-            {source === 'sim' ? (
-              <Smartphone size={14} aria-hidden className="shrink-0 text-muted" />
-            ) : (
-              <Globe size={14} aria-hidden className="shrink-0 text-muted" />
-            )}
-            <span className="truncate">{device ?? WORD[source]}</span>
-            <span className="shrink-0 text-xs text-muted">{source === 'sim' ? 'Simulator' : `${name}'s browser`}</span>
-          </span>
           <ScreenShotSend agent={agent} name={name} frame={w.frame} />
+          <BarNames names={[device ?? WORD[source], ...on]} icon="sim" from="any" />
         </div>
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
