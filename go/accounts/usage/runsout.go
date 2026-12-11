@@ -7,49 +7,46 @@ const (
 	OutlookOut   = "out"   // nothing is left now
 )
 
-// WindowOutlook is whether a window used usedPct of, spanS long and resetting at reset (unix seconds, 0 unknown), lasts until its
+// WindowOutlook is whether a window used usedPct of lasts until its
 // reset at the pace so far, now being unix seconds. Too little of the window gone to make a pace (less than OutlookMinSpanS, or a
 // fifth of a shorter window), no known reset or a reset passed says ok: no guess.
-func WindowOutlook(usedPct float64, spanS, reset, now int64) string {
-	if reset != 0 && reset <= now {
+func WindowOutlook(usedPct float64, w Span, now int64) string {
+	if w.Reset != 0 && w.Reset <= now {
 		return OutlookOK // a reading from before its reset: the window is new
 	}
 	if usedPct >= 100 {
 		return OutlookOut
 	}
-	if !paceKnown(spanS, reset, now) {
+	if !paceKnown(w, now) {
 		return OutlookOK
 	}
-	if usedPct*float64(spanS) > 100*float64(gone(spanS, reset, now)) {
+	if usedPct*float64(w.Reset-w.From) > 100*float64(now-w.From) {
 		return OutlookShort
 	}
 	return OutlookOK
 }
 
-// gone is how much of the window has passed, in seconds.
-func gone(spanS, reset, now int64) int64 { return spanS - (reset - now) }
-
 // paceKnown is whether enough of the window has gone to make a pace of it.
-func paceKnown(spanS, reset, now int64) bool {
-	return spanS > 0 && reset > now && gone(spanS, reset, now) >= min(int64(OutlookMinSpanS), spanS/5)
+func paceKnown(w Span, now int64) bool {
+	return w.Reset > now && w.Reset > w.From && now-w.From >= min(int64(OutlookMinSpanS), (w.Reset-w.From)/5)
 }
 
 // WeekShort is whether the accounts' weeks together, each weighed by its plan budget, run out before their resets at the pace so far:
 // the budget each would spend by its reset at its pace adds up to more than the budgets. Accounts with no reading, no budget or too
-// little of their week gone count as on pace. weeks gives each account's week reset (unix seconds), by account.
-func WeekShort(bs []AccountBudget, resets map[string]int64, now int64) bool {
+// little of their week gone count as on pace. weeks gives each account's week.
+func WeekShort(bs []AccountBudget, weeks map[string]Span, now int64) bool {
 	var budget, projected float64
 	for _, b := range bs {
 		if b.UsedPct == nil || b.WeekUSD <= 0 {
 			continue
 		}
 		budget += b.WeekUSD
-		reset := resets[b.Account]
-		if !paceKnown(WeekS, reset, now) {
+		w := weeks[b.Account]
+		if !paceKnown(w, now) {
 			projected += b.WeekUSD * min(*b.UsedPct, 100) / 100
 			continue
 		}
-		projected += b.WeekUSD * *b.UsedPct / 100 * float64(WeekS) / float64(gone(WeekS, reset, now))
+		projected += b.WeekUSD * *b.UsedPct / 100 * float64(w.Reset-w.From) / float64(now-w.From)
 	}
 	return budget > 0 && projected > budget
 }

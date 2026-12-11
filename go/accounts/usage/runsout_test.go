@@ -18,11 +18,11 @@ func TestAWindowIsShortOnlyWhenItsPaceRunsOutBeforeItsReset(t *testing.T) {
 		{"full but its reset passed", 100, -60, OutlookOK},
 	}
 	for _, c := range cases {
-		if got := WindowOutlook(c.used, WeekS, now+c.left, now); got != c.want {
+		if got := WindowOutlook(c.used, SpanOf(now+c.left, WeekS, EarlyReset{}), now); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if got := WindowOutlook(60, fiveS, now+2*3600, now); got != OutlookOK { // 3h of 5h gone, 60%: exactly on pace
+	if got := WindowOutlook(60, SpanOf(now+2*3600, fiveS, EarlyReset{}), now); got != OutlookOK { // 3h of 5h gone, 60%: exactly on pace
 		t.Errorf("five hours on pace: %s", got)
 	}
 }
@@ -30,12 +30,13 @@ func TestAWindowIsShortOnlyWhenItsPaceRunsOutBeforeItsReset(t *testing.T) {
 func TestTheWeeksTogetherAreShortByTheirBudgetsAtTheirPace(t *testing.T) {
 	const now = 1_000_000
 	pct := func(v float64) *float64 { return &v }
+	week := func(left int64) Span { return SpanOf(now+left, WeekS, EarlyReset{}) }
 	bs := []AccountBudget{{Account: "a", WeekUSD: 100, UsedPct: pct(69)}, {Account: "b", WeekUSD: 100, UsedPct: pct(60)}}
-	on := map[string]int64{"a": now + WeekS*30/100, "b": now + WeekS*40/100}
+	on := map[string]Span{"a": week(WeekS * 30 / 100), "b": week(WeekS * 40 / 100)}
 	if WeekShort(bs, on, now) {
 		t.Fatal("both on pace")
 	}
-	fast := map[string]int64{"a": now + WeekS*60/100, "b": now + WeekS*40/100}
+	fast := map[string]Span{"a": week(WeekS * 60 / 100), "b": week(WeekS * 40 / 100)}
 	if !WeekShort(bs, fast, now) {
 		t.Fatal("a at 69% with 60% of its week to go runs the two short")
 	}

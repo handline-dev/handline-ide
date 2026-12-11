@@ -229,7 +229,7 @@ export type Outlook = {
       week_left: number | null;
       line_left: number | null;
     }[];
-    /** Resets in the span, oldest first: those samples recorded, then those guessed. */
+    /** Resets in the span, oldest first: those samples recorded (a week that reset before its time included, at the sample that shows it), then those guessed. */
     resets: {
       at: Timestamp;
       window: "5h" | "7d";
@@ -249,6 +249,8 @@ export type Outlook = {
     } | null;
     /** When its 5-hour window runs out at its use over the last day, counted on from its last reading; null when it lasts to its reset, is not in use, its reading is stale, or it has no 5-hour window. */
     five_runs_out_at: Timestamp | null;
+    /** When its week runs out as `future` guesses it: now when nothing is left; null when it lasts to its reset, or the account ends or cannot be used before. */
+    week_runs_out_at: Timestamp | null;
     /** Its 5h window from the span's start to now as a chart line, drawn as given with straight lines between points: its readings thinned to a chart's width without losing an edge, each reset as two points at its time (the level before, then 100) so it draws as a vertical drop; left null breaks the line where no reading came. Empty for an account with no 5-hour window. */
     five_trace: {
       at: Timestamp;

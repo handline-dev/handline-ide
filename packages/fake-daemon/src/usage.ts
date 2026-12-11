@@ -82,6 +82,7 @@ function byAccount({
       five_hour: true,
       forecast: { at: new Date(reset).toISOString(), unused_pct: 12, unused_usd: 5.54 },
       five_runs_out_at: null,
+      week_runs_out_at: null,
       resets: [
         ...fiveResets(now - head, now),
         { at: new Date(now - head / 2).toISOString(), window: '7d' as const },
@@ -98,6 +99,7 @@ function byAccount({
       five_hour: true,
       forecast: null,
       five_runs_out_at: new Date(now + BETA_RUNS_OUT_S * 1000).toISOString(),
+      week_runs_out_at: null,
     },
     {
       account: 'kappa',
@@ -109,6 +111,7 @@ function byAccount({
       five_hour: false,
       forecast: null,
       five_runs_out_at: null,
+      week_runs_out_at: null,
     },
   ];
 }

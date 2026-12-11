@@ -13,8 +13,8 @@ import (
 
 const movesShown = 20
 
-// windowView is a Window, with its outlook at the pace so far as of now (unix seconds).
-func windowView(w usage.Window, now int64) any {
+// windowView is a Window, with its outlook at the pace so far as of now (unix seconds); early is its latest early reset.
+func windowView(w usage.Window, early usage.EarlyReset, now int64) any {
 	if w.Pct == nil {
 		return nil
 	}
@@ -28,7 +28,7 @@ func windowView(w usage.Window, now int64) any {
 		reset, at = ts(*w.Reset), *w.Reset
 	}
 	return map[string]any{"used_pct": float64(*w.Pct), "resets_at": reset, "source": source,
-		"outlook": usage.WindowOutlook(float64(*w.Pct), int64(w.Minutes)*60, at, now)}
+		"outlook": usage.WindowOutlook(float64(*w.Pct), usage.SpanOf(at, int64(w.Minutes)*60, early), now)}
 }
 
 // accountMoves are the newest moved_account events that name the account.
@@ -251,6 +251,7 @@ type accountView struct {
 	names []string
 	on    map[string]string // agent -> the account it is on
 	now   time.Time
+	early map[string]usage.EarlyReset
 	// factors are the accounts' dollars per point, read with usage only.
 	factors map[string]usage.AccountFactors
 }
@@ -263,8 +264,8 @@ func (e *Env) usageEnv() *usage.Env {
 
 func (e *Env) accountView() *accountView {
 	ue := e.usageEnv()
-	names := paths.ListAgents(e.Home)
-	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: time.Now()}
+	names, now := paths.ListAgents(e.Home), time.Now()
+	return &accountView{e: e, cfg: ue.Config(), ue: ue, names: names, on: e.placedOn(names), now: now, early: e.earlyResets(now.Unix())}
 }
 
 func (v *accountView) of(a string) map[string]any {
@@ -282,7 +283,7 @@ func (v *accountView) of(a string) map[string]any {
 		end = d
 	}
 	acct := map[string]any{
-		"name": a, "login_state": loginWord(in, known), "five_hour": windowView(st.Short, time.Now().Unix()), "weekly": windowView(st.Long, time.Now().Unix()),
+		"name": a, "login_state": loginWord(in, known), "five_hour": windowView(st.Short, usage.EarlyReset{}, v.now.Unix()), "weekly": windowView(st.Long, v.early[a], v.now.Unix()),
 		"agents": on, "moves": e.accountMoves(a), "label": cfg.LabelOf(a), "vendor": team.AccountVendor(e.Home, a),
 		"recover": cfg.RecoverEnabled(a), "paused": cfg.Paused(a),
 		"cycle": map[string]any{"on": cfg.CycleOn(a), "end": end, "end_is_default": cfg.EndIsDefault(a)}}

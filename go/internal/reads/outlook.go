@@ -189,12 +189,13 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	cfg := ue.CurrentConfig()
 	ue.Config = func() usage.Config { return cfg }
 	span := int64(hours) * 3600
-	all, err := e.samplesSince(now - max(span, 86400) - usage.OutlookMaxAgeS) // by_account looks back at least a day
+	weekBack, err := e.samplesSince(now - max(span, usage.WeekS) - usage.OutlookMaxAgeS) // a week that reset early began there
 	if err != nil {
 		return nil, err
 	}
 	listed := paths.ListAccounts(e.Home)
-	all = usage.SamplesOf(all, listed) // the lines read the accounts the title and the rows show
+	weekBack = usage.SamplesOf(weekBack, listed) // the lines read the accounts the title and the rows show
+	all := usage.SamplesFrom(weekBack, now-max(span, 86400)-usage.OutlookMaxAgeS)
 	rows := usage.SamplesFrom(all, now-span-usage.OutlookMaxAgeS)
 	ends, outSince := e.accountEnds(cfg, rows, clock)
 	loads, err := ue.ReadAll(e.DB, "")
@@ -221,7 +222,7 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	}
 	weights := usage.WeightsOf(budgets) // the line weighs each account as the budget's total does
 	out := usage.WeeklyOutlook(rows, now, hours, ends, outSince, weights)
-	byAccount, future, trace := outlookByAccount(all, now, hours, ends, outSince, weekUSD, weights)
+	byAccount, future, trace := outlookByAccount(weekBack, now, hours, ends, outSince, weekUSD, weights)
 	self := joined.NodeIDOf(e.Home)
 	c, err := usage.CallCosts(e.DB, self, firstDay(clock, hours), now-span, now, usage.PricesFromConfig(cfg), all, weekUSD)
 	if err != nil {
@@ -274,24 +275,34 @@ func (e *Env) WeekLeftPct(now int64) any {
 
 // WeekShort is DaemonStatus.week_short: whether the accounts' weeks together run out before their resets at the pace so far.
 func (e *Env) WeekShort(now int64) bool {
-	bs, resets := e.weekBudgets(now)
-	return usage.WeekShort(bs, resets, now)
+	bs, weeks := e.weekBudgets(now)
+	return usage.WeekShort(bs, weeks, now)
 }
 
-// weekBudgets are the metered accounts' weeks in plan money, and each one's week reset (unix seconds).
-func (e *Env) weekBudgets(now int64) ([]usage.AccountBudget, map[string]int64) {
+// weekBudgets are the metered accounts' weeks in plan money, and each one's week.
+func (e *Env) weekBudgets(now int64) ([]usage.AccountBudget, map[string]usage.Span) {
 	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }}
 	cfg := ue.CurrentConfig()
 	ue.Config = func() usage.Config { return cfg } // read once, not again for each account
 	var bs []usage.AccountBudget
-	resets := map[string]int64{}
+	weeks, early := map[string]usage.Span{}, e.earlyResets(now)
 	for _, a := range paths.ListAccounts(e.Home) {
 		if st := ue.Read(a); !st.Unmetered {
 			bs = append(bs, e.accountBudget(cfg, a, st, now))
-			resets[a] = st.Long.Reset
+			weeks[a] = usage.SpanOf(st.Long.Reset, usage.WeekS, early[a])
 		}
 	}
-	return bs, resets
+	return bs, weeks
+}
+
+// earlyResets is each account's latest early reset of its week. One that cannot be read counts its week from its reset time.
+func (e *Env) earlyResets(now int64) map[string]usage.EarlyReset {
+	c := e.Early
+	if c == nil {
+		c = &EarlyResets{}
+	}
+	early, _ := c.Latest(e.DB, now)
+	return early
 }
 
 // budgetOf is stats.outlook's budget: each account's week in plan money, and the accounts together weighted by their budgets.
@@ -319,7 +330,7 @@ func budgetOf(bs []usage.AccountBudget) map[string]any {
 }
 
 // outlookByAccount is stats.outlook's by_account, and its future: the accounts' weekly guess averaged by w, each going as
-// usage.HeadroomKeepStale does, a week past now whatever the range. rows are the samples from at least a day back; weekUSD is each account's weekly plan budget.
+// usage.HeadroomKeepStale does, a week past now whatever the range. rows are the samples from at least a week back; weekUSD is each account's weekly plan budget.
 func outlookByAccount(rows usage.Samples, now int64, hours int, ends, outSince, weekUSD map[string]float64, w usage.WeekWeights) ([]any, []usage.OutlookPoint, []any) {
 	span := int64(hours) * 3600
 	h := usage.HeadroomKeepStale(rows, now, now-span, now+usage.GuessS, max(900, span*2/usage.OutlookPoints), usage.GuessS/usage.OutlookPoints,
@@ -331,7 +342,7 @@ func outlookByAccount(rows usage.Samples, now int64, hours int, ends, outSince, 
 		for _, r := range a.Resets {
 			resets = append(resets, map[string]any{"at": ts(r.At), "window": r.Window})
 		}
-		var forecast, runsOut any
+		var forecast, runsOut, weekRunsOut any
 		if f := a.Forecast; f != nil {
 			var usd any
 			if week, ok := weekUSD[a.Account]; ok {
@@ -342,8 +353,11 @@ func outlookByAccount(rows usage.Samples, now int64, hours int, ends, outSince, 
 		if a.FiveRunsOut != nil {
 			runsOut = ts(*a.FiveRunsOut)
 		}
+		if a.WeekRunsOut != nil {
+			weekRunsOut = ts(*a.WeekRunsOut)
+		}
 		byAccount = append(byAccount, map[string]any{"account": a.Account, "past": headroomWindows(a.Past, true), "future": headroomWindows(a.Future, true),
-			"resets": resets, "five_hour": a.HasFive, "forecast": forecast, "five_runs_out_at": runsOut,
+			"resets": resets, "five_hour": a.HasFive, "forecast": forecast, "five_runs_out_at": runsOut, "week_runs_out_at": weekRunsOut,
 			"five_trace": traceOf(a.FiveTrace), "week_trace": traceOf(a.WeekTrace)})
 		for i, p := range a.Future {
 			if len(future) <= i {

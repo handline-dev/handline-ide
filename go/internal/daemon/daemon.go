@@ -175,6 +175,7 @@ type Daemon struct {
 	tally    rpc.Tally         // the calls both servers answer, logged each minute (tallyLoop)
 	traffic  traffic.Meter     // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views    reads.ViewCache   // the agents' view fields, shared by every read of them
+	early    reads.EarlyResets // the weeks that reset early, shared by every read of them
 	logins   *weblogin.Manager // the web logins
 
 	acctMu    sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
@@ -313,7 +314,7 @@ func (d *Daemon) accountChanged(name string, login weblogin.Login) {
 	if login.Seq <= d.acctSeq[name] {
 		return
 	}
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Login: func(string) *weblogin.Login { return &login }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return &login }}).Account(name)
 	if !ok {
 		return
 	}
@@ -332,7 +333,7 @@ func newLogins(cfg Config) *weblogin.Manager { return &weblogin.Manager{Home: cf
 
 // accountAdded says an account was added on the accounts topic, as accounts.list shows it: registered, not logged in.
 func (d *Daemon) accountAdded(name string) {
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Login: func(string) *weblogin.Login { return nil }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return nil }}).Account(name)
 	if !ok {
 		return
 	}
@@ -457,7 +458,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views, MacApps: d.macApp}
+		Views: &d.views, Early: &d.early, MacApps: d.macApp}
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
 		renv.NodeOnline = func(node string) bool { return d.nodes.State(node).Up }
