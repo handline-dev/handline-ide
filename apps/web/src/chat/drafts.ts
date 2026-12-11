@@ -17,11 +17,11 @@ export function useDraft(agent: string) {
     setShown(agent);
     set(drafts[agent] ?? '');
   }
-  const setDraft = (next: string | ((d: string) => string)) =>
-    set((d) => {
-      const v = typeof next === 'function' ? next(d) : next;
-      keep(agent, v);
-      return v;
-    });
+  // Kept outside the state's updater, which need not run once the composer is gone.
+  const setDraft = (next: string | ((d: string) => string)) => {
+    const v = typeof next === 'function' ? next(drafts[agent] ?? '') : next;
+    keep(agent, v);
+    set(v);
+  };
   return [draft, setDraft] as const;
 }

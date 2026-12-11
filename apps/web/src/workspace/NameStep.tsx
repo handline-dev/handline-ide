@@ -83,16 +83,15 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
     create.reset();
     clone.reset();
     const done = cloned?.node === atNode ? cloned.path : null; // a create that failed after its clone takes that clone again
+    // A promise, not mutate's callbacks: the copy may outlast the window.
     if (draft.url && !done)
-      clone.mutate(
-        { url: draft.url, ...(machine ? { machine } : {}) },
-        {
-          onSuccess: (r) => {
-            const path = (r as { path: string }).path;
-            setCloned({ node: atNode, path });
-            made(path);
-          },
+      void clone.mutateAsync({ url: draft.url, ...(machine ? { machine } : {}) }).then(
+        (r) => {
+          const path = (r as { path: string }).path;
+          setCloned({ node: atNode, path });
+          made(path);
         },
+        () => {},
       );
     else made(done ?? draft.folder ?? typedFolder ?? undefined);
   };

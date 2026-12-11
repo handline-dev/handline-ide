@@ -3,7 +3,7 @@
 import { useCreateProgress, useDirectory, useRead, useRepos, useWrite } from '@handline/app-data';
 import { Play, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { clonedPath, keepCloned, setStarting, useStarting, type Start } from '#src/onboarding/data/starting.ts';
+import { clonedPath, keepCloned, setStarting, useStarting } from '#src/onboarding/data/starting.ts';
 import { goAgent } from '#src/layout/openTab.tsx';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { repoName } from '#src/NewWorkspace.tsx';
@@ -43,36 +43,29 @@ export function AgentStep() {
   const create = useWrite('workspace.create');
   const clone = useWrite('folder.clone');
   const started = useStarting();
-  const busy = create.isPending || clone.isPending || !!started;
-  const make = (name: string, folder?: string) =>
-    create.mutate(
-      { name, ...(folder ? { folder } : {}), ...(account ? { account } : {}) },
-      {
-        onSuccess: (r) => {
-          setPicked(null);
-          setStarting({ operation: (r as { operation: string }).operation, task });
-        },
-      },
-    );
-  const copyThen = (url: string, name: string) => {
-    const done = clonedPath(url);
-    if (done) return make(name, done);
-    clone.mutate(
-      { url },
-      {
-        onSuccess: (r) => {
-          const path = (r as { path: string }).path;
-          keepCloned(url, path);
-          make(name, path);
-        },
-      },
-    );
+  const busy = !!started;
+  const folderOf = async (p: Picked) => {
+    if (p.kind !== 'clone') return p.kind === 'folder' ? p.path : undefined;
+    const done = clonedPath(p.url);
+    if (done) return done;
+    const { path } = (await clone.mutateAsync({ url: p.url })) as { path: string };
+    keepCloned(p.url, path);
+    return path;
   };
+  // Promises, not mutate's callbacks: each step follows the one before even once this step is left or the window closed.
   const start = () => {
     if (!picked || busy) return;
     const name = freeName(baseOf(picked), taken);
-    if (picked.kind === 'clone') copyThen(picked.url, name);
-    else make(name, picked.kind === 'folder' ? picked.path : undefined);
+    setStarting({ operation: null, task });
+    void folderOf(picked)
+      .then((folder) => create.mutateAsync({ name, ...(folder ? { folder } : {}), ...(account ? { account } : {}) }))
+      .then(
+        (r) => {
+          setPicked(null);
+          setStarting({ operation: (r as { operation: string }).operation, task });
+        },
+        () => setStarting(null), // the write's own toast says why
+      );
   };
   return (
     <StepView title="What should it do first?" primary={{ label: 'Start', icon: <Play />, busy, disabled: !picked, onClick: start }}>
@@ -96,12 +89,12 @@ export function AgentStep() {
 /** Mounted at the root while the first workspace is made: sends its first task once the lead is up, then opens the lead's chat. */
 export function FirstStart() {
   const s = useStarting();
-  return s ? <Starting key={s.operation} start={s} /> : null;
+  return s?.operation ? <Starting key={s.operation} operation={s.operation} task={s.task} /> : null;
 }
 
-function Starting({ start }: { start: Start }) {
+function Starting({ operation, task }: { operation: string; task: string }) {
   const [sent, setSent] = useState(false);
-  const p = useCreateProgress(start.operation, { task: start.task, box: '2h' }, () => setSent(true));
+  const p = useCreateProgress(operation, { task, box: '2h' }, () => setSent(true));
   const state = p.op?.state;
   const sendError = p.ask.error;
   useEffect(() => {

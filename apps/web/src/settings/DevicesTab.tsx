@@ -122,7 +122,12 @@ export function DevicesTab({ open: start }: { open?: string }) {
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
   const joinedId = cluster || (ownJoined ? '' : null);
   const old = q.rows.filter((r) => r.stale);
-  const updateAll = () => all.mutate({}, { onSuccess: (r) => updateSaid(r).forEach((s) => toast(s.text, { tone: s.tone })) });
+  // A promise, not mutate's callbacks: what was refused is said wherever the person is by then.
+  const updateAll = () =>
+    void all.mutateAsync({}).then(
+      (r) => updateSaid(r).forEach((s) => toast(s.text, { tone: s.tone })),
+      () => {},
+    );
   const behind = q.rows.some((r) => r.load?.online && r.load.updateTo && r.load.updateTo !== r.load.version);
   const moving = q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.to : ''; // loading until every machine gets there
   const list = (items: DeviceRow[]) => (

@@ -2,7 +2,8 @@
 // nor lets Start make a second one; a clone already made is kept for a retry.
 import { createStore } from '#src/persist/store.ts';
 
-export type Start = { operation: string; task: string };
+/** `operation` is null while its repository is copied and its making is asked for. */
+export type Start = { operation: string | null; task: string };
 
 const starting = createStore<Start | null>(null);
 export const setStarting = starting.set;

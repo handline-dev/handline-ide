@@ -117,7 +117,7 @@ export function CommentBox({
       title: 'Give it back with no answer?',
       message: `${nameOf(turn?.by ?? '')} goes on without one`,
       confirmText: 'Give back',
-      run: () => new Promise<void>((resolve, reject) => back.give(t.id, { onSuccess: () => resolve(), onError: reject })),
+      run: () => back.giveAsync(t.id),
     });
   const read = useWrite('inbox.mark_read');
   const box = `task:${t.id}`;
@@ -191,24 +191,24 @@ export function CommentBox({
     // An answer to a comment that asked the founder ends the wait: the open asks are closed with it.
     const answers = reply?.text.includes(`<@${me}>`) ? openAsks(t, me).map((r) => r.id) : [];
     onSent();
-    add.mutate(
-      {
+    // A promise, not mutate's callbacks: the person may leave the task before the answer.
+    add
+      .mutateAsync({
         task: t.id,
         text: withImages(toRefs(dir, body), uploads(ids)),
         ...(reply?.id != null ? { reply: reply.id } : {}),
         ...(to ? { owner: to } : {}),
-      },
-      {
+      })
+      .then(
+        () => {
+          if (answers.length) read.mutate({ ids: answers });
+        },
         // Refused, the box gets its words and its assignee back.
-        onError: () => {
+        () => {
           setDraft((d) => d || body);
           if (to) setTo(to);
         },
-        onSuccess: () => {
-          if (answers.length) read.mutate({ ids: answers });
-        },
-      },
-    );
+      );
     setTo(null);
     onDrop();
   };

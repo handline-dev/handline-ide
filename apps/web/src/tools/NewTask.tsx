@@ -2,7 +2,7 @@
 import { withImages } from '@handline/app-core/shared';
 import { knownAttachments, useAgents, useNameOf, useWrite } from '@handline/app-data';
 import { ArrowRight, ChevronDown, Paperclip, Plus } from 'lucide-react';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { FolderChip, UploadChip, useAttachments } from '#src/chat/attachments.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -32,17 +32,31 @@ function NewTask({ agent, close }: { agent: string | null; close: (given?: boole
   const attach = useAttachments('new-task');
   const picker = useRef<HTMLInputElement>(null);
   const give = useWrite('task.new');
+  // Closed while the task is on its way, its files go with it: the next New task starts empty.
+  const giving = useRef(false);
+  useEffect(
+    () => () => {
+      if (giving.current) attach.clear();
+    },
+    // clear is the same for the box whatever render it is from
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const ready = !!to && !!title.trim() && attach.sendable;
   const send = () => {
     if (!to || !ready) return;
     const known = knownAttachments(attach.ids);
     const files = attach.ids.map((id) => ({ id, name: known.find((a) => a.id === id)?.name ?? '' }));
+    giving.current = true;
     give.mutate(
       { owner: to, title: title.trim(), body: withImages(details, files), request_id: requestId },
       {
         onSuccess: () => {
           attach.clear();
           close(true);
+        },
+        onSettled: () => {
+          giving.current = false;
         },
       },
     );

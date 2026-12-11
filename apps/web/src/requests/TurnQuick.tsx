@@ -88,26 +88,24 @@ export function ProposalAnswers({
   const busy = decide.isPending || (decide.isSuccess && listed?.state === 'open');
   const answer = (decision: 'approve' | 'reject') => {
     setAsked(decision);
-    decide.mutate(
-      {
+    // A promise, not mutate's callbacks: the refusal is said even once the row is gone.
+    decide
+      .mutateAsync({
         proposal: id,
         decision,
         ...(decision === 'approve' && listed ? { subject: listed.subject } : {}),
         ...(decision === 'approve' && worktrees && Object.keys(worktrees).length ? { worktrees } : {}),
-      },
-      {
-        onError: (e) => {
-          if (isSettled(e)) return; // the card shows how it ended
-          const f = classify(e);
-          if (f.kind === 'refused' && f.gate === 'proposal_changed') {
-            setChanged(true);
-            toast('Proposal changed · open it first', { tone: 'warning' });
-          } else if (refusalOnRow && f.kind === 'refused' && !f.gate) {
-            // An apply that failed: the proposal is open again with the sentence as its error, drawn on the step it names.
-          } else if (sentence(f)) toast(`Did not answer: ${sentence(f)}`, { tone: 'warning' });
-        },
-      },
-    );
+      })
+      .catch((e: unknown) => {
+        if (isSettled(e)) return; // the card shows how it ended
+        const f = classify(e);
+        if (f.kind === 'refused' && f.gate === 'proposal_changed') {
+          setChanged(true);
+          toast('Proposal changed · open it first', { tone: 'warning' });
+        } else if (refusalOnRow && f.kind === 'refused' && !f.gate) {
+          // An apply that failed: the proposal is open again with the sentence as its error, drawn on the step it names.
+        } else if (sentence(f)) toast(`Did not answer: ${sentence(f)}`, { tone: 'warning' });
+      });
   };
   // A run he started stays on his turn while it runs: how far it is, and its Stop.
   if (listed?.run?.state === 'running')

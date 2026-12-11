@@ -163,10 +163,11 @@ function CloneForm() {
   const [path, setPath] = useState('');
   const clone = useWrite('folder.clone');
   const here = useStartIn();
+  // A promise, not mutate's callbacks: the copy may outlast the page.
   const submit = () =>
-    clone.mutate(
-      { url: url.trim(), ...(path.trim() ? { path: path.trim() } : {}) },
-      { onSuccess: (r) => here.start((r as { path: string }).path) },
+    void clone.mutateAsync({ url: url.trim(), ...(path.trim() ? { path: path.trim() } : {}) }).then(
+      (r) => here.start((r as { path: string }).path),
+      () => {},
     );
   return (
     <Form onSubmit={submit} busy={clone.isPending || here.pending || !url.trim()} word="Clone and add">

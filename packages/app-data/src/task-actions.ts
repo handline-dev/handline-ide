@@ -33,8 +33,12 @@ export function useTaskActions() {
 /** Give back: the founder passes their top turn to the turn below; a second press while one is on its way sends nothing. */
 export function useGiveBack() {
   const w = useWrite('task.turn.pop');
-  const give = (task: number, on?: { onSuccess?: () => void; onError?: (e: unknown) => void }) => {
-    if (!w.isPending) w.mutate({ task, outcome: 'pass' }, on);
+  const give = (task: number) => {
+    if (!w.isPending) w.mutate({ task, outcome: 'pass' });
   };
-  return { give, pending: w.isPending, error: w.error };
+  /** The same, for a window that waits for the answer. */
+  const giveAsync = async (task: number) => {
+    if (!w.isPending) await w.mutateAsync({ task, outcome: 'pass' });
+  };
+  return { give, giveAsync, pending: w.isPending, error: w.error };
 }
