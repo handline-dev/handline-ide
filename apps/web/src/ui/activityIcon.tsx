@@ -1,4 +1,5 @@
 import { ACTIVITY_WORD, type Activity } from '#src/layout/agentList.ts';
+import { useRest } from '#src/layout/useRest.ts';
 import { useEffect, useRef, useState } from 'react';
 
 /** Every mark's box is the same size, so the rows line up whichever state they show. */
@@ -28,25 +29,12 @@ function lookOf(act: Activity, warm: boolean): Look {
   return act === 'resting' && warm ? 'idle' : 'none';
 }
 
-/** Whether `until` is still ahead, turning false by itself when it passes. */
-function useAhead(until: string | null | undefined) {
-  const at = until ? Date.parse(until) : 0;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const left = at - Date.now();
-    if (left <= 0) return;
-    const t = setTimeout(() => setNow(Date.now()), Math.min(left + 50, 2 ** 31 - 1));
-    return () => clearTimeout(t);
-  }, [at]);
-  return at > now;
-}
-
-/** The mark, with its state's name on hover and for a screen reader. `cacheUntil`: a resting agent keeps a grey dot while its prompt
- *  cache is warm, and the dot shrinks away when it ends. */
-export function ActivityIcon({ act, cacheUntil }: { act: Activity; cacheUntil?: string | null }) {
+/** The mark, with its state's name on hover and for a screen reader. `cacheUntil`: an agent at rest, its session closed or
+ *  not, keeps a grey dot while its prompt cache is warm, and the dot shrinks away when it ends. */
+export function ActivityIcon({ act: given, cacheUntil }: { act: Activity; cacheUntil?: string | null }) {
   const box = useRef<HTMLSpanElement>(null);
-  const warm = useAhead(cacheUntil);
-  const look = lookOf(act, warm);
+  const act = useRest(given, cacheUntil);
+  const look = lookOf(act, !!cacheUntil);
   const seen = useOnScreen(box, look === 'pulse');
   const s = shape[look];
   const glyph = GLYPH[look];

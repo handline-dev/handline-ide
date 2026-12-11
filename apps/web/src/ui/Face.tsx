@@ -4,6 +4,7 @@ import { nameOf } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
 import { useAgents, useDirectory, useNameOf, useOwnerOf } from '@handline/app-data';
 import { ACTIVITY_WORD, activityOf, type Activity } from '#src/layout/agentList.ts';
+import { useRest } from '#src/layout/useRest.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { goAgent } from '#src/layout/openTab.tsx';
@@ -26,7 +27,8 @@ const DOT: Record<Activity, string> = {
 /** An agent's state, or null for a person (or an agent not listed). */
 function useActivity(key: string): Activity | null {
   const agent = useAgents().data?.agents.find((a) => a.key === key);
-  return agent ? activityOf(agent) : null;
+  const act = useRest(agent ? activityOf(agent) : 'asleep', agent?.cache_until);
+  return agent ? act : null;
 }
 
 /** An agent's face or name, or both: a click brings up its workspace, as its sidebar row does (Cmd opens its chat in a tab, a drag

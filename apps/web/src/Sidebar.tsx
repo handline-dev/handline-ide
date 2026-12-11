@@ -20,10 +20,11 @@ import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { ChevronLeft, ChevronRight, ListChecks, Pin, Plus, PanelLeft } from 'lucide-react';
 import { InCluster, spaceOf, splitSpace, useJoined, type Joined } from '#src/connection/clusters.tsx';
 import { ClusterWord } from '#src/connection/ClusterWord.tsx';
-import { useRef, useState, type ReactNode, type DragEvent } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode, type DragEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { spring } from '#src/motion.ts';
 import { activityOf, holdLine, markActOf, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
+import { useRest } from '#src/layout/useRest.ts';
 import { WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { chatOf, footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';
 import { useRequestsUnseen, useTurnCount } from '#src/requests/shared.tsx';
@@ -105,11 +106,18 @@ type Pick = {
   onSelect: (name: string) => void;
 };
 
+/** An agent's row: its mark, and its name muted once its prompt cache has ended. */
+function AgentRow({ agent, ...row }: { agent: Merged } & Omit<ComponentProps<typeof Row>, 'mark' | 'dim' | 'menu'>) {
+  const me = useMe();
+  const act = markActOf(agent, me);
+  const dim = useRest(act, agent.cache_until) === 'asleep';
+  return <Row {...row} menu={false} mark={<ActivityIcon act={act} cacheUntil={agent.cache_until} />} dim={dim} />;
+}
+
 /** The rows of one section. `onMove(names)` hears the section's new order after a drag within it. */
 function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pick; onMove: (names: string[]) => void; here?: string }) {
   // A workspace's section (`here`) names its agents as that workspace does; Pinned, which mixes workspaces, as from outside.
   const nameOf = useNameOf(here);
-  const me = useMe();
   const names = agents.map((a) => a.key);
   const group = names.join('|');
   const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
@@ -156,14 +164,12 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
           )}
           <AgentMenu agent={agent} opens={opens} onShow={() => pick.onSelect(agent.key)}>
             <AgentRowCard agent={agent}>
-              <Row
+              <AgentRow
+                agent={agent}
                 opens={opens}
-                menu={false}
                 title={nameOf(agent.key)}
                 selected={markOf(pick.shown, pick.here, agent.key)}
                 onShow={() => pick.onSelect(agent.key)}
-                mark={<ActivityIcon act={markActOf(agent, me)} cacheUntil={agent.cache_until} />}
-                dim={markActOf(agent, me) === 'asleep'}
                 // One line with its task counts: why it waits is in the hover card, but for a problem that needs the person.
                 trail={
                   <span className="flex items-center gap-1.5">

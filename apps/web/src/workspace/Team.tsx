@@ -6,6 +6,7 @@ import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { ACTIVITY_WORD, markActOf } from '#src/layout/agentList.ts';
+import { useRest } from '#src/layout/useRest.ts';
 import { useMe } from '@handline/app-react';
 import { useAgentLook } from '#src/ui/Face.tsx';
 import { Face as Figure } from '#src/town/mode.tsx';
@@ -26,7 +27,7 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
   const nameOf = useNameOf();
   const open = useOpenable(chatOf(a.key));
   const me = useMe();
-  const act = markActOf(a, me);
+  const act = useRest(markActOf(a, me), a.cache_until);
   const on = act === 'working' || act === 'waking' || act === 'you' || act === 'error';
   return (
     <button type="button" {...open} className="flex min-w-0 items-center gap-3 text-left outline-none focus-visible:underline">
