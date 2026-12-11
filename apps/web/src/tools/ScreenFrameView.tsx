@@ -3,7 +3,15 @@
 // committed: a key that types nothing goes as a key event, typed text as text.
 import { useScreenInput, type Watched } from '@handline/app-data';
 import { SAME_NETWORK_ONLY, type ScreenSource } from '@handline/client';
-import { useRef, type PointerEvent, type WheelEvent, type KeyboardEvent, type ClipboardEvent, type SyntheticEvent } from 'react';
+import {
+  useRef,
+  type PointerEvent,
+  type WheelEvent,
+  type KeyboardEvent,
+  type ClipboardEvent,
+  type SyntheticEvent,
+  type ReactNode,
+} from 'react';
 import { useSize } from '#src/ui/useSize.ts';
 import { Maximize } from 'lucide-react';
 import { fitOf, keyOf, mouseOf, toFrame, viewFit } from '#src/tools/screenInput.ts';
@@ -20,6 +28,7 @@ export function ScreenFrameView({
   holds,
   take,
   glow,
+  badge,
 }: {
   agent: string;
   source: ScreenSource;
@@ -28,6 +37,8 @@ export function ScreenFrameView({
   take: () => Promise<unknown>;
   /** The driver's colour token, drawn as an edge around the picture itself; null for none. */
   glow: 'accent' | 'warning' | null;
+  /** Who drives, at the picture's bottom edge. */
+  badge?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box, (el) => ({ width: el.clientWidth, height: el.clientHeight }), null as { width: number; height: number } | null);
@@ -153,7 +164,6 @@ export function ScreenFrameView({
               top: fit.top,
               width: frame.width * fit.scale,
               height: frame.height * fit.scale,
-              boxShadow: `inset 0 0 28px color-mix(in oklab, var(--color-${glow}) 30%, transparent)`,
             }}
           />
         )}
@@ -164,6 +174,14 @@ export function ScreenFrameView({
         )}
         {frame && !holds && <ScreenMarks action={watched.action} fit={fit} />}
       </div>
+      {badge && (
+        <div
+          className="pointer-events-none absolute flex items-end justify-center pb-2 [&>*]:pointer-events-auto"
+          style={frame ? { left: fit.left, top: fit.top, width: frame.width * fit.scale, height: frame.height * fit.scale } : { inset: 0 }}
+        >
+          {badge}
+        </div>
+      )}
       {frame && zoom.view.z > 1 && (
         <button
           type="button"

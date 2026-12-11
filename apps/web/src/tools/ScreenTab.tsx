@@ -124,7 +124,7 @@ function Source({
         </div>
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Who drives, as a glow at the screen's edge: the agent's accent, the person's own warning; another person's none. */}
+        {/* Who drives, as a line at the screen's edge: the agent's accent, the person's own warning; another person's none. */}
         <ScreenFrameView
           agent={agent}
           source={source}
@@ -132,31 +132,32 @@ function Source({
           holds={mine}
           take={takeIt}
           glow={other ? null : mine ? 'warning' : 'accent'}
-        />
-        {w.failed !== SAME_NETWORK_ONLY && (
-          <span
-            role="status"
-            className={`absolute bottom-36 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-1.5 pl-3 text-xs ${mine ? 'text-warning' : other ? 'text-muted' : 'text-accent'}`}
-          >
-            {mine || other ? (
-              <Hand size={12} aria-hidden />
-            ) : (
-              <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
-            )}
-            {mine ? 'You have it' : other ? `${holder.name} has it` : doing}
-            {!mine && (
-              <button
-                type="button"
-                aria-label="Take over"
-                title="Take over"
-                onClick={() => void takeIt()}
-                className="rounded-full p-0.5 text-muted hover:text-text"
+          badge={
+            w.failed !== SAME_NETWORK_ONLY &&
+            !mine && (
+              <span
+                role="status"
+                className={`flex items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-1.5 pl-3 text-xs ${other ? 'text-muted' : 'text-accent'}`}
               >
-                <X size={12} aria-hidden />
-              </button>
-            )}
-          </span>
-        )}
+                {other ? (
+                  <Hand size={12} aria-hidden />
+                ) : (
+                  <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
+                )}
+                {other ? `${holder.name} has it` : doing}
+                <button
+                  type="button"
+                  aria-label="Take over"
+                  title="Take over"
+                  onClick={() => void takeIt()}
+                  className="rounded-full p-0.5 text-muted hover:text-text"
+                >
+                  <X size={12} aria-hidden />
+                </button>
+              </span>
+            )
+          }
+        />
       </div>
     </div>
   );

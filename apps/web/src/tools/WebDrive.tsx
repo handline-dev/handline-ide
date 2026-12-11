@@ -1,4 +1,4 @@
-// What a web tab shows over its page while an agent uses it: the edge glow, the agent's cursor where it last pressed or typed, and
+// What a web tab shows over its page while an agent uses it: the edge line, the agent's cursor where it last pressed or typed, and
 // the outline of what it looks at; nothing while a password hold stands. Drawn in the page's marks layer, which takes no click.
 import { useNameOf } from '@handline/app-data';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -24,10 +24,7 @@ function Driving({ d, agent }: { d: Driven; agent: string }) {
   const outline = useFresh(look && !PRESS.has(look.act) ? look : null);
   const dim = useDim(d, at);
   return (
-    <div
-      className="absolute inset-0 border-2 border-accent"
-      style={{ boxShadow: 'inset 0 0 28px color-mix(in oklab, var(--color-accent) 30%, transparent)' }}
-    >
+    <div className="absolute inset-0 border-2 border-accent">
       {outline?.box && <Outline box={outline.box} />}
       {at && <Cursor at={at} name={name} dim={dim} />}
     </div>
