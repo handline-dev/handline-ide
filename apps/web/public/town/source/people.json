@@ -1,5 +1,6 @@
 {
   "tops": [17, 21, 17, 17, 17, 17, 17, 16, 16, 21, 21, 21, 16, 20, 19],
+  "kinds": ["hoodie", "shirt", "jacket", "tee"],
   "order": [
     "beanie",
     "hood",

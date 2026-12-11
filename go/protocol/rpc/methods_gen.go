@@ -283,3 +283,6 @@ var LookPeople = []struct{ Head, Top, Bottom string }{
 	{"braids", "olive", "charcoal"},
 	{"glasses", "slate", "charcoal"},
 }
+
+// LookKinds are the kinds of top a look may wear besides the sweater (x-looks.kinds).
+var LookKinds = []string{"hoodie", "shirt", "jacket", "tee"}

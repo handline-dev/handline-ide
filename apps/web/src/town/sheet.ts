@@ -17,8 +17,8 @@ export const headOf = (look: AgentLook): number => AT.get(look.head) ?? 0;
 /** The founder's own figure, drawn in its own clothes: a head only the founder has, and the colours nearest them, which leave them as drawn. */
 export const OWN: AgentLook = { head: 'own', top: 'navy', bottom: 'charcoal' };
 
-/** `look` as one word, as its setting keeps it. */
-export const lookKey = ({ head, top, bottom }: AgentLook) => `${head}/${top}/${bottom}`;
+/** `look` as one word, as its setting keeps it: its kind of top last, unless it is the sweater. */
+export const lookKey = ({ head, top, bottom, kind }: AgentLook) => `${head}/${top}/${bottom}${kind ? `/${kind}` : ''}`;
 
 /** What an agent is drawn as: the look its daemon keeps for it; with none yet, or one not known here (a joined cluster's on another version), a person by its key. */
 export function lookOf({ key, look }: { key: string; look?: AgentLook }): AgentLook {

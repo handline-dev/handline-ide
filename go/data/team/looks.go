@@ -12,12 +12,19 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// Look is what an agent is drawn as: the head of one of rpc.LookPeople, and the colours of their tops and bottoms it wears. The daemon
-// gives each agent one once, a person's whole, and never moves it; the founder or the agent changes it as a setting.
-type Look struct{ Head, Top, Bottom string }
+// Look is what an agent is drawn as: the head of one of rpc.LookPeople, the colours of their tops and bottoms it wears, and the kind
+// of top, one of rpc.LookKinds or empty for the sweater. The daemon gives each agent one once, a person's whole on the sweater, and
+// never moves it; the founder or the agent changes it as a setting.
+type Look struct{ Head, Top, Bottom, Kind string }
 
-// Text is l as the look setting holds it, head/top/bottom, which ParseLook reads.
-func (l Look) Text() string { return l.Head + "/" + l.Top + "/" + l.Bottom }
+// Text is l as the look setting holds it, head/top/bottom, then /kind when it is not the sweater, which ParseLook reads.
+func (l Look) Text() string {
+	text := l.Head + "/" + l.Top + "/" + l.Bottom
+	if l.Kind != "" {
+		text += "/" + l.Kind
+	}
+	return text
+}
 
 var lookHeads, lookTops, lookBottoms = func() (heads, tops, bottoms []string) {
 	add := func(list []string, s string) []string {
@@ -35,17 +42,23 @@ var lookHeads, lookTops, lookBottoms = func() (heads, tops, bottoms []string) {
 // ParseLook is text as a look; false when it is none.
 func ParseLook(text string) (Look, bool) {
 	parts := strings.Split(text, "/")
-	if len(parts) != 3 {
+	if len(parts) != 3 && len(parts) != 4 {
 		return Look{}, false
 	}
-	l := Look{parts[0], parts[1], parts[2]}
+	l := Look{Head: parts[0], Top: parts[1], Bottom: parts[2]}
+	if len(parts) == 4 {
+		l.Kind = parts[3]
+		if !slices.Contains(rpc.LookKinds, l.Kind) {
+			return Look{}, false
+		}
+	}
 	return l, slices.Contains(lookHeads, l.Head) && slices.Contains(lookTops, l.Top) && slices.Contains(lookBottoms, l.Bottom)
 }
 
 // LookRule says what a look is, to one who gave a value that is none.
 func LookRule() string {
-	return fmt.Sprintf("look must be <head>/<top>/<bottom>: head one of %s; top one of %s; bottom one of %s",
-		strings.Join(lookHeads, ", "), strings.Join(lookTops, ", "), strings.Join(lookBottoms, ", "))
+	return fmt.Sprintf("look must be <head>/<top>/<bottom>, or <head>/<top>/<bottom>/<kind> for a top other than the sweater: head one of %s; top one of %s; bottom one of %s; kind one of %s",
+		strings.Join(lookHeads, ", "), strings.Join(lookTops, ", "), strings.Join(lookBottoms, ", "), strings.Join(rpc.LookKinds, ", "))
 }
 
 // lookOrder is the people an agent of key takes its look from, best first: all of them, from the one its key's hash picks.
@@ -57,7 +70,8 @@ func lookOrder(key string) []Look {
 	n := len(rpc.LookPeople)
 	out := make([]Look, n)
 	for i := range out {
-		out[i] = Look(rpc.LookPeople[(uint64(h)+uint64(i))%uint64(n)])
+		p := rpc.LookPeople[(uint64(h)+uint64(i))%uint64(n)]
+		out[i] = Look{Head: p.Head, Top: p.Top, Bottom: p.Bottom}
 	}
 	return out
 }

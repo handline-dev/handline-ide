@@ -62,7 +62,11 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 		view["hired_for"] = it.HiredFor
 	}
 	if l := it.Look; l != nil {
-		view["look"] = map[string]any{"head": l.Head, "top": l.Top, "bottom": l.Bottom}
+		look := map[string]any{"head": l.Head, "top": l.Top, "bottom": l.Bottom}
+		if l.Kind != "" {
+			look["kind"] = l.Kind
+		}
+		view["look"] = look
 	}
 }
 

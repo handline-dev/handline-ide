@@ -3,7 +3,7 @@
 import type { AgentLook } from '@handline/client';
 import { useSyncExternalStore } from 'react';
 import { read, write } from '#src/persist/kv.ts';
-import { BOTTOMS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
+import { BOTTOMS, KINDS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
 import { lookKey, OWN } from '#src/town/sheet.ts';
 
 /** A sheet of frames: its image, one cell's size and the whole size, in sheet pixels; `tall`, its figure's standing height there, when not
@@ -17,8 +17,9 @@ const HEADS = new Set([OWN.head, ...PEOPLE.map((p) => p.head)]);
 
 /** A kept pick that is no look is the founder's own figure. */
 function lookIn(kept: unknown): AgentLook {
-  const [head, top, bottom] = typeof kept === 'string' ? kept.split('/') : [];
-  return HEADS.has(head) && Object.hasOwn(TOPS, top) && Object.hasOwn(BOTTOMS, bottom) ? { head, top, bottom } : OWN;
+  const [head, top, bottom, kind] = typeof kept === 'string' ? kept.split('/') : [];
+  if (!HEADS.has(head) || !Object.hasOwn(TOPS, top) || !Object.hasOwn(BOTTOMS, bottom)) return OWN;
+  return KINDS.includes(kind) && head !== OWN.head ? { head, top, bottom, kind } : { head, top, bottom };
 }
 
 const all = new Set<() => void>();

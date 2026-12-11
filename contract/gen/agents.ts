@@ -17,7 +17,7 @@ export type AgentView = {
   hired_from?: string;
   /** For a seat at work, the task it was hired for; absent for an idle seat and an agent of its own. */
   hired_for?: number;
-  /** What the agent is drawn as in the Town and on its face marks. The daemon gives each agent one once and never moves it: a seat takes its agent's and follows it, any other agent one of x-looks.people whole, the first in its own order whose head no teammate has (an agent of the same name in another workspace is avoided while a head is free). The founder, or the agent itself, changes it with setting.set key look, whose value is `<head>/<top>/<bottom>`; a look another agent has is allowed. Absent until the daemon has given one. */
+  /** What the agent is drawn as in the Town and on its face marks. The daemon gives each agent one once and never moves it: a seat takes its agent's and follows it, any other agent one of x-looks.people whole, the first in its own order whose head no teammate has (an agent of the same name in another workspace is avoided while a head is free). The founder, or the agent itself, changes it with setting.set key look, whose value is `<head>/<top>/<bottom>`, or `<head>/<top>/<bottom>/<kind>` for a top other than the sweater; a look another agent has is allowed. Absent until the daemon has given one. */
   look?: AgentLook;
   /** The first line of the agent's role that is not blank and not a heading, as one line, at most 160 characters; empty when there is none. */
   role: string;
@@ -177,7 +177,7 @@ export type AgentView = {
   } | null;
 };
 
-/** An agent's look: a head on the body all agents share, and the colours it wears. An app that does not know a head or a colour draws another. */
+/** An agent's look: a head on the body all agents share, the kind of top that body wears, and the colours it wears. An app that does not know a head or a colour draws another, and a kind it does not know as the sweater. */
 export type AgentLook = {
   /** Whose head it has: the head of one of x-looks.people. */
   head: string;
@@ -185,6 +185,8 @@ export type AgentLook = {
   top: string;
   /** The colour of its trousers: the bottom of one of x-looks.people. */
   bottom: string;
+  /** The kind of top it wears, one of x-looks.kinds; absent for the sweater every person wears by default. */
+  kind?: string;
 };
 
 export type AgentDetail = AgentView & {
@@ -900,7 +902,7 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "agent.memory.remove": {"kind": "decided", "label": "remove a memory note"},
 };
 
-/** The people the agents are drawn as, in look order: each one's head and the colours of its sweater (top) and trousers (bottom). A look is any of these heads with any of these tops and bottoms. The pictures and colours are the app's (tools/sprites/people.py); the daemon and the app read the names from here. */
+/** The people the agents are drawn as, in look order: each one's head and the colours of its sweater (top) and trousers (bottom). A look is any of these heads with any of these tops and bottoms, on the sweater or one of the kinds of top. The pictures and colours are the app's (tools/sprites/people.py); the daemon and the app read the names from here. */
 export const LOOKS = {
   people: [
     { head: 'beanie', top: 'green', bottom: 'charcoal' },
@@ -922,4 +924,5 @@ export const LOOKS = {
     { head: 'braids', top: 'olive', bottom: 'charcoal' },
     { head: 'glasses', top: 'slate', bottom: 'charcoal' },
   ],
+  kinds: ['hoodie', 'shirt', 'jacket', 'tee'],
 } as const;

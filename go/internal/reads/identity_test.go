@@ -133,12 +133,13 @@ func TestAViewCarriesItsLook(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO workspaces(id, name, folder, added_folders, created_at) VALUES(5, 'shop', '/p', '[]', 0)")
-	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, look) VALUES(7, 5, 'ui', 'p1', 0, 'hood/teal/navy'), (8, 5, 'api', 'p1', 0, NULL)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, look) VALUES(7, 5, 'ui', 'p1', 0, 'hood/teal/navy'), (8, 5, 'api', 'p1', 0, NULL), (9, 5, 'web', 'p1', 0, 'hood/teal/navy/hoodie')")
 	ids, err := Idents(e.DB)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[string]any{"a7": map[string]any{"head": "hood", "top": "teal", "bottom": "navy"}, "a8": nil} {
+	for key, want := range map[string]any{"a7": map[string]any{"head": "hood", "top": "teal", "bottom": "navy"}, "a8": nil,
+		"a9": map[string]any{"head": "hood", "top": "teal", "bottom": "navy", "kind": "hoodie"}} {
 		view := map[string]any{}
 		WithIdent(view, key, ids)
 		if !reflect.DeepEqual(view["look"], want) {
