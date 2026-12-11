@@ -423,16 +423,25 @@ func (r *Runner) placeOnRelay(l *rpc.Link) {
 		r.cfg.Log("runner: no key for the relay: %v", err)
 		return
 	}
-	_, has := accountsrv.Load(r.cfg.Home)
-	got, err := l.Call("device.relay", map[string]any{"enc_pub": pub, "renew": !has, "request_id": "relay-" + strconv.FormatInt(time.Now().UnixNano(), 10)},
-		hlclient.Quick)
+	ask := func(renew bool) (map[string]any, error) {
+		got, err := l.Call("device.relay", map[string]any{"enc_pub": pub, "renew": renew,
+			"request_id": "relay-" + strconv.FormatInt(time.Now().UnixNano(), 10)}, hlclient.Quick)
+		place, _ := got["relay"].(map[string]any)
+		return place, err
+	}
+	kept, has := accountsrv.Load(r.cfg.Home)
+	place, err := ask(!has)
+	if device, _ := place["device"].(string); err == nil && has && device != "" && device != kept.Device {
+		if key, _ := place["key"].(string); key == "" { // the key this home keeps is another master's
+			place, err = ask(true)
+		}
+	}
 	if err != nil {
 		if e := (*rpc.Error)(nil); !errors.As(err, &e) || e.RPCCode != rpc.NoSuchMethod { // a master from before the relay
 			r.cfg.Log("runner: the master gave no place on the relay: %v", err)
 		}
 		return
 	}
-	place, _ := got["relay"].(map[string]any)
 	if err := hlclient.KeepRelay(r.cfg.Home, place); err != nil {
 		r.cfg.Log("runner: its place on the relay was not kept: %v", err)
 		return

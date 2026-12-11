@@ -13,7 +13,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/joined"
 )
 
 // direct is the direct path to a master, which a test takes down and brings back.
@@ -111,6 +113,30 @@ func (p *direct) hang() {
 	p.mu.Unlock()
 }
 
+// placedOnRelay is m, home's join, with its place on the relay, as its runner's first link leaves it.
+func placedOnRelay(t *testing.T, home string, m joined.Master) joined.Master {
+	t.Helper()
+	pub, err := hlclient.EncPub(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := hlclient.DialMaster(m.Addr, m.Fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	c := &wsClient{t: t, ws: ws}
+	c.ask(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"hl/1","protocol":1,"token":"` + m.Token + `"}}`)
+	r := c.ask(`{"jsonrpc":"2.0","id":2,"method":"device.relay","params":{"enc_pub":"` + pub + `","renew":true,"request_id":"r"}}`)
+	res, _ := r["result"].(map[string]any)
+	place, _ := res["relay"].(map[string]any)
+	if err := hlclient.KeepRelay(home, place); err != nil || place == nil {
+		t.Fatalf("no place on the relay: %v %v", r, err)
+	}
+	m, _ = joined.Of(home)
+	return m
+}
+
 // relayedRunner is a runner not started yet, of a master it reaches at path and over a relay; logged is how many lines of its log
 // hold s.
 func relayedRunner(t *testing.T) (path *direct, start func(runner.Waits) *runner.Runner, token, door string, logged func(s string) int) {
@@ -124,6 +150,7 @@ func relayedRunner(t *testing.T) (path *direct, start func(runner.Waits) *runner
 		t.Fatal(err)
 	}
 	home, _, m := joinRunner(t, d)
+	m = placedOnRelay(t, home, m)
 	if m.Addr != path.addr || len(m.Keys) == 0 {
 		t.Fatalf("joined %+v, want it at %s with a place on the relay", m, path.addr)
 	}

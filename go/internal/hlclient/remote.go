@@ -76,9 +76,9 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 			Data    map[string]any `json:"data"`
 		} `json:"error"`
 	}
-	// From here the master may have made the device: a token not kept is lost, and the machine joins again only once it is revoked.
+	// From here the master may have made the device: a token not kept is lost, and the machine joins again for another.
 	lost := func(err error) (joined.Master, error) {
-		return joined.Master{}, fmt.Errorf("%w: if %s shows in the master's Devices, revoke it there and join again", err, name)
+		return joined.Master{}, fmt.Errorf("%w: join again", err)
 	}
 	if err := ws.ReadJSON(&reply); err != nil {
 		return lost(err)
