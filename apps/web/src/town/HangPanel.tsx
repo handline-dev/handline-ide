@@ -74,7 +74,7 @@ export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer:
           <Menu
             align="end"
             trigger={
-              <Button size="sm" variant="primary" icon={<Plus />} busy={h.busy?.startsWith('upload:') ?? false}>
+              <Button size="sm" variant="primary" icon={<Plus />} busy={h.uploading}>
                 Add
               </Button>
             }
@@ -103,13 +103,7 @@ export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer:
         />
       )}
       {pins.map((p) => (
-        <PinRow
-          key={p.id}
-          pin={p}
-          viewer={viewer}
-          busy={h.busy?.includes(`"${p.id}"`) ?? false}
-          onDown={() => void h.unhang(piece.id, p.id)}
-        />
+        <PinRow key={p.id} pin={p} viewer={viewer} onDown={() => void h.unhang(piece.id, p.id)} />
       ))}
       {viewer.owner && viewer.hangs && (
         <>
@@ -174,7 +168,7 @@ function AddRef({
 }
 
 /** One thing hung: its kind, its title, who hung it and when; a click opens it, × takes it down. */
-function PinRow({ pin, viewer, busy, onDown }: { pin: Pin; viewer: Viewer; busy: boolean; onDown: () => void }) {
+function PinRow({ pin, viewer, onDown }: { pin: Pin; viewer: Viewer; onDown: () => void }) {
   const { icon: Icon } = KIND[pin.kind];
   const title = titleOf(pin);
   const tab =
@@ -198,7 +192,7 @@ function PinRow({ pin, viewer, busy, onDown }: { pin: Pin; viewer: Viewer; busy:
         <span className="text-xs text-muted">{`${who} · ${ago(pin.at)}`}</span>
       </button>
       {viewer.hangs && (viewer.owner || pin.by === viewer.me) && (
-        <IconButton label="Take down" busy={busy} onClick={onDown}>
+        <IconButton label="Take down" onClick={onDown}>
           <X size={14} />
         </IconButton>
       )}

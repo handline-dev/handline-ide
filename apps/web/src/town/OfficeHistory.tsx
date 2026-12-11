@@ -44,7 +44,7 @@ export function OfficeHistory({
   workspace: string;
   undoes: boolean;
   bottom: number;
-  onUndone: (change: number, version: number) => void;
+  onUndone: (change: number) => void;
   onClose: () => void;
 }) {
   const { rightCover } = useTownShown();

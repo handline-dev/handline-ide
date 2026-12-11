@@ -59,6 +59,8 @@ export type Plan = {
   tags: Map<string, number>;
   /** How high each piece of the kept layout stands, in metres, by its id. */
   tall: Map<string, number>;
+  /** The shift each piece of the arranged layout is drawn at, by its id; none when drawn from no layout. */
+  stood: Map<string, number[]>;
   /** The office as drawn, for the daemon to keep while nobody has arranged it; null once arranged. */
   offer: OfficeLayout | null;
 };
@@ -139,6 +141,7 @@ export function officeOf({ house, dark, density, layout, arranged, vacant }: Inp
     flags,
     tags,
     tall: tallOf(insideBlocks),
+    stood: new Map(arranged?.layout.pieces.map((p) => [p.id, p.shift])),
     offer: made?.offer ?? null,
   };
   /** What falls where from place `stop`. */

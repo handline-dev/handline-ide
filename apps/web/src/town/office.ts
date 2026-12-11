@@ -53,7 +53,7 @@ const sigOf = ({ house, dark, density, layout, arranged, vacant }: Input) =>
     house.key,
     density,
     layout,
-    arranged?.version ?? '-',
+    arranged ? JSON.stringify(arranged.layout) : '-',
     !!vacant,
     house.turn,
     ...house.people.map(

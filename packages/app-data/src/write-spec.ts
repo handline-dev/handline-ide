@@ -5,6 +5,9 @@ import type { Key } from '#src/reads.ts';
 /** What a write's edits need to know: `row` is the id of the row this write adds, its own, until the daemon numbers it. */
 export type WriteCtx = Ctx & { row: number };
 
+/** What a method's writes are found by in the mutation cache. */
+export const writeKey = (daemon: string, method: string) => ['w', daemon, method] as const;
+
 /** What a write does to the cache besides its kind and label, which the spec holds. */
 export interface Patch {
   /** A mark the app makes on its own: its success leaves the error line alone, so it cannot wipe a refusal before it is read. */
@@ -13,6 +16,8 @@ export interface Patch {
   touches?: (d: string, p: never) => Key[];
   /** The cache as the write leaves it, assuming the daemon accepts. */
   patch?: (c: WriteCtx, p: never) => void;
+  /** The params as they go out, once the writes before it on the same target are answered: what those changed is in them. */
+  send?: (c: Ctx, p: never) => object;
   /** After the daemon accepted: swap what the cache guessed for what the daemon said. */
   reconcile?: (c: WriteCtx, p: never, result: never) => void;
   /** A refusal the screen itself handles, not a failure to try again: a question it asks the person (a worktree that holds work), or an

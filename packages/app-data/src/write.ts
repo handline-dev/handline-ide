@@ -11,7 +11,7 @@ import { NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-l
 import { writes } from '#src/writes.ts';
 import { holdReads, reread } from '#src/reread.ts';
 import { olderCall, tellOlder } from '#src/older.ts';
-import type { WriteCtx, WriteSpec } from '#src/write-spec.ts';
+import { writeKey, type WriteCtx, type WriteSpec } from '#src/write-spec.ts';
 
 /** Every method the UI may write: the contract's methods that are in none of the other lists. */
 export type WriteMethod = Exclude<
@@ -28,8 +28,6 @@ interface Mine {
   release?: () => void;
 }
 const FED = new Set<string>(Object.values(reads).flatMap((r) => ('feed' in r ? [r.resource] : [])));
-
-const writeKey = (daemon: string, method: string) => ['w', daemon, method] as const;
 
 /** A write; writes on one `target` (an agent, a task) run one after another. The mutation's `isPending`, `error` and `variables` give
  *  the pending mark and the reason. */
@@ -52,7 +50,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
     scope: target ? { id: `${daemon}:${target}` } : undefined,
     mutationFn: async (p) => {
       refuseStructured({ qc, daemon, method, agent: (p as { agent?: string }).agent ?? target });
-      return store.client.call(method, p);
+      return store.client.call(method, spec.send ? (spec.send(ctx(), p as never) as CallParams<M>) : p);
     },
     onMutate: async (p) => {
       if (spec.kind !== 'authored') return { snapshot: [] };

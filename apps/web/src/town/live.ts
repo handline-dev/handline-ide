@@ -2,6 +2,7 @@
 // there, into textures the page's canvas is drawn from (officeGL.ts, cityGL.ts). Nothing is kept per camera place, and nothing is read back.
 import * as THREE from 'three';
 import { WALLS, type Room } from '#src/town/room.ts';
+import type { Off } from '#src/town/laid.ts';
 import { sceneOf, targetOf, type Geometry, type Indoor, type Meta, type Pass } from '#src/town/scene3d.ts';
 import { FLAT_KINDS } from '#src/town/shade.ts';
 import type { View } from '#src/town/view.ts';
@@ -83,6 +84,8 @@ export type Live = {
   clip: (rows: [number, number] | null) => void;
   /** The floor's squares shown `grid` of the way (0 none) inside `squares` (x0, z0, x1, z1 metres), from the next drawing on. */
   squares: (grid: number, squares: Indoor) => void;
+  /** The pieces of `off` so far off from where the room was laid out with them, or not there, from the next drawing on. */
+  stand: (off: Off) => void;
   dispose: () => void;
 };
 
@@ -98,7 +101,7 @@ export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement | Of
   renderer.setSize(w, h, KEEP_CSS_SIZE);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.BasicShadowMap;
-  // The sun and the rooms stand still: each room's shadows are drawn once, on its first drawing.
+  // The sun and the rooms stand still: each room's shadows are drawn on its first drawing, and again only once a piece in it moves.
   renderer.shadowMap.autoUpdate = false;
   return renderer;
 }
@@ -249,12 +252,13 @@ export function liveOf({
     const door = to ? doorOf.get(to.tag) : undefined;
     built.swing(to && door ? { door, angle: to.angle, out: to.out } : { door: 0, angle: 0, out: false });
   };
-  let first = true;
+  /** The shadows are to be drawn: on the first drawing, and once a piece stands elsewhere. */
+  let shadows = true;
   const draw = (view: View) => {
     sizeTo(view);
     if (joined) joinArea(view);
-    renderer.shadowMap.needsUpdate = first;
-    first = false;
+    renderer.shadowMap.needsUpdate = shadows;
+    shadows = false;
     for (const p of ['base', 'light', 'info'] as const) {
       built.use(p);
       pass(targets[p], built.scene, view.camera);
@@ -285,6 +289,10 @@ export function liveOf({
     draw,
     evening: (evening: number) => built.daylight(evening, indoor),
     squares: built.squaresShown,
+    stand: (off: Off) => {
+      built.stand(off);
+      shadows = true;
+    },
     shaded: targets.shaded.texture,
     info: targets.info.texture,
     under,

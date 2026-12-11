@@ -39,6 +39,7 @@ import { SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { tiltedOf } from '#src/town/office.ts';
+import { offOf, type Off } from '#src/town/laid.ts';
 import type { Tilt } from '#src/town/OfficePicture.tsx';
 import { pitchAt, tiltAt, useTilt } from '#src/town/tilt.ts';
 import { EDIT_PITCH } from '#src/town/view.ts';
@@ -69,6 +70,8 @@ function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
   return [ref, size];
 }
 
+/** No piece off from where it is drawn. */
+const NONE_OFF: Off = new Map();
 /** How much of the pane's bottom the history keeps clear of: the zoom buttons. */
 const HISTORY_CLEAR = 112;
 
@@ -181,6 +184,8 @@ function InRoom({
   const { people: shown, k } = tiltAt(t);
   const tilt: Tilt = { pitch: k > 0 ? pitchAt(k) : null, grid: k, people: shown };
   const seen = tilt.pitch === null ? drawn : tiltedOf(drawn, tilt.pitch);
+  // Arranged, a piece stands where it was put before the picture is laid out again; otherwise it moves with the people at it.
+  const off = t > 0 && held?.layout ? offOf(drawn.plan.stood, held.layout) : NONE_OFF;
   const arranging = useArrange({ workspace: house.key, held: editing });
   const a = editing ? arranging : null;
   const [history, setHistory] = useState(false);
@@ -339,6 +344,7 @@ function InRoom({
                     scale={scale}
                     seeThrough={seeThrough}
                     tilt={tilt}
+                    off={off}
                     onPoint={t === 0 ? pointAtRoom : undefined}
                     onPress={a && tilt.pitch !== null ? pressOf(a, seen.ground.toFloor) : undefined}
                   >
@@ -360,7 +366,7 @@ function InRoom({
                   {a && editing && k === 1 && (
                     <>
                       <Layer drawn={seen} scale={scale}>
-                        <ArrangeFloor a={a} layout={editing.layout} toPixel={seen.ground.toPixel} />
+                        <ArrangeFloor a={a} layout={editing.layout} drawn={drawn.plan.stood} toPixel={seen.ground.toPixel} />
                       </Layer>
                       <ArrangeOver a={a} layout={editing.layout} toPixel={seen.ground.toPixel} scale={scale} />
                     </>

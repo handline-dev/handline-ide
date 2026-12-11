@@ -7,6 +7,7 @@ import { buildsOf, type Built } from '#src/town/officeBuilds.ts';
 import { copyPassOf, type CopyPass } from '#src/town/copyPass.ts';
 import { soonOf, textureOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
 import { rendererOf } from '#src/town/live.ts';
+import type { Off } from '#src/town/laid.ts';
 import type { ScreenAt } from '#src/town/monitors.tsx';
 import type { Plan, Swing } from '#src/town/officeWork.ts';
 import { SCREEN_LIT } from '#src/town/furniture.ts';
@@ -53,6 +54,8 @@ export type Look = {
   grid: number;
   /** How much the people show, 0-1: they fade out for the office to be arranged. */
   people: number;
+  /** The pieces that stand elsewhere than `plan` has them: moved, or taken away, since it was laid out. */
+  off: Off;
 };
 
 /** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through. `moving`
@@ -146,6 +149,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     pitch: null,
     grid: 0,
     people: 1,
+    off: new Map(),
   };
   const builds = buildsOf({ renderer, gone: () => gone, shown: schedule });
   const wall = { alpha: 1, at: 0 };
@@ -163,12 +167,16 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   const drawRoom = (b: Built, eye: number) => {
     const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
     const [evening, pitch, grid] = [look.evening ?? 0, look.pitch ?? null, look.grid ?? 0];
-    const moved = b.eye !== at || b.evening !== evening || b.pitch !== pitch || b.grid !== grid;
+    const off = JSON.stringify([...(look.off ?? [])]);
+    const restood = b.off !== off;
+    const seen = b.eye !== at || b.evening !== evening || b.pitch !== pitch || b.grid !== grid;
+    const moved = restood || seen;
     if (moved) {
+      if (restood) b.inside.stand(look.off ?? new Map());
       b.inside.evening(evening);
       b.front.evening(evening);
       b.inside.squares(grid, [0, 0, b.plan.frame.w, b.plan.frame.d - FRONT]);
-      [b.evening, b.pitch, b.grid] = [evening, pitch, grid];
+      [b.evening, b.pitch, b.grid, b.off] = [evening, pitch, grid, off];
       [b.view, b.eye] = [viewAt(b.plan.frame, at, pitch), at];
       b.inside.draw(b.view);
     }

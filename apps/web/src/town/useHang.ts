@@ -1,9 +1,9 @@
-// The changes the pin panel makes (HangPanel.tsx): hang a thing on a piece, take one down, and the founder's lock and share, each one
-// office.change on the version read; a file or picture is uploaded first and hung by its attachment's id.
-import { useUploadImage, useWrite } from '@handline/app-data';
-import { useEffect, useRef, useState } from 'react';
+// The changes the pin panel makes (HangPanel.tsx): hang a thing on a piece, take one down, and the founder's lock and share, each an
+// office change; a file or picture is uploaded first and hung by its attachment's id.
+import { useOfficeChange, useUploadImage } from '@handline/app-data';
+import { useState } from 'react';
 import type { PinKind } from '#src/town/pins.ts';
-import { whyOf, type Held } from '#src/town/useArrange.ts';
+import { whyOf } from '#src/town/useArrange.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 type Op =
@@ -12,41 +12,29 @@ type Op =
   | { op: 'lock' | 'unlock'; piece: string }
   | { op: 'share'; piece: string; on: boolean };
 
-/** Hanging on `workspace`'s office as `held` holds it. */
-export function useHang({ workspace, held }: { workspace: string; held: Held | null }) {
-  const change = useWrite('office.change');
+/** Hanging on `workspace`'s office. */
+export function useHang(workspace: string) {
+  const change = useOfficeChange(workspace);
   const upload = useUploadImage();
-  // What is on its way, by op, so its row shows it and it is not sent twice.
-  const [busy, setBusy] = useState<string | null>(null);
-  const mine = useRef(0);
-  // The newest version read, so a hang sent after an upload is not based on the one read before it.
-  const read = useRef(held?.version ?? 0);
-  useEffect(() => {
-    read.current = held?.version ?? 0;
-  });
+  const [uploading, setUploading] = useState(false);
 
   /** Makes `op`; true once the daemon took it, false when refused (said in a toast). */
   const make = async (op: Op): Promise<boolean> => {
-    if (!held || busy) return false;
-    setBusy(JSON.stringify(op));
     try {
-      const r = await change.mutateAsync({ workspace, base: Math.max(read.current, mine.current), ops: [op] });
-      mine.current = Math.max(mine.current, r.version);
+      await change([op]);
       return true;
     } catch (e) {
       toast(whyOf(e), { tone: 'warning' });
       return false;
-    } finally {
-      setBusy(null);
     }
   };
 
   return {
-    busy,
+    uploading,
     hang: (piece: string, pin: { kind: PinKind; ref: string; title?: string }) => make({ op: 'hang', piece, pin }),
     /** Uploads `file` and hangs it on `piece` as a file or a picture, named by its file name. */
     hangFile: async (piece: string, kind: 'file' | 'picture', file: File) => {
-      setBusy(`upload:${piece}`);
+      setUploading(true);
       let id: string;
       try {
         id = (await upload({ file, name: file.name.slice(0, 128), mime: file.type || 'application/octet-stream' })).id;
@@ -54,7 +42,7 @@ export function useHang({ workspace, held }: { workspace: string; held: Held | n
         // attachment.put says its own failure.
         return false;
       } finally {
-        setBusy(null);
+        setUploading(false);
       }
       return make({ op: 'hang', piece, pin: { kind, ref: id, title: file.name } });
     },

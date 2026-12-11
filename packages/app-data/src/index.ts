@@ -36,5 +36,6 @@ export * from '#src/generated/enums.ts';
 export { QueryErrorResetBoundary } from '@tanstack/react-query';
 /** Keeps the old reference where a new value is deep-equal to it. */
 export { replaceEqualDeep } from '@tanstack/react-query';
+export * from '#src/office-changes.ts';
 export * from '#src/older.ts';
 export * from '#src/signin.ts';

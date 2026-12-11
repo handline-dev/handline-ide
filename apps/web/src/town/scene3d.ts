@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SQUARE, type Kind, type Room } from '#src/town/room.ts';
 import { PROJECT_GLSL, type View } from '#src/town/view.ts';
+import type { Off } from '#src/town/laid.ts';
 import type { Rect } from '#src/town/walk.ts';
 import { EVENING_IN, EVENING_OUT, EVENING_YARD, KIND_COLOUR, LIT_KINDS, SKY_DAY, SKY_EVENING, WALL_TOP } from '#src/town/palette.ts';
 import { MODELS } from '#src/town/models.gen.ts';
@@ -314,6 +315,21 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
     uGrid.value = grid;
     uSquares.value.set(...squares);
   };
+  /** Where every point is as laid out, kept once a piece stands off it. */
+  let laid: Float32Array | null = null;
+  /** The pieces of `off` drawn so far off from where they were laid out, or not at all, from the next drawing on. */
+  const stand = (off: Off) => {
+    const [at, ids] = [merged.getAttribute('position'), merged.getAttribute('aId')];
+    laid ??= attributes.position.array.slice();
+    const byId = meta.map(({ piece }) => (piece ? off.get(piece) : undefined));
+    for (let i = 0; i < at.count; i++) {
+      const by = byId[ids.getX(i)];
+      // One gone is all its points in one place, which covers no pixel.
+      if (by === null) at.setXYZ(i, 0, 0, 0);
+      else at.setXYZ(i, laid[i * 3] + (by?.[0] ?? 0), laid[i * 3 + 1], laid[i * 3 + 2] + (by?.[1] ?? 0));
+    }
+    at.needsUpdate = true;
+  };
   /** A camera whose shaders lift by `lift` from the next drawing on (view.ts). */
   const lifted = (lift: number) => {
     uLift.value = lift;
@@ -323,7 +339,7 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, use, swing, daylight, squaresShown, lifted, dispose };
+  return { scene, meta, use, swing, daylight, squaresShown, stand, lifted, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

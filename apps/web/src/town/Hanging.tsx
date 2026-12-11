@@ -41,7 +41,7 @@ export function Hanging({
   const owner = useHello()?.role === 'owner';
   const me = useMe();
   const narrow = useNarrow();
-  const h = useHang({ workspace: held.workspace, held: held.layout ? { version: held.version, layout: held.layout } : null });
+  const h = useHang(held.workspace);
   const layout = held.layout;
   const p = layout?.pieces.find((x) => x.id === piece);
   if (!layout || !p) return null;

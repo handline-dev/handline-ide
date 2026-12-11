@@ -23,6 +23,7 @@ import { accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
 import { classify, isRefused, isSettled } from '#src/errors.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
+import { officeVersion } from '#src/office-version.ts';
 import { keyOf, qk } from '#src/reads.ts';
 import { placeTask } from '#src/task-lists.ts';
 import type { Patch, WriteCtx, WriteSpec } from '#src/write-spec.ts';
@@ -342,7 +343,15 @@ export const patches: Record<string, Patch> = {
   'desk.pin': { touches: (d) => [qk.allDesks(d)] },
   // An office change that fails is said where it is arranged: red where it is carried, or in a toast. Its dry runs, one a square while a
   // piece is carried, leave the error line alone.
-  'office.change': { quiet: true, asks: () => true },
+  // Sent on the office's newest version, which the change before it may just have made.
+  'office.change': {
+    quiet: true,
+    asks: () => true,
+    send: (c, p) => {
+      const change = as<{ workspace: string }>(p);
+      return { ...change, base: officeVersion(c.qc, c.d, change.workspace) };
+    },
+  },
   'office.undo': { asks: () => true },
   'chat.seen': { quiet: true },
   'chat.seen_all': { touches: (d) => [qk.agents(d)] },

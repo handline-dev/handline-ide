@@ -22,7 +22,11 @@ export type Built = {
   evening: number | null;
   pitch: number | null;
   grid: number | null;
+  off: string;
 };
+
+/** No piece off from where the plan has it (Built off). */
+const NONE_OFF = '[]';
 
 /** The plans `renderer` makes ready; `shown` hears when one is swapped in; nothing more is made once `gone`. */
 export function buildsOf({ renderer, gone, shown }: { renderer: THREE.WebGLRenderer; gone: () => boolean; shown: () => void }) {
@@ -74,6 +78,7 @@ export function buildsOf({ renderer, gone, shown }: { renderer: THREE.WebGLRende
       evening: null,
       pitch: null,
       grid: null,
+      off: NONE_OFF,
     };
     renderer.resetState();
     next = made;

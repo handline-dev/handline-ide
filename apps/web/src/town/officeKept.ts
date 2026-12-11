@@ -1,8 +1,9 @@
-// An office as the daemon keeps it (office.get): the layout the founder arranged, which the town draws instead of fitting one, and,
+// An office as the daemon keeps it (office.get), with the changes made here that are on their way (laid.ts): the layout the founder arranged, which the town draws instead of fitting one, and,
 // while nobody has arranged it, the town's own drawing offered for the daemon to keep, so the first change has a layout to start from.
 import { useEffect, useMemo, useRef } from 'react';
-import { useFeed, useRead, useWrite } from '@handline/app-data';
-import { useHello } from '@handline/app-react';
+import { useFeed, useOfficeChanges, useRead, useWrite } from '@handline/app-data';
+import { useHello, useMe } from '@handline/app-react';
+import { laidOver } from '#src/town/laid.ts';
 import type { Input } from '#src/town/officeWork.ts';
 import { sameLayout, type OfficeLayout } from '#src/town/offer.ts';
 
@@ -11,7 +12,9 @@ import { sameLayout, type OfficeLayout } from '#src/town/offer.ts';
 export function useKeptOffice(workspace: string, on: boolean) {
   useFeed('office', on);
   const read = useRead('office.get', { workspace }, { enabled: on });
-  const office = read.data;
+  const me = useMe();
+  const made = useOfficeChanges(workspace, read.data?.version ?? 0);
+  const office = useMemo(() => read.data && laidOver(read.data, made, me), [read.data, made, me]);
   const version = office?.arranged && office.layout ? office.version : null;
   const layout = office?.layout ?? null;
   // One object per version (a read again keeps its layout's identity), so it lays nothing out again.

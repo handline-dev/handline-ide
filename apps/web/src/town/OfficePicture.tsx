@@ -16,6 +16,7 @@ import { officeGLOf, type OfficeGL } from '#src/town/officeGL.ts';
 import { leantOf } from '#src/town/officeView.tsx';
 import { RoomPlacing } from '#src/town/Followed.tsx';
 import { useScreens } from '#src/town/monitors.tsx';
+import type { Off } from '#src/town/laid.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
 import { useNewest, useOfficeNow } from '#src/town/spots.ts';
@@ -35,6 +36,7 @@ export function OfficePicture({
   scale,
   seeThrough,
   tilt,
+  off,
   onPoint,
   onPress,
   children,
@@ -43,6 +45,8 @@ export function OfficePicture({
   scale: number;
   seeThrough: boolean;
   tilt: Tilt;
+  /** The pieces that stand elsewhere than `drawn` has them. */
+  off: Off;
   /** The pointer moving over it or clicking, at that pixel of the picture as placed, or leaving it; a click, with the piece under it. */
   onPoint?: (what: 'move' | 'leave' | 'click', at?: [number, number], piece?: string | null) => void;
   /** Instead, while the office is arranged: the pointer pressed, moved, let go or lost, at that pixel (null off the picture); pressed,
@@ -76,6 +80,7 @@ export function OfficePicture({
     put();
     return placing.subscribe(put);
   }, [gl, placing, plan, w, h, scale]);
+  useLayoutEffect(() => gl?.set({ off }), [gl, off]);
   const evening = useEvening();
   useLayoutEffect(() => gl?.set({ evening }), [gl, evening]);
   // From the newest drawing: passing a place renders nothing.

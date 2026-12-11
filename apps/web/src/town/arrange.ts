@@ -28,13 +28,15 @@ export const squaresBetween = (from: [number, number], to: [number, number]): Sq
   Math.round((to[1] - from[1]) / SQ),
 ];
 
-/** Where a kind put with its footprint's left back square on `at` stands, as the daemon places it (go/internal/office shiftTo). */
-export function placedAt(layout: Pick<OfficeLayout, 'w' | 'flip'>, kind: Pick<Kind, 'bounds'>, [col, row]: Square): Rect {
-  const b = kind.bounds;
+/** The shift that stands a kind with its footprint's left back square on `at`, as the daemon works it out (go/internal/office shiftTo). */
+export function shiftTo(layout: Pick<OfficeLayout, 'w' | 'flip'>, { bounds: b }: Pick<Kind, 'bounds'>, [col, row]: Square): Square {
   const sz = Math.ceil(row - b.z0 / SQ - 1e-9);
-  const sx = layout.flip ? Math.floor((layout.w - b.x1) / SQ - col + 1e-9) : Math.ceil(col - b.x0 / SQ - 1e-9);
-  return footprintOf(layout, { bounds: b, shift: [sx, sz] });
+  return [layout.flip ? Math.floor((layout.w - b.x1) / SQ - col + 1e-9) : Math.ceil(col - b.x0 / SQ - 1e-9), sz];
 }
+
+/** Where a kind put with its footprint's left back square on `at` stands. */
+export const placedAt = (layout: Pick<OfficeLayout, 'w' | 'flip'>, kind: Pick<Kind, 'bounds'>, at: Square): Rect =>
+  footprintOf(layout, { bounds: kind.bounds, shift: shiftTo(layout, kind, at) });
 
 /** A piece's name as the screen shows it: its catalog label, or its kind written out (founderDesk: Founder desk). */
 export function labelOf(kind: string): string {
@@ -43,6 +45,10 @@ export function labelOf(kind: string): string {
   const words = kind.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** The catalog's kind `piece` is of. */
+export const kindOf = ({ kind, args }: Pick<Piece, 'kind' | 'args'>): Kind | undefined =>
+  OFFICE_CATALOG.find((k) => k.piece === kind && ('name' in k.args ? k.args.name : undefined) === (args as { name?: string }).name);
 
 /** How many desks the office has. */
 export const desksOf = (layout: Pick<OfficeLayout, 'pieces'>) => layout.pieces.filter((p) => p.kind === 'desk').length;
