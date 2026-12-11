@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -150,13 +149,16 @@ func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[
 	}
 	c := accountsrv.New(k.Server)
 	out := map[string]any{"server": k.Server}
+	before := d.accountDevice(dv.ID)
 	ds, err := c.Devices(k.Key) // before the register: a list that fails loses no key made
 	if err != nil {
 		return nil, err
 	}
+	d.enrollMu.Lock()
+	defer d.enrollMu.Unlock()
 	acct := d.accountDevice(dv.ID)
 	isOld := func(a accountsrv.Device) bool { return a.ID == acct }
-	if !slices.ContainsFunc(ds, isOld) {
+	if acct == before && !slices.ContainsFunc(ds, isOld) { // an id another call made since may be missing from the list
 		acct = "" // gone there: nothing to remove
 	}
 	if acct == "" || renew {
@@ -217,7 +219,6 @@ func (d *Daemon) relayKeys() []string {
 		return nil
 	}
 	c := accountsrv.New(k.Server)
-	c.HTTP.Timeout = relayKeysWait
 	ds, err := c.Devices(k.Key)
 	if err != nil {
 		d.cfg.Log("relay: the owner machines' keys were not kept for the next master: %v", err)
@@ -225,9 +226,6 @@ func (d *Daemon) relayKeys() []string {
 	}
 	return ownerKeys(ds)
 }
-
-// relayKeysWait is how long a master that steps down waits for the owner machines' keys.
-const relayKeysWait = 5 * time.Second
 
 // unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires.
 func (d *Daemon) unenroll(device string) {
