@@ -4,6 +4,7 @@
 package runner
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -88,7 +89,15 @@ type Config struct {
 	// heartbeat says (nil: it has no network door, and is not made the master).
 	DBFile string
 	Door   func() *Door
+	// Listen is the daemon's -listen: its port is where this Mac's apps reach the master over the relay (relaydoor.go).
+	Listen string
+	Waits  Waits
 }
+
+// Waits are a runner's waits, each 0 for its own: how long a heartbeat waits for its answer before the link is ended (hlclient.Quick),
+// how long after a direct link ended only the direct door is dialled (DirectFirst), and how often a relayed runner asks the direct
+// doors (AskDirectEvery).
+type Waits struct{ Beat, DirectFirst, AskDirect time.Duration }
 
 // Runner is one runner daemon.
 type Runner struct {
@@ -96,6 +105,8 @@ type Runner struct {
 	local  *rpc.Server
 	meters meters // what this machine read of its accounts' usage
 	ln     net.Listener
+	// relayLn is the relay door; nil without one.
+	relayLn net.Listener
 	// turns watches the sessions here, from their hooks and processes, and tells the master each turn (node.turn); hooks records
 	// each hook event: the tracker hears it, then the master, or the spool while the master is away.
 	turns *turns.Tracker
@@ -109,6 +120,8 @@ type Runner struct {
 
 	mu          sync.Mutex
 	link        *rpc.Link                             // nil while the master is not reached
+	relayed     bool                                  // link is over the relay
+	directUntil time.Time                             // no relay is dialled before then: a direct link just ended
 	sent        map[string]map[string]homefiles.Stamp // by agent: its files as last sent up
 	sendMu      sync.Mutex                            // one send up at a time, so two never cross
 	stopped     bool                                  // Close ran: no link is kept from here
@@ -192,6 +205,9 @@ func Start(cfg Config) (*Runner, error) {
 	if cfg.Battery == nil {
 		cfg.Battery = machineOnBattery
 	}
+	cfg.Waits.Beat = cmp.Or(cfg.Waits.Beat, hlclient.Quick)
+	cfg.Waits.DirectFirst = cmp.Or(cfg.Waits.DirectFirst, DirectFirst)
+	cfg.Waits.AskDirect = cmp.Or(cfg.Waits.AskDirect, AskDirectEvery)
 	if err := writeHooks(cfg.Home, cfg.HL); err != nil {
 		return nil, fmt.Errorf("hooks: %w", err)
 	}
@@ -239,6 +255,7 @@ func Start(cfg Config) (*Runner, error) {
 		r.wg.Add(1)
 		go r.accept()
 	}
+	r.openRelayDoor()
 	r.wg.Add(10)
 	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
@@ -259,6 +276,9 @@ func (r *Runner) Close() {
 		close(r.stop)
 		if r.ln != nil {
 			r.ln.Close()
+		}
+		if r.relayLn != nil {
+			r.relayLn.Close()
 		}
 		r.mu.Lock()
 		r.stopped = true
@@ -435,10 +455,13 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	relayed := false
 	if err == nil {
 		hlclient.LetRelayGo(r.cfg.Home)
+	} else if r.directFirst() {
+		return false, err
 	} else {
 		rws, rerr := hlclient.DialRelayDoor(r.cfg.Home, "/rpc", nil)
 		if rerr != nil {
 			if !errors.Is(rerr, hlclient.ErrNoRelay) {
+				hlclient.LetRelayGo(r.cfg.Home) // its session may be one the master no longer holds: the next dial makes a new one
 				err = fmt.Errorf("%w; over the relay: %w", err, rerr)
 			}
 			return false, err
@@ -491,7 +514,7 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		<-ended
 		return true, errors.New("the runner is stopping")
 	}
-	r.link = l
+	r.link, r.relayed = l, relayed
 	agents := make([]string, 0, len(r.sessions))
 	for a := range r.sessions {
 		agents = append(agents, a)
@@ -503,6 +526,10 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		r.cfg.Log("runner: linked to the master at %s", m.Addr)
 	}
 	go r.placeOnRelay(l)
+	over := make(chan struct{})
+	if relayed {
+		go r.leaveRelay(l, over)
+	}
 	if err := joined.ClearRemoved(r.cfg.Home); err != nil {
 		r.cfg.Log("runner: %v", err)
 	}
@@ -511,8 +538,12 @@ func (r *Runner) linkOnce() (up bool, err error) {
 		r.tellTurn(a)
 	}
 	err = <-ended
+	close(over)
 	r.mu.Lock()
-	r.link = nil
+	r.link, r.relayed = nil, false
+	if !relayed {
+		r.directUntil = time.Now().Add(r.cfg.Waits.DirectFirst)
+	}
 	r.mu.Unlock()
 	r.streams.DetachAll()
 	r.chatDetachAll()
