@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/hlclient"
 )
 
@@ -30,8 +34,45 @@ func TestBrowserOpenTakesTheAppsWebTabElseItsOwnBrowser(t *testing.T) {
 	}
 	r := newRig(t)
 	r.daemon(map[string]string{"webtab.open": `{"tab":"t1","endpoint":"` + tabEndpoint + `"}`})
-	if out, errs, code := r.run(asAgent, "browser", "open", "https://example.com/"); code != 1 || out != "in the app's web tab, beside your chat\n" || errs == "" {
-		t.Fatalf("open on a web tab: %d %q %q", code, out, errs)
+	for _, args := range [][]string{{"open", "https://example.com/"}, {"open", "https://example.com/", "--show"}} {
+		if out, errs, code := r.run(asAgent, append([]string{"browser"}, args...)...); code != 1 || out != "in the app's web tab, beside your chat\n" || errs == "" {
+			t.Fatalf("%v on a web tab: %d %q %q", args, code, out, errs)
+		}
+	}
+}
+
+// With no web tab, open --show reaches the agent's own Chrome shown; open --own skips the web tab for its own headless one.
+func TestBrowserOpenShowAndOwnReachTheAgentsOwnChrome(t *testing.T) {
+	for _, c := range []struct {
+		args       []string
+		shown      bool
+		asked, not string
+	}{
+		{[]string{"open", "https://example.com/", "--show"}, true, "webtab.open", "webtab.release"},
+		{[]string{"open", "https://example.com/", "--own"}, false, "webtab.mine", "webtab.open"},
+	} {
+		r := newRig(t)
+		aBrowserRuns(t, r.home, "a.one")
+		state := filepath.Join(browser.AgentDir(r.home, "a.one"), "state.json")
+		var b map[string]any
+		raw, _ := os.ReadFile(state)
+		_ = json.Unmarshal(raw, &b)
+		b["show"] = c.shown // the running one is the kind asked for, so no other Chrome is started: the verb reaches it
+		raw, _ = json.Marshal(b)
+		if err := os.WriteFile(state, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		calls := r.daemon(map[string]string{"webtab.open": "error[refused]:no app serves web tabs", "screen.act": "error[input_holder]:p1 has the page"})
+		_, errs, code := r.run(asAgent, append([]string{"browser"}, c.args...)...)
+		s := strings.Join(sent(calls()), " ")
+		if code != 1 || errs != "hl browser open: p1 has the page\n" || !strings.Contains(s, c.asked) || strings.Contains(s, c.not) {
+			t.Errorf("%v: %d %q, sent %s", c.args, code, errs, s)
+		}
+	}
+	r := newRig(t)
+	r.daemon(nil)
+	if _, errs, code := r.run(asAgent, "browser", "open", "https://example.com/", "--own", "--show"); code != 2 || !strings.Contains(errs, "--own is headless") {
+		t.Errorf("--own --show: %d %q", code, errs)
 	}
 }
 

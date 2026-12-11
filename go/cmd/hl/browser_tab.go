@@ -73,7 +73,7 @@ func pickWebTab(res map[string]any, err error) (endpoint, why string) {
 // releaseWebTab lets go of the agent's web tab (closing it when it was opened for the agent), and says whether it had one.
 func releaseWebTab(c *hlclient.Client) (bool, error) {
 	b, err := webTab(c)
-	if closedByPerson(err) { // its own browser, shown, is asked for: the refusal ends
+	if closedByPerson(err) { // its own browser is asked for: the refusal ends
 		_, err = c.Call("webtab.release", map[string]any{"request_id": newRequestID()})
 		return false, err
 	}
