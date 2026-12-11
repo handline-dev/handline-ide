@@ -141,6 +141,72 @@ func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 	}
 }
 
+// A device the account server no longer lists is registered there anew; one it lists keeps its place, and a list that cannot be read
+// registers nothing.
+func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
+	d, as := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ := d.dev.Pair(time.Minute)
+	_, dv, err := d.dev.Redeem(code, "far", "server", "n-far", "hw-far")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kp, err := accountsrv.StaticKey(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := relay.EncodeKey(kp.Public)
+	const keepKey = false
+	enroll := func() map[string]any {
+		t.Helper()
+		got, err := d.relayEnroll(dv, pub, keepKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := enroll()
+	if again := enroll(); again["device"] != first["device"] || again["key"] != nil {
+		t.Fatalf("a listed device was registered again: %v, first %v", again, first)
+	}
+	mk, _ := accountsrv.Load(d.cfg.Home)
+	if err := accountsrv.New(as.URL).RemoveDevice(mk.Key, first["device"].(string)); err != nil {
+		t.Fatal(err)
+	}
+	as.NoList.Store(true)
+	if got, err := d.relayEnroll(dv, pub, keepKey); err == nil || len(as.Devices()) != 1 || d.accountDevice(dv.ID) != first["device"] {
+		t.Fatalf("with no list: %v %v, %d devices", got, err, len(as.Devices()))
+	}
+	as.NoList.Store(false)
+	anew := enroll()
+	keys, _ := anew["keys"].([]string)
+	if anew["key"] == nil || anew["device"] == first["device"] || d.accountDevice(dv.ID) != anew["device"] || len(keys) != 2 || !slices.Contains(keys, pub) {
+		t.Fatalf("registered anew: %v, first %v", anew, first)
+	}
+}
+
+// A join over the relay that was answered no place there fails, even in a home that keeps another master's key.
+func TestAJoinOverTheRelayWithNoPlaceThereFails(t *testing.T) {
+	d, as := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	q, _ := d.relayLink()
+	code, _, _ := d.dev.PairAt(time.Minute, devices.Door{}, "")
+	home := t.TempDir()
+	t.Cleanup(func() { _ = joined.Forget(home); _ = joined.ForgetBoard(home); _ = accountsrv.Forget(home) })
+	if err := accountsrv.Save(home, accountsrv.Kept{Server: as.URL, Device: "other", Key: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	as.NoList.Store(true)
+	_, err := hlclient.Join(home, "https://127.0.0.1:1/#pair="+url.QueryEscape(code)+"&"+q.Encode(), "far", "server", "n-far", "hw-far")
+	if err == nil || !strings.Contains(err.Error(), "no place on the relay") {
+		t.Fatalf("joined: %v", err)
+	}
+}
+
 // A master that steps down keeps the owner machines' keys with the master it joins, so it reaches that one over the relay at once.
 func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
 	d, _ := startSignedIn(t)

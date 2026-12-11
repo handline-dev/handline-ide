@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -136,8 +137,9 @@ func (d *Daemon) accountDevice(device string) string {
 	return id
 }
 
-// relayEnroll registers dv at the account server with its public key encPub, the first time or again when renew, and answers what it
-// keeps: the server, its id there, its key when made now, whether it is an owner machine, and the owner machines' public keys.
+// relayEnroll registers dv at the account server with its public key encPub, the first time, again when renew, or when the account
+// server no longer lists its registration, and answers what it keeps: the server, its id there, its key when made now, whether it is an
+// owner machine, and the owner machines' public keys.
 func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[string]any, error) {
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
@@ -148,21 +150,26 @@ func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[
 	}
 	c := accountsrv.New(k.Server)
 	out := map[string]any{"server": k.Server}
+	ds, err := c.Devices(k.Key) // before the register: a list that fails loses no key made
+	if err != nil {
+		return nil, err
+	}
 	acct := d.accountDevice(dv.ID)
+	isOld := func(a accountsrv.Device) bool { return a.ID == acct }
+	if !slices.ContainsFunc(ds, isOld) {
+		acct = "" // gone there: nothing to remove
+	}
 	if acct == "" || renew {
 		id, key, owner, err := d.register(c, k.Key, dv, acct, encPub)
 		if err != nil {
 			return nil, err
 		}
 		out["device"], out["key"], out["owner"] = id, key, owner
+		ds = append(slices.DeleteFunc(ds, isOld), accountsrv.Device{ID: id, Owner: owner, EncPub: encPub})
 	} else {
 		out["device"] = acct
 	}
-	keys, err := ownerKeys(c, k.Key)
-	if err != nil {
-		return nil, err
-	}
-	out["keys"] = keys
+	out["keys"] = ownerKeys(ds)
 	return out, nil
 }
 
@@ -190,19 +197,15 @@ func (d *Daemon) register(c *accountsrv.Client, ownerKey string, dv devices.Devi
 	return id, key, owner, nil
 }
 
-// ownerKeys is the public key of every owner machine of the cluster, the ones a device may take as its master.
-func ownerKeys(c *accountsrv.Client, key string) ([]string, error) {
-	ds, err := c.Devices(key)
-	if err != nil {
-		return nil, err
-	}
+// ownerKeys is the public key of every owner machine among ds, the ones a device may take as its master.
+func ownerKeys(ds []accountsrv.Device) []string {
 	keys := []string{}
 	for _, dv := range ds {
 		if dv.Owner && dv.EncPub != "" {
 			keys = append(keys, dv.EncPub)
 		}
 	}
-	return keys, nil
+	return keys
 }
 
 // relayKeys is the owner machines' keys as the account server has them now, for this master to reach the next one over the relay as a
@@ -215,12 +218,12 @@ func (d *Daemon) relayKeys() []string {
 	}
 	c := accountsrv.New(k.Server)
 	c.HTTP.Timeout = relayKeysWait
-	keys, err := ownerKeys(c, k.Key)
+	ds, err := c.Devices(k.Key)
 	if err != nil {
 		d.cfg.Log("relay: the owner machines' keys were not kept for the next master: %v", err)
 		return nil
 	}
-	return keys
+	return ownerKeys(ds)
 }
 
 // relayKeysWait is how long a master that steps down waits for the owner machines' keys.

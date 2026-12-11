@@ -14,7 +14,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/protected"
 )
@@ -113,8 +112,9 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 	if err := KeepRelay(home, reply.Result.Relay); err != nil {
 		return lost(err)
 	}
-	// A machine that reached its master over the relay has no other way back to it: without its own place there it is not joined.
-	if _, ok := accountsrv.Load(home); viaRelay && !ok {
+	// A machine that reached its master over the relay has no other way back to it: without its own place there it is not joined. A key
+	// its home keeps may be another master's.
+	if key, _ := reply.Result.Relay["key"].(string); viaRelay && key == "" {
 		return lost(fmt.Errorf("the master joined %s but gave it no place on the relay (the account server did not answer it)", name))
 	}
 	m, _ = joined.Of(home)

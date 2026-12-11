@@ -11,9 +11,11 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// relayMaster is a master's end of a link that answers device.relay: place by the call's renew, which it keeps in renews.
+// relayMaster is a master's end of a link that answers device.relay: place by the call's renew, which it keeps in renews, or the error
+// refuse gives the call, counted from 1.
 type relayMaster struct {
 	place   func(renew bool) map[string]any
+	refuse  func(call int) *rpc.Error
 	renews  []bool
 	answers chan []byte
 }
@@ -36,9 +38,22 @@ func (m *relayMaster) WriteMessage(b []byte) error {
 		return err
 	}
 	m.renews = append(m.renews, call.Params.Renew)
-	answer, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": call.ID, "result": map[string]any{"relay": m.place(call.Params.Renew)}})
+	reply := map[string]any{"jsonrpc": "2.0", "id": call.ID}
+	if e := m.refusal(); e != nil {
+		reply["error"] = map[string]any{"code": e.RPCCode, "message": e.Message}
+	} else {
+		reply["result"] = map[string]any{"relay": m.place(call.Params.Renew)}
+	}
+	answer, err := json.Marshal(reply)
 	m.answers <- answer
 	return err
+}
+
+func (m *relayMaster) refusal() *rpc.Error {
+	if m.refuse == nil {
+		return nil
+	}
+	return m.refuse(len(m.renews))
 }
 
 func (m *relayMaster) Pending() bool { return false }
@@ -84,12 +99,79 @@ func TestARunnerThatKeepsAnotherMastersRelayKeyAsksForItsOwn(t *testing.T) {
 				defer close(ended)
 				_ = l.Run(time.Minute) // ends when the master hangs up
 			}()
-			(&Runner{cfg: Config{Home: home, Log: t.Logf}}).placeOnRelay(l)
+			over := make(chan struct{})
+			if c.first == nil {
+				close(over) // it would ask again until then
+			}
+			(&Runner{cfg: Config{Home: home, Log: t.Logf, Waits: Waits{AskPlace: time.Hour}}}).placeOnRelay(l, over)
 			close(m.answers)
 			<-ended
 			k, _ := accountsrv.Load(home)
 			if !slices.Equal(m.renews, c.renews) || k.Device != c.device || k.Key != c.key {
 				t.Fatalf("asked with renew %v, kept %s %s", m.renews, k.Device, k.Key)
+			}
+		})
+	}
+}
+
+// A runner with no place on the relay asks again until it is answered one or its link ends, saying a failure once; a master from before
+// the relay is asked once.
+func TestARunnerAsksForItsPlaceOnTheRelayUntilItHasOne(t *testing.T) {
+	down := &rpc.Error{RPCCode: rpc.Internal, Message: "down"}
+	for _, c := range []struct {
+		name   string
+		refuse func(call int) *rpc.Error
+		signed int // the call from which the master is signed in
+		ends   int // the call after which the link ends; 0 never
+		calls  int
+		logged int
+	}{
+		{"an error twice, no sign-in, then a place", func(n int) *rpc.Error {
+			if n <= 2 {
+				return down
+			}
+			return nil
+		}, 4, 0, 4, 1},
+		{"never one", func(int) *rpc.Error { return down }, 0, 3, 3, 1},
+		{"a master from before the relay", func(int) *rpc.Error { return &rpc.Error{RPCCode: rpc.NoSuchMethod} }, 0, 0, 1, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("HANDLINE_AGENT", "") // the daemon writes the protected store; an agent running this test may not
+			t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+			m, over := &relayMaster{answers: make(chan []byte, 4)}, make(chan struct{})
+			m.refuse = func(n int) *rpc.Error {
+				if n == c.ends {
+					close(over)
+				}
+				return c.refuse(n)
+			}
+			m.place = func(bool) map[string]any {
+				if len(m.renews) < c.signed {
+					return nil
+				}
+				return map[string]any{"server": "https://account.test", "device": "d1", "key": "k1"}
+			}
+			l := rpc.NewLink(m, nil)
+			ended, done := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(ended)
+				_ = l.Run(time.Minute) // ends when the master hangs up
+			}()
+			logged := 0
+			r := &Runner{cfg: Config{Home: t.TempDir(), Log: func(string, ...any) { logged++ }, Waits: Waits{AskPlace: 50 * time.Millisecond}}}
+			go func() {
+				defer close(done)
+				r.placeOnRelay(l, over)
+			}()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("it still asks")
+			}
+			close(m.answers)
+			<-ended
+			if len(m.renews) != c.calls || logged != c.logged {
+				t.Fatalf("asked %d times, want %d; logged %d, want %d", len(m.renews), c.calls, logged, c.logged)
 			}
 		})
 	}
