@@ -88,6 +88,23 @@ test("the cluster's newest is a lent Mac app's release newer than the master's, 
   client.close();
 });
 
+test('an offline machine has no agents and no load on its devices.list row, and keeps its version', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'devices');
+  await client.start();
+  const { devices } = (await client.call('devices.list', {})) as { devices: Record<string, unknown>[] };
+  const row = (id: string) => {
+    const { online, agents, cpu_pct, mem_pct, cores, ram_total, version } = devices.find((d) => d.id === id)!;
+    return { online, load: [agents, cpu_pct, mem_pct, cores, ram_total], version };
+  };
+  const mini = row('d-mini');
+  assert.equal(mini.online, false);
+  assert.deepEqual(mini.load, [null, null, null, null, null]);
+  assert.ok(mini.version);
+  assert.ok(row('d-laptop').load.every((v) => v !== null && v !== undefined));
+  client.close();
+});
+
 test('a setting node.status shows and an agent field send nodes.changed', async () => {
   const { client } = setup();
   await client.start();

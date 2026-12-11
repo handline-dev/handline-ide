@@ -30,6 +30,9 @@ const agentsOn = (i: number) => {
   return { working: Math.min(keys.length, [2, 1, 0, 1][i % 4]), total: keys.length, keys };
 };
 
+/** What an offline machine's row says: no agents and nothing measured. */
+const OFFLINE = { online: false, agents: null, cpu_pct: null, mem_pct: null, cores: null, ram_total: null };
+
 /** devices.list: the master's own machine first, and each machine's agents, load and version as the daemon fills them in; the master's
  * Update installs newest. */
 export function listed(devices: Record<string, unknown>[], newest = ''): Record<string, unknown>[] {
@@ -59,7 +62,7 @@ export function listed(devices: Record<string, unknown>[], newest = ''): Record<
     master,
     ...devices.map((d, i) =>
       d.kind === 'mac' || d.kind === 'server'
-        ? { ...d, ...load(i + 1, i % 2 ? '0.43.0' : '0.42.1', i % 2 ? null : '0.43.0'), ...(d.connected === false && { online: false }) }
+        ? { ...d, ...load(i + 1, i % 2 ? '0.43.0' : '0.42.1', i % 2 ? null : '0.43.0'), ...(d.connected === false && OFFLINE) }
         : { ...d },
     ),
   ];
