@@ -3,15 +3,14 @@
 import type { ChatMessage, Receipt } from '@handline/client';
 import { knownAttachments } from '#src/attachments.ts';
 import { why } from '#src/errors.ts';
-import { edit, mapPages, provisionalId, type Ctx, type Pages } from '#src/cache.ts';
+import { edit, mapPages, type Ctx, type Pages } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
 import { forgetOperation, laterReceipt, rememberOperation, type SendTask } from '#src/send-ops.ts';
 import { patchMessage, type MsgPage, type TrPage } from '#src/chat-events.ts';
 import type { Patch } from '#src/write-spec.ts';
 
-const allChats = (d: string) => [qk.resource(d, 'chat.messages')];
-
 export function waitingMessage({
+  id,
   me,
   agent,
   body,
@@ -21,6 +20,7 @@ export function waitingMessage({
   parentItem = null,
   quote,
 }: {
+  id: number;
   me: string;
   agent: string;
   body: string;
@@ -31,7 +31,7 @@ export function waitingMessage({
   quote?: string;
 }): ChatMessage {
   return {
-    id: provisionalId(),
+    id,
     at: now,
     state_at: now,
     from: me,
@@ -55,7 +55,9 @@ export function waitingMessage({
 const editAll = (c: Ctx, f: (d: Pages<MsgPage>) => Pages<MsgPage>) =>
   edit<Pages<MsgPage>>({ qc: c.qc, key: qk.resource(c.d, 'chat.messages'), fn: f });
 
-/** The row a send shows is told apart from the daemon's by its negative id; keyed by the send's own text and agent. */
+const editChat = (c: Ctx, agent: string, f: (d: Pages<MsgPage>) => Pages<MsgPage>) =>
+  edit<Pages<MsgPage>>({ qc: c.qc, key: qk.chatMessages(c.d, agent), fn: f });
+
 const sendParams = (p: never) =>
   p as {
     agent: string;
@@ -87,12 +89,13 @@ export const chatWrites: Record<string, Patch> = {
   // One chunk of an image; the chunks are the caller's loop (attachments.ts), and nothing in the cache changes until chat.send names the image.
   'attachment.put': {},
   'chat.send': {
-    touches: allChats,
+    touches: (d, p) => [qk.chatMessages(d, sendParams(p).agent)],
     patch: (c, p) => {
       const { agent, body, parent, parent_item, quote, attachments, delivery, task, request_id } = sendParams(p);
       // The quote is the reply's first 300 code points, as the daemon cuts it, read from the transcript the person replied in.
       const text = parent_item == null ? undefined : quoted(c, agent, parent_item);
       const row = waitingMessage({
+        id: c.row,
         me: c.me,
         agent,
         body,
@@ -102,40 +105,26 @@ export const chatWrites: Record<string, Patch> = {
         parentItem: text == null ? null : { id: parent_item!, text: [...text].slice(0, 300).join('') },
         quote,
       });
-      if (request_id) rememberOperation({ row: row.id, op: request_id, delivery, task });
+      if (request_id) rememberOperation({ row: c.row, op: request_id, delivery, task });
       // Only the chat of the agent it is said to: another agent's chat must not show it.
-      edit<Pages<MsgPage>>({
-        qc: c.qc,
-        key: qk.chatMessages(c.d, agent),
-        fn: (d) => mapPages(d, (page, i) => (i === 0 ? { ...page, messages: [row, ...page.messages] } : page)),
-      });
+      editChat(c, agent, (d) => mapPages(d, (page, i) => (i === 0 ? { ...page, messages: [row, ...page.messages] } : page)));
     },
     // The row stays, said to have failed, with the daemon's sentence; Retry and Discard act on it.
     fail: (c, p, e) => {
-      const { agent, body } = sendParams(p);
-      editAll(c, (d) =>
-        mapPages(d, (page) => ({
-          ...page,
-          messages: page.messages.map((m) =>
-            m.id < 0 && m.to === agent && m.body === body && m.state !== 'failed' ? { ...m, state: 'failed', sending_reason: why(e) } : m,
-          ),
-        })),
-      );
+      editChat(c, sendParams(p).agent, (d) => patchMessage(d, c.row, { state: 'failed', sending_reason: why(e) }));
       return true;
     },
     // The daemon's number replaces the row's, unless its event already put the real message in. A send that gave a task leaves the
     // chat: the daemon lists no task delivery, which draws as its task card.
     reconcile: (c, p, result) => {
-      const { agent, body, request_id, task } = sendParams(p);
+      const { agent, request_id, task } = sendParams(p);
       const { request, receipt } = result as { request: number; receipt?: Receipt };
       if (request_id) forgetOperation(request_id);
-      editAll(c, (d) => {
+      editChat(c, agent, (d) => {
         const has = d.pages.some((page) => page.messages.some((m) => m.id === request));
         return mapPages(d, (page) => ({
           ...page,
-          messages: page.messages.flatMap((m) =>
-            m.id >= 0 || m.to !== agent || m.body !== body || m.state === 'failed' ? [m] : has || task ? [] : [{ ...m, id: request }],
-          ),
+          messages: page.messages.flatMap((m) => (m.id !== c.row ? [m] : has || task ? [] : [{ ...m, id: request }])),
         }));
       });
       setReceipt(c, request, receipt);

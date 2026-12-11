@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Task } from '@handline/client';
 import { listHolds, placeTask, stateIs, type TaskFilter } from '#src/task-lists.ts';
-import { qk, writes, type Ctx } from '#src/index.ts';
+import { qk, writes, type WriteCtx } from '#src/index.ts';
 
 const D = 'd1';
 const STATES = ['draft', 'queued', 'doing', 'done', 'discarded'];
@@ -60,10 +60,10 @@ describe('listHolds', () => {
 
 describe('placing a task in the cached lists', () => {
   let qc: QueryClient;
-  let c: Ctx;
+  let c: WriteCtx;
   beforeEach(() => {
     qc = new QueryClient();
-    c = { qc, d: D, me: 'me', author: 'me', now: 't' };
+    c = { qc, d: D, me: 'me', author: 'me', now: 't', row: -1 };
   });
   const key = (f: TaskFilter) => [...qk.tasks(D), f];
   const ids = (f: TaskFilter) => qc.getQueryData<{ items: Task[] }>(key(f))!.items.map((x) => x.id);

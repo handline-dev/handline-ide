@@ -16,7 +16,7 @@ import {
 import { toRefs } from '@handline/app-core/shared';
 import { useStore } from '@handline/app-react';
 import type { ChatMessage, TranscriptItem, Working } from '@handline/client';
-import { mapPages, type Pages } from '#src/cache.ts';
+import { edit, mapPages, type Pages } from '#src/cache.ts';
 import { isProvisional, NOT_WORKING, type MsgPage, type TrPage } from '#src/chat-events.ts';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { qk } from '#src/reads.ts';
@@ -213,8 +213,11 @@ export function useChatActions(agent: string) {
   const sendNow = useWrite('chat.send_now', agent);
   const cancel = useWrite('chat.cancel', agent);
   const rows = (f: (m: ChatMessage) => boolean) => {
-    for (const [key] of qc.getQueriesData<Pages<MsgPage>>({ queryKey: qk.chatMessages(daemon, agent) }))
-      qc.setQueryData<Pages<MsgPage>>(key, (d) => d && mapPages(d, (p) => ({ ...p, messages: p.messages.filter(f) })));
+    edit<Pages<MsgPage>>({
+      qc,
+      key: qk.chatMessages(daemon, agent),
+      fn: (d) => mapPages(d, (p) => ({ ...p, messages: p.messages.filter(f) })),
+    });
   };
   const failed = (id: number) =>
     qc

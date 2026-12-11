@@ -2,31 +2,31 @@
 // whole new read on the daemon each time: under a burst of events each read keeps one going and one queued behind it, never more.
 import { isCancelledError, type InvalidateQueryFilters, type Query, type QueryClient } from '@tanstack/react-query';
 
-type Patch = (data: unknown) => unknown;
-/** Each query with a read queued, and the event patches its older answer must not undo. */
-const queued = new WeakMap<Query, Patch[]>();
+/** The queries with a read queued. */
+const queued = new WeakSet<Query>();
 
-/** Marks what `filters` match stale and reads the open ones again; one already being read reads once more after it answers. `patch` is what
- * the event already wrote into the entry: it is laid again over the older answer until the queued read brings its own. */
-export function reread<T>(qc: QueryClient, filters: InvalidateQueryFilters, patch?: (data: T) => T): void {
+/** How many writes now hold each query, and the ones to read again when the last one lets go: their read was cancelled, or came due meanwhile. */
+const holds = new WeakMap<Query, number>();
+const lost = new WeakSet<Query>();
+
+/** Marks what `filters` match stale and reads the open ones again; one already being read reads once more after it answers, and one a write
+ * holds is read when the write lets go, since an answer from before the write would undo its guess. */
+export function reread(qc: QueryClient, filters: InvalidateQueryFilters): void {
+  // Not marked stale until it is let go: a screen that opens on a stale entry reads it at once.
+  for (const q of qc.getQueryCache().findAll(filters)) if (holds.has(q)) lost.add(q);
+  const free = { ...filters, predicate: (q: Query) => !holds.has(q) && (filters.predicate?.(q) ?? true) };
   const busy = qc
     .getQueryCache()
-    .findAll(filters)
+    .findAll(free)
     .filter((q) => q.state.fetchStatus === 'fetching');
-  void qc.invalidateQueries(filters, { cancelRefetch: false });
+  void qc.invalidateQueries(free, { cancelRefetch: false });
   for (const q of busy) {
-    const held = queued.get(q);
-    if (held) {
-      if (patch) held.push(patch as Patch);
-      continue;
-    }
-    const patches = patch ? [patch as Patch] : [];
-    queued.set(q, patches);
+    if (queued.has(q)) continue;
+    queued.add(q);
     const exact = { queryKey: q.queryKey, exact: true };
     void q.fetch(undefined, { cancelRefetch: false }).then(
       () => {
         queued.delete(q);
-        if (patches.length) qc.setQueryData(q.queryKey, (d: unknown) => (d === undefined ? d : patches.reduce<unknown>((x, f) => f(x), d)));
         reread(qc, exact);
       },
       (e: unknown) => {
@@ -39,12 +39,8 @@ export function reread<T>(qc: QueryClient, filters: InvalidateQueryFilters, patc
   }
 }
 
-/** How many writes now hold each query, and the ones whose read a write cancelled. */
-const holds = new WeakMap<Query, number>();
-const lost = new WeakSet<Query>();
-
 /** Call before a write cancels the reads of `keys` to lay its guess. A cancelled read is lost behind the write's entry, so the returned
- *  release reads each such query again once no write holds it. */
+ *  release reads each such query again once no write holds it; so is one that came due meanwhile (`reread`). */
 export function holdReads(qc: QueryClient, keys: readonly (readonly unknown[])[]): () => void {
   const held = new Set(keys.flatMap((queryKey) => qc.getQueryCache().findAll({ queryKey })));
   for (const q of held) {

@@ -1,5 +1,5 @@
 // Small helpers for editing cached query data. Both the event bridge and the optimistic writes use them.
-import type { InfiniteData, QueryClient } from '@tanstack/react-query';
+import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
 import type { Key } from '#src/reads.ts';
 
 export type Pages<P> = InfiniteData<P, number | undefined>;
@@ -28,15 +28,63 @@ export const inRead = (data: unknown, cursor: number | undefined): boolean => {
   return cursor !== undefined && at !== undefined && cursor <= at;
 };
 
-/** Edits every cached entry under `key` that has data; an entry nobody has read yet is left for its first read. An entry whose read already
- * answered at or past the event's `cursor` is left as it is. */
+/** Writes an entry. One marked stale stays stale: an edit brings only its own change, not what the entry still waits to be read for. */
+export function replace({ qc, q, data }: { qc: QueryClient; q: Query; data: unknown }): void {
+  const stale = q.state.isInvalidated;
+  qc.setQueryData(q.queryKey, data);
+  if (stale) q.invalidate();
+}
+
+interface EntryEdit<T> {
+  qc: QueryClient;
+  q: Query;
+  fn: (data: T) => T;
+  cursor?: number;
+}
+
+function lay<T>({ qc, q, fn, cursor }: EntryEdit<T>): void {
+  const data = q.state.data as T | undefined;
+  const dropped = qc.getQueryCache().get(q.queryHash) !== q;
+  if (dropped || data === undefined || inRead(data, cursor)) return;
+  const next = fn(data);
+  if (next !== data) replace({ qc, q, data: next });
+}
+
+/** For each read now out, the edits made meanwhile to the entry it answers. */
+const meanwhile = new WeakMap<Promise<unknown>, (() => void)[]>();
+
+/** Edits one entry. A read of it still out may answer from before the edit, so the edit is laid again over that answer, unless the answer
+ * says it holds it (its cursor). An edit laid twice changes nothing. */
+export function editEntry<T>(e: EntryEdit<T>): void {
+  lay(e);
+  const read = e.q.promise;
+  if (!read) return;
+  const again = () => lay(e);
+  const edits = meanwhile.get(read);
+  if (edits) {
+    edits.push(again);
+    return;
+  }
+  const first = [again];
+  meanwhile.set(read, first);
+  // A read that failed or was cancelled wrote nothing over the edits.
+  read.then(
+    () => first.forEach((f) => f()),
+    () => {},
+  );
+}
+
+/** Edits every cached entry under `key`; one not read yet is left for its first read. An entry whose read already answered at or past the
+ * event's `cursor` is left as it is. */
 export function edit<T>({ qc, key, fn, cursor }: { qc: QueryClient; key: Key; fn: (data: T) => T; cursor?: number }): void {
-  qc.setQueriesData<T>({ queryKey: key }, (data) => (data === undefined || inRead(data, cursor) ? data : fn(data)));
+  for (const q of qc.getQueryCache().findAll({ queryKey: key })) editEntry({ qc, q, fn, cursor });
 }
 
 /** Sets an entry to what an event says, unless a read of it already answered at or past the event's `cursor`. */
 export function put<T>({ qc, key, value, cursor }: { qc: QueryClient; key: Key; value: T; cursor: number | undefined }): void {
-  if (!inRead(qc.getQueryData(key), cursor)) qc.setQueryData<T>(key, value);
+  const q = qc.getQueryCache().find({ queryKey: key });
+  if (q?.state.data === undefined) qc.setQueryData<T>(key, value);
+  if (q) editEntry<T>({ qc, q, fn: () => value, cursor });
 }
 
 /** `list` with `item` in place of the entry `same` finds, or added at the end (or the start). */

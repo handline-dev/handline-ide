@@ -17,7 +17,7 @@ import type {
   SettingsList,
   Task,
 } from '@handline/client';
-import { edit, provisionalId, upsert, type Ctx } from '#src/cache.ts';
+import { edit, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter } from '#src/account-after.ts';
 import { accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
@@ -25,7 +25,7 @@ import { classify, isRefused, isSettled } from '#src/errors.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
 import { keyOf, qk } from '#src/reads.ts';
 import { placeTask } from '#src/task-lists.ts';
-import type { Patch, WriteSpec } from '#src/write-spec.ts';
+import type { Patch, WriteCtx, WriteSpec } from '#src/write-spec.ts';
 
 const as = <T>(p: never) => p as T;
 
@@ -58,16 +58,16 @@ const verb = (name: TaskVerb): Patch => ({
   },
 });
 
-/** A provisional row's own id is replaced by the daemon's number, or the row goes if the daemon's own event already added the real one. */
-function renumber<T extends { id: number }>(rows: T[], provisional: (r: T) => boolean, id: number): T[] {
+/** The id of the row a write added is replaced by the daemon's number, or the row goes if the daemon's own event already added the real one. */
+function renumber<T extends { id: number }>({ rows, row, id }: { rows: T[]; row: number; id: number }): T[] {
   const real = rows.some((r) => r.id === id);
-  return rows.flatMap((r) => (!provisional(r) ? [r] : real ? [] : [{ ...r, id }]));
+  return rows.flatMap((r) => (r.id !== row ? [r] : real ? [] : [{ ...r, id }]));
 }
 
-const newTask = (c: Ctx, p: never): Task => {
+const newTask = (c: WriteCtx, p: never): Task => {
   const v = as<{ owner: string; title: string; time_box?: string; parent?: number }>(p);
   return {
-    id: provisionalId(),
+    id: c.row,
     from: c.me,
     to: v.owner,
     title: v.title,
@@ -106,7 +106,7 @@ const tasks: Record<string, Patch> = {
     },
     reconcile: (c, _p, r) => {
       const id = (r as { task: number }).task;
-      edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => renumber(l, (t) => t.id < 0, id)) });
+      edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (rows) => renumber({ rows, row: c.row, id })) });
     },
   },
   'task.done': verb('done'),
@@ -128,7 +128,7 @@ const tasks: Record<string, Patch> = {
     patch: (c, p) => {
       const { task, text, reply } = as<{ task: number; text: string; reply?: number }>(p);
       const comment: Comment = {
-        id: provisionalId(),
+        id: c.row,
         task,
         author: c.author ?? c.me,
         at: c.now,
@@ -140,8 +140,8 @@ const tasks: Record<string, Patch> = {
     // a temp's words go to its agent and write no comment: the placeholder goes
     reconcile: (c, p, r) => {
       const id = (r as { comment?: number }).comment;
-      changeComments(c, as<{ task: number }>(p).task, (l) =>
-        id === undefined ? l.filter((m) => m.id >= 0) : renumber(l, (m) => m.id < 0, id),
+      changeComments(c, as<{ task: number }>(p).task, (rows) =>
+        id === undefined ? rows.filter((m) => m.id !== c.row) : renumber({ rows, row: c.row, id }),
       );
     },
   },

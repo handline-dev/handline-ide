@@ -6,7 +6,7 @@ import { qk } from '#src/reads.ts';
 const D = 'd1';
 const run = (result: object) => {
   const qc = new QueryClient();
-  const c = { qc, d: D, me: 'me', author: 'me', now: 't' };
+  const c = { qc, d: D, me: 'me', author: 'me', now: 't', row: -1 };
   qc.setQueryData(qk.task(D, 7), { id: 7, comments: [{ id: 1, task: 7, author: 'me', at: 't', text: 'old' }] });
   const w = writes['task.comment.add'];
   w.patch?.(c, { task: 7, text: 'new' } as never);

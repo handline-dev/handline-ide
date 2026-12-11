@@ -21,22 +21,16 @@ export const isProvisional = (m: ChatMessage) => m.id < 0;
 export const patchMessage = (data: Pages<MsgPage>, id: number, patch: Partial<ChatMessage>) =>
   mapPages(data, (p) => ({ ...p, messages: p.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)) }));
 
-/** The message as a page list takes it: in place if known, in place of this person's waiting row if it is that send, else first. */
+/** The message as a page list takes it: in place if known, in place of this person's waiting row if it is that send, else first.
+ * Of two sends with the same text the older goes first, so it is the older row's. */
 function takeMessage(pages: Pages<MsgPage>, m: ChatMessage, me: string): Pages<MsgPage> {
   const known = pages.pages.some((p) => p.messages.some((x) => x.id === m.id));
   const mine = (x: ChatMessage) => isProvisional(x) && x.state !== 'failed' && x.from === me && x.body === m.body;
-  const waiting = pages.pages.some((p) => p.messages.some(mine));
+  const waiting = pages.pages.flatMap((p) => p.messages.filter(mine)).map((x) => x.id);
   if (known) return mapPages(pages, (p) => ({ ...p, messages: p.messages.map((x) => (x.id === m.id ? m : x)) }));
-  if (waiting) {
-    let swapped = false;
-    return mapPages(pages, (p) => ({
-      ...p,
-      messages: p.messages.flatMap((x) => {
-        if (swapped || !mine(x)) return [x];
-        swapped = true;
-        return [m];
-      }),
-    }));
+  if (waiting.length) {
+    const oldest = Math.max(...waiting);
+    return mapPages(pages, (p) => ({ ...p, messages: p.messages.map((x) => (x.id === oldest ? m : x)) }));
   }
   return mapPages(pages, (p, i) => (i === 0 ? { ...p, messages: [m, ...p.messages] } : p));
 }

@@ -2,6 +2,9 @@ import type { Ctx } from '#src/cache.ts';
 import type { WriteKind } from '@handline/client';
 import type { Key } from '#src/reads.ts';
 
+/** What a write's edits need to know: `row` is the id of the row this write adds, its own, until the daemon numbers it. */
+export type WriteCtx = Ctx & { row: number };
+
 /** What a write does to the cache besides its kind and label, which the spec holds. */
 export interface Patch {
   /** A mark the app makes on its own: its success leaves the error line alone, so it cannot wipe a refusal before it is read. */
@@ -9,14 +12,14 @@ export interface Patch {
   /** The entries `patch` edits: snapshotted first, and read again after if no topic keeps them current. */
   touches?: (d: string, p: never) => Key[];
   /** The cache as the write leaves it, assuming the daemon accepts. */
-  patch?: (c: Ctx, p: never) => void;
+  patch?: (c: WriteCtx, p: never) => void;
   /** After the daemon accepted: swap what the cache guessed for what the daemon said. */
-  reconcile?: (c: Ctx, p: never, result: never) => void;
+  reconcile?: (c: WriteCtx, p: never, result: never) => void;
   /** A refusal the screen itself handles, not a failure to try again: a question it asks the person (a worktree that holds work), or an
    *  ask that has ended already. It raises no error line. */
   asks?: (e: unknown) => boolean;
   /** After a refusal: true if this write handled its own failure (and the snapshot is not put back). */
-  fail?: (c: Ctx, p: never, e: unknown) => boolean;
+  fail?: (c: WriteCtx, p: never, e: unknown) => boolean;
 }
 
 /** A write as the hooks use it: its kind and label (x-app-write) and patch. authored: the person's own data, edited at once and put

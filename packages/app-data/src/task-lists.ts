@@ -1,7 +1,7 @@
 // Which cached tasks.list reads hold a task, decided as the daemon decides: the one rule both the event bridge and the writes follow.
 import type { QueryClient } from '@tanstack/react-query';
 import { TASK_STATE_GROUPS, type Task } from '@handline/client';
-import { inRead } from '#src/cache.ts';
+import { editEntry, inRead } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
 import { reread } from '#src/reread.ts';
 
@@ -70,32 +70,30 @@ export function placeTask({
   /** The row the filter is read against when `t` is drawn otherwise (a new task drawn pending is judged as the daemon will make it). */
   judged?: Task;
 }): void {
-  for (const [key, page] of qc.getQueriesData({ queryKey: qk.tasks(d) })) {
-    const f = (key[3] ?? {}) as TaskFilter;
-    if (page === undefined || inRead(page, cursor)) continue;
-    const holds = isPage(page) ? listHolds(f, judged) : undefined;
-    if (!isPage(page) || holds === undefined) {
-      if (again) reread(qc, { queryKey: key, exact: true });
-      else if (isPage(page)) qc.setQueryData(key, { ...page, items: page.items.map((x) => (x.id === t.id ? { ...x, ...t } : x)) });
-      continue;
-    }
-    const has = page.items.some((x) => x.id === t.id);
-    if (!has && !holds) continue;
-    if (has) {
-      const items = holds ? page.items.map((x) => (x.id === t.id ? { ...x, ...t } : x)) : page.items.filter((x) => x.id !== t.id);
-      qc.setQueryData(key, { ...page, items });
-      continue;
-    }
-    const fresh = t.id < 0; // a row the daemon has not numbered yet: the newest
-    const last = page.items[page.items.length - 1];
-    if (!fresh && (!byId(f) || (paged(f) && page.more && last && t.id < last.id))) {
-      if (again && !byId(f)) reread(qc, { queryKey: key, exact: true });
-      continue;
-    }
-    const newer = (x: Task) => x.id < 0 || x.id > t.id;
-    const items = fresh ? [t, ...page.items] : [...page.items.filter(newer), t, ...page.items.filter((x) => !newer(x))];
-    const limit = f.limit ?? 50;
-    const over = paged(f) && items.length > limit;
-    qc.setQueryData(key, { ...page, items: over ? items.slice(0, limit) : items, more: page.more || over });
+  for (const q of qc.getQueryCache().findAll({ queryKey: qk.tasks(d) })) {
+    const f = (q.queryKey[3] ?? {}) as TaskFilter;
+    const page = q.state.data;
+    if (page === undefined ? !q.promise : inRead(page, cursor)) continue;
+    const holds = page === undefined || isPage(page) ? listHolds(f, judged) : undefined;
+    const has = isPage(page) && page.items.some((x) => x.id === t.id);
+    const unplaced = holds === undefined || (holds && !has && t.id >= 0 && !byId(f));
+    if (unplaced && again) reread(qc, { queryKey: q.queryKey, exact: true });
+    else editEntry<unknown>({ qc, q, fn: (was) => (isPage(was) ? placed({ page: was, f, t, holds }) : was), cursor });
   }
+}
+
+/** A page of a list read with `f`, with `t` as the list holds it: `holds` is `listHolds`'s answer. */
+function placed({ page, f, t, holds }: { page: TaskPage; f: TaskFilter; t: Task; holds: boolean | undefined }): TaskPage {
+  const has = page.items.some((x) => x.id === t.id);
+  if (has && holds === false) return { ...page, items: page.items.filter((x) => x.id !== t.id) };
+  if (has) return { ...page, items: page.items.map((x) => (x.id === t.id ? { ...x, ...t } : x)) };
+  if (!holds) return page;
+  const fresh = t.id < 0; // a row the daemon has not numbered yet: the newest
+  const last = page.items[page.items.length - 1];
+  if (!fresh && (!byId(f) || (paged(f) && page.more && last && t.id < last.id))) return page;
+  const newer = (x: Task) => x.id < 0 || x.id > t.id;
+  const items = fresh ? [t, ...page.items] : [...page.items.filter(newer), t, ...page.items.filter((x) => !newer(x))];
+  const limit = f.limit ?? 50;
+  const over = paged(f) && items.length > limit;
+  return { ...page, items: over ? items.slice(0, limit) : items, more: page.more || over };
 }

@@ -34,10 +34,9 @@ const rules: Record<string, Rule> = {
       fn: (l) => ({ ...l, agents: upsert({ list: l.agents, item: a, same: (x) => x.key === a.key }) }),
       cursor: e.cursor,
     });
-    const detail = (old: AgentDetail) => ({ ...old, ...a });
-    edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: detail, cursor: e.cursor });
+    edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: (old) => ({ ...old, ...a }), cursor: e.cursor });
     // The row does not carry what the detail adds (terminal, who may type, the open prompt), so an open detail is read again.
-    reread(qc, { queryKey: qk.agent(d, a.key) }, detail);
+    reread(qc, { queryKey: qk.agent(d, a.key) });
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
     reread(qc, { queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });
   },
@@ -68,11 +67,10 @@ const rules: Record<string, Rule> = {
   // Each cached list takes the task in place, out or in by its own filter; only a list the patch cannot judge is read again.
   'task.changed': ({ qc, d }, e) => {
     const t = data<Task>(e);
-    const row = (old: object) => ({ ...old, ...t });
-    edit({ qc, key: qk.task(d, t.id), fn: row, cursor: e.cursor });
+    edit<object>({ qc, key: qk.task(d, t.id), fn: (old) => ({ ...old, ...t }), cursor: e.cursor });
     // The row carries no body, so an edited brief only shows when the open detail is read again; its parent's too, whose sub-task
     // rows carry this task's look.
-    reread(qc, { queryKey: qk.task(d, t.id) }, row);
+    reread(qc, { queryKey: qk.task(d, t.id) });
     if (t.parent) reread(qc, { queryKey: qk.task(d, t.parent) });
     reread(qc, { queryKey: qk.taskHistory(d, t.id) });
     // Its commits are read from the repository, which sends no event: a change to the task is when a new one is likeliest, so what

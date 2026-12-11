@@ -4,13 +4,14 @@ import { useCallback, useRef } from 'react';
 import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useStore } from '@handline/app-react';
 import type { AgentDetail, AgentView, CallParams, MethodName, Methods } from '@handline/client';
+import { provisionalId, replace } from '#src/cache.ts';
 import { useData } from '#src/provider.ts';
 import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/reads.ts';
 import { NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
-import { holdReads } from '#src/reread.ts';
+import { holdReads, reread } from '#src/reread.ts';
 import { olderCall, tellOlder } from '#src/older.ts';
-import type { WriteSpec } from '#src/write-spec.ts';
+import type { WriteCtx, WriteSpec } from '#src/write-spec.ts';
 
 /** Every method the UI may write: the contract's methods that are in none of the other lists. */
 export type WriteMethod = Exclude<
@@ -20,6 +21,12 @@ export type WriteMethod = Exclude<
 
 /** An entry as it was before the edit, and as the edit left it: a refusal restores it only if nothing else has changed it since. */
 type Snapshot = { key: Key; before: unknown; after: unknown }[];
+/** What a write keeps while it is out: the entries it edited, the id of the row it added, and how it lets its reads go. */
+interface Mine {
+  snapshot: Snapshot;
+  row?: number;
+  release?: () => void;
+}
 const FED = new Set<string>(Object.values(reads).flatMap((r) => ('feed' in r ? [r.resource] : [])));
 
 const writeKey = (daemon: string, method: string) => ['w', daemon, method] as const;
@@ -31,15 +38,16 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
   const qc = useQueryClient();
   const { daemon } = useData();
   const spec = writes[method];
-  const ctx = (): Parameters<NonNullable<WriteSpec['patch']>>[0] => ({
+  const ctx = (row = 0): WriteCtx => ({
     qc,
     d: daemon,
     me: store.me,
     author: store.author || store.me,
     now: new Date().toISOString(),
+    row,
   });
   const again = useRef<(p: CallParams<M>) => void>(() => {});
-  const mutation = useMutation<Methods[M]['result'], unknown, CallParams<M>, { snapshot: Snapshot; release?: () => void }>({
+  const mutation = useMutation<Methods[M]['result'], unknown, CallParams<M>, Mine>({
     mutationKey: writeKey(daemon, method),
     scope: target ? { id: `${daemon}:${target}` } : undefined,
     mutationFn: async (p) => {
@@ -49,35 +57,33 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
     onMutate: async (p) => {
       if (spec.kind !== 'authored') return { snapshot: [] };
       const keys = spec.touches?.(daemon, p as never) ?? [];
-      const release = holdReads(
-        qc,
-        keys.filter((k) => FED.has(String(k[2]))),
-      );
+      const release = holdReads(qc, keys);
       try {
         await Promise.all(keys.map((queryKey) => qc.cancelQueries({ queryKey })));
         const before = keys.flatMap((queryKey) => qc.getQueriesData({ queryKey }));
-        spec.patch?.(ctx(), p as never);
-        return { snapshot: before.map(([key, data]) => ({ key, before: data, after: qc.getQueryData(key) })), release };
+        const row = provisionalId();
+        spec.patch?.(ctx(row), p as never);
+        return { snapshot: before.map(([key, data]) => ({ key, before: data, after: qc.getQueryData(key) })), row, release };
       } catch (e) {
         release();
         throw e;
       }
     },
     onError: (e, p, mine) => {
-      const handled = spec.fail?.(ctx(), p as never, e) ?? false;
+      const handled = spec.fail?.(ctx(mine?.row), p as never, e) ?? false;
       if (!handled) restore(qc, mine?.snapshot ?? []);
       const side = olderCall(e, store.client.hello);
       if (side) tellOlder({ side, client: store.client, what: spec.label });
       else if (!spec.asks?.(e)) store.reportError(spec.label, e, () => again.current(p));
     },
-    onSuccess: (r, p) => {
-      spec.reconcile?.(ctx(), p as never, r as never);
+    onSuccess: (r, p, mine) => {
+      spec.reconcile?.(ctx(mine?.row), p as never, r as never);
       if (!spec.quiet) store.dismissError();
     },
     onSettled: (...settled) => {
       const [, , p, mine] = settled;
-      mine?.release?.();
       settle({ qc, daemon, spec, p: p as never });
+      mine?.release?.();
     },
   });
   // The same write pressed again while it is in flight is the same press: it joins the first one instead of being sent twice. A refusal
@@ -114,17 +120,29 @@ function refuseStructured({ qc, daemon, method, agent }: { qc: QueryClient; daem
 }
 
 /** Back to the entries as they were before the edit. An entry an event (or another write) changed meanwhile holds the daemon's newer truth,
- * so it is read again instead of being overwritten with the old value. */
+ * so it is read again instead of being overwritten with the old value. Another write still out that started from this one's edit, or that
+ * this one started from, is told the entry as it is now, so its own refusal finds it. */
 function restore(qc: QueryClient, snapshot: Snapshot) {
+  const pending = qc.getMutationCache().findAll({ mutationKey: ['w'], status: 'pending' });
+  const out = pending.flatMap((m) => (m.state.context as Mine | undefined)?.snapshot ?? []);
   for (const { key, before, after } of snapshot) {
-    if (qc.getQueryData(key) === after) qc.setQueryData(key, before);
-    else void qc.invalidateQueries({ queryKey: key });
+    if (before === after) continue;
+    const q = qc.getQueryCache().find({ queryKey: key });
+    const mine = q?.state.data === after;
+    if (q && mine) replace({ qc, q, data: before });
+    else reread(qc, { queryKey: key, exact: true });
+    // React Query keeps what is equal in the old data, so what was put back is a new object.
+    const now = q && mine ? q.state.data : before;
+    for (const s of out) {
+      if (s.before === after) s.before = now;
+      if (s.after === before) s.after = now;
+    }
   }
 }
 
 /** Only entries no topic keeps current are read again; the others get the daemon's event, or a read a write cancelled (`holdReads`). */
 function settle({ qc, daemon, spec, p }: { qc: QueryClient; daemon: string; spec: WriteSpec; p: never }) {
-  for (const queryKey of spec.touches?.(daemon, p) ?? []) if (!FED.has(String(queryKey[2]))) void qc.invalidateQueries({ queryKey });
+  for (const queryKey of spec.touches?.(daemon, p) ?? []) if (!FED.has(String(queryKey[2]))) reread(qc, { queryKey });
 }
 
 /** The variables of this method's writes now in flight, for a pending mark anywhere in the tree ("starting…", a card's buttons off). */
