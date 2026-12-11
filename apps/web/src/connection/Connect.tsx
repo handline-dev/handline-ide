@@ -36,30 +36,35 @@ export function Connect({ children }: { children: ReactNode }) {
       }),
     [],
   );
+  const [removed, setRemoved] = useState(false);
   // The desktop app pairs again; the frame waits meanwhile, and a failure says why.
-  const pairAgain = useCallback(() => {
+  const pairAgain = useCallback((was: string | null) => {
     setShellSaidNone(false);
     void shell()
-      ?.pairAgain?.()
+      ?.pairAgain?.(was)
       .then((r) => {
         if (r.ok && r.token) return setToken(r.token);
         setPairFailure(r.ok ? r.failure : r.message);
+        setRemoved(r.ok && !!r.removed);
         setShellSaidNone(true);
       });
   }, []);
   // A revoked device, or a token from an older pairing: the listener refuses it, so it goes; a browser pairs again by hand.
-  const refused = useCallback(() => {
-    forgetToken(storage, url);
-    if (storage) forgetKept(storage, url);
-    setLost(true);
-    setToken(null);
-    if (shell()?.pairAgain) pairAgain();
-  }, [storage, url, pairAgain]);
+  const refused = useCallback(
+    (was: string | null) => {
+      forgetToken(storage, url);
+      if (storage) forgetKept(storage, url);
+      setLost(true);
+      setToken(null);
+      if (shell()?.pairAgain) pairAgain(was);
+    },
+    [storage, url, pairAgain],
+  );
   useEffect(() => {
     if (!token || !needsToken(url)) return;
     let live = true;
     void tokenRefused(url, token, webSocketTransport).then((no) => {
-      if (live && no) refused();
+      if (live && no) refused(token);
     });
     return () => {
       live = false;
@@ -90,7 +95,7 @@ export function Connect({ children }: { children: ReactNode }) {
       master: { floor: () => machines.get().master, below: m.below },
     });
     client.onState((st) => {
-      if (st === 'closed' && client.refusal?.gate === 'unpaired') refused();
+      if (st === 'closed' && client.refusal?.gate === 'unpaired') refused(token);
       const said = st === 'open' ? masterOf(client.hello) : null;
       if (said) machines.joined(m.at(), said);
     });
@@ -131,7 +136,15 @@ export function Connect({ children }: { children: ReactNode }) {
   if (view === 'failed')
     return (
       starting ||
-      framed(<Stopped text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`} daemon={daemon} onRetry={pairAgain} />)
+      // Try again names no token, so the one refused is tried once more: its cluster may know it again.
+      framed(
+        <Stopped
+          removed={removed}
+          text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
+          daemon={daemon}
+          onRetry={() => pairAgain(null)}
+        />,
+      )
     );
   if (view === 'pair') return <Pair url={url} storage={storage} lost={lost} onPaired={setToken} />;
   return (

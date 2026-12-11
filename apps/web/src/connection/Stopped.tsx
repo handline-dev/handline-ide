@@ -1,9 +1,9 @@
-import { ChevronRight, Download, LogOut, Play, RotateCw } from 'lucide-react';
+import { ChevronRight, Download, House, LogOut, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { Button } from '#src/ui/Button.tsx';
+import { Button, useAction } from '#src/ui/Button.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { failureOf, updateStep } from '#src/connection/failure.ts';
 import { useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
@@ -33,11 +33,14 @@ export function Stopped({
   text,
   daemon,
   waiting = false,
+  removed = false,
   onRetry,
 }: {
   text: string;
   daemon: ShellDaemon | null;
   waiting?: boolean;
+  /** The cluster this Mac joined removed it. */
+  removed?: boolean;
   onRetry?: () => void;
 }) {
   const [looked, setLooked] = useState<Looked>(null);
@@ -50,6 +53,7 @@ export function Stopped({
         {text}
       </p>
     );
+  if (removed && !failed) return <Removed onRetry={onRetry} />;
   const said = failed ? failureOf(daemon.reason) : { newer: false, title: "Can't connect", line: 'Not connected' };
   const start = daemon?.canStart ? () => void shell()?.startDaemon?.() : undefined;
   const retry = failed ? start : onRetry;
@@ -73,6 +77,33 @@ export function Stopped({
       >
         <Details text={failed && daemon.reason ? daemon.reason : text} />
       </ModalFrame>
+    </StandingModal>
+  );
+}
+
+/** The cluster this Mac joined removed it: back to its own board, by leaving that cluster. Nothing is left to lose, so it does not ask. */
+function Removed({ onRetry }: { onRetry?: () => void }) {
+  const leaving = useAction();
+  const leaveIt = async () => {
+    const r = await shell()?.leaveCluster?.('');
+    if (r && !r.ok) throw new Error(r.message);
+  };
+  return (
+    <StandingModal>
+      <ModalFrame
+        title="Removed from the cluster"
+        size="sm"
+        footer={
+          <>
+            <Button icon={<RotateCw />} disabled={leaving.busy} onClick={onRetry}>
+              Try again
+            </Button>
+            <Button variant="primary" icon={<House />} autoFocus busy={leaving.busy} onClick={() => void leaving.go(leaveIt)}>
+              Open this Mac's own board
+            </Button>
+          </>
+        }
+      />
     </StandingModal>
   );
 }

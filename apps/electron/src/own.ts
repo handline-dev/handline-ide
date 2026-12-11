@@ -16,7 +16,7 @@ import { joinedOf } from '#src/joined.ts';
 import { LatePair, spawnDetached } from '#src/own-spawn.ts';
 import { answers, lockHolder, stopLeftovers } from '#src/leftovers.ts';
 import { deviceTokenFile, ensureToken, founderKeyFile, once, TokenFile, type PairDeps } from '#src/pair.ts';
-import { grant } from '#src/grant.ts';
+import { grant, tokenAgain, type TokenAgain } from '#src/grant.ts';
 import { onTailnet } from '#src/tailnet.ts';
 import { type Ask } from '#src/ask.ts';
 import {
@@ -102,8 +102,8 @@ export interface Own {
   token(): string | null;
   /** Why this app could not pair itself with its daemon, null when it did. */
   pairFailure(): string | null;
-  /** Pairs this app again (a kept token the listener refused): the new token, or why not. */
-  pairAgain(): Promise<{ token: string | null; failure: string | null }>;
+  /** Another token for the page, whose `refused` one the listener refused (null when it had none), or why not. */
+  pairAgain(refused: string | null): Promise<TokenAgain>;
   /** Draws the tray menu again, after something it shows changed. */
   redraw(): void;
   /** The My turn count: the tray's dot and line. */
@@ -296,8 +296,10 @@ type OwnOptions = {
   buildDaemon?: () => Promise<void>;
 };
 
+const joinedToken = (home: string) => joinedOf(os.homedir(), home)?.master.token ?? null;
+
 /** The page's device token: on a home that joined a cluster the one the join kept, as the page's board is the master's (page-board.ts). */
-const pageToken = (home: string, own: string | null) => joinedOf(os.homedir(), home)?.master.token ?? own;
+const pageToken = (home: string, own: string | null) => joinedToken(home) ?? own;
 
 /** Own.freshToken: `now` for a page that read another (marked given), '' when neither has one, null when there is nothing to tell. */
 function freshOf(given: string | null | undefined, now: string | null, give: (t: string) => string): string | null {
@@ -319,6 +321,17 @@ function keptToken(userHome: string, home: string, log: number): TokenFile {
     const why = e instanceof Error ? e.message : String(e);
     fs.writeSync(log, `${new Date().toISOString()} app: the device token is not in the protected store yet: ${why}\n`);
     return fs.existsSync(old) ? new TokenFile(old) : tokens;
+  }
+}
+
+/** What `get` gives, or why not, which daemon.log says too. */
+async function pairOr(log: number, get: () => Promise<string>): Promise<TokenAgain> {
+  try {
+    return { token: await get(), failure: null };
+  } catch (e) {
+    const failure = e instanceof Error ? e.message : String(e);
+    fs.writeSync(log, `${new Date().toISOString()} app: pairing failed: ${failure}\n`);
+    return { token: null, failure };
   }
 }
 
@@ -393,9 +406,14 @@ export function ownDaemon(o: OwnOptions): Own {
     // '' when neither the page nor the shell has one: the page stops waiting and shows pairing.
     freshToken: () => freshOf(given, pageToken(o.home, token), (t) => (given = t)),
     pairFailure: () => failure,
-    async pairAgain() {
-      await pair(true);
-      return { token, failure };
+    async pairAgain(refused) {
+      const r = await tokenAgain({
+        refused,
+        joined: joinedToken(o.home),
+        pair: () => pair(true),
+      });
+      if (r.token) given = r.token;
+      return r;
     },
     redraw: draw,
     setUnread: (n) => {
@@ -436,13 +454,10 @@ export function ownDaemon(o: OwnOptions): Own {
   }
   /** `again`: the kept token was refused, so it is not trusted even when the daemon still lists its device. */
   async function pair(again: boolean) {
-    try {
-      token = await ensureToken({ d: pairing, file: tokens, wait: sleep, tries: 30, refused: again });
-      failure = null;
-    } catch (e) {
-      token = null;
-      failure = e instanceof Error ? e.message : String(e);
-      fs.writeSync(log, `${new Date().toISOString()} app: pairing failed: ${failure}\n`);
-    }
+    const r = await pairOr(log, () => ensureToken({ d: pairing, file: tokens, wait: sleep, tries: 30, refused: again }));
+    // A refused one is kept when pairing again fails: the daemon may only be starting again, as on a Leave, and still know it.
+    token = r.token ?? (again ? token : null);
+    failure = r.failure;
+    return r;
   }
 }

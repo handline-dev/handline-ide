@@ -3,6 +3,7 @@
 import { PAGE_SETTINGS, type Fail, type ShellCluster, type ShellDaemon, type UpdateLooked } from '@handline/app-core/shared';
 import type { Methods } from '@handline/client';
 import type { CliState } from '#src/cli.ts';
+import type { TokenAgain } from '#src/grant.ts';
 import { UPDATE_ACTS, type UpdateAct, type UpdateView } from '#src/update-flow.ts';
 import { doorsOf, type Door, type OfferInput } from '#src/mode.ts';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
@@ -91,8 +92,8 @@ export interface ConnectionDeps {
   restartDaemon(): Promise<void>;
   /** Looks for a newer build now; settles when the look is done, with what an installed app's release look found. */
   check(): Promise<UpdateLooked | null>;
-  /** Pairs the app with its daemon again: the new token, or why not. */
-  pairAgain(): Promise<{ token: string | null; failure: string | null }>;
+  /** Another token for the page, whose `refused` one the listener refused: the new one, or why not. */
+  pairAgain(refused: string | null): Promise<TokenAgain>;
 }
 
 /** The page's calls on the app's build and its daemon, with the same sender and argument checks as the rest. */
@@ -120,9 +121,9 @@ export class Connection {
       return { ok: false, code: 'cannot_restart', message: err instanceof Error ? err.message : String(err) };
     }
   }
-  async pairAgain(e: Sender) {
+  async pairAgain(e: Sender, refused: unknown) {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    return { ok: true as const, ...(await this.d.pairAgain()) };
+    return { ok: true as const, ...(await this.d.pairAgain(typeof refused === 'string' ? refused : null)) };
   }
   async checkUpdate(e: Sender): Promise<{ ok: true; found?: UpdateLooked } | Fail<'bad_request'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');

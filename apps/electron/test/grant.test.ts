@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { grant } from '#src/grant.ts';
+import { grant, tokenAgain } from '#src/grant.ts';
 
 test('a daemon that failed to start goes to the page as the reason, with the own host still named', () => {
   assert.deepEqual(
@@ -33,4 +33,19 @@ test('a failure with no reason still says that nothing started; a running or sto
   assert.equal(grant({ token: null, ownHost: null, owner: { state: 'failed', reason: '' } }).failure, 'Handline service did not start');
   assert.equal(grant({ token: 't', ownHost: null, owner: { state: 'running', reason: '' } }).failure, null);
   assert.equal(grant({ token: 't', ownHost: null, owner: { state: 'stopped', reason: '' } }).failure, null);
+});
+
+const noPairing = () => Promise.reject(new Error('a runner pairs nothing'));
+
+test('a joined home whose token was replaced gives the page the new one, and pairs with nothing', async () => {
+  assert.deepEqual(await tokenAgain({ refused: 'old', joined: 'new', pair: noPairing }), { token: 'new', failure: null });
+});
+
+test('a joined home refused with the token it still keeps was removed, and pairs with nothing', async () => {
+  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', pair: noPairing }), { token: null, failure: null, removed: true });
+});
+
+test('a home that joined nothing pairs again', async () => {
+  const paired = { token: 'paired', failure: null };
+  assert.deepEqual(await tokenAgain({ refused: 'old', joined: null, pair: async () => paired }), paired);
 });

@@ -94,7 +94,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     onUpdate: update.on,
     daemon: () => call(CHANNELS.daemon),
     startDaemon: () => call(CHANNELS.startDaemon),
-    pairAgain: () => call(CHANNELS.pairAgain),
+    pairAgain: (refused) => call(CHANNELS.pairAgain, refused),
     stopDaemon: () => call(CHANNELS.stopDaemon),
     keepDoors: (doors) => call(CHANNELS.keepDoors, doors),
     note: (line) => call(CHANNELS.note, line),

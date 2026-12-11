@@ -166,7 +166,7 @@ function handleConnection(origin: string, own: Own, { f, release }: { f?: Follow
     // Only when the build on disk is this one: a newer one (main moved) is the follow offer's to apply.
     build: () => ({ sha: runningBuild, canRestart: readBuildSha(import.meta.dirname) === runningBuild }),
     restartDaemon: () => own.restartDaemon(),
-    pairAgain: () => own.pairAgain(),
+    pairAgain: (refused) => own.pairAgain(refused),
     follow: () => (f ? { sha: f.sha, state: f.state, next: f.next?.sha ?? null } : null),
     check: async () => {
       await f?.look();
@@ -175,7 +175,7 @@ function handleConnection(origin: string, own: Own, { f, release }: { f?: Follow
   });
   ipcMain.handle(CHANNELS.build, (e) => c.build(e));
   ipcMain.handle(CHANNELS.restartDaemon, (e) => c.restartDaemon(e));
-  ipcMain.handle(CHANNELS.pairAgain, (e) => c.pairAgain(e));
+  ipcMain.handle(CHANNELS.pairAgain, (e, refused) => c.pairAgain(e, refused));
   serveOwnDaemon({
     origin,
     own,

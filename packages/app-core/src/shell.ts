@@ -266,8 +266,11 @@ export interface ShellApi {
   /** The shell has a new device token for this page (after a first pairing, or a daemon started again), or '' with why it has none to
    *  give. Returns the way to stop listening. */
   onToken?(cb: (token: string, why: string | null) => void): () => void;
-  /** Pairs the app with its daemon again (a refused token, or Try again after a failure): the new token, or why not. */
-  pairAgain?(): Promise<{ ok: true; token: string | null; failure: string | null } | Fail<'bad_request'>>;
+  /** Another token for the page (its `refused` one was refused, or Try again after a failure): the new token, or why not; `removed` when
+   *  the cluster this Mac joined no longer knows it. */
+  pairAgain?(
+    refused: string | null,
+  ): Promise<{ ok: true; token: string | null; failure: string | null; removed?: true } | Fail<'bad_request'>>;
   /** settings.get through the shell's own daemon connection, for a window that is a paired device and may not read settings. Absent in a shell that lacks it. */
   settingsGet?(a?: {
     agent?: string;

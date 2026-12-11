@@ -11,6 +11,28 @@ export interface Grant {
   pairFailure: string | null;
 }
 
+/** What the page is told when it asks for a token again; `removed` when the cluster this Mac joined no longer knows its token. */
+export interface TokenAgain {
+  token: string | null;
+  failure: string | null;
+  removed?: true;
+}
+
+/** Another token for a page whose `refused` one was: on a home that joined a cluster the one it keeps there now (`joined`), as its own
+ * daemon is a runner, which pairs nothing; else a new pairing. */
+export async function tokenAgain({
+  refused,
+  joined,
+  pair,
+}: {
+  refused: string | null;
+  joined: string | null;
+  pair: () => Promise<TokenAgain>;
+}): Promise<TokenAgain> {
+  if (joined === null) return pair();
+  return joined === refused ? { token: null, failure: null, removed: true } : { token: joined, failure: null };
+}
+
 export function grant({
   token,
   ownHost,
