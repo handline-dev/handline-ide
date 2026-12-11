@@ -13,11 +13,11 @@ import type {
   Prefs,
   Task,
 } from '@handline/client';
-import { edit, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
+import { edit, editEntry, inRead, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
 import { markRemoved } from '#src/attachments.ts';
 import { chatEvent, type MsgPage } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
-import { keyOf, qk } from '#src/reads.ts';
+import { keyOf, qk, type Key } from '#src/reads.ts';
 import { reread } from '#src/reread.ts';
 import { placeTask } from '#src/task-lists.ts';
 
@@ -82,7 +82,7 @@ const rules: Record<string, Rule> = {
     placeTask({ qc, d, t, cursor: e.cursor, again: true });
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
     // A message's one-tap actions and the title of a task it names follow that task, so a chat that holds such a message is read again.
-    reread(qc, { queryKey: qk.resource(d, 'chat.messages'), predicate: (q) => namesTask(q.state.data, t.id) });
+    rereadIf({ qc, key: qk.resource(d, 'chat.messages'), holds: (chat) => namesTask(chat, t.id), cursor: e.cursor });
   },
   'inbox.added': inbox,
   'inbox.changed': inbox,
@@ -90,11 +90,9 @@ const rules: Record<string, Rule> = {
     const a = data<Account>(e);
     // The topic row never carries the email (it is the founder's alone), so an account that is new to a list or whose login moved is
     // read again: the founder's read brings the email the login recorded.
-    const moved =
-      a.login_state !== undefined &&
-      qc
-        .getQueriesData<{ accounts: Account[] }>({ queryKey: qk.accounts(d) })
-        .some(([, l]) => l && l.accounts.find((x) => x.name === a.name)?.login_state !== a.login_state);
+    // Asked before the edit below, which writes the new login into the row.
+    if (a.login_state !== undefined)
+      rereadIf({ qc, key: qk.accounts(d), holds: (list) => loginOf(list, a.name) !== a.login_state, cursor: e.cursor });
     // The topic row has no usage fields; the usage read's cache (also under this key) keeps the ones it has.
     edit<{ accounts: Account[] }>({
       qc,
@@ -109,7 +107,6 @@ const rules: Record<string, Rule> = {
       }),
       cursor: e.cursor,
     });
-    if (moved) reread(qc, { queryKey: qk.accounts(d) });
   },
   'status.changed': ({ qc, d }, e) => {
     put<DaemonStatus>({ qc, key: qk.status(d), value: data<DaemonStatus>(e), cursor: e.cursor });
@@ -156,6 +153,20 @@ function forYou({ qc, d }: Ctx, e: WireEvent) {
   } else reread(qc, { queryKey: qk.prompts(d, '').slice(0, -1) });
 }
 
+/** Reads again each entry under `key` whose data `holds` what the event at `cursor` changed. Of one being read, the answer is asked. */
+function rereadIf({ qc, key, holds, cursor }: { qc: QueryClient; key: Key; holds: (data: unknown) => boolean; cursor?: number }) {
+  for (const q of qc.getQueryCache().findAll({ queryKey: key })) {
+    const ask = () => {
+      const { data } = q.state;
+      if (data !== undefined && !inRead(data, cursor) && holds(data)) reread(qc, { queryKey: q.queryKey, exact: true });
+    };
+    if (q.promise) q.promise.then(ask, ask);
+    else ask();
+  }
+}
+
+const loginOf = (list: unknown, name: string) => (list as { accounts: Account[] }).accounts.find((x) => x.name === name)?.login_state;
+
 /** Whether a cached chat holds a message that names the task. */
 const namesTask = (chat: unknown, task: number) =>
   (chat as Pages<MsgPage> | undefined)?.pages.some((p) => p.messages.some((m) => m.tasks.some((x) => x.id === task))) ?? false;
@@ -165,11 +176,11 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
   const p = data<{ proposal: Proposal }>(e).proposal;
   // A run asked on a task is a row of that task's timeline.
   if (p.task) reread(qc, { queryKey: qk.task(d, p.task) });
-  for (const [key] of qc.getQueriesData({ queryKey: qk.hrs(d) })) {
-    if (key.length === qk.hrs(d).length)
-      edit<{ proposals: Proposal[] }>({
+  for (const q of qc.getQueryCache().findAll({ queryKey: qk.hrs(d) })) {
+    if (q.queryKey.length === qk.hrs(d).length)
+      editEntry<{ proposals: Proposal[] }>({
         qc,
-        key,
+        q,
         // The event leaves out changes (whole file texts): a cached row keeps the ones proposal.list gave it.
         fn: (l) => {
           const changes = p.changes ?? l.proposals.find((x) => x.id === p.id)?.changes;
@@ -178,22 +189,22 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
         },
         cursor: e.cursor,
       });
-    else reread(qc, { queryKey: key, exact: true });
+    else reread(qc, { queryKey: q.queryKey, exact: true });
   }
 }
 
 /** An unfiltered list takes the item in place; a filtered one may or may not now hold it, so it is read again. */
 function inbox({ qc, d }: Ctx, e: WireEvent) {
   const item = data<InboxItem>(e);
-  for (const [key] of qc.getQueriesData({ queryKey: qk.inboxes(d) })) {
-    if (key.length === qk.inboxes(d).length)
-      edit<{ items: InboxItem[] }>({
+  for (const q of qc.getQueryCache().findAll({ queryKey: qk.inboxes(d) })) {
+    if (q.queryKey.length === qk.inboxes(d).length)
+      editEntry<{ items: InboxItem[] }>({
         qc,
-        key,
+        q,
         fn: (l) => ({ ...l, items: upsert({ list: l.items, item, same: (x) => x.id === item.id, at: 'start' }) }),
         cursor: e.cursor,
       });
-    else reread(qc, { queryKey: key, exact: true });
+    else reread(qc, { queryKey: q.queryKey, exact: true });
   }
 }
 
@@ -212,13 +223,18 @@ export const resync = (qc: QueryClient, d: string) => reread(qc, { queryKey: qk.
  * stale and read when it opens). A chat holds its older pages only for a person who is reading up there (`held`); otherwise it drops to its
  * first page. */
 export function resume(qc: QueryClient, d: string, held: ReadonlySet<string>): void {
-  for (const method of ['chat.messages', 'chat.transcript'] as const) {
-    for (const [key, data] of qc.getQueriesData<Pages<unknown>>({ queryKey: qk.resource(d, method) })) {
-      if (data && data.pages.length > 1 && !held.has(String(key[3])))
-        qc.setQueryData(key, { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) });
+  try {
+    for (const method of ['chat.messages', 'chat.transcript'] as const) {
+      for (const [key, data] of qc.getQueriesData({ queryKey: qk.resource(d, method) })) {
+        // A task's own conversation is kept under the transcripts too, and is not paged.
+        const { pages, pageParams } = (data ?? {}) as Partial<Pages<unknown>>;
+        if (pages && pageParams && pages.length > 1 && !held.has(String(key[3])))
+          qc.setQueryData(key, { pages: pages.slice(0, 1), pageParams: pageParams.slice(0, 1) });
+      }
     }
+  } finally {
+    resync(qc, d);
   }
-  resync(qc, d);
 }
 
 /** Collects events and applies them together in a microtask, as the store batches detail reloads. */

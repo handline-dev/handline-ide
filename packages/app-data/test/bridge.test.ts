@@ -1,5 +1,5 @@
-import { QueryClient } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event as WireEvent } from '@handline/client';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
 import { applyEvent, createBridge, keyOf, qk, resume, resync, writes, type Ctx } from '#src/index.ts';
@@ -316,6 +316,45 @@ describe('resume', () => {
     expect(qc.getQueryData<{ pages: unknown[] }>(key('b'))!.pages).toHaveLength(3);
     expect(stale(key('a'))).toBe(true);
   });
+});
+
+describe('what a list or a conversation kept beside another kind holds', () => {
+  it("a reconnect reads everything again with a task's own conversation cached", () => {
+    qc.setQueryData(qk.work(D, 'seat', 7), { items: [], more: false });
+    qc.setQueryData(qk.agents(D), { agents: [] });
+    resume(qc, D, new Set());
+    expect([qk.work(D, 'seat', 7), qk.agents(D)].map(stale)).toEqual([true, true]);
+  });
+  it('an item goes into the unfiltered list only', () => {
+    const [unread, filtered] = [qk.inbox(D, { unread: true }), [...qk.hrs(D), { state: 'open' }]];
+    for (const key of [qk.inbox(D), unread]) qc.setQueryData(key, { items: [], more: false });
+    for (const key of [qk.hrs(D), filtered]) qc.setQueryData(key, { proposals: [] });
+    apply('inbox.added', { id: 2 }, { topic: 'inbox' });
+    apply('proposal.raised', { proposal: { id: 3 } }, { topic: 'proposals' });
+    expect(qc.getQueryData(qk.inbox(D))).toMatchObject({ items: [{ id: 2 }] });
+    expect(qc.getQueryData(qk.hrs(D))).toMatchObject({ proposals: [{ id: 3 }] });
+    expect(qc.getQueryData(unread)).toMatchObject({ items: [] });
+    expect(qc.getQueryData(filtered)).toMatchObject({ proposals: [] });
+  });
+});
+
+describe('an event while an entry it may concern is first read', () => {
+  const cases: [string, readonly unknown[], () => void][] = [
+    ['a chat, for a task', qk.chatMessages(D, 'a'), () => apply('task.changed', { id: 7 }, { topic: 'tasks' })],
+    ['the accounts, for a login', qk.accounts(D), () => apply('account.changed', { name: 'x', login_state: 'ok' }, { topic: 'accounts' })],
+  ];
+  for (const [name, queryKey, change] of cases)
+    it(`reads it once more when the answer is from before it: ${name}`, async () => {
+      const answers: (() => void)[] = [];
+      const messages = [{ id: 1, tasks: [{ id: 7, title: 'old' }] }];
+      const answer = { pages: [{ messages, more: false }], accounts: [{ name: 'x', login_state: 'needs_login' }] };
+      const queryFn = () => new Promise<object>((r) => void answers.push(() => r(answer)));
+      const off = new QueryObserver(qc, { queryKey, queryFn }).subscribe(() => {});
+      change();
+      answers[0]();
+      await vi.waitFor(() => expect(answers).toHaveLength(2));
+      off();
+    });
 });
 
 describe('the bridge', () => {
