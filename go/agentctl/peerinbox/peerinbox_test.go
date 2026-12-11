@@ -554,6 +554,19 @@ func TestATypedPromptAfterADraftInTheBoxIsDelivered(t *testing.T) {
 	}
 }
 
+// A Chat-mode wake's prompt as Claude Code 2.1.339 records it: no origin at all, the founder's words under the wake lines.
+func TestAChatModeWakeShowsTheFoundersWords(t *testing.T) {
+	const wake = `{"isSidechain":false,"promptId":"p","type":"user","message":{"role":"user","content":"Your session could not be resumed, so this is a fresh one. Your handoff is in your system prompt above.\n\nThis is what woke you; take it first:\n\nlet us think again: does the other machine see it too?"},"uuid":"u","timestamp":"2026-12-11T13:29:19.322Z","permissionMode":"auto","promptSource":"sdk","sentAtMs":1,"rowSource":"local","turnOrigin":"sdk","turnPromptId":"p","turnPosition":{"promptIndex":0,"turnIndex":1},"userType":"external","entrypoint":"sdk-cli","version":"2.1.339"}`
+	words := "let us think again: does the other machine see it too?"
+	if !ShowsTyped(wake, words) {
+		t.Fatal("a Chat-mode prompt with no origin is the person's")
+	}
+	peer := strings.Replace(wake, `"type":"user",`, `"type":"user","origin":{"kind":"peer"},`, 1)
+	if ShowsTyped(peer, words) {
+		t.Fatal("a peer's message with the same words is not the person's")
+	}
+}
+
 func TestAPromptThatCouldNotBeTypedIsNotDelivered(t *testing.T) {
 	r := newRig(t)
 	res := r.s.Type(context.Background(), r.sess, "hi", func(string) error { return errors.New("a dialog is open on its screen") })

@@ -459,7 +459,8 @@ func endsWithLines(v any, text string) bool {
 	return same(v, text) || ok && text != "" && strings.HasSuffix(strings.TrimSpace(s), "\n\n"+text)
 }
 
-// typedRecord finds text typed at the session: seen as the person's user record, or a queued_command attachment that is not a peer's
+// typedRecord finds text typed at the session: seen as the person's user record (origin "human" in a terminal, none at all in Chat mode,
+// which marks only a peer's and a task notification's), or a queued_command attachment that is not a peer's
 // (typed mid-turn, taken into it); queued by a queue-operation enqueue of it. is compares a record's prompt with text.
 func typedRecord(text string, is func(v any, text string) bool) matcher {
 	text = strings.TrimSpace(text)
@@ -471,7 +472,7 @@ func typedRecord(text string, is func(v any, text string) bool) matcher {
 		switch {
 		case r.Type == "queue-operation" && r.Operation == "enqueue" && is(r.Content, text):
 			return recQueued
-		case r.Type == "user" && r.Origin.Kind == "human" && is(r.Message.Content, text),
+		case r.Type == "user" && (r.Origin.Kind == "human" || r.Origin.Kind == "") && is(r.Message.Content, text),
 			r.Type == "attachment" && r.Attachment.Type == "queued_command" && r.Attachment.Origin.Kind != "peer" && is(r.Attachment.Prompt, text):
 			return recSeen
 		}
