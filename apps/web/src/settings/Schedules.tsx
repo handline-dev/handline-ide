@@ -57,9 +57,11 @@ export function Schedules({ agent }: { agent?: string }) {
   );
 }
 
-/** One schedule: when it runs, in words (its cron when no sentence says it exactly), and what is sent; at the right when it is sent
- * next and when it was last. The columns go under the words when the row is narrow. */
+/** One schedule: when it runs, in words (Custom times and its next three when no sentence says it), its pattern only on hover, and
+ * what is sent; at the right when it is sent next and when it was last. The columns go under the words when the row is narrow. */
 function Row({ s, named }: { s: Schedule; named: boolean }) {
+  // An older master in the cluster sends no upcoming.
+  const upcoming = (s as Partial<Schedule>).upcoming ?? [];
   const name = useNameOf()(s.agent);
   const now = useNow();
   const last = s.fires[0];
@@ -71,7 +73,10 @@ function Row({ s, named }: { s: Schedule; named: boolean }) {
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex flex-wrap items-baseline gap-x-2 text-sm text-fg">
             {named && <span className="font-medium">{name}</span>}
-            <span title={s.sentence ? s.cron : undefined}>{s.sentence ?? <code className="font-mono">{s.cron}</code>}</span>
+            <span title={s.cron}>{s.sentence ?? 'Custom times'}</span>
+            {!s.sentence && upcoming.length > 0 && (
+              <span className="text-xs text-muted tabular-nums">{upcoming.map((at) => nextWord(at, now)).join(' · ')}</span>
+            )}
           </span>
           <p className="line-clamp-2 text-xs break-words text-muted">
             {s.message}

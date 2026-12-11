@@ -18,6 +18,13 @@ func TestDescribeSaysWhatTheExpressionNames(t *testing.T) {
 		{"5 0 * * *", "Every day at 00:05"},
 		{"0 9,12,18 * * *", "Every day at 09:00, 12:00 and 18:00"},
 		{"0 */5 * * *", "Every day at 00:00, 05:00, 10:00, 15:00 and 20:00"},
+		// a step the cycle does not divide by: the last gap is shorter, so it is about
+		{"*/7 * * * *", "About every 7 minutes"},
+		{"*/7 9-18 * * *", "About every 7 minutes from 09:00 to 18:56"},
+		{"*/7 9 * * *", "Every 7 minutes from 09:00 to 09:56"},
+		{"*/21 * * * *", "Every hour at :00, :21 and :42"},
+		{"*/16 9 * * *", "Every day at 09:00, 09:16, 09:32 and 09:48"},
+		{"*/7 9-18 * * 1-5", "Every weekday, about every 7 minutes from 09:00 to 18:56"},
 		// days of the week
 		{"30 9 * * 1-5", "Every weekday at 09:30"},
 		{"0 9 * * 1", "Every Monday at 09:00"},
@@ -64,7 +71,6 @@ func TestDescribeSaysWhatTheExpressionNames(t *testing.T) {
 
 func TestDescribeGivesNoSentenceItCannotSayExactly(t *testing.T) {
 	for _, expr := range []string{
-		"*/7 * * * *",             // 0, 7 ... 56, then 4 minutes to the next hour: not every 7 minutes
 		"5-59/15 9-17 * * *",      // a step that does not start on the hour, over hours
 		"0-30 9 * * *",            // half an hour of minutes
 		"*/15 9,13 * * *",         // a step over hours that are apart

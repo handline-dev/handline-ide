@@ -9,8 +9,9 @@ import (
 )
 
 // A cron expression said as a sentence, for a person reading a list of schedules. Every time in it is the daemon machine's local time,
-// as the expression's own fields are. It says exactly what nextAfter does or nothing: an expression with no exact short sentence gets
-// none, and its reader is shown the expression itself.
+// as the expression's own fields are. It says exactly what nextAfter does, or nothing, with one allowed inexact form: a step the hour
+// does not divide by (*/7) says "about every 7 minutes", as its last gap before the cycle starts again is shorter. An
+// expression with no short sentence gets none, and its reader is shown its next times.
 
 // listMax is the most times, days or months a sentence spells out one by one.
 const listMax = 6
@@ -21,7 +22,8 @@ var (
 		"November", "December"}
 )
 
-// Describe is the expression as a sentence ("Every weekday at 09:00"), false when it does not parse or has no exact short sentence.
+// Describe is the expression as a sentence ("Every weekday at 09:00", "About every 7 minutes"), false when it does not parse or has no
+// short sentence.
 func Describe(expr string) (string, bool) {
 	c, err := parseCron(expr)
 	if err != nil {
@@ -74,6 +76,24 @@ func stepOf(vals []int, period int) (int, bool) {
 	return step, true
 }
 
+// aboutStepOf is the step of values that go round a cycle of period from 0 by a step the period does not divide by (0, 7, ..., 56 of
+// 60), the form */7 writes: every gap is the step but the last, which is shorter but at least half the step. false for any other values.
+func aboutStepOf(vals []int, period int) (int, bool) {
+	if len(vals) < 3 || vals[0] != 0 {
+		return 0, false
+	}
+	step := vals[1]
+	if period%step == 0 || len(vals) != (period+step-1)/step || 2*(period-vals[len(vals)-1]) < step {
+		return 0, false
+	}
+	for i := 1; i < len(vals); i++ {
+		if vals[i]-vals[i-1] != step {
+			return 0, false
+		}
+	}
+	return step, true
+}
+
 // unbroken is whether the values are each one more than the one before.
 func unbroken(vals []int) bool {
 	for i := 1; i < len(vals); i++ {
@@ -107,6 +127,7 @@ func clockPhrase(mins, hours []int) (text string, interval, ok bool) {
 	count := len(mins) * len(hours)
 	minuteStep, minuteStepped := stepOf(mins, 60)
 	minuteStepped = minuteStepped && mins[0] == 0
+	aboutStep, aboutStepped := aboutStepOf(mins, 60)
 	if len(hours) == 24 {
 		switch {
 		case len(mins) == 60:
@@ -121,6 +142,8 @@ func clockPhrase(mins, hours []int) (text string, interval, ok bool) {
 				past[i] = fmt.Sprintf(":%02d", m)
 			}
 			return "every hour at " + words.And(past), true, true
+		case aboutStepped:
+			return "about every " + plural(aboutStep, "minute"), true, true
 		}
 		return "", false, false
 	}
@@ -139,6 +162,10 @@ func clockPhrase(mins, hours []int) (text string, interval, ok bool) {
 		return fmt.Sprintf("every %s from %s to %s", plural(minuteStep, "minute"), first, last), true, true
 	case count <= listMax:
 		return times(), false, true
+	case aboutStepped && len(hours) == 1: // no gap between hours to fall short
+		return fmt.Sprintf("every %s from %s to %s", plural(aboutStep, "minute"), first, last), true, true
+	case aboutStepped && unbroken(hours):
+		return fmt.Sprintf("about every %s from %s to %s", plural(aboutStep, "minute"), first, last), true, true
 	}
 	return "", false, false
 }

@@ -30,7 +30,7 @@ test('the schedules seed: each time one ran is a message chat.locate finds in it
   applySeeds(daemon, 'schedules,schedules-unreadable');
   await client.start();
   const all = await client.call('schedules.list', {});
-  assert.equal(all.schedules.length, 4);
+  assert.equal(all.schedules.length, 5);
   assert.equal(all.unreadable.length, 1);
   assert.ok(
     all.schedules.some((s) => s.sentence === null) && all.schedules.some((s) => s.due) && all.schedules.some((s) => !s.fires.length),

@@ -10,14 +10,13 @@ export function offsetWord(min: number): string {
   return `UTC${min < 0 ? '-' : '+'}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
 }
 
-/** Whose clock the schedules run by, and that Next and Last are in the reader's time when the reader's zone (`mine`, minutes east of
- * UTC) is another. */
-export function zoneNote(zone: Zone, mine: number = -new Date().getTimezoneOffset()): string {
+/** Whose clock the schedules run by, and that Next and Last are in the reader's time, when the reader's zone (`mine`, minutes east of
+ * UTC) is another; nothing when the reader is in the machine's zone. */
+export function zoneNote(zone: Zone, mine: number = -new Date().getTimezoneOffset()): string | undefined {
   const offset = offsetWord(zone.offset_min);
   // A zone with no name of its own comes as an offset (+09, GMT+9): the offset says it once.
   const named = /^(GMT|UTC)?([+-]?\d.*)?$/.test(zone.name) ? offset : `${zone.name}, ${offset}`;
-  const theirs = `Runs on ${named} time`;
-  return mine === zone.offset_min ? theirs : `${theirs} · Next and Last in yours`;
+  return mine === zone.offset_min ? undefined : `Runs on ${named} time · Next and Last in yours`; // copy-ok: the note a reader elsewhere needs
 }
 
 /** A time to come as the list writes it, on the 24-hour clock the schedules' sentences use: Today 09:30, Tomorrow 09:30, then the day

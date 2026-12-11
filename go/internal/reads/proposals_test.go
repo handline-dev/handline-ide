@@ -163,10 +163,10 @@ func TestProposalDiffIsOneChangePerLineInTheSpecsWords(t *testing.T) {
 		{"team", "kind: team\nagent: eng\nrepo: r\nmembers: \"a,b\"\n", "create team eng (working in r) with members a, b"},
 		{"context", "kind: context\nagent: w\nset.role: \"\\\"x\\\"\"\n", "replace role of w"},
 		{"rename", "kind: rename\nagent: a\nto: b\n", "rename a to b"},
-		{"schedule add", "kind: schedule\nagent: old\nset.action: add\nset.cron: \"0 9 * * 1\"\nset.message: review\n", "schedule 0 9 * * 1: review for old"},
+		{"schedule add", "kind: schedule\nagent: old\nset.action: add\nset.cron: \"0 9 * * 1\"\nset.message: review\n", "schedule every Monday at 09:00: review for old"},
 		{"schedule edit", "kind: schedule\nagent: old\nset.action: edit\nset.cron: \"0 8 * * 1\"\nset.message: review\nset.cron_was: \"0 9 * * 1\"\nset.message_was: look\n",
-			"change old's schedule 0 9 * * 1: look\n  to 0 8 * * 1: review"},
-		{"schedule remove", "kind: schedule\nagent: old\nset.action: remove\nset.cron_was: \"0 9 * * 1\"\nset.message_was: look\n", "stop old's schedule 0 9 * * 1: look"},
+			"change old's schedule every Monday at 09:00: look\n  to every Monday at 08:00: review"},
+		{"schedule remove", "kind: schedule\nagent: old\nset.action: remove\nset.cron_was: \"0 9 * * 1\"\nset.message_was: look\n", "stop old's schedule every Monday at 09:00: look"},
 		{"global", "kind: global\nagent: dev-mode\nset.value: \"on\"\n", "global dev-mode"},
 		{"bundle, in the order it is applied", "kind: bundle\nagent: x\ni1.kind: retire\ni1.agent: old\ni2.kind: add\ni2.agent: new\ni3.kind: rename\ni3.agent: a\ni3.to: b\n",
 			"register new\nrename a to b\nretire old"},
@@ -243,7 +243,7 @@ func TestHrListServesAScheduleAndAGlobalProposalWithTheirWords(t *testing.T) {
 	if len(list) != 2 {
 		t.Fatalf("both are listed: %v", list)
 	}
-	if d := list[0].(map[string]any)["diff"]; d != "schedule 30 9 * * 1-5: morning for old" {
+	if d := list[0].(map[string]any)["diff"]; d != "schedule every weekday at 09:30: morning for old" {
 		t.Fatalf("%q", d)
 	}
 	if d := list[1].(map[string]any)["diff"].(string); d != "global dev-mode" {
@@ -299,5 +299,16 @@ func TestAContextChangeCarriesItsFileTextBeforeAndAfterWhileItWaits(t *testing.T
 	}
 	if c := got[13][0].(map[string]any); c["before"] != "Old rules." || c["after"] != "New rules." {
 		t.Errorf("rules are the workspace's: %v", c)
+	}
+}
+
+func TestAScheduleNoSentenceSaysIsApprovedByItsNextTimes(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.Local)
+	if got, want := customTimes("0 9 13-31/2 * *", now), "at custom times (next Sun 13 Dec 09:00, Tue 15 Dec 09:00 and Thu 17 Dec 09:00)"; got != want {
+		t.Fatalf("%q, want %q", got, want)
+	}
+	if got := customTimes("0 9 30 2 *", now); got != "at custom times" {
+		t.Fatalf("a time that never comes: %q", got)
 	}
 }

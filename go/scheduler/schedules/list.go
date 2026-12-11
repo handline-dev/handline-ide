@@ -138,6 +138,9 @@ func answer(q db.Q, home string, p map[string]any, now time.Time) (any, error) {
 	return reply(rows, bad, now), nil
 }
 
+// Upcoming is how many of a schedule's next times the list gives.
+const Upcoming = 3
+
 // reply is the method's result: the rows as the contract's Schedule, the agents whose value is wrong, and the machine's zone at now.
 func reply(rows []Row, bad []Unreadable, now time.Time) map[string]any {
 	list := make([]any, 0, len(rows))
@@ -148,9 +151,18 @@ func reply(rows []Row, bad []Unreadable, now time.Time) map[string]any {
 		if said, ok := cronspec.Describe(r.Schedule.Cron); ok {
 			row["sentence"] = said
 		}
+		upcoming := []any{}
 		if r.Next != 0 {
 			row["next"] = stamp(r.Next)
+			at, ok := r.Next, true
+			if r.Due { // it is sent once for every time gone by
+				at, ok = cronspec.NextCronAfter(r.Schedule.Cron, now.Unix())
+			}
+			for ; ok && len(upcoming) < Upcoming; at, ok = cronspec.NextCronAfter(r.Schedule.Cron, at) {
+				upcoming = append(upcoming, stamp(at))
+			}
 		}
+		row["upcoming"] = upcoming
 		fired := make([]any, 0, len(r.Fires))
 		for _, f := range r.Fires {
 			fired = append(fired, map[string]any{"at": stamp(f.At), "request": f.Request, "ref": f.Ref})

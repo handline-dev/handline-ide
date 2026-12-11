@@ -156,7 +156,7 @@ func TestSchedulesListGivesEachAgentsSchedulesWithASentenceTheZoneAndTheLastMess
 	home := t.TempDir()
 	d := teamtest.Seed(t, home, "gp", "gp/worker", "web")
 	long := strings.Repeat("가", MessageMax+5)
-	teamtest.Set(t, home, "gp/worker", "schedules", `[{"cron": "30 9 * * 1-5", "message": "morning check"}, {"cron": "*/7 * * * *", "message": "`+long+`"}]`)
+	teamtest.Set(t, home, "gp/worker", "schedules", `[{"cron": "30 9 * * 1-5", "message": "morning check"}, {"cron": "0 9 */2 * 1", "message": "`+long+`"}]`)
 	teamtest.Set(t, home, "web", "schedules", `[{"cron": "0 9 * * *", "message": "m", "paused": true}]`)
 	worker, web := teamtest.Key(t, home, "gp/worker"), teamtest.Key(t, home, "web")
 	morning := cronspec.Schedule{Cron: "30 9 * * 1-5", Message: "morning check"}
@@ -187,7 +187,7 @@ func TestSchedulesListGivesEachAgentsSchedulesWithASentenceTheZoneAndTheLastMess
 		t.Fatalf("its one message, by the id and ref chat.locate takes: %v", fires)
 	}
 	// an expression with no exact sentence gets none, and a long message its first MessageMax characters
-	if second["sentence"] != nil || second["message_more"] != true || len([]rune(fmt.Sprint(second["message"]))) != MessageMax ||
+	if second["sentence"] != nil || len(second["upcoming"].([]any)) != Upcoming || second["message_more"] != true || len([]rune(fmt.Sprint(second["message"]))) != MessageMax ||
 		len(second["fires"].([]any)) != 0 {
 		t.Fatalf("%v", second)
 	}
@@ -208,5 +208,15 @@ func TestSchedulesListGivesEachAgentsSchedulesWithASentenceTheZoneAndTheLastMess
 	var missing *rpc.Error
 	if _, err := asked(t, home, map[string]any{"agent": "a999"}); !errors.As(err, &missing) || !strings.Contains(missing.Error(), "a999") {
 		t.Fatalf("an agent that is not one is not found: %v", err)
+	}
+}
+
+func TestADueSchedulesUpcomingAreAllToCome(t *testing.T) {
+	now := time.Unix(t0+600, 0)
+	row := Row{Agent: "bob", Schedule: cronspec.Schedule{Cron: "*/5 * * * *", Message: "m"}, Next: t0, Due: true}
+	for _, at := range reply([]Row{row}, nil, now)["schedules"].([]any)[0].(map[string]any)["upcoming"].([]any) {
+		if got, err := time.Parse(time.RFC3339, fmt.Sprint(at)); err != nil || !got.After(now) {
+			t.Fatalf("%v is not after %v", at, now)
+		}
 	}
 }

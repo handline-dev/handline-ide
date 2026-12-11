@@ -1413,7 +1413,7 @@
         "type": "null"
        }
       ],
-      "description": "cron in words, in the same local time: `Every weekday at 09:30`; `On the 13th of every month, and also every Friday, at 09:00` for both day fields. null when no short sentence says the expression exactly (a step the hour does not divide by, a stepped * beside the other day field): show cron then."
+      "description": "cron in words, in the same local time: `Every weekday at 09:30`; `On the 13th of every month, and also every Friday, at 09:00` for both day fields; `About every 7 minutes` for a step the hour does not divide by, the one inexact form. null when no short sentence says the expression (a stepped * beside the other day field): show its upcoming times then."
      },
      "message": {
       "type": "string",
@@ -1433,6 +1433,13 @@
        }
       ],
       "description": "When it is sent next: the first time cron names after the minute the daemon last handled it, or after now for a schedule it has not swept yet. null when cron names no time within eight years (30 February)."
+     },
+     "upcoming": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Timestamp"
+      },
+      "description": "The next three times to come that cron names, `next` the first unless `due`; empty when `next` is null, shorter when cron names fewer within eight years."
      },
      "due": {
       "type": "boolean",
@@ -1454,6 +1461,7 @@
      "message",
      "message_more",
      "next",
+     "upcoming",
      "due",
      "fires"
     ]

@@ -11,13 +11,14 @@ describe('the zone a schedule runs in', () => {
     expect(offsetWord(330)).toBe('UTC+5:30');
     expect(offsetWord(-210)).toBe('UTC-3:30');
   });
-  it('names the machine clock, and says Next and Last are the reader own time only when the zones differ', () => {
-    expect(zoneNote({ name: 'KST', offset_min: 540 }, 540)).toBe(`${CLOCK} KST, UTC+9 time`);
+  it('says nothing to a reader in the machine zone, and names the machine clock to one elsewhere', () => {
+    expect(zoneNote({ name: 'KST', offset_min: 540 }, 540)).toBeUndefined();
     expect(zoneNote({ name: 'KST', offset_min: 540 }, -480)).toBe(`${CLOCK} KST, UTC+9 time · Next and Last in yours`);
   });
   it('says a zone that has no name of its own by its offset once', () => {
-    for (const name of ['+09', 'GMT+9', 'UTC+9', '']) expect(zoneNote({ name, offset_min: 540 }, 540)).toBe(`${CLOCK} UTC+9 time`);
-    expect(zoneNote({ name: 'UTC', offset_min: 0 }, 0)).toBe(`${CLOCK} UTC+0 time`);
+    for (const name of ['+09', 'GMT+9', 'UTC+9', ''])
+      expect(zoneNote({ name, offset_min: 540 }, 0)).toBe(`${CLOCK} UTC+9 time · Next and Last in yours`);
+    expect(zoneNote({ name: 'UTC', offset_min: 0 }, 60)).toBe(`${CLOCK} UTC+0 time · Next and Last in yours`);
   });
 });
 

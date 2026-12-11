@@ -7,9 +7,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/words"
+	"github.com/handline/handline/go/scheduler/cronspec"
 
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
@@ -215,11 +218,12 @@ func changeLines(it flat) []string {
 		_, v := it.sets()
 		switch v["action"] {
 		case "remove":
-			return []string{fmt.Sprintf("stop %s's schedule %s: %s", addr.Ref(agent), v["cron_was"], v["message_was"])}
+			return []string{fmt.Sprintf("stop %s's schedule %s: %s", addr.Ref(agent), whenWords(v["cron_was"]), v["message_was"])}
 		case "edit":
-			return []string{fmt.Sprintf("change %s's schedule %s: %s\n  to %s: %s", addr.Ref(agent), v["cron_was"], v["message_was"], v["cron"], v["message"])}
+			return []string{fmt.Sprintf("change %s's schedule %s: %s\n  to %s: %s", addr.Ref(agent), whenWords(v["cron_was"]), v["message_was"],
+				whenWords(v["cron"]), v["message"])}
 		}
-		return []string{fmt.Sprintf("schedule %s: %s for %s", v["cron"], v["message"], addr.Ref(agent))}
+		return []string{fmt.Sprintf("schedule %s: %s for %s", whenWords(v["cron"]), v["message"], addr.Ref(agent))}
 	case "rename":
 		return []string{fmt.Sprintf("rename %s to %s", addr.Ref(agent), to)}
 	case "retire":
@@ -296,4 +300,27 @@ func (f flat) subject() string {
 		}
 	}
 	return sha256Hex(sortedASCIIJSON(fields))
+}
+
+// whenWords is a schedule's times as the Schedules list says them, never its cron: "every weekday at 09:30", with its
+// next times when no short sentence says it.
+func whenWords(cron string) string {
+	said, ok := cronspec.Describe(cron)
+	if !ok || said == "" {
+		return customTimes(cron, time.Now())
+	}
+	return strings.ToLower(said[:1]) + said[1:]
+}
+
+// customTimes is the next three times of a cron no sentence says, in the machine's zone as the runner reads it.
+func customTimes(cron string, now time.Time) string {
+	var next []string
+	at, ok := cronspec.NextCronAfter(cron, now.Unix())
+	for ; ok && len(next) < 3; at, ok = cronspec.NextCronAfter(cron, at) {
+		next = append(next, time.Unix(at, 0).Format("Mon 2 Jan 15:04"))
+	}
+	if len(next) == 0 {
+		return "at custom times"
+	}
+	return "at custom times (next " + words.And(next) + ")"
 }

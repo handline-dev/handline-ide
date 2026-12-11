@@ -378,7 +378,7 @@ export type Schedule = {
   agent: string;
   /** Five fields, minute hour day-of-month month day-of-week, in the daemon machine's local time (schedules.list's zone). Day-of-week is 0-6 with Sunday 0 (7 is Sunday too). When both day fields are written out, a day matches if either does; a day field that starts with * leaves the days to the other one. */
   cron: string;
-  /** cron in words, in the same local time: `Every weekday at 09:30`; `On the 13th of every month, and also every Friday, at 09:00` for both day fields. null when no short sentence says the expression exactly (a step the hour does not divide by, a stepped * beside the other day field): show cron then. */
+  /** cron in words, in the same local time: `Every weekday at 09:30`; `On the 13th of every month, and also every Friday, at 09:00` for both day fields; `About every 7 minutes` for a step the hour does not divide by, the one inexact form. null when no short sentence says the expression (a stepped * beside the other day field): show its upcoming times then. */
   sentence: string | null;
   /** The text typed at the agent each time, its first 1000 characters. */
   message: string;
@@ -386,6 +386,8 @@ export type Schedule = {
   message_more: boolean;
   /** When it is sent next: the first time cron names after the minute the daemon last handled it, or after now for a schedule it has not swept yet. null when cron names no time within eight years (30 February). */
   next: Timestamp | null;
+  /** The next three times to come that cron names, `next` the first unless `due`; empty when `next` is null, shorter when cron names fewer within eight years. */
+  upcoming: Timestamp[];
   /** `next` has come and the message is not sent yet: it waits for the agent's turn to end, and is then sent once however many of its times passed. Times that pass while its last message is still unread are that message; no other is sent for them. */
   due: boolean;
   /** The messages it was last sent as, newest first, at most 5; the first is the last time it ran. Empty when it has not run. */
