@@ -242,8 +242,9 @@ const settings: Record<string, Patch> = {
         });
       // An agent's look shows at once wherever it, or a seat of its, is drawn.
       if (key === 'look') {
-        const [head, top, bottom] = String(value).split('/');
-        const worn = (a: AgentView) => (a.key === scope.agent || a.hired_from === scope.agent ? { ...a, look: { head, top, bottom } } : a);
+        const [head, top, bottom, kind] = String(value).split('/');
+        const look = kind ? { head, top, bottom, kind } : { head, top, bottom };
+        const worn = (a: AgentView) => (a.key === scope.agent || a.hired_from === scope.agent ? { ...a, look } : a);
         edit<List<'agents', AgentView>>({ qc: c.qc, key: qk.agents(c.d), fn: listOf('agents', (l) => l.map(worn)) });
       }
       // A cluster value also shows at once where settings.get is read.

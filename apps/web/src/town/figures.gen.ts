@@ -56,6 +56,8 @@ export const BOTTOMS: Record<string, Swaps> = {
   olive: [[0x484848, 0x545a3a], [0x363636, 0x3f442c], [0x222223, 0x282b1b]],
   brown: [[0x484848, 0x585048], [0x363636, 0x423c36], [0x222223, 0x2a2622]],
 };
+/** The kinds of top a body can wear besides the sweater, each its own sheets (public/town/agents/body/<kind>/). */
+export const KINDS: readonly string[] = ['hoodie', 'shirt', 'jacket', 'tee'];
 /** Each agents' sheet, by name: whether it faces right (its heads mirrored), and per frame the head drawn (0 toward us, 1 away,
  *  2 to the left), the cell row its top goes on, and how many rows from the cell's top the body draws over it again. */
 export const POSES: Record<string, { right: boolean; frames: readonly (readonly [number, number, number])[] }> = {

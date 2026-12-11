@@ -46,22 +46,22 @@ export function faceSquare(look: AgentLook, { whole }: { whole: boolean }): [num
 }
 
 /** `whole`: the whole head, not only the face a tab's small mark has room for. */
-export function Face({ look: { head, top, bottom }, size = 16, whole = false }: { look: AgentLook; size?: number; whole?: boolean }) {
-  const key = lookKey({ head, top, bottom });
+export function Face({ look: { head, top, bottom, kind }, size = 16, whole = false }: { look: AgentLook; size?: number; whole?: boolean }) {
+  const key = lookKey({ head, top, bottom, kind });
   const [drawn, setDrawn] = useState<{ key: string; url: string } | null>(() => {
     const url = made.get(key);
     return url ? { key, url } : null;
   });
   useEffect(() => {
     let live = true;
-    pictureOf({ head, top, bottom }).then(
+    pictureOf({ head, top, bottom, kind }).then(
       (url) => live && setDrawn({ key, url }),
       (e: unknown) => console.error('town face', e),
     );
     return () => {
       live = false;
     };
-  }, [key, head, top, bottom]);
+  }, [key, head, top, bottom, kind]);
   const shown = drawn?.key === key ? drawn.url : (made.get(key) ?? null);
   const [x, y, side] = faceSquare({ head, top, bottom }, { whole });
   return (

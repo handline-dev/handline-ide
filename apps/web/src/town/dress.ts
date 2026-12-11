@@ -1,10 +1,11 @@
 // The agents' people (tools/sprites/people.py): one body every person shares, a sheet a pose, and a look's head and colours, put
 // together here when it is first drawn.
 import type { AgentLook } from '@handline/client';
-import { BOTTOMS, PEOPLE, POSES, TOPS } from '#src/town/figures.gen.ts';
+import { BOTTOMS, KINDS, PEOPLE, POSES, TOPS } from '#src/town/figures.gen.ts';
 import { headOf, OWN } from '#src/town/sheet.ts';
 
-/** Where the pictures are: body/<pose>.png, the shared body, and heads/<name>.png, a person's head toward us, away and to the left. */
+/** Where the pictures are: body/<pose>.png, the shared body in its sweater, body/<kind>/<pose>.png the same in another kind of top, and
+ *  heads/<name>.png, a person's head toward us, away and to the left. */
 export const DIR = `${import.meta.env.BASE_URL}town/agents/`;
 
 /** The founder's own figure (sheet.ts OWN), each pixel drawn OWN_UP times as big: standing, left foot, right foot, for down, up and left. */
@@ -84,17 +85,25 @@ async function ownWorn(look: AgentLook): Promise<HTMLCanvasElement> {
   return c;
 }
 
+const nameOf = (url: string) => url.slice(DIR.length).replace(/\.png$/, '');
+
+/** The body of DIR's pose sheet at `url` (as walk-front.png) in look `look`'s kind of top and colours, without a head. */
+export async function clothed(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
+  const kind = look.kind && KINDS.includes(look.kind) ? `${look.kind}/` : '';
+  const body = await imageOf(`${DIR}body/${kind}${nameOf(url)}.png`);
+  const [own, o] = canvasOf(body.naturalWidth, body.naturalHeight, { read: true });
+  o.drawImage(body, 0, 0);
+  recolour(o, coloursOf(look), [0, own.height]);
+  return own;
+}
+
 /** The pose sheet at `url` (DIR's, as walk-front.png, or the founder's own) as look `look` wears it, at the sheet's own size: the body in their colours, their
  *  head on its neck in each frame, and what the body holds over its head (a mug lifted to the mouth) drawn over it again. */
 export async function worn(url: string, look: AgentLook): Promise<HTMLCanvasElement> {
   if (url === OWN_URL) return ownWorn(look);
-  const name = url.slice(DIR.length).replace(/\.png$/, '');
-  const pose = POSES[name];
-  if (!pose) throw new Error(`no agents' sheet ${name}`);
-  const [body, head] = await Promise.all([imageOf(`${DIR}body/${name}.png`), imageOf(`${DIR}heads/${PEOPLE[headOf(look)].head}.png`)]);
-  const [own, o] = canvasOf(body.naturalWidth, body.naturalHeight, { read: true });
-  o.drawImage(body, 0, 0);
-  recolour(o, coloursOf(look), [0, own.height]);
+  const pose = POSES[nameOf(url)];
+  if (!pose) throw new Error(`no agents' sheet ${nameOf(url)}`);
+  const [own, head] = await Promise.all([clothed(url, look), imageOf(`${DIR}heads/${PEOPLE[headOf(look)].head}.png`)]);
   const [sheet, g] = canvasOf(own.width, own.height, { read: false });
   g.drawImage(own, 0, 0);
   const hh = head.naturalHeight;

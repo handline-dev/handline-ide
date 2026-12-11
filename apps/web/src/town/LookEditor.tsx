@@ -1,11 +1,11 @@
-// The look editor: one window to put a person's look together from its parts, a head and the colours of its sweater and trousers, beside the
-// person as Town draws it. Nothing is kept until Done. An agent's opens from its right-click menu (AgentMenu.tsx), the founder's from a
+// The look editor: one window to put a person's look together from its parts, a head, the kind of top and its colour, and the colour of
+// its trousers, beside the person as Town draws it. Nothing is kept until Done. An agent's opens from its right-click menu (AgentMenu.tsx), the founder's from a
 // click on it (MyLook.tsx).
 import type { AgentLook } from '@handline/client';
 import { Check, Dices } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { DIR, OWN_URL, worn } from '#src/town/dress.ts';
-import { BOTTOMS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
+import { clothed, DIR, OWN_URL, worn } from '#src/town/dress.ts';
+import { BOTTOMS, KINDS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
 import { LOOK_BACK } from '#src/town/palette.ts';
 import { founderPose, type Facing } from '#src/town/poses.ts';
 import { lookKey, OWN } from '#src/town/sheet.ts';
@@ -16,8 +16,12 @@ import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { Segmented } from '#src/ui/Segmented.tsx';
 
-type Part = keyof AgentLook;
+type Part = 'head' | 'top' | 'bottom';
 const PARTS: readonly Part[] = ['head', 'top', 'bottom'];
+/** The kinds of top, the sweater every person wears first. */
+const SWEATER = 'sweater';
+const TOP_KINDS = [SWEATER, ...KINDS];
+const KIND_WORD: Record<string, string> = { tee: 'T-shirt' };
 type Side = 'front' | 'side' | 'back';
 const SIDES: readonly Side[] = ['front', 'side', 'back'];
 const FACING: Record<Side, Facing> = { front: 'down', side: 'right', back: 'up' };
@@ -49,6 +53,11 @@ export function editLook({
 
 const anyOf = <T,>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)];
 
+/** `look` in top `kind`: the sweater, a kind not known here and the founder's own figure, which wears its own clothes, carry none. */
+function inKind({ head, top, bottom }: AgentLook, kind: string | undefined): AgentLook {
+  return kind && KINDS.includes(kind) && head !== OWN.head ? { head, top, bottom, kind } : { head, top, bottom };
+}
+
 function LookEditor({
   title,
   heads,
@@ -66,8 +75,12 @@ function LookEditor({
   const [part, setPart] = useState<Part>('head');
   const [side, setSide] = useState<Side>('front');
   const call = useAction();
-  const roll = () => setLook({ head: anyOf(heads), top: anyOf(COLOURS.top)[0], bottom: anyOf(COLOURS.bottom)[0] });
-  const pick = (value: string) => setLook({ ...look, [part]: value });
+  const roll = () => {
+    const [head, top, bottom, kind] = [anyOf(heads), anyOf(COLOURS.top)[0], anyOf(COLOURS.bottom)[0], anyOf(TOP_KINDS)];
+    setLook(inKind({ head, top, bottom }, kind));
+  };
+  const pick = (value: string) => setLook(inKind({ ...look, [part]: value }, look.kind));
+  const wear = (kind: string) => setLook(inKind(look, kind));
   const done = () => (lookKey(look) === lookKey(was) ? close() : void call.go(() => save(look)).then((ok) => ok && close()));
   return (
     <ModalFrame
@@ -94,6 +107,20 @@ function LookEditor({
         </div>
         <div className="flex min-w-0 basis-94 flex-col gap-3">
           <Segmented label="Part" value={part} options={PARTS} word={word} onChange={setPart} />
+          {part === 'top' && look.head !== OWN.head && (
+            <div role="group" aria-label="Kind" className="flex flex-wrap gap-1 border-b border-border pb-3">
+              {TOP_KINDS.map((k) => (
+                <Choice
+                  key={k}
+                  name={k}
+                  label={KIND_WORD[k]}
+                  on={k === (look.kind ?? SWEATER)}
+                  onPick={wear}
+                  picture={<Torso look={inKind(look, k)} />}
+                />
+              ))}
+            </div>
+          )}
           <div role="group" aria-label={word(part)} className="flex min-h-96 flex-wrap content-start gap-1">
             {part === 'head'
               ? heads.map((h) => <Choice key={h} name={h} on={h === look.head} onPick={pick} picture={<Head head={h} />} />)
@@ -107,12 +134,24 @@ function LookEditor({
   );
 }
 
-function Choice({ name, on, onPick, picture }: { name: string; on: boolean; onPick: (name: string) => void; picture: React.ReactNode }) {
+function Choice({
+  name,
+  label = word(name),
+  on,
+  onPick,
+  picture,
+}: {
+  name: string;
+  label?: string;
+  on: boolean;
+  onPick: (name: string) => void;
+  picture: React.ReactNode;
+}) {
   return (
     <button
       type="button"
-      aria-label={word(name)}
-      title={word(name)}
+      aria-label={label}
+      title={label}
       aria-pressed={on}
       onClick={() => onPick(name)}
       className="flex w-18 items-center justify-center rounded-md p-1 outline-accent hover:bg-hover focus-visible:bg-hover focus-visible:outline aria-pressed:outline-2"
@@ -156,28 +195,51 @@ function Head({ head }: { head: string }) {
 const ABOVE = 10;
 const ZOOM = { wide: 5, narrow: 3 };
 
-/** `look` standing, seen from its `facing`; the last one drawn shows until it is. */
+/** `look` standing, seen from its `facing`. */
 function Preview({ look, facing }: { look: AgentLook; facing: Facing }) {
+  const [cw, ch] = founderPose(look, facing, 0).sheet.cell;
+  return <Figure look={look} facing={facing} box={[0, ABOVE, cw, ch - ABOVE]} zoom={useNarrow() ? ZOOM.narrow : ZOOM.wide} />;
+}
+
+/** The part of a standing person's cell its top is in, as [x, y, w, h]. */
+const TORSO = [8, 41, 32, 22] as const;
+const TORSO_ZOOM = 2;
+
+/** `look`'s top, toward the viewer. */
+const Torso = ({ look }: { look: AgentLook }) => <Figure look={look} facing="down" box={TORSO} zoom={TORSO_ZOOM} headless />;
+
+/** The part `box` of `look`'s standing cell, seen from its `facing`, `headless` its body alone; the last one drawn shows until it is. */
+function Figure({
+  look,
+  facing,
+  box: [x, y, w, h],
+  zoom,
+  headless = false,
+}: {
+  look: AgentLook;
+  facing: Facing;
+  box: readonly number[];
+  zoom: number;
+  headless?: boolean;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { sheet, col, flip } = founderPose(look, facing, 0);
-  const zoom = useNarrow() ? ZOOM.narrow : ZOOM.wide;
-  const [cw, ch] = sheet.cell;
-  const [w, h] = [cw, ch - ABOVE];
+  const cw = sheet.cell[0];
   useEffect(() => {
     let live = true;
-    worn(sheet.url, look).then(
+    (headless ? clothed : worn)(sheet.url, look).then(
       (img) => {
         const g = ref.current?.getContext('2d');
         if (!live || !g) return;
         g.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? w : 0, 0);
         g.clearRect(0, 0, w, h);
-        g.drawImage(img, col * w, ABOVE, w, h, 0, 0, w, h);
+        g.drawImage(img, col * cw + x, y, w, h, 0, 0, w, h);
       },
       (e: unknown) => console.error('look preview', e),
     );
     return () => {
       live = false;
     };
-  }, [sheet.url, col, flip, look, w, h]);
+  }, [sheet.url, col, flip, look, cw, x, y, w, h, headless]);
   return <canvas ref={ref} width={w} height={h} style={{ width: w * zoom, height: h * zoom, imageRendering: 'pixelated' }} aria-hidden />;
 }

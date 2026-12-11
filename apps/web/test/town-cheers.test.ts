@@ -74,5 +74,13 @@ describe("the founder's look", () => {
       vi.resetModules();
       expect((await import('#src/town/look.ts')).lookNow()).toEqual(OWN);
     }
+    for (const [kept, kind] of [
+      ['"hood/red/tan/hoodie"', 'hoodie'],
+      ['"hood/red/tan/cape"', undefined],
+    ] as const) {
+      localStorage.setItem('web:town.look', kept);
+      vi.resetModules();
+      expect((await import('#src/town/look.ts')).lookNow()).toEqual({ head: 'hood', top: 'red', bottom: 'tan', ...(kind && { kind }) });
+    }
   });
 });

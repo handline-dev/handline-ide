@@ -59,7 +59,8 @@ func TestLookOrderIsEveryPersonFromTheKeysOwn(t *testing.T) {
 	const h = 446411577
 	n := len(rpc.LookPeople)
 	o := lookOrder("a12345")
-	if len(o) != n || o[0] != Look(rpc.LookPeople[h%n]) || o[n-1] != Look(rpc.LookPeople[(h+n-1)%n]) {
+	person := func(i int) Look { p := rpc.LookPeople[i]; return Look{Head: p.Head, Top: p.Top, Bottom: p.Bottom} }
+	if len(o) != n || o[0] != person(h%n) || o[n-1] != person((h+n-1)%n) {
 		t.Fatalf("order %v", o)
 	}
 }
@@ -106,7 +107,7 @@ func TestAHeadInOtherClothesIsTaken(t *testing.T) {
 	}
 	order := lookOrder("a" + strconv.FormatInt(id, 10))
 	run(t, d, "UPDATE agents SET look = NULL WHERE id = ?", id)
-	run(t, d, "UPDATE agents SET look = ? WHERE name = 'lead'", Look{order[0].Head, order[1].Top, order[1].Bottom}.Text())
+	run(t, d, "UPDATE agents SET look = ? WHERE name = 'lead'", Look{Head: order[0].Head, Top: order[1].Top, Bottom: order[1].Bottom}.Text())
 	if got := looksOf(t, d)["shop/ui"]; got != order[1] {
 		t.Fatalf("shop/ui took %v, order %v", got, order[:2])
 	}
@@ -125,7 +126,7 @@ func TestTheSameNameInAnotherWorkspaceGetsAnotherHead(t *testing.T) {
 	order := lookOrder("a" + strconv.FormatInt(id, 10))
 	run(t, d, "UPDATE agents SET look = NULL WHERE id = ?", id)
 	run(t, d, "UPDATE agents SET look = ? WHERE id = ?", order[2].Text(), lead)
-	run(t, d, "UPDATE agents SET look = ? WHERE name = 'ui' AND id != ?", Look{order[0].Head, order[1].Top, order[1].Bottom}.Text(), id)
+	run(t, d, "UPDATE agents SET look = ? WHERE name = 'ui' AND id != ?", Look{Head: order[0].Head, Top: order[1].Top, Bottom: order[1].Bottom}.Text(), id)
 	if got := looksOf(t, d); got["blog/ui"] != order[1] {
 		t.Fatalf("blog/ui took %v, order %v: %v", got["blog/ui"], order[:3], got)
 	}
@@ -172,18 +173,23 @@ func TestALookIsSetOfKnownPartsOnlyAndClearedForANewOne(t *testing.T) {
 	register(t, r, "shop")
 	d := boardOf(t, home)
 	given := looksOf(t, d)["shop/lead"]
-	for _, bad := range []any{int64(3), true, "", "x", given.Head, "x/green/navy", given.Head + "/x/navy", given.Head + "/green/x", given.Text() + "/"} {
+	for _, bad := range []any{int64(3), true, "", "x", given.Head, "x/green/navy", given.Head + "/x/navy", given.Head + "/green/x", given.Text() + "/", given.Text() + "/x", given.Text() + "/sweater",
+		given.Text() + "/" + rpc.LookKinds[0] + "/"} {
 		if why, _ := r.SetField("shop/lead", "look", bad); !strings.Contains(why, "look must be") {
 			t.Fatalf("look %v: %q", bad, why)
 		}
 	}
-	other := Look{given.Head, rpc.LookPeople[0].Top, rpc.LookPeople[1].Bottom}
-	save(t, r, other.Text())
-	if got := looksOf(t, d)["shop/lead"]; got != other {
-		t.Fatalf("look %v after setting %v", got, other)
-	}
-	if cfg, err := r.Read("shop/lead"); err != nil || lookText(cfg) != other.Text() {
-		t.Fatalf("the setting reads %v (%v)", cfg["look"], err)
+	for _, other := range []Look{
+		{Head: given.Head, Top: rpc.LookPeople[0].Top, Bottom: rpc.LookPeople[1].Bottom},
+		{Head: given.Head, Top: rpc.LookPeople[0].Top, Bottom: rpc.LookPeople[1].Bottom, Kind: rpc.LookKinds[0]},
+	} {
+		save(t, r, other.Text())
+		if got := looksOf(t, d)["shop/lead"]; got != other {
+			t.Fatalf("look %v after setting %v", got, other)
+		}
+		if cfg, err := r.Read("shop/lead"); err != nil || lookText(cfg) != other.Text() {
+			t.Fatalf("the setting reads %v (%v)", cfg["look"], err)
+		}
 	}
 	save(t, r, nil)
 	if got := looksOf(t, d)["shop/lead"]; got != given {

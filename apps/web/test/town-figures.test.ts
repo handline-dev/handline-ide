@@ -1,7 +1,7 @@
 import { LOOKS } from '@handline/client';
 import { describe, expect, it } from 'vitest';
 import { stageLooks } from '#src/town/crowd.ts';
-import { BOTTOMS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
+import { BOTTOMS, KINDS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
 import type { Person } from '#src/town/model.ts';
 import { lookOf, looksOf } from '#src/town/sheet.ts';
 
@@ -38,5 +38,6 @@ describe('what an agent is drawn as', () => {
   it("has a picture for every look the daemon gives: the same people in the same clothes, in the contract's order", () => {
     expect(PEOPLE.map(({ head, top, bottom }) => ({ head, top, bottom }))).toEqual(LOOKS.people);
     expect(LOOKS.people.every((p) => p.top in TOPS && p.bottom in BOTTOMS)).toBe(true);
+    expect(KINDS).toEqual(LOOKS.kinds);
   });
 });

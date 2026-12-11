@@ -3,7 +3,7 @@
     uv run -q --with pillow --with numpy python tools/sprites/people.py
 
 Writes apps/web/public/town/agents/body/<pose>-<view>.png, the body every person shares, headless, one 48x80 cell a frame, left to
-right; apps/web/public/town/agents/heads/<name>.png, each person's head; and apps/web/src/town/figures.gen.ts: where each frame's head
+right, in its sweater, and body/<kind>/<pose>-<view>.png the same in each other kind of top; apps/web/public/town/agents/heads/<name>.png, each person's head; and apps/web/src/town/figures.gen.ts: where each frame's head
 goes, the people's heads, the colours they can wear, and where each person's figure is. The app puts a person's head on the body, in
 their colours, when it loads them (dress.ts)."""
 import json
@@ -161,6 +161,9 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, 'body'))
     os.makedirs(os.path.join(out, 'heads'))
+    kinds = {k: np.array(Image.open(os.path.join(HERE, f'body-{k}.png')).convert('RGBA')) for k in meta['kinds']}
+    for k in kinds:
+        os.makedirs(os.path.join(out, 'body', k))
     for k in meta['order']:
         shutil.copyfile(os.path.join(HERE, f'{k}-head.png'), os.path.join(out, 'heads', f'{k}.png'))
     placing, figures = [], {name: [] for name in SHEETS}
@@ -168,6 +171,11 @@ def main():
         frames = [(col, face, *frame(body, meta['tops'], col, chair=name == 'chair-front')) for col, face in cells]
         sheet = np.concatenate([f[2][:, ::-1] if right else f[2] for f in frames], axis=1)
         Image.fromarray(sheet).save(os.path.join(out, 'body', f'{name}.png'), optimize=True)
+        for k, worn_body in kinds.items():
+            theirs = [frame(worn_body, meta['tops'], col, chair=name == 'chair-front') for col, _ in cells]
+            assert [t[1:] for t in theirs] == [f[3:] for f in frames], f'{k} is not placed as the sweater is in {name}'
+            Image.fromarray(np.concatenate([t[0][:, ::-1] if right else t[0] for t in theirs], axis=1)).save(
+                os.path.join(out, 'body', k, f'{name}.png'), optimize=True)
         placing.append(f"  '{name}': {{ right: {'true' if right else 'false'}, frames: [{', '.join(f'[{face}, {hy}, {cover}]' for _, face, _, hy, cover in frames)}] }},")
         for k in meta['order']:
             _, face, cell, hy, cover = frames[0]
@@ -195,6 +203,8 @@ def main():
             + palette('TOPS', SWEATER, meta['sweaters'])
             + '/** The colours trousers can be, by name. */\n'
             + palette('BOTTOMS', TROUSERS, meta['trousers']) +
+            '/** The kinds of top a body can wear besides the sweater, each its own sheets (public/town/agents/body/<kind>/). */\n'
+            'export const KINDS: readonly string[] = [' + ', '.join(f"'{k}'" for k in meta['kinds']) + '];\n' +
             '/** Each agents\' sheet, by name: whether it faces right (its heads mirrored), and per frame the head drawn (0 toward us, 1 away,\n'
             ' *  2 to the left), the cell row its top goes on, and how many rows from the cell\'s top the body draws over it again. */\n'
             'export const POSES: Record<string, { right: boolean; frames: readonly (readonly [number, number, number])[] }> = {\n'
