@@ -98,7 +98,8 @@ export function serveClusters(o: {
         loginPath: o.loginPath,
       }),
     // The token stays the same as the master moves: the engine made the master keeps the one it joined with as its own device's.
-    link: (current) => new DaemonClient({ client: 'electron', connect: () => masterTransport(current())(), token: current().master.token }),
+    link: (current, relay) =>
+      new DaemonClient({ client: 'electron', connect: () => masterTransport(current(), relay)(), token: current().master.token }),
     port: freePort,
     promote: promoteEngine,
     changed: () => {

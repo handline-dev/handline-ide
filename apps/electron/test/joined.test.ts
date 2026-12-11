@@ -57,9 +57,11 @@ test('the master found is the highest that answers, asked with the device token 
   );
   const j = joinedOf(user, home)!;
   let asked: unknown[] = [];
-  const m = await findMaster(j, async ({ urls, token, client, floor }) => {
-    asked = [urls, token, client, floor];
-    return { url: 'wss://203.0.113.5:7443/rpc', master: { node: 'm2', number: 3 } };
+  const m = await findMaster(j, {
+    ask: async ({ urls, token, client, floor }) => {
+      asked = [urls, token, client, floor];
+      return { url: 'wss://203.0.113.5:7443/rpc', master: { node: 'm2', number: 3 } };
+    },
   });
   assert.deepEqual(asked, [
     ['ws://studio.tail1.ts.net:7443/rpc', 'wss://203.0.113.5:7443/rpc'],
@@ -68,7 +70,30 @@ test('the master found is the highest that answers, asked with the device token 
     { node: 'm1', number: 2 },
   ]);
   assert.deepEqual(m, { host: '203.0.113.5:7443', fingerprint: FP, token: 'hld_x', device: 'dev_1' });
-  assert.equal(await findMaster(j, async () => null), null);
+  assert.equal(await findMaster(j, { ask: async () => null }), null);
+});
+
+test('the relay door is asked only once no direct door answered, with the same token and floor', async () => {
+  const { user, home } = runnerHome({ master: 'studio.tail1.ts.net:7443', fp: '', token: 'hld_x', device: 'dev_1', node: 'm1', number: 2 });
+  const j = joinedOf(user, home)!;
+  const relay = '127.0.0.1:7443';
+  const asked: unknown[] = [];
+  const answering = (...up: string[]) => ({
+    relay: () => relay,
+    ask: async ({ urls, token, floor }: { urls: string[]; token: string | undefined; floor?: unknown }) => {
+      asked.push([urls, token, floor]);
+      const url = urls.find((u) => up.includes(u));
+      return url ? { url, master: { node: 'm1', number: 2 } } : null;
+    },
+  });
+  const direct = 'ws://studio.tail1.ts.net:7443/rpc';
+  const door = `ws://${relay}/rpc`;
+  assert.equal((await findMaster(j, answering(direct, door)))?.host, 'studio.tail1.ts.net:7443');
+  assert.deepEqual(asked, [[[direct], 'hld_x', { node: 'm1', number: 2 }]]);
+  asked.length = 0;
+  assert.deepEqual(await findMaster(j, answering(door)), { host: relay, fingerprint: null, token: 'hld_x', device: 'dev_1' });
+  assert.deepEqual(asked[1], [[door], 'hld_x', { node: 'm1', number: 2 }]);
+  assert.equal(await findMaster(j, answering()), null);
 });
 
 test("the shell's own connection is this Mac's daemon with the founder's key, and the master it obeys once it is a runner", async () => {
@@ -82,6 +107,7 @@ test("the shell's own connection is this Mac's daemon with the founder's key, an
       local: async () => local,
       key: () => 'founder-key',
       founder: true,
+      relay: () => null,
       remote: (j) => async () => {
         asked.push(j.master.host);
         return remote;

@@ -77,12 +77,14 @@ export interface ShellUpdate {
   updated?: string;
 }
 
-/** One cluster this Mac joined: its name (the master's, else its address), its master's WebSocket and this Mac's device token there,
+/** One cluster this Mac joined: its name (the master's, else its address), its master's WebSocket, the one this Mac's daemon carries
+ * there over the relay (tried once the master's does not answer; absent while that daemon does not run), this Mac's device token there,
  * whether the master answers now, and whether this Mac is that master (promoteCluster). */
 export interface ShellCluster {
   id: string;
   name: string;
   daemon: string;
+  relay?: string;
   token: string;
   reachable: boolean;
   master: boolean;
@@ -167,8 +169,12 @@ export interface ShellApi {
   /** Opens the developer tools of a web tab's page, by its getWebContentsId(); agents are refused that page while they are open. */
   webTabDevTools?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The session a web tab's page on machine `node` of `cluster` ('' for this Mac's own) loads in, readied: persist:preview for a
-   * machine that is this Mac, else that machine's, whose loopback addresses reach it through the cluster's master. */
-  webRoute?(a: { cluster: string; node: string }): Promise<{ ok: true; partition: string } | Fail<'bad_request' | 'unavailable'>>;
+   * machine that is this Mac, else that machine's, whose loopback addresses reach it through the cluster's master. `sameNetworkOnly`: that
+   * machine's last page was refused, as the way there is the relay. */
+  webRoute?(a: {
+    cluster: string;
+    node: string;
+  }): Promise<{ ok: true; partition: string; sameNetworkOnly: boolean } | Fail<'bad_request' | 'unavailable'>>;
   /** The booted iOS simulators and the Android devices adb sees, and whether idb is installed (a simulator is driven through it). */
   deviceList?(): Promise<
     { ok: true; devices: { kind: 'android' | 'ios'; id: string; name: string }[]; idb: boolean } | Fail<'bad_request' | 'unavailable'>

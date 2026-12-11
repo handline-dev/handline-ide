@@ -1,7 +1,7 @@
 // An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types; a press in it takes it over.
 import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
-import type { ScreenInput, ScreenSource } from '@handline/client';
+import { SAME_NETWORK_ONLY, type ScreenInput, type ScreenSource } from '@handline/client';
 import { Hand, Monitor, MousePointerClick, X } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '#src/ui/toast.tsx';
@@ -133,28 +133,30 @@ function Source({
           take={takeIt}
           glow={other ? null : mine ? 'warning' : 'accent'}
         />
-        <span
-          role="status"
-          className={`absolute bottom-36 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-1.5 pl-3 text-xs ${mine ? 'text-warning' : other ? 'text-muted' : 'text-accent'}`}
-        >
-          {mine || other ? (
-            <Hand size={12} aria-hidden />
-          ) : (
-            <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
-          )}
-          {mine ? 'You have it' : other ? `${holder.name} has it` : doing}
-          {!mine && (
-            <button
-              type="button"
-              aria-label="Take over"
-              title="Take over"
-              onClick={() => void takeIt()}
-              className="rounded-full p-0.5 text-muted hover:text-text"
-            >
-              <X size={12} aria-hidden />
-            </button>
-          )}
-        </span>
+        {w.failed !== SAME_NETWORK_ONLY && (
+          <span
+            role="status"
+            className={`absolute bottom-36 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface py-1 pr-1.5 pl-3 text-xs ${mine ? 'text-warning' : other ? 'text-muted' : 'text-accent'}`}
+          >
+            {mine || other ? (
+              <Hand size={12} aria-hidden />
+            ) : (
+              <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
+            )}
+            {mine ? 'You have it' : other ? `${holder.name} has it` : doing}
+            {!mine && (
+              <button
+                type="button"
+                aria-label="Take over"
+                title="Take over"
+                onClick={() => void takeIt()}
+                className="rounded-full p-0.5 text-muted hover:text-text"
+              >
+                <X size={12} aria-hidden />
+              </button>
+            )}
+          </span>
+        )}
       </div>
     </div>
   );

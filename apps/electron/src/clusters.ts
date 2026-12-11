@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { masterOf, type DaemonClient } from '@handline/client';
-import { joinLink, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
+import { joinLink, loopbackDoor, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import { nodeIdOf, type Joined } from '#src/joined.ts';
 import type { Cmd } from '#src/owner.ts';
 import type { OwnJoin } from '#src/own-join.ts';
@@ -20,6 +20,7 @@ export interface Engine {
   close(): void;
   readonly state: string;
   readonly reason: string;
+  onChange(f: () => void): void;
 }
 
 /** The shell's connection to a cluster's master with the engine's device token. */
@@ -40,7 +41,7 @@ export interface ClusterDeps {
   /** Listens on `port` to serve as master once made it; none for a cluster kept without one. */
   engine(home: string, port: number | undefined): Engine;
   /** Each connect goes by what the home holds then: a master that moved, or this Mac's engine made it. */
-  link(current: () => Joined): MasterLink;
+  link(current: () => Joined, relay: () => string | null): MasterLink;
   /** The mark the engine's runner leaves once its master no longer knows this Mac's device, with the worktrees whose work it could
    * not push; null for none. */
   removed(home: string): { kept: string[] } | null;
@@ -117,16 +118,17 @@ export class Clusters {
       id: l.id,
       name: names.get(l.id) || l.joined.master.host,
       daemon: masterUrl(l.joined.master),
+      ...relayOf(relayDoor(l)),
       token: l.joined.master.token,
       reachable: l.link.state === 'open',
       master: !!l.joined.led,
     }));
   }
 
-  /** What cluster `id`'s engine home joined, now, and this Mac's node id there; null for a cluster not joined. */
-  engine(id: string): { joined: Joined; node: string } | null {
+  /** What cluster `id`'s engine home joined, now, and this Mac's node id there, and its relay door now; null for a cluster not joined. */
+  engine(id: string): { joined: Joined; node: string; relay: string | null } | null {
     const l = this.live.get(id);
-    return l ? { joined: l.joined, node: nodeIdOf(l.home) } : null;
+    return l ? { joined: l.joined, node: nodeIdOf(l.home), relay: relayDoor(l) } : null;
   }
 
   /** Each joined cluster's link to its master. */
@@ -134,13 +136,23 @@ export class Clusters {
     return [...this.live.values()].map((l) => l.link);
   }
 
-  /** The doors the page may open, each with the certificate it pins: every cluster's master and the owner's machines it named. */
+  /** A daemon whose relay door the list carries started or stopped. */
+  daemonChanged(): void {
+    this.d.changed();
+  }
+
+  /** The doors the page may open, each with the certificate it pins: every cluster's master and the owner's machines it named, and the
+   * engines' relay doors. */
   doors(): Door[] {
     const own = this.d.own?.joined();
-    return [...(own ? [own] : []), ...[...this.live.values()].map((l) => l.joined)].flatMap((j) => [
-      { addr: j.master.host, fp: j.master.fingerprint ?? '' },
-      ...j.doors,
-    ]);
+    const live = [...this.live.values()];
+    return [
+      ...[...(own ? [own] : []), ...live.map((l) => l.joined)].flatMap((j) => [
+        { addr: j.master.host, fp: j.master.fingerprint ?? '' },
+        ...j.doors,
+      ]),
+      ...live.flatMap((l) => (l.port && !l.joined.led ? [{ addr: loopbackDoor(l.port), fp: '' }] : [])),
+    ];
   }
 
   /** Joins the link's cluster: the first join takes this Mac's own home (OwnJoin), a later one (or one on a master of others' machines)
@@ -267,7 +279,10 @@ export class Clusters {
     this.say(home);
     const engine = this.d.engine(home, port);
     const now = { joined }; // the link reads it at each connect, so it exists before the link
-    const link = this.d.link(() => now.joined);
+    const link = this.d.link(
+      () => now.joined,
+      () => relayDoor({ engine, port, joined: now.joined }),
+    );
     const l: Live = Object.assign(now, {
       id,
       home,
@@ -278,6 +293,7 @@ export class Clusters {
       promoting: false,
     });
     this.live.set(id, l);
+    engine.onChange(() => this.live.get(id) === l && this.d.changed());
     link.onState((s) => {
       l.joined = this.d.joined(home, port) ?? l.joined;
       if (s === 'open') this.learnName(id, link);
@@ -366,6 +382,14 @@ export class Clusters {
     fs.rmSync(home, { recursive: true, force: true });
   }
 }
+
+/** Where an engine's daemon carries a connection to its master over the relay; null while it does not run, so the device token is not
+ * sent to whatever else took its port, and once it is the master itself. */
+const relayDoor = (l: Pick<Live, 'engine' | 'port' | 'joined'>): string | null =>
+  l.port && !l.joined.led && l.engine.state === 'running' ? loopbackDoor(l.port) : null;
+
+/** A cluster's relay door, as the page opens it. */
+export const relayOf = (door: string | null): Pick<ShellCluster, 'relay'> => (door ? { relay: `ws://${door}/rpc` } : {});
 
 /** The node of the master an engine obeys: its link's hello, or what its home kept of it before that answered. */
 const masterNodeOf = (l: Live): string => masterOf(l.link.hello)?.node ?? l.joined.floor?.node ?? '';

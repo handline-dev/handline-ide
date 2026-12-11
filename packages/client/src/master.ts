@@ -28,6 +28,9 @@ export function belowFloor(gate: ClientOptions['master'], hello: HelloResult): v
 /** How long one machine is given to answer while the app looks for the master. */
 export const ASK_MS = 10_000;
 
+/** How long a direct door is given where the relay is tried after it: the look and the relay's own opening fit in one reconnect try. */
+export const DIRECT_MS = 3_000;
+
 /** Says hello at each url at once with token, and answers the one whose master outranks the others and is not below `floor`; null when
  * none answers so. */
 export type MasterAsk = {

@@ -2,7 +2,7 @@
 // node.status, the master last joined and the highest master number seen. The device token stays the one this browser paired with:
 // the board's copy carries it to the new master.
 import type { KV } from '@handline/app-core/shared';
-import { above, highestMaster, isTailscaleHost, type MasterSays, type Node, type Transport } from '@handline/client';
+import { above, DIRECT_MS, highestMaster, isTailscaleHost, type MasterSays, type Node, type Transport } from '@handline/client';
 
 export type Kept = {
   /** Each machine's door, as a WebSocket url. */
@@ -67,31 +67,88 @@ export function higher(seen: Kept['master'], said: MasterSays, name?: string): N
   return { ...said, name: name ?? (seen?.node === said.node ? seen.name : '') };
 }
 
-/** The page's connect: the master it last joined, else the kept machine that answers as the highest master not below the one seen. */
-export function masterConnect(o: { url: string; kept: () => Kept; open: (url: string) => Promise<Transport>; token: string | undefined }) {
+type Open = (url: string) => Promise<Transport>;
+
+/** `t`, given up on after `ms`; one that opens later is closed. */
+export function within(t: Promise<Transport>, ms: number): Promise<Transport> {
+  return new Promise((resolve, reject) => {
+    let over = false;
+    const timer = setTimeout(() => {
+      over = true;
+      reject(new Error('no answer'));
+    }, ms);
+    t.then((got) => (over ? got.close() : resolve(got)), reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** `direct`, and when it fails, the master over the relay through this Mac's daemon (`relay`, asked then; null for none), else the
+ * first reason. */
+export async function orRelay(o: {
+  direct: () => Promise<Transport>;
+  relay: () => string | null;
+  open: Open;
+}): Promise<{ transport: Transport; relayed: boolean }> {
+  try {
+    return { transport: await o.direct(), relayed: false };
+  } catch (e) {
+    const relay = o.relay();
+    if (!relay) throw e;
+    const transport = await o.open(relay).catch(() => {
+      throw e;
+    });
+    return { transport, relayed: true };
+  }
+}
+
+/** The page's connect: the master it last joined, else the kept machine that answers as the highest master not below the one seen, else
+ * the master over the relay. `at` is the url of the master joined, null over the relay, whose door is no master's address. */
+export function masterConnect(o: {
+  url: string;
+  kept: () => Kept;
+  open: Open;
+  token: string | undefined;
+  relay?: () => string | null;
+  directMs?: number;
+}) {
   let at = o.kept().last ?? o.url;
   let refused: string | null = null;
+  let relayed = false;
+  const relay = () => o.relay?.() ?? null;
+  // A door off this network may never answer: where the relay is tried next, it is given up on.
+  const open: Open = o.relay ? (u) => within(o.open(u), o.directMs ?? DIRECT_MS) : o.open;
   return {
-    at: () => at,
-    below: () => void (refused = at),
+    at: () => (relayed ? null : at),
+    below: () => {
+      if (!relayed) refused = at;
+    },
     connect: async (): Promise<Transport> => {
-      const skip = refused;
-      refused = null;
-      if (skip !== at) {
-        try {
-          return await o.open(at);
-        } catch (e) {
-          const found = await look(at);
-          if (!found) throw e;
-        }
-      } else if (!(await look(skip))) throw new Error('no device answers as master');
-      return o.open(at);
+      const got = await orRelay({ direct, relay, open: o.open });
+      relayed = got.relayed;
+      return got.transport;
     },
   };
+  async function direct(): Promise<Transport> {
+    const skip = refused;
+    refused = null;
+    // The relay door was this Mac's own door while it was the master, so the page may have kept it.
+    if (at === relay()) {
+      if (!(await look(at))) throw new Error('no device answers as master');
+    } else if (skip !== at) {
+      try {
+        return await open(at);
+      } catch (e) {
+        const found = await look(at);
+        if (!found) throw e;
+      }
+    } else if (!(await look(skip))) throw new Error('no device answers as master');
+    return open(at);
+  }
   async function look(past: string): Promise<boolean> {
-    const others = o.kept().urls.filter((u) => u !== past);
+    const door = relay();
+    const others = o.kept().urls.filter((u) => u !== past && u !== door);
+    const askMs = o.relay ? (o.directMs ?? DIRECT_MS) : undefined;
     const best = others.length
-      ? await highestMaster({ urls: others, open: o.open, token: o.token, client: 'web-pc', floor: o.kept().master })
+      ? await highestMaster({ urls: others, open: o.open, token: o.token, client: 'web-pc', floor: o.kept().master, askMs })
       : null;
     if (best) at = best.url;
     return !!best;
@@ -110,6 +167,12 @@ export class Machines {
     this.k = keptFor(store, url);
   }
   get = (): Kept => this.k;
+  /** The master over the relay (ShellCluster.relay), as the desktop shell last said it; never kept. */
+  relay = (): string | null => this.relayAt;
+  private relayAt: string | null = null;
+  relaySaid(url: string | undefined): void {
+    this.relayAt = url ?? null;
+  }
   subscribe = (f: () => void): (() => void) => {
     this.listeners.add(f);
     return () => void this.listeners.delete(f);
@@ -119,9 +182,9 @@ export class Machines {
     keep(this.store, this.url, k);
     for (const f of this.listeners) f();
   }
-  /** A hello at `at` named this master. */
-  joined(at: string, said: MasterSays): void {
-    this.set({ ...this.k, last: at, master: higher(this.k.master, said) });
+  /** A hello at `at` (null: over the relay) named this master. */
+  joined(at: string | null, said: MasterSays): void {
+    this.set({ ...this.k, last: at ?? this.k.last, master: higher(this.k.master, said) });
   }
   /** node.status: every door, and the master's name. */
   seen(st: { master: { id: string; number: number }; nodes: Node[] }): void {

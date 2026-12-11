@@ -6,14 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import { setMinSize } from '#src/window-min.ts';
-import { DaemonClient } from '@handline/client';
-import { unixSocketTransport } from '@handline/client-node';
+import type { DaemonClient } from '@handline/client';
 import { drawsTray, inBackground } from '#src/background.ts';
 import { setMenu } from '#src/menu.ts';
 import { Desk } from '#src/desk.ts';
 import { deskPorts } from '#src/desk-app.ts';
 import { liveOf, openTo } from '#src/live-window.ts';
-import { ownConnection } from '#src/joined.ts';
+import { ownRelay, shellClient } from '#src/shell-client.ts';
 import { pageBoard } from '#src/page-board.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
 import { chooseFolder, serveFolderPick } from '#src/folder-pick.ts';
@@ -221,12 +220,10 @@ function handleDevices(origin: string): void {
   handleMacAccess(origin);
 }
 
-/** The shell's own connection: this Mac's daemon, or the master it obeys once it is a runner. */
-const shellClient = (): DaemonClient =>
-  new DaemonClient({
-    client: 'electron',
-    ...ownConnection({ userHome: os.homedir(), home, local: () => unixSocketTransport(socket), key: founderKey, founder: !outsideHome() }),
-  });
+/** This Mac's own relay door, which the shell's connection and the window may reach its master through. */
+const ownDoor = ownRelay(listen);
+const ownWeb = { home, listen, relay: ownDoor.relay };
+const openClient = () => shellClient({ home, socket, founder: !outsideHome(), key: founderKey, relay: ownDoor.relay });
 
 /** The login shell's PATH, asked at each daemon start, so a restart picks up a tool installed since (its installer changes it). */
 const loginPath = async () => {
@@ -356,7 +353,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const release = lateRelease();
     const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
     // The shell's own calls (an agent's worktree, the badge); before the clusters, which ask it at once on a Mac whose own home joined a master.
-    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
+    const client = serveAppState(openClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
     const { clusters, follow } = serveClusters({
       origin,
       home,
@@ -371,7 +368,7 @@ if (!app.requestSingleInstanceLock({ background })) {
         joinedChanged();
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
-      own: { client: () => client, daemon: () => own, follow: () => board.follow(live()) },
+      own: { client: () => client, daemon: () => own, follow: () => board.follow(live()), relay: ownDoor.relay },
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start();
@@ -399,6 +396,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       update: () => trayUpdate(flow),
       follow: f && (() => trayFollow(f)),
     });
+    ownDoor.follow(own, () => clusters.daemonChanged());
     // The release channel's updater starts later; a look before then finds nothing.
     let lookRelease = async (): Promise<UpdateLooked | null> => null;
     handleConnection(origin, own, { f, release: () => lookRelease() });
@@ -406,7 +404,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     ipcMain.handle(CHANNELS.minSize, (e, arg) =>
       setMinSize({ e, origin, arg, apply: (w, h) => BrowserWindow.fromWebContents(e.sender)?.setMinimumSize(w, h) }),
     );
-    const webAct = handlePreview(origin, client, { home, listen, token: () => own.token(), engine: (id) => clusters.engine(id) });
+    const webAct = handlePreview(origin, client, { ...ownWeb, token: own.token, engine: (id) => clusters.engine(id) });
     handleDevices(origin);
     handleFounderCalls(origin, client, app.getPath('temp'));
     const composer = new Composer(origin, { env: editorEnv, tmp: app.getPath('temp') });

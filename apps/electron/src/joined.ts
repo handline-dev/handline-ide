@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ASK_MS,
+  DIRECT_MS,
   DaemonClient,
   highestMaster,
   listenerUrl,
@@ -87,17 +88,30 @@ export function ledOf(userHome: string, home: string, door: string): Joined | nu
 const open = (url: string, fp: string): Promise<Transport> => (fp ? pinnedWebSocketTransport(url, fp) : webSocketTransport(url));
 
 /** Says hello at the master it obeys and at each of the owner's machines at once, each certificate pinned, and answers the one that
- * is master with the highest number, not below the one obeyed; null when none answers so. */
-export async function findMaster(j: Joined, ask = highestMaster): Promise<Master | null> {
+ * is master with the highest number, not below the one obeyed; when none answers so, the one behind `relay`, the home's relay door
+ * (its daemon's loopback port, docs/relay.md); null when that is not one either. */
+export async function findMaster(
+  j: Joined,
+  { relay = () => null, ask = highestMaster }: { relay?: () => string | null; ask?: typeof highestMaster } = {},
+): Promise<Master | null> {
+  const direct = await askAt(j, [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors], {
+    ask,
+    askMs: relay() ? DIRECT_MS : ASK_MS,
+  });
+  const door = direct ? null : relay(); // asked now: the direct doors took a while
+  return direct ?? (door ? askAt(j, [{ addr: door, fp: '' }], { ask, askMs: DIRECT_MS }) : null);
+}
+
+async function askAt(j: Joined, doors: Door[], { ask, askMs }: { ask: typeof highestMaster; askMs: number }): Promise<Master | null> {
   const fps = new Map<string, string>();
-  for (const d of [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors])
-    fps.set(listenerUrl(d.addr, { pinned: d.fp !== '' }), d.fp);
+  for (const d of doors) fps.set(listenerUrl(d.addr, { pinned: d.fp !== '' }), d.fp);
   const best = await ask({
     urls: [...fps.keys()],
     open: (url) => open(url, fps.get(url) ?? ''),
     token: j.master.token,
     client: 'electron',
     floor: j.floor,
+    askMs,
   });
   if (!best) return null;
   const fp = fps.get(best.url) ?? '';
@@ -122,9 +136,10 @@ export async function masterNodeAt(host: string, fp: string, askMs = ASK_MS): Pr
   }
 }
 
-/** The shell's own connection to the master: each connect looks for it again, so it follows the master when it moves. */
-export const masterTransport = (j: Joined) => async (): Promise<Transport> => {
-  const m = await findMaster(j);
+/** The shell's own connection to the master: each connect looks for it again, so it follows the master when it moves. `relay`
+ * is the home's relay door then, null while its daemon does not run. */
+export const masterTransport = (j: Joined, relay: () => string | null) => async (): Promise<Transport> => {
+  const m = await findMaster(j, { relay });
   if (!m) throw new Error('no master answers');
   return open(listenerUrl(m.host, { pinned: m.fingerprint !== null }), m.fingerprint ?? '');
 };
@@ -138,6 +153,8 @@ export function ownConnection(o: {
   local: () => Promise<Transport>;
   key: () => string | null;
   founder: boolean;
+  /** The home's relay door (masterTransport). */
+  relay: () => string | null;
   remote?: typeof masterTransport;
 }) {
   const remote = o.remote ?? masterTransport;
@@ -145,7 +162,7 @@ export function ownConnection(o: {
   return {
     connect: (): Promise<Transport> => {
       chosen = joinedOf(o.userHome, o.home);
-      return chosen ? remote(chosen)() : o.local();
+      return chosen ? remote(chosen, o.relay)() : o.local();
     },
     key: () => (chosen ? null : o.key()),
     token: () => chosen?.master.token,

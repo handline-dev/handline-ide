@@ -16,7 +16,7 @@ import {
   type WebPreferences,
 } from 'electron';
 import type { DaemonClient } from '@handline/client';
-import type { Fail, ShellWebTabNotice } from '@handline/app-core/shared';
+import type { Fail, ShellApi, ShellWebTabNotice } from '@handline/app-core/shared';
 import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
@@ -267,12 +267,15 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
 /** The clusters this Mac is in now: a left one's machine sessions go (web-machines.ts keep). */
 export const keepMachines = (clusters: ReadonlySet<string>) => machines?.keep(clusters);
 
-/** The partition a page on a cluster's machine loads in. */
-async function route(all: WebMachines, arg: unknown): Promise<{ ok: true; partition: string } | Fail<'bad_request' | 'unavailable'>> {
+type ShellRoute = Awaited<ReturnType<NonNullable<ShellApi['webRoute']>>>;
+
+/** The partition a page on a cluster's machine loads in, and whether its last connection was refused as same network only. */
+async function route(all: WebMachines, arg: unknown): Promise<ShellRoute> {
   const { cluster, node } = (arg ?? {}) as { cluster?: unknown; node?: unknown };
   if (typeof cluster !== 'string' || typeof node !== 'string') return bad('a cluster and a node');
   try {
-    return { ok: true, partition: await all.route(cluster, node) };
+    const partition = await all.route(cluster, node);
+    return { ok: true, partition, sameNetworkOnly: all.sameNetworkOnly(cluster, node) };
   } catch (err) {
     return { ok: false, code: 'unavailable', message: err instanceof Error ? err.message : String(err) };
   }

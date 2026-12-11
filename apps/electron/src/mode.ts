@@ -187,6 +187,9 @@ export function joinLink(i: OfferInput): string {
   return `handline://pair?${q.toString()}`;
 }
 
+/** The loopback door of a home's daemon at its port: a master's own, or a runner's way to its master over the relay (docs/relay.md). */
+export const loopbackDoor = (port: number | string): string => `127.0.0.1:${port}`;
+
 /** Where the window reaches the master. */
 export const masterUrl = (m: Master): string => listenerUrl(m.host, { pinned: m.fingerprint !== null });
 

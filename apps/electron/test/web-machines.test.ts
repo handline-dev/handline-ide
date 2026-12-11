@@ -43,6 +43,31 @@ test('a page on this Mac loads in its own session; one on another machine in tha
   assert.ok(!m.attachable(partitionOf('c1', 'other')));
 });
 
+test('a machine whose pages are refused as same network only says so until a connection opens', async () => {
+  const answers = [new Error('403: same network only'), new Error('503: mini is offline'), new Error('409: same network only'), null];
+  let dial: (port: number) => Promise<unknown> = () => Promise.resolve();
+  const m = new WebMachines({
+    self: () => '',
+    dial: async () => {
+      const e = answers.shift();
+      if (e) throw e;
+      return new net.Socket();
+    },
+    listen: async (d) => {
+      dial = d;
+      return { port: 9000, close: () => undefined };
+    },
+    session: () => ({ setProxy: async () => undefined, clearStorageData: async () => undefined }),
+  });
+  await m.route('c1', 'mini');
+  const said: boolean[] = [];
+  while (answers.length) {
+    await dial(80).catch(() => undefined);
+    said.push(m.sameNetworkOnly('c1', 'mini'));
+  }
+  assert.deepEqual(said, [true, false, true, false]);
+});
+
 test('the proxy sends only loopback addresses through the forwarder', () => {
   assert.deepEqual(proxyOf(5), { mode: 'fixed_servers', proxyRules: 'socks5://127.0.0.1:5', proxyBypassRules: '*;<-loopback>' });
 });
@@ -149,10 +174,23 @@ test('a joined cluster’s door is its current master’s, with the token it joi
     home: '/nowhere',
     listen: '100.1.2.3:7443',
     token: () => 'own',
-    engine: (id: string) => (id === 'c1' ? { joined: joined('old:1'), node: 'air' } : null),
+    engine: (id: string) => (id === 'c1' ? { joined: joined('old:1'), node: 'air', relay: '127.0.0.1:50100' } : null),
+    relay: () => null,
     find: async (j: Joined) => ({ ...j.master, host: 'moved:2', fingerprint: 'ee' }),
   };
   assert.deepEqual(await doorOf(deps, 'c1'), { host: 'moved:2', fp: 'ee', token: 'tok' });
+  const asked: unknown[] = [];
+  await doorOf(
+    {
+      ...deps,
+      find: async (j, o) => {
+        asked[0] = o?.relay?.();
+        return j.master;
+      },
+    },
+    'c1',
+  );
+  assert.equal(asked[0], '127.0.0.1:50100');
   assert.deepEqual(await doorOf(deps, OWN), { host: '127.0.0.1:7443', fp: '', token: 'own' });
   await assert.rejects(doorOf(deps, 'c2'), /not joined/);
   await assert.rejects(doorOf({ ...deps, token: () => null }, OWN), /not paired/);
@@ -165,7 +203,8 @@ test('a connection that fails through a kept door looks for the master again', a
     home: '/nowhere',
     listen: undefined,
     token: () => null,
-    engine: () => ({ joined: joined('a:1'), node: 'air' }),
+    engine: () => ({ joined: joined('a:1'), node: 'air', relay: null }),
+    relay: () => null,
     find: async (j: Joined) => ({ ...j.master, host: `m${++finds}:1` }),
   };
   const hosts: string[] = [];
@@ -177,4 +216,24 @@ test('a connection that fails through a kept door looks for the master again', a
   await m.dial('c1', 'mini', 80);
   await m.dial('c1', 'mini', 80);
   assert.deepEqual(hosts, ['m1:1', 'm1:1', 'm2:1']);
+});
+
+test('a relay door is looked up anew for each connection, so a stopped daemon’s port is not dialled again', async () => {
+  let finds = 0;
+  const deps = {
+    home: '/nowhere',
+    listen: undefined,
+    token: () => null,
+    engine: () => ({ joined: joined('a:1'), node: 'air', relay: '127.0.0.1:50100' }),
+    relay: () => null,
+    find: async (j: Joined) => (finds++ ? null : { ...j.master, host: '127.0.0.1:50100', fingerprint: null }),
+  };
+  const hosts: string[] = [];
+  const m = machineDeps(deps, async (at) => {
+    hosts.push(at.host);
+    throw new Error('403: same network only');
+  });
+  await assert.rejects(m.dial('c1', 'mini', 80), /same network only/);
+  await assert.rejects(m.dial('c1', 'mini', 80), /no master answers/);
+  assert.deepEqual(hosts, ['127.0.0.1:50100']);
 });

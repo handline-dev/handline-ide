@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DaemonClient, memoryPair, PROTOCOL, type MasterSays, type Node, type Transport } from '@handline/client';
 import type { KV } from '@handline/app-core/shared';
-import { doorUrl, higher, keep, keptFor, masterConnect, withNodes, type Kept } from '#src/connection/cluster.ts';
+import { doorUrl, higher, keep, keptFor, Machines, masterConnect, withNodes, type Kept } from '#src/connection/cluster.ts';
 import { daemonUrl } from '#src/connection/daemon.ts';
 
 // Machines by url, each answering hello as the master it names (null: a daemon that names none); a url left out does not answer.
@@ -119,5 +119,96 @@ describe('the page connect', () => {
     const { open } = machines({ b: null });
     const m = masterConnect({ url: 'a', kept: () => ({ urls: ['a', 'b'], last: null, master: null }), open, token: 't' });
     await expect(m.connect()).rejects.toThrow('a does not answer');
+  });
+
+  const M = { node: 'n-a', number: 2 };
+  const over = (at: Record<string, MasterSays | null>, relay: string | null = 'relay') => {
+    const kept: Kept = { urls: ['a', 'b'], last: 'a', master: { ...M, name: 'studio' } };
+    const net = machines(at);
+    return { ...net, m: masterConnect({ url: 'a', kept: () => kept, open: net.open, token: 't', relay: () => relay }) };
+  };
+
+  it('goes over the relay only when no kept machine answers, and back to the master when it does', async () => {
+    const at: Record<string, MasterSays | null> = { a: M, relay: M };
+    const { m, opened } = over(at);
+    await m.connect();
+    expect(opened).toEqual(['a']);
+    delete at.a;
+    opened.length = 0;
+    await m.connect();
+    expect(opened).toEqual(['a', 'b', 'relay']);
+    expect(m.at()).toBeNull();
+    at.a = M;
+    await m.connect();
+    expect(m.at()).toBe('a');
+  });
+
+  it('fails with the first reason when the relay door closes at once or is none', async () => {
+    await expect(over({}).m.connect()).rejects.toThrow('a does not answer');
+    const none = over({ relay: M }, null);
+    await expect(none.m.connect()).rejects.toThrow('a does not answer');
+    expect(none.opened).not.toContain('relay');
+  });
+
+  it('does not wait on a master that never answers when there is the relay, and closes it if it opens later', async () => {
+    const { open } = machines({ relay: M });
+    const [late] = memoryPair();
+    let closed = false;
+    late.close = () => void (closed = true);
+    let answer: (t: Transport) => void = () => {};
+    const m = masterConnect({
+      url: 'a',
+      kept: () => ({ urls: ['a'], last: null, master: null }),
+      open: (u) => (u === 'a' ? new Promise((r) => (answer = r)) : open(u)),
+      token: 't',
+      relay: () => 'relay',
+      directMs: 5,
+    });
+    await m.connect();
+    expect(m.at()).toBeNull();
+    answer(late);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(closed).toBe(true);
+  });
+
+  it('reaches the relay within one reconnect try when the master stops answering', async () => {
+    let gone = false;
+    const net = machines({ a: M, relay: M });
+    const m = masterConnect({
+      url: 'a',
+      kept: () => ({ urls: ['a', 'b'], last: null, master: null }),
+      open: (u) => (gone && u !== 'relay' ? new Promise(() => {}) : net.open(u)),
+      token: 't',
+      relay: () => 'relay',
+      directMs: 30,
+    });
+    let cut: Transport | undefined;
+    const connect = async () => (cut = await m.connect());
+    const client = new DaemonClient({ client: 'web-pc', connect, reconnect: { minMs: 1, maxMs: 1, tryMs: 100 } });
+    await client.start();
+    gone = true;
+    const back = new Promise<void>((r) => client.onState((s) => s === 'open' && r()));
+    cut!.close();
+    await back;
+    expect(m.at()).toBeNull();
+    client.close();
+  });
+
+  it('does not take the relay door, kept from when this Mac was the master, for a master door', async () => {
+    const net = machines({ relay: M, b: M });
+    const kept: Kept = { urls: ['relay', 'b'], last: 'relay', master: null };
+    const m = masterConnect({ url: 'b', kept: () => kept, open: net.open, token: 't', relay: () => 'relay' });
+    await m.connect();
+    expect(m.at()).toBe('b');
+    expect(net.opened).not.toContain('relay');
+  });
+
+  it('keeps no relay door: a hello over it names the master, and the one last joined stays', () => {
+    const s = memory();
+    const k = new Machines(s, 'ws://a/rpc');
+    k.joined('ws://a/rpc', M);
+    k.joined(null, { node: 'n-b', number: 3 });
+    expect(k.get()).toMatchObject({ urls: ['ws://a/rpc'], last: 'ws://a/rpc', master: { node: 'n-b', number: 3 } });
   });
 });

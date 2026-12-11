@@ -12,8 +12,10 @@ export interface DoorDeps {
   listen: string | undefined;
   /** The device token the app paired for itself there. */
   token(): string | null;
-  /** A joined cluster's engine: what it joined and this Mac's node id there. */
-  engine(id: string): { joined: Joined; node: string } | null;
+  /** A joined cluster's engine: what it joined and this Mac's node id and its relay door there. */
+  engine(id: string): { joined: Joined; node: string; relay: string | null } | null;
+  /** The own home's relay door, once it is a runner; null while its daemon does not run. */
+  relay(): string | null;
   find?: typeof findMaster;
 }
 
@@ -21,9 +23,10 @@ export interface DoorDeps {
  * once it is a runner. */
 export async function doorOf(d: DoorDeps, cluster: string): Promise<PortDoor> {
   const find = d.find ?? findMaster;
-  const joined = cluster === OWN ? joinedOf(os.homedir(), d.home) : (d.engine(cluster)?.joined ?? null);
+  const engine = cluster === OWN ? null : d.engine(cluster);
+  const joined = cluster === OWN ? joinedOf(os.homedir(), d.home) : (engine?.joined ?? null);
   if (joined) {
-    const m = await find(joined);
+    const m = await find(joined, { relay: () => (cluster === OWN ? d.relay() : (d.engine(cluster)?.relay ?? null)) });
     if (!m) throw new Error('no master answers');
     return { host: m.host, fp: m.fingerprint ?? '', token: joined.master.token };
   }
@@ -42,7 +45,9 @@ export function machineDeps(d: DoorDeps, open = openPort): Pick<MachineDeps, 'se
     if (!p) {
       p = doorOf(d, cluster);
       found.set(cluster, p);
-      p.catch(() => found.get(cluster) === p && found.delete(cluster));
+      const drop = () => found.get(cluster) === p && found.delete(cluster);
+      // A relay door is asked for anew each time: its daemon may have stopped, and the master may answer directly.
+      p.then((at) => at.host.startsWith('127.0.0.1:') && drop(), drop);
     }
     return p;
   };

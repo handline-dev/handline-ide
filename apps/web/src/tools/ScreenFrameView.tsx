@@ -2,12 +2,13 @@
 // pointer, wheel and keys go in. Keys reach a hidden text field, so text an input method makes (Korean, accents) goes in as it is
 // committed: a key that types nothing goes as a key event, typed text as text.
 import { useScreenInput, type Watched } from '@handline/app-data';
-import type { ScreenSource } from '@handline/client';
+import { SAME_NETWORK_ONLY, type ScreenSource } from '@handline/client';
 import { useRef, type PointerEvent, type WheelEvent, type KeyboardEvent, type ClipboardEvent, type SyntheticEvent } from 'react';
 import { useSize } from '#src/ui/useSize.ts';
 import { Maximize } from 'lucide-react';
 import { fitOf, keyOf, mouseOf, toFrame, viewFit } from '#src/tools/screenInput.ts';
 import { useScreenZoom } from '#src/tools/screenZoom.ts';
+import { SameNetworkOnly } from '#src/tools/SameNetworkOnly.tsx';
 import { ScreenMarks } from '#src/tools/ScreenMarks.tsx';
 
 const MOVE_MS = 50; // pointer moves sent at most this often
@@ -158,7 +159,7 @@ export function ScreenFrameView({
         )}
         {!frame && (
           <span className="absolute inset-0 grid place-items-center text-xs text-muted">
-            {watched.failed || (watched.ended ? 'Closed' : '')}
+            {watched.failed === SAME_NETWORK_ONLY ? <SameNetworkOnly /> : watched.failed || (watched.ended ? 'Closed' : '')}
           </span>
         )}
         {frame && !holds && <ScreenMarks action={watched.action} fit={fit} />}

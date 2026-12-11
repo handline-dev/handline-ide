@@ -1,6 +1,7 @@
 // Which session a web tab's page loads in: this Mac's own (persist:preview) for a server here, else that machine's, whose loopback
 // addresses go through a SOCKS5 forwarder (port-socks.ts) to the cluster master's door (port-tunnel.ts). Keyed by ids, never names.
 import type { Duplex } from 'node:stream';
+import { SAME_NETWORK_ONLY } from '@handline/client';
 import type { Socks } from '#src/port-socks.ts';
 
 export const PARTITION = 'persist:preview';
@@ -41,6 +42,8 @@ interface Machine {
   cluster: string;
   ready: Promise<string>;
   socks: Promise<Socks>;
+  /** The last connection was refused because the machine is reached over the relay only. */
+  sameNetworkOnly: boolean;
 }
 
 export class WebMachines {
@@ -57,18 +60,33 @@ export class WebMachines {
     const partition = partitionOf(cluster, node);
     const had = this.machines.get(partition);
     if (had) return had.ready;
-    const socks = this.d.listen((port) => this.d.dial(cluster, node, port));
+    const dial = async (port: number) => {
+      try {
+        const up = await this.d.dial(cluster, node, port);
+        m.sameNetworkOnly = false;
+        return up;
+      } catch (e) {
+        m.sameNetworkOnly = e instanceof Error && e.message.endsWith(SAME_NETWORK_ONLY); // openPort: "<status>: <the door's line>"
+        throw e;
+      }
+    };
+    const socks = this.d.listen(dial);
     const ready = socks.then(async (s) => {
       await this.d.session(partition).setProxy(proxyOf(s.port));
       return partition;
     });
-    const m = { cluster, ready, socks };
+    const m: Machine = { cluster, ready, socks, sameNetworkOnly: false };
     this.machines.set(partition, m);
     ready.catch(() => {
       if (this.machines.get(partition) === m) this.machines.delete(partition);
       void socks.then((s) => s.close()).catch(() => undefined);
     });
     return ready;
+  }
+
+  /** Whether pages on (cluster, node) were refused as same network only, at the last connection. */
+  sameNetworkOnly(cluster: string, node: string): boolean {
+    return this.machines.get(partitionOf(cluster, node))?.sameNetworkOnly ?? false;
   }
 
   /** Whether a webview may attach in `partition`: the own one, or a machine's readied one. */

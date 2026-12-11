@@ -7,6 +7,7 @@ import { app } from 'electron';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { DaemonClient, masterOf } from '@handline/client';
 import { joinedOf, masterTransport } from '#src/joined.ts';
+import { relayOf } from '#src/clusters.ts';
 import { masterUrl } from '#src/mode.ts';
 import type { Own } from '#src/own.ts';
 import { OwnJoin } from '#src/own-join.ts';
@@ -18,6 +19,8 @@ export interface OwnAround {
   client(): Pick<DaemonClient, 'call' | 'hello'>;
   daemon(): Pick<Own, 'restartDaemon' | 'note'>;
   follow(): void;
+  /** Its relay door (joined.ts masterTransport); null while it does not run. */
+  relay(): string | null;
 }
 
 /** How long a call made for a join or a Leave waits for its daemon. */
@@ -49,7 +52,7 @@ export function ownJoinApp(o: { home: string; join: (link: string, home: string)
     restart: () => o.own.daemon().restartDaemon(),
     call: ask,
     once: async (j, calls) => {
-      const c = new DaemonClient({ client: 'electron', connect: masterTransport(j), token: j.master.token, reconnect: false });
+      const c = new DaemonClient({ client: 'electron', connect: masterTransport(j, o.own.relay), token: j.master.token, reconnect: false });
       try {
         await inTime(c.start(), 'The master');
         await inTime(
@@ -81,7 +84,9 @@ export function ownJoinApp(o: { home: string; join: (link: string, home: string)
     /** The cluster the own home joined, as the page lists it ('' for its own board); none while it joined none. */
     listed: (): ShellCluster[] => {
       const j = joined();
-      return j ? [{ id: '', name: j.master.host, daemon: masterUrl(j.master), token: j.master.token, reachable: true, master: false }] : [];
+      if (!j) return [];
+      const { host: name, token } = j.master;
+      return [{ id: '', name, daemon: masterUrl(j.master), ...relayOf(o.own.relay()), token, reachable: true, master: false }];
     },
   };
 }

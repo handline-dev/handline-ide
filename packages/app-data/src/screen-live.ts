@@ -1,7 +1,14 @@
 // One agent's screen source, watched (screen.attach until unmounted): its newest frame, who holds it, whether the agent uses it, and its last action.
 import { useEffect, useState } from 'react';
 import { useStore } from '@handline/app-react';
-import type { ScreenBox, ScreenFrame, ScreenHolder, ScreenInput, ScreenSource } from '@handline/client';
+import {
+  SAME_NETWORK_ONLY,
+  type ScreenBox,
+  type ScreenFrame,
+  type ScreenHolder,
+  type ScreenInput,
+  type ScreenSource,
+} from '@handline/client';
 
 export type Action = { kind: string; box: ScreenBox; n: number };
 export type Watched = { frame: ScreenFrame | null; holder: ScreenHolder | null; action: Action | null; ended: boolean; failed: string };
@@ -31,7 +38,13 @@ export function useScreen(agent: string, source: ScreenSource | null): Watched {
       store.client
         .call('screen.attach', { agent, source })
         .then((s) => set(() => ({ frame: s.frame, holder: s.holder, ended: false, failed: '' })))
-        .catch((e: unknown) => set(() => ({ failed: (e as Error).message })));
+        .catch((e: unknown) =>
+          set((p) => {
+            const failed = (e as Error).message;
+            // On the relay now: the last picture would look live.
+            return { failed, frame: failed === SAME_NETWORK_ONLY ? null : p.frame };
+          }),
+        );
     views.set(key, (views.get(key) ?? 0) + 1);
     void attach();
     const back = store.client.onResume(() => void attach()); // a new connection watches nothing yet

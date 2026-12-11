@@ -79,9 +79,10 @@ export function Connect({ children }: { children: ReactNode }) {
     },
     [machines, storage, url],
   );
+  useEffect(() => shell()?.onClusters?.((list) => machines.relaySaid(list.find((c) => c.id === '')?.relay)), [machines]);
   const { store, queries } = useMemo(() => {
     const t = token ?? undefined;
-    const m = masterConnect({ url, kept: machines.get, open: webSocketTransport, token: t });
+    const m = masterConnect({ url, kept: machines.get, open: webSocketTransport, token: t, relay: shell()?.onClusters && machines.relay });
     const client = new DaemonClient({
       client: 'web-pc',
       token: t,

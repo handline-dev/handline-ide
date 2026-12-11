@@ -242,6 +242,7 @@ export function engineDaemon(o: EngineOpts & { loginPath: () => Promise<LoginPat
     get reason() {
       return owner.reason;
     },
+    onChange: (f) => owner.onChange(f),
   };
 }
 

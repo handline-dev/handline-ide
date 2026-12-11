@@ -20,12 +20,13 @@ function world() {
   roots.push(root);
   let kept: Settings = { openAtLogin: true };
   const joinedHomes = new Map<string, Joined>();
-  const engines: (Engine & { home: string; port: number | undefined; closed: boolean; finishStart: () => void })[] = [];
+  const engines: (Engine & { home: string; port: number | undefined; closed: boolean; finishStart: () => void; turned: () => void })[] = [];
   const promoted: string[] = [];
   let ports = 50100;
   let handover: Promise<void> = Promise.resolve();
   let slow = false;
-  const links: (MasterLink & { calls: unknown[]; set: (s: ConnectionState) => void; current: () => Joined })[] = [];
+  const links: (MasterLink & { calls: unknown[]; set: (s: ConnectionState) => void; current: () => Joined; relay: () => string | null })[] =
+    [];
   let refuse = '';
   const removed = new Map<string, string[]>();
   const d: ClusterDeps = {
@@ -70,15 +71,18 @@ function world() {
         stop: async () => void (e.state = 'stopped'),
         close: () => void (e.closed = true),
         finishStart: () => begun(),
+        onChange: (f: () => void) => void (e.turned = f),
+        turned: () => {},
       };
       engines.push(e);
       return e;
     },
-    link: (current) => {
+    link: (current, relay) => {
       const fns: ((s: ConnectionState) => void)[] = [];
       current(); // as the real one reads the token when it is made
       const l = {
         current,
+        relay,
         state: 'connecting' as ConnectionState,
         hello: null as MasterLink['hello'],
         calls: [] as unknown[],
@@ -139,14 +143,32 @@ test('a join keeps the cluster, starts its engine on a home of its own and names
     [[home, 'running']],
   );
   assert.deepEqual(c.list(), [
-    { id: got.id, name: 'Blue Harbor', daemon: `wss://mac.local:7443/rpc`, token: 'tok', reachable: true, master: false },
+    {
+      id: got.id,
+      name: 'Blue Harbor',
+      daemon: 'wss://mac.local:7443/rpc',
+      relay: 'ws://127.0.0.1:50100/rpc',
+      token: 'tok',
+      reachable: true,
+      master: false,
+    },
   ]);
   assert.deepEqual(w.kept().clusters, [{ id: got.id, name: 'Blue Harbor', port: 50100 }]);
   assert.equal(w.engines[0].port, 50100);
   assert.deepEqual(c.doors(), [
     { addr: 'mac.local:7443', fp: FP },
     { addr: '10.0.0.2:7443', fp: FP },
+    { addr: '127.0.0.1:50100', fp: '' },
   ]);
+  assert.equal(w.links[0].relay(), '127.0.0.1:50100');
+  let told = 0;
+  w.d.changed = () => void told++;
+  (w.engines[0] as { state: string }).state = 'failed';
+  w.engines[0].turned();
+  assert.equal(told, 1, 'the page hears that the engine stopped');
+  assert.equal(w.links[0].relay(), null);
+  assert.equal(c.list()[0].relay, undefined, 'no relay door while the engine does not run');
+  assert.equal(c.engine(got.id)?.relay, null);
   w.links[0].set('reconnecting');
   assert.equal(c.list()[0].reachable, false);
 });
@@ -365,6 +387,7 @@ test("Make this Mac the master makes the cluster's engine its master: reached at
   const [got] = c.list();
   assert.equal(got.master, true);
   assert.equal(got.daemon, 'ws://127.0.0.1:50100/rpc');
+  assert.equal(got.relay, undefined);
   assert.equal(got.token, 'tok');
   assert.equal(w.links[0].current().master.host, '127.0.0.1:50100'); // the next connect goes to it
   assert.deepEqual(c.doors()[0], { addr: '127.0.0.1:50100', fp: '' });
