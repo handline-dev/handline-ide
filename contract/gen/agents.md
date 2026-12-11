@@ -43,7 +43,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `access.grant` | owner | yes | `agent`, `path`, `scope`, `request_id` | `Accepted & {grant, applies_from}` | `refused`, `not_found`, `bad_request` | role | decided: allow access |
 | `access.revoke` | owner | yes | `agent`, `path`, `request_id` | `Accepted & {removed}` | `refused`, `not_found`, `bad_request` | role | decided: remove access |
 | `access.list` | owner |  | `agent` | `{grants, rules}` | `refused`, `not_found` | role | `access` by agent, fed by agents |
-| `access.rule_remove` | owner | yes | `agent`, `rule`, `request_id` | `Accepted & {removed, applies_from}` | `refused`, `not_found`, `bad_request` | role | decided: remove always-allowed rule |
+| `access.rule_remove` | owner | yes | `agent`, `rule`, `request_id` | `Accepted & {removed, applies_from}` | `refused`, `not_found`, `bad_request` | role | authored: remove always-allowed rule |
 | `agent.context` | member |  | `agent` | `{agent, role, base}` | `not_found` |  | not cached |
 | `agent.context.set` | owner | yes | `agent`, `role?`, `base?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: change an agent's role or standing context |
 | `agent.memory` | owner |  | `agent` | `{agent, notes}` | `not_found` |  | not cached |

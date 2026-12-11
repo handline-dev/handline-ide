@@ -76,6 +76,11 @@ describe('agents', () => {
     expect(qc.getQueryData<{ agents: { key: string }[] }>(qk.agents(D))!.agents.map((x) => x.key)).toEqual(['b']);
     expect(qc.getQueryData(qk.agent(D, 'a'))).toBeUndefined();
   });
+  it('access.changed reads the always-allowed rules again', () => {
+    qc.setQueryData(keyOf(D, 'access.list', { agent: 'a' }), { grants: [], rules: [] });
+    apply('access.changed', { agent: 'a', grants: [], rules: [{ rule: 'Bash(npm test)', at: 't' }] });
+    expect(stale(keyOf(D, 'access.list', { agent: 'a' }))).toBe(true);
+  });
   it("agent.control reads that agent's detail again", () => {
     apply('agent.control', {}, { agent: 'a' });
     expect(stale(qk.agent(D, 'a'))).toBe(true);

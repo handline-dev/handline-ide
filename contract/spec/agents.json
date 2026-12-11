@@ -4130,7 +4130,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "remove always-allowed rule"
    },
    "x-since": 1,

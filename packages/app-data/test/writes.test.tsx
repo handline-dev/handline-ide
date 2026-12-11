@@ -118,6 +118,28 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['prefs.set', { changes: { nav: { pins: ['a'] } } }, [[qk.prefs(D), { nav: DEFAULT_NAV }]], true],
   ['setting.set', { account: 'x', key: 'label', value: 'Main' }, [[qk.accounts(D), { accounts: [account] }]], true],
   [
+    'setting.set',
+    { key: 'on', value: false, device: 'n-1' },
+    [
+      [
+        qk.resource(D, 'node.status'),
+        {
+          nodes: [
+            { id: 'm', self: true, on: true },
+            { id: 'n-1', self: false, on: true },
+          ],
+        },
+      ],
+    ],
+    true,
+  ],
+  [
+    'access.rule_remove',
+    { agent: 'a', rule: 'Bash(npm test)', request_id: 'r' },
+    [[['d', D, 'access', 'a'], { grants: [], rules: [{ rule: 'Bash(npm test)', at: 't' }] }]],
+    true,
+  ],
+  [
     'account.wake',
     { account: 'x' },
     [
@@ -222,6 +244,29 @@ describe('writes', () => {
     qc.setQueryData(key, { values: { push_sound: true } });
     act(() => w.get().mutate({ key: 'push_sound', value: false }));
     await until(() => qc.getQueryData<{ values: { push_sound: boolean } }>(key)!.values.push_sound === false, 'the edit');
+  });
+
+  it("a machine's switch and CPU limit show on its own row at once; a limit's reset is no limit", async () => {
+    const store = openStore(stubClient(() => new Promise(() => {})));
+    const w = probe(() => useWrite('setting.set'));
+    const { qc } = await mount(store, w.node);
+    const key = qk.resource(D, 'node.status');
+    type Row = { on: boolean; cpu_limit_pct: number | null };
+    const rows = () => qc.getQueryData<{ nodes: Row[] }>(key)!.nodes;
+    qc.setQueryData(key, {
+      nodes: [
+        { id: 'm', device: null, self: true, on: true, cpu_limit_pct: 50 },
+        { id: 'n-1', device: 'd-1', self: false, on: true, cpu_limit_pct: null },
+      ],
+    });
+    act(() => w.get().mutate({ key: 'on', value: false, device: 'n-1' }));
+    await until(() => !rows()[1].on, 'the switch');
+    act(() => w.get().mutate({ key: 'cpu_limit_pct', value: 25, device: 'd-1' }));
+    await until(() => rows()[1].cpu_limit_pct === 25, 'the limit');
+    expect(rows()[0]).toMatchObject({ on: true, cpu_limit_pct: 50 });
+    act(() => w.get().mutate({ key: 'cpu_limit_pct', reset: true, device: '' }));
+    await until(() => rows()[0].cpu_limit_pct === null, 'no limit on the master');
+    expect(rows()[1].cpu_limit_pct).toBe(25);
   });
 
   it('proposal.withdraw is a decided write from the UI: it calls the daemon, shows pending, and a refusal says why', async () => {

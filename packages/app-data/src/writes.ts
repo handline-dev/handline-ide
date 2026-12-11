@@ -5,9 +5,11 @@ import { taskAfter, type TaskEdit, type TaskVerb } from '@handline/app-core/task
 import type {
   Account,
   AgentView,
+  AllowRule,
   InboxItem,
   Comment,
   NavPrefsChanges,
+  Node,
   Prefs,
   Prompt,
   Proposal,
@@ -175,6 +177,19 @@ const markItems = (c: Ctx, ids: number[], patch: Partial<InboxItem>) =>
     fn: listOf('items', (l) => l.map((i) => (ids.includes(i.id) ? { ...i, ...patch } : i))),
   });
 
+/** Whether a setting.set is of a machine's switch or CPU limit, which node.status shows. */
+const onNode = (key: unknown, device: unknown): device is string => typeof device === 'string' && (key === 'on' || key === 'cpu_limit_pct');
+
+const isNode = (n: Node, device: string) => (device ? n.id === device || n.device === device : n.self);
+
+/** A machine's switch or CPU limit (null for none) on its row; '' is the master's own. */
+const changeNode = (c: Ctx, device: string, change: Partial<Pick<Node, 'on' | 'cpu_limit_pct'>>) =>
+  edit<List<'nodes', Node>>({
+    qc: c.qc,
+    key: qk.resource(c.d, 'node.status'),
+    fn: listOf('nodes', (l) => l.map((n) => (isNode(n, device) ? { ...n, ...change } : n))),
+  });
+
 const settings: Record<string, Patch> = {
   'inbox.mark_read': {
     quiet: true,
@@ -187,13 +202,14 @@ const settings: Record<string, Patch> = {
   // One setting at one scope: its own list shows the new value at once; a reset's default, and who differs, only the daemon knows.
   'setting.set': {
     touches: (d, p) => {
-      const { key, agent, account } = as<{ key: string; agent?: string; account?: string }>(p);
+      const { key, agent, account, device } = as<{ key: string; agent?: string; account?: string; device?: string }>(p);
       return [
         qk.resource(d, 'settings.list'),
         qk.resource(d, 'settings.get'),
         ...(agent ? [qk.agent(d, agent)] : []),
         ...(key === 'look' ? [qk.agents(d)] : []),
         ...(account ? [qk.accounts(d)] : []),
+        ...(onNode(key, device) ? [qk.resource(d, 'node.status')] : []),
         // network_addresses moves the doors; the lease limits show on lease.get.
         qk.resource(d, 'connection.addresses'),
         qk.resource(d, 'lease.get'),
@@ -206,6 +222,8 @@ const settings: Record<string, Patch> = {
     },
     patch: (c, p) => {
       const { key, value, reset, comment: _c, request_id: _r, ...scope } = as<Record<string, unknown>>(p);
+      // A CPU limit's reset is no limit.
+      if (onNode(key, scope.device) && (!reset || key === 'cpu_limit_pct')) changeNode(c, scope.device, { [key as string]: value ?? null });
       if (reset) return;
       // An account's value shows at once on its row.
       if (typeof scope.account === 'string')
@@ -293,6 +311,17 @@ export const patches: Record<string, Patch> = {
   ...chatWrites,
   ...tasks,
   ...settings,
+  'access.rule_remove': {
+    touches: (d, p) => [keyOf(d, 'access.list', { agent: as<{ agent: string }>(p).agent })],
+    patch: (c, p) => {
+      const { agent, rule } = as<{ agent: string; rule: string }>(p);
+      edit<List<'rules', AllowRule>>({
+        qc: c.qc,
+        key: keyOf(c.d, 'access.list', { agent }),
+        fn: listOf('rules', (l) => l.filter((r) => r.rule !== rule)),
+      });
+    },
+  },
   // A machine default changes every workspace's rules in force, so every workspace's entry is read again.
   'workspace.rule.set': { touches: (d) => [qk.allRules(d)] },
   // A secret's value is never cached or shown: its list is read again for the name and the time.

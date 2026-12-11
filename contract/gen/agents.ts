@@ -895,7 +895,7 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "say": false,
   "access.grant": {"kind": "decided", "label": "allow access"},
   "access.revoke": {"kind": "decided", "label": "remove access"},
-  "access.rule_remove": {"kind": "decided", "label": "remove always-allowed rule"},
+  "access.rule_remove": {"kind": "authored", "label": "remove always-allowed rule"},
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},
   "agent.memory.remove": {"kind": "decided", "label": "remove a memory note"},
 };
