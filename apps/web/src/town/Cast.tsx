@@ -2,6 +2,7 @@
 // founder among them, all drawn back to front so whoever is nearer covers whoever is behind; the names under them; the bubbles of those
 // waiting for the founder.
 import { useRead } from '@handline/app-data';
+import type { AgentLook } from '@handline/client';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useWalking, type Crowd, type Mover, type Movers } from '#src/town/crowd.ts';
 import { founderBox, founderSprite, type Founder, type Walker } from '#src/town/founder.tsx';
@@ -19,7 +20,7 @@ import { worn } from '#src/town/dress.ts';
 import { outlineDots } from '#src/town/outline.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import type { Cheering } from '#src/town/cheers.ts';
-import { useLook, useLookIndex, type Look } from '#src/town/look.ts';
+import { useLook } from '#src/town/look.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { useOfficeGL } from '#src/town/OfficePicture.tsx';
 import { NEAR_PX, PERSON_PX } from '#src/town/view.ts';
@@ -57,7 +58,19 @@ export function People({
 }
 
 /** Everyone's sprite, back to front: the seated, those walking and the founder (`me`) in `look`. */
-function castOf({ drawn, me, movers, cheers, look }: { drawn: Drawn; me: Walker | null; movers: Movers; cheers: Cheering; look: Look }) {
+function castOf({
+  drawn,
+  me,
+  movers,
+  cheers,
+  look,
+}: {
+  drawn: Drawn;
+  me: Walker | null;
+  movers: Movers;
+  cheers: Cheering;
+  look: AgentLook;
+}) {
   const mine = founderSprite(me, drawn.ground, look);
   const items = [
     ...drawn.cast.figures
@@ -159,7 +172,7 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
 /** One walking to a new place, in its frame of the walk. */
 function moverSprite(drawn: Drawn, key: string, m: Mover): Sprite {
   const pose = walking(m.facing, m.walked);
-  return { ...walkerSprite(key, drawn.ground, { sheet: pose.sheet, at: m.at, col: pose.col, row: 0, flip: pose.flip }), look: m.look };
+  return { ...walkerSprite(key, drawn.ground, { sheet: pose.sheet, at: m.at, col: pose.col, flip: pose.flip }), look: m.look };
 }
 
 /** A placed person in its pose, sitting or standing still, down to its `cut`; hopping from `cheer` while it
@@ -207,8 +220,6 @@ export function Bubbles({ drawn, crowd }: { drawn: Drawn; crowd: Crowd }) {
 /** Whether anyone, the founder or a person walking, reaches into the front wall, which then goes see-through: renders only when that
  *  changes. */
 export function useSeeThrough(office: Office, founder: Founder, crowd: Crowd): boolean {
-  // The founder's box is its look's: another look is looked at again.
-  useLookIndex();
   const follow = (l: () => void) => {
     const offs = [founder.subscribe(l), crowd.subscribe(l), office.subscribe(l)];
     return () => offs.forEach((off) => off());

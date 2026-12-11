@@ -23,6 +23,8 @@ export const STOPPED_GLOW: RGB = [208, 72, 64];
 /** The legend's marks: a lit and a dark window, the window of one stopped, and a building nobody works in. */
 /** What a standing person's shadow multiplies the floor by, each 0-1. */
 export const SHADOW: RGB = [209 / 255, 204 / 255, 214 / 255];
+/** Behind a person in the look editor. */
+export const LOOK_BACK = css([241, 237, 226]);
 export const SWATCH = { lit: css(WORKING_GLOW), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };
 /** A building's name on its dark sign. */
 export const SIGN_INK = css([244, 239, 226]);

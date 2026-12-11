@@ -17,21 +17,13 @@ export function boxOn(ground: Pick<Ground, 'toPixel' | 'sprite'>, sheet: Sheet, 
   return { x: fx - w / 2, y: fy + k - h, w, h };
 }
 
-/** Cell (`col`, `row`) of `sheet` standing at `at`, mirrored when `flip`, hidden by whatever of the room stands nearer, a wall see-through
+/** Cell `col` of `sheet` standing at `at`, mirrored when `flip`, hidden by whatever of the room stands nearer, a wall see-through
  *  when `see` (the founder). `sit` draws it sitting in `chair` (`head`: how far down its cell the head starts), nothing of it under a seat
  *  `seat` metres high, hidden only by its chair. */
 export function walkerSprite(
   key: string,
   ground: Ground,
-  {
-    sheet,
-    at,
-    col,
-    row,
-    flip,
-    sit,
-    see,
-  }: { sheet: Sheet; at: Spot; col: number; row: number; flip: boolean; sit?: Sitting; see?: boolean },
+  { sheet, at, col, flip, sit, see }: { sheet: Sheet; at: Spot; col: number; flip: boolean; sit?: Sitting; see?: boolean },
 ): Sprite {
   const [x, z] = at;
   const stood = boxOn(ground, sheet, at);
@@ -42,7 +34,7 @@ export function walkerSprite(
   return {
     key,
     url: sheet.url,
-    cell: { x: col * cw, y: row * ch, w: cw, h: ch },
+    cell: { x: col * cw, y: 0, w: cw, h: ch },
     box,
     flip,
     // Seated, only what is over the seat is drawn, and only its own chair hides it: the desk and screen behind never do.

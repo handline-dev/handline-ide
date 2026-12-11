@@ -8,7 +8,7 @@ import { dressed, UP } from '#src/town/dress.ts';
 import { bindOn, cornersOf, programOf, readyOf, unpack, type LeanBy } from '#src/town/gl.ts';
 import { SEE_THROUGH } from '#src/town/palette.ts';
 import { WALK_URLS } from '#src/town/poses.ts';
-import { lookKey } from '#src/town/sheet.ts';
+import { lookKey, OWN } from '#src/town/sheet.ts';
 
 /** The depth taken where nothing is drawn, in metres. */
 const FARTHEST = 16_777_215 / 1024;
@@ -169,7 +169,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     sheets.set(key, { t, w: img.width / Math.max(per, 1), h: img.height / Math.max(per, 1), up: per });
     loaded();
   };
-  /** The sheet at `url`, worn by `look` when it is an agent's (dress.ts). */
+  /** The sheet at `url`, worn by `look` when it is a person's (dress.ts). */
   const sheetOf = (url: string, look?: AgentLook) => {
     const key = look ? `${url}#${lookKey(look)}` : url;
     if (sheets.has(key)) return sheets.get(key) ?? null;
@@ -183,7 +183,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
         },
       );
       // Its walks too, so one getting up to walk shows at once instead of only once they have come.
-      for (const walk of WALK_URLS) sheetOf(walk, look);
+      if (look.head !== OWN.head) for (const walk of WALK_URLS) sheetOf(walk, look);
       return null;
     }
     const img = new Image();

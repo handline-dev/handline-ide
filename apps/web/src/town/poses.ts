@@ -1,9 +1,10 @@
 // The agents' figures: each look's poses, each seen from the front, the side (facing right; mirrored for left) or the back, a sheet each,
-// a frame a cell, left to right, put together from the shared body and the look's head (dress.ts).
+// a frame a cell, left to right, put together from the shared body and the look's head (dress.ts); and the founder's own figure.
 import type { AgentLook } from '@handline/client';
 import type { Sheet } from '#src/town/look.ts';
+import { OWN_URL } from '#src/town/dress.ts';
 import { FIGURES } from '#src/town/figures.gen.ts';
-import { headOf } from '#src/town/sheet.ts';
+import { headOf, OWN } from '#src/town/sheet.ts';
 
 export type PoseName = 'walk' | 'sit' | 'type' | 'sip' | 'chair' | 'sofa';
 export type View = 'front' | 'side' | 'back';
@@ -59,6 +60,23 @@ export function walking(facing: Facing, walked: number): Posed {
   const name = `walk-${VIEW[facing]}`;
   return { name, sheet: sheetOf(name, n), col, flip: facing === 'left' };
 }
+
+/** The founder's own sheet: for each facing (right is left mirrored), its first of standing, left foot, right foot. */
+const OWN_SHEET: Sheet = { url: OWN_URL, cell: CELL, size: [CELL[0] * 9, CELL[1]], tall: FIGURE_TALL };
+const OWN_COL: Record<Facing, number> = { down: 0, up: 3, left: 6, right: 6 };
+const OWN_WALK = [0, 1, 0, 2] as const;
+/** The row its head starts on, facing away. */
+const OWN_TOP = 20;
+
+/** The founder in look `look`, `step` frames into its walk (0: standing). */
+export function founderPose(look: AgentLook, facing: Facing, step: number): Pick<Posed, 'sheet' | 'col' | 'flip'> {
+  if (look.head === OWN.head) return { sheet: OWN_SHEET, col: OWN_COL[facing] + OWN_WALK[step % 4], flip: facing === 'right' };
+  return { sheet: sheetOf(`walk-${VIEW[facing]}`, FRAMES.walk), col: step % FRAMES.walk, flip: facing === 'left' };
+}
+
+/** How far down its cell the head of the founder in look `look` starts, facing away, as a part of the cell. */
+export const founderHead = (look: AgentLook): number =>
+  (look.head === OWN.head ? OWN_TOP : figureOf({ name: 'walk-back', flip: false }, look).top) / CELL[1];
 
 /** Where look `look`'s figure is in `pose`'s first frame, in sheet pixels: its top row and its columns from `left` to before `right`, as
  *  drawn (mirrored when the pose is). Without a look, the middle look's top: where any look's body is placed from. */

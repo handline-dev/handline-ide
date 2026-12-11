@@ -14,6 +14,9 @@ const AT = new Map(PEOPLE.map((p, i) => [p.head, i]));
 /** Which of the people look `look`'s head is of; the first for a head not known here. */
 export const headOf = (look: AgentLook): number => AT.get(look.head) ?? 0;
 
+/** The founder's own figure, drawn in its own clothes: a head only the founder has, and the colours nearest them, which leave them as drawn. */
+export const OWN: AgentLook = { head: 'own', top: 'navy', bottom: 'charcoal' };
+
 /** `look` as one word, as its setting keeps it. */
 export const lookKey = ({ head, top, bottom }: AgentLook) => `${head}/${top}/${bottom}`;
 

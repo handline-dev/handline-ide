@@ -2,7 +2,19 @@
 // A method in none of the four lists fails the guard test, so a new write is decided by a person before it ships.
 import { navOf } from '@handline/app-core/shared';
 import { taskAfter, type TaskEdit, type TaskVerb } from '@handline/app-core/tasks';
-import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Prompt, Proposal, Settings, SettingsList, Task } from '@handline/client';
+import type {
+  Account,
+  AgentView,
+  InboxItem,
+  Comment,
+  NavPrefsChanges,
+  Prefs,
+  Prompt,
+  Proposal,
+  Settings,
+  SettingsList,
+  Task,
+} from '@handline/client';
 import { edit, provisionalId, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter } from '#src/account-after.ts';
 import { accountRemove } from '#src/account-remove.ts';
@@ -175,11 +187,12 @@ const settings: Record<string, Patch> = {
   // One setting at one scope: its own list shows the new value at once; a reset's default, and who differs, only the daemon knows.
   'setting.set': {
     touches: (d, p) => {
-      const { agent, account } = as<{ agent?: string; account?: string }>(p);
+      const { key, agent, account } = as<{ key: string; agent?: string; account?: string }>(p);
       return [
         qk.resource(d, 'settings.list'),
         qk.resource(d, 'settings.get'),
         ...(agent ? [qk.agent(d, agent)] : []),
+        ...(key === 'look' ? [qk.agents(d)] : []),
         ...(account ? [qk.accounts(d)] : []),
         // network_addresses moves the doors; the lease limits show on lease.get.
         qk.resource(d, 'connection.addresses'),
@@ -208,6 +221,12 @@ const settings: Record<string, Patch> = {
           key: qk.agent(c.d, scope.agent),
           fn: (a) => ({ ...a, settings: { ...a.settings, [String(key)]: fieldText(value) } }),
         });
+      // An agent's look shows at once wherever it, or a seat of its, is drawn.
+      if (key === 'look') {
+        const [head, top, bottom] = String(value).split('/');
+        const worn = (a: AgentView) => (a.key === scope.agent || a.hired_from === scope.agent ? { ...a, look: { head, top, bottom } } : a);
+        edit<List<'agents', AgentView>>({ qc: c.qc, key: qk.agents(c.d), fn: listOf('agents', (l) => l.map(worn)) });
+      }
       // A cluster value also shows at once where settings.get is read.
       if (!Object.keys(scope).length)
         edit<Settings>({

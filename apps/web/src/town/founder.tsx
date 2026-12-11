@@ -5,16 +5,15 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Box } from '#src/town/people.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
-import { LOOKS, lookNow, type Look } from '#src/town/look.ts';
+import type { AgentLook } from '@handline/client';
+import { founderHead, founderPose, STANDING } from '#src/town/poses.ts';
+import { MY_CHAIR } from '#src/town/room.ts';
 import { standOf } from '#src/town/squares.ts';
 import { layersOpen } from '#src/layout/windowLayer.tsx';
 import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
-const COL: Record<Facing, number> = { down: 0, up: 3, left: 6, right: 6 };
-/** The walk: standing, left foot, standing, right foot; each facing has those three frames in a row. */
-const WALK = [0, 1, 0, 2] as const;
 /** By physical key, so Shift or Caps Lock never strands one held. */
 const KEYS: Record<string, Spot> = {
   ArrowUp: [0, -1],
@@ -346,22 +345,18 @@ export function useFounder<T extends string | number | boolean | null>(f: Founde
   return useSyncExternalStore(f.subscribe, () => pick(f.get()));
 }
 
+/** How high its chair's seat is, in metres. */
+const SEAT = 0.25;
+
 /** The founder's box on the picture standing at (x, z) on `ground`. */
-export const founderBox = (ground: Ground, at: Spot): Box => boxOn(ground, LOOKS[lookNow()].sheet, at);
+export const founderBox = (ground: Ground, at: Spot): Box => boxOn(ground, STANDING.sheet, at);
 
 /** The founder as drawn with the people (spritePass.ts), in the frame for its facing and stride, `look` picked; none while it is nowhere. */
-export function founderSprite(me: Walker | null, ground: Ground, look: Look): Sprite | null {
+export function founderSprite(me: Walker | null, ground: Ground, look: AgentLook): Sprite | null {
   if (!me) return null;
-  const col = COL[me.facing] + (me.moving ? WALK[Math.floor(me.walked / ground.stride) % 4] : 0);
-  return walkerSprite('founder', ground, {
-    sheet: look.sheet,
-    at: me.at,
-    col,
-    row: look.row,
-    flip: me.facing === 'right',
-    sit: me.seated ? look.sit : undefined,
-    see: true,
-  });
+  const pose = founderPose(look, me.facing, me.moving ? Math.floor(me.walked / ground.stride) : 0);
+  const sit = me.seated ? { chair: MY_CHAIR, head: founderHead(look), seat: SEAT } : undefined;
+  return { ...walkerSprite('founder', ground, { ...pose, at: me.at, sit, see: true }), look };
 }
 
 /** `text` under the founder's feet, as each agent's name is: 11 pixels on screen at `scale`. */

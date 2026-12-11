@@ -116,6 +116,14 @@ function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null
   return (regKnows(key) ? settingsRegCall(d, method, p) : null) ?? { value: ok('Saved.') };
 }
 
+/** The rest of the settings; an agent given a look is told of on its feed. */
+function settingOrLook({ d, method, p }: Call): { value: unknown } | null {
+  const said = settingsRegCall(d, method, p);
+  const s = method === 'setting.set' && p.key === 'look' ? d.sessions.get(String(p.agent)) : undefined;
+  if (s) d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
+  return said;
+}
+
 const AREAS: Area[] = [
   nodeSetting,
   rowSetting,
@@ -160,7 +168,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p }) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),
   ({ d, c, method, p }) => (d.docs.owns(method) ? { value: d.docs.call(method, p, c) } : null),
   ({ d, method }) => screenCall(method, d.iso()),
-  ({ d, method, p }) => settingsRegCall(d, method, p),
+  settingOrLook,
   ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
   ({ d, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p) } : null),
   ({ d, method }) => (method === 'report.day' ? { value: dayReport(d) } : null),

@@ -2,7 +2,7 @@ import { baseName } from '#src/format/path.ts';
 import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core/shared';
 import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import { Copy, FolderOpen, GitBranch, Pencil, Pin, PinOff, Settings, Trash2 } from 'lucide-react';
+import { Copy, FolderOpen, GitBranch, Pencil, Pin, PinOff, Settings, Shirt, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { OpenInItems, useOpenInApps } from '#src/AgentOpenIn.tsx';
 import { choose } from '#src/ui/choose.tsx';
@@ -11,6 +11,7 @@ import { agentSettingsOf } from '#src/layout/kinds.tsx';
 import { ContextMenu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { editLook, lookKey, lookOf } from '#src/town/mode.tsx';
 import { copy as copyTo } from '#src/ui/copy.ts';
 
 const copy = (text: string, what: string) => void copyTo(text, `the ${what}`, { say: true });
@@ -64,6 +65,13 @@ export function AgentMenu({
         if (to && to !== word) await renameTo.mutateAsync({ agent: name, to });
       },
     });
+  const setLook = useWrite('setting.set', name);
+  const changeLook = () =>
+    void editLook({
+      title: `${word} · Look`,
+      look: lookOf(agent),
+      save: (look) => setLook.mutateAsync({ key: 'look', value: lookKey(look), agent: name }),
+    });
   const settings = useOpenable(agentSettingsOf(name));
   // Asked here, while the row is on screen, so the menu opens with its apps already in it.
   const apps = useOpenInApps();
@@ -102,6 +110,11 @@ export function AgentMenu({
           {!seat && (
             <MenuItem icon={<Pencil size={14} />} disabled={renameTo.isPending} onClick={rename}>
               Rename agent…
+            </MenuItem>
+          )}
+          {!seat && (
+            <MenuItem icon={<Shirt size={14} />} onClick={changeLook}>
+              Change look…
             </MenuItem>
           )}
           <MenuItem icon={<Settings size={14} />} onClick={settings.onClick}>

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHEER_MS, cheersOf, finishedWork } from '#src/town/cheers.ts';
-import { LOOKS, lookNow, pickLook } from '#src/town/look.ts';
+import { lookNow, pickLook } from '#src/town/look.ts';
+import { founderPose } from '#src/town/poses.ts';
+import { OWN } from '#src/town/sheet.ts';
 
 describe('a finished task', () => {
   const now = Date.parse('2030-05-06T15:00:00Z');
@@ -54,18 +56,23 @@ describe('the cheers of an office', () => {
 });
 
 describe("the founder's look", () => {
-  afterEach(() => pickLook(0));
+  const hood = { head: 'hood', top: 'red', bottom: 'tan' };
+  afterEach(() => pickLook(OWN));
 
-  it('is its own figure first, then each of the walking people', () => {
-    expect(LOOKS[0].sheet.url).toMatch(/founder\.png$/);
-    expect(LOOKS.slice(1).map((l) => l.row)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  it("is drawn from its own sheet, or from the agents' as they walk, seen from the same side", () => {
+    expect(founderPose(OWN, 'right', 1)).toMatchObject({ sheet: { url: expect.stringMatching(/founder\.png$/) }, col: 7, flip: true });
+    expect(founderPose(hood, 'right', 1)).toMatchObject({ sheet: { url: expect.stringMatching(/walk-side\.png$/) }, col: 1, flip: false });
   });
-  it('is kept on this device, and a pick that is no look is its own', () => {
-    pickLook(3);
-    expect(lookNow()).toBe(3);
-    expect(localStorage.getItem('web:town.look')).toBe('3');
-    pickLook(LOOKS.length);
-    expect(lookNow()).toBe(0);
+  it('is kept on this device, and a pick that is no look is its own', async () => {
+    pickLook(hood);
+    expect(lookNow()).toEqual(hood);
+    expect(localStorage.getItem('web:town.look')).toBe('"hood/red/tan"');
+    pickLook(OWN);
     expect(localStorage.getItem('web:town.look')).toBeNull();
+    for (const kept of ['3', '"hood/red"', '"nobody/red/tan"', '"hood/toString/tan"']) {
+      localStorage.setItem('web:town.look', kept);
+      vi.resetModules();
+      expect((await import('#src/town/look.ts')).lookNow()).toEqual(OWN);
+    }
   });
 });

@@ -103,6 +103,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['inbox.mark_read', { ids: [1] }, inboxSeed, true],
   ['setting.set', { key: 'model', agent: 'a', value: 'opus' }, [[qk.agent(D, 'a'), { name: 'a', settings: { model: 'sonnet' } }]], true],
   ['setting.set', { key: 'park_timeout_s', value: 9 }, settingsSeed, true],
+  ['setting.set', { key: 'look', agent: 'a', value: 'hood/red/tan' }, [[qk.agents(D), { agents: [{ key: 'a' }] }]], true],
   [
     'setting.set',
     { key: 'effort', agent: 'a', value: 'high' },

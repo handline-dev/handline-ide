@@ -66,7 +66,7 @@ export function byRow({
 export type Sprite = {
   key: string;
   url: string;
-  /** An agent's: the look wearing its pose sheet (dress.ts). */
+  /** A person's: the look wearing its sheet (dress.ts). */
   look?: AgentLook;
   cell: Box;
   box: Box;

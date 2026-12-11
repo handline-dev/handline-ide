@@ -4,7 +4,7 @@ Town is a unit of its own inside the web app, so it can grow without touching th
 `packages/config/eslint/boundaries.js` enforces both directions, with the list in `apps/web/eslint.config.js`, for `import` and `import()` alike.
 
 - **Into Town:** the rest of the app imports only `src/town/mode.tsx`. It gives Town mode and the light pieces other screens draw: an
-  agent's face (`Face`, `looksOf`) and the help page's marks (`SWATCH`, `MAIL_BUBBLE`). Tests may import any Town file.
+  agent's face (`Face`, `looksOf`), the look editor (`editLook`, `lookOf`, `lookKey`) and the help page's marks (`SWATCH`, `MAIL_BUBBLE`). Tests may import any Town file.
 - **Out of Town:** Town imports, from the rest of `src`, only:
   - the shared layers, whole: `ui/`, `layout/`, `persist/`, `format/`;
   - the work screens' tab bars it floats (`Workspace.tsx`) and the panels and actions it embeds, file by file: new workspace and its

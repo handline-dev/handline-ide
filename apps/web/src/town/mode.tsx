@@ -1,9 +1,10 @@
 // Town's one door (src/town/README.md): the rest of the app imports nothing else from src/town. It holds Town mode, whose town loads as
-// its own chunk on first use, and the light pieces other screens draw: an agent's face and the help page's marks.
-// The re-exports come first: they are leaves, so a screen in an import cycle through here still finds them set.
+// its own chunk on first use, and the light pieces other screens draw: an agent's face, the look editor and the help page's marks.
+// The re-exports come first and reach no screen, so a screen in an import cycle through here still finds them set.
 export { Face } from '#src/town/face.tsx';
-export { looksOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
+export { lookKey, lookOf, looksOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
 export { SWATCH } from '#src/town/palette.ts';
+export { editLook } from '#src/town/LookEditor.tsx';
 // Town's place in the browser's history keeps step from the start, Town shown or not: a reload's entry forgets it, Back finds it.
 import '#src/town/history.ts';
 import { lazy } from 'react';
