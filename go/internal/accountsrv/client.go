@@ -38,9 +38,9 @@ type Client struct {
 	HTTP *http.Client
 }
 
-// New is a client of the account server at base.
+// New is a client of the account server at base. Its wait is short: a master that moves waits for a machine's registration, three calls.
 func New(base string) *Client {
-	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 20 * time.Second}}
+	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 5 * time.Second}}
 }
 
 // Check says whether base can be an account server's address: https, or http on loopback for a test.

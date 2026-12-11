@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -184,6 +185,46 @@ func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
 	keys, _ := anew["keys"].([]string)
 	if anew["key"] == nil || anew["device"] == first["device"] || d.accountDevice(dv.ID) != anew["device"] || len(keys) != 2 || !slices.Contains(keys, pub) {
 		t.Fatalf("registered anew: %v, first %v", anew, first)
+	}
+}
+
+// Two registrations of one machine at once leave one entry of it at the account server, the one the master keeps.
+func TestRegistrationsOfOneMachineAtOnceLeaveOneEntry(t *testing.T) {
+	for name, renew := range map[string]bool{"first": false, "renew": true} {
+		t.Run(name, func(t *testing.T) {
+			d, as := startSignedIn(t)
+			if _, err := d.startSignIn("browser-code"); err != nil {
+				t.Fatal(err)
+			}
+			code, _, _ := d.dev.Pair(time.Minute)
+			_, dv, err := d.dev.Redeem(code, "far", "server", "n-far", "hw-far")
+			if err != nil {
+				t.Fatal(err)
+			}
+			kp, err := accountsrv.StaticKey(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			pub := relay.EncodeKey(kp.Public)
+			var wg sync.WaitGroup
+			for range 8 {
+				wg.Go(func() {
+					if _, err := d.relayEnroll(dv, pub, renew); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			wg.Wait()
+			var ids []string
+			for _, a := range as.Devices() {
+				if a.EncPub == pub {
+					ids = append(ids, a.ID)
+				}
+			}
+			if kept := d.accountDevice(dv.ID); len(ids) != 1 || ids[0] != kept {
+				t.Fatalf("entries %v, kept %q", ids, kept)
+			}
+		})
 	}
 }
 

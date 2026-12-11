@@ -173,6 +173,7 @@ type Daemon struct {
 	// headless is whether a terminal runs a Chat session now, as agent.open_terminal tells it: for the agent rows' session_mode_now.
 	headless func(agent, handle string) bool
 	tally    rpc.Tally         // the calls both servers answer, logged each minute (tallyLoop)
+	enrollMu sync.Mutex        // one machine registers at the account server at a time (relayEnroll)
 	traffic  traffic.Meter     // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views    reads.ViewCache   // the agents' view fields, shared by every read of them
 	logins   *weblogin.Manager // the web logins
