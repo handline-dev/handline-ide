@@ -124,7 +124,9 @@ type Env struct {
 	// Person is whose requests, asks and turns the reads are: the calling person (asCaller); "" is the owner.
 	Person string
 	// Views, when set, keeps the agents' view fields between reads (ViewCache); every Env of one daemon shares one.
-	Views   *ViewCache
+	Views *ViewCache
+	// Early, when set, keeps the weeks that reset early between reads; every Env of one daemon shares one.
+	Early   *EarlyResets
 	samples *usage.SampleCache // the outlook's usage_samples, held between reads
 	once    *readOnce          // what one answer reads more than once (oneAnswer)
 }

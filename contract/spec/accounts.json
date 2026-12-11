@@ -1007,7 +1007,7 @@
            "window"
           ]
          },
-         "description": "Resets in the span, oldest first: those samples recorded, then those guessed."
+         "description": "Resets in the span, oldest first: those samples recorded (a week that reset before its time included, at the sample that shows it), then those guessed."
         },
         "five_hour": {
          "type": "boolean",
@@ -1061,6 +1061,17 @@
           }
          ],
          "description": "When its 5-hour window runs out at its use over the last day, counted on from its last reading; null when it lasts to its reset, is not in use, its reading is stale, or it has no 5-hour window."
+        },
+        "week_runs_out_at": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Timestamp"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "When its week runs out as `future` guesses it: now when nothing is left; null when it lasts to its reset, or the account ends or cannot be used before."
         },
         "five_trace": {
          "type": "array",
@@ -1127,6 +1138,7 @@
         "five_hour",
         "forecast",
         "five_runs_out_at",
+        "week_runs_out_at",
         "five_trace",
         "week_trace"
        ]

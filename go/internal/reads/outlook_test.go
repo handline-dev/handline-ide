@@ -570,3 +570,58 @@ func fmtPct(p *float64) string {
 	}
 	return fmt.Sprint(*p)
 }
+
+// a's week reset early two and a half days ago, its reset time kept, and is 75 used since: 30 a day, so
+// it runs out in 20 hours, though a 12-hour range holds no sample of that reset. An account last read days ago stays out of that range.
+func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	e.LoginState = func(string) (bool, bool) { return true, true }
+	clock := time.Now()
+	now := clock.Unix()
+	reset := now + 86400
+	for _, a := range []string{"a", "gone"} {
+		listAccount(t, e, a)
+	}
+	dir := paths.AccountDir(e.Home, teamtest.Account(t, e.Home, "a"))
+	if err := os.WriteFile(filepath.Join(dir, "subscription.json"), []byte(`{"subscriptionType":"pro"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	status := fmt.Sprintf(`{"collected_at": %d, "windows": [{"minutes": 300, "used_percent": null, "resets_at": null}, {"minutes": 10080, "used_percent": 75, "resets_at": %d, "observed_at": %d}]}`, now, reset, now)
+	if err := os.WriteFile(filepath.Join(dir, "status.json"), []byte(status), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fell := now - 5*43200
+	for _, s := range []struct {
+		acct     string
+		ts, used int64
+	}{{"a", fell - 60, 96}, {"gone", fell, 10}, {"a", fell, 0}, {"a", now - 60, 75}, {"a", now, 75}} {
+		run(t, e, "INSERT INTO usage_samples(account, ts, exists_, windows) VALUES(?,?,1,?)", s.acct, s.ts,
+			fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d}]`, s.used, reset))
+	}
+	run(t, e, "INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('gone',?,1,?)", now,
+		fmt.Sprintf(`[{"minutes":10080,"used_percent":10,"resets_at":%d,"observed_at":%d}]`, reset, fell)) // a carried reading
+	got, err := e.outlookAt("12h", 12, clock, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := got.(map[string]any)["by_account"].([]any)
+	if len(by) != 1 {
+		t.Fatalf("%d accounts", len(by))
+	}
+	if at := by[0].(map[string]any)["week_runs_out_at"]; at != ts(now+20*3600) {
+		t.Errorf("12h: runs out at %v, want %v", at, ts(now+20*3600))
+	}
+	got, err = e.outlookAt("3d", 72, clock, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := got.(map[string]any)["by_account"].([]any)[0].(map[string]any)
+	if r := a["resets"].([]any); len(r) == 0 || r[0].(map[string]any)["at"] != ts(fell) || r[0].(map[string]any)["window"] != "7d" {
+		t.Errorf("3d: resets %v", r)
+	}
+	acct, _ := e.Account("a")
+	if o := acct["weekly"].(map[string]any)["outlook"]; o != usage.OutlookShort || !e.WeekShort(now) {
+		t.Errorf("its bar says %v, the accounts together short: %v", o, e.WeekShort(now))
+	}
+}
