@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Hourglass } from 'lucide-react';
 import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
-import { activityOf, holdLine, restarting, waitsOf } from '#src/layout/agentList.ts';
+import { useMe } from '@handline/app-react';
+import { type Activity, activityOf, holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsLine } from '#src/ui/WaitsOn.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
@@ -24,15 +25,16 @@ function jobsLine(a: { background?: unknown[] }, act: string | null) {
 /** A wait by design, for the foot's dots row while the turn is still: its mark and its line; null when the card says it. */
 export function useHoldLine(agent: string) {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
+  const me = useMe();
   const act = a ? activityOf(a) : null;
   const login = useNeedsLogin(a, act);
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
   const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   const shownElsewhere = asked || login || a?.needs_you?.source === 'daemon';
-  if (a && waits && !shownElsewhere) return { act: act!, line: (<WaitsLine w={waits} />) as ReactNode, waits: true };
+  if (a && waits && !shownElsewhere) return { act: markActOf(a, me), line: (<WaitsLine w={waits} />) as ReactNode };
   if (!a || !act || !line || shownElsewhere) return null;
-  return { act, line: (<Linked text={line} />) as ReactNode, waits: false };
+  return { act, line: (<Linked text={line} />) as ReactNode };
 }
 
 /** Held back for its machine's load: the daemon's first sentence only ("Waiting: Mac mini is at its CPU limit"), where the dots would be. */
@@ -61,6 +63,9 @@ export function WakeLine({ agent }: { agent: string }) {
   );
 }
 
+/** The states whose mark is empty (a rest in the sidebar): at the foot, in the dots' place, they show the hourglass. */
+const MARKLESS: ReadonlySet<Activity> = new Set(['held', 'resting', 'asleep']);
+
 /** The chat foot's row, always there so nothing moves: while the turn runs and before its row shows, the dots with any restart; while
  * it is still, what the agent waits on, with its mark in the dots' place. */
 export function FootRow({
@@ -80,8 +85,7 @@ export function FootRow({
       {!busy && hold ? (
         <span className="flex items-center gap-2 text-xs text-muted">
           <span className="grid size-4 shrink-0 place-items-center">
-            {/* A held wait has no mark of its own (it rests in the sidebar); here, in the dots' place, it says it waits. */}
-            {hold.act === 'held' ? <Hourglass size={14} aria-hidden /> : <ActivityIcon act={hold.act} />}
+            {MARKLESS.has(hold.act) ? <Hourglass size={14} aria-hidden /> : <ActivityIcon act={hold.act} />}
           </span>
           <span className="min-w-0 truncate">{hold.line}</span>
         </span>
