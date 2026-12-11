@@ -8,7 +8,7 @@ export type TaskSpend = NonNullable<TaskDetail['spend']>;
 export const usdText = (usd: number): string => (usd > 0 && usd < 0.005 ? 'under $0.01' : spentText({ weekPct: null, cost: usd }));
 
 /** The one line by a task's clock. The calls are priced at list price, which a subscription does not pay, so the line says whose price it is. */
-export const taskCostText = (s: Pick<TaskSpend, 'usd'>): string => `${usdText(s.usd)} at API prices`;
+export const taskCostText = (s: Pick<TaskSpend, 'usd'>): string => `${usdText(s.usd)} at list prices`;
 
 /** One side of the breakdown (by agent, or by model), largest first and by name among equals: each key's dollars and its share of the whole. */
 export function spendShares(by: Record<string, number>): { key: string; usd: number; share: number }[] {

@@ -31,9 +31,9 @@ test('an ended request becomes a Bash step with how it ended once the person wri
   if (done.kind !== 'item') return;
   assert.equal(done.item.tool, 'Bash');
   assert.equal(done.item.text, 'git merge x');
-  assert.deepEqual(askedOf(done.item), { ran: true, word: 'failed · exit 65', output: 'boom' });
+  assert.deepEqual(askedOf(done.item), { ran: true, word: 'failed', output: 'boom', title: 'Exit code 65' });
   const [gone] = asksAsSteps([ask(8, 'withdrawn'), said(LATER, 'me')], 'me');
-  assert.deepEqual(gone.kind === 'item' && askedOf(gone.item), { ran: false, word: 'withdrawn', output: undefined });
+  assert.deepEqual(gone.kind === 'item' && askedOf(gone.item), { ran: false, word: 'withdrawn', output: undefined, title: undefined });
 });
 
 test('an ended request stays its card while only the agent goes on after it', () => {

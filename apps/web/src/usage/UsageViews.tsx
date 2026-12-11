@@ -6,6 +6,7 @@ import { pct } from '#src/format/count.ts';
 // Under the Usage graph, one of four views at a time: the accounts, who used it (by agent), which models used it (each agent's use under
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
 import { nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
+import { effortWord } from '@handline/app-core/shared';
 import { costByAgent, planUsd, spentText, weekBudgets } from '@handline/app-core/usage';
 import type { Stats } from '@handline/client';
 import { useDirectory, useOutlook, useRead, useStats } from '@handline/app-data';
@@ -228,7 +229,7 @@ export function ByModel({ win }: { win: Win }) {
   const dir = useDirectory();
   // Seats too: a temp runs on its own model.
   const all = useRead('agents.list', {}).data?.agents ?? [];
-  const modelOf = new Map(all.map((a) => [a.key, [a.model, a.effort].filter(Boolean).join(' ')]));
+  const modelOf = new Map(all.map((a) => [a.key, [a.model, a.effort && effortWord(a.effort)].filter(Boolean).join(' ')]));
   const by = new Map<string, { cost: number; agents: Set<string>; machines: Set<string> }>();
   for (const u of use) {
     const holder = holderOf(dir, u.agent);

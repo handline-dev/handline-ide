@@ -38,7 +38,7 @@ function pinned(host: string, fp: string): Promise<tls.TLSSocket> {
         return resolve(sock);
       }
       sock.destroy();
-      reject(new Error(`the certificate of ${host} is not the one that was paired`));
+      reject(new Error(`the certificate of ${host} is not the one it connected with before`));
     });
   });
 }

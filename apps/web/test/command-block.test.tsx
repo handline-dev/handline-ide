@@ -72,7 +72,7 @@ it('a block says how its last run went: running offers its terminal, an ended on
     { block: 'r7:0', terminal: '%3', started_at: at, state: 'running' },
     { block: 'r7:2', terminal: '%4', started_at: at, state: 'failed', exit: 1, seconds: 2 },
   ]);
-  expect([...el.querySelectorAll('[role=status]')].map((s) => s.textContent)).toEqual(['Running · 0s', 'Failed · exit 1 · 2s']);
+  expect([...el.querySelectorAll('[role=status]')].map((s) => s.textContent)).toEqual(['Running · 0s', 'Failed · 2s']);
   expect(buttons(el)).toEqual(expect.arrayContaining(['Open terminal', 'Run again']));
   await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Open terminal')!.click());
   expect(openTab).toHaveBeenCalledWith('shell:%3', 'here');

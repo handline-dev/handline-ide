@@ -136,7 +136,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                       </MenuItem>
                     )}
                     <MenuItem danger onClick={() => confirmRevoke([row], (id) => q.revoke(id).then(back))}>
-                      Revoke…
+                      Remove…
                     </MenuItem>
                   </Menu>
                 )}

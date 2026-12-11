@@ -19,8 +19,8 @@ export function StopTime({ account: a }: { account: Account }) {
   const to = useAccounts().data?.accounts.find((x) => x.name === room?.name)?.label ?? room?.name;
   if (!stop) return null;
   return (
-    <span className={`mt-1 block text-xs ${stop.tone === 'bad' ? 'text-danger' : 'text-warning'}`}>
-      {`${to ? `To ${to}` : 'Stop'} at ${clockOf(stop.at)} (in ${stop.left})`}
+    <span title={`In ${stop.left}`} className={`mt-1 block text-xs ${stop.tone === 'bad' ? 'text-danger' : 'text-warning'}`}>
+      {`${to ? `Moves to ${to}` : 'Stops'} at ${clockOf(stop.at)}`}
     </span>
   );
 }

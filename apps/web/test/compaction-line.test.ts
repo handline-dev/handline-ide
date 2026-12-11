@@ -18,10 +18,10 @@ describe('compactionLabel', () => {
     expect(changesOf('a (x, y), b, a (z), b (w.md)')).toEqual(['a', 'b']);
     expect(changesOf('')).toEqual([]);
   });
-  it('still says Compacted for a new conversation, whatever its settings changed', () => {
-    expect(compactionLabel({ cause: 'context_full', changed: 'team changed' })).toBe('Compacted: context was full');
-    expect(compactionLabel({})).toBe('Compacted');
+  it('still says Conversation summarized for a new conversation, whatever its settings changed', () => {
+    expect(compactionLabel({ cause: 'context_full', changed: 'team changed' })).toBe('Conversation summarized: context was full');
+    expect(compactionLabel({})).toBe('Conversation summarized');
   });
 });
 
-it('a start on a wake gives no reason', () => expect(compactionLabel({ cause: 'wake' })).toBe('Compacted'));
+it('a start on a wake gives no reason', () => expect(compactionLabel({ cause: 'wake' })).toBe('Conversation summarized'));

@@ -193,6 +193,19 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     setTimeout(() => ask(924, 'handline.new-builder', 500), 8000).unref(); // local-ref-ok: a fixture agent name
   },
 
+  /** A schedule the architect asks for, said in words as the daemon writes it. */
+  'proposal-schedule': (d) =>
+    void d.script.proposals.raise({
+      id: 941,
+      kind: 'schedule',
+      agent: ARCH,
+      title: `schedule ${ARCH}`,
+      diff: `schedule about every 7 minutes from 09:00 to 17:56: Check the build queue and restart a build that hangs. for ${ARCH}`,
+      asked: { sets: { action: 'add', cron: '*/7 9-17 * * *', message: 'Check the build queue and restart a build that hangs.' } },
+      requested_by: ARCH,
+      reason: 'A hung build waits hours before anyone sees it.',
+    }),
+
   /** Two more proposals: one applying, held for the agent's running turn, and one the founder asked for themself (`requested_by` human). */
   'proposal-held': (d) => {
     const book = d.script.proposals;
@@ -237,7 +250,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     const names = ['bite', 'routine', 'soma', 'kit', 'research', 'clearlogo', 'techstack'];
     const steps = names.map((n) =>
       n === 'kit'
-        ? { ...retire(n), preflight: 'holds work not merged into main', worktree: ['save', 'force'] as ('save' | 'force')[] }
+        ? { ...retire(n), preflight: 'Has unmerged work: 2 changed files', worktree: ['save', 'force'] as ('save' | 'force')[] }
         : retire(n),
     );
     const bundle = (id: number, changes: NonNullable<Proposal['changes']>, more = {}) =>
@@ -252,16 +265,13 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
         ...more,
       });
     bundle(931, steps, { reason: 'Their projects are folded and none has an open task, memory or lessons. Repos and documents stay.' });
-    book.failApply.set(
-      931,
-      'step 4 of 7 (retire kit) failed: holds work not merged into main. Nothing was changed: the steps before it were put back.',
-    );
+    book.failApply.set(931, 'step 4 of 7 (retire kit) failed: has unmerged work. Nothing was changed: the steps before it were put back.');
     bundle(
       932,
       [
-        { kind: 'rules', agent: 'harbor', diff: 'lands_by: lander -> harbor/lead' },
+        { kind: 'rules', agent: 'harbor', diff: 'land_by: lander -> harbor/lead' },
         { kind: 'settings', agent: 'harbor', diff: 'session_mode: shared -> own' },
-        { kind: 'settings', agent: 'caricat', diff: 'cpu_limit: 80 -> 50' },
+        { kind: 'settings', agent: 'caricat', diff: 'cpu_limit_pct: 75 -> 50' },
         {
           kind: 'context',
           agent: 'harbor',
@@ -273,7 +283,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
         retire('caricat'),
         retire('issueform'),
       ],
-      { reason: 'Harbor lands by its own lead now, and caricat has had no work since its project folded.' },
+      { reason: 'Harbor merges by its own lead now, and caricat has had no work since its project folded.' },
     );
     bundle(933, steps.slice(0, 3), { state: 'approved', settled: new Date().toISOString() });
     bundle(934, [retire('taro'), { kind: 'settings', agent: 'harbor', diff: 'effort: high -> max' }], {

@@ -144,7 +144,7 @@ export function offerFrom(i: OfferInput): Offer {
     .replace(/^[a-z]+:\/\//, '')
     .replace(/\/.*$/, '');
   const code = i.code?.trim();
-  if (!address || !code) throw new Error('give the pairing link, or the address and the code');
+  if (!address || !code) throw new Error('give the connect link, or the address and the code');
   const host = /:\d+$/.test(address) ? address : `${address}:7443`;
   return offerOf(`handline://pair?host=${encodeURIComponent(host)}&code=${encodeURIComponent(code)}`);
 }

@@ -97,7 +97,7 @@ export async function pairSelf(d: PairDeps, replaces?: string): Promise<Kept> {
     ['device.pair', { name: d.name, request_id: rid() }],
   ]);
   const code = paired.result?.code;
-  if (typeof code !== 'string') throw new Error('device.pair gave no code');
+  if (typeof code !== 'string') throw new Error('device.pair gave no code'); // copy-ok: the method's name
   const redeemed = await once(d.open, [['device.redeem', { code, name: d.name, request_id: rid(), ...(replaces ? { replaces } : {}) }]]);
   const { token, device } = redeemed.result ?? {};
   if (typeof token !== 'string' || typeof device !== 'string') throw new Error('device.redeem gave no token');

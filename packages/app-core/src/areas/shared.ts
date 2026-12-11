@@ -1,3 +1,4 @@
+export { effortWord } from '#src/effort-word.ts';
 export { mismatch, sameBuild } from '#src/build.ts';
 export {
   type TimelineEntry,

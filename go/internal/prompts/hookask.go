@@ -174,7 +174,7 @@ func (q *question) setAsk(ask string, part int) {
 // files, and for the same exact Bash command asked before.
 func (e *Env) permissionQuestion(agent, source, tool string, input map[string]any) (q question, err error) {
 	command, reason := hooks.ToolCommand(input)
-	title := agent + " wants to use " + tool
+	title := ToolTitle(tool)
 	panel := []string{title}
 	if command != "" {
 		panel = append(panel, command)
@@ -216,9 +216,9 @@ func (e *Env) raise(ctx context.Context, q question, movedOn bool) (d Decision, 
 			if id, err := e.takeBack(q, now, waited); id != 0 || err != nil {
 				return id, err
 			}
-			// The time is in the fingerprint: the same command asked again is another question, and an answer to the last one is stale.
+			// The agent and the time are in the fingerprint: the same command asked by another, or again, is another question.
 			res, err := e.DB.Exec("INSERT OR IGNORE INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
-				"VALUES(?,?,?,?,?,?,1,?,?)", agent, q.kind, Fingerprint(q.kind, append(slices.Clone(q.panel), fmt.Sprint(now))), q.title,
+				"VALUES(?,?,?,?,?,?,1,?,?)", agent, q.kind, Fingerprint(q.kind, append(slices.Clone(q.panel), agent, fmt.Sprint(now))), q.title,
 				jsonText(q.panel), jsonText(q.detail), now, now)
 			if err != nil {
 				return 0, err

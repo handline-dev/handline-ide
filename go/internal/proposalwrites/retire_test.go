@@ -561,7 +561,7 @@ func TestAnApprovedRetireKeepsHeldWorkUnlessTheFounderSaysForce(t *testing.T) {
 	_, wt, _ := bobsWorktrees(t, r)
 	p, id := r.propose("aaaa00f1", "kind", "bundle", "agent", "1 changes", "i1.kind", "retire", "i1.agent", "bob", "i1.worktree", "force")
 	c := r.e.ProposalView("aaaa00f1")["changes"].([]any)[0].(map[string]any)
-	if !strings.Contains(fmt.Sprint(c["preflight"]), wt["ahead"]+" holds work: ") || fmt.Sprint(c["worktree"]) != "[save force]" {
+	if !strings.HasPrefix(fmt.Sprint(c["preflight"]), "Has unmerged work") || fmt.Sprint(c["worktree"]) != "[save force]" {
 		t.Fatalf("the step does not ask: %v", c)
 	}
 	m := r.decide(id, "approve", p.subject(), "k1")

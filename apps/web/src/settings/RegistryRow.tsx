@@ -1,5 +1,6 @@
 // One setting of the registry (settings.list) as a flat row: its name, its control by kind, and at the right either how many agents
 // differ (opening their list) or a lock when agents cannot loosen it on their own.
+import { effortWord } from '@handline/app-core/shared';
 import { useNameOf, useWrite, type ReadResult } from '@handline/app-data';
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -113,7 +114,7 @@ function Control({ s, choices, busy, put }: { s: SettingItem; choices?: string[]
         <Select aria-label={s.label} value={now} disabled={busy} onChange={(e) => put(e.target.value)}>
           {[...new Set([now, ...list])].map((v) => (
             <option key={v} value={v}>
-              {v || 'None'}
+              {v ? effortWord(v) : 'None'}
             </option>
           ))}
         </Select>

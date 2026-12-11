@@ -47,7 +47,7 @@ test('an address and a code make an offer; a plain address that is not Tailscale
     code: 'abc',
   });
   assert.throws(() => offerFrom({ address: '192.168.1.5:7443', code: 'abc' }), /Tailscale/);
-  assert.throws(() => offerFrom({}), /pairing link/);
+  assert.throws(() => offerFrom({}), /connect link/);
 });
 
 test('hl device join gets a link: the one pasted, or one made from the address and the code', () => {

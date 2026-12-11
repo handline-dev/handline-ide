@@ -209,7 +209,7 @@ export function seedInbox(inbox: FakeInbox, at: string): void {
   inbox.add({
     kind: 'prompt',
     agent: 'handline.term-build',
-    title: 'Permission: Bash',
+    title: 'Run a command',
     prompt: {
       id: 'p1',
       agent: 'handline.term-build',

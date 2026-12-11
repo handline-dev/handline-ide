@@ -49,11 +49,11 @@ export function changesOf(changed?: string): string[] {
   return [...new Set(out.map((c) => c.replace(/\s*\(.*$/, '')).filter(Boolean))];
 }
 
-/** The line's words: a new conversation is Compacted and says why; a restart into the same one says what changed in short (one change
+/** The line's words: a new conversation says it was summarized, and why; a restart into the same one says what changed in short (one change
  * or several as settings), else why (its own cause `restart` adds nothing). The full changes are behind a click. */
 export function compactionLabel(s: { cause?: string; resumed?: boolean; changed?: string }): string {
   const why = causeWords(s.cause);
-  if (!s.resumed) return `Compacted${why ? `: ${why}` : ''}`;
+  if (!s.resumed) return `Conversation summarized${why ? `: ${why}` : ''}`;
   const changes = changesOf(s.changed);
   const what = changes.length > 1 ? 'settings changed' : (changes[0] ?? (s.cause === 'restart' ? null : why));
   return `Restarted${what ? `: ${what}` : ''}`;
@@ -87,7 +87,7 @@ export function CompactionLine({
           <Restart at={at} changes={changes} lines={lines} note={note} close={() => close()} />
         </ModalFrame>
       ) : (
-        <ModalFrame title="Context compacted" size="xl" onClose={() => close()}>
+        <ModalFrame title="Conversation summarized" size="xl" onClose={() => close()}>
           <Compaction at={at} why={why} handoff={handoff ?? ''} />
         </ModalFrame>
       ),

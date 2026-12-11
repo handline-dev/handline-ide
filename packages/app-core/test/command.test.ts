@@ -32,10 +32,10 @@ test('ordinary commands are not risky', () => {
 test('the line under a card: running counts up, an end says its exit and seconds, a closed window says Stopped', () => {
   const at = '2026-10-30T10:00:00Z';
   const now = Date.parse(at) + 4000;
-  assert.equal(runLine({ state: 'running', started_at: at }, now), 'Running · 4s');
-  assert.equal(runLine({ state: 'done', exit: 0, seconds: 3, started_at: at }, now), 'Done · exit 0 · 3s');
-  assert.equal(runLine({ state: 'failed', exit: 1, seconds: 3, started_at: at }, now), 'Failed · exit 1 · 3s');
-  assert.equal(runLine({ state: 'stopped', started_at: at }, now), 'Stopped');
+  assert.equal(runLine({ state: 'running', started_at: at }, now).text, 'Running · 4s');
+  assert.deepEqual(runLine({ state: 'done', exit: 0, seconds: 3, started_at: at }, now), { text: 'Done · 3s', title: 'Exit code 0' });
+  assert.equal(runLine({ state: 'failed', exit: 1, seconds: 3, started_at: at }, now).text, 'Failed · 3s');
+  assert.equal(runLine({ state: 'stopped', started_at: at }, now).text, 'Stopped');
 });
 
 test('commandOf: a command fence whole, a console or $-led fence by its prompt lines, else none', () => {
@@ -75,7 +75,11 @@ test('runOutcome names each end of a run proposal', () => {
   assert.equal(runOutcome({ state: 'open' }), null);
   assert.equal(runOutcome({ state: 'rejected' })?.word, 'Denied');
   assert.equal(runOutcome({ state: 'approved', run: { state: 'done', exit: 0 } })?.word, 'Ran · succeeded');
-  assert.equal(runOutcome({ state: 'approved', run: { state: 'failed', exit: 2 } })?.word, 'Failed · exit 2');
+  assert.deepEqual(runOutcome({ state: 'approved', run: { state: 'failed', exit: 2 } }), {
+    mark: 'fail',
+    word: 'Failed',
+    title: 'Exit code 2',
+  });
 });
 
 test('runCommand reads the command from the words when the proposal has no run', () => {

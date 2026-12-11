@@ -42,6 +42,16 @@ daemon sends it for the app to show.
    | Handline service     | what runs the agents, where a person must hear of it                        | daemon                                      |
    | assigned to          | the agent that does the task (the wire's `owner`)                           | owner, owned by                             |
    | asked by             | who opened the task                                                         | requester, creator                          |
+   | Connect              | link a browser or phone to this Mac                                         | pair                                        |
+   | Remove               | take a device out of the cluster                                            | revoke                                      |
+   | Changes              | what an agent's work changed; the branch name only on hover                 | diff, the branch name                       |
+   | Merged / Merged by   | work that reached the main line, and who puts it there                      | landed, land by                             |
+   | Get from a link      | start a workspace from a repository's address                               | clone                                       |
+   | Conversation summarized | the agent's conversation was summarized to free room                        | compacted, context compacted                |
+   | Run a command        | what an agent asks when it asks for a tool, in a verb                       | Permission: Bash, the tool's name           |
+   | Custom times         | a schedule no short sentence says; its next times follow                    | the cron pattern                            |
+   | list prices          | what usage would cost at the vendor's own prices                            | API prices                                  |
+   | From its next start  | when a change takes effect for an agent                                     | next session, next fresh start              |
 
    The IDE and Town name an agent's state from one table (`ACTIVITY_WORD` in `apps/web/src/layout/agentList.ts`). The copy
    lint fails the old words (`BANNED` in `packages/config/eslint/copy.js`).

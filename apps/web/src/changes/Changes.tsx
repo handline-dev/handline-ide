@@ -62,7 +62,7 @@ export function Changes({ agent }: { agent: string }) {
           <GitBranch size={14} />
           <span className="text-fg">{detail.worktree.branch}</span>
           {diff.data && <span>{`${files.length} ${files.length === 1 ? 'file' : 'files'} changed`}</span>}
-          {row?.pr && <PullChip pr={row.pr} />}
+          {row?.pr && <PullChip pr={row.pr} numbered />}
           <span className="flex-1" />
           <Segmented
             label="Compare"
@@ -74,8 +74,8 @@ export function Changes({ agent }: { agent: string }) {
           {/* Why the branch shows no pull request, on a line of its own under the row's items. */}
           <PullsUnavailable why={noPulls} className="basis-full" />
         </div>
-        {diff.isPending && <LinesLoading label="Loading the diff" />}
-        {diff.isError && <LoadFailed what="Diff" retry={diff.refetch} error={diff.error} busy={diff.isFetching} />}
+        {diff.isPending && <LinesLoading label="Loading the changes" />}
+        {diff.isError && <LoadFailed what="Changes" retry={diff.refetch} error={diff.error} busy={diff.isFetching} />}
         {diff.data && !files.length && <p className="text-sm text-muted">No changes</p>}
         {files.length > 0 && (
           <DiffView
@@ -103,7 +103,7 @@ export function Changes({ agent }: { agent: string }) {
             }}
           />
         )}
-        {diff.data?.truncated && <p className="text-xs text-warning">Diff cut off here</p>}
+        {diff.data?.truncated && <p className="text-xs text-warning">Changes cut off here</p>}
       </div>
     </ScrollFade>
   );

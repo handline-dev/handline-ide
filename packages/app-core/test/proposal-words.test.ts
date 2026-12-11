@@ -92,6 +92,7 @@ test('a refused apply is said on the step it names', () => {
 test('change lines read as what, from and to', () => {
   assert.deepEqual(changeRows('model: sonnet -> opus'), [{ what: 'Model', from: 'sonnet', to: 'opus' }]);
   assert.deepEqual(changeRows('effort: high'), [{ what: 'Effort', to: 'high' }]);
+  assert.deepEqual(changeRows('effort: high -> xhigh'), [{ what: 'Effort', from: 'high', to: 'extra high' }]);
   assert.deepEqual(changeRows('set model of handline.auditor to opus'), [{ what: 'Model', to: 'opus' }]);
   assert.deepEqual(changeRows('run: git push\ncwd: /x'), [{ text: 'run: git push' }, { text: 'cwd: /x' }]);
   assert.deepEqual(changeRows('retire agent handline.term-build'), [{ text: 'retire agent handline.term-build' }]);
@@ -105,16 +106,54 @@ test('a decided command run is called by its Why, ids as names, never by the com
   assert.equal(decidedTitle({ kind: 'mystery', agent: 'a10', title: 'mystery <@a10>', diff: '' }, nameOf, plain), 'mystery ui');
 });
 
-test('a rules change names each rule as the workspace page does', () => {
+test('a change names each setting as the Settings screen does', () => {
   assert.deepEqual(changeRows('land_by: (none) -> lander\nland_check: (none) -> hl land check\nreview_required: false -> true', 'rules'), [
-    { what: 'Land by', from: '(none)', to: 'lander' },
-    { what: 'Land check', from: '(none)', to: 'hl land check' },
+    { what: 'Merged by', from: '(none)', to: 'lander' },
+    { what: 'Merge check', from: '(none)', to: 'hl land check' },
     { what: 'Review needed', from: 'No', to: 'Yes' },
   ]);
   assert.deepEqual(changeRows('review_required: true', 'rules'), [{ what: 'Review needed', to: 'Yes' }]);
-  assert.deepEqual(changeRows('land_by: a -> b'), [{ what: 'Land by', from: 'a', to: 'b' }]);
+  assert.deepEqual(changeRows('land_by: a -> b'), [{ what: 'Merged by', from: 'a', to: 'b' }]);
+  assert.deepEqual(changeRows('cpu_limit_pct: 50'), [{ what: 'CPU limit', to: '50' }]);
 });
 
 test('a setting kept in thousands reads its values with the k', () => {
-  assert.deepEqual(changeRows('context_k: 700 -> 250'), [{ what: 'Context', from: '700k', to: '250k' }]);
+  assert.deepEqual(changeRows('context_k: 700 -> 250'), [{ what: 'Context limit', from: '700k', to: '250k' }]);
+  assert.deepEqual(changeRows('set context k of x to 250'), [{ what: 'Context limit', to: '250k' }]);
+});
+
+test('a schedule reads as its When and Message, the message kept whole whatever it says', () => {
+  assert.deepEqual(changeRows('schedule every minute: move a -> b: now for x.y', 'schedule'), [
+    { what: 'When', to: 'Every minute' },
+    { what: 'Message', to: 'move a -> b: now' },
+  ]);
+  assert.deepEqual(changeRows("stop x's schedule daily at 09:00: hi", 'schedule'), [
+    { what: 'When', to: 'Daily at 09:00' },
+    { what: 'Message', to: 'hi' },
+  ]);
+  assert.deepEqual(changeRows("change x's schedule daily at 09:00: hi\n  to daily at 10:00: hi", 'schedule'), [
+    { what: 'When', from: 'Daily at 09:00', to: 'Daily at 10:00' },
+    { what: 'Message', to: 'hi' },
+  ]);
+  assert.deepEqual(changeRows('something else', 'schedule'), [{ text: 'something else' }]);
+});
+
+test("a change in its own agent's chat names no one", () => {
+  const p = { kind: 'schedule', agent: 'a', title: '', diff: "change a's schedule x: y\n to z: y" };
+  assert.equal(
+    proposalTitle(p, (k) => k, { chatOf: 'a' }),
+    'Change schedule',
+  );
+  assert.equal(
+    proposalTitle({ ...p, diff: 'schedule x: y for a' }, (k) => k, { chatOf: 'a' }),
+    'New schedule',
+  );
+  assert.equal(
+    proposalTitle(p, (k) => k, { chatOf: 'b' }),
+    "Change a's schedule",
+  );
+  assert.equal(
+    proposalTitle({ ...p, kind: 'retire' }, (k) => k, { chatOf: 'a' }),
+    'Retire a',
+  );
 });

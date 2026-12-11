@@ -41,7 +41,7 @@ export function TaskSpend({ spend }: { spend: TaskDetail['spend'] }) {
       <div className="flex w-72 flex-col gap-3">
         <div className="flex items-baseline justify-between gap-3">
           <span className="font-medium">
-            {usdText(spend.usd)} <span className="font-normal text-muted">at API prices</span>
+            {usdText(spend.usd)} <span className="font-normal text-muted">at list prices</span>
           </span>
           {spend.minutes > 0 && <span className="text-muted">{timeLength(spend.minutes * 60)} of calls</span>}
         </div>

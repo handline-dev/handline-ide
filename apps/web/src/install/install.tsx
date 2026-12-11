@@ -63,7 +63,7 @@ export function NeedsGit({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2 pb-4 text-sm">
       <div className="flex items-center gap-3">
-        <p className="flex-1">Workspaces need git</p>
+        <p className="flex-1">One more install</p>
         <InstallButton tool="git" variant="primary" icon={<Download />}>
           Install git
         </InstallButton>

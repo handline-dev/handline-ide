@@ -6,8 +6,8 @@ import type { TimelineEntry } from '#src/chat.ts';
 import { runCommand, runOutcome } from '#src/command.ts';
 
 /** How the request ended, on the step: `ran` when its command ran (well or not), `word` the outcome as the step says it, `output` the
- *  last rows of its run. */
-export type Asked = { ran: boolean; word: string; output?: string };
+ *  last rows of its run, `title` its exit code, for the hover. */
+export type Asked = { ran: boolean; word: string; output?: string; title?: string };
 export const askedOf = (i: TranscriptItem): Asked | undefined => (i as TranscriptItem & { asked?: Asked }).asked;
 
 const endOf = (e: Extract<TimelineEntry, { kind: 'proposal' }>) => e.proposal.run?.ended ?? e.proposal.settled ?? e.at;
@@ -37,7 +37,7 @@ function askAsStep(e: Extract<TimelineEntry, { kind: 'proposal' }>): TimelineEnt
     kind: 'tool',
     tool: 'Bash',
     text: runCommand(e.proposal),
-    asked: { ran, word, output: e.proposal.run?.output },
+    asked: { ran, word, output: e.proposal.run?.output, title: end.title },
   };
   return { kind: 'item', at: e.at, id: item.id, item };
 }

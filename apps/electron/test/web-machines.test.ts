@@ -193,7 +193,7 @@ test('a joined cluster’s door is its current master’s, with the token it joi
   assert.equal(asked[0], '127.0.0.1:50100');
   assert.deepEqual(await doorOf(deps, OWN), { host: '127.0.0.1:7443', fp: '', token: 'own' });
   await assert.rejects(doorOf(deps, 'c2'), /not joined/);
-  await assert.rejects(doorOf({ ...deps, token: () => null }, OWN), /not paired/);
+  await assert.rejects(doorOf({ ...deps, token: () => null }, OWN), /not connected/);
   assert.equal(machineDeps(deps).self('c1'), 'air');
 });
 

@@ -72,7 +72,7 @@ export type Proposal = {
     before?: string;
     /** Context only: the whole text approving sets, trimmed as it is kept. Text from an agent: draw as plain text. */
     after?: string;
-    /** Retire only, while open: what its apply would meet now, by a dry run of the agent's worktrees, in plain sentences: each worktree that holds work (changed files, commits not on the default branch), or why the step would be refused even so (a locked worktree). Absent when it meets nothing. Read again within 10 seconds of a change. */
+    /** Retire only, while open: what its apply would meet now, by a dry run of the agent's worktrees, in plain sentences: one for the worktrees that hold work (`Has unmerged work: 2 changed files and 1 commit`, the counts summed), or why the step would be refused even so (a locked worktree). Absent when it meets nothing. Read again within 10 seconds of a change. */
     preflight?: string;
     /** Retire only, while open, when a worktree of the agent holds work: the answers proposal.decide takes for it in `worktrees`, the default first. save keeps the work on a new branch rescue/<agent>-<date> and removes the worktree; force removes it with what it holds. With no answer, save. */
     worktree?: ("save" | "force")[];

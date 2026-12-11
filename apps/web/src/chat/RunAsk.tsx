@@ -64,7 +64,9 @@ function Ended({
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
       <span className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3">
         <RunMark mark={end.mark} />
-        <span className="shrink-0 text-fg">{end.word}</span>
+        <span title={end.title} className="shrink-0 text-fg">
+          {end.word}
+        </span>
         {!inline && (
           <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={command}>
             {command}

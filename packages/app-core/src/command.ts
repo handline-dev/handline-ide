@@ -51,15 +51,19 @@ export function commandRisk(command: string): string | null {
   return RISKS.find(([re]) => re.test(command))?.[1] ?? null;
 }
 
-/** The line under a command card: "Running · 4s", "Done · exit 0 · 3s", "Failed · exit 1 · 3s" or "Stopped". `now` is ms since the epoch. */
+/** The line under a command card: "Running · 4s", "Done · 3s", "Failed · 3s" or "Stopped"; its exit code is the title, for the hover. `now` is ms
+ * since the epoch. */
 export function runLine(
   run: { state: 'running' | 'done' | 'failed' | 'stopped'; exit?: number; seconds?: number; started_at: string },
   now: number,
-): string {
-  if (run.state === 'stopped') return 'Stopped';
-  if (run.state === 'running') return `Running · ${Math.max(0, Math.round((now - Date.parse(run.started_at)) / 1000))}s`;
-  return `${run.state === 'done' ? 'Done' : 'Failed'} · exit ${run.exit ?? '?'} · ${run.seconds ?? 0}s`;
+): { text: string; title?: string } {
+  if (run.state === 'stopped') return { text: 'Stopped' };
+  if (run.state === 'running') return { text: `Running · ${Math.max(0, Math.round((now - Date.parse(run.started_at)) / 1000))}s` };
+  return { text: `${run.state === 'done' ? 'Done' : 'Failed'} · ${run.seconds ?? 0}s`, title: exitTitle(run) };
 }
+
+/** An ended run's exit code, for the hover of its line; undefined while it runs or with no code. */
+const exitTitle = (run?: { exit?: number }): string | undefined => (run?.exit === undefined ? undefined : `Exit code ${run.exit}`);
 
 /** A command with each `&&`, `||` or `;` step on its own line (`&&` and `||` lead the next line, `;` ends its own), the quoted text
  * and the lines it already has left as they are; nothing is dropped, so the lines read as the whole of what runs. */
@@ -97,14 +101,14 @@ export function commandSteps(cmd: string): string {
 }
 
 /** How a run proposal ended, as a word and a mark; null while it waits. */
-export type RunOutcome = { mark: 'ok' | 'fail' | 'denied' | 'running' | 'other'; word: string };
+export type RunOutcome = { mark: 'ok' | 'fail' | 'denied' | 'running' | 'other'; word: string; title?: string };
 export function runOutcome(p: { state: string; run?: { state?: string; exit?: number } }): RunOutcome | null {
   if (p.state === 'open') return null;
   if (p.state === 'rejected') return { mark: 'denied', word: 'Denied' };
   if (p.state === 'withdrawn') return { mark: 'other', word: 'Withdrawn' };
   const r = p.run?.state;
   if (r === 'done') return { mark: 'ok', word: 'Ran · succeeded' };
-  if (r === 'failed') return { mark: 'fail', word: `Failed · exit ${p.run?.exit ?? '?'}` };
+  if (r === 'failed') return { mark: 'fail', word: 'Failed', title: exitTitle(p.run) };
   if (r === 'running') return { mark: 'running', word: 'Running' };
   if (r === 'stopped') return { mark: 'fail', word: 'Stopped' };
   if (p.state === 'approved' && !r) return { mark: 'ok', word: 'Allowed' };

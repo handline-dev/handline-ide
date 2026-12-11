@@ -4,6 +4,7 @@ import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { askedOf } from '@handline/app-core/chat';
+import { toolVerb } from '#src/chat/tool-words.ts';
 import { RunRows } from '#src/chat/RunRows.tsx';
 import { commandGist } from '@handline/app-core/shared';
 import { motion } from 'framer-motion';
@@ -74,7 +75,7 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
 
 /** One step as the folded line says it: the tool and what it touched, a permission ask as what it asked. */
 function oneLine(i: TranscriptItem): string {
-  if (i.kind === 'prompt') return `Asked to use ${i.prompt?.tool ?? 'a tool'}${i.prompt?.command ? `: ${i.prompt.command}` : ''}`;
+  if (i.kind === 'prompt') return `Asked to ${toolVerb(i.prompt?.tool)}${i.prompt?.command ? `: ${i.prompt.command}` : ''}`;
   if (askedOf(i)) return stepLine(i);
   if (i.kind === 'thinking') return 'Thought';
   return [i.tool, i.text].filter(Boolean).join(' ');
@@ -93,7 +94,7 @@ export function Step({ i }: { i: TranscriptItem }) {
     return (
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-xs text-muted">
-          <span className={i.open ? 'text-warning' : 'text-fg'}>Asked to use {i.prompt?.tool ?? 'a tool'}</span>
+          <span className={i.open ? 'text-warning' : 'text-fg'}>Asked to {toolVerb(i.prompt?.tool)}</span>
           {gist && ` · ${gist}`}
           {ended && ` · ${ended}`}
         </p>
@@ -107,7 +108,11 @@ export function Step({ i }: { i: TranscriptItem }) {
     <div className="flex min-w-0 items-baseline gap-2">
       {i.tool && <span className="shrink-0 text-xs text-muted">{i.tool}</span>}
       {i.text && <Code text={i.text} />}
-      {asked && <span className="shrink-0 text-xs text-muted">{asked.word}</span>}
+      {asked && (
+        <span title={asked.title} className="shrink-0 text-xs text-muted">
+          {asked.word}
+        </span>
+      )}
     </div>
   );
   if (!asked?.output) return line;

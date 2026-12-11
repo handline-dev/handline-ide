@@ -23,7 +23,7 @@ type Answer = 'save' | 'force';
 /** Work left in the team's worktrees: save it to branches or lose it; a workspace keeps none of its agents' worktrees. */
 const askWorktrees = (name: string, held: HeldWorktree[], run: (a: Answer) => Promise<unknown>) =>
   choose<Answer>({
-    title: `${name} has work in its worktrees`,
+    title: `${name} has unsaved work`,
     description: heldWords(held),
     choices: [
       { value: 'force', label: 'Delete and lose the files', variant: 'danger' },

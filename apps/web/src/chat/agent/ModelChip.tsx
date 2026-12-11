@@ -1,3 +1,4 @@
+import { effortWord } from '@handline/app-core/shared';
 import { VERBS } from '@handline/app-core/chat';
 import { EFFORTS, useAgentDetail, useAgentOptions, useServes, useVerbRun } from '@handline/app-data';
 import { ChevronDown } from 'lucide-react';
@@ -11,9 +12,10 @@ type Change = { model?: string; effort?: string };
 /** The confirm's words for a change of model, effort or both: a live session takes it at its next idle moment by writing a handoff note
  *  and starting a new conversation on it. */
 export function restartWords(c: Change) {
-  const what = c.model && c.effort ? `${c.model} at ${c.effort} effort` : (c.model ?? `${c.effort} effort`);
+  const effort = effortWord(c.effort ?? '');
+  const what = c.model && effort ? `${c.model} at ${effort} effort` : (c.model ?? `${effort} effort`);
   return {
-    title: c.model ? `Switch to ${what}?` : `Change effort to ${c.effort}?`,
+    title: c.model ? `Switch to ${what}?` : `Change effort to ${effort}?`,
     message: `New conversation on ${what} when idle`,
     confirm: c.model ? 'Switch' : 'Change',
   };
@@ -56,12 +58,12 @@ export function ModelChip({ agent }: { agent: string }) {
         <button
           type="button"
           disabled={!served}
-          title={waits ? 'Applies from the next session' : 'Model and effort'}
+          title={waits ? 'From its next start' : 'Model and effort'}
           className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent data-[popup-open]:text-fg"
         >
           {model ?? 'Model'}
-          {effort && <span>· {effort}</span>}
-          {waits && <span className="size-1.5 rounded-full bg-warning" aria-label="applies from the next session" />}
+          {effort && <span>· {effortWord(effort)}</span>}
+          {waits && <span className="size-1.5 rounded-full bg-warning" aria-label="from its next start" />}
           <ChevronDown size={12} />
         </button>
       }
@@ -77,13 +79,13 @@ export function ModelChip({ agent }: { agent: string }) {
       <MenuHeading>Effort</MenuHeading>
       {EFFORTS.map((e) => (
         <MenuItem key={e} checked={e === effort} onClick={() => e !== effort && void pick({ effort: e })}>
-          {e}
+          {effortWord(e)}
         </MenuItem>
       ))}
       {waits && (
         <>
           <MenuRule />
-          <MenuHeading>Applies from the next session</MenuHeading>
+          <MenuHeading>From its next start</MenuHeading>
           {restart && detail.session_open && <MenuItem onClick={() => run(VERBS.restart)}>Apply now (restart)</MenuItem>}
         </>
       )}

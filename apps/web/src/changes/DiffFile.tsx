@@ -29,9 +29,9 @@ function Status({ file }: { file: DiffFile }) {
 
 /** Why a file's lines carry no numbers, said where its first line would be. */
 function unnumbered(file: DiffFile): string {
-  if (file.combined) return 'Merge diff · whole-file comments';
+  if (file.combined) return 'Merged changes · whole-file comments';
   if (file.sections > 1) return 'Several commits · whole-file comments';
-  return 'Diff cut off · whole-file comments';
+  return 'Changes cut off · whole-file comments';
 }
 
 /** The place's drafts on files that are not among `paths`, the files drawn: another commit's, or a file that left the diff. Listed

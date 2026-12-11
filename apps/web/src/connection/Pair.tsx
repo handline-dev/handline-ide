@@ -63,7 +63,7 @@ function PairForm({
   const [busy, setBusy] = useState(!!invite);
   const pair = (code: string) =>
     pairWith({ url, pasted: code, store: storage, open: webSocketTransport, name: deviceName() }).then(onPaired, (e: unknown) => {
-      toastFailed('Not paired', e instanceof Error ? e.message : String(e));
+      toastFailed('Not connected', e instanceof Error ? e.message : String(e));
       setBusy(false);
     });
   const submit = (code: string) => {
@@ -80,21 +80,21 @@ function PairForm({
   };
   return (
     <form className="mx-auto mt-32 flex max-w-sm flex-col gap-3 px-4 text-sm text-fg" onSubmit={submitCode}>
-      <h1 className="text-lg font-semibold">Pair this browser</h1>
-      {lost && <p className="text-muted">No longer paired</p>}
+      <h1 className="text-lg font-semibold">Connect this browser</h1>
+      {lost && <p className="text-muted">No longer connected</p>}
       <p className="text-muted">
-        In a terminal run <code>hl device pair</code> and paste the code or link
+        In a terminal run <code>hl device pair</code> and paste the code or link {/* copy-ok: the command's own name */}
       </p>
       <input
         autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Pairing code"
-        aria-label="Pairing code"
+        placeholder="Code"
+        aria-label="Code"
         className="h-8 rounded-md border border-border bg-bg px-2 outline-none placeholder:text-muted focus:border-accent"
       />
       <Button type="submit" variant="primary" icon={<Link />} disabled={busy || !text.trim()}>
-        {busy ? 'Pairing…' : 'Pair'}
+        {busy ? 'Connecting…' : 'Connect'}
       </Button>
     </form>
   );

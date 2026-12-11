@@ -12,7 +12,7 @@ function Marks({ every }: { every: number }) {
         every && i % every === 0 ? (
           <Eye key={i} size={16} className="text-accent" aria-label="you look" />
         ) : (
-          <ShieldCheck key={i} size={16} className="text-success" aria-label="lands after checks" />
+          <ShieldCheck key={i} size={16} className="text-success" aria-label="merges after checks" />
         ),
       )}
     </span>
@@ -43,7 +43,7 @@ export function OfferPicture({ every, work, settings }: { every: number; work: s
           <Eye size={12} className="text-accent" /> You look
         </span>
         <span className="flex items-center gap-1">
-          <ShieldCheck size={12} className="text-success" /> Lands once checks pass
+          <ShieldCheck size={12} className="text-success" /> Merges once checks pass
         </span>
       </p>
       <p className="text-muted">

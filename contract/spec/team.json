@@ -186,7 +186,7 @@
         },
         "preflight": {
          "type": "string",
-         "description": "Retire only, while open: what its apply would meet now, by a dry run of the agent's worktrees, in plain sentences: each worktree that holds work (changed files, commits not on the default branch), or why the step would be refused even so (a locked worktree). Absent when it meets nothing. Read again within 10 seconds of a change."
+         "description": "Retire only, while open: what its apply would meet now, by a dry run of the agent's worktrees, in plain sentences: one for the worktrees that hold work (`Has unmerged work: 2 changed files and 1 commit`, the counts summed), or why the step would be refused even so (a locked worktree). Absent when it meets nothing. Read again within 10 seconds of a change."
         },
         "worktree": {
          "type": "array",

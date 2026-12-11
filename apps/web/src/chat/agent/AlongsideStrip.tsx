@@ -1,5 +1,6 @@
 // The work an agent runs beside its own right now, held at the top of its chat box while it runs: one row per task, which opens the
 // task's page. It leaves when the work ends; the chat keeps the task's card as the record.
+import { effortWord } from '@handline/app-core/shared';
 import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { runningAlongside } from '@handline/app-core/agents';
@@ -52,7 +53,8 @@ function Row({ task, at, who, kind, doing, now, onWorking }: Running & { now: nu
 }
 
 /** The model and effort an agent or a helper runs on: the daemon's word, else built from the two. */
-export const kindOf = (a: Pick<AgentView, 'kind' | 'model' | 'effort'>): string => a.kind || [a.model, a.effort].filter(Boolean).join(' ');
+export const kindOf = (a: Pick<AgentView, 'kind' | 'model' | 'effort'>): string =>
+  effortWord(a.kind || [a.model, a.effort].filter(Boolean).join(' '));
 
 /** The task an agent holds now, as a row: the chat box's strip and the sidebar hover card both draw it first. */
 export const ownRunning = (a: AgentView | undefined, who?: Running['who']): Running[] =>

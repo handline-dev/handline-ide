@@ -19,7 +19,7 @@ const copy = (text: string, what: string) => void copyTo(text, `the ${what}`, { 
 /** A worktree that holds work: how to delete (the safe answer first); each answer is the delete, its button turning until it is done. */
 const askWorktree = (name: string, held: HeldWorktree[], run: (a: WorktreeAnswer) => Promise<unknown>) =>
   choose<WorktreeAnswer>({
-    title: `${name} has work in its worktree`,
+    title: `${name} has unsaved work`,
     description: `${name} has ${heldWords(held)}`,
     choices: [
       { value: 'force', label: 'Discard and delete', variant: 'danger', icon: <Trash2 /> },

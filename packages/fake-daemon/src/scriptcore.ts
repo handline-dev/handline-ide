@@ -167,7 +167,7 @@ export class ScriptCore {
     for (const l of lines) this.write(s, l);
     this.setState(s, 'waiting');
     this.host.emit('for_you', 'for_you.opened', {
-      title: 'Permission: Bash',
+      title: 'Run a command',
       data: { item: { kind: 'prompt', id: prompt.id, agent: s.fx.name, title: prompt.command, task: null }, count: 1 },
     });
   }

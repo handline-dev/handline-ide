@@ -25,7 +25,7 @@ function Qr({ text }: { text: string }) {
   return (
     <div
       role="img"
-      aria-label="Pairing QR code"
+      aria-label="Connect QR code"
       style={{ background: 'white' }}
       className="size-40 shrink-0 rounded-md p-2.5 [&>svg]:size-full"
       dangerouslySetInnerHTML={{ __html: svg }}

@@ -44,7 +44,7 @@ function Clone({ go }: { go: (url: string) => void }) {
   };
   return (
     <form className="flex flex-col gap-3" onSubmit={submitClone}>
-      <Field label="Repository address">
+      <Field label="Link">
         <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/you/project.git" />
       </Field>
       <div className="flex justify-end gap-2 pt-1">
@@ -105,7 +105,7 @@ function Start({ close }: { close: Close<Made> }) {
   return (
     <div className="flex flex-col gap-3">
       <Way icon={<FolderOpen size={16} />} word="Open a folder" onClick={open} />
-      <Way icon={<GitBranch size={16} />} word="Clone a repository" onClick={() => setStep('clone')} />
+      <Way icon={<GitBranch size={16} />} word="Get from a link" onClick={() => setStep('clone')} />
       <Way icon={<Plus size={16} />} word="Start empty" onClick={() => name({ icon: <Plus />, base: 'project' })} />
     </div>
   );

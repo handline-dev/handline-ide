@@ -42,8 +42,8 @@ export function Schedules({ agent }: { agent?: string }) {
     <Block title={`${agent ? 'Schedules' : 'Scheduled messages'}${count}`} note={schedules.length ? zoneNote(zone) : undefined}>
       {!schedules.length && !unreadable.length && <p className="text-sm text-muted">None yet</p>}
       {unreadable.map((u) => (
-        <p key={u.agent} className="text-xs text-warning">
-          {nameOf(u.agent)}&apos;s schedules unreadable, none sent: {u.why}
+        <p key={u.agent} title={u.why} className="text-xs text-warning">
+          {nameOf(u.agent)}&apos;s schedules unreadable · none sent
         </p>
       ))}
       {!!schedules.length && (

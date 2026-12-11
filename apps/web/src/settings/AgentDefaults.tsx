@@ -74,7 +74,7 @@ function ThisWeek() {
         end={<span className="text-muted">{day(w.since)} – today</span>}
       >
         <span className="font-semibold tabular-nums text-fg">{money(w.usd)}</span>
-        <span className="text-muted">at API prices</span>
+        <span className="text-muted">at list prices</span>
       </Row>
       {w.by_model.length > 0 && (
         <Row label="By model">

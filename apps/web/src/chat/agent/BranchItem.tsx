@@ -1,7 +1,7 @@
 import { useWorktrees } from '@handline/app-data';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import type { PullUnavailable, Worktree } from '@handline/client';
-import { Check, Copy, FileDiff, GitBranch } from 'lucide-react';
+import { Check, Copy, FileDiff } from 'lucide-react';
 import { PullChip, PullsUnavailable } from '#src/ui/PullChip.tsx';
 import { CardAction, chip, MenuHeading, MenuRule } from '#src/chat/agent/menuParts.tsx';
 import { focusIn } from '#src/layout/focus.ts';
@@ -10,8 +10,8 @@ import type { ReactNode } from 'react';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useCopy } from '#src/ui/copy.ts';
 
-/** The branch: resting on it shows its changed files and copies its name; a click opens the Changes tab with the diff. Its pull
- * request, when it has one, stands beside it: the number and what holds it, a link to GitHub. */
+/** The branch's changes, named Changes and not by the branch: resting on it shows the branch, its changed files and copies its name;
+ * a click opens the Changes tab. Its pull request, when it has one, stands beside it: what holds it, a link to GitHub. */
 export function BranchItem({ agent, branch, path }: { agent: string; branch: string; path: string }) {
   const list = useWorktrees({ owner: agent }).data;
   const row = list?.worktrees.find((w) => w.path === path);
@@ -24,9 +24,9 @@ export function BranchItem({ agent, branch, path }: { agent: string; branch: str
       <HoverCard
         trigger={
           <button type="button" {...diff} className={chip}>
-            <GitBranch size={13} className="shrink-0" />
-            <span className="hidden truncate @lg:inline">{branch}</span>
-            <span className="sr-only @lg:hidden">{branch}</span>
+            <FileDiff size={13} className="shrink-0" />
+            <span className="hidden @lg:inline">Changes</span>
+            <span className="sr-only @lg:hidden">Changes</span>
             {changed.length > 0 && (
               <span className="shrink-0 tabular-nums">
                 <DiffCount added={added} deleted={deleted} />
@@ -61,7 +61,6 @@ function BranchCard({
   const rest = changed.find((f) => !biggest.includes(f));
   return (
     <>
-      {/* A narrow row shows the branch by its mark alone; its name is here. */}
       <MenuHeading>{branch}</MenuHeading>
       {changed.length > 0 && (
         <>

@@ -48,7 +48,9 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
         {ran ? (
           <span className="flex min-w-0 items-center gap-1.5 text-muted">
             <RunMark mark={ran.mark} />
-            <span className="truncate">{ran.word}</span>
+            <span title={ran.title} className="truncate">
+              {ran.word}
+            </span>
           </span>
         ) : (
           <span className="truncate text-muted">

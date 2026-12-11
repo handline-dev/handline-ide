@@ -39,6 +39,14 @@ export const BANNED = [
   ['Unmark', 'Clear the mark'],
   ['No terminal', 'say what the person can do instead'],
   ['has not looked at it yet', 'Waiting to start'],
+  ['Pair(ed|ing)?', 'Connect'],
+  ['Revoke', 'Remove'],
+  ['Compacted', 'Conversation summarized'],
+  ['Clone', 'Get from a link'],
+  ['Diff', 'Changes'],
+  ['API prices', 'list prices'],
+  ['Land by', 'Merged by'],
+  ['next session', 'From its next start'],
 ];
 const bannedRe = new RegExp(`\\b(?<word>${BANNED.map(([w]) => w).join('|')})\\b`, 'i');
 const exactRe = [

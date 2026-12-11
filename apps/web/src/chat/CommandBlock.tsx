@@ -58,8 +58,8 @@ export function CommandRunBar({
   return (
     <Wrap className={`${inline ? 'ml-1 inline-flex align-middle' : 'flex px-2 pt-1 pb-0.5'} items-center gap-2 text-xs text-muted`}>
       {run && (
-        <span role="status" className={RUN_TONE[run.state] ?? ''}>
-          {runLine(run, now)}
+        <span role="status" title={runLine(run, now).title} className={RUN_TONE[run.state] ?? ''}>
+          {runLine(run, now).text}
         </span>
       )}
       <span className={`flex gap-1 ${inline ? '' : 'ml-auto'}`}>

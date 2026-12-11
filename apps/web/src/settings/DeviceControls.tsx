@@ -103,8 +103,8 @@ export function OnSwitch({
   );
 }
 
-const again = 'Pair again to use it';
-const youAgain = 'This device too · pair it again';
+const again = 'Connect again to use it';
+const youAgain = 'This device too · connect it again';
 
 /** Runs `write` on each row in turn, past any that fail, then says in one toast how many failed and why the first did. */
 export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise<unknown>, what: string) {
@@ -122,12 +122,12 @@ export function confirmRevoke(rows: DeviceRow[], revoke: (id: string) => Promise
   // This device goes last, so the others are revoked before it loses its access.
   const order = [...rows.filter((r) => !r.here), ...rows.filter((r) => r.here)];
   void confirm({
-    title: one ? `Revoke ${one.name}?` : `Revoke ${rows.length} devices?`,
+    title: one ? `Remove ${one.name}?` : `Remove ${rows.length} devices?`,
     message: `${one ? one.name : `The ${rows.length} devices`} ${one ? 'loses its' : 'lose their'} access at once. ${here ? youAgain : one ? again : again.replace('it', 'them')}`,
-    confirmText: 'Revoke',
+    confirmText: 'Remove',
     danger: true,
     run: async () => {
-      await eachOf(order, (r) => revoke(r.id), 'revoked');
+      await eachOf(order, (r) => revoke(r.id), 'removed');
       done?.();
       // The open connection outlives the token; a reload meets the refusal and shows pairing.
       if (here) location.reload();

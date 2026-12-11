@@ -196,8 +196,8 @@ var Defs = []Def{
 	widens(rule(team.RuleFoldRequired, "Fold redone commits", "Review", Bool), Off),
 	num(team.ScreenFixLinesKey, "Lines a screen fix may change", "Review", both, 0, int64(team.ScreenFixLines)),
 	widens(cfg(team.ScreenFixKnownFoldersKey, "Automatic OK only in known folders", "Review", both, Bool, defaultOn), Off),
-	rule(team.RuleLandBy, "Land by", "Review", Text),
-	widens(rule(team.RuleLandCheck, "Land check", "Review", Text), Any),
+	rule(team.RuleLandBy, "Merged by", "Review", Text),
+	widens(rule(team.RuleLandCheck, "Merge check", "Review", Text), Any),
 	// No office_arrange is the narrowest (only the founder), so any change of either widens.
 	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
 	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),

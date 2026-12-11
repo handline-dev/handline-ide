@@ -103,7 +103,7 @@ test('a pairing link with a fingerprint keeps wss and the pin, on a Tailscale ho
 test('a pairing uri names the listener, its certificate fingerprint and the code', () => {
   const o = parsePairingUri('handline://pair?host=10.0.0.2%3A7788&fp=AB12&code=K7Q2');
   assert.deepEqual(o, { host: '10.0.0.2:7788', fingerprint: 'ab12', code: 'K7Q2' });
-  assert.throws(() => parsePairingUri('https://example.com/?code=1'), /not a handline pairing uri/);
+  assert.throws(() => parsePairingUri('https://example.com/?code=1'), /not a Handline connect link/);
 });
 
 test('a code is redeemed once for a token; with it hello makes the caller a device acting as the founder', async (t) => {

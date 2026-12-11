@@ -7,7 +7,7 @@ import { RunRows } from '#src/chat/RunRows.tsx';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Minus, TriangleAlert, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
@@ -92,10 +92,10 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
   ) : ended === 'not_run' ? (
     <Minus size={14} className="text-muted" aria-label="Not run" />
   ) : null;
-  const line = (body: ReactNode, end?: ReactNode) => (
+  const line = (body: ReactNode, end?: ReactNode, label = kindWord(r.kind)) => (
     <div className={`flex min-h-7 items-center gap-2 py-1 ${ended === 'not_run' ? 'text-muted' : ''}`}>
       {mark}
-      <span className="w-14 shrink-0 text-muted">{kindWord(r.kind)}</span>
+      <span className="w-18 shrink-0 text-muted">{label}</span>
       <span className="min-w-0 flex-1">{body}</span>
       {end}
     </div>
@@ -137,7 +137,7 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
       <div className="flex flex-col gap-1.5 py-1">
         <CommandText text={command} folder={p.run?.cwd} />
         {end && (
-          <span className="flex items-center gap-1.5 text-muted">
+          <span title={end.title} className="flex items-center gap-1.5 text-muted">
             <RunMark mark={end.mark} />
             {end.word}
           </span>
@@ -146,8 +146,30 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
       </div>
     );
   }
-  // A value that is one agent (a rule's Land by) reads as its name, whatever form of key the line kept.
+  // A value that is one agent (a rule's Merged by) reads as its name, whatever form of key the line kept.
   const named = (v: string) => v.replace(/^<@(.+)>$/, (_, k: string) => nameOf(k));
+  // A schedule's When and Message are its rows' own labels: the title already says it is a schedule and whose.
+  if (s.kind === 'schedule')
+    return (
+      <>
+        {changeRows(plainRefs(dir, s.diff), s.kind).map((c, k) => (
+          <Fragment key={k}>
+            {'text' in c
+              ? line(c.text)
+              : line(
+                  <>
+                    {c.from && <span className="text-muted line-through">{c.from}</span>}
+                    {c.from && <ArrowRight size={12} className="mx-1 inline text-muted" />}
+                    {c.to}
+                  </>,
+                  undefined,
+                  c.what,
+                )}
+          </Fragment>
+        ))}
+        {refused && line(<Said tone="danger">{refused}</Said>)}
+      </>
+    );
   const choices = (s.worktree ?? []).filter((c): c is 'save' | 'force' => c === 'save' || c === 'force');
   const chosen = answers?.of[s.agent] ?? choices[0];
   const body = (

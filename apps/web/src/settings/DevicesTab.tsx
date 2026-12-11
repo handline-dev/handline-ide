@@ -63,7 +63,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
         <>
           <MenuSeparator />
           <MenuItem danger onClick={() => confirmRevoke([r], q.revoke)}>
-            Revoke…
+            Remove…
           </MenuItem>
         </>
       )}
@@ -93,9 +93,9 @@ function AllDevices({ q }: { q: Devices }) {
           onChange={(on) => void q.setBattery(on).catch(refused)}
         />
       </Setting>
-      <Setting title="Take the master's build" note="Restarts on the master's build">
+      <Setting title="Same version as the master" note="Restarts on the master's version">
         <Toggle
-          label="Take the master's build"
+          label="Same version as the master"
           on={q.buildAuto}
           disabled={q.pending !== null}
           onChange={(on) => void q.setBuildAuto(on).catch(refused)}
@@ -201,7 +201,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
               {old.length} not seen for over 30 days
             </button>
             <Button disabled={q.pending !== null} onClick={() => confirmRevoke(old, q.revoke)}>
-              Revoke all {old.length}
+              Remove all {old.length}
             </Button>
           </div>
           <Unfold open={showOld}>{list(old)}</Unfold>

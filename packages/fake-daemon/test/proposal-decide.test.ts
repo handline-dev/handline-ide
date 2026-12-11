@@ -54,7 +54,7 @@ test('an approve whose apply fails is refused with its sentence and leaves the p
   await assert.rejects(approve({ kit: 'save' }), (e: RpcError) => e.code === 'refused' && !e.gate && /step 4 of 7/.test(e.message));
   const now = (await client.call('proposal.list', {})).proposals.find((x) => x.id === 931)!;
   assert.equal(now.state, 'open');
-  assert.match(now.error ?? '', /holds work/);
+  assert.match(now.error ?? '', /has unmerged work/);
   assert.equal(now.settled, null);
   client.close();
 });

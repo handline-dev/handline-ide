@@ -6,7 +6,6 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/gitrun"
 )
 
 // Leave is one worktree a deleted agent leaves, and how it goes: "" removed (with its branch when that is merged), or Save or Force.
@@ -58,8 +57,8 @@ func Leaving(q db.Q, agent string, mine []string, choice string) (plans []Leave,
 	return plans, "", nil
 }
 
-// Asks is what a retire of agent asks before it runs, read as the default answer Save would go: held is a plain sentence for each
-// worktree that holds work (the answer Save or Force decides how it goes), refused why the retire would be refused even so ("" when it
+// Asks is what a retire of agent asks before it runs, read as the default answer Save would go: held is one plain sentence for the
+// worktrees that hold work, with their changed files and commits summed (the answer Save or Force decides how it goes), refused why the retire would be refused even so ("" when it
 // would not).
 func Asks(q db.Q, agent string) (held []string, refused string, err error) {
 	mine, err := Of(q, agent)
@@ -70,24 +69,29 @@ func Asks(q db.Q, agent string) (held []string, refused string, err error) {
 	if err != nil || refused != "" {
 		return nil, refused, err
 	}
+	saving, files, commits := false, 0, 0
 	for _, l := range plans {
 		if l.How != Save {
 			continue
 		}
-		_, files, commits := Unsaved(l.Wt.Path)
-		var what []string
-		if files > 0 {
-			what = append(what, count(files, "changed file"))
-		}
-		if commits > 0 {
-			what = append(what, count(commits, "commit")+" not on "+gitrun.DefaultBranch(l.Wt.Path))
-		}
-		if len(what) == 0 {
-			what = append(what, "a branch not merged into "+gitrun.DefaultBranch(l.Wt.Path))
-		}
-		held = append(held, l.Wt.Path+" holds work: "+strings.Join(what, " and ")+".")
+		_, f, c := Unsaved(l.Wt.Path)
+		saving, files, commits = true, files+f, commits+c
 	}
-	return held, "", nil
+	if !saving {
+		return nil, "", nil
+	}
+	var what []string
+	if files > 0 {
+		what = append(what, count(files, "changed file"))
+	}
+	if commits > 0 {
+		what = append(what, count(commits, "commit"))
+	}
+	line := "Has unmerged work"
+	if len(what) > 0 {
+		line += ": " + strings.Join(what, " and ")
+	}
+	return []string{line}, "", nil
 }
 
 func count(n int, what string) string {

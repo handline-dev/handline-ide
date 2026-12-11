@@ -7,7 +7,22 @@ import { proposalTitle } from '@handline/app-core/requests';
 import { useNameOf, useProposals, useRead } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
-import { Ban, ChevronRight, CircleCheck, Lightbulb, Minus } from 'lucide-react';
+import {
+  Ban,
+  CalendarClock,
+  ChevronRight,
+  CircleCheck,
+  FileText,
+  FolderPlus,
+  Lightbulb,
+  Minus,
+  Pencil,
+  ScrollText,
+  Settings,
+  Trash2,
+  UserPlus,
+  Globe,
+} from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Grow } from '#src/ui/Grow.tsx';
@@ -48,6 +63,7 @@ export function useProposalCards(agent: string, since: number): { at: string | n
           title={proposalTitle(
             g.length > 1 ? { ...g[0], kind: 'bundle', changes: g.map((x) => ({ kind: 'settings', agent: x.agent })) } : g[0],
             nameOf,
+            { chatOf: agent },
           )}
         />
       ))}
@@ -55,6 +71,19 @@ export function useProposalCards(agent: string, since: number): { at: string | n
   );
   return { at, node };
 }
+
+/** What kind of change a card asks for, by the icon the app gives that thing; a bundle of kinds keeps the lightbulb. */
+const KIND_ICON: Record<string, typeof Lightbulb> = {
+  schedule: CalendarClock,
+  settings: Settings,
+  context: FileText,
+  rules: ScrollText,
+  sandbox: Globe,
+  add: UserPlus,
+  retire: Trash2,
+  rename: Pencil,
+  team: FolderPlus,
+};
 
 type CardProps = {
   group: Proposal[];
@@ -70,6 +99,7 @@ type CardProps = {
 function Card({ group, answered, title, left, toggle }: CardProps) {
   const p = group[0];
   const end = answered ? outcome(group) : null;
+  const Kind = (group.length === 1 && p.kind ? KIND_ICON[p.kind] : undefined) ?? Lightbulb;
   const answers = useWorktreeAnswers();
   const [open, setOpen] = useState(false);
   const keep = useKeepPlace(open);
@@ -77,7 +107,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
   const head = (
     <div className="flex gap-2.5">
       <Swap k={end?.mark ?? 'ask'} className="mt-0.5">
-        {end ? <end.Icon size={16} className={end.tone} /> : <Lightbulb size={16} className="text-warning" />}
+        {end ? <end.Icon size={16} className={end.tone} /> : <Kind size={16} className="text-warning" />}
       </Swap>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="font-medium text-fg">{title}</p>

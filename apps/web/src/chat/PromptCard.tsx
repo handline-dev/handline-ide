@@ -1,5 +1,6 @@
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { toolVerb } from '#src/chat/tool-words.ts';
 import { checkedKeys } from '@handline/app-core/shared';
 import { useAgentDetail, useNameOf, usePromptAnswer } from '@handline/app-data';
 import { ruleText } from '#src/settings/AllowRules.tsx';
@@ -46,8 +47,8 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
   const permission = p.kind === 'permission';
   let title: string;
   if (permission) {
-    if (p.tool === 'Bash') title = 'Bash command';
-    else title = p.tool ?? 'Permission';
+    const verb = toolVerb(p.tool);
+    title = verb.charAt(0).toUpperCase() + verb.slice(1);
   } else if (a.question) title = questionText(p) ?? 'Question';
   else title = 'The agent asks';
   const nameOf = useNameOf();

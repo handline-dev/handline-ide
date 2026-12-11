@@ -91,7 +91,7 @@ export function ProjectsTab() {
             </Button>
             <Button {...keep} aria-expanded={mode === 'clone'} onClick={() => setMode('clone')}>
               <Link size={14} />
-              Clone from URL…
+              Get from a link…
             </Button>
             <Button {...keep} aria-expanded={mode === 'new'} onClick={() => setMode('new')}>
               <Plus size={14} />
@@ -186,8 +186,8 @@ function CloneForm() {
       () => {},
     );
   return (
-    <Form onSubmit={submit} busy={cloning || here.pending} empty={!url.trim()} word="Clone and add">
-      <Field label="Repository address">
+    <Form onSubmit={submit} busy={cloning || here.pending} empty={!url.trim()} word="Get and add">
+      <Field label="Link">
         <Input value={url} placeholder="https://github.com/you/project.git" onChange={(e) => setUrl(e.target.value)} />
       </Field>
       <Field label="Into folder">

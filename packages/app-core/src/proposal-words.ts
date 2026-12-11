@@ -1,4 +1,5 @@
-import { RULE_NAMES } from '#src/rule-names.ts';
+import { SETTINGS } from '@handline/client';
+import { effortWord } from '#src/effort-word.ts';
 
 // What an HR proposal is called in a list: a plain phrase per kind with the agent's name, not the daemon's `<kind> <agent>`. Pure.
 
@@ -40,9 +41,20 @@ export const MANY: Record<string, (who: string[]) => string> = {
 
 export { PHRASE };
 
+const scheduleVerb = (diff: string) => (/^\s*change /.test(diff) ? 'Change' : /^\s*stop /.test(diff) ? 'Stop' : 'New');
+/** In the chat of the agent it is for, a change needs no name: "Change settings", "New schedule". */
+const OWN: Record<string, (diff: string) => string> = {
+  settings: () => 'Change settings',
+  context: () => 'Change prompt',
+  rules: () => 'Change rules',
+  schedule: (diff) => `${scheduleVerb(diff)} schedule`,
+};
+
 /** "Change ui's prompt"; a bundle by its steps ("Retire bite, routine and soma, change 2 prompts"); a kind not known keeps the
  *  daemon's title. */
-export function proposalTitle(p: P, nameOf: (key: string) => string): string {
+export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { chatOf?: string } = {}): string {
+  const own = opts.chatOf !== undefined && p.agent === opts.chatOf && p.kind ? OWN[p.kind] : undefined;
+  if (own) return own(p.diff);
   if (p.kind === 'bundle') {
     const byKind = new Map<string, string[]>();
     for (const c of p.changes ?? []) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), nameOf(c.agent)]);
@@ -72,34 +84,67 @@ export function decidedTitle(p: P & { reason?: string | null }, nameOf: (key: st
 export type ChangeRow = { what: string; from?: string; to: string } | { text: string };
 
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
-/** A rule is named as the workspace page names it, and a yes or no rule reads Yes or No. */
-const word = (key: string, rules: boolean) => (rules && RULE_NAMES[key]) || cap(key.replace(/_/g, ' '));
+/** A setting is named as the Settings screen names it (the registry's label), and a yes or no rule reads Yes or No. */
+const word = (key: string) =>
+  Object.hasOwn(SETTINGS, key) ? SETTINGS[key as keyof typeof SETTINGS].label : cap(key.replace(/_k$/i, '').replace(/_/g, ' '));
 const YES_NO: Record<string, string> = { true: 'Yes', false: 'No' };
 const yes = (v: string, rules: boolean) => (rules && Object.hasOwn(YES_NO, v) ? (YES_NO[v] ?? v) : v);
 /** A proposal's change lines as rows: `model: sonnet -> opus` is Model from sonnet to opus, `effort: high` is Effort to high,
  *  `set model of x to opus` is Model to opus; a line in no such form is kept as it is. */
 export function changeRows(diff: string, kind?: string): ChangeRow[] {
   const rules = kind === 'rules';
+  if (kind === 'schedule') return scheduleRows(diff);
   return diff
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
-    .map((l) => thousands(row(l, rules)));
+    .map((l) => row(l, rules));
 }
 
-/** A setting kept in thousands (`context_k`) reads its values with the k: Context 700k -> 250k. */
-function thousands(r: ChangeRow): ChangeRow {
-  if (!('what' in r) || !/ k$/i.test(r.what)) return r;
-  const k = (v: string) => (/^\d+(\.\d+)?$/.test(v) ? `${v}k` : v);
-  return { what: r.what.replace(/ k$/i, ''), ...(r.from !== undefined ? { from: k(r.from) } : {}), to: k(r.to) };
-}
+/** A value as the screen says it: one kept in thousands (`context_k`) with its k, Context limit 700k -> 250k; an effort in words. */
+const thousand = (key: string) => (v: string) =>
+  /_k$/i.test(key) && /^\d+(\.\d+)?$/.test(v) ? `${v}k` : /effort/i.test(key) ? effortWord(v) : v;
 
 function row(l: string, rules: boolean): ChangeRow {
   const change = /^(?<what>[a-z_ ]+):\s*(?<from>.+?)\s*->\s*(?<to>.+)$/i.exec(l)?.groups;
-  if (change) return { what: word(change.what ?? '', rules), from: yes(change.from ?? '', rules), to: yes(change.to ?? '', rules) };
+  if (change) {
+    const k = thousand(change.what ?? '');
+    return { what: word(change.what ?? ''), from: k(yes(change.from ?? '', rules)), to: k(yes(change.to ?? '', rules)) };
+  }
   const set = /^set (?<what>[a-z_ ]+?) of \S+ to (?<to>.+)$/i.exec(l)?.groups;
-  if (set) return { what: cap((set.what ?? '').replace(/_/g, ' ')), to: set.to ?? '' };
+  const setKey = (set?.what ?? '').replace(/ /g, '_');
+  if (set) return { what: word(setKey), to: thousand(setKey)(set.to ?? '') };
   const key = /^(?<what>[a-z_]+):\s*(?<to>.+)$/i.exec(l)?.groups;
-  if (key && key.what !== 'run' && key.what !== 'cwd') return { what: word(key.what ?? '', rules), to: yes(key.to ?? '', rules) };
+  if (key && key.what !== 'run' && key.what !== 'cwd')
+    return { what: word(key.what ?? ''), to: thousand(key.what ?? '')(yes(key.to ?? '', rules)) };
   return { text: l };
+}
+
+/** "about every 7 minutes: Check it" as its When and its Message; a When holds times (09:00) but never a colon and a space. */
+const whenAndMessage = (s: string) => {
+  const i = s.indexOf(': ');
+  return i < 0 ? { when: cap(s), message: '' } : { when: cap(s.slice(0, i)), message: s.slice(i + 2) };
+};
+
+/** A schedule's lines as When and Message: a new one ("schedule <when>: <message> for <agent>") and a stopped one by their values, a
+ *  changed one ("change <agent>'s schedule <when>: <message>" then "to <when>: <message>") from the old to the new. The message is
+ *  kept whole, whatever it says; a line in none of these forms is kept as it is. */
+function scheduleRows(diff: string): ChangeRow[] {
+  const lines = diff
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const made =
+    /^schedule (?<v>.+) for \S+$/s.exec(lines[0] ?? '')?.groups?.v ?? /^stop \S+'s schedule (?<v>.+)$/s.exec(lines[0] ?? '')?.groups?.v;
+  if (made !== undefined && lines.length === 1) return fields(whenAndMessage(made));
+  const was = /^change \S+'s schedule (?<v>.+)$/s.exec(lines[0] ?? '')?.groups?.v;
+  const now = /^to (?<v>.+)$/s.exec(lines[1] ?? '')?.groups?.v;
+  if (was !== undefined && now !== undefined && lines.length === 2) return fields(whenAndMessage(now), whenAndMessage(was));
+  return lines.map((text) => ({ text }));
+}
+
+function fields(to: { when: string; message: string }, from?: { when: string; message: string }): ChangeRow[] {
+  const field = (what: string, a: string | undefined, b: string): ChangeRow =>
+    a !== undefined && a !== b ? { what, from: a, to: b } : { what, to: b };
+  return [field('When', from?.when, to.when), field('Message', from?.message, to.message)];
 }
