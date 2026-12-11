@@ -533,7 +533,7 @@ export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" |
 
 /** x-app-write of each write (x-app in core.json). */
 export const ACCOUNTS_APP_WRITES: { [K in "account.wake" | "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
-  "account.wake": {"kind": "authored", "label": "wake"},
+  "account.wake": {"kind": "decided", "label": "wake"},
   "account.read_usage": {"kind": "decided", "label": "read usage"},
   "account.add": {"kind": "decided", "label": "add account"},
   "account.login": {"kind": "decided", "label": "log in"},

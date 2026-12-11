@@ -1,6 +1,6 @@
 // Onboarding's progress and what of it is open: the first screen that picks the mode, or the steps' modal. Done-ness comes from the daemon
 // (steps.ts); this browser keeps only that it has opened once, the step it was closed on, that the mode was picked and a hidden card.
-import { useAccounts, useAgents, useFoundLogins, useRepos, useStatus, useWrite } from '@handline/app-data';
+import { useAccounts, useAgents, useAnswered, useFoundLogins, usePending, useRepos, useStatus, useWrite } from '@handline/app-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { setAppMode, type AppMode } from '#src/layout/appMode.ts';
 import { read, write } from '#src/persist/kv.ts';
@@ -116,6 +116,8 @@ export function useOnboarding() {
   };
 }
 
+type Login = { account: string; loginId: string; url: string; deviceCode: string | null };
+
 /** The AI step: a row per vendor and the calls its button makes. */
 export function useAiTools() {
   const status = useStatus();
@@ -127,7 +129,11 @@ export function useAiTools() {
   const rows = aiRows({ vendors: status.data?.vendors ?? [], found: found.data ?? [], accounts: accounts.data?.accounts ?? [] });
   // An account made here before its login failed, until the list shows it: a retry logs it in instead of making another.
   const made = useRef<Record<string, string>>({});
-  const busy = adopt.isPending || add.isPending || login.isPending;
+  const adopting = usePending('account.adopt').length > 0;
+  const adding = usePending('account.add').length > 0;
+  const asking = usePending('account.login').length > 0;
+  const busy = adopting || adding || asking;
+  const started = useAnswered('account.login');
   return {
     loading: !status.isSuccess || !accounts.isSuccess || found.isLoading,
     rows,
@@ -136,10 +142,18 @@ export function useAiTools() {
     looking: found.isFetching,
     /** True while a call below is in flight; the buttons wait for it. */
     busy,
+    /** The login of `vendor` started here, while it runs: its page and, for codex, the code to type there. */
+    loginOf: (vendor: string): Login | null => {
+      const a = accounts.data?.accounts.find((x) => x.name === rows.find((r) => r.vendor === vendor)?.account);
+      const r = started.filter((s) => s.answer.login_id === a?.login?.login_id).at(-1)?.answer;
+      return a && r && (a.login?.state === 'waiting' || a.login?.state === 'code_sent')
+        ? { account: a.name, loginId: r.login_id, url: r.url, deviceCode: r.device_code ?? null }
+        : null;
+    },
     /** Uses a codex login found on this Mac as it is; the new account is logged in when this resolves. The daemon names it. */
     adopt: (vendor: string, source: string) => adopt.mutateAsync({ vendor, source }).then((r) => r.account),
     /** Starts `vendor`'s login on its account, made first when it has none: the URL to open and, for codex, the code to type there; claude may show a code to paste back. */
-    logIn: async (vendor: string) => {
+    logIn: async (vendor: string): Promise<Login | null> => {
       const row = rows.find((r) => r.vendor === vendor);
       if (busy || row?.state === 'logging_in' || row?.state === 'ready') return null;
       const account = row?.account ?? made.current[vendor] ?? (made.current[vendor] = (await add.mutateAsync({ vendor })).account);

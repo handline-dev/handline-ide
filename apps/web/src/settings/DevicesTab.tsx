@@ -3,7 +3,7 @@
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { useServes, useSettings, useWrite } from '@handline/app-data';
+import { usePending, useServes, useSettings, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
@@ -31,7 +31,7 @@ import {
   type DeviceRow,
 } from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
-import { Button, useAction } from '#src/ui/Button.tsx';
+import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -76,7 +76,7 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   const busy = [`on:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
-      <ClusterRow r={r} open={open} busy={busy} lit={lit} update={() => q.update(r)} />
+      <ClusterRow r={r} open={open} busy={busy} updating={q.pending === `update:${r.id}`} lit={lit} update={() => q.update(r)} />
     </ContextMenu>
   );
 }
@@ -204,7 +204,7 @@ function ClusterName() {
   const name = useSettings().data?.values.cluster_name ?? '';
   const setOne = useSetOne();
   const owner = useHello()?.role === 'owner';
-  const renaming = useAction();
+  const renaming = usePending('setting.set').some((p) => p.key === 'cluster_name');
   const rename = async () => {
     const next = (await prompt({ title: 'Rename the cluster', initial: name, submitText: 'Rename' }))?.trim();
     if (!next || next === name) return;
@@ -214,7 +214,7 @@ function ClusterName() {
     <span className="flex items-center gap-2">
       {name || 'Cluster'}
       {owner && (
-        <IconButton label="Rename the cluster" busy={renaming.busy} onClick={() => void renaming.go(rename)}>
+        <IconButton label="Rename the cluster" busy={renaming} onClick={() => void rename()}>
           <Pencil size={14} />
         </IconButton>
       )}

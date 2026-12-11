@@ -1,7 +1,7 @@
 // What a task looks like right after the person's verb, before the daemon has answered: the pure half of an optimistic task write.
 import type { Task } from '@handline/client';
 
-export type TaskVerb = 'done' | 'queue' | 'draft' | 'edit' | 'reopen' | 'release' | 'withdraw';
+export type TaskVerb = 'done' | 'discard' | 'queue' | 'draft' | 'edit' | 'reopen' | 'release' | 'withdraw';
 export interface TaskEdit {
   owner?: string;
   title?: string;
@@ -15,6 +15,8 @@ export function taskAfter({ verb, task, now, edit = {} }: { verb: TaskVerb; task
   switch (verb) {
     case 'done':
       return task.state === 'doing' || task.state === 'queued' ? { ...task, state: 'done', done: now } : undefined;
+    case 'discard':
+      return task.state === 'done' || task.state === 'discarded' ? undefined : { ...task, state: 'discarded' };
     case 'queue':
       return task.state === 'draft' ? { ...task, state: 'queued' } : undefined;
     case 'draft':

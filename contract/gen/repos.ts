@@ -325,7 +325,7 @@ export const REPOS_APP_WRITES: { [K in "repo.set" | "folder.init" | "folder.clon
   "repo.set": {"kind": "decided", "label": "save project setup"},
   "folder.init": {"kind": "decided", "label": "start git"},
   "folder.clone": {"kind": "decided", "label": "clone"},
-  "desk.pin": {"kind": "decided", "label": "pin a desk"},
+  "desk.pin": {"kind": "authored", "label": "pin a desk"},
   "file.write": {"kind": "decided", "label": "save file"},
   "doc.push": {"kind": "uncached", "label": "edit"},
 };

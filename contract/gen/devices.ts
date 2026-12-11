@@ -493,6 +493,6 @@ export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "sign
   "device.update": {"kind": "decided", "label": "update"},
   "devices.update_all": {"kind": "decided", "label": "update all"},
   "device.make_master": {"kind": "decided", "label": "make master"},
-  "device.rename": {"kind": "decided", "label": "rename"},
+  "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,
 };

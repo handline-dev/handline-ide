@@ -47,7 +47,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.context` | member |  | `agent` | `{agent, role, base}` | `not_found` |  | not cached |
 | `agent.context.set` | owner | yes | `agent`, `role?`, `base?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: change an agent's role or standing context |
 | `agent.memory` | owner |  | `agent` | `{agent, notes}` | `not_found` |  | not cached |
-| `agent.memory.remove` | owner | yes | `agent`, `name`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: remove a memory note |
+| `agent.memory.remove` | owner | yes | `agent`, `name`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: remove a memory note |
 | `schedules.list` | member |  | `agent?` | `{schedules, unreadable, zone}` | `not_found`, `bad_request` |  | `schedules`, snapshot |
 
 ### `agents.list`

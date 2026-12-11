@@ -56,6 +56,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
           <ul>
             {desks.map((d) => {
               const pinned = !!d.pinned_to && d.pinned_to !== 'removing';
+              const flip = () => pin.mutate(pinned ? { desk: d.path } : { desk: d.path, to: me });
               return (
                 <li
                   key={d.path}
@@ -70,9 +71,8 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
                     aria-pressed={pinned}
                     aria-label={pinned ? `Unpin ${d.name}` : `Pin ${d.name} for you`}
                     title={pinned ? 'Pinned · kept for you' : 'Pin: keep it for you'}
-                    disabled={pin.isPending || d.pinned_to === 'removing'}
-                    aria-busy={pin.isPending || undefined}
-                    onClick={() => pin.mutate(pinned ? { desk: d.path } : { desk: d.path, to: me })}
+                    disabled={d.pinned_to === 'removing'}
+                    onClick={flip}
                     className={`shrink-0 rounded p-1 hover:bg-hover ${pinned ? 'text-accent' : 'text-muted'}`}
                   >
                     <Pin size={14} />

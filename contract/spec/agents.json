@@ -4428,7 +4428,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "remove a memory note"
    },
    "x-since": 1,

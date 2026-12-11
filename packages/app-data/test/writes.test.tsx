@@ -9,10 +9,9 @@ import {
   makeQueryClient,
   qk,
   useAgents,
-  useChat,
-  useChatActions,
   useDirectory,
   usePending,
+  useRead,
   useWrite,
   writes,
   type Key,
@@ -85,6 +84,14 @@ const commentSeed: [Key, unknown][] = [[qk.task(D, 7), { id: 7, comments: [{ id:
 const account = { name: 'x', label: 'x', recover: false };
 const settingsSeed: [Key, unknown][] = [[['d', D, 'settings'], { values: { park_timeout_s: 5 }, trust_folders: [], overrides: {} }]];
 
+const unreadSeed: [Key, unknown][] = [[qk.agents(D), { agents: [{ key: 'a', founder_unread: 2 }] }]];
+const workspaceSeed: [Key, unknown][] = [
+  [
+    qk.resource(D, 'workspaces.list'),
+    { workspaces: [{ key: 'w1', name: 'old', folder: '/a', added_folders: ['/b'], folders: [{ path: '/a' }, { path: '/b' }] }] },
+  ],
+];
+
 /** [method, params, the cache it starts from, whether the cache must differ at once]. A verb the daemon decides leaves it as it was. */
 const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['chat.send', { agent: 'a', body: 'hello' }, chatSeed, true],
@@ -139,18 +146,32 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
     [[['d', D, 'access', 'a'], { grants: [], rules: [{ rule: 'Bash(npm test)', at: 't' }] }]],
     true,
   ],
+  ['chat.seen', { agent: 'a', up_to: 3 }, unreadSeed, true],
+  ['chat.seen_all', {}, unreadSeed, true],
+  ['daemon.pause', {}, [[qk.status(D), { starts_held: null, paused: null }]], true],
+  ['daemon.resume', {}, [[qk.status(D), { starts_held: 'hold', paused: { until: null } }]], true],
   [
-    'account.wake',
-    { account: 'x' },
+    'device.rename',
+    { device: 'd-1', name: 'Air' },
     [
-      [
-        qk.accounts(D),
-        {
-          accounts: [
-            { ...account, stalled: { reason: 'login expired', error: 'authentication_failed', detail: '', since: '2026-10-19T00:00:00Z' } },
-          ],
-        },
-      ],
+      [qk.resource(D, 'devices.list'), { devices: [{ id: 'd-1', name: 'Old' }] }],
+      [qk.resource(D, 'node.status'), { nodes: [{ id: 'n-1', device: 'd-1', name: 'Old' }] }],
+    ],
+    true,
+  ],
+  ['workspace.set', { workspace: 'w1', name: 'new' }, workspaceSeed, true],
+  ['workspace.set', { workspace: 'w1', remove_folder: '/a' }, workspaceSeed, true],
+  ['workspace.set', { workspace: 'w1', add_folder: '/c' }, workspaceSeed, false],
+  ['task.discard', { task: 7 }, taskSeed, true],
+  ['desk.pin', { desk: '/desk-1', to: 'a' }, [[qk.desks(D, '/r'), { desks: [{ path: '/desk-1', pinned_to: '' }] }]], true],
+  ['lesson.remove', { id: 1 }, [[qk.lessons(D, 'a'), { items: [{ id: 1 }, { id: 2 }] }]], true],
+  ['agent.memory.remove', { agent: 'a', name: 'x.md' }, [[qk.memory(D, 'a'), { notes: [{ file: 'x.md' }] }]], true],
+  [
+    'warning.dismiss',
+    { id: 'disk' },
+    [
+      [[...qk.resource(D, 'requests.view'), { decided_limit: 10 }], { alerts: [{ source: 'machine', id: 'disk' }] }],
+      [qk.resource(D, 'requests.pending'), { answer: [{ source: 'machine', id: 'disk' }] }],
     ],
     true,
   ],
@@ -463,6 +484,69 @@ describe('writes', () => {
   });
 });
 
+describe('alerts', () => {
+  it('of several dismissed at once, only the refused one comes back', async () => {
+    const ids = ['disk', 'login', 'stall'];
+    const alert = (id: string) => ({ source: 'machine', id });
+    const gone = new Set<string>();
+    const stub = stubClient(async (m, p) => {
+      if (m === 'requests.view') return { alerts: ids.filter((id) => !gone.has(id)).map(alert) };
+      await new Promise((r) => setTimeout(r, 30));
+      if (p.id === 'login') throw refuse('no');
+      gone.add(String(p.id));
+      return {};
+    });
+    const v = probe(() => ({ view: useRead('requests.view', { decided_limit: 10 }), dismiss: useWrite('warning.dismiss') }));
+    await mount(openStore(stub), v.node);
+    const shown = () => v.get().view.data?.alerts.map((a) => a.id);
+    await until(() => shown()?.length === 3, 'the alerts');
+    act(() => ids.forEach((id) => v.get().dismiss.mutate({ id })));
+    await until(() => shown()?.length === 0, 'none shown');
+    await until(() => shown()?.join() === 'login', 'the refused one back');
+  });
+});
+
+describe('a command block', () => {
+  it('shows its run at the answer, once, and as stopped at a close', async () => {
+    const stub = stubClient(() => ({ terminal: '%7' }));
+    const w = probe(() => ({ open: useWrite('shell.open', 'a'), close: useWrite('shell.close', 'a') }));
+    const { qc } = await mount(openStore(stub), w.node);
+    qc.setQueryData(qk.transcript(D, 'a'), { pages: [{ items: [{ id: 7 }], more: false }], pageParams: [undefined] });
+    const run = () => qc.getQueryData<{ pages: { items: { runs?: object[] }[] }[] }>(qk.transcript(D, 'a'))!.pages[0].items[0].runs;
+    await act(() => w.get().open.mutateAsync({ agent: 'a', command: 'make', block: 'r7:0' }));
+    expect(run()).toMatchObject([{ block: 'r7:0', terminal: '%7', state: 'running' }]);
+    await act(() => w.get().close.mutateAsync({ terminal: '%7' }));
+    expect(run()).toMatchObject([{ block: 'r7:0', state: 'stopped' }]);
+    await act(() => w.get().open.mutateAsync({ agent: 'a', command: 'make', block: 'r7:0' }));
+    expect(run()).toMatchObject([{ state: 'stopped' }]);
+  });
+});
+
+describe('a write that confirms', () => {
+  it('stays pending until what it changed is read again', async () => {
+    const wait = deferred();
+    let answered = false;
+    const stub = stubClient((m) => {
+      if (m !== 'proposal.list') return {};
+      return answered ? wait.promise : { proposals: [{ id: 1, state: 'open' }] };
+    });
+    const v = probe(() => ({
+      list: useRead('proposal.list', {}),
+      decide: useWrite('proposal.decide'),
+      pending: usePending('proposal.decide'),
+    }));
+    await mount(openStore(stub), v.node);
+    await until(() => v.get().list.data, 'the proposals');
+    answered = true;
+    act(() => v.get().decide.mutate({ proposal: 1, decision: 'reject' }));
+    await until(() => stub.count('proposal.list') === 2, 'the second read');
+    expect(v.get().pending).toHaveLength(1);
+    wait.resolve({ proposals: [{ id: 1, state: 'rejected' }] });
+    await until(() => !v.get().pending.length, 'the mark gone');
+    expect(v.get().list.data?.proposals[0].state).toBe('rejected');
+  });
+});
+
 async function connected() {
   const s = setup();
   const store = new Store(s.client);
@@ -503,58 +587,5 @@ describe('workspace writes, against the fake daemon', () => {
     act(() => v.get().remove.mutate({ workspace: 'hl' }));
     await until(() => !v.get().dir.workspaces.some((w) => w.name === 'hl'), 'the workspace gone');
     expect(v.get().remove.isError).toBe(false);
-  });
-});
-
-describe('chat send, against the fake daemon', () => {
-  const view = () => probe(() => ({ chat: useChat(ARCH), act: useChatActions(ARCH) }));
-  const mine = (c: { messages: { body: string; id: number; state: string; sending_reason: string | null }[] }, body: string) =>
-    c.messages.filter((m) => m.body === body);
-
-  it("shows the row at once, then the daemon's row replaces it: one row, a real id", async () => {
-    const { store, daemon } = await connected();
-    const v = view();
-    await mount(store, v.node);
-    await until(() => v.get().chat.status === 'ready', 'the conversation');
-    daemon.knobs.latency(400);
-    act(() => v.get().act.send('hello there'));
-    await until(() => mine(v.get().chat, 'hello there').length === 1, 'the row before the daemon answers');
-    expect(mine(v.get().chat, 'hello there')[0].id).toBeLessThan(0);
-    await until(() => mine(v.get().chat, 'hello there')[0].id > 0, "the daemon's number");
-    await sleep(30);
-    expect(mine(v.get().chat, 'hello there')).toHaveLength(1);
-  });
-
-  it('a refused send stays as a failed row with its text and the reason; Retry sends it again, Discard drops it', async () => {
-    const { store, daemon } = await connected();
-    const v = view();
-    await mount(store, v.node);
-    await until(() => v.get().chat.status === 'ready', 'the conversation');
-    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'the agent is parked', hint: 'hl wake' });
-    act(() => v.get().act.send('keep me'));
-    await until(() => mine(v.get().chat, 'keep me')[0]?.state === 'failed', 'the failed row');
-    const row = mine(v.get().chat, 'keep me')[0];
-    expect(row.sending_reason).toBe('the agent is parked (hl wake)');
-    expect(store.error).toBe("Couldn't send: the agent is parked");
-    daemon.knobs.clear();
-    act(() => v.get().act.retry(row.id));
-    await until(() => mine(v.get().chat, 'keep me').length === 1 && mine(v.get().chat, 'keep me')[0].id > 0, 'the retried row, numbered');
-    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
-    act(() => v.get().act.send('drop me'));
-    await until(() => mine(v.get().chat, 'drop me')[0]?.state === 'failed', 'the second failure');
-    act(() => v.get().act.discard(mine(v.get().chat, 'drop me')[0].id));
-    await until(() => mine(v.get().chat, 'drop me').length === 0, 'the discard');
-  });
-
-  it("the daemon's event for the message arrives before the reply and replaces the optimistic row, leaving one", async () => {
-    const { store, daemon } = await connected();
-    const v = view();
-    await mount(store, v.node);
-    await until(() => v.get().chat.status === 'ready', 'the conversation');
-    act(() => v.get().act.send('race'));
-    await until(() => mine(v.get().chat, 'race').length === 1 && mine(v.get().chat, 'race')[0].id > 0, 'one real row');
-    daemon.settle();
-    await until(() => mine(v.get().chat, 'race')[0].state === 'delivered', 'the later events');
-    expect(mine(v.get().chat, 'race')).toHaveLength(1);
   });
 });

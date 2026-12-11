@@ -3,7 +3,7 @@ import { baseName } from '#src/format/path.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { useRead, useRepos, useWrite } from '@handline/app-data';
+import { usePending, useRead, useRepos, useWrite } from '@handline/app-data';
 import { Check, FolderGit2, Link, Plus } from 'lucide-react';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { NeedsGit, useMissing } from '#src/install/install.tsx';
@@ -20,10 +20,11 @@ import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 /** Makes a workspace on `path` and starts its lead there, which is what makes it a project. */
 function useStartIn() {
   const create = useWrite('workspace.create');
+  const adding = usePending('workspace.create')[0];
   return {
-    pending: create.isPending,
+    pending: !!adding,
     /** The folder the call now running adds. */
-    adding: create.isPending ? (create.variables?.folder ?? null) : null,
+    adding: adding?.folder ?? null,
     start: (path: string) => create.mutate({ name: workspaceNameOf(baseName(path)), folder: path }),
   };
 }
@@ -106,7 +107,20 @@ export function ProjectsTab() {
   );
 }
 
-function Form({ children, onSubmit, busy, word }: { children: ReactNode; onSubmit: () => void; busy: boolean; word: string }) {
+function Form({
+  children,
+  onSubmit,
+  busy,
+  empty,
+  word,
+}: {
+  children: ReactNode;
+  onSubmit: () => void;
+  busy: boolean;
+  /** Nothing to send yet. */
+  empty: boolean;
+  word: string;
+}) {
   const submitProject = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     onSubmit();
@@ -115,7 +129,7 @@ function Form({ children, onSubmit, busy, word }: { children: ReactNode; onSubmi
     <form className="flex flex-col gap-2" onSubmit={submitProject}>
       {children}
       <div className="flex items-center gap-3">
-        <Button type="submit" variant="primary" icon={<Check />} disabled={busy}>
+        <Button type="submit" variant="primary" icon={<Check />} disabled={busy || empty}>
           {busy ? 'Working…' : word}
         </Button>
       </div>
@@ -127,6 +141,7 @@ function Form({ children, onSubmit, busy, word }: { children: ReactNode; onSubmi
 function FolderForm({ init }: { init?: boolean }) {
   const [path, setPath] = useState('');
   const make = useWrite('folder.init');
+  const making = usePending('folder.init').length > 0;
   const here = useStartIn();
   const pick = shell()?.pickFolder;
   const go = async () => {
@@ -147,7 +162,7 @@ function FolderForm({ init }: { init?: boolean }) {
       () => {},
     );
   return (
-    <Form onSubmit={() => void go()} busy={make.isPending || here.pending || !path.trim()} word={init ? 'Start git and add' : 'Add'}>
+    <Form onSubmit={() => void go()} busy={making || here.pending} empty={!path.trim()} word={init ? 'Start git and add' : 'Add'}>
       <div className="flex items-end gap-2">
         <Field label={init ? 'Folder to start from' : 'Folder'}>
           <Input value={path} placeholder="/path/to/project" onChange={(e) => setPath(e.target.value)} />
@@ -162,6 +177,7 @@ function CloneForm() {
   const [url, setUrl] = useState('');
   const [path, setPath] = useState('');
   const clone = useWrite('folder.clone');
+  const cloning = usePending('folder.clone').length > 0;
   const here = useStartIn();
   // A promise, not mutate's callbacks: the copy may outlast the page.
   const submit = () =>
@@ -170,7 +186,7 @@ function CloneForm() {
       () => {},
     );
   return (
-    <Form onSubmit={submit} busy={clone.isPending || here.pending || !url.trim()} word="Clone and add">
+    <Form onSubmit={submit} busy={cloning || here.pending} empty={!url.trim()} word="Clone and add">
       <Field label="Repository address">
         <Input value={url} placeholder="https://github.com/you/project.git" onChange={(e) => setUrl(e.target.value)} />
       </Field>

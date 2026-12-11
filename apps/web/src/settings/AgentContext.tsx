@@ -97,7 +97,6 @@ export function Memory({ agent }: { agent: string }) {
                 <IconButton
                   label="Remove this note"
                   className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                  disabled={remove.isPending}
                   onClick={removeFile}
                 >
                   <Trash2 size={14} />

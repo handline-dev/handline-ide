@@ -18,18 +18,12 @@ export function UnreadTab() {
   const open = useOpenTab();
   // Read rows stay listed until all are marked read, which lists afresh.
   const [round, setRound] = useState(0);
+  const readAll = () => seen.mutate({}, { onSuccess: () => setRound((r) => r + 1) });
   return (
     <ScrollFade keep="unread" className="min-h-0 flex-1">
       <Page className="flex flex-col gap-2 py-3">
         <div className="flex justify-end">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<CheckCheck size={14} />}
-            busy={seen.isPending}
-            disabled={!unread}
-            onClick={() => seen.mutate({}, { onSuccess: () => setRound((r) => r + 1) })}
-          >
+          <Button size="sm" variant="ghost" icon={<CheckCheck size={14} />} disabled={!unread} onClick={readAll}>
             Mark all read
           </Button>
         </div>

@@ -20,6 +20,10 @@ export interface Patch {
   send?: (c: Ctx, p: never) => object;
   /** After the daemon accepted: swap what the cache guessed for what the daemon said. */
   reconcile?: (c: WriteCtx, p: never, result: never) => void;
+  /** Read again once the daemon accepted, before the write ends: its pending mark stays until these entries show what it did. */
+  confirm?: (d: string, p: never) => Key[];
+  /** The answer is kept as long as the app runs (`useAnswered`), where the screen that asked may be left and come back to. */
+  kept?: boolean;
   /** A refusal the screen itself handles, not a failure to try again: a question it asks the person (a worktree that holds work), or an
    *  ask that has ended already. It raises no error line. */
   asks?: (e: unknown) => boolean;

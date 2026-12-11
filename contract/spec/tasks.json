@@ -5496,7 +5496,7 @@
    "x-role": "agent",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "discard"
    },
    "x-since": 1,
@@ -6245,7 +6245,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "remove a lesson"
    },
    "x-since": 1,

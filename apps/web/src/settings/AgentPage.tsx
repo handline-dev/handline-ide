@@ -56,24 +56,28 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
       {lessons.data && !items.length && <p className="text-sm text-muted">{founder ? 'None yet' : 'None yet · one per Send back'}</p>}
       {!!shown.length && (
         <ul className="-mx-2 flex flex-col">
-          {shown.map((l) => (
-            <li key={l.id} className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm text-fg">{l.text}</span>
-                <span className="text-xs text-muted">
-                  {[l.task != null && (founder ? `T${l.task}` : `Sent back on T${l.task}`), day(l.created_at)].filter(Boolean).join(' · ')}
+          {shown.map((l) => {
+            const drop = () => remove.mutate({ id: l.id });
+            return (
+              <li key={l.id} className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm text-fg">{l.text}</span>
+                  <span className="text-xs text-muted">
+                    {[l.task != null && (founder ? `T${l.task}` : `Sent back on T${l.task}`), day(l.created_at)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 </span>
-              </span>
-              <IconButton
-                label={founder ? 'Remove this preference' : 'Remove this lesson'}
-                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate({ id: l.id })}
-              >
-                <Trash2 size={14} />
-              </IconButton>
-            </li>
-          ))}
+                <IconButton
+                  label={founder ? 'Remove this preference' : 'Remove this lesson'}
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  onClick={drop}
+                >
+                  <Trash2 size={14} />
+                </IconButton>
+              </li>
+            );
+          })}
         </ul>
       )}
       {items.length > SHOWN && (

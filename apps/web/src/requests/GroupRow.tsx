@@ -1,9 +1,10 @@
 // Proposals of one kind waiting together fold into one row of Your turn, answered at once: Deny all, Allow all (Run all for commands).
 import { Unfold } from '#src/ui/Grow.tsx';
+import { usePending } from '@handline/app-data';
 import { turnKey } from '@handline/app-core/requests';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, ChevronRight, Lightbulb, Play, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -56,18 +57,15 @@ const SHUT_AT_FIRST = false;
 
 export function GroupRow({ kind, rows, children }: { kind: string; rows: PendingRequest[]; children: ReactNode }) {
   const [open, setOpen] = useTabState(`group-open:${kind}`, SHUT_AT_FIRST);
-  const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
+  const busy = usePending('proposal.decide').find((w) => rows.some((p) => Number(p.id) === w.proposal))?.decision;
   const act = useRowActions();
   const keep = useKeepPlace(open);
   const run = kind === 'run';
   const answer = (decision: 'approve' | 'reject') => {
-    setBusy(decision);
-    void act
-      .answer(
-        rows.map((p) => ({ keys: [turnKey(p)], proposal: Number(p.id), p })),
-        decision,
-      )
-      .finally(() => setBusy(null));
+    void act.answer(
+      rows.map((p) => ({ keys: [turnKey(p)], proposal: Number(p.id), p })),
+      decision,
+    );
   };
   return (
     <div className="flex flex-col border-b border-border">
@@ -84,10 +82,10 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
           <span className="truncate font-medium text-fg">{LABEL[kind] ?? kind}</span>
           <span className="shrink-0 rounded-full bg-hover px-1.5 text-xs text-muted tabular-nums">{rows.length}</span>
         </button>
-        <Button icon={<X />} busy={busy === 'reject'} disabled={busy !== null} onClick={() => answer('reject')}>
+        <Button icon={<X />} busy={busy === 'reject'} disabled={!!busy} onClick={() => answer('reject')}>
           Deny all
         </Button>
-        <Button icon={run ? <Play /> : <Check />} busy={busy === 'approve'} disabled={busy !== null} onClick={() => answer('approve')}>
+        <Button icon={run ? <Play /> : <Check />} busy={busy === 'approve'} disabled={!!busy} onClick={() => answer('approve')}>
           Allow all
         </Button>
       </div>

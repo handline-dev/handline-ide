@@ -102,6 +102,7 @@ export function Folders({ wsKey }: { wsKey: string }) {
     <div className="flex flex-col text-sm">
       {ws.folders.map((d) => {
         const here = workingIn(d.path, d.default);
+        const remove = () => set.mutate({ workspace: ws.key, remove_folder: d.path });
         return (
           <div key={d.path} title={d.path} className="group flex min-h-11 items-center gap-2 border-b border-border py-1.5">
             <FolderName folder={d} />
@@ -109,9 +110,8 @@ export function Folders({ wsKey }: { wsKey: string }) {
             <button
               type="button"
               aria-label={`Remove ${d.name}`}
-              disabled={here.length > 0 || set.isPending}
-              aria-busy={set.isPending || undefined}
-              onClick={() => set.mutate({ workspace: ws.key, remove_folder: d.path })}
+              disabled={here.length > 0}
+              onClick={remove}
               className="grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:invisible"
             >
               <X size={14} />

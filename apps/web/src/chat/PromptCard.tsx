@@ -6,7 +6,7 @@ import { ruleText } from '#src/settings/AllowRules.tsx';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert } from 'lucide-react';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { spring } from '#src/motion.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -54,20 +54,9 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
   const [whole, setWhole] = useState(false);
   const keep = useKeepPlace(whole);
   const long = !!p.command && (p.command.split('\n').length > 3 || p.command.length > 240);
-  // The clicked button spins while the write runs and a few seconds after, the time the prompt takes to leave; a prompt still there
-  // after that is answerable again.
-  const [sent, setSent] = useState<string | null>(null);
-  useEffect(() => {
-    if (!sent) return;
-    const t = setTimeout(() => setSent(null), 4000);
-    return () => clearTimeout(t);
-  }, [sent]);
-  const busy = (key: string) => (a.answering && a.clicked === key) || sent === key;
-  const locked = a.answering || !!sent;
-  const send: typeof a.send = (choice, mark) => {
-    setSent(mark);
-    a.send(choice, mark);
-  };
+  const { send, sending } = a;
+  const busy = (key: string) => sending === key;
+  const locked = sending !== undefined;
   // The terminal's own answers: Yes, Yes and not again for what the rule names, No.
   const label = (o: (typeof a.opts)[number]) => {
     if (!permission) return o.label;
@@ -94,25 +83,20 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
             variant="primary"
             icon={<Check />}
             disabled={!a.picked.length || locked}
-            busy={busy('submit')}
-            onClick={() => send(checkedKeys(a.opts, a.picked), 'submit')}
+            busy={Array.isArray(sending)}
+            onClick={() => send(checkedKeys(a.opts, a.picked))}
           >
             Submit
           </Button>
           {a.cancel && (
-            <Button disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key, a.cancel!.key)}>
+            <Button disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key)}>
               Cancel
             </Button>
           )}
         </div>
       </div>
     ) : permission ? (
-      <PermissionChoices
-        choices={a.opts.map((o) => ({ key: o.key, label: label(o) }))}
-        busy={busy}
-        locked={locked}
-        pick={(k) => send(k, k)}
-      />
+      <PermissionChoices choices={a.opts.map((o) => ({ key: o.key, label: label(o) }))} busy={busy} locked={locked} pick={send} />
     ) : (
       <div className="flex flex-wrap gap-2 pl-6">
         {a.opts.map((o) => (
@@ -123,7 +107,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
               : { variant: 'secondary' as const })}
             busy={busy(o.key)}
             disabled={locked}
-            onClick={() => send(o.key, o.key)}
+            onClick={() => send(o.key)}
           >
             {label(o)}
           </Button>
@@ -134,7 +118,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
           </Button>
         )}
         {a.cancel && (
-          <Button variant="ghost" disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key, a.cancel!.key)}>
+          <Button variant="ghost" disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key)}>
             Cancel
           </Button>
         )}
@@ -142,7 +126,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
     );
   const submitText = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (a.text.trim()) send({ text: a.text.trim() }, 'text');
+    if (a.text.trim()) send({ text: a.text.trim() });
   };
   return (
     <div className="mt-2 flex flex-col gap-3 rounded-lg border border-border p-3 text-sm">
@@ -186,7 +170,13 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
       {a.typing && (
         <form className="flex gap-2 pl-6" onSubmit={submitText}>
           <Input autoFocus value={a.text} onChange={(e) => a.setText(e.target.value)} placeholder="Your answer" />
-          <Button type="submit" variant="primary" icon={<SendHorizontal />} disabled={!a.text.trim() || locked} busy={busy('text')}>
+          <Button
+            type="submit"
+            variant="primary"
+            icon={<SendHorizontal />}
+            disabled={!a.text.trim() || locked}
+            busy={typeof sending === 'object' && !Array.isArray(sending)}
+          >
             Send
           </Button>
         </form>

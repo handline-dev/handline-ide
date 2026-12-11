@@ -1,8 +1,10 @@
 import { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TabId } from '#src/persist/tabState.ts';
 import { PickProvider, usePick } from '#src/requests/RowMenu.tsx';
+
+vi.mock('@handline/app-data', async (real) => ({ ...(await real<object>()), usePending: () => [] }));
 
 const seen: { pick: ReturnType<typeof usePick> } = { pick: null };
 function Probe() {

@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('@handline/app-data', () => ({
   useRead: () => ({ data: undefined }),
+  usePending: () => [],
   useWrite: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),
 }));

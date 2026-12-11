@@ -1,6 +1,5 @@
 // The Claude step: the login Handline will use, found or made here; it is passed over when one already works.
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
 import { Installing, useInstall } from '#src/install/install.tsx';
 import { useAiTools } from '#src/onboarding/data/progress.ts';
 import { Choice, StepView, useStepNav } from '#src/onboarding/StepView.tsx';
@@ -30,18 +29,14 @@ const Dot = ({ on }: { on: boolean }) => <span className={`size-2 rounded-full $
 export function AiStep() {
   const nav = useStepNav();
   const ai = useAiTools();
-  const [code, setCode] = useState<string | null>(null);
-  const [started, setStarted] = useState<{ account: string; loginId: string } | null>(null);
   const row = ai.rows[0];
+  const login = ai.loginOf(row?.vendor ?? 'claude');
   const install = useInstall(row?.vendor ?? 'claude');
   const run = (p: Promise<unknown>) => p.catch((e: unknown) => toastFailed('Not signed in', e));
   const logIn = () =>
     run(
       ai.logIn(row?.vendor ?? 'claude').then((s) => {
-        if (!s) return;
-        if (s.deviceCode) setCode(s.deviceCode);
-        else setStarted({ account: s.account, loginId: s.loginId });
-        window.open(s.url, '_blank', 'noopener,noreferrer');
+        if (s) window.open(s.url, '_blank', 'noopener,noreferrer');
       }),
     );
   const ready = row?.state === 'ready';
@@ -72,12 +67,12 @@ export function AiStep() {
         <Choice picked={false} icon={<Plus />} name={found ? 'Sign in with another account' : 'Sign in'} onPick={() => void logIn()} />
       )}
       {row && <Installing tool={row.vendor} />}
-      {code && (
+      {login?.deviceCode && (
         <p className="text-xs text-muted">
-          Code: <code className="font-mono text-fg">{code}</code>
+          Code: <code className="font-mono text-fg">{login.deviceCode}</code>
         </p>
       )}
-      {started && <LoginCode account={started.account} loginId={started.loginId} />}
+      {login && !login.deviceCode && <LoginCode account={login.account} loginId={login.loginId} />}
     </StepView>
   );
 }

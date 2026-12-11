@@ -4826,7 +4826,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "pause new work"
    },
    "x-since": 1,
@@ -4862,7 +4862,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "resume new work"
    },
    "x-since": 1,
@@ -7088,7 +7088,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "dismiss a warning"
    },
    "x-since": 1,

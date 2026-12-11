@@ -1,13 +1,13 @@
 // The one button that gets a stopped, held or sleeping agent going: the chat's hold card and a person's card in the town show the same.
 import { setGoingOf, type SetGoing } from '@handline/app-core/agents';
 import { roomRows } from '@handline/app-core/usage';
-import { useAccounts, useAgents, useUnstall, useWrite } from '@handline/app-data';
+import { useAccounts, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
 import { AlarmClock, ArrowRightLeft, RotateCw } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { activityOf } from '#src/layout/agentList.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
-import { Button, useAction } from '#src/ui/Button.tsx';
+import { Button } from '#src/ui/Button.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
@@ -44,18 +44,20 @@ export function SetGoingButton({
   // A closed agent's session resumes; one with none is started anew.
   const start = useWrite('session.start', agent);
   const switchNow = useWrite('agent.switch_now', agent);
-  const run = useAction();
-  const call = (f: () => Promise<unknown>) => void run.go(() => f().catch((e: unknown) => toastFailed('Did not change', e)));
+  const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
+  const starting = usePending('session.start').some((w) => w.agent === agent);
+  const switching = usePending('agent.switch_now').some((w) => w.agent === agent);
+  const call = (f: () => Promise<unknown>) => void f().catch((e: unknown) => toastFailed('Did not change', e));
   if (go === 'retry')
     return (
-      <Button busy={run.busy} onClick={() => call(unstall)}>
+      <Button busy={unstalling} onClick={() => call(unstall)}>
         <RotateCw size={14} />
         Try again
       </Button>
     );
   if (go === 'wake')
     return (
-      <Button busy={run.busy} onClick={() => call(() => start.mutateAsync({ agent }))}>
+      <Button busy={starting} onClick={() => call(() => start.mutateAsync({ agent }))}>
         <AlarmClock size={14} />
         Wake
       </Button>
@@ -64,7 +66,7 @@ export function SetGoingButton({
     return <Button onClick={() => openSettings({ section: 'accounts', account: a?.account ?? undefined })}>Log in</Button>;
   if (go === 'terminal') return <Button {...terminal}>Open terminal</Button>;
   return (
-    <Button busy={switchNow.isPending} onClick={() => account && call(() => switchNow.mutateAsync({ agent, account, request_id: uuid() }))}>
+    <Button busy={switching} onClick={() => account && call(() => switchNow.mutateAsync({ agent, account, request_id: uuid() }))}>
       <ArrowRightLeft size={14} />
       Use account {account && label(account)}
       {room !== null && ` · ${room}% left`}

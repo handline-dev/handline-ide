@@ -136,8 +136,6 @@ export const qk = {
   /** A seat's conversation for one task (chat.transcript with task), apart from its agent-wide transcript. */
   workOf: (d: string, seat: string) => [...resourceKey(d, 'chat.transcript'), 'work', seat] as const,
   work: (d: string, seat: string, task: number) => [...qk.workOf(d, seat), task] as const,
-  /** Every workspace's kept rules, the machine default's among them. */
-  allRules: (d: string) => ['d', d, 'workspace.rules'] as const,
   /** Every agent's lessons, and one agent's. */
   allLessons: (d: string) => ['d', d, 'lessons.list'] as const,
   lessons: (d: string, agent: string) => [...qk.allLessons(d), agent] as const,

@@ -25,6 +25,8 @@ import { classify, isRefused, isSettled } from '#src/errors.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
 import { officeVersion } from '#src/office-version.ts';
 import { keyOf, qk } from '#src/reads.ts';
+import { rowWrites } from '#src/row-writes.ts';
+import { runWrites } from '#src/run-writes.ts';
 import { placeTask } from '#src/task-lists.ts';
 import type { Patch, WriteCtx, WriteSpec } from '#src/write-spec.ts';
 
@@ -112,6 +114,7 @@ const tasks: Record<string, Patch> = {
   },
   'task.done': verb('done'),
   'task.reopen': verb('reopen'),
+  'task.discard': verb('discard'),
   'task.queue': verb('queue'),
   'task.draft': verb('draft'),
   'task.release': verb('release'),
@@ -284,18 +287,6 @@ const settings: Record<string, Patch> = {
       });
     },
   },
-  // Wake on a stalled account row, as on a stalled agent's: the row shows it usable at once.
-  'account.wake': {
-    touches: (d) => [qk.accounts(d)],
-    patch: (c, p) => {
-      const { account } = as<{ account: string }>(p);
-      edit<List<'accounts', Account>>({
-        qc: c.qc,
-        key: qk.accounts(c.d),
-        fn: listOf('accounts', (l) => l.map((a) => (a.name === account ? { ...a, stalled: null } : a))),
-      });
-    },
-  },
 };
 
 const changedProposal = (e: unknown) => {
@@ -311,6 +302,8 @@ const askedDirty = (e: unknown) => {
 export const patches: Record<string, Patch> = {
   'account.remove': accountRemove,
   ...chatWrites,
+  ...runWrites,
+  ...rowWrites,
   ...tasks,
   ...settings,
   'access.rule_remove': {
@@ -324,24 +317,19 @@ export const patches: Record<string, Patch> = {
       });
     },
   },
-  // A machine default changes every workspace's rules in force, so every workspace's entry is read again.
-  'workspace.rule.set': { touches: (d) => [qk.allRules(d)] },
   // A secret's value is never cached or shown: its list is read again for the name and the time.
   'secret.set': { touches: (d) => [qk.resource(d, 'secrets.list')] },
-  'secret.remove': { touches: (d) => [qk.resource(d, 'secrets.list')] },
-  // Lessons have no feed: the agent page reads them again.
+  // It has no feed: the agent page reads it again.
   'agent.context.set': { touches: (d) => [qk.allContexts(d)] },
-  'agent.memory.remove': { touches: (d) => [qk.allMemory(d)] },
-  'lesson.remove': { touches: (d) => [qk.allLessons(d)] },
-  // The new name shows wherever names are read: the agents list, and each agent's own read.
-  'agent.rename': { touches: (d, p) => [qk.agents(d), qk.agent(d, as<{ agent: string }>(p).agent)] },
   // A project's setup is in repos.list, which has no feed; a refusal naming a field is shown under that field.
   'repo.set': {
     touches: (d) => [qk.resource(d, 'repos.list')],
     asks: (e) => e instanceof RpcError && e.code === 'bad_request' && typeof e.data?.field === 'string',
   },
-  // Desks have no feed: their list is read again.
-  'desk.pin': { touches: (d) => [qk.allDesks(d)] },
+  // No event says an install started.
+  'tools.install': { confirm: (d) => [qk.status(d)] },
+  // The page to open and its code show again where the login is watched, until it ends.
+  'account.login': { kept: true },
   // An office change that fails is said where it is arranged: red where it is carried, or in a toast. Its dry runs, one a square while a
   // piece is carried, leave the error line alone.
   // Sent on the office's newest version, which the change before it may just have made.
@@ -354,14 +342,13 @@ export const patches: Record<string, Patch> = {
     },
   },
   'office.undo': { asks: () => true },
-  'chat.seen': { quiet: true },
-  'chat.seen_all': { touches: (d) => [qk.agents(d)] },
   'task.seen': { quiet: true },
   // A worktree that holds work is refused until the person answers; the screen asks, so no error line is raised.
   'agent.retire': { asks: askedDirty },
   'workspace.delete': { asks: askedDirty },
   // An answer to a prompt that has ended: its card goes.
   'prompt.answer': {
+    confirm: (d, p) => [qk.agent(d, as<{ agent: string }>(p).agent)],
     asks: isSettled,
     fail: (c, p, e) => {
       if (!isSettled(e)) return false;
@@ -387,6 +374,7 @@ export const patches: Record<string, Patch> = {
   'proposal.withdraw': { asks: isSettled },
   // A decide on a proposal that changed or settled meanwhile: the refusal carries the proposal as it is now, and the card shows that.
   'proposal.decide': {
+    confirm: (d) => [qk.hrs(d), qk.resource(d, 'requests.view')],
     asks: (e) => isSettled(e) || changedProposal(e),
     fail: (c, _p, e) => {
       void c.qc.invalidateQueries({ queryKey: qk.hrs(c.d) });

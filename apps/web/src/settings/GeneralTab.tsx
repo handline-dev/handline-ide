@@ -36,18 +36,13 @@ export function GeneralTab() {
   const undo = undoSeconds.useValue();
   const setOne = useSetOne();
   const min = paneMin.useValue();
-  const setUndo = (n: number) => {
-    const was = undoSeconds.get();
-    undoSeconds.set(n);
-    setOne.setAsync('undo_s', n).catch(() => undoSeconds.set(was));
-  };
   return (
     <SettingsPage keep="settings-general" title="General">
       <UpdatesBlock />
       <ProjectsFolder />
       <Block title="Undo">
         <Setting title="Seconds to undo">
-          <NumberStepper label="Seconds to undo" value={undo} max={30} zeroWord="Off" onCommit={setUndo} />
+          <NumberStepper label="Seconds to undo" value={undo} max={30} zeroWord="Off" onCommit={(n) => setOne.set('undo_s', n)} />
         </Setting>
       </Block>
       <Block title="Panes">

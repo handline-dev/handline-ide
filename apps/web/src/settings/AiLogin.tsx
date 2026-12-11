@@ -1,7 +1,6 @@
 // A vendor's own login on this Mac, where it is used: Claude's in one line over the Accounts list, only when something needs doing;
 // Codex's on its row in Tools. A found login is used as it is; a missing one is logged in once in the browser.
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { useState } from 'react';
 import { useAiTools } from '#src/onboarding/data/progress.ts';
 import type { AiRow } from '#src/onboarding/data/steps.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -11,28 +10,25 @@ import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 
 function useVendor(vendor: string) {
   const ai = useAiTools();
-  const [login, setLogin] = useState<{ url: string; code: string | null } | null>(null);
   const run = (go: () => Promise<unknown>) => void go().catch((e: unknown) => toastFailed('Not logged in', e));
   const logIn = () =>
     run(async () => {
       const r = await ai.logIn(vendor);
-      if (!r) return;
-      setLogin({ url: r.url, code: r.deviceCode });
-      window.open(r.url, '_blank', 'noopener,noreferrer');
+      if (r) window.open(r.url, '_blank', 'noopener,noreferrer');
     });
   const row: AiRow | undefined = ai.rows.find((r) => r.vendor === vendor);
   const act = () => (row?.state === 'found' && row.source && row.adoptable ? run(() => ai.adopt(vendor, row.source!)) : logIn());
-  return { row, busy: ai.busy, login, act, logIn };
+  return { row, busy: ai.busy, login: ai.loginOf(vendor), act, logIn };
 }
 
-function Pending({ login }: { login: { url: string; code: string | null } | null }) {
+function Pending({ login }: { login: { url: string; deviceCode: string | null } | null }) {
   return (
     <>
       {login && (
         <span className="text-xs text-muted">
-          {login.code && (
+          {login.deviceCode && (
             <>
-              Code <code className="text-fg">{login.code}</code>{' '}
+              Code <code className="text-fg">{login.deviceCode}</code>{' '}
             </>
           )}
           <a className="text-accent" href={login.url} target="_blank" rel="noreferrer">

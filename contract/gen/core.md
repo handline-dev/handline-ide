@@ -10,8 +10,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `subscribe` | agent |  | `topics`, `since?`, `resume?`, `agent?` | `{cursor}` | `bad_request`, `refused` | role | not cached |
 | `unsubscribe` | agent |  | `topics` | `object` | `bad_request` |  | not cached |
 | `daemon.status` | agent |  | none | `DaemonStatus & ReadCursor` |  |  | `status`, fed by status |
-| `daemon.pause` | owner | yes | `until?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | decided: pause new work |
-| `daemon.resume` | owner | yes | `request_id` | `Accepted` | `refused` |  | decided: resume new work |
+| `daemon.pause` | owner | yes | `until?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: pause new work |
+| `daemon.resume` | owner | yes | `request_id` | `Accepted` | `refused` |  | authored: resume new work |
 | `lease.take` | agent |  | `agent`, `kind`, `hold?` | `{lease, waited_s, port}` | `refused`, `bad_request` | lease_wait, lease_order, lease_ceiling | not cached |
 | `lease.release` | agent |  | `agent`, `lease?`, `kind?` | `{released}` | `refused`, `bad_request` |  | not cached |
 | `lease.extend` | agent |  | `agent`, `kind?` | `{extended}` | `refused`, `bad_request` |  | not cached |
@@ -34,7 +34,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
 | `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
 | `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
-| `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: dismiss a warning |
+| `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.history` | member |  | `limit?` | `{captures}` | `bad_request` |  | `screen-history`, snapshot |

@@ -9,7 +9,7 @@ import { useData } from '#src/provider.ts';
 import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/reads.ts';
 import { NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
-import { holdReads, reread } from '#src/reread.ts';
+import { holdReads, refetchFree, reread } from '#src/reread.ts';
 import { olderCall, tellOlder } from '#src/older.ts';
 import { writeKey, type WriteCtx, type WriteSpec } from '#src/write-spec.ts';
 
@@ -47,6 +47,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
   const again = useRef<(p: CallParams<M>) => void>(() => {});
   const mutation = useMutation<Methods[M]['result'], unknown, CallParams<M>, Mine>({
     mutationKey: writeKey(daemon, method),
+    gcTime: spec.kept ? Infinity : undefined,
     scope: target ? { id: `${daemon}:${target}` } : undefined,
     mutationFn: async (p) => {
       refuseStructured({ qc, daemon, method, agent: (p as { agent?: string }).agent ?? target });
@@ -74,9 +75,11 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
       if (side) tellOlder({ side, client: store.client, what: spec.label });
       else if (!spec.asks?.(e)) store.reportError(spec.label, e, () => again.current(p));
     },
-    onSuccess: (r, p, mine) => {
+    onSuccess: async (r, p, mine) => {
       spec.reconcile?.(ctx(mine?.row), p as never, r as never);
       if (!spec.quiet) store.dismissError();
+      const keys = spec.confirm?.(daemon, p as never) ?? [];
+      await Promise.all(keys.map((queryKey) => refetchFree(qc, queryKey)));
     },
     onSettled: (...settled) => {
       const [, , p, mine] = settled;
@@ -149,5 +152,18 @@ export function usePending<M extends WriteMethod>(method: M): CallParams<M>[] {
   return useMutationState({
     filters: { mutationKey: writeKey(daemon, method), status: 'pending' },
     select: (m) => m.state.variables as CallParams<M>,
+  });
+}
+
+/** This method's accepted writes, oldest first: what was asked, what the daemon answered, and when it was asked (epoch ms). */
+export function useAnswered<M extends WriteMethod>(method: M): { asked: CallParams<M>; answer: Methods[M]['result']; at: number }[] {
+  const { daemon } = useData();
+  return useMutationState({
+    filters: { mutationKey: writeKey(daemon, method), status: 'success' },
+    select: (m) => ({
+      asked: m.state.variables as CallParams<M>,
+      answer: m.state.data as Methods[M]['result'],
+      at: m.state.submittedAt,
+    }),
   });
 }

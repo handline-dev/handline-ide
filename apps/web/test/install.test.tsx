@@ -8,7 +8,8 @@ const install = vi.fn(() => Promise.resolve({ tool: 'git', terminal: 'w1', host:
 vi.mock('@handline/app-data', () => ({
   useStatus: () => ({ data: { missing_tools: machine.missing, vendors: [] }, refetch: vi.fn() }),
   useRead: () => ({}),
-  useWrite: () => ({ mutateAsync: install }),
+  usePending: () => [],
+  useWrite: () => ({ mutate: install }),
 }));
 vi.mock('#src/tools/TerminalTab.tsx', () => ({ PaneTab: ({ handle }: { handle: string }) => <i>pane {handle}</i> }));
 import { NeedsGit } from '#src/install/install.tsx';

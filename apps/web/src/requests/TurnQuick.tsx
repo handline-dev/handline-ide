@@ -1,17 +1,14 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
-import { classify, isSettled, sentence, useProposals, useWrite } from '@handline/app-data';
+import { classify, isSettled, sentence, usePending, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core/requests';
 import { Check, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
 import { useState } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
-import { Button, useAction } from '#src/ui/Button.tsx';
+import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { useCluster } from '#src/connection/clusters.tsx';
-import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { RunMark } from '#src/chat/RunMark.tsx';
 import { StopRun } from '#src/chat/CommandBlock.tsx';
 
@@ -21,9 +18,7 @@ import { StopRun } from '#src/chat/CommandBlock.tsx';
 export function TurnQuick({ p }: { p: PendingRequest }) {
   const act = useRowActions();
   const dismiss = useWrite('warning.dismiss');
-  const putOff = useAction();
-  const cluster = useCluster();
-  const { hide, show } = useGoneAlerts();
+  const puttingOff = usePending('prefs.set');
   if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
@@ -35,18 +30,10 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
           <Settings size={14} />
         </IconButton>
       );
-    const dismissTurn = () => {
-      const key = goneKey(cluster, id);
-      hide([key]);
-      // The row unmounts at once, so the refusal is read from the promise, not a mutate callback.
-      void dismiss.mutateAsync({ id }).catch((e: unknown) => {
-        show([key]);
-        toastFailed('Did not dismiss', e);
-      });
-    };
+    const dismissTurn = () => dismiss.mutate({ id });
     return (
       <>
-        <IconButton label="Dismiss" disabled={dismiss.isPending} onClick={dismissTurn}>
+        <IconButton label="Dismiss" onClick={dismissTurn}>
           <X size={14} />
         </IconButton>
       </>
@@ -58,8 +45,8 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   return (
     <IconButton
       label="Dismiss until tomorrow 09:00"
-      busy={putOff.busy}
-      onClick={() => void putOff.go(() => act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now())))}
+      busy={puttingOff.some((w) => later in (w.changes.nav?.later ?? {}))}
+      onClick={() => void act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now()))}
     >
       <X size={14} />
     </IconButton>
@@ -83,11 +70,10 @@ export function ProposalAnswers({
   const decide = useWrite('proposal.decide');
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
   const [changed, setChanged] = useState(false);
-  const [asked, setAsked] = useState<'approve' | 'reject' | null>(null);
-  // Busy until the list shows the answer, so the card turns on the daemon's result, never before it.
-  const busy = decide.isPending || (decide.isSuccess && listed?.state === 'open');
+  // An answer given anywhere, until the list shows it: the card turns on the daemon's result, never before it.
+  const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
+  const busy = !!asked;
   const answer = (decision: 'approve' | 'reject') => {
-    setAsked(decision);
     // A promise, not mutate's callbacks: the refusal is said even once the row is gone.
     decide
       .mutateAsync({
@@ -117,14 +103,14 @@ export function ProposalAnswers({
       </span>
     );
   const deny = (
-    <Button disabled={busy} busy={busy && asked === 'reject'} onClick={() => answer('reject')}>
+    <Button disabled={busy} busy={asked === 'reject'} onClick={() => answer('reject')}>
       Deny
     </Button>
   );
   const run = (
     <Button
       disabled={busy || !listed || changed}
-      busy={busy && asked === 'approve'}
+      busy={asked === 'approve'}
       title={changed ? 'Changed · open it first' : listed ? undefined : 'Reading the proposal'}
       onClick={() => answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}

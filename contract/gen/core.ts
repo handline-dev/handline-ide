@@ -1556,8 +1556,8 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
 
 /** x-app-write of each write (x-app in core.json). */
 export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
-  "daemon.pause": {"kind": "decided", "label": "pause new work"},
-  "daemon.resume": {"kind": "decided", "label": "resume new work"},
+  "daemon.pause": {"kind": "authored", "label": "pause new work"},
+  "daemon.resume": {"kind": "authored", "label": "resume new work"},
   "run.set": {"kind": "decided", "label": "keep a shared run"},
   "run.remove": {"kind": "decided", "label": "remove a shared run"},
   "prefs.set": {"kind": "authored", "label": "save view preferences"},
@@ -1566,7 +1566,7 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "setting.set": {"kind": "authored", "label": "save setting"},
   "secret.set": {"kind": "decided", "label": "save secret"},
   "secret.remove": {"kind": "decided", "label": "remove secret"},
-  "warning.dismiss": {"kind": "decided", "label": "dismiss a warning"},
+  "warning.dismiss": {"kind": "authored", "label": "dismiss a warning"},
 };
 
 export const PROTOCOL = 1;

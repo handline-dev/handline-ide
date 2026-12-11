@@ -3,9 +3,9 @@ import { SendHorizontal } from 'lucide-react';
 // (a done one reopens); a worktree has no task, so they go to its chat. Drafts clear once the comment or message is the daemon's own,
 // so a draft that did not go is kept and sent again.
 import { commentCount, lineCommentsSummary, lineCommentsText, taskCommentRoute } from '@handline/app-core/tasks';
-import { useChatActions, useRead, useWrite } from '@handline/app-data';
+import { useChatActions, usePending, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { agentPlace, taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -37,7 +37,7 @@ export function TaskCommentBar({ task }: { task: number }) {
   const drafts = useLineDrafts(taskPlace(task));
   const add = useWrite('task.comment.add', String(task));
   const reopen = useWrite('task.reopen');
-  const [busy, setBusy] = useState(false);
+  const busy = usePending('task.comment.add').some((p) => p.task === task);
   const n = drafts.list.length;
   if (!t || !n) return null;
   const route = taskCommentRoute(t, me, n);
@@ -45,12 +45,10 @@ export function TaskCommentBar({ task }: { task: number }) {
   const send = async () => {
     // What is sent is what is dropped once it went: a draft written while the send is on its way stays for the next one.
     const sent = drafts.now();
-    setBusy(true);
     toBottom(task);
     try {
       await add.mutateAsync({ task, text: lineCommentsText(sent, { readWith }) });
     } catch (e) {
-      setBusy(false);
       return failed('The comments did not go')(e);
     }
     drafts.drop(sent.map((c) => c.id));
@@ -58,7 +56,6 @@ export function TaskCommentBar({ task }: { task: number }) {
       const note = lineCommentsSummary(sent, readWith);
       await reopen.mutateAsync({ task, note }).catch(failed("Sent · couldn't reopen"));
     }
-    setBusy(false);
   };
   const says = route.answers ? (
     <>

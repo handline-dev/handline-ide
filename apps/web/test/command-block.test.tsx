@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 const mutateAsync = vi.fn(async (_: unknown) => ({ terminal: '%7' }));
 const openTab = vi.fn();
 vi.mock('@handline/app-data', () => ({
+  usePending: () => [],
   useWrite: () => ({ mutateAsync, isPending: false }),
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),
 }));

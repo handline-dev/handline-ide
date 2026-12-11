@@ -1,7 +1,6 @@
 // Connect a device: a one-time code and its one link. The daemon picks the address the link names.
-import { useWrite } from '@handline/app-data';
+import { why, useWrite } from '@handline/app-data';
 import { useState } from 'react';
-import { useKeyed } from '#src/settings/data/keyed.ts';
 
 export interface Pairing {
   code: string;
@@ -18,19 +17,19 @@ export function pairingFrom(r: { code: string; expires_in_s: number; web_link: s
 
 export function usePair() {
   const pair = useWrite('device.pair');
-  const { pending, run } = useKeyed();
   const [error, setError] = useState<string | null>(null);
   return {
-    pending: pending !== null,
+    pending: pair.isPending,
     error,
     start: async (): Promise<Pairing> => {
       setError(null);
       try {
-        const r = await run('pair', () => pair.mutateAsync({}));
+        const r = await pair.mutateAsync({});
         return pairingFrom(r, Date.now());
       } catch (e) {
-        setError(String(e));
-        throw e;
+        const said = why(e);
+        setError(said);
+        throw said;
       }
     },
   };

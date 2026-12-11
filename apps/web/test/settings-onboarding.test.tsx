@@ -13,6 +13,8 @@ vi.mock('@handline/app-data', () => ({
   useAgents: () => ok({ agents: Array.from({ length: machine.agents }, () => ({})) }),
   useFoundLogins: () => ({ isLoading: false, data: [] }),
   useSettings: () => ok({ values: machine.push }),
+  useAnswered: () => [],
+  usePending: () => [],
   useWrite: () => ({ mutateAsync: vi.fn(), mutate: set, isPending: false }),
   useRead: () => ok({ folders: [{}, {}], nodes: [] }),
   classify: (e: unknown) => e,

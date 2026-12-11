@@ -1,6 +1,6 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
 import { bulkNames, bulkOf, laterChoices, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
-import { unlessSettled, useNameOf, useWrite } from '@handline/app-data';
+import { unlessSettled, useNameOf, usePending, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -27,10 +27,21 @@ type Pick = {
   clear: () => void;
   /** Drops the picked rows that are no longer listed. */
   keep: (keys: ReadonlySet<string>) => void;
-  /** Rows whose write is on its way: they dim until it lands. */
-  busy: ReadonlySet<string>;
-  setBusy: (keys: string[], o: { on: boolean }) => void;
 };
+/** Whether a row's write is on its way: it dims until that lands. */
+export function useRowBusy(): (x: Picked) => boolean {
+  const decided = usePending('proposal.decide');
+  const given = usePending('task.turn.pop');
+  const putOff = usePending('prefs.set');
+  return ({ p }) => {
+    if (!p) return false;
+    if (p.source === 'proposal' && decided.some((w) => String(w.proposal) === p.id)) return true;
+    if (p.task !== null && given.some((w) => w.task === p.task)) return true;
+    const later = laterKey(p);
+    return !!later && putOff.some((w) => later in (w.changes.nav?.later ?? {}));
+  };
+}
+
 const PickCtx = createContext<Pick | null>(null);
 
 /** Rows that are not picked with the rest (another cluster's): `off` leaves the pick on. */
@@ -42,14 +53,13 @@ export function NoPick({ off, children }: { off?: boolean; children: ReactNode }
 export function PickProvider({ children }: { children: ReactNode }) {
   // Kept with the tab, as its open row is: leaving Requests and coming back keeps what was checked.
   const [picked, setPicked] = useTabState('picked', new Map<string, Picked>());
-  const [busy, setBusyKeys] = useState(new Set<string>());
+  const rowBusy = useRowBusy();
   const [hint, setHint] = useState<ReadonlySet<string> | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [listed] = useState(() => new Map<string, Picked>());
   const anchor = useRef<string | null>(null);
   const value: Pick = {
     picked,
-    busy,
     hint,
     listed,
     range: (x) => {
@@ -57,7 +67,7 @@ export function PickProvider({ children }: { children: ReactNode }) {
       const { keys: span, on } = pickRange({ shown: keys, anchor: anchor.current, clicked: x.key, picked: (k) => picked.has(k) });
       anchor.current = x.key;
       value.pickAll(
-        span.filter((k) => !busy.has(k)).flatMap((k) => listed.get(k) ?? []),
+        span.flatMap((k) => listed.get(k) ?? []).filter((x) => !rowBusy(x)),
         on,
       );
     },
@@ -85,15 +95,6 @@ export function PickProvider({ children }: { children: ReactNode }) {
     clear: () => setPicked(new Map()),
     setHint,
     keep: (keys) => setPicked((m) => ([...m.keys()].every((k) => keys.has(k)) ? m : new Map([...m].filter(([k]) => keys.has(k))))),
-    setBusy: (keys, { on }) =>
-      setBusyKeys((s) => {
-        const n = new Set(s);
-        for (const k of keys) {
-          if (on) n.add(k);
-          else n.delete(k);
-        }
-        return n;
-      }),
   };
   return (
     <PickCtx.Provider value={value}>
@@ -111,17 +112,13 @@ const viewRow = (p: PendingRequest | undefined) => p as RequestsViewRow | undefi
 const myTurns = (rows: Picked[]): ReadonlySet<number> =>
   new Set(rows.flatMap((x) => (x.p?.task != null && viewRow(x.p)?.my_turn ? [x.p.task] : [])));
 
-/** The writes behind the menu: each runs on every row given, dims those rows until all land, and says in a toast when one fails. */
+/** The writes behind the menu: each runs on every row given and says in a toast when one fails. */
 export function useRowActions() {
-  const pick = usePick();
   const pop = useWrite('task.turn.pop');
   const prefs = useWrite('prefs.set');
   /** Says which rows failed: the picks keep them. */
   const all = async (what: string, rows: { keys: string[]; run: () => Promise<unknown> }[]): Promise<string[]> => {
-    const keys = rows.flatMap((r) => r.keys);
-    pick?.setBusy(keys, { on: true });
     const settled = await Promise.allSettled(rows.map((r) => r.run()));
-    pick?.setBusy(keys, { on: false });
     const failed = rows.flatMap((r, i) => {
       const s = settled[i];
       return s?.status === 'rejected' ? [{ r, why: s.reason as unknown }] : [];

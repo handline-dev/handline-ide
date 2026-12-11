@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent } from 'react';
 
 /** A whole number from min to max: − and + step it and it can be typed (Enter or leaving the box commits, Escape drops what was typed).
  * `zeroWord` is what the box reads at 0 when not typed in ("No limit"). onCommit gets the clamped number, only when it differs from
- * `value`; if it returns a promise the box shows the sent number until `value` moves or the promise fails. */
+ * `value`. */
 export function NumberStepper({
   value,
   min = 0,
@@ -17,37 +17,25 @@ export function NumberStepper({
   value: number;
   min?: number;
   max?: number;
-  onCommit: (n: number) => void | Promise<unknown>;
+  onCommit: (n: number) => void;
   label: string;
   stepLabels?: [string, string];
   zeroWord?: string;
   disabled?: boolean;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const [sent, setSent] = useState<number | null>(null);
-  const [seen, setSeen] = useState(value);
-  if (seen !== value) {
-    setSeen(value);
-    setSent(null);
-  }
-  const shown = sent ?? value;
   const width = Math.max(2, String(max).length);
   const go = (n: number) => {
     const next = Math.min(max, Math.max(min, n));
     setTyped(null);
-    if (next === shown) return;
-    const done = onCommit(next);
-    if (done) {
-      setSent(next);
-      done.catch(() => setSent(null));
-    }
+    if (next !== value) onCommit(next);
   };
   const commit = () => {
     const n = Number(typed);
     if (typed !== null && typed.trim() !== '' && Number.isInteger(n)) go(n);
     else setTyped(null);
   };
-  const word = zeroWord && shown === 0 ? zeroWord : String(shown);
+  const word = zeroWord && value === 0 ? zeroWord : String(value);
   const commitOnKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') commit();
     if (e.key === 'Escape') setTyped(null);
@@ -57,8 +45,8 @@ export function NumberStepper({
       <button
         type="button"
         aria-label={stepLabels[0]}
-        disabled={disabled || shown <= min}
-        onClick={() => go(shown - 1)}
+        disabled={disabled || value <= min}
+        onClick={() => go(value - 1)}
         className="grid h-full w-8 place-items-center text-muted hover:text-fg disabled:opacity-40"
       >
         <Minus size={14} />
@@ -77,8 +65,8 @@ export function NumberStepper({
       <button
         type="button"
         aria-label={stepLabels[1]}
-        disabled={disabled || shown >= max}
-        onClick={() => go(shown + 1)}
+        disabled={disabled || value >= max}
+        onClick={() => go(value + 1)}
         className="grid h-full w-8 place-items-center text-muted hover:text-fg disabled:opacity-40"
       >
         <Plus size={14} />

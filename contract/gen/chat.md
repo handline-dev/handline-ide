@@ -13,8 +13,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `chat.send` | member | yes | `agent`, `body`, `task?`, `parent?`, `quote?`, `attachments?`, `refs?`, `parent_item?`, `delivery?`, `request_id` | `Accepted & {request, receipt, terminal}` | `refused`, `not_found`, `bad_request` | access_needed, role, state | authored: send |
 | `chat.send_now` | member | yes | `request`, `request_id` | `Accepted & {receipt}` | `refused`, `not_found`, `bad_request` |  | decided: send now |
 | `chat.cancel` | member | yes | `request`, `confirm?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: withdraw |
-| `chat.seen` | member | yes | `agent`, `up_to`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: mark seen |
-| `chat.seen_all` | member | yes | `request_id` | `Accepted` | `refused`, `bad_request` |  | decided: mark all read |
+| `chat.seen` | member | yes | `agent`, `up_to`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: mark seen |
+| `chat.seen_all` | member | yes | `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: mark all read |
 | `attachment.put` | member | yes | `name`, `mime`, `bytes`, `offset?`, `upload?`, `data`, `folder?`, `rel_path?`, `request_id` | `Accepted & {upload, received, attachment}` | `refused`, `not_found`, `bad_request` | role, limit | decided: attach image |
 | `attachment.folder` | member | yes | `name`, `request_id` | `Accepted & {attachment}` | `refused`, `bad_request` | role, limit | decided: attach folder |
 | `attachment.get` | member |  | `id`, `path?`, `thumb?`, `offset?` | `{mime, bytes, offset, data, done}` | `refused`, `not_found`, `bad_request` | role | not cached |

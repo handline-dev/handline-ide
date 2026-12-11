@@ -31,7 +31,7 @@ export function AgentsHeading() {
           Expand all
         </MenuItem>
         <MenuSeparator />
-        <MenuItem icon={<CheckCheck size={14} />} disabled={!unread || seen.isPending} onClick={() => seen.mutate({})}>
+        <MenuItem icon={<CheckCheck size={14} />} disabled={!unread} onClick={() => seen.mutate({})}>
           Mark all read
         </MenuItem>
       </Menu>

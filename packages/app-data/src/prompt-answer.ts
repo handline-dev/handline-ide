@@ -8,9 +8,8 @@ import { usePending, useWrite } from '#src/write.ts';
 
 export function usePromptAnswer(agent: string, p: Prompt) {
   const answer = useWrite('prompt.answer', agent);
-  const answering = usePending('prompt.answer').some((v) => v.agent === agent);
+  const sent = usePending('prompt.answer').find((v) => v.agent === agent && v.prompt === p.id);
   const rules = useSelector((s) => s.can('answer.add'));
-  const [clicked, setClicked] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
@@ -19,20 +18,15 @@ export function usePromptAnswer(agent: string, p: Prompt) {
     setPicked([]);
     setTyping(false);
     setText('');
-    setClicked(null);
   }, [p.id]);
 
   const all = promptChoices(p, { rules });
   const { cancel, opts } = splitCancel(p, all);
-  const send = (choice: string | string[] | { text: string }, mark: string) => {
-    setClicked(mark);
-    answer.mutate({ agent, prompt: p.id, choice }, { onError: () => setClicked(null) });
-  };
+  const send = (choice: string | string[] | { text: string }) => answer.mutate({ agent, prompt: p.id, choice });
   const toggle = (key: string) => setPicked((l) => (l.includes(key) ? l.filter((k) => k !== key) : [...l, key]));
-  const mark = (key: string, label: string) => (answering && clicked === key ? '…' : label);
   return {
-    answering,
-    clicked,
+    /** The answer on its way: an option's key, the keys of several, or {text}; undefined for none. */
+    sending: sent?.choice,
     picked,
     typing,
     setTyping,
@@ -45,6 +39,5 @@ export function usePromptAnswer(agent: string, p: Prompt) {
     question: p.kind === 'question',
     send,
     toggle,
-    mark,
   };
 }

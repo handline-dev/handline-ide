@@ -39,6 +39,12 @@ export function reread(qc: QueryClient, filters: InvalidateQueryFilters): void {
   }
 }
 
+/** Reads the open entries under `queryKey` again, resolving when they hold an answer from now; one a write holds is read when that lets go. */
+export async function refetchFree(qc: QueryClient, queryKey: readonly unknown[]): Promise<void> {
+  for (const q of qc.getQueryCache().findAll({ queryKey })) if (holds.has(q)) lost.add(q);
+  await qc.refetchQueries({ queryKey, type: 'active', predicate: (q) => !holds.has(q) });
+}
+
 /** Call before a write cancels the reads of `keys` to lay its guess. A cancelled read is lost behind the write's entry, so the returned
  *  release reads each such query again once no write holds it; so is one that came due meanwhile (`reread`). */
 export function holdReads(qc: QueryClient, keys: readonly (readonly unknown[])[]): () => void {

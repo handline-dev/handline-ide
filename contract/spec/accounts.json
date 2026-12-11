@@ -1720,7 +1720,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "authored",
+    "kind": "decided",
     "label": "wake"
    },
    "x-since": 1,

@@ -29,12 +29,15 @@ export function ClusterRow({
   open,
   update,
   busy,
+  updating,
   lit,
 }: {
   r: DeviceRow;
   open: () => void;
   update: (l: Load) => Promise<void>;
   busy: boolean;
+  /** Its Update is on its way to the daemon. */
+  updating: boolean;
   /** Lit for a moment: it just joined. */
   lit: boolean;
 }) {
@@ -42,12 +45,13 @@ export function ClusterRow({
   const l = r.load;
   const on = l?.online ?? false;
   const dash = <span className="text-muted">—</span>;
-  const [updating, setUpdating] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const press = (e: MouseEvent) => {
     e.stopPropagation();
-    if (!l || updating) return;
-    setUpdating(true);
-    void (restart ? (shell()?.updateAct?.('restart') ?? Promise.resolve()) : update(l)).catch(refused).finally(() => setUpdating(false));
+    if (!l || updating || restarting) return;
+    if (!restart) return void update(l).catch(refused);
+    setRestarting(true);
+    void (shell()?.updateAct?.('restart') ?? Promise.resolve()).catch(refused).finally(() => setRestarting(false));
   };
   const behind = !!l?.updateTo && l.updateTo !== l.version;
   const moving = r.node?.updating === true; // a cluster update waits for it: loading until it gets there
@@ -85,7 +89,7 @@ export function ClusterRow({
       <span className="w-20 shrink-0">{on && l?.mem != null ? <Bar pct={l.mem} label="Memory" /> : dash}</span>
       <span className="flex w-28 shrink-0 items-center justify-end gap-2">
         {behind || restart || moving ? (
-          <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={updating || moving} onClick={press}>
+          <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={updating || restarting || moving} onClick={press}>
             {restart ? 'Restart' : 'Update'}
           </Button>
         ) : null}

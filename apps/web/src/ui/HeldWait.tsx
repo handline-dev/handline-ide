@@ -1,10 +1,11 @@
 // A delete the daemon holds for a running turn: who it waits for, Stop now (proposal.apply_now) and Cancel (proposal.withdraw). The call
 // that asked keeps waiting and gives the one result.
 import type { Proposal } from '@handline/client';
-import { unlessSettled, useNameOf, useRead, useWrite } from '@handline/app-data';
+import { unlessSettled, useNameOf, usePending, useRead, useWrite } from '@handline/app-data';
 import { CircleStop, Hourglass } from 'lucide-react';
 import { useState } from 'react';
-import { Button, useAction } from '#src/ui/Button.tsx';
+import { Button } from '#src/ui/Button.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** `agents`: whose running turn may hold the change; `stopText`: the button that ends those turns and applies it. */
 export type Held = { agents: string[]; stopText: string };
@@ -42,24 +43,17 @@ export function HeldLine({ p }: { p: Proposal }) {
 export function HeldFooter({ p, stopText, cancelText, close }: { p: Proposal; stopText: string; cancelText: string; close: () => void }) {
   const now = useWrite('proposal.apply_now');
   const back = useWrite('proposal.withdraw');
-  const stop = useAction();
-  const cancel = useAction();
+  const stopping = usePending('proposal.apply_now').some((w) => w.proposal === p.id);
+  const cancelling = usePending('proposal.withdraw').some((w) => w.proposal === p.id);
+  const failed = (e: unknown) => toastFailed('Not done', e);
+  const takeBack = () => void back.mutateAsync({ proposal: p.id }).then(close, failed);
+  const applyNow = () => void now.mutateAsync({ proposal: p.id }).catch(unlessSettled).catch(failed);
   return (
     <>
-      <Button
-        busy={cancel.busy}
-        disabled={stop.busy}
-        onClick={() => void cancel.go(() => back.mutateAsync({ proposal: p.id })).then((ok) => ok && close())}
-      >
+      <Button busy={cancelling} disabled={stopping} onClick={takeBack}>
         {cancelText}
       </Button>
-      <Button
-        variant="danger"
-        icon={<CircleStop size={14} />}
-        busy={stop.busy}
-        disabled={cancel.busy}
-        onClick={() => void stop.go(() => now.mutateAsync({ proposal: p.id }).catch(unlessSettled))}
-      >
+      <Button variant="danger" icon={<CircleStop size={14} />} busy={stopping} disabled={cancelling} onClick={applyNow}>
         {stopText}
       </Button>
     </>

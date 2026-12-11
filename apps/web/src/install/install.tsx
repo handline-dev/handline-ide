@@ -1,8 +1,8 @@
 import { Download } from 'lucide-react';
 // Installing a missing tool: its command runs in a window of the daemon's tmux, shown as one line (Working), never in a Terminal.
-import { useRead, useStatus, useWrite } from '@handline/app-data';
+import { usePending, useRead, useStatus, useWrite } from '@handline/app-data';
 import type { CallParams } from '@handline/client';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode } from 'react';
 import { AI_VENDORS } from '#src/onboarding/data/steps.ts';
 import { Working } from '#src/tools/Working.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -26,20 +26,12 @@ export const useMissing = (tool: string): string | null => useRow(tool)?.fix ?? 
 /** The install of `tool`, as daemon.status tells it: whether it runs, whether the last one failed, its window, and start. */
 export function useInstall(tool: string) {
   const run = useRow(tool)?.install;
-  const { refetch } = useStatus();
-  const { mutateAsync } = useWrite('tools.install');
-  // From the press until daemon.status, read again, carries the run (no event says it started).
-  const [starting, setStarting] = useState(false);
+  const { mutate } = useWrite('tools.install');
+  const starting = usePending('tools.install').some((p) => p.tool === tool);
   const known = canInstall(tool);
   const running = known && (starting || (!!run && !run.ended));
   const start = () => {
-    if (!known || running) return;
-    setStarting(true);
-    // A refusal is reported by the write.
-    mutateAsync({ tool })
-      .then(() => refetch())
-      .catch(() => {})
-      .finally(() => setStarting(false));
+    if (known && !running) mutate({ tool });
   };
   // An ended run whose tool is still missing did not install it; its window's last line says why.
   return { running, failed: !running && !!run?.ended, terminal: run?.terminal ?? null, start };

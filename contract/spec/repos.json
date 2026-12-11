@@ -929,7 +929,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "pin a desk"
    },
    "x-since": 1,

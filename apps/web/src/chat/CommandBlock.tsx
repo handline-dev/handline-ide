@@ -1,9 +1,9 @@
 // A command fence in a chat line (app-core commandOf) runs in a window of the agent's terminal host, opened as a tab beside the chat.
 import { commandRisk, runLine } from '@handline/app-core/shared';
-import { useWrite } from '@handline/app-data';
+import { usePending, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { Play, RotateCw, Square, SquareTerminal } from 'lucide-react';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext } from 'react';
 import { useNow } from '#src/format/time.ts';
 import { shellOf } from '#src/layout/kinds.tsx';
 import { ShownTabs, useOpenTab } from '#src/layout/openTab.tsx';
@@ -41,18 +41,15 @@ export function CommandRunBar({
   // eslint-disable-next-line no-restricted-syntax -- the terminal is known only once shell.open answers, after the click
   const openTab = useOpenTab();
   const now = useNow(run?.state === 'running' ? 1000 : null);
-  // From the click until the chat shows the new run (or the call fails): a second click would start it again.
-  const [sent, setSent] = useState<string | null>(null);
-  const waiting = sent !== null && (run?.started_at ?? '') === sent;
+  // Wherever this block is drawn: a second click meanwhile would start it again.
+  const waiting = usePending('shell.open').some((p) => p.agent === of.agent && p.block === block);
   const start = async () => {
     const risk = commandRisk(command);
     if (risk && !(await confirm({ title: 'Run this command?', message: risk, confirmText: 'Run it', danger: true }))) return;
-    setSent(run?.started_at ?? '');
     let terminal: string;
     try {
       terminal = (await open.mutateAsync({ agent: of.agent, command, block })).terminal;
     } catch (e) {
-      setSent(null);
       return toastFailed('It did not run', e);
     }
     openTab(shellOf(terminal), 'side');
@@ -98,23 +95,22 @@ export function OpenTerminal({ terminal }: { terminal: string }) {
   );
 }
 
-/** Stops a running command; busy from the click until the card drops it as the run ends. */
+/** Stops a running command. */
 export function StopRun({ terminal, proposal, agent }: { terminal: string; proposal?: number; agent?: string }) {
   const closeShell = useWrite('shell.close', agent);
   const stopProposal = useWrite('proposal.stop');
-  const [busy, setBusy] = useState(false);
+  const closing = usePending('shell.close').some((p) => p.terminal === terminal);
+  const stopping = usePending('proposal.stop').some((p) => p.proposal === proposal);
   const stop = async () => {
-    setBusy(true);
     try {
       if (proposal) await stopProposal.mutateAsync({ proposal });
       else await closeShell.mutateAsync({ terminal });
     } catch (e) {
-      setBusy(false);
       toastFailed('It did not stop', e);
     }
   };
   return (
-    <Button variant="ghost" size="sm" busy={busy} onClick={() => void stop()}>
+    <Button variant="ghost" size="sm" busy={closing || stopping} onClick={() => void stop()}>
       <Square size={12} className="fill-current" />
       Stop
     </Button>

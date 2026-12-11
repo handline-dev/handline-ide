@@ -1,4 +1,4 @@
-// A write that names what it writes: `pending` is a key in flight (its row dims); the promise rejects with the refusal as a sentence.
+// A call to the app's shell that names what it does: `pending` is a key in flight (its row dims); the promise rejects with the refusal as a sentence.
 import { why } from '@handline/app-data';
 import { useCallback, useState } from 'react';
 

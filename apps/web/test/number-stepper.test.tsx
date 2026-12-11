@@ -44,14 +44,4 @@ describe('NumberStepper', () => {
     await show(<NumberStepper value={0} zeroWord="No limit" label="At once" onCommit={commit} />);
     expect(box().value).toBe('No limit');
   });
-
-  it('keeps the sent number until the value moves, and drops it when the write fails', async () => {
-    let fail: (e: unknown) => void = () => {};
-    const commit = vi.fn(() => new Promise<void>((_, rej) => (fail = rej)));
-    await show(<NumberStepper value={2} label="At once" onCommit={commit} />);
-    await press('More');
-    expect(box().value).toBe('3');
-    await act(async () => fail(new Error('no')));
-    expect(box().value).toBe('2');
-  });
 });

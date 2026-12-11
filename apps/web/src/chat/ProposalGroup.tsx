@@ -1,11 +1,11 @@
 // One settings change asked of several agents (groupSameChange): a row per agent with its old and new value, a box to leave it out,
 // and one Deny all and one Allow for the boxes still ticked.
 import { changeRows } from '@handline/app-core/requests';
-import { sentence, classify, isSettled, useNameOf, useWrite } from '@handline/app-data';
+import { sentence, classify, isSettled, useNameOf, usePending, useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check } from 'lucide-react';
 import { useState } from 'react';
-import { Button, useAction } from '#src/ui/Button.tsx';
+import { Button } from '#src/ui/Button.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
 export function GroupRows({ group, left, toggle }: { group: Proposal[]; left: Set<number>; toggle: (id: number) => void }) {
@@ -42,27 +42,24 @@ export function GroupRows({ group, left, toggle }: { group: Proposal[]; left: Se
 export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<number> }) {
   const decide = useWrite('proposal.decide');
   const nameOf = useNameOf();
-  const run = useAction();
+  const busy = usePending('proposal.decide').some((w) => group.some((p) => p.id === w.proposal));
   const picked = group.filter((p) => !left.has(p.id));
-  const answer = (approve: boolean) =>
-    run.go(async () => {
-      for (const p of approve ? picked : group) {
-        try {
-          await decide.mutateAsync(
-            approve ? { proposal: p.id, decision: 'approve', subject: p.subject } : { proposal: p.id, decision: 'reject' },
-          );
-        } catch (e) {
-          if (isSettled(e)) continue; // its card shows how it ended
+  // All at once, so each is out from the press.
+  const answer = (approve: boolean) => {
+    for (const p of approve ? picked : group)
+      decide
+        .mutateAsync(approve ? { proposal: p.id, decision: 'approve', subject: p.subject } : { proposal: p.id, decision: 'reject' })
+        .catch((e: unknown) => {
+          if (isSettled(e)) return; // its card shows how it ended
           toast(`Couldn't answer ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
-        }
-      }
-    });
+        });
+  };
   return (
     <>
-      <Button busy={run.busy} onClick={() => void answer(false)}>
+      <Button busy={busy} onClick={() => answer(false)}>
         Deny all
       </Button>
-      <Button icon={<Check />} busy={run.busy} disabled={!picked.length} onClick={() => void answer(true)}>
+      <Button icon={<Check />} busy={busy} disabled={!picked.length} onClick={() => answer(true)}>
         Allow {picked.length}
       </Button>
     </>

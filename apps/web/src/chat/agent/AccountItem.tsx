@@ -2,7 +2,7 @@ import { shownLeftOfUsed } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { ago } from '#src/format/time.ts';
-import { useAccounts, useServes, useWrite } from '@handline/app-data';
+import { useAccounts, usePending, useServes, useWrite } from '@handline/app-data';
 import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, UserRound } from 'lucide-react';
 import { useAccountPin } from '#src/chat/agent/accountPin.ts';
 import { useState } from 'react';
@@ -10,7 +10,7 @@ import { CardAction, chip, MenuFact, MenuHeading, MenuRule } from '#src/chat/age
 import { focusIn } from '#src/layout/focus.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
-import { useAction } from '#src/ui/Button.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { FIVE_HOURS, UsageBar, WEEK, outlookTone } from '#src/usage/UsageBar.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { AccountName } from '#src/usage/AccountName.tsx';
@@ -84,8 +84,7 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
   const [open, setOpen] = useState(false);
   const accounts = useAccounts().data?.accounts ?? [];
   const move = useWrite('agent.move', agent);
-  const moving = useAction();
-  const [to, setTo] = useState<string | null>(null);
+  const moving = usePending('agent.move').find((w) => w.agent === agent);
   const served = useServes('agent.move').served;
   const others = accounts.filter((a) => a.name !== account && a.login_state !== 'needs_login');
   if (!served || !others.length) return null;
@@ -99,16 +98,13 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
       </CardAction>
       {open &&
         others.map((a) => {
-          const moveToAccount = () => {
-            setTo(a.name);
-            void moving.go(() => move.mutateAsync({ agent, account: a.name }));
-          };
+          const moveToAccount = () => void move.mutateAsync({ agent, account: a.name }).catch((e: unknown) => toastFailed('Not done', e));
           return (
             <button
               key={a.name}
               type="button"
-              disabled={moving.busy}
-              aria-busy={moving.busy && to === a.name}
+              disabled={!!moving}
+              aria-busy={moving?.account === a.name}
               onClick={moveToAccount}
               className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover"
             >
@@ -116,11 +112,11 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
               <span className="grid text-xs text-muted tabular-nums">
                 <span
                   title={a.five_hour ? `5-hour ${shownLeftOfUsed(a.five_hour.used_pct)}% left` : undefined}
-                  className={`col-start-1 row-start-1 ${moving.busy && to === a.name ? 'invisible' : ''}`}
+                  className={`col-start-1 row-start-1 ${moving?.account === a.name ? 'invisible' : ''}`}
                 >
                   {a.five_hour && paceWord(a.five_hour)}
                 </span>
-                {moving.busy && to === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
+                {moving?.account === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
               </span>
             </button>
           );

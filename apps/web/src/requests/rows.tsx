@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useEffect, type MouseEvent, type ReactNode } from 'react';
-import { RowMenu, usePick } from '#src/requests/RowMenu.tsx';
+import { RowMenu, usePick, useRowBusy } from '#src/requests/RowMenu.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -135,7 +135,8 @@ function Line({
   let hinted = '';
   if (pick?.hint?.has(row.key)) hinted = 'ring-2 ring-accent ring-inset';
   else if (pick?.hint && picked) hinted = 'opacity-50';
-  const busy = !!pick?.busy.has(row.key);
+  const rowBusy = useRowBusy();
+  const busy = !!pick && rowBusy(row);
   const picking = !!pick?.picked.size;
   // While one kind is picked, the other kind dims: it cannot join this pick.
   const first = pick?.picked.values().next().value;

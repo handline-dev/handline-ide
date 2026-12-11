@@ -4,9 +4,8 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
-import { useAgents, useRead, useWrite } from '@handline/app-data';
+import { useAgents, usePending, useRead, useWrite, why } from '@handline/app-data';
 import { useHello, useThisDevice } from '@handline/app-react';
-import { useKeyed } from '#src/settings/data/keyed.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
@@ -200,6 +199,31 @@ export function useHold() {
   return (hold: boolean) => (hold ? pause : resume).mutateAsync({});
 }
 
+/** Makes a call whose refusal rejects as a sentence. */
+const said = async <T>(call: () => Promise<T>): Promise<void> => {
+  try {
+    await call();
+  } catch (e) {
+    throw why(e);
+  }
+};
+
+/** The write on its way to a device, as `<what>:<its row's id>`, or to all of them ('battery', 'build'); null for none. */
+function usePendingOf(rows: DeviceRow[]): string | null {
+  const revoked = usePending('device.revoke').map((p) => `revoke:${p.device}`);
+  const renamed = usePending('device.rename').map((p) => `rename:${p.device}`);
+  const made = usePending('device.make_master').map((p) => `master:${p.device}`);
+  const updated = usePending('device.update').map((p) => `update:${rows.find((r) => r.load?.device === p.device)?.id ?? p.device}`);
+  const set = usePending('setting.set').flatMap((p) => {
+    if (p.key === 'node_battery_switch') return 'battery';
+    if (p.key === 'node_build_auto') return 'build';
+    if (p.device === undefined || (p.key !== 'on' && p.key !== 'cpu_limit_pct')) return [];
+    const row = rows.find((r) => (p.device ? r.node?.id === p.device : r.master));
+    return row ? `${p.key}:${row.id}` : [];
+  });
+  return [...revoked, ...renamed, ...made, ...updated, ...set].at(-1) ?? null;
+}
+
 export function useDevices() {
   const list = useRead('devices.list', {});
   const nodes = useRead('node.status', {});
@@ -213,20 +237,20 @@ export function useDevices() {
   const cluster = useCluster();
   const settings = useRead('settings.get', {});
   const setSettings = useSetOne();
-  const { pending, run } = useKeyed();
   const values = settings.data?.values;
   const rows = deviceRows({
     devices: list.data?.devices ?? [],
     nodes: nodes.data?.nodes ?? [],
     opts: { me, here, onMaster: useOnMaster(), buildAuto: values?.node_build_auto },
   });
+  const pending = usePendingOf(rows);
   /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */
   const setNode = <K extends 'on' | 'cpu_limit_pct'>(row: DeviceRow, key: K, value: SettingValue<K> | null) =>
-    run(`${key}:${row.id}`, () => {
+    said(() => {
       const node = row.node?.id ?? (row.master ? '' : null);
       if (node === null) return Promise.reject(new Error(`${row.name} has not joined yet`));
       return setSettings.setAsync(key, value, { device: node });
-    }).then(() => {});
+    });
   const setOn = (row: DeviceRow, { on }: { on: boolean }) => setNode(row, 'on', on);
   return {
     loading: list.isPending || nodes.isPending || status.isPending,
@@ -247,25 +271,23 @@ export function useDevices() {
     onCount: rows.filter((r) => r.on).length,
     /** Only a row with a device of its own: the master's is keyed by its node until it has one. */
     canRename: (row: DeviceRow) => row.node?.id !== row.id,
-    rename: (row: DeviceRow, name: string) => run(`rename:${row.id}`, () => rename.mutateAsync({ device: row.id, name })).then(() => {}),
-    revoke: (id: string) => run(`revoke:${id}`, () => revoke.mutateAsync({ device: id })).then(() => {}),
+    rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
+    revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
     /** On, a lent Mac that goes on battery is set to Off, and back to Run when plugged in. */
     battery: values?.node_battery_switch ?? false,
-    setBattery: (on: boolean) => run('battery', () => setSettings.setAsync('node_battery_switch', on)).then(() => {}),
+    setBattery: (on: boolean) => said(() => setSettings.setAsync('node_battery_switch', on)),
     /** Auto: a lent Mac of the owner's on another build takes the master's by itself; Manual leaves it to the row's Update. */
     buildAuto: values?.node_build_auto ?? true,
-    setBuildAuto: (on: boolean) => run('build', () => setSettings.setAsync('node_build_auto', on)).then(() => {}),
+    setBuildAuto: (on: boolean) => said(() => setSettings.setAsync('node_build_auto', on)),
     update: (row: DeviceRow) =>
-      run(`update:${row.id}`, () => update.mutateAsync({ device: row.load?.device ?? row.id })).then(() => {
-        const [said] = updateSaid({ updated: [{ name: row.name }] });
-        if (said) toast(said.text, { tone: said.tone });
+      said(() => update.mutateAsync({ device: row.load?.device ?? row.id })).then(() => {
+        const [told] = updateSaid({ updated: [{ name: row.name }] });
+        if (told) toast(told.text, { tone: told.tone });
       }),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
     makeMaster: (row: DeviceRow) =>
-      run<unknown>(`master:${row.id}`, () =>
-        row.here && cluster ? promoteHere(cluster) : makeMaster.mutateAsync({ device: row.id }),
-      ).then(() => {}),
+      said<unknown>(() => (row.here && cluster ? promoteHere(cluster) : makeMaster.mutateAsync({ device: row.id }))),
     pending,
   };
 }

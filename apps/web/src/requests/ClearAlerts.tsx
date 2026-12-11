@@ -1,13 +1,11 @@
 import { useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { CheckCheck } from 'lucide-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
-type Clearers = Map<string, () => Promise<unknown>>;
+type Clearers = Map<string, () => void>;
 
 /** A daemon warning's id: what warning.dismiss takes. */
 export function clearable(p: PendingRequest): string | null {
@@ -17,18 +15,10 @@ export function clearable(p: PendingRequest): string | null {
 /** The Alerts header's Clear all: dismisses every alert its X would, in each cluster through that cluster's own write. */
 export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> }) {
   const clearers = useRef<Clearers>(new Map());
-  const [busy, setBusy] = useState(false);
-  const { hide, show } = useGoneAlerts();
   if (![...byCluster.values()].some((ids) => ids.length > 0)) return null;
-  const clear = async () => {
-    setBusy(true);
-    const keys = [...byCluster].flatMap(([cluster, ids]) => ids.map((id) => goneKey(cluster, id)));
-    hide(keys);
-    const done = await Promise.allSettled([...clearers.current.values()].map((c) => c()));
-    setBusy(false);
-    const failed = done.find((d) => d.status === 'rejected');
-    if (failed) show(keys);
-    if (failed) toastFailed('Did not dismiss', failed.reason);
+  // A refusal is said by the write.
+  const clear = () => {
+    for (const c of clearers.current.values()) c();
   };
   return (
     <>
@@ -37,7 +27,7 @@ export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> })
           <Clearer cluster={cluster} ids={ids} into={clearers} />
         </InCluster>
       ))}
-      <Button variant="ghost" size="sm" icon={<CheckCheck />} busy={busy} onClick={() => void clear()}>
+      <Button variant="ghost" size="sm" icon={<CheckCheck />} onClick={clear}>
         Clear all
       </Button>
     </>
@@ -46,11 +36,11 @@ export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> })
 
 function Clearer({ cluster, ids, into }: { cluster: string; ids: string[]; into: RefObject<Clearers> }) {
   const dismiss = useWrite('warning.dismiss');
-  const { mutateAsync } = dismiss;
+  const { mutate } = dismiss;
   useEffect(() => {
     const all = into.current;
-    all.set(cluster, () => Promise.all(ids.map((id) => mutateAsync({ id }))));
+    all.set(cluster, () => ids.forEach((id) => mutate({ id })));
     return () => void all.delete(cluster);
-  }, [cluster, ids, into, mutateAsync]);
+  }, [cluster, ids, into, mutate]);
   return null;
 }

@@ -899,7 +899,7 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "access.revoke": {"kind": "decided", "label": "remove access"},
   "access.rule_remove": {"kind": "authored", "label": "remove always-allowed rule"},
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},
-  "agent.memory.remove": {"kind": "decided", "label": "remove a memory note"},
+  "agent.memory.remove": {"kind": "authored", "label": "remove a memory note"},
 };
 
 /** The people the agents are drawn as, in look order: each one's head and the colours of its sweater (top) and trousers (bottom). A look is any of these heads with any of these tops and bottoms, on the sweater or one of the kinds of top. The pictures and colours are the app's (tools/sprites/people.py); the daemon and the app read the names from here. */

@@ -376,7 +376,7 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "person.set_role": {"kind": "decided", "label": "change role"},
   "person.remove": {"kind": "decided", "label": "remove"},
   "workspace.create": {"kind": "decided", "label": "create workspace"},
-  "workspace.set": {"kind": "decided", "label": "rename workspace"},
+  "workspace.set": {"kind": "authored", "label": "rename workspace"},
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},
   "workspace.move": {"kind": "decided", "label": "move workspace"},
   "workspace.rule.set": {"kind": "decided", "label": "set workspace rule"},

@@ -4,9 +4,9 @@ import { Unfold } from '#src/ui/Grow.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
-import { useAccountUsage, useAccounts, useWrite } from '@handline/app-data';
+import { useAccountUsage, useAccounts, useAnswered, usePending, useRead, useWrite } from '@handline/app-data';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { InCluster, useJoined } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { useFocused } from '#src/layout/focus.ts';
@@ -18,6 +18,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { AccountActions, Login, ResumeButton } from '#src/usage/AccountsTab.tsx';
 import { renameAccount } from '#src/usage/AccountParts.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
+import { useNow } from '#src/format/time.ts';
 import { uuid } from '#src/ui/uuid.ts';
 import { Outlook } from '#src/usage/Outlook.tsx';
 import {
@@ -171,32 +172,29 @@ function NotPicked({ why, needsLogin }: { why: Account['not_picked'] | undefined
   );
 }
 
-/** Reads one account's usage again now. The daemon reads it at its next poll tick, so the icon spins until a reading younger
- * than the one shown at the click arrives (or a minute passes). */
+const READ_WAIT_MS = 60_000;
+
+/** Reads one account's usage again now. The daemon reads it at its next poll tick, so the icon spins until a reading taken after the
+ * ask arrives, or a minute passes. */
 function ReadAgain({ account: a }: { account: Account }) {
   const read = useWrite('account.read_usage', a.name);
-  // The reading's age at the click (Infinity: none yet); null when not asked.
-  const [asked, setAsked] = useState<number | null>(null);
-  // A younger reading came: done asking (set during render, as React's "adjusting state on a prop change").
-  if (asked != null && a.age_s != null && a.age_s < asked) setAsked(null);
-  useEffect(() => {
-    if (asked == null) return;
-    const t = setTimeout(() => setAsked(null), 60_000);
-    return () => clearTimeout(t);
-  }, [asked]);
-  const busy = asked != null || read.isPending;
-  const readUsageAgain = () => {
-    setAsked(a.age_s ?? Infinity);
-    read.mutate(
-      { account: a.name, request_id: uuid() },
-      {
-        onError: (e) => {
-          setAsked(null);
-          toastFailed('Usage was not read again', e);
-        },
-      },
-    );
-  };
+  const sending = usePending('account.read_usage').some((p) => p.account === a.name);
+  const asked =
+    useAnswered('account.read_usage')
+      .filter((r) => r.asked.account === a.name)
+      .at(-1)?.at ?? -Infinity;
+  const [waiting, setWaiting] = useState(false);
+  const now = useNow(waiting ? 1000 : null);
+  // No event tells of a reading that found the same numbers; a reading's age comes only with the usage.
+  const list = useRead('accounts.list', { usage: true, roster: true }, { refetchMs: waiting ? 3000 : undefined });
+  const age = list.data?.accounts.find((u) => u.name === a.name)?.age_s;
+  const takenAt = age == null ? -Infinity : list.dataUpdatedAt - age * 1000;
+  // The age is in whole seconds.
+  const waits = takenAt + 1000 < asked && Math.max(now, asked) - asked < READ_WAIT_MS;
+  if (waits !== waiting) setWaiting(waits);
+  const busy = sending || waits;
+  const readUsageAgain = () =>
+    read.mutate({ account: a.name, request_id: uuid() }, { onError: (e) => toastFailed('Usage was not read again', e) });
   return (
     <IconButton label={`Read ${a.label}'s usage again`} disabled={busy || a.login_state === 'needs_login'} onClick={readUsageAgain}>
       <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />

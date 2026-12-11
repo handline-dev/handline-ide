@@ -54,7 +54,7 @@ export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
             onClick={() => setTyped(name)}
             className={`${text} group -ml-2 flex cursor-pointer items-center gap-2 text-left hover:bg-hover/40`}
           >
-            <span className="truncate">{set.isPending ? set.variables?.name : name}</span>
+            <span className="truncate">{name}</span>
             <Pencil size={14} className="shrink-0 text-muted opacity-0 group-hover:opacity-100" />
           </button>
         ) : (

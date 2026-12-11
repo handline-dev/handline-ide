@@ -1716,7 +1716,7 @@
    "x-role": "member",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "mark seen"
    },
    "x-since": 1,
@@ -1755,7 +1755,7 @@
    "x-role": "member",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "mark all read"
    },
    "x-since": 1,

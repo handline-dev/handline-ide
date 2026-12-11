@@ -1093,7 +1093,7 @@
    "x-role": "owner",
    "x-write": true,
    "x-app-write": {
-    "kind": "decided",
+    "kind": "authored",
     "label": "rename workspace"
    },
    "x-since": 1,

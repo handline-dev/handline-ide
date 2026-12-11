@@ -1,0 +1,118 @@
+// Writes whose result is known at the press and shows on rows the app has read: each edits those rows at once.
+import type { AgentView, DaemonStatus, Device, Lesson, Methods, Node, Workspace } from '@handline/client';
+import { edit, type Ctx } from '#src/cache.ts';
+import { qk, type Key } from '#src/reads.ts';
+import type { Patch } from '#src/write-spec.ts';
+
+const as = <T>(p: never) => p as T;
+
+/** Maps the rows of the list `name` in every entry under `key`; one mapped to null goes. */
+function editList<T>({ c, key, name, row }: { c: Ctx; key: Key; name: string; row: (x: T) => T | null }) {
+  edit<Record<string, T[]>>({ qc: c.qc, key, fn: (l) => (l[name] ? { ...l, [name]: l[name].flatMap((x) => row(x) ?? []) } : l) });
+}
+
+const agentsRead = (c: Ctx, read: (a: AgentView) => boolean) =>
+  editList<AgentView>({
+    c,
+    key: qk.agents(c.d),
+    name: 'agents',
+    row: (a) => (a.founder_unread && read(a) ? { ...a, founder_unread: 0 } : a),
+  });
+
+const editStatus = (c: Ctx, change: Partial<DaemonStatus>) =>
+  edit<DaemonStatus>({ qc: c.qc, key: qk.status(c.d), fn: (s) => ({ ...s, ...change }) });
+
+const workspaceAfter = (w: Workspace, { name, remove_folder }: { name?: string; remove_folder?: string }): Workspace => {
+  const named = name === undefined ? w : { ...w, name };
+  if (remove_folder === undefined) return named;
+  const folders = w.folders.filter((f) => f.path !== remove_folder).map((f, i) => ({ ...f, default: i === 0 }));
+  return { ...named, folders, folder: folders[0]?.path ?? '', added_folders: folders.slice(1).map((f) => f.path) };
+};
+
+type Desk = Methods['desks.list']['result']['desks'][number];
+type Note = Methods['agent.memory']['result']['notes'][number];
+const ALERT_READS = ['requests.view', 'requests.pending'] as const;
+
+export const rowWrites: Record<string, Patch> = {
+  'chat.seen': {
+    quiet: true,
+    touches: (d) => [qk.agents(d)],
+    patch: (c, p) => agentsRead(c, (a) => a.key === as<{ agent: string }>(p).agent),
+  },
+  'chat.seen_all': { touches: (d) => [qk.agents(d)], patch: (c) => agentsRead(c, () => true) },
+  'daemon.pause': { touches: (d) => [qk.status(d)], patch: (c) => editStatus(c, { starts_held: 'hold' }) },
+  // The agents whose work it held are read again: the card of one goes with the press.
+  'daemon.resume': {
+    touches: (d) => [qk.status(d)],
+    patch: (c) => editStatus(c, { starts_held: null, paused: null }),
+    confirm: (d) => [qk.agents(d)],
+  },
+  'task.send_now': { confirm: (d) => [qk.agents(d)] },
+  'device.rename': {
+    touches: (d) => [qk.resource(d, 'devices.list'), qk.resource(d, 'node.status')],
+    patch: (c, p) => {
+      const { device, name } = as<{ device: string; name: string }>(p);
+      const named = name.trim();
+      editList<Device>({
+        c,
+        key: qk.resource(c.d, 'devices.list'),
+        name: 'devices',
+        row: (x) => (x.id === device ? { ...x, name: named } : x),
+      });
+      editList<Node>({
+        c,
+        key: qk.resource(c.d, 'node.status'),
+        name: 'nodes',
+        row: (x) => (x.device === device ? { ...x, name: named } : x),
+      });
+    },
+  },
+  // An added folder shows when the daemon has looked at it: only it knows whether it is a git one.
+  'workspace.set': {
+    touches: (d) => [qk.resource(d, 'workspaces.list')],
+    patch: (c, p) => {
+      const { workspace, ...change } = as<{ workspace: string; name?: string; remove_folder?: string }>(p);
+      editList<Workspace>({
+        c,
+        key: qk.resource(c.d, 'workspaces.list'),
+        name: 'workspaces',
+        row: (w) => (w.key === workspace ? workspaceAfter(w, change) : w),
+      });
+    },
+  },
+  // Desks have no feed: their list is read again.
+  'desk.pin': {
+    touches: (d) => [qk.allDesks(d)],
+    patch: (c, p) => {
+      const { desk, to } = as<{ desk: string; to?: string }>(p);
+      editList<Desk>({
+        c,
+        key: qk.allDesks(c.d),
+        name: 'desks',
+        row: (x) => (x.path === desk ? { ...x, pinned_to: to === c.me ? 'founder' : (to ?? '') } : x),
+      });
+    },
+  },
+  // Neither lessons nor memory notes have a feed: the agent page reads them again.
+  'lesson.remove': {
+    touches: (d) => [qk.allLessons(d)],
+    patch: (c, p) =>
+      editList<Lesson>({ c, key: qk.allLessons(c.d), name: 'items', row: (x) => (x.id === as<{ id: number }>(p).id ? null : x) }),
+  },
+  'agent.memory.remove': {
+    touches: (d, p) => [qk.memory(d, as<{ agent: string }>(p).agent)],
+    patch: (c, p) => {
+      const { agent, name } = as<{ agent: string; name: string }>(p);
+      editList<Note>({ c, key: qk.memory(c.d, agent), name: 'notes', row: (x) => (x.file === name ? null : x) });
+    },
+  },
+  'warning.dismiss': {
+    touches: (d) => ALERT_READS.map((r) => qk.resource(d, r)),
+    patch: (c, p) => {
+      const { id } = as<{ id: string }>(p);
+      const row = (x: { source?: string; id?: string }) => (x.source === 'machine' && x.id === id ? null : x);
+      editList({ c, key: qk.resource(c.d, 'requests.view'), name: 'alerts', row });
+      editList({ c, key: qk.resource(c.d, 'requests.pending'), name: 'answer', row });
+    },
+  },
+};

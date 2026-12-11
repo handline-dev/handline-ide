@@ -14,7 +14,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `worktrees.list` | member |  | `repo?`, `owner?` | `{worktrees, prs_unavailable}` |  |  | `worktrees`, snapshot |
 | `worktree.diff` | member |  | `path`, `file?`, `against?` | `{path, file, diff, truncated, against, base_ref, files}` | `not_found`, `bad_request`, `refused` |  | `worktree-diff`, snapshot |
 | `desks.list` | agent |  | `repo?` | `{desks}` |  |  | not cached |
-| `desk.pin` | owner | yes | `desk`, `to?`, `request_id` | `Accepted` | `bad_request` |  | decided: pin a desk |
+| `desk.pin` | owner | yes | `desk`, `to?`, `request_id` | `Accepted` | `bad_request` |  | authored: pin a desk |
 | `files.list` | member |  | `agent`, `query?`, `limit?` | `{files, more}` | `bad_request`, `not_found` |  | `files`, snapshot |
 | `file.read` | owner |  | `agent?`, `path` | `{text, size, truncated, mtime, etag}` | `bad_request`, `not_found`, `refused` | denied | `file`, snapshot |
 | `file.write` | owner | yes | `agent?`, `path`, `text`, `etag`, `request_id` | `{size, mtime, etag}` | `bad_request`, `not_found`, `refused` | denied, stale, too_big | decided: save file |
