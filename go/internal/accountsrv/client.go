@@ -32,6 +32,13 @@ func Is(err error, code string) bool {
 	return errors.As(err, &e) && e.Code == code
 }
 
+// Refused says whether err is the account server's own refusal, which asking again does not change: not a server fault or an answer
+// that never came.
+func Refused(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status < http.StatusInternalServerError
+}
+
 // Client calls one account server.
 type Client struct {
 	Base string // https://host

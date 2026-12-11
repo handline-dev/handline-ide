@@ -3,10 +3,12 @@ package daemon
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +52,84 @@ func signedIn(t *testing.T, d *Daemon) map[string]any {
 		case <-changed:
 		case <-time.After(time.Second):
 		}
+	}
+}
+
+// failCalls has the account server fail each call of method and path that starts with call, for which fails says so.
+func failCalls(as *accounttest.Server, call string, fails func() bool) {
+	f := func(r *http.Request) bool { return strings.HasPrefix(r.Method+" "+r.URL.Path, call) && fails() }
+	as.Fail.Store(&f)
+}
+
+// once is true the first time it is called.
+func once() func() bool {
+	var called atomic.Bool
+	return func() bool { return !called.Swap(true) }
+}
+
+// A poll the account server fails does not end the sign-in: the next one is approved.
+func TestASignInOutlivesAPollThatFails(t *testing.T) {
+	d, as := startSignedIn(t)
+	failed := once()
+	failCalls(as, "POST /v1/signin/token", failed)
+	if _, err := d.startSignIn(""); err != nil {
+		t.Fatal(err)
+	}
+	if st := signedIn(t, d); st["signed_in"] != true || st["error"] != nil || failed() {
+		t.Fatalf("not signed in after a poll that failed: %v", st)
+	}
+}
+
+// joinedDevice is a machine paired with d, a master signed in here.
+func joinedDevice(t *testing.T, d *Daemon) (dv devices.Device, pub string) {
+	t.Helper()
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ := d.dev.Pair(time.Minute)
+	_, dv, err := d.dev.Redeem(code, "far", "server", "n-far", "hw-far")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kp, err := accountsrv.StaticKey(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dv, relay.EncodeKey(kp.Public)
+}
+
+// A machine revoked while it is registered at the account server is not left there.
+func TestAMachineRevokedWhileItRegistersLeavesNoEntry(t *testing.T) {
+	d, as := startSignedIn(t)
+	dv, pub := joinedDevice(t, d)
+	failCalls(as, "POST /v1/devices", func() bool {
+		if found, err := d.dev.Revoke(dv.ID); !found || err != nil {
+			t.Error(found, err)
+		}
+		return false
+	})
+	const keepKey = false
+	if got, err := d.relayEnroll(dv, pub, keepKey); err == nil || len(as.Devices()) != 1 {
+		t.Fatalf("registered %v %v, %d devices", got, err, len(as.Devices()))
+	}
+}
+
+// A revoked machine whose removal fails at the account server is removed there on the next try.
+func TestARevokedMachineIsRemovedOnceTheAccountServerAnswers(t *testing.T) {
+	d, as := startSignedIn(t)
+	dv, pub := joinedDevice(t, d)
+	const keepKey = false
+	if _, err := d.relayEnroll(dv, pub, keepKey); err != nil || len(as.Devices()) != 2 {
+		t.Fatal(err, len(as.Devices()))
+	}
+	failed := once()
+	failCalls(as, "DELETE /v1/devices/", failed)
+	if found, err := d.dev.Revoke(dv.ID); !found || err != nil {
+		t.Fatal(found, err)
+	}
+	waitTrue(t, "the revoked machine is still at the account server", hangWait, func() bool { return len(as.Devices()) == 1 })
+	if failed() {
+		t.Fatal("no removal failed")
 	}
 }
 
@@ -176,11 +256,11 @@ func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
 	if err := accountsrv.New(as.URL).RemoveDevice(mk.Key, first["device"].(string)); err != nil {
 		t.Fatal(err)
 	}
-	as.NoList.Store(true)
+	failCalls(as, "GET /v1/devices", func() bool { return true })
 	if got, err := d.relayEnroll(dv, pub, keepKey); err == nil || len(as.Devices()) != 1 || d.accountDevice(dv.ID) != first["device"] {
 		t.Fatalf("with no list: %v %v, %d devices", got, err, len(as.Devices()))
 	}
-	as.NoList.Store(false)
+	as.Fail.Store(nil)
 	anew := enroll()
 	keys, _ := anew["keys"].([]string)
 	if anew["key"] == nil || anew["device"] == first["device"] || d.accountDevice(dv.ID) != anew["device"] || len(keys) != 2 || !slices.Contains(keys, pub) {
@@ -241,7 +321,7 @@ func TestAJoinOverTheRelayWithNoPlaceThereFails(t *testing.T) {
 	if err := accountsrv.Save(home, accountsrv.Kept{Server: as.URL, Device: "other", Key: "other"}); err != nil {
 		t.Fatal(err)
 	}
-	as.NoList.Store(true)
+	failCalls(as, "GET /v1/devices", func() bool { return true })
 	_, err := hlclient.Join(home, "https://127.0.0.1:1/#pair="+url.QueryEscape(code)+"&"+q.Encode(), "far", "server", "n-far", "hw-far")
 	if err == nil || !strings.Contains(err.Error(), "no place on the relay") {
 		t.Fatalf("joined: %v", err)
