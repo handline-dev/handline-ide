@@ -266,11 +266,17 @@ func TestThePermissionHookReturnsTheFoundersAnswer(t *testing.T) {
 		}
 		var methods []string
 		asks := 0
+		key := ""
 		for _, m := range calls() {
 			methods = append(methods, m["method"].(string))
 			if m["method"] == "permission.ask" {
 				asks++
 				p := m["params"].(map[string]any)
+				k, _ := p["ask"].(string)
+				if k == "" || key != "" && k != key { // one key for every try
+					t.Errorf("%s: asked with key %q, the try before with %q", c.result, k, key)
+				}
+				key = k
 				if p["tool"] != "Bash" || p["input"].(map[string]any)["command"] != "rm -rf node_modules" {
 					t.Errorf("asked with %v", p)
 				}

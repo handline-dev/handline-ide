@@ -34,7 +34,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `session.launch_prepare` | anonymous |  | `agent`, `cwd`, `extra?`, `force?`, `prompt_file?`, `account?`, `why?`, `by?`, `env?`, `binary?`, `hl_exe?`, `handle?`, `worktree_id?` | `{argv, env, warnings, hold}` | `refused`, `not_found` | role, state | not cached |
 | `prompt.list` | member |  | `agent` | `{prompts} & ReadCursor` | `not_found` |  | `prompts` by agent, fed by for_you |
 | `prompt.answer` | owner | yes | `agent`, `prompt`, `choice`, `note?`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, input_holder, prompt_settled | decided: answer |
-| `permission.ask` | agent |  | `tool`, `input`, `ask?` | `{behavior, message, rule}` | `bad_request`, `refused` |  | not cached |
+| `permission.ask` | agent |  | `tool`, `input`, `ask` | `{behavior, message, rule}` | `bad_request`, `refused` |  | not cached |
 | `input.take` | owner | yes | `agent`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `not_found` | role, input_holder, unsupported | decided: take control |
 | `input.release` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, unsupported | decided: release |
 | `agent.strip` | member |  | `agent` | `{agent, model, account, ctx_pct, ctx_used, ctx_limit, cache_left_s} & ReadCursor` | `not_found`, `bad_request` |  | `strip` by agent, fed by agents |

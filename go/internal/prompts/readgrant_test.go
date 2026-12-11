@@ -56,7 +56,7 @@ func TestAllowAlwaysKeepsTheGrantAndAPlainAllowKeepsNothing(t *testing.T) {
 	askRead := func() (<-chan asked, *Block) {
 		out := make(chan asked, 1)
 		go func() {
-			r, err := e.permissionAsk(asBackend(e), map[string]any{"tool": "Read", "input": map[string]any{"file_path": memory}})
+			r, err := e.permissionAsk(asBackend(e), map[string]any{"tool": "Read", "input": map[string]any{"file_path": memory}, "ask": "key-1"})
 			m, _ := r.(map[string]any)
 			out <- asked{m, err}
 		}()

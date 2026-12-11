@@ -137,7 +137,7 @@ func (b *Block) Grant() []string {
 // AskPermission raises agent's permission question as a prompt row and waits for the founder's answer: answered false when ctx ends or
 // HookWaitS passes first. A question already waiting for the same agent is waited out first, as a screen shows one at a time.
 // The same exact Bash command asked again is offered as Always allow. ask is the key the hook's run sends on each of its tries, so a
-// try after a daemon restart takes back the row of the one before; "" opens a new row each time.
+// try after a daemon restart takes back the row of the one before.
 func (e *Env) AskPermission(ctx context.Context, agent, ask, tool string, input map[string]any) (d Decision, answered bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, HookWaitS*time.Second)
 	defer cancel()
@@ -157,18 +157,16 @@ type question struct {
 	offered            string   // the rule an Always allow keeps, "" for none
 	labels             []string // a question's options
 	// ask is the key of the call that asks (a stream ask's request id, a hook run's key), and part which of its questions this is (-1
-	// for a permission): a call that asks again with both takes the row back. "" never does.
+	// for a permission): a call that asks again with both takes the row back.
 	ask  string
 	part int
 }
 
 func (q *question) setAsk(ask string, part int) {
 	q.ask, q.part = ask, part
-	if ask != "" {
-		q.detail["ask"] = ask
-		if part >= 0 {
-			q.detail["part"] = part
-		}
+	q.detail["ask"] = ask
+	if part >= 0 {
+		q.detail["part"] = part
 	}
 }
 
@@ -301,9 +299,6 @@ func (e *Env) raise(ctx context.Context, q question, movedOn bool) (d Decision, 
 // and any answer written on it that never reached a call cleared; 0 when there is none. The row's own text is never kept: every agent
 // can write the database.
 func (e *Env) takeBack(q question, now int64, waited func(int64) bool) (int64, error) {
-	if q.ask == "" {
-		return 0, nil
-	}
 	source, _ := q.detail["source"].(string)
 	id, err := promptrows.OpenOfAsk(context.Background(), e.DB, q.agent, q.kind, source, q.ask, q.part)
 	if id == 0 || err != nil || waited(id) {
@@ -389,6 +384,10 @@ func (e *Env) permissionAsk(c *rpc.Conn, params map[string]any) (any, error) {
 	if !ok {
 		return nil, bad("input is the tool call's input object", "input")
 	}
+	ask, _ := params["ask"].(string)
+	if ask == "" {
+		return nil, bad("ask is the key the hook's run sends on each of its tries", "ask")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -398,7 +397,6 @@ func (e *Env) permissionAsk(c *rpc.Conn, params map[string]any) (any, error) {
 		case <-ctx.Done():
 		}
 	}()
-	ask, _ := params["ask"].(string)
 	d, answered, err := e.AskPermission(ctx, agent, ask, tool, input)
 	if err != nil || !answered {
 		return map[string]any{"behavior": nil}, err
