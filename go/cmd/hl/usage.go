@@ -17,7 +17,7 @@ var usages = map[string][2]string{
 	"team":     {`hl team [--agent <name>]`, `hl team`},
 	"agent":    {`hl agent <name|workspace/name>`, `hl agent ui-2`},
 	"browser": {`hl browser <verb>, a target being a ref from read --tree (e12) or a CSS selector:
-  open <url> [--show]                  load a page; --show shows the window
+  open <url> [--show|--own]            load a page; --show shows your own window when no web tab; --own is your own headless Chrome
   read [--tree]                        the visible text, or the elements with their refs
   click <target>                       click it
   type <target> "<text>" [--enter]     type into it

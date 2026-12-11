@@ -20,7 +20,7 @@ type browserVerb struct {
 }
 
 var browserVerbs = map[string]browserVerb{
-	"open": {nil, []string{"--show"}, 1, 1}, "read": {nil, []string{"--tree"}, 0, 0},
+	"open": {nil, []string{"--show", "--own"}, 1, 1}, "read": {nil, []string{"--tree"}, 0, 0},
 	"click": {nil, nil, 1, 1}, "type": {nil, []string{"--enter"}, 2, 2}, "press": {nil, nil, 1, 1},
 	"hover": {nil, nil, 1, 1}, "drag": {nil, nil, 2, 2}, "select": {nil, nil, 2, 2},
 	"scroll": {[]string{"--in"}, nil, 1, 2}, "wait": {[]string{"--text", "--timeout"}, nil, 0, 1},
@@ -29,7 +29,7 @@ var browserVerbs = map[string]browserVerb{
 	"console": {}, "network": {}, "eval": {nil, nil, 1, 1}, "shot": {nil, []string{"--full"}, 1, 1},
 }
 
-// browserCmd is hl browser: the agent's own Chrome, headless unless --show, its one page driven by each command.
+// browserCmd is hl browser: the app's web tab, else the agent's own Chrome (headless unless --show), its one page driven by each command.
 func browserCmd(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 0 {
 		return wrongArgs("name what to do")
@@ -145,6 +145,11 @@ func browserArgsFit(verb string, p parsed) bool {
 		}
 	case "viewport":
 		return positive(p.pos[0]) && positive(p.pos[1])
+	case "open":
+		if p.flags["--show"] && p.flags["--own"] {
+			argProblem = "--own is headless: it takes no --show"
+			return false
+		}
 	case "dialog":
 		return p.pos[0] == "accept" || (p.pos[0] == "dismiss" && len(p.pos) == 1)
 	}
@@ -183,7 +188,7 @@ func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration
 	var b *browser.Browser
 	var err error
 	switch {
-	case verb == "open" && !p.flags["--show"]:
+	case verb == "open" && !p.flags["--own"]:
 		var why string
 		if b, why, err = openWebTab(c); err != nil {
 			return err
