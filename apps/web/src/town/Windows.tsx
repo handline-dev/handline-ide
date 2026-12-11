@@ -59,6 +59,8 @@ type Shown = {
   nearUp: (up: boolean) => void;
   /** How much of the town's right the right window takes, in px: what sits at the bottom right stays left of it. */
   rightCover: number;
+  /** And of its left, the left window. */
+  leftCover: number;
 };
 const TownShown = createContext<Shown>({
   show: () => {},
@@ -69,6 +71,7 @@ const TownShown = createContext<Shown>({
   nearBox: { side: 'right', width: WIN_W },
   nearUp: () => {},
   rightCover: 0,
+  leftCover: 0,
 });
 /** Opens a tab in the town's windows (a person clicked, the founder's desk), says what a tab bar shows now and whether it is a phone's. */
 export const useTownShown = () => useContext(TownShown);
@@ -183,6 +186,7 @@ export function TownWindows({
   const nearWidth = w[nearSide] ? wides[nearSide] : Math.min(WIN_W, mostOf(nearSide));
   const nearCover = nearUp && nearSide === 'right' ? nearWidth + GAP : 0;
   const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearCover);
+  const leftCover = narrow ? 0 : Math.max(coverOf('left'), nearUp && nearSide === 'left' ? nearWidth + GAP : 0);
   const shown: Shown = {
     show: open,
     pin,
@@ -192,9 +196,9 @@ export function TownWindows({
     nearBox: { side: nearSide, width: nearWidth },
     nearUp: setNearUp,
     rightCover,
+    leftCover,
   };
   // Toasts centre over the town left in view, so they do not sit on its zoom buttons by a window's edge; with too little left, over all.
-  const leftCover = narrow ? 0 : Math.max(coverOf('left'), nearUp && nearSide === 'left' ? nearWidth + GAP : 0);
   const toastRoom = width - leftCover - rightCover >= TOAST_ROOM;
   useToastClear(toastRoom ? leftCover : 0, toastRoom ? rightCover : 0);
   const notePress = (e: PointerEvent<HTMLDivElement>) => {

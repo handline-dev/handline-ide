@@ -4,7 +4,7 @@ import { classify, sentence, useWrite } from '@handline/app-data';
 import { chorded } from '@handline/app-core/shared';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { notMine } from '#src/town/founder.tsx';
-import { footprintOf, placedAt, refusalOf, squareOf, squaresBetween, type Kind, type Rect, type Square } from '#src/town/arrange.ts';
+import { footprintOf, placedAt, refusalOf, squaresBetween, type Kind, type Rect, type Square } from '#src/town/arrange.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
 import { toast } from '#src/ui/toast.tsx';
 
@@ -117,11 +117,11 @@ export function useArrange({ workspace, held }: { workspace: string; held: Held 
     },
     /** What is carried, over floor point `at`. */
     over: (at: [number, number]) => {
-      if (!carried) return;
+      if (!carried || !layout) return;
       if ('piece' in carried) return carry({ ...carried, by: squaresBetween(carried.from, at) });
-      const b = carried.kind.bounds;
-      // The kind's footprint held round the pointer.
-      carry({ ...carried, at: squareOf([at[0] - (b.x1 - b.x0) / 2, at[1] - (b.z1 - b.z0) / 2]) });
+      // On the squares nearest to its middle under the pointer, from where it stands on the first.
+      const r = placedAt(layout, carried.kind, [0, 0]);
+      carry({ ...carried, at: squaresBetween([(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2], at) });
     },
     /** Puts what is carried down where it is, when it fits. */
     drop: async () => {

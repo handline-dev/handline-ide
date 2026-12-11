@@ -1,38 +1,10 @@
 // Arranging an office: the bar's Editing mark, Undo, Reset and Done; on the floor the piece picked and where what is carried would stand,
-// green where it fits and red with why not; over the picked piece its name and Remove; at the bottom the kinds to put in by groups.
+// green where it fits and red with why not; over the picked piece its name and Remove. What to put in is ArrangeTray.tsx.
 import { useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
-import {
-  Archive,
-  Armchair,
-  BookOpen,
-  Check,
-  CircleAlert,
-  Coffee,
-  GlassWater,
-  Image,
-  Leaf,
-  LibraryBig,
-  Library,
-  Monitor,
-  Move,
-  Pencil,
-  Presentation,
-  Printer,
-  RectangleHorizontal,
-  Refrigerator,
-  RotateCcw,
-  Shirt,
-  Sofa,
-  Sprout,
-  Table2,
-  Trash2,
-  Tv,
-  Undo2,
-  type LucideIcon,
-} from 'lucide-react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
-import { desksOf, footprintOf, groupsOf, labelOf, type Kind, type Rect } from '#src/town/arrange.ts';
+import { Check, CircleAlert, Move, Pencil, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+import { desksOf, footprintOf, labelOf, type Rect } from '#src/town/arrange.ts';
+import { useKindPictures } from '#src/town/kindPictures.ts';
 import type { OfficeLayout } from '#src/town/offer.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import type { Arranging } from '#src/town/useArrange.ts';
@@ -107,10 +79,13 @@ const cornersOf = (r: Rect, toPixel: ToPixel) =>
     .map(([x, z]) => toPixel(x, 0, z).join(','))
     .join(' ');
 
-/** On the floor, in the picture's pixels: the picked piece's footprint, and where what is carried would stand. */
+/** On the floor, in the picture's pixels: the picked piece's footprint, and where what is carried would stand, a kind from the tray as it would look there. */
 export function ArrangeFloor({ a, layout, toPixel }: { a: Arranging; layout: OfficeLayout; toPixel: ToPixel }) {
   const picked = !a.carried && layout.pieces.find((p) => p.id === a.picked);
   const refused = !!a.fit?.why;
+  const pictures = useKindPictures();
+  const carried = a.ghost && a.carried && 'kind' in a.carried ? pictures?.get(a.carried.kind.id)?.floor : undefined;
+  const front = a.ghost && toPixel((a.ghost.x0 + a.ghost.x1) / 2, 0, a.ghost.z1);
   // Asked and not yet answered, it is neither green nor red.
   const tone = !a.fit ? 'fill-accent/15 stroke-accent' : refused ? 'fill-danger/30 stroke-danger' : 'fill-success/30 stroke-success';
   return (
@@ -121,6 +96,16 @@ export function ArrangeFloor({ a, layout, toPixel }: { a: Arranging; layout: Off
           className="fill-accent/15 stroke-accent"
           strokeWidth={2}
           vectorEffect="non-scaling-stroke"
+        />
+      )}
+      {carried && front && (
+        <image
+          href={carried.src}
+          x={Math.round(front[0] - carried.at[0])}
+          y={Math.round(front[1] - carried.at[1])}
+          width={carried.w}
+          height={carried.h}
+          style={{ imageRendering: 'pixelated' }}
         />
       )}
       {a.ghost && (
@@ -172,71 +157,6 @@ export function ArrangeOver({ a, layout, toPixel, scale }: { a: Arranging; layou
           Remove
         </Button>
       )}
-    </div>
-  );
-}
-
-const ICONS: Record<string, LucideIcon> = {
-  desk: Monitor,
-  sofa: Sofa,
-  armchair: Armchair,
-  coffeeTable: Coffee,
-  rug: RectangleHorizontal,
-  table: Table2,
-  bookcase: LibraryBig,
-  cabinet: Archive,
-  lowShelf: Library,
-  lowBookcase: BookOpen,
-  fridge: Refrigerator,
-  cooler: GlassWater,
-  printer: Printer,
-  plant: Sprout,
-  smallPlant: Leaf,
-  coatRack: Shirt,
-  bin: Trash2,
-  board: Presentation,
-  easel: Image,
-  screen: Tv,
-};
-
-/** How much of the pane's bottom the tray takes, with its margin, in layout pixels. */
-export const TRAY_H = 112;
-
-/** The kinds to put in, by groups: one pressed is carried to the floor, put down where it is let go or clicked. */
-export function ArrangeTray({ a }: { a: Arranging }) {
-  const carrying = a.carried && 'kind' in a.carried ? a.carried.kind.id : null;
-  const take = (k: Kind) => (e: ReactPointerEvent) => {
-    // The floor hears the pointer as it goes over it: the tray does not keep it, nor the keys that move what is put down.
-    e.preventDefault();
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    a.takeKind(k);
-  };
-  return (
-    <div
-      data-no-walk
-      className="absolute bottom-3 left-1/2 z-10 flex max-w-full -translate-x-1/2 items-end gap-3 overflow-x-auto rounded-lg border border-border bg-bg px-3 py-2"
-    >
-      {groupsOf().map(({ group, kinds }) => (
-        <div key={group} className="flex shrink-0 flex-col gap-1">
-          <span className="text-xs text-muted">{group}</span>
-          <div className="flex gap-1">
-            {kinds.map((k) => {
-              const Icon = ICONS[k.id] ?? Move;
-              return (
-                <button
-                  key={k.id}
-                  type="button"
-                  onPointerDown={take(k)}
-                  className={`flex w-14 flex-col items-center gap-1 rounded-md border px-0 py-1.5 text-xs leading-tight select-none ${carrying === k.id ? 'border-accent bg-accent/10' : 'border-border hover:bg-hover'}`}
-                >
-                  <Icon size={16} className="text-muted" />
-                  <span className="line-clamp-2 h-8 w-full text-center">{k.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

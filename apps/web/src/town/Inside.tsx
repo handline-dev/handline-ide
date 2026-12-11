@@ -42,7 +42,8 @@ import { tiltedOf } from '#src/town/office.ts';
 import type { Tilt } from '#src/town/OfficePicture.tsx';
 import { pitchAt, tiltAt, useTilt } from '#src/town/tilt.ts';
 import { EDIT_PITCH } from '#src/town/view.ts';
-import { ArrangeBar, ArrangeFloor, ArrangeOver, ArrangeTray, TRAY_H } from '#src/town/Arrange.tsx';
+import { ArrangeBar, ArrangeFloor, ArrangeOver } from '#src/town/Arrange.tsx';
+import { ArrangeTray, TRAY_H } from '#src/town/ArrangeTray.tsx';
 import { Hanging, hangsOn } from '#src/town/Hanging.tsx';
 import type { Office as KeptOffice } from '@handline/client';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
@@ -196,14 +197,19 @@ function InRoom({
   if (editing && !here) setHere(founder.get()?.at ?? drawn.ground.entry);
   else if (!editing && k === 0 && here) setHere(null);
   const middle: Pair = [drawn.plan.frame.w / 2, drawn.plan.frame.d / 2];
-  const hold: Pair | null = k > 0 && here ? [here[0] + (middle[0] - here[0]) * k, here[1] + (middle[1] - here[1]) * k] : null;
   // In an example office, what is lit is brought up close, the view kept inside the walls.
   const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD, shown: within }) : null;
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
   // Arranged, the view goes out as it tilts till the whole room is in it, over the tray.
   const own = shownAt(zoom);
-  const whole = pw > 0 ? Math.min(own, within(roomFit(tiltedOf(drawn, EDIT_PITCH).shape, [pw, ph - TRAY_H]).scale)) : own;
+  const whole = pw > 0 ? Math.min(own, within(roomFit(tiltedOf(drawn, EDIT_PITCH).shape, [pw, Math.max(ph - TRAY_H, ph / 2)]).scale)) : own;
   const scale = near ? near.scale : own + (whole - own) * k;
+  let hold: Pair | null = null;
+  if (k > 0 && here) {
+    const [x, y] = seen.ground.toPixel(here[0] + (middle[0] - here[0]) * k, 0, here[1] + (middle[1] - here[1]) * k);
+    // In the middle of what the tray leaves of the pane.
+    hold = seen.ground.toFloor(x, y + (TRAY_H * k) / 2 / scale);
+  }
   const focus: Pair | null = near?.mid ?? room?.mid ?? null;
   // Come in by the door, the founder faces into the room while it swings shut, the view opening on the team (Followed).
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OFFICE_CATALOG, OFFICE_SQUARE } from '@handline/client';
-import { footprintOf, labelOf, placedAt, refusalOf, squareOf, squaresBetween } from '#src/town/arrange.ts';
+import { footprintOf, labelOf, placedAt, refusalOf, squaresBetween } from '#src/town/arrange.ts';
 
 const desk = OFFICE_CATALOG.find((k) => k.id === 'desk')!;
 const SQ = OFFICE_SQUARE;
@@ -24,7 +24,7 @@ describe('arranging an office', () => {
         [7, 2],
       ] as [number, number][]) {
         const r = placedAt({ w: 6, flip }, desk, at);
-        expect(squareOf([r.x0 + 1e-6, r.z0 + 1e-6])).toEqual(at);
+        expect([r.x0, r.z0].map((v) => Math.floor(v / SQ + 1e-6))).toEqual(at);
         expect(r.x1 - r.x0).toBeCloseTo(desk.bounds.x1 - desk.bounds.x0);
       }
     }

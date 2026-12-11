@@ -22,9 +22,6 @@ export function footprintOf(layout: Pick<OfficeLayout, 'w' | 'flip'>, piece: Pic
   return { x0: b.x0 + by[0] * SQ, z0: b.z0 + by[1] * SQ, x1: b.x1 + by[0] * SQ, z1: b.z1 + by[1] * SQ };
 }
 
-/** The square a floor point (metres, as shown) is on. */
-export const squareOf = ([x, z]: [number, number]): Square => [Math.floor(x / SQ), Math.floor(z / SQ)];
-
 /** How many squares from `from` to `to`, floor points, each way. */
 export const squaresBetween = (from: [number, number], to: [number, number]): Square => [
   Math.round((to[0] - from[0]) / SQ),
@@ -37,17 +34,6 @@ export function placedAt(layout: Pick<OfficeLayout, 'w' | 'flip'>, kind: Pick<Ki
   const sz = Math.ceil(row - b.z0 / SQ - 1e-9);
   const sx = layout.flip ? Math.floor((layout.w - b.x1) / SQ - col + 1e-9) : Math.ceil(col - b.x0 / SQ - 1e-9);
   return footprintOf(layout, { bounds: b, shift: [sx, sz] });
-}
-
-/** The catalog's kinds in its groups, in the catalog's order. */
-export function groupsOf(kinds: readonly Kind[] = OFFICE_CATALOG): { group: string; kinds: Kind[] }[] {
-  const out: { group: string; kinds: Kind[] }[] = [];
-  for (const k of kinds) {
-    const g = out.find((x) => x.group === k.group);
-    if (g) g.kinds.push(k);
-    else out.push({ group: k.group, kinds: [k] });
-  }
-  return out;
 }
 
 /** A piece's name as the screen shows it: its catalog label, or its kind written out (founderDesk: Founder desk). */

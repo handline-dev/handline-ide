@@ -78,5 +78,7 @@ export const KIND_COLOUR: Record<Kind, RGB> = {
 };
 /** The cut along a wall's top: the top face of the walls takes it, so no thin box sits on the wall to show a sliver of its side. */
 export const WALL_TOP: RGB = [96, 70, 58];
+/** A bit of the office on the page, by day as by night: its floor, which furniture's colours stand out on, its wall and the wall's cut. */
+export const ROOM_CSS = { floor: css(KIND_COLOUR.floor), wall: css(KIND_COLOUR.wall), edge: css(WALL_TOP) };
 /** Surfaces drawn at their own colour whatever the sun does: walls and what is set in them. */
 export const LIT_KINDS: Kind[] = ['wall', 'side', 'glass', 'frame', 'door', 'lit'];
