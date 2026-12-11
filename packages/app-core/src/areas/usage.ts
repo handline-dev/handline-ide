@@ -1,5 +1,6 @@
 export { type RoomRow, accountLabel, labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine } from '#src/account-switch.ts';
 export { loginRunning, shownLeft, shownLeftOfUsed, windowRead } from '#src/accounts.ts';
+export { type Verdict, accountPlot, topLabels } from '#src/account-plot.ts';
 export {
   axisTicks,
   costByAgent,
@@ -13,4 +14,4 @@ export {
 } from '#src/outlook.ts';
 export { budgetLeftWords, creditsLine, creditsThenWords, creditsMonthWords, planUsd, weekBudgets } from '#src/plan-money.ts';
 export { spentText } from '#src/stats.ts';
-export { leftPath, resetMarks, usedPath } from '#src/usage-lines.ts';
+export { leftPath } from '#src/usage-lines.ts';

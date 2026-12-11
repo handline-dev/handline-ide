@@ -1,13 +1,10 @@
 // Under an account's 5-hour gauge: when its agents stop, if the window runs out before it resets. The time is the daemon's guess
 // (stats.outlook by_account, the read the account's 5-hour history draws from); nothing is shown when it gives none.
-import { APP_LOCALE } from '@handline/app-core/shared';
 import { stopTime, windowRead } from '@handline/app-core/usage';
 import { useAccountUsage, useAccounts, useOutlook } from '@handline/app-data';
 import type { Account } from '@handline/client';
+import { clockOf } from '#src/usage/clock.ts';
 import { useNow } from '#src/format/time.ts';
-
-/** "17:40", on the 24-hour clock whatever the locale, as the reset times of the Outlook graph. */
-const clockOf = (iso: string) => new Date(iso).toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 /** The clock is read this often here, so the last minute says so and the line goes soon after the stop, not up to a minute late. */
 const TICK_MS = 10_000;

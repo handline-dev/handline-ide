@@ -91,8 +91,8 @@ export function stopTime({
   return { at, leftMs, left: stopLeft(leftMs), tone: leftMs < STOP_SOON_MS || (usedPct ?? 0) >= STOP_NEAR_PCT ? 'bad' : 'warn' };
 }
 
-/** The labels under the time axis: every 6 hours (clock) over a day and a half or less, else each local midnight (weekday), thinned to at most 8. */
-export function axisTicks(t0: number, t1: number): { at: number; label: string }[] {
+/** The labels under the time axis: every 6 hours (clock) over a day and a half or less, else each local midnight (weekday), thinned to at most `most`. */
+export function axisTicks(t0: number, t1: number, most = 8): { at: number; label: string }[] {
   if (!(t1 > t0)) return [];
   const short = t1 - t0 <= 36 * 3_600_000;
   const d = new Date(t0);
@@ -108,7 +108,7 @@ export function axisTicks(t0: number, t1: number): { at: number; label: string }
         : d.toLocaleDateString(APP_LOCALE, { weekday: 'short' }),
     });
   }
-  const every = Math.ceil(ticks.length / 8);
+  const every = Math.ceil(ticks.length / Math.max(1, most));
   return ticks.filter((_, i) => i % every === 0);
 }
 

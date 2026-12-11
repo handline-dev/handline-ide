@@ -26,94 +26,87 @@ const FIVE = 5 * HOUR;
 const BETA_RUNS_OUT_S = 25 * 60;
 const WEEK = 7 * DAY;
 const ALPHA_RESET = 70 * HOUR;
+/** The daemon's guess is this many points over the week ahead. */
+const GUESSES = 96;
 
-/** What an account's 5h window had left at t: it fills from `low` toward `high` used through each 5h window, so a graph shows the sawtooth the real samples make. */
-function fiveLeft(t: number, low: number, high: number): number {
-  const phase = (((t % FIVE) + FIVE) % FIVE) / FIVE;
-  return Math.round((100 - (low + (high - low) * phase)) * 100) / 100;
+/** A usage window: how long it is, when it resets next, the percent of it used per window so far and from now on, and when it last reset early. */
+type Win = { period: number; reset: number; past: number; ahead: number; early?: number };
+
+/** What a window has left at t: it empties at its pace and starts again whole at each reset. */
+function leftAt(w: Win, t: number, now: number): number {
+  const over = (start: number, at: number, pace: number) => (pace * (at - start)) / w.period;
+  const began = (at: number) => w.reset - Math.ceil((w.reset - at) / w.period) * w.period;
+  const start = (at: number) => Math.max(w.early !== undefined && w.early <= at ? w.early : 0, at >= w.reset ? w.reset : began(at));
+  const used =
+    t <= now
+      ? over(start(t), t, w.past)
+      : t < w.reset
+        ? over(start(now), now, w.past) + over(now, t, w.ahead)
+        : over(w.reset, w.reset + ((t - w.reset) % w.period), w.ahead);
+  return Math.round(Math.min(100, Math.max(0, 100 - used)) * 100) / 100;
 }
 
-/** The 5h resets in (from, to], at the boundaries fiveLeft refills on. */
-function fiveResets(from: number, to: number): { at: Timestamp; window: '5h' }[] {
-  const out: { at: Timestamp; window: '5h' }[] = [];
-  for (let t = Math.floor(from / FIVE) * FIVE + FIVE; t <= to; t += FIVE) out.push({ at: new Date(t).toISOString(), window: '5h' });
-  return out;
+/** The window's resets in (from, to]. */
+function resetsOf(w: Win, from: number, to: number): number[] {
+  const out = w.early !== undefined && w.early > from ? [w.early] : [];
+  const first = w.reset - Math.floor((w.reset - from) / w.period) * w.period;
+  for (let t = first; t <= to; t += w.period) if (t > from) out.push(t);
+  return out.sort((a, b) => a - b);
 }
 
-/** A 5h window's trace from `from` to `to`: its sawtooth, each refill a vertical drop at the boundary, as the daemon draws a reset. */
-function fiveTrace({ from, to, low, high }: { from: number; to: number; low: number; high: number }): { at: Timestamp; left: number }[] {
-  const out = [{ at: new Date(from).toISOString(), left: fiveLeft(from, low, high) }];
-  for (let t = Math.floor(from / FIVE) * FIVE + FIVE; t <= to; t += FIVE)
-    out.push({ at: new Date(t).toISOString(), left: 100 - high }, { at: new Date(t).toISOString(), left: 100 - low });
-  out.push({ at: new Date(to).toISOString(), left: fiveLeft(to, low, high) });
-  return out;
+/** The window's trace from `from` to now, each reset a vertical rise, as the daemon draws it. */
+function traceOf(w: Win, from: number, now: number): { at: Timestamp; left: number }[] {
+  const at = (t: number) => new Date(t).toISOString();
+  const resets = resetsOf(w, from, now);
+  const steps = Array.from({ length: 49 }, (_, i) => from + ((now - from) * i) / 48).map((t) => ({ t, left: leftAt(w, t, now) }));
+  const edges = resets.flatMap((t) => [
+    { t, left: leftAt(w, t - 1, now) },
+    { t, left: 100 },
+  ]);
+  return [...steps.filter((p) => !resets.includes(p.t)), ...edges].sort((a, b) => a.t - b.t).map((p) => ({ at: at(p.t), left: p.left }));
 }
 
-/** stats.outlook's by_account: alpha a little above the average, beta below it, so the two average to about `left_pct`; alpha's week resets as its account row says. Each past point also has its 5h left (alpha works harder than beta) and the 5h resets of the past are listed, so an account's history graph draws both windows. The fake does not pace, so there is no line, and it guesses no 5h future. alpha's week is guessed to leave 12% ($5.54 of an Ultra week) at its reset; beta's 5h window runs out in 25 minutes, before the reset an hour away that its account row carries, as its runway says, and its week reset is not known. kappa (the usage-stale seed's account with no 5h reading) is an Ultra: its week and no 5h window. */
-function byAccount({
-  past,
-  future,
-  now,
-  head,
-}: {
-  past: Outlook['past'];
-  future: Outlook['future'];
-  now: number;
-  head: number;
-}): Outlook['by_account'] {
-  const points = (pts: Outlook['past'], d: number, five?: [number, number]) =>
-    pts.map((p) => ({
-      at: p.at,
-      five_left: five ? fiveLeft(Date.parse(p.at), ...five) : null,
-      week_left: p.left_pct === null ? null : Math.min(100, Math.max(0, p.left_pct + d)),
+/** stats.outlook's by_account, each account's windows as its account row has them: alpha on pace in both, its week guessed to leave 12%
+ * ($5.54 of an Ultra week) at its reset; beta's 5h window runs out in 25 minutes, before its reset an hour away, as its runway says;
+ * kappa (the usage-stale seed's account with no 5h reading) an Ultra whose week reset early and runs out before its reset. */
+function byAccount({ past, now, head }: { past: Outlook['past']; now: number; head: number }): Outlook['by_account'] {
+  const iso = (t: number) => new Date(t).toISOString();
+  const windows: Record<string, { five?: Win; week: Win }> = {
+    alpha: {
+      five: { period: FIVE, reset: now + 2.2 * HOUR, past: 73, ahead: 70 },
+      week: { period: WEEK, reset: now + ALPHA_RESET, past: 106, ahead: 62 },
+    },
+    beta: {
+      five: { period: FIVE, reset: now + HOUR, past: 110, ahead: 144 },
+      week: { period: WEEK, reset: now + 100 * HOUR, past: 74, ahead: 74 },
+    },
+    kappa: { week: { period: WEEK, reset: now + 90 * HOUR, past: 224, ahead: 224, early: now - 30 * HOUR } },
+  };
+  const from = now - head;
+  return Object.entries(windows).map(([account, { five, week }]) => {
+    const point = (t: number) => ({
+      at: iso(t),
+      five_left: five ? leftAt(five, t, now) : null,
+      week_left: leftAt(week, t, now),
       line_left: null,
-    }));
-  const reset = now + ALPHA_RESET; // the same reset alpha's account row carries
-  const week = (pts: ReturnType<typeof points>) => pts.map((p) => ({ at: p.at, left: p.week_left }));
-  const from = past.length ? Date.parse(past[0].at) : now;
-  const byTime = (a: { at: Timestamp }, b: { at: Timestamp }) => Date.parse(a.at) - Date.parse(b.at);
-  return [
-    {
-      account: 'alpha',
-      past: points(past, 5, [10, 80]),
-      five_trace: fiveTrace({ from, to: now, low: 10, high: 80 }),
-      week_trace: week(points(past, 5)),
-      future: points(future, 5),
-      five_hour: true,
-      forecast: { at: new Date(reset).toISOString(), unused_pct: 12, unused_usd: 5.54 },
-      five_runs_out_at: null,
-      week_runs_out_at: null,
-      resets: [
-        ...fiveResets(now - head, now),
-        { at: new Date(now - head / 2).toISOString(), window: '7d' as const },
-        { at: new Date(reset).toISOString(), window: '7d' as const },
-      ].sort(byTime),
-    },
-    {
-      account: 'beta',
-      past: points(past, -5, [0, 35]),
-      five_trace: fiveTrace({ from, to: now, low: 0, high: 35 }),
-      week_trace: week(points(past, -5)),
-      future: points(future, -5),
-      resets: fiveResets(now - head, now),
-      five_hour: true,
-      forecast: null,
-      five_runs_out_at: new Date(now + BETA_RUNS_OUT_S * 1000).toISOString(),
-      week_runs_out_at: null,
-    },
-    {
-      account: 'kappa',
-      past: points(past, 0),
-      five_trace: [],
-      week_trace: week(points(past, 0)),
-      future: points(future, 0),
-      resets: [],
-      five_hour: false,
-      forecast: null,
-      five_runs_out_at: null,
-      week_runs_out_at: null,
-    },
-  ];
+    });
+    const resets = [
+      ...(five ? resetsOf(five, from, now + WEEK).map((t) => ({ at: iso(t), window: '5h' as const })) : []),
+      ...resetsOf(week, from, now + WEEK).map((t) => ({ at: iso(t), window: '7d' as const })),
+    ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return {
+      account,
+      past: past.map((p) => point(Date.parse(p.at))),
+      future: Array.from({ length: GUESSES }, (_, i) => point(now + (WEEK * (i + 1)) / GUESSES)),
+      five_trace: five ? traceOf(five, from, now) : [],
+      week_trace: traceOf(week, from, now),
+      resets,
+      five_hour: !!five,
+      forecast: account === 'alpha' ? { at: iso(now + ALPHA_RESET), unused_pct: 12, unused_usd: 5.54 } : null,
+      five_runs_out_at: account === 'beta' ? iso(now + BETA_RUNS_OUT_S * 1000) : null,
+      week_runs_out_at: account === 'kappa' ? iso(now + 45 * HOUR) : null,
+    };
+  });
 }
 type ByAccount = NonNullable<Outlook['by_account']>[number];
 /** An account whose week reset an hour ago: a reset then, its week whole from it on, and the next a week later, guessed wholly unused. */
@@ -273,7 +266,6 @@ export function outlookOf({
         const t = now - head + i * step;
         return { at: at(t), left_pct: 90 - ((90 - end) * (t - (now - head))) / head };
       }),
-      future,
       now,
       head,
     })?.map((a) => (justReset && a.account === 'alpha' ? resetNow(a, now) : a)),

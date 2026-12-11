@@ -1,9 +1,9 @@
-// An account's usage over time as SVG path data: percent used (100 - left) against time, a gap where no sample was read. Pure.
+// An account's usage over time as SVG path data: percent left against time, a gap where no sample was read. Pure.
 
-type Point = { at: string; left: number | null };
+export type Point = { at: string; left: number | null };
 
-/** The path of `points` in a box `w` by `h`, from `from` to `to` (ms): 0% used at the bottom, 100% at the top; a null breaks it. */
-export function usedPath({ points, from, to, w, h }: { points: readonly Point[]; from: number; to: number; w: number; h: number }): string {
+/** The path of `points` in a box `w` by `h` from `from` to `to` (ms), percent left up: 100% at the top; a null breaks it. */
+export function leftPath({ points, from, to, w, h }: { points: readonly Point[]; from: number; to: number; w: number; h: number }): string {
   const span = Math.max(1, to - from);
   let d = '';
   let pen = false;
@@ -13,7 +13,7 @@ export function usedPath({ points, from, to, w, h }: { points: readonly Point[];
       continue;
     }
     const x = ((Date.parse(p.at) - from) / span) * w;
-    const y = (Math.min(100, Math.max(0, p.left)) / 100) * h;
+    const y = h - (Math.min(100, Math.max(0, p.left)) / 100) * h;
     d += `${pen ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
     pen = true;
   }
@@ -32,8 +32,3 @@ export const resetMarks = ({
   from: number;
   to: number;
 }) => (resets ?? []).filter((r) => r.window === window && Date.parse(r.at) >= from && Date.parse(r.at) <= to).map((r) => r.at);
-
-/** The path of a trace in a box `w` by `h` from `from` to `to` (ms), percent left up: 100% at the top; a null breaks it. */
-export function leftPath({ points, from, to, w, h }: { points: readonly Point[]; from: number; to: number; w: number; h: number }): string {
-  return usedPath({ points: points.map((p) => ({ at: p.at, left: p.left === null ? null : 100 - p.left })), from, to, w, h });
-}
