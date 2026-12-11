@@ -51,7 +51,7 @@ func TestAnAnswerToASettledPromptIsRefusedWithHowItEndedAndWritesNothing(t *test
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		_, _, _ = e.AskPermission(ctx, backendKey(e), "", "Bash", map[string]any{"command": "make"})
+		_, _, _ = e.AskPermission(ctx, backendKey(e), "key-1", "Bash", map[string]any{"command": "make"})
 		close(done)
 	}()
 	w := waitOpen(t, e, "make")

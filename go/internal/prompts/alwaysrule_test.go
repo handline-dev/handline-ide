@@ -12,7 +12,7 @@ func askCmd(t *testing.T, e *Env, command string) (<-chan asked, *Block) {
 	t.Helper()
 	out := make(chan asked, 1)
 	go func() {
-		r, err := e.permissionAsk(asBackend(e), map[string]any{"tool": "Bash", "input": map[string]any{"command": command}})
+		r, err := e.permissionAsk(asBackend(e), map[string]any{"tool": "Bash", "input": map[string]any{"command": command}, "ask": "key of " + command})
 		m, _ := r.(map[string]any)
 		out <- asked{m, err}
 	}()

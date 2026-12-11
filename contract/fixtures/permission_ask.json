@@ -28,7 +28,8 @@
        "tool": "Bash",
        "input": {
         "command": "ls"
-       }
+       },
+       "ask": "key-1"
       }
      },
      "error": {
@@ -67,7 +68,8 @@
       "method": "permission.ask",
       "params": {
        "tool": "Bash",
-       "input": "ls"
+       "input": "ls",
+       "ask": "key-1"
       }
      },
      "error": {
@@ -75,6 +77,46 @@
       "data": {
        "code": "bad_request",
        "field": "input"
+      }
+     }
+    }
+   ],
+   "as": "agent"
+  },
+  {
+   "name": "permission.ask.ask_is_required",
+   "spec": "permission.ask",
+   "about": "A call without the hook run's key is bad_request (field ask), before anything waits.",
+   "steps": [
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "hello",
+      "params": {
+       "client": "conformance/1",
+       "protocol": 1
+      }
+     },
+     "result": {}
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "permission.ask",
+      "params": {
+       "tool": "Bash",
+       "input": {
+        "command": "ls"
+       }
+      }
+     },
+     "error": {
+      "code": -32602,
+      "data": {
+       "code": "bad_request",
+       "field": "ask"
       }
      }
     }

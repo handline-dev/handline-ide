@@ -26,7 +26,7 @@ func ask(t *testing.T, e *Env, command string) (<-chan asked, *Block) {
 	t.Helper()
 	out := make(chan asked, 1)
 	go func() {
-		r, err := e.permissionAsk(asBackend(e), map[string]any{"tool": "Bash", "input": map[string]any{"command": command, "description": "clean up"}})
+		r, err := e.permissionAsk(asBackend(e), map[string]any{"tool": "Bash", "input": map[string]any{"command": command, "description": "clean up"}, "ask": "key of " + command})
 		m, _ := r.(map[string]any)
 		out <- asked{m, err}
 	}()
@@ -101,7 +101,7 @@ func TestASecondQuestionWaitsAndAnEndedCallClosesItsOwn(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	second := make(chan bool, 1)
 	go func() {
-		_, answered, _ := e.AskPermission(ctx, backendKey(e), "", "Bash", map[string]any{"command": "two"})
+		_, answered, _ := e.AskPermission(ctx, backendKey(e), "key-2", "Bash", map[string]any{"command": "two"})
 		second <- answered
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -202,7 +202,7 @@ func TestAQuestionWhoseHookClientIsGoneIsClosed(t *testing.T) {
 	cl.SetDeadline(time.Now().Add(hangWait))
 	go io.Copy(io.Discard, cl) // a pipe holds nothing: the replies are read as they come
 	for _, line := range []string{`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t/1","protocol":1}}`,
-		`{"jsonrpc":"2.0","id":2,"method":"permission.ask","params":{"tool":"Bash","input":{"command":"cd /x"}}}`} {
+		`{"jsonrpc":"2.0","id":2,"method":"permission.ask","params":{"tool":"Bash","input":{"command":"cd /x"},"ask":"key-1"}}`} {
 		if _, err := cl.Write([]byte(line + "\n")); err != nil {
 			t.Fatal(err)
 		}

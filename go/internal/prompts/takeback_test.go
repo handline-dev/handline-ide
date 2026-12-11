@@ -134,7 +134,7 @@ func TestAHookAskTriedAgainWithItsKeyKeepsItsRow(t *testing.T) {
 
 	call, other := ask(t, n, "make")
 	if other.ID == b.ID {
-		t.Fatal("a call with no key took back a closed row")
+		t.Fatal("a call with another key took back a closed row")
 	}
 	if _, err := answers(n, other.Fingerprint, "deny"); err != nil {
 		t.Fatal(err)
