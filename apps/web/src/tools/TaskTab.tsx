@@ -9,19 +9,20 @@ import { activityOf, askRowOf, foundersTurn, taskOutcome, turnChain, type Activi
 import { useNameOf, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
 import { CommentRow, EventRow, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
-import { ChevronRight, Hourglass, Play } from 'lucide-react';
+import { ChevronRight, Play } from 'lucide-react';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
 import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
 import { ago } from '#src/format/time.ts';
-import { TaskAlongside } from '#src/tools/TaskAlongside.tsx';
+import { TaskAlongside, useSeat } from '#src/tools/TaskAlongside.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Linked, Markdown } from '#src/ui/Markdown.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { useDraft } from '#src/chat/drafts.ts';
-import { Fields } from '#src/tools/TaskFields.tsx';
+import { FieldList, Fields, WaitingOn } from '#src/tools/TaskFields.tsx';
+import { waitReason } from '#src/tools/waitReason.ts';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
 import { toBottom, withOpenTurn } from '#src/tools/TaskTurn.ts';
 import { useTurnJumps } from '#src/tools/turnJumps.ts';
@@ -61,6 +62,7 @@ export function TaskTab({
 }) {
   const q = useRead('task.get', { task: id });
   const leases = useLeaseWaits();
+  const seat = useSeat(q.data?.to ?? undefined);
   const me = useMe();
   const nameOf = useNameOf();
   useTaskSeen(id);
@@ -84,8 +86,28 @@ export function TaskTab({
   const open = !CLOSED.includes(t.state);
   const s = look(t);
   // Blockers have their own rows: "blocked by T<n>" over them would name each twice.
-  const why = lease ? null : t.blockers.length ? null : (t.waiting?.text ?? t.block_reason ?? t.hold_reason);
+  const why = lease ? null : t.blockers.length ? null : (t.waiting?.text ?? t.block_reason ?? t.hold_reason ?? seat?.waits);
   const mine = open && foundersTurn(t, me);
+  // The founder's turn is its row in Activity; here only what else the task waits on.
+  const waits = open
+    ? [
+        !mine && lease && (
+          <span key="lease" className="flex min-h-7 items-center text-muted">
+            <LeaseChip wait={lease} task={t.id} />
+          </span>
+        ),
+        !mine && why && (
+          <span key="why" className="py-1 break-words text-fg">
+            <Linked text={waitReason(why)} />
+          </span>
+        ),
+        ...blockers.map((b) => (
+          <span key={b.task} className="flex h-7 min-w-0 items-center">
+            <TaskLink id={b.task} title={b.title} state={b} />
+          </span>
+        )),
+      ].filter(Boolean)
+    : [];
   const chain = turnChain(t, me, nameOf);
   const turn = t.turns?.at(-1);
   const listed = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
@@ -126,7 +148,7 @@ export function TaskTab({
   );
   // The state said once, in the title's first line: its mark and its word on its colour; the title wraps after it.
   const stateMark = (
-    <span className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium text-accent-fg ${s.tone}`}>
+    <span className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium ${s.tone}`}>
       <s.icon size={12} strokeWidth={3} />
       {s.word}
     </span>
@@ -180,10 +202,16 @@ export function TaskTab({
                       )}
                     </p>
                   )}
-                  <TaskAlongside task={t.id} holder={t.to ?? undefined} open={open} />
-                  {!request && <Fields t={t} open={open} />}
+                  <div className="flex flex-col gap-0.5 empty:hidden">
+                    {!request && <Fields t={t} open={open} seat={seat} waits={waits} />}
+                    {request && waits.length > 0 && (
+                      <FieldList>
+                        <WaitingOn waits={waits} />
+                      </FieldList>
+                    )}
+                    {seat && <TaskAlongside key={seat.key} task={t.id} seat={seat} open={open} />}
+                  </div>
                   <TaskPull t={t} />
-                  {/* The founder's turn is its row in Activity; up here only why the task waits on someone else. */}
                   {/* A draft only the founder can run says so, as a turn of his would. */}
                   {t.state === 'draft' && t.status?.text && (
                     <p className="flex items-start gap-2 text-sm text-accent">
@@ -191,25 +219,6 @@ export function TaskTab({
                       <Linked text={t.status.text} />
                     </p>
                   )}
-                  {open && !mine && lease && (
-                    <p className="text-sm text-muted">
-                      <LeaseChip wait={lease} task={t.id} />
-                    </p>
-                  )}
-                  {open && !mine && why && (
-                    <p className="flex items-start gap-2 text-sm text-muted">
-                      <Hourglass size={14} className="mt-0.5 shrink-0" />
-                      <Linked text={why} />
-                    </p>
-                  )}
-                  {open &&
-                    blockers.map((b, i) => (
-                      <p key={b.task} className={`flex min-w-0 items-center gap-2 text-sm ${i > 0 ? 'pl-6' : ''}`}>
-                        {i === 0 && <Hourglass size={14} className="shrink-0 text-muted" />}
-                        <span className="shrink-0 whitespace-nowrap text-muted">Waiting on</span>
-                        <TaskLink id={b.task} title={b.title} state={b} />
-                      </p>
-                    ))}
                 </header>
                 {/* While he is asked something, the brief folds to one row so the question leads. */}
                 {t.body && mine && (

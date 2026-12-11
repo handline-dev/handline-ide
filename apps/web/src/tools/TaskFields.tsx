@@ -4,11 +4,12 @@ import { assignGroups } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { useAgents, useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { ChevronDown, Flag, Timer, User } from 'lucide-react';
+import { ChevronDown, Flag, Hourglass, Timer, User } from 'lucide-react';
 import { useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { ClockBar, LeftWords, WholeTime, useLeft } from '#src/tools/TaskClock.tsx';
+import type { Seat } from '#src/tools/TaskAlongside.tsx';
+import { ClockBar, LeftWords, WholeTime, timeLength, useLeft } from '#src/tools/TaskClock.tsx';
 import { TaskSpend } from '#src/tools/TaskSpend.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -18,11 +19,11 @@ const PRIORITIES = [1, 2, 3] as const;
 const TIME_BOXES = ['30m', '1h', '2h', '4h', '8h'];
 
 /** What can be changed, each a label and its value; the value opens its choices (a closed task shows them as words). */
-export function Fields({ t, open }: { t: TaskDetail; open: boolean }) {
+export function Fields({ t, open, seat, waits }: { t: TaskDetail; open: boolean; seat: Seat | null; waits: ReactNode[] }) {
   const edit = useWrite('task.edit');
   return (
-    <dl className="grid items-start gap-x-6 gap-y-0.5 text-sm" style={{ gridTemplateColumns: 'auto 1fr' }}>
-      <Assignee t={t} open={open} />
+    <FieldList>
+      <Assignee t={t} open={open} seat={seat} />
       <Field label="Priority" icon={<Flag size={14} />} value={t.priority ? `P${t.priority}` : 'None'} open={open}>
         {PRIORITIES.map((p) => (
           <MenuItem key={p} checked={t.priority === p} onClick={() => edit.mutate({ task: t.id, priority: p })}>
@@ -31,7 +32,27 @@ export function Fields({ t, open }: { t: TaskDetail; open: boolean }) {
         ))}
       </Field>
       <TimeBox t={t} open={open} />
+      <WaitingOn waits={waits} />
+    </FieldList>
+  );
+}
+
+export function FieldList({ children }: { children: ReactNode }) {
+  return (
+    <dl className="grid items-start gap-x-6 gap-y-0.5 text-sm" style={{ gridTemplateColumns: 'auto minmax(0, 1fr)' }}>
+      {children}
     </dl>
+  );
+}
+
+/** What the task waits on, each on its own line; nothing when it waits on nothing. */
+export function WaitingOn({ waits }: { waits: ReactNode[] }) {
+  if (!waits.length) return null;
+  return (
+    <>
+      <Label icon={<Hourglass size={14} />}>Waiting on</Label>
+      <dd className="flex min-w-0 flex-col gap-y-0.5">{waits}</dd>
+    </>
   );
 }
 
@@ -39,28 +60,25 @@ const LIKELY = 5;
 
 /** The assignee: a search over everyone, and before typing a short list of who is likely (who worked on it, near it in the team,
  * me, the owner now). A click or Enter hands it over; arrows move. */
-function Assignee({ t, open }: { t: TaskDetail; open: boolean }) {
+function Assignee({ t, open, seat }: { t: TaskDetail; open: boolean; seat: Seat | null }) {
   const edit = useWrite('task.edit');
   const choose = (to: string) => to !== t.to && edit.mutate({ task: t.id, owner: to });
+  const who = (
+    <>
+      <Who k={t.to} />
+      {seat && (
+        <>
+          <span className="ml-1 rounded-sm border border-border px-1 text-xs text-muted">Sub</span>
+          {seat.kind && <span className="ml-1 font-mono text-xs text-muted">{seat.kind}</span>}
+        </>
+      )}
+    </>
+  );
   return (
     <>
       <Label icon={<User size={14} />}>Assignee</Label>
       <dd>
-        {open ? (
-          <AssignPicker
-            t={t}
-            trigger={
-              <ValueButton>
-                <Who k={t.to} />
-              </ValueButton>
-            }
-            onPick={choose}
-          />
-        ) : (
-          <span className="text-fg">
-            <Who k={t.to} />
-          </span>
-        )}
+        {open ? <AssignPicker t={t} trigger={<ValueButton>{who}</ValueButton>} onPick={choose} /> : <span className="text-fg">{who}</span>}
       </dd>
     </>
   );
@@ -125,7 +143,11 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
         <span className="flex items-center gap-1 whitespace-nowrap">
           {clockNow && <LeftWords left={clockNow.left} />}
           {open ? (
-            <Popover open={shown} onOpenChange={toggleEditor} trigger={<ValueButton>{value ?? 'None'}</ValueButton>}>
+            <Popover
+              open={shown}
+              onOpenChange={toggleEditor}
+              trigger={<ValueButton>{value ?? (clockNow ? timeLength(clockNow.total) : 'None')}</ValueButton>}
+            >
               <form className="flex w-52 flex-col gap-2" onSubmit={saveValue}>
                 <div className="flex flex-wrap gap-1">
                   {TIME_BOXES.map((b) => (

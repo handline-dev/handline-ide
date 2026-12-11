@@ -105,7 +105,7 @@ export function ClockBar({ t, left, total }: { t: TaskDetail; left: number; tota
         <button type="button" className="-mx-2 flex max-w-72 flex-col gap-1 rounded-md px-2 py-1 text-left hover:bg-hover/30">
           {/* The same gauge as inside, smaller. */}
           <Gauge parts={parts} whole={whole} className="h-1.5" />
-          {still > 0 && (
+          {t.time?.left_s != null && still > 0 && (
             <span className="text-xs text-muted">
               {/* One kind says itself; several get their total first. */}
               {paused.length === 1

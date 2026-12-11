@@ -87,7 +87,7 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
         className={`group flex w-full gap-2.5 px-3 py-2 text-left hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}
       >
         <span
-          className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-accent-fg transition-colors duration-500 motion-reduce:transition-none ${s?.tone ?? 'bg-surface'}`}
+          className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md transition-colors duration-500 motion-reduce:transition-none ${s?.tone ?? 'bg-surface'}`}
         >
           {s && <s.icon size={12} strokeWidth={3} />}
         </span>

@@ -19,11 +19,11 @@ import { Face, FaceName } from '#src/ui/Face.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { look } from '#src/ui/taskLook.tsx';
 
-const TONE = { merged: 'text-success', you: 'text-warning', working: 'text-accent', waiting: 'text-muted', draft: 'text-muted' };
+const TONE = { merged: 'text-muted', you: 'text-warning', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
 const BAR = [
-  ['merged', 'bg-success'],
+  ['merged', 'bg-muted'],
   ['you', 'bg-warning'],
-  ['working', 'bg-accent'],
+  ['working', 'bg-success'],
   ['waiting', 'bg-border'],
   ['draft', 'bg-border'],
 ] as const;
@@ -125,7 +125,7 @@ function Rows({ rows, coversOf }: { rows: PlanRow[]; coversOf: CoversOf }) {
     <div role="list" onKeyDown={step} className="max-h-150 overflow-y-auto">
       {rows.map((r) =>
         r.kind === 'merged' ? (
-          <div key="merged" role="listitem" className="flex h-10 items-center gap-2 border-t border-border pl-6 text-sm text-success">
+          <div key="merged" role="listitem" className="flex h-10 items-center gap-2 border-t border-border pl-6 text-sm text-muted">
             <Check size={14} />
             {r.n} merged
           </div>
