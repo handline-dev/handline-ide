@@ -95,9 +95,9 @@ type Config struct {
 }
 
 // Waits are a runner's waits, each 0 for its own: how long a heartbeat waits for its answer before the link is ended (hlclient.Quick),
-// how long after a direct link ended only the direct door is dialled (DirectFirst), and how often a relayed runner asks the direct
-// doors (AskDirectEvery).
-type Waits struct{ Beat, DirectFirst, AskDirect time.Duration }
+// how long after a direct link ended only the direct door is dialled (DirectFirst), how often a relayed runner asks the direct
+// doors (AskDirectEvery), and how often one with no place on the relay asks for it (AskPlaceEvery).
+type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace time.Duration }
 
 // Runner is one runner daemon.
 type Runner struct {
@@ -208,6 +208,7 @@ func Start(cfg Config) (*Runner, error) {
 	cfg.Waits.Beat = cmp.Or(cfg.Waits.Beat, hlclient.Quick)
 	cfg.Waits.DirectFirst = cmp.Or(cfg.Waits.DirectFirst, DirectFirst)
 	cfg.Waits.AskDirect = cmp.Or(cfg.Waits.AskDirect, AskDirectEvery)
+	cfg.Waits.AskPlace = cmp.Or(cfg.Waits.AskPlace, AskPlaceEvery)
 	if err := writeHooks(cfg.Home, cfg.HL); err != nil {
 		return nil, fmt.Errorf("hooks: %w", err)
 	}
@@ -415,14 +416,46 @@ func (r *Runner) retire(addr string) {
 // sameNetworkOnly is what a runner linked over the relay refuses its master: a live screen and an agent's web page, which never cross it.
 var sameNetworkOnly = map[string]bool{"runner.screen.attach": true, "runner.screen.input": true, "runner.port.open": true}
 
-// placeOnRelay asks the master for this machine's place on the relay once the link is up: a machine joined before its master signed
-// in is registered then, and every machine keeps the owner machines' keys as they are now, so it reaches a master that moved.
-func (r *Runner) placeOnRelay(l *rpc.Link) {
+// AskPlaceEvery is how often a runner with no place on the relay asks its master for one.
+const AskPlaceEvery = time.Minute
+
+// placeOnRelay asks the master for this machine's place on the relay once the link is up, and again until it has one or over closes: a
+// machine joined before its master signed in is registered once it has, and every machine keeps the owner machines' keys as they are
+// now, so it reaches a master that moved.
+func (r *Runner) placeOnRelay(l *rpc.Link, over <-chan struct{}) {
 	pub, err := hlclient.EncPub(r.cfg.Home)
 	if err != nil {
 		r.cfg.Log("runner: no key for the relay: %v", err)
 		return
 	}
+	said := ""
+	for {
+		place, err := r.askPlace(l, pub)
+		if e := (*rpc.Error)(nil); errors.As(err, &e) && e.RPCCode == rpc.NoSuchMethod { // a master from before the relay
+			return
+		}
+		if place != nil && err == nil {
+			r.keepPlace(place)
+			return
+		}
+		why := ""
+		if err != nil && !errors.Is(err, rpc.ErrHungUp) {
+			why = err.Error()
+		}
+		if why != "" && why != said {
+			r.cfg.Log("runner: the master gave no place on the relay: %s", why)
+		}
+		said = why
+		select {
+		case <-over:
+			return
+		case <-time.After(r.cfg.Waits.AskPlace):
+		}
+	}
+}
+
+// askPlace is this machine's place on the relay as the master answers it; nil when the master is not signed in.
+func (r *Runner) askPlace(l *rpc.Link, pub string) (map[string]any, error) {
 	ask := func(renew bool) (map[string]any, error) {
 		got, err := l.Call("device.relay", map[string]any{"enc_pub": pub, "renew": renew,
 			"request_id": "relay-" + strconv.FormatInt(time.Now().UnixNano(), 10)}, hlclient.Quick)
@@ -433,15 +466,13 @@ func (r *Runner) placeOnRelay(l *rpc.Link) {
 	place, err := ask(!has)
 	if device, _ := place["device"].(string); err == nil && has && device != "" && device != kept.Device {
 		if key, _ := place["key"].(string); key == "" { // the key this home keeps is another master's
-			place, err = ask(true)
+			return ask(true)
 		}
 	}
-	if err != nil {
-		if e := (*rpc.Error)(nil); !errors.As(err, &e) || e.RPCCode != rpc.NoSuchMethod { // a master from before the relay
-			r.cfg.Log("runner: the master gave no place on the relay: %v", err)
-		}
-		return
-	}
+	return place, err
+}
+
+func (r *Runner) keepPlace(place map[string]any) {
 	if err := hlclient.KeepRelay(r.cfg.Home, place); err != nil {
 		r.cfg.Log("runner: its place on the relay was not kept: %v", err)
 		return
@@ -534,8 +565,8 @@ func (r *Runner) linkOnce() (up bool, err error) {
 	} else {
 		r.cfg.Log("runner: linked to the master at %s", m.Addr)
 	}
-	go r.placeOnRelay(l)
 	over := make(chan struct{})
+	go r.placeOnRelay(l, over)
 	if relayed {
 		go r.leaveRelay(l, over)
 	}

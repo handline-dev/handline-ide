@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/internal/relay/relaytest"
@@ -27,7 +28,9 @@ type Device struct {
 type Server struct {
 	URL   string
 	Relay *relaytest.Relay
-	srv   *httptest.Server
+	// NoList has the devices list answer an error.
+	NoList atomic.Bool
+	srv    *httptest.Server
 
 	mu      sync.Mutex
 	next    int
@@ -58,6 +61,10 @@ func Start() *Server {
 			"device": map[string]any{"id": d.ID, "key": d.Key, "owner": d.Owner}})
 	})
 	mux.HandleFunc("GET /v1/devices", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		if s.NoList.Load() {
+			reply(w, 503, map[string]any{"error": "unavailable"})
+			return
+		}
 		s.mu.Lock()
 		out := []map[string]any{}
 		for _, d := range s.devices {

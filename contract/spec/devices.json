@@ -1038,7 +1038,7 @@
      "schema": {
       "type": "boolean"
      },
-     "description": "Register the device again with a new key: it lost the one it had."
+     "description": "Register the device again with a new key: it keeps none of this master's."
     },
     {
      "name": "request_id",

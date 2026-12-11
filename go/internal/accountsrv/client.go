@@ -161,8 +161,13 @@ func (c *Client) Devices(key string) ([]Device, error) {
 	var out struct {
 		Devices []Device `json:"devices"`
 	}
-	err := c.call("GET", "/v1/devices", key, nil, &out)
-	return out.Devices, err
+	if err := c.call("GET", "/v1/devices", key, nil, &out); err != nil {
+		return nil, err
+	}
+	if out.Devices == nil { // not an empty cluster: the caller's own device is always listed
+		return nil, errors.New("account server: an answer with no devices")
+	}
+	return out.Devices, nil
 }
 
 // AddDevice registers a device of the cluster, from an owner machine; its key is shown once.

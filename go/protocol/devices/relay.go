@@ -1,6 +1,7 @@
 package devices
 
 import (
+	"errors"
 	"net/url"
 
 	"github.com/handline/handline/go/protocol/rpc"
@@ -52,9 +53,10 @@ func (m *Manager) enroll(d Device, encPub string, renew bool) (map[string]any, e
 }
 
 // registerRelay adds device.relay: a paired device's own call for its place on the relay, which registers it at the account server the
-// first time (a device paired before its master signed in) and gives it the owner machines' keys each time.
+// first time (a device paired before its master signed in) and gives it the owner machines' keys each time. It waits on the account server, beside the calls a runner's link carries for its
+// agents, and only a registration leaves an event, as a runner with no place asks each minute.
 func registerRelay(s *rpc.Server, m *Manager) {
-	s.Register("device.relay", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+	s.Register("device.relay", rpc.Method{Unkept: true, Waits: true, OwnEvent: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, _ := c.Caller.Info["device"].(string)
 		if id == "" {
 			return nil, rpc.Refused("device.relay is a paired device's own call: this connection is no device", "device", "")
@@ -75,8 +77,16 @@ func registerRelay(s *rpc.Server, m *Manager) {
 			return nil, rpc.NotFoundError("no such device: " + id)
 		}
 		r, err := m.enroll(d, pub, renew)
-		if err != nil {
+		if e := (*rpc.Error)(nil); err != nil && !errors.As(err, &e) { // said to the runner, which logs it once, not here each minute
+			return nil, &rpc.Error{RPCCode: rpc.Internal, Code: "internal", Message: err.Error()}
+		} else if err != nil {
 			return nil, err
+		}
+		if r["key"] != nil {
+			rid, _ := p["request_id"].(string)
+			if err := c.RecordWrite("device.relay", rid); err != nil {
+				return nil, err
+			}
 		}
 		if r == nil {
 			return map[string]any{"relay": nil}, nil
