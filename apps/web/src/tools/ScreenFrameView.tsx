@@ -5,7 +5,9 @@ import { useScreenInput, type Watched } from '@handline/app-data';
 import type { ScreenSource } from '@handline/client';
 import { useRef, type PointerEvent, type WheelEvent, type KeyboardEvent, type ClipboardEvent, type SyntheticEvent } from 'react';
 import { useSize } from '#src/ui/useSize.ts';
-import { fitOf, keyOf, mouseOf, toFrame } from '#src/tools/screenInput.ts';
+import { Maximize } from 'lucide-react';
+import { fitOf, keyOf, mouseOf, toFrame, viewFit } from '#src/tools/screenInput.ts';
+import { useScreenZoom } from '#src/tools/screenZoom.ts';
 import { ScreenMarks } from '#src/tools/ScreenMarks.tsx';
 
 const MOVE_MS = 50; // pointer moves sent at most this often
@@ -32,6 +34,10 @@ export function ScreenFrameView({
   const field = useRef<HTMLTextAreaElement>(null);
   const downs = useRef(new Set<string>()); // keys whose down went as a key event, so only those send their up
   const { frame } = watched;
+  const sizes = frame && size ? { w: frame.width, h: frame.height, bw: size.width, bh: size.height } : null;
+  const whole = sizes ? fitOf(sizes) : { scale: 1, left: 0, top: 0 };
+  const zoom = useScreenZoom({ box, fit: whole, sizes });
+  const fit = sizes ? viewFit(zoom.view, whole, sizes) : whole;
   const input = useScreenInput(agent, source);
   // Input from the press that takes it waits for the take, so it lands after it in order.
   const taking = useRef<Promise<unknown> | null>(null);
@@ -43,9 +49,7 @@ export function ScreenFrameView({
   };
   const at = (e: PointerEvent | WheelEvent, clamp = false) => {
     const r = e.currentTarget.getBoundingClientRect();
-    return frame
-      ? toFrame({ px: e.clientX - r.left, py: e.clientY - r.top, w: frame.width, h: frame.height, bw: r.width, bh: r.height, clamp })
-      : null;
+    return frame ? toFrame({ px: e.clientX - r.left, py: e.clientY - r.top, w: frame.width, h: frame.height, fit, clamp }) : null;
   };
   function pointer(action: 'move' | 'down' | 'up', e: PointerEvent) {
     if (action === 'down' ? !own() : !holds && !taking.current) return;
@@ -62,8 +66,9 @@ export function ScreenFrameView({
     }
     send(mouseOf(action, p, e)); // a touch's down and up are a click
   }
-  const fit = frame && size ? fitOf({ w: frame.width, h: frame.height, bw: size.width, bh: size.height }) : { scale: 1, left: 0, top: 0 };
   const sendWheel = (e: WheelEvent<HTMLDivElement>) => {
+    // A pinch (a wheel with Ctrl) zooms here, and a scroll first pans a zoomed view.
+    if (e.ctrlKey || zoom.pan(e.deltaX, e.deltaY)) return;
     const p = at(e);
     if (!p || !own()) return;
     send({ kind: 'wheel', ...p, dx: Math.round(e.deltaX), dy: Math.round(e.deltaY) });
@@ -101,61 +106,74 @@ export function ScreenFrameView({
     if (text && own()) send({ kind: 'text', text });
   };
   return (
-    <div
-      ref={box}
-      aria-label="Screen"
-      className={`relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-surface outline-none ${holds ? 'cursor-default' : ''}`}
-      onPointerMove={(e) => pointer('move', e)}
-      onPointerDown={(e) => pointer('down', e)}
-      onPointerUp={(e) => pointer('up', e)}
-      onContextMenu={(e) => holds && e.preventDefault()}
-      onWheel={sendWheel}
-      onMouseDown={(e) => frame && e.preventDefault()}
-    >
-      <textarea
-        ref={field}
-        tabIndex={frame ? 0 : -1}
-        aria-label="Type on the screen"
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0"
-        onKeyDown={sendKey}
-        onKeyUp={sendUp}
-        onBlur={letGo}
-        onInput={(e) => sendText(e, { composing: e.nativeEvent.isComposing })}
-        onCompositionEnd={(e) => sendText(e, { composing: false })}
-        onPaste={sendPaste}
-      />
-      {frame && (
-        <img
-          alt=""
-          draggable={false}
-          src={`data:image/jpeg;base64,${frame.data}`}
-          className="pointer-events-none absolute select-none"
-          style={{ left: fit.left, top: fit.top, width: frame.width * fit.scale, height: frame.height * fit.scale }}
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div
+        ref={box}
+        aria-label="Screen"
+        className={`relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-surface outline-none ${holds ? 'cursor-default' : ''}`}
+        onPointerMove={(e) => pointer('move', e)}
+        onPointerDown={(e) => pointer('down', e)}
+        onPointerUp={(e) => pointer('up', e)}
+        onContextMenu={(e) => holds && e.preventDefault()}
+        onWheel={sendWheel}
+        onMouseDown={(e) => frame && e.preventDefault()}
+      >
+        <textarea
+          ref={field}
+          tabIndex={frame ? 0 : -1}
+          aria-label="Type on the screen"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0"
+          onKeyDown={sendKey}
+          onKeyUp={sendUp}
+          onBlur={letGo}
+          onInput={(e) => sendText(e, { composing: e.nativeEvent.isComposing })}
+          onCompositionEnd={(e) => sendText(e, { composing: false })}
+          onPaste={sendPaste}
         />
+        {frame && (
+          <img
+            alt=""
+            draggable={false}
+            src={`data:image/jpeg;base64,${frame.data}`}
+            className="pointer-events-none absolute select-none"
+            style={{ left: fit.left, top: fit.top, width: frame.width * fit.scale, height: frame.height * fit.scale }}
+          />
+        )}
+        {frame && glow && (
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute border-2 ${glow === 'warning' ? 'border-warning' : 'border-accent'}`}
+            style={{
+              left: fit.left,
+              top: fit.top,
+              width: frame.width * fit.scale,
+              height: frame.height * fit.scale,
+              boxShadow: `inset 0 0 28px color-mix(in oklab, var(--color-${glow}) 30%, transparent)`,
+            }}
+          />
+        )}
+        {!frame && (
+          <span className="absolute inset-0 grid place-items-center text-xs text-muted">
+            {watched.failed || (watched.ended ? 'Closed' : '')}
+          </span>
+        )}
+        {frame && !holds && <ScreenMarks action={watched.action} fit={fit} />}
+      </div>
+      {frame && zoom.view.z > 1 && (
+        <button
+          type="button"
+          title="Fit"
+          onClick={zoom.reset}
+          className="absolute right-2 bottom-2 flex h-7 items-center gap-1.5 rounded-md border border-border bg-bg px-2 text-xs text-muted tabular-nums hover:text-fg"
+        >
+          <Maximize size={14} aria-hidden />
+          {`${Math.round(zoom.view.z * 100)}%`}
+        </button>
       )}
-      {frame && glow && (
-        <div
-          aria-hidden
-          className={`pointer-events-none absolute border-2 ${glow === 'warning' ? 'border-warning' : 'border-accent'}`}
-          style={{
-            left: fit.left,
-            top: fit.top,
-            width: frame.width * fit.scale,
-            height: frame.height * fit.scale,
-            boxShadow: `inset 0 0 28px color-mix(in oklab, var(--color-${glow}) 30%, transparent)`,
-          }}
-        />
-      )}
-      {!frame && (
-        <span className="absolute inset-0 grid place-items-center text-xs text-muted">
-          {watched.failed || (watched.ended ? 'Closed' : '')}
-        </span>
-      )}
-      {frame && !holds && <ScreenMarks action={watched.action} fit={fit} />}
     </div>
   );
 }
