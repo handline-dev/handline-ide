@@ -167,7 +167,7 @@ export interface DevicesMethods {
     device: string;
     /** The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine. */
     node?: unknown;
-    /** The device's place on the relay, when the master is signed in at the account server: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
+    /** The device's place on the relay, when the master is signed in at the account server; a machine (node) is answered one only when it joins over the relay: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
     relay?: unknown;
   } };
   "signin.status": { params: {

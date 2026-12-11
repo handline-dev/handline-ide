@@ -12,6 +12,7 @@ import (
 // oneCall is a client that makes one call and hangs up after its answer, which it takes when sent is nil.
 type oneCall struct {
 	call []byte
+	got  []byte // the answer
 	sent error
 	seen func() // when the answer is written
 	next func() // when the daemon reads on after an answer it sent
@@ -26,7 +27,8 @@ func (o *oneCall) ReadMessage(time.Duration) ([]byte, error) {
 	return nil, errors.New("hung up")
 }
 
-func (o *oneCall) WriteMessage([]byte) error {
+func (o *oneCall) WriteMessage(b []byte) error {
+	o.got = b
 	o.seen()
 	return o.sent
 }
@@ -103,7 +105,7 @@ func TestAnOldConnectionClosesOnlyAfterTheNewTokenIsAnswered(t *testing.T) {
 			ended := make(chan struct{})
 			go func() {
 				defer close(ended)
-				s.ServeNet(&oneCall{call: call, sent: c.sent, seen: func() { open("before the answer was sent") }, next: isClosed}, "h", "", func() {})
+				s.ServeNet(&oneCall{call: call, sent: c.sent, seen: func() { open("before the answer was sent") }, next: isClosed}, "h", rpc.RelayDoor, func() {})
 			}()
 			select {
 			case <-asked:
@@ -114,6 +116,55 @@ func TestAnOldConnectionClosesOnlyAfterTheNewTokenIsAnswered(t *testing.T) {
 			close(goOn)
 			<-ended
 			isClosed()
+		})
+	}
+}
+
+// A machine at the master's own door has its token with the account server never answering; over the relay it waits for its place there.
+func TestAMachineAtTheMastersOwnDoorDoesNotWaitOnTheAccountServer(t *testing.T) {
+	for _, c := range []struct {
+		name, door string
+		relayed    bool
+	}{{"own door", "10.0.0.2", false}, {"relay", rpc.RelayDoor, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			hang := make(chan struct{})
+			t.Cleanup(func() { close(hang) })
+			m := New(NewMemStore())
+			m.Relay = &Relay{Enroll: func(Device, string, bool) (map[string]any, error) {
+				if !c.relayed {
+					<-hang
+				}
+				return map[string]any{"device": "acct"}, nil
+			}}
+			s := rpc.NewServer(nil, "", 0, "network", t.Logf)
+			s.Net = m
+			Register(s, m, nil)
+			code, _, _ := m.Pair(time.Minute)
+			call, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "device.redeem", "params": map[string]any{
+				"code": code, "name": "a", "kind": "mac", "node": "n1", "enc_pub": "PUB", "request_id": "r"}})
+			o := &oneCall{call: call, seen: func() {}, next: func() {}}
+			ended := make(chan struct{})
+			go func() {
+				defer close(ended)
+				s.ServeNet(o, "h", c.door, func() {})
+			}()
+			select {
+			case <-ended:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the machine waits on the account server")
+			}
+			var answer struct {
+				Result struct {
+					Token string
+					Relay map[string]any
+				}
+			}
+			if err := json.Unmarshal(o.got, &answer); err != nil {
+				t.Fatal(err)
+			}
+			if r := answer.Result; r.Token == "" || (r.Relay["device"] == "acct") != c.relayed {
+				t.Fatalf("answered %s", o.got)
+			}
 		})
 	}
 }
