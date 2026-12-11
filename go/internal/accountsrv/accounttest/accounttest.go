@@ -28,9 +28,9 @@ type Device struct {
 type Server struct {
 	URL   string
 	Relay *relaytest.Relay
-	// NoList has the devices list answer an error.
-	NoList atomic.Bool
-	srv    *httptest.Server
+	// Fail, when it holds a func, is asked of each call: one it says true of is answered 503.
+	Fail atomic.Pointer[func(*http.Request) bool]
+	srv  *httptest.Server
 
 	mu      sync.Mutex
 	next    int
@@ -61,10 +61,6 @@ func Start() *Server {
 			"device": map[string]any{"id": d.ID, "key": d.Key, "owner": d.Owner}})
 	})
 	mux.HandleFunc("GET /v1/devices", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, _ *Device) {
-		if s.NoList.Load() {
-			reply(w, 503, map[string]any{"error": "unavailable"})
-			return
-		}
 		s.mu.Lock()
 		out := []map[string]any{}
 		for _, d := range s.devices {
@@ -126,7 +122,13 @@ func Start() *Server {
 		}
 		reply(w, 200, map[string]any{"token": d.ID + ":" + role, "expires_at": time.Now().Add(24 * time.Hour).Unix()})
 	}))
-	s.srv = httptest.NewServer(mux)
+	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f := s.Fail.Load(); f != nil && (*f)(r) {
+			reply(w, 503, map[string]any{"error": "unavailable"})
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	s.URL = s.srv.URL
 	return s
 }

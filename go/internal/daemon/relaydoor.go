@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -227,7 +228,8 @@ func (d *Daemon) relayKeys() []string {
 	return ownerKeys(ds)
 }
 
-// unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires.
+// unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires. It
+// tries until the device is removed, the daemon stops or this master leaves the cluster.
 func (d *Daemon) unenroll(device string) {
 	acct := d.accountDevice(device)
 	k, ok := accountsrv.Load(d.cfg.Home)
@@ -235,8 +237,25 @@ func (d *Daemon) unenroll(device string) {
 		return
 	}
 	go func() {
-		if err := accountsrv.New(k.Server).RemoveDevice(k.Key, acct); err != nil {
-			d.cfg.Log("relay: revoked device %s was not removed at the account server: %v", device, err)
+		c := accountsrv.New(k.Server)
+		for wait := time.Second; ; wait = min(2*wait, time.Minute) {
+			err := c.RemoveDevice(k.Key, acct)
+			if err == nil {
+				return
+			}
+			if wait == time.Second {
+				d.cfg.Log("relay: revoked device %s was not removed at the account server, which is asked again: %v", device, err)
+			}
+			select {
+			case <-d.stop:
+				return
+			case <-time.After(wait):
+			}
+			now, ok := accountsrv.Load(d.cfg.Home)
+			if !ok || now.Server != k.Server || now.Cluster != k.Cluster {
+				return
+			}
+			k = now
 		}
 	}()
 }

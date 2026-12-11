@@ -71,8 +71,14 @@ func AccountDevice(q Q, id string) (acct string, err error) {
 	return acct, err
 }
 
-// SetAccountDevice keeps acct as device id's id at the account server.
+// SetAccountDevice keeps acct as device id's id at the account server; an error when there is no such device.
 func SetAccountDevice(q Q, id, acct string) error {
-	_, err := q.Exec("UPDATE devices SET account_device = ? WHERE id = ?", acct, id)
-	return err
+	r, err := q.Exec("UPDATE devices SET account_device = ? WHERE id = ?", acct, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return errors.New("no such device: " + id)
+	}
+	return nil
 }

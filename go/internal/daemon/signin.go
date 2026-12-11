@@ -150,9 +150,13 @@ func (d *Daemon) startSignIn(code string) (any, error) {
 	return st, nil
 }
 
-// pollSignIn asks the account server every interval whether the person approved dc, and keeps the grant once they did.
+// pollSignIn asks the account server every interval whether the person approved dc, and keeps the grant once they did. A poll the
+// server did not answer is asked again until dc expires.
 func (d *Daemon) pollSignIn(c *accountsrv.Client, dc accountsrv.DeviceCode, pub string) {
 	every := time.Duration(cmp.Or(dc.Interval, 5)) * time.Second
+	d.signin.mu.Lock()
+	expires := d.signin.expires
+	d.signin.mu.Unlock()
 	for {
 		time.Sleep(every)
 		d.signin.mu.Lock()
@@ -170,8 +174,14 @@ func (d *Daemon) pollSignIn(c *accountsrv.Client, dc accountsrv.DeviceCode, pub 
 			continue
 		case err == nil:
 			err = d.keepGrant(g)
+		case !accountsrv.Refused(err) && time.Now().Before(expires):
+			continue
 		}
 		d.signin.mu.Lock()
+		if p := d.signin.pending; err != nil && (p == nil || p.DeviceCode != dc.DeviceCode) {
+			d.signin.mu.Unlock()
+			return // another sign-in took its place while this one was asked
+		}
 		d.signin.pending = nil
 		if err != nil {
 			d.signin.err = err.Error()
