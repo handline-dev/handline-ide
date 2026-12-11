@@ -80,3 +80,6 @@ export const retryDelay = (_count: number, e: unknown) => {
   const f = classify(e);
   return f.kind === 'busy' ? f.retryAfterMs : 1000;
 };
+
+/** The daemon said no: the same call again cannot help. */
+export const isRefused = (e: unknown): boolean => classify(e).kind === 'refused';

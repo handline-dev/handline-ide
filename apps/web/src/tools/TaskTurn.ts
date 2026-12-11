@@ -2,7 +2,13 @@ import { isPerson } from '@handline/app-core/shared';
 import type { ActivityItem } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import type { Reply } from '#src/tools/TaskComment.tsx';
+import { undoSeconds } from '#src/ui/held.ts';
 import { keptScroll } from '#src/ui/keptScroll.ts';
+
+/** How long a page follows its end after the founder adds to it, past the time an answer is held for Undo: until the daemon's answer is drawn. */
+const FOLLOW_MS = 10_000;
+/** Ends the follow toBottom started, if any. */
+let unfollow = () => {};
 
 export const GO_TURN = 'handline:go-turn';
 
@@ -72,6 +78,7 @@ export function withOpenTurn(
 
 /** The task's open turn row brought into view, in the task's own tab. */
 export function goToTurn(task: number, behavior: ScrollBehavior = 'smooth') {
+  unfollow();
   document.querySelector(`[data-task-scroll="${task}"] [data-turn-open]`)?.scrollIntoView({ block: 'center', behavior });
 }
 
@@ -79,15 +86,30 @@ export function goToTurn(task: number, behavior: ScrollBehavior = 'smooth') {
 export function showComment(id: number, behavior: ScrollBehavior = 'smooth') {
   const el = document.querySelector(`[data-comment="${id}"]`);
   if (!el) return;
+  unfollow();
   el.scrollIntoView({ block: 'center', behavior });
   el.classList.add('ring-2', 'ring-warning');
   setTimeout(() => el.classList.remove('ring-2', 'ring-warning'), 1500);
 }
 
-/** After the founder comments: the page goes to its end, where the new comment is, once it is drawn. */
+/** After the founder adds a comment or an answer: the page goes to its end and stays there as the entry is drawn and its readers come
+ * in, until the founder scrolls or presses in it. */
 export function toBottom(id: number) {
-  setTimeout(() => {
-    const el = document.querySelector(`[data-task-scroll="${id}"]`);
-    el?.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, 50);
+  unfollow();
+  const el = document.querySelector(`[data-task-scroll="${id}"]`);
+  if (!el) return;
+  const grown = new ResizeObserver(() => el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }));
+  grown.observe(el);
+  for (const c of el.children) grown.observe(c);
+  // The jump button floats over the scroller, beside it: a press on it counts.
+  const host = el.parentElement ?? el;
+  const touched = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+  const stop = () => {
+    grown.disconnect();
+    clearTimeout(timer);
+    for (const type of touched) host.removeEventListener(type, stop);
+  };
+  const timer = setTimeout(stop, undoSeconds.get() * 1000 + FOLLOW_MS);
+  for (const type of touched) host.addEventListener(type, stop, { passive: true });
+  unfollow = stop;
 }

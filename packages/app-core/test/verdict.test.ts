@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { verdictOf } from '#src/verdict.ts';
+import { pendingVerdictRow, verdictOf } from '#src/verdict.ts';
 
 const pop = (at: string, who = 'human → ui') => ({ kind: 'turn', turn: 'pop', at, who, text: '', comment: null });
 const task = (review: object, ...timeline: object[]) =>
@@ -23,4 +23,19 @@ test('verdictOf: none while it waits, for an automatic OK, or with no turn of th
   assert.equal(verdictOf(task({ ok: true, auto: true }, last), 'human'), null);
   assert.equal(verdictOf(task({}, last), 'human'), null);
   assert.equal(verdictOf(task({ redo: 1 }, earlier, other), 'human'), null);
+});
+
+test('pendingVerdictRow: the answer pressed, until the task as read has it or it is taken back', () => {
+  const at = '2026-01-01T10:05:00Z';
+  const row = (t: never, given?: { ok: boolean; at: string; said: string }) =>
+    pendingVerdictRow(t, { me: 'human', nameOf: (k) => k.toUpperCase(), given });
+  const waiting = task({ ready: true, land_by: 'lander' });
+  const no = { ok: false, at, said: 'smaller' };
+  assert.equal(row(waiting), null);
+  const ok = row(waiting, { ok: true, at, said: '' });
+  assert.deepEqual([ok?.kind, ok?.line], ['event', 'You handed it to LANDER']);
+  const back = row(waiting, no);
+  assert.deepEqual([back?.kind, back?.who, back?.note, back?.readers], ['comment', 'human', 'smaller', undefined]);
+  const sent = task({ redo: 1, land_by: 'lander' }, pop(at));
+  assert.equal(row(sent, no), null);
 });

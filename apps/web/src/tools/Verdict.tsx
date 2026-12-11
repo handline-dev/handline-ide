@@ -1,51 +1,52 @@
 // The founder's verdict on a Ready task: Send back or Approve, held a few seconds so it can be undone, then what they answered.
 import { lineCommentsText, redoLabel, verdictOf } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { useVerdict } from '@handline/app-data';
+import { isRefused, useData, usePendingVerdicts, useVerdict } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { Check, Undo2 } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { clock } from '#src/format/time.ts';
 import { note } from '#src/tools/Review.tsx';
+import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { hold, useHeld, verdictKey } from '#src/ui/held.ts';
+import { undoable } from '#src/ui/held.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** A Send back's words by what they answer, until it is sent. */
 const notes = new Map<string, string>();
 
-/** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `text` read as it goes), `approve`. */
+/** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `note` read as it goes), `approve`. */
 export function useVerdictPress(t: TaskDetail) {
-  const v = useVerdict(t.id);
-  const key = verdictKey(v.daemon, t.id);
-  const asked = t.review?.comment ?? 0;
-  const press = (send: () => Promise<unknown>, { ok }: { ok: boolean }) =>
-    hold({
-      key,
-      value: ok ? 'ok' : 'redo',
-      label: `T${t.id} ${ok ? 'approved' : 'sent back'}`,
-      send,
-      refresh: v.refresh,
-      stale: () => {
-        const now = v.review();
-        if (now === undefined) return `T${t.id} unreadable · answer not sent`;
-        return now?.ready && now.comment === asked ? null : `T${t.id} changed · answer not sent`;
-      },
-      failed: sayRefusal,
-    });
-  const sendBack = (words: string, text = () => words, then = () => {}) => {
-    notes.set(key, words); // until it is sent: an Undo or a refusal gives the words back
-    press(
-      () =>
-        v.redo(asked, text()).then(() => {
-          notes.delete(key);
-          then();
-        }),
-      { ok: false },
+  const { daemon } = useData();
+  const { answer } = useVerdict(t.id);
+  const key = `${daemon}:${t.id}`;
+  const press = (p: { ok: boolean; said?: string; note?: () => string; then?: () => void }) => {
+    answer({
+      ok: p.ok,
+      ready: t.review?.comment ?? 0,
+      said: p.said ?? '',
+      note: p.note,
+      confirm: () => undoable(`T${t.id} ${p.ok ? 'approved' : 'sent back'}`),
+    }).then(
+      (sent) => sent && p.then?.(),
+      (e) => isRefused(e) && sayRefusal(e),
     );
+    toBottom(t.id);
   };
-  return { key, sendBack, approve: () => press(() => v.ok(asked), { ok: true }) };
+  const sendBack = (words: string, note = () => words, then = () => {}) => {
+    notes.set(key, words); // until it is sent: an Undo or a refusal gives the words back
+    press({
+      ok: false,
+      said: note(),
+      note,
+      then: () => {
+        notes.delete(key);
+        then();
+      },
+    });
+  };
+  return { key, sendBack, approve: () => press({ ok: true }) };
 }
 
 /** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
@@ -66,10 +67,10 @@ export function Verdict({
   const me = useMe();
   const { key, sendBack, approve } = useVerdictPress(t);
   const drafts = useLineDrafts(taskPlace(t.id));
-  const waiting = useHeld(key);
+  const pending = usePendingVerdicts().get(t.id);
   const n = drafts.list.length;
-  const given = waiting ? { ok: waiting.value === 'ok', at: waiting.at } : verdictOf(t, me);
-  if (given) return <Given {...given} />;
+  const given = pending ?? verdictOf(t, me);
+  if (given) return <Given ok={given.ok} at={given.at} />;
   if (!t.review?.ready) return null;
   const redo = () =>
     void note({

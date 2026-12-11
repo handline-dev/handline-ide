@@ -5,8 +5,8 @@ import { outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { isPerson } from '@handline/app-core/shared';
-import { activityOf, askRowOf, foundersTurn, taskOutcome, turnChain, type ActivityItem } from '@handline/app-core/tasks';
-import { useNameOf, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
+import { activityOf, askRowOf, foundersTurn, pendingVerdictRow, taskOutcome, turnChain, type ActivityItem } from '@handline/app-core/tasks';
+import { useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
 import { CommentRow, EventRow, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
 import { ChevronRight, Play } from 'lucide-react';
@@ -65,6 +65,7 @@ export function TaskTab({
   const seat = useSeat(q.data?.to ?? undefined);
   const me = useMe();
   const nameOf = useNameOf();
+  const given = usePendingVerdicts().get(id);
   useTaskSeen(id);
   const scroller = useRef<HTMLDivElement>(null);
   // The comment the box below answers, picked by Reply or a comment's Reference.
@@ -111,7 +112,10 @@ export function TaskTab({
   const chain = turnChain(t, me, nameOf);
   const turn = t.turns?.at(-1);
   const listed = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
-  const { items, open: openRow } = mine ? withOpenTurn(listed, t, { me, nameOf }) : { items: listed, open: undefined };
+  const { items: read, open: openRow } = mine ? withOpenTurn(listed, t, { me, nameOf }) : { items: listed, open: undefined };
+  // An answer pressed shows as the newest row at once, until the task as read has it.
+  const pending = pendingVerdictRow(t, { me, nameOf, given });
+  const items = pending ? [...read, pending] : read;
   const askRow = askRowOf(items, t.review?.comment);
   const activity = (bare = false) => (
     <Activity

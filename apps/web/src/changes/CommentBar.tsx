@@ -7,6 +7,7 @@ import { useChatActions, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { useState, type ReactNode } from 'react';
 import { agentPlace, taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
+import { toBottom } from '#src/tools/TaskTurn.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Who } from '#src/ui/Who.tsx';
@@ -45,6 +46,7 @@ export function TaskCommentBar({ task }: { task: number }) {
     // What is sent is what is dropped once it went: a draft written while the send is on its way stays for the next one.
     const sent = drafts.now();
     setBusy(true);
+    toBottom(task);
     try {
       await add.mutateAsync({ task, text: lineCommentsText(sent, { readWith }) });
     } catch (e) {
