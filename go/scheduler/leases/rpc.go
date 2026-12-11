@@ -15,7 +15,7 @@ func Register(s *rpc.Server, m *Manager) {
 		method rpc.Method
 	}{
 		{"lease.take", rpc.Method{Waits: true, Handler: m.take}},
-		{"lease.release", rpc.Method{Handler: m.release}},
+		{"lease.release", rpc.Method{Waits: true, Handler: m.release}},
 		{"lease.extend", rpc.Method{Handler: m.extend}},
 		{"lease.get", rpc.Method{Read: true, Handler: m.get}},
 	} {

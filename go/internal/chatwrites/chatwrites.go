@@ -34,7 +34,7 @@ func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Run
 	w := &writes{e, tell, attachments.New(e.Home), runs, spoke}
 	s.Register("chat.send", rpc.Method{Waits: true, Handler: w.send, Refresh: w.refreshSend})
 	s.Register("chat.send_now", rpc.Method{Waits: true, Handler: w.sendNow})
-	s.Register("chat.cancel", rpc.Method{Handler: w.cancel})
+	s.Register("chat.cancel", rpc.Method{Waits: true, Handler: w.cancel})
 	s.Register("chat.seen", rpc.Method{Handler: w.seen})
 	s.Register("chat.seen_all", rpc.Method{Handler: w.seenAll})
 	s.Register("inbox.mark_read", rpc.Method{Handler: w.markRead})

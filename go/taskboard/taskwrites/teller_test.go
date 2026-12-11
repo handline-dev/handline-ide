@@ -24,6 +24,7 @@ type fakeTeller struct {
 	deny      string
 	after     func() string // the telling that follows the commit of an ask, when set
 	handed    []Handover
+	beside    bool     // Background runs off the caller, as the daemon's does; else before it returns, so a test sees its effect
 	passed    []string // PassedPause's agents
 	edited    []Edited
 	notified  []db.Notice
@@ -59,8 +60,14 @@ func (f *fakeTeller) CommentChanged(tid, mid int64, by, what, text string, now b
 func (f *fakeTeller) SayOnTask(*sql.Tx, int64, string, string) (bool, string, func(), error) {
 	return true, "said", func() {}, nil
 }
-func (f *fakeTeller) Background(_ string, fn func()) { go fn() }
-func (f *fakeTeller) PassedPause(agent string)       { f.passed = append(f.passed, f.n(agent)) }
+func (f *fakeTeller) Background(_ string, fn func()) {
+	if f.beside {
+		go fn()
+		return
+	}
+	fn()
+}
+func (f *fakeTeller) PassedPause(agent string) { f.passed = append(f.passed, f.n(agent)) }
 func (f *fakeTeller) QueueDelivered(tid int64, by string, queued bool) string {
 	f.queued = append(f.queued, fmt.Sprintf("T%d %s %v", tid, f.n(by), queued))
 	return fmt.Sprintf("delivered T%d", tid)

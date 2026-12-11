@@ -90,7 +90,7 @@ func TestNewReturnsBeforeTheOwnerIsTold(t *testing.T) {
 	t.Parallel()
 	db, mk := discardEnv(t)
 	release, told := make(chan struct{}), make(chan struct{})
-	f := &fakeTeller{after: func() string {
+	f := &fakeTeller{beside: true, after: func() string {
 		<-release // a closed owner's session starts here and the telling waits on it
 		close(told)
 		return "delivered"

@@ -564,6 +564,7 @@ func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to str
 }
 
 // sayLinked is a comment's tell to reader, kept as its tell of comment mid before it is typed, so what it is typed with can read the link.
+// It is typed off the caller: reader's session may have to start first.
 func (e *Env) sayLinked(q db.Q, reader, line string, mid int64) {
 	if actor.IsPerson(reader) {
 		return
@@ -571,7 +572,7 @@ func (e *Env) sayLinked(q db.Q, reader, line string, mid int64) {
 	to := must(paths.Reaches(q, reader))
 	rid := e.queueSay(q, to, line)
 	e.linkCommentTell(q, mid, reader, rid)
-	e.Push(q, to, rid)
+	e.background(fmt.Sprintf("telling %s about comment %d", to, mid), func() { e.Push(e.DB, to, rid) })
 }
 
 // readyBelow is whether row is Ready for the founder (by) now; then the agent below their turn is made its holder, which answers their comment.

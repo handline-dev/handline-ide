@@ -337,7 +337,7 @@ func (e *commentRun) told() string {
 }
 
 // after is what the committed comment leaves: the new assignee and the turn told, then the comment to the rest it concerns, each told
-// once. Its lines go on the reply.
+// once. Its lines go on the reply; what adds none runs off the call, as it may wake an agent.
 func (e *commentRun) after(out map[string]any, err error) {
 	if err != nil {
 		return
@@ -350,7 +350,8 @@ func (e *commentRun) after(out map[string]any, err error) {
 		return
 	}
 	if e.sent != nil {
-		e.tell.CommentChanged(e.tid, e.added, e.me, "added", e.told(), e.now, e.sent.after(e.tell))
+		e.tell.Background("a comment's send back", func() { e.sent.after(e.tell) })
+		e.tell.CommentChanged(e.tid, e.added, e.me, "added", e.told(), e.now, e.sent.carriers())
 		return
 	}
 	var skip []string // agents another delivery already carries the comment to
@@ -370,7 +371,7 @@ func (e *commentRun) after(out map[string]any, err error) {
 		return
 	}
 	if e.popped != nil {
-		e.popped.tell(e.tell)
+		e.tell.Background("a comment's turn ended", func() { e.popped.tell(e.tell) })
 		if e.popped.Done == nil && e.popped.Asked != nil && e.popped.Asked.OK {
 			skip = append(skip, e.popped.To) // the task's return to it carries the comment
 		}

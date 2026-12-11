@@ -21,7 +21,6 @@ import (
 // CancelVerdict is what a request the founder cancels says it was closed under.
 const CancelVerdict = "withdrawn by the founder"
 
-// Register adds the task writes to the server's table.
 // Teller is what follows a write once it has committed: the typed says and the deliveries after its commit
 // (the supervisor's telling layer). A nil Teller tells nothing.
 type Teller interface {
@@ -88,31 +87,38 @@ type Pages interface {
 	Open(agent string) bool
 }
 
+// toQueued and toDraft are what queueMethod makes of a task.
+const (
+	toQueued = true
+	toDraft  = false
+)
+
+// Register adds the task writes to the server's table. One that tells an agent may wake its session first, so it Waits.
 func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages Pages) {
-	s.Register("task.discard", rpc.Method{Handler: discardMethod(home, tell)})
-	s.Register("task.withdraw", rpc.Method{Handler: withdrawMethod(home, tell)})
-	s.Register("task.queue", rpc.Method{Handler: queueMethod(home, tell, true)})
-	s.Register("task.draft", rpc.Method{Handler: queueMethod(home, tell, false)})
+	s.Register("task.discard", rpc.Method{Waits: true, Handler: discardMethod(home, tell)})
+	s.Register("task.withdraw", rpc.Method{Waits: true, Handler: withdrawMethod(home, tell)})
+	s.Register("task.queue", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toQueued)})
+	s.Register("task.draft", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toDraft)})
 	s.Register("task.progress", rpc.Method{Handler: progress})
 	s.Register("task.reason", rpc.Method{Handler: reasonMethod})
 	s.Register("progress.get", rpc.Method{Handler: progressGet})
 	s.Register("task.begin", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) { return begin(c, p) }})
-	s.Register("task.handoff", rpc.Method{Handler: handoffMethod(home, tell)})
-	s.Register("task.turn.pop", rpc.Method{Handler: turnPopMethod(home, tell)})
-	s.Register("task.new", rpc.Method{Handler: newMethod(home, tell)})
-	s.Register("task.edit", rpc.Method{Handler: editMethod(home, tell)})
-	s.Register("task.ok", rpc.Method{Handler: okMethod(home, tell)})
-	s.Register("task.redo", rpc.Method{Handler: redoMethod(home, tell)})
+	s.Register("task.handoff", rpc.Method{Waits: true, Handler: handoffMethod(home, tell)})
+	s.Register("task.turn.pop", rpc.Method{Waits: true, Handler: turnPopMethod(home, tell)})
+	s.Register("task.new", rpc.Method{Waits: true, Handler: newMethod(home, tell)})
+	s.Register("task.edit", rpc.Method{Waits: true, Handler: editMethod(home, tell)})
+	s.Register("task.ok", rpc.Method{Waits: true, Handler: okMethod(home, tell)})
+	s.Register("task.redo", rpc.Method{Waits: true, Handler: redoMethod(home, tell)})
 	s.Register("task.start", rpc.Method{Handler: start})
-	s.Register("task.reopen", rpc.Method{Handler: reopenMethod(home, tell)})
-	s.Register("task.done", rpc.Method{Handler: doneMethod(home, tell, decide)})
+	s.Register("task.reopen", rpc.Method{Waits: true, Handler: reopenMethod(home, tell)})
+	s.Register("task.done", rpc.Method{Waits: true, Handler: doneMethod(home, tell, decide)})
 	s.Register("task.request", rpc.Method{Handler: requestMethod(home)})
-	s.Register("task.release", rpc.Method{Handler: releaseMethod(home, tell)})
-	s.Register("task.wait", rpc.Method{Handler: waitMethod(home, tell)})
-	s.Register("task.merge", rpc.Method{Handler: mergeMethod(home, tell)})
-	s.Register("task.comment.add", rpc.Method{Handler: commentAdd(home, tell, pages)})
-	s.Register("task.comment.edit", rpc.Method{Handler: commentEdit(home, tell)})
-	s.Register("task.comment.delete", rpc.Method{Handler: commentDelete(tell)})
+	s.Register("task.release", rpc.Method{Waits: true, Handler: releaseMethod(home, tell)})
+	s.Register("task.wait", rpc.Method{Waits: true, Handler: waitMethod(home, tell)})
+	s.Register("task.merge", rpc.Method{Waits: true, Handler: mergeMethod(home, tell)})
+	s.Register("task.comment.add", rpc.Method{Waits: true, Handler: commentAdd(home, tell, pages)})
+	s.Register("task.comment.edit", rpc.Method{Waits: true, Handler: commentEdit(home, tell)})
+	s.Register("task.comment.delete", rpc.Method{Waits: true, Handler: commentDelete(tell)})
 	s.Register("task.comment.recipients", rpc.Method{Handler: commentRecipients(tell)})
 	s.Register("task.seen", rpc.Method{Handler: seenMethod})
 	s.Register("task.send_now", rpc.Method{Handler: sendNowMethod(tell)})

@@ -207,7 +207,8 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if err != nil {
 			return nil, err
 		}
-		tell.CommentChanged(tid, comment, me, "added", note, atTurnEnd, sent.after(tell))
+		sent.after(tell)
+		tell.CommentChanged(tid, comment, me, "added", note, atTurnEnd, sent.carriers())
 		return out, nil
 	}
 }
@@ -227,18 +228,25 @@ type sentBack struct {
 	skip   []string
 }
 
-// after tells the Send back and answers the agents its deliveries carry the note to.
-func (s *sentBack) after(tell Teller) []string {
+// carriers are the agents the Send back's deliveries carry the note to.
+func (s *sentBack) carriers() []string {
+	if s.popped != nil {
+		return []string{s.popped.To}
+	}
+	return s.skip
+}
+
+// after tells the Send back.
+func (s *sentBack) after(tell Teller) {
 	if s.popped != nil {
 		s.popped.tell(tell)
-		return []string{s.popped.To}
+		return
 	}
 	s.h.After = s.asked.After
 	tell.HandedOver(s.h)
 	if s.notes != nil {
 		tell.Notified(s.notes)
 	}
-	return s.skip
 }
 
 // sendBack is the founder's Send back of task tid, Ready (or gone on without them: skipped) as r, with their comment (note): the Redo

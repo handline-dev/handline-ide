@@ -19,7 +19,7 @@ type Emit func(topic, typ string, data map[string]any) error
 // Register adds access.grant, access.revoke, access.list and access.rule_remove. live gives the agent's running session a folder at once and says whether it
 // did (nil never does); a grant it did not give applies from the next session.
 func Register(srv *rpc.Server, home string, emit Emit, live func(agent, dir string) bool) {
-	srv.Register("access.grant", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+	srv.Register("access.grant", rpc.Method{Waits: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		agent, path, err := agentPath(home, p)
 		if err != nil {
 			return nil, err

@@ -85,6 +85,8 @@ func (wiredPorts) DeliveryBlock(db.Q, string) (string, bool)      { return "", f
 
 func tellDaemon(t *testing.T, ports bool) (*Daemon, *typedAt) {
 	t.Helper()
+	supervisor.RunInline = true // before the daemon starts, and back once it has closed
+	t.Cleanup(func() { supervisor.RunInline = false })
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	home := t.TempDir()
 	live := map[string]bool{}

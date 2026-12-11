@@ -108,15 +108,16 @@ type Env struct {
 	Wait time.Duration
 }
 
-// Register adds the methods the Env has the ports for.
+// Register adds the methods the Env has the ports for. One that starts, wakes or closes a session, or waits behind one that does, Waits;
+// session.interrupt does not, so a message sent right after a Stop is handled after it.
 func Register(s *rpc.Server, e *Env) {
 	if e.Controls != nil {
-		s.Register("session.start", rpc.Method{Handler: e.start})
-		s.Register("session.wake", rpc.Method{Handler: e.wake})
-		s.Register("session.restart", rpc.Method{Handler: e.restart})
-		s.Register("session.compact", rpc.Method{Handler: e.compact})
+		s.Register("session.start", rpc.Method{Waits: true, Handler: e.start})
+		s.Register("session.wake", rpc.Method{Waits: true, Handler: e.wake})
+		s.Register("session.restart", rpc.Method{Waits: true, Handler: e.restart})
+		s.Register("session.compact", rpc.Method{Waits: true, Handler: e.compact})
 		s.Register("session.park", rpc.Method{Handler: e.verb("session.park", e.Controls.Park)})
-		s.Register("session.stop", rpc.Method{Handler: e.stop})
+		s.Register("session.stop", rpc.Method{Waits: true, Handler: e.stop})
 	}
 	if e.Controls != nil && e.Roster != nil {
 		s.Register("agent.create", rpc.Method{Waits: true, Handler: e.create, Refresh: func(_ *rpc.Conn, reply map[string]any) error {
@@ -130,16 +131,16 @@ func Register(s *rpc.Server, e *Env) {
 		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
 	}
 	if e.Move != nil {
-		s.Register("agent.move", rpc.Method{Handler: e.move})
+		s.Register("agent.move", rpc.Method{Waits: true, Handler: e.move})
 	}
 	if e.MoveNow != nil {
-		s.Register("agent.move_now", rpc.Method{Handler: e.moveNow})
+		s.Register("agent.move_now", rpc.Method{Waits: true, Handler: e.moveNow})
 	}
 	if e.CancelMove != nil {
-		s.Register("agent.move_cancel", rpc.Method{Handler: e.moveCancel})
+		s.Register("agent.move_cancel", rpc.Method{Waits: true, Handler: e.moveCancel})
 	}
 	if e.SwitchNow != nil {
-		s.Register("agent.switch_now", rpc.Method{Handler: e.switchNow})
+		s.Register("agent.switch_now", rpc.Method{Waits: true, Handler: e.switchNow})
 	}
 	if e.DB != nil {
 		s.Register("agent.unstall", rpc.Method{Waits: true, Handler: e.unstall})

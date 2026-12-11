@@ -74,7 +74,7 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("setting.set", rpc.Method{Waits: true, Handler: e.settingSetMethod}) // a device's value waits for its Mac app
 	s.Register("proposal.propose", rpc.Method{Handler: e.proposeMethod})
 	s.Register("proposal.apply_now", rpc.Method{Waits: true, Handler: e.applyNowMethod})
-	s.Register("proposal.withdraw", rpc.Method{Handler: e.withdrawMethod})
+	s.Register("proposal.withdraw", rpc.Method{Waits: true, Handler: e.withdrawMethod}) // behind a held change, which may be closing a session
 	s.Register("proposal.stop", rpc.Method{Handler: e.stopMethod})
 	s.Register("agent.retire", rpc.Method{Waits: true, Handler: e.retireMethod})
 	s.Register("agent.rename", rpc.Method{Waits: true, Handler: e.renameMethod})

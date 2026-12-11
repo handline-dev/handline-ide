@@ -155,8 +155,10 @@ func (a *assigned) after(tell Teller) (skip []string, tail string) {
 		a.moved.After = a.asked.After
 		return []string{a.moved.To}, tell.HandedOver(*a.moved)
 	case a.edited != nil:
-		tell.Edited(*a.edited)
-		tell.Notified(a.notes)
+		tell.Background("a comment's new assignee", func() {
+			tell.Edited(*a.edited)
+			tell.Notified(a.notes)
+		})
 	}
 	return nil, ""
 }
