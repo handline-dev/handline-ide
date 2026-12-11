@@ -298,12 +298,15 @@ func (m *Manager) Redeem(c, name, kind, node, remote string) (token string, d De
 // ("" on the local socket, where any code redeems). Replaces is the device id the client held for this daemon before.
 type Redeeming struct {
 	Code, Name, Kind, Node, Machine, Remote, Door, Replaces string
+	// CloseOld, when set, is given what closes the old token's connections, to run once the new token is answered: a machine whose link
+	// drops before it keeps the new token reads the refusal of the old one as having been removed. nil closes them at once.
+	CloseOld func(closeAll func())
 }
 
 // RedeemReplacing is Redeem through a door, for a client that may have held r.Replaces for this daemon: when that is its person's device
-// (no machine's), it is revoked in the same write that adds the new one, and its connections close; replaced says whether it went.
-// A machine of the code's person that joins again (its node id, or its machine) keeps its device and node: the old token's connections
-// close. pairing is the id device.pair gave the code.
+// (no machine's), it is revoked in the same write that adds the new one, and its connections close (r.CloseOld); replaced says whether it
+// went. A machine of the code's person that joins again (its node id, or its machine) keeps its device and node: the old token's
+// connections close. pairing is the id device.pair gave the code.
 func (m *Manager) RedeemReplacing(r Redeeming) (token string, d Device, pairing string, replaced bool, err error) {
 	token, d, pairing, replaced, err = m.redeem(r)
 	if err != nil {
@@ -317,18 +320,47 @@ func (m *Manager) RedeemReplacing(r Redeeming) (token string, d Device, pairing 
 	if d.Node != "" {
 		gone = append(gone, d.ID) // a new device has none; a machine that joined again drops its old token's
 	}
-	m.mu.Lock()
-	var closers []func()
-	for _, id := range gone {
-		closers = append(closers, m.openLocked(id)...)
-		delete(m.conns, id)
-		delete(m.ports, id)
-	}
-	m.mu.Unlock()
-	for _, f := range closers {
-		f()
+	closeAll := m.closerOf(gone)
+	if r.CloseOld != nil {
+		r.CloseOld(closeAll)
+	} else {
+		closeAll()
 	}
 	return token, d, pairing, replaced, nil
+}
+
+// closerOf is what closes the connections devices ids have open now, and none they open later. Until it runs they are still the
+// device's (Live): a connection taken out sooner would be answered unpaired on its next call.
+func (m *Manager) closerOf(ids []string) func() {
+	type open struct {
+		of    map[string]map[int]func()
+		id    string
+		n     int
+		close func()
+	}
+	var old []open
+	m.mu.Lock()
+	for _, of := range []map[string]map[int]func(){m.conns, m.ports} {
+		for _, id := range ids {
+			for n, f := range of[id] {
+				old = append(old, open{of, id, n, f})
+			}
+		}
+	}
+	m.mu.Unlock()
+	return func() {
+		m.mu.Lock()
+		for _, o := range old {
+			delete(o.of[o.id], o.n)
+			if len(o.of[o.id]) == 0 {
+				delete(o.of, o.id)
+			}
+		}
+		m.mu.Unlock()
+		for _, o := range old {
+			o.close()
+		}
+	}
 }
 
 func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, replaced bool, err error) {

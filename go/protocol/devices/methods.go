@@ -2,6 +2,7 @@ package devices
 
 import (
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/kit/actor"
@@ -107,7 +108,11 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		}
 		replaces, _ := p["replaces"].(string)
 		token, d, pairing, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: kind, Node: node, Machine: machine,
-			Remote: c.Remote, Door: c.Door, Replaces: replaces})
+			Remote: c.Remote, Door: c.Door, Replaces: replaces, CloseOld: func(closeAll func()) {
+				closeOnce := sync.OnceFunc(closeAll)
+				c.AfterReply(closeOnce)
+				c.OnClose(closeOnce) // the answer could not be sent: the old token is dead either way
+			}})
 		if err != nil {
 			return nil, err
 		}
