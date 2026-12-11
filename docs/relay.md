@@ -74,5 +74,12 @@ master's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/r
   receiver ends a stream whose count differs, or that the sender no longer holds though it saw it (a dropped close),
   and closes at the sender one it does not hold. A side sends its opens in the order of their ids. `gone`, the peer leaving or the link ending ends the session and its
   streams; the dialer opens a new one.
+- **The app on a joined Mac:** a device has one place on the relay, and the Mac's runner holds it, so the app goes through the
+  runner: while a home is a runner its daemon listens on `127.0.0.1` at the port of its `-listen` and passes each
+  connection, byte for byte, to a new stream to the master. It takes one only while the runner's own link is over the
+  relay, and closes it at once otherwise.
+- **The relay is the last resort:** for 10 seconds after a direct link ends only the direct door is dialed, and a runner
+  linked over the relay asks the direct doors every minute: once the master answers at one, the relayed link ends, with the
+  app's streams, and both go direct.
 - **Text only:** on a relayed stream the master answers the board, chat, terminal, files and diffs, and a Ready's
   pictures; live screens and agent web pages answer `same network only`.

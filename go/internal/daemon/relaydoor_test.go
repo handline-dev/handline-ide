@@ -18,7 +18,7 @@ import (
 )
 
 // startSignedIn is a master signed in at a test account server, its relay door open.
-func startSignedIn(t *testing.T) (*Daemon, *accounttest.Server) {
+func startSignedIn(t *testing.T, set ...func(*Config)) (*Daemon, *accounttest.Server) {
 	t.Helper()
 	t.Setenv("HANDLINE_AGENT", "")
 	as := accounttest.Start()
@@ -26,6 +26,9 @@ func startSignedIn(t *testing.T) (*Daemon, *accounttest.Server) {
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = fakeAuth{key: "k", agent: "a"}
 	cfg.AccountServer = as.URL
+	for _, f := range set {
+		f(&cfg)
+	}
 	d, err := Start(cfg)
 	if err != nil {
 		t.Fatal(err)

@@ -89,21 +89,44 @@ func (r *Runner) doors() []NodeDoor {
 
 // lookForMaster asks each of the owner's other machines at once at its door, pinned to its fingerprint, who is master there, and
 // obeys the highest one not below the master obeyed now. Only a master listens, so only a master answers.
-func (r *Runner) lookForMaster() {
-	m := r.master()
+func (r *Runner) lookForMaster() { r.masterAnswers(r.otherDoors(), nil) }
+
+// otherDoors is the doors of the owner's other machines.
+func (r *Runner) otherDoors() []hlclient.Door {
 	var asks []hlclient.Door
 	for _, d := range r.doors() {
 		if d.Node != r.self() {
 			asks = append(asks, hlclient.Door{Node: d.Node, Addr: d.Addr, FP: d.FP})
 		}
 	}
-	best, says, ok := hlclient.Highest(asks, m.Token, Client+"-ask")
-	if !ok || best.Addr == m.Addr && best.FP == m.Fingerprint || says.Node != m.Node && !says.Above(m.Number, m.Node) {
-		return
+	return asks
+}
+
+// masterAnswers asks doors at once and is whether a master not below the one obeyed answers at one; it is obeyed there from then on,
+// unless over closed meanwhile.
+func (r *Runner) masterAnswers(doors []hlclient.Door, over <-chan struct{}) bool {
+	best, says, ok := hlclient.Highest(doors, r.master().Token, Client+"-ask")
+	m := r.master() // as it is after the wait for the answers
+	if !ok {
+		return false
+	}
+	select {
+	case <-over:
+		return false
+	case <-r.stop:
+		return false
+	default:
+	}
+	if _, err := r.heard(m, says); err != nil {
+		return false
+	}
+	if best.Addr == m.Addr && best.FP == m.Fingerprint {
+		return true
 	}
 	r.cfg.Log("runner: %s is master number %d now, at %s", best.Node, says.Number, best.Addr)
 	m.Addr, m.Fingerprint, m.Node, m.Number = best.Addr, best.FP, best.Node, says.Number
 	r.obey(m)
+	return true
 }
 
 // self is this machine's node id.

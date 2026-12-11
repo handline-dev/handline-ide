@@ -19,16 +19,16 @@ import (
 // ErrNoRelay is a home with no place on the relay: it joined before its master signed in, or the master never did.
 var ErrNoRelay = errors.New("no place on the relay: the machine joined before its master signed in, or the master never did")
 
-// relayWait bounds a dial over the relay: the link, the session with the master and the WebSocket's handshake.
-const relayWait = 30 * time.Second
+// RelayWait bounds a dial over the relay: the link, the session with the master and the WebSocket's handshake.
+const RelayWait = 30 * time.Second
 
 var (
 	dialersMu sync.Mutex
 	dialers   = map[string]*relay.Dialer{} // by home and device at the account server: one link to the relay per home
 )
 
-// relayDialer is home's dialer to its master over the relay, trusting the owner machines' keys its join keeps.
-func relayDialer(home string) (*relay.Dialer, error) {
+// RelayDialer is home's dialer to its master over the relay until LetRelayGo, trusting the owner machines' keys its join keeps.
+func RelayDialer(home string) (*relay.Dialer, error) {
 	k, ok := accountsrv.Load(home)
 	if !ok {
 		return nil, ErrNoRelay
@@ -84,7 +84,7 @@ func decodeKeys(in []string) [][]byte {
 // DialRelayDoor opens path on the master's door over the relay, as DialDoor does at its address: for a machine whose master is on
 // another network. ErrNoRelay when home has no place on the relay.
 func DialRelayDoor(home, path string, header http.Header) (*websocket.Conn, error) {
-	d, err := relayDialer(home)
+	d, err := RelayDialer(home)
 	if err != nil {
 		return nil, err
 	}
@@ -92,9 +92,9 @@ func DialRelayDoor(home, path string, header http.Header) (*websocket.Conn, erro
 }
 
 func dialOver(d *relay.Dialer, path string, header http.Header) (*websocket.Conn, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), relayWait)
+	ctx, cancel := context.WithTimeout(context.Background(), RelayWait)
 	defer cancel()
-	wd := websocket.Dialer{NetDialContext: d.DialContext, HandshakeTimeout: relayWait}
+	wd := websocket.Dialer{NetDialContext: d.DialContext, HandshakeTimeout: RelayWait}
 	ws, resp, err := wd.DialContext(ctx, "ws://master"+path, header)
 	if resp != nil && resp.Body != nil {
 		resp.Body.Close()

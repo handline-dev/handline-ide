@@ -18,6 +18,7 @@ type Dialer struct {
 
 	mu      sync.Mutex
 	ep      *Endpoint
+	closed  bool
 	connect sync.Mutex // one handshake at a time: two at once would each replace the other's session at the master
 }
 
@@ -43,6 +44,9 @@ func (d *Dialer) DialContext(ctx context.Context, _, _ string) (net.Conn, error)
 func (d *Dialer) endpoint() (*Endpoint, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.closed {
+		return nil, net.ErrClosed
+	}
 	if d.ep != nil && !d.ep.Down() {
 		return d.ep, nil
 	}
@@ -59,11 +63,11 @@ func (d *Dialer) endpoint() (*Endpoint, error) {
 	return d.ep, nil
 }
 
-// Close ends the link and every stream on it.
+// Close ends the link and every stream on it; it dials no more.
 func (d *Dialer) Close() {
 	d.mu.Lock()
 	ep := d.ep
-	d.ep = nil
+	d.ep, d.closed = nil, true
 	d.mu.Unlock()
 	if ep != nil {
 		ep.mu.Lock()

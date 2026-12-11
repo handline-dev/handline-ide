@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,10 +13,10 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
@@ -36,7 +37,7 @@ func (r *Runner) heartbeats() {
 	}
 }
 
-// SendBeat is one heartbeat, nothing while the master is not reached. Its answer names the sessions the master no longer places here:
+// SendBeat is one heartbeat, nothing while the master is not reached; one with no answer ends the link, to be dialled again. Its answer names the sessions the master no longer places here:
 // their work goes to a rescue branch and they stop. A session whose terminal is gone (the machine restarted) goes the same way first.
 func (r *Runner) SendBeat() error {
 	l := r.linked()
@@ -44,8 +45,11 @@ func (r *Runner) SendBeat() error {
 		return nil
 	}
 	r.endGone()
-	got, err := l.Call("node.heartbeat", r.Beat(), hlclient.Quick)
+	got, err := l.Call("node.heartbeat", r.Beat(), r.cfg.Waits.Beat)
 	if err != nil {
+		if e := (*rpc.Error)(nil); !errors.As(err, &e) { // no answer: the network is gone with no word, or the master hangs
+			r.endLink(l)
+		}
 		return err
 	}
 	if doors, ok := got["doors"]; ok {

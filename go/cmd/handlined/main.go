@@ -173,7 +173,7 @@ func main() {
 			}
 			return d
 		}
-		if exe, again := runRunner(homeDir, accountsHome(), *db, *sock, *claude, m, door, *exitWithStdin); again {
+		if exe, again := runRunner(homeDir, accountsHome(), *db, *sock, *claude, *listen, m, door, *exitWithStdin); again {
 			startAgain(exe)
 		}
 		return
@@ -394,7 +394,7 @@ func accountsHome() string {
 // runRunner is a home that joined a master: runner mode, which keeps no board. The board it ran alone on is set aside first, unchanged.
 // door is where it would serve as master; accounts is the home whose logins it uses ("" for its own). again is true when it must start
 // again on exe: "" (made the master), or the master's build.
-func runRunner(home, accounts, dbFile, sock, claude string, m joined.Master, door func() *runner.Door, exitWithStdin bool) (exe string, again bool) {
+func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Master, door func() *runner.Door, exitWithStdin bool) (exe string, again bool) {
 	single := lock.TakeSingleton(home, "daemon")
 	if single == nil {
 		log.Fatalf("handlined: another daemon holds this home: not starting a second")
@@ -422,7 +422,7 @@ func runRunner(home, accounts, dbFile, sock, claude string, m joined.Master, doo
 		meter = &usagepoll.Meter{Home: cmp.Or(accounts, home), Claude: claude}
 	}
 	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: meter,
-		DBFile: dbFile, Door: door})
+		DBFile: dbFile, Door: door, Listen: listen})
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)
 	}
