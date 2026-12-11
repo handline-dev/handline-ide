@@ -31,6 +31,8 @@ export type Input = {
   density: Density;
   layout: number;
   arranged: { version: number; layout: OfficeLayout } | null;
+  /** Being arranged, its people hidden. */
+  vacant?: boolean;
 };
 /** The door turned `angle` radians open, toward the viewer when `out`; null, shut. */
 export type Swing = { angle: number; out: boolean } | null;
@@ -81,14 +83,14 @@ function tallOf(blocks: readonly Block[]): Map<string, number> {
 }
 
 /** The office for `input`, laid out now; `shot` places what is in it as seen from a place. */
-export function officeOf({ house, dark, density, layout, arranged }: Input) {
+export function officeOf({ house, dark, density, layout, arranged, vacant }: Input) {
   const darkSet = new Set(dark ? dark.split(',') : []);
   // Not arranged yet, the office drawn is the one offered, its pieces carrying the offer's ids.
   const generated = arranged ? null : fittedRoom({ house, dark: darkSet, density, layout });
   const made = generated && offered(generated, house);
   const laid = generated
     ? (made?.room ?? generated)
-    : keptRoom({ kept: keptOfLayout(arranged!.layout), house, dark: darkSet, ids: arranged!.layout.pieces.map((p) => p.id) });
+    : keptRoom({ kept: keptOfLayout(arranged!.layout), house, dark: darkSet, vacant, ids: arranged!.layout.pieces.map((p) => p.id) });
   const yard = yardOf(withHelpers(laid));
   const fitted = inLine(yard, house.visitors ?? []);
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.

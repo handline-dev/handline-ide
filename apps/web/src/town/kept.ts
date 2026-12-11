@@ -33,22 +33,24 @@ const inOrder = (seats: Seat[]) =>
     })
     .map(({ s }) => s);
 
-/** The office `kept` draws for `house`; the screens of `dark` stay dark. `ids`, the pieces' ids in order: each piece's blocks carry its own. */
+/** The office `kept` draws for `house`; the screens of `dark` stay dark; `vacant`, its people do not show. `ids`, the pieces' ids in order: each piece's blocks carry its own. */
 export function keptRoom({
   kept,
   house,
   dark = new Set(),
+  vacant = false,
   ids,
 }: {
   kept: Kept;
   house: House;
   dark?: ReadonlySet<string>;
+  vacant?: boolean;
   ids?: readonly string[];
 }): Room {
   const people = crew(house);
   const places: Place[] = [];
   const seats: Seat[] = [];
-  const { put } = pen({ people, dark, places, decisions: house.turn, hq: house.hq === true, seats });
+  const { put } = pen({ people, dark, places, decisions: house.turn, hq: house.hq === true, seats, vacant });
   const spans = redraw(put, kept, SQUARE);
   spans.forEach(([from, to], i) => {
     for (let j = from; ids && j < to; j++) put.blocks[j] = { ...put.blocks[j], piece: ids[i] };

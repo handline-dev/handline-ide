@@ -108,7 +108,9 @@ export function Inside(props: Props) {
   // Arranged, the office is drawn from the layout the daemon holds, so its pieces are the ones a change names.
   const [arranging, setArranging] = useState(false);
   const editing: Held | null = arranging && held?.layout ? { version: held.version, layout: held.layout } : null;
-  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, arranged: editing ?? arranged, where: room });
+  const t = useTilt(!!editing);
+  const vacant = tiltAt(t).people === 0;
+  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, arranged: editing ?? arranged, vacant, where: room });
   // Visited, it only shows, whatever the founder may do in it.
   const seen = visiting && held ? { ...held, may: { arrange: false, hang: false } } : held;
   useOfferOffice({ workspace: house.key, held, drawn: kept && !visiting ? drawn?.plan.offer : null });
@@ -140,7 +142,16 @@ export function Inside(props: Props) {
       {visits?.back && <VisitBar onBack={visits.back} />}
       {/* Until the worker hands over the first drawing, the pane stays empty. */}
       {drawn ? (
-        <InRoom {...props} crowd={crowd} office={office} drawn={drawn} held={seen} editing={editing} onDone={() => setArranging(false)} />
+        <InRoom
+          {...props}
+          crowd={crowd}
+          office={office}
+          drawn={drawn}
+          held={seen}
+          editing={editing}
+          t={t}
+          onDone={() => setArranging(false)}
+        />
       ) : (
         <div className="relative flex min-h-0 flex-1" />
       )}
@@ -161,12 +172,12 @@ function InRoom({
   held,
   editing,
   visits,
+  t,
   onDone,
-}: Props & { crowd: Crowd; office: Office; drawn: Drawn; held: KeptOffice | null; editing: Held | null; onDone: () => void }) {
+}: Props & { crowd: Crowd; office: Office; drawn: Drawn; held: KeptOffice | null; editing: Held | null; t: number; onDone: () => void }) {
   const [pane, [pw, ph]] = useSize();
   // Arranged, the people fade and the camera tilts down to the floor's squares at the room's middle (tilt.ts); `seen` is the room as
   // that camera has it.
-  const t = useTilt(!!editing);
   const { people: shown, k } = tiltAt(t);
   const tilt: Tilt = { pitch: k > 0 ? pitchAt(k) : null, grid: k, people: shown };
   const seen = tilt.pitch === null ? drawn : tiltedOf(drawn, tilt.pitch);

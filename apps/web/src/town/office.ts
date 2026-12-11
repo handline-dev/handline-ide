@@ -48,12 +48,13 @@ export const stopOf = (drawn: Pick<Drawn, 'stops'>, x: number) => Math.max(0, Ma
 
 /** What a drawing shows: its decisions, each person's name, look, state, bag and whether it has mail for the founder, and whose screen stays
  *  dark, so a poll that changes nothing draws nothing. */
-const sigOf = ({ house, dark, density, layout, arranged }: Input) =>
+const sigOf = ({ house, dark, density, layout, arranged, vacant }: Input) =>
   [
     house.key,
     density,
     layout,
     arranged?.version ?? '-',
+    !!vacant,
     house.turn,
     ...house.people.map(
       (p) =>
@@ -195,6 +196,7 @@ export function useOffice({
   density = 'roomy',
   layout = 0,
   arranged,
+  vacant = false,
   where = house.key,
 }: {
   house: House;
@@ -203,6 +205,7 @@ export function useOffice({
   layout?: number;
   /** Undefined while it is read. */
   arranged: Input['arranged'] | undefined;
+  vacant?: boolean;
   where?: string;
 }): { office: Office; drawn: Drawn | null } {
   const [office] = useState(() => {
@@ -213,8 +216,8 @@ export function useOffice({
   useEffect(() => office.open(), [office]);
   // Not till what the daemon keeps is known (undefined): an arranged office is not drawn fitted first.
   useEffect(() => {
-    if (arranged !== undefined) office.want({ house, dark, density, layout, arranged });
-  }, [office, house, dark, density, layout, arranged]);
+    if (arranged !== undefined) office.want({ house, dark, density, layout, arranged, vacant });
+  }, [office, house, dark, density, layout, arranged, vacant]);
   const drawn = useSyncExternalStore(office.subscribe, office.laid);
   const failed = useSyncExternalStore(office.subscribe, office.failed);
   // As when it was laid out on the page: the town's error boundary shows it.
