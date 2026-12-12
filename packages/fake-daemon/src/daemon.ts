@@ -211,6 +211,27 @@ export class FakeDaemon {
     endInstall(this, tool, { ok });
   }
 
+  /** A person's window of the daemon's own (a login), showing `lines`; it takes typing as any shell. */
+  openWindow(handle: string, lines: string[]): void {
+    const fx = {
+      name: '(login)',
+      role: '',
+      model: '',
+      effort: '',
+      state: 'idle',
+      account: null,
+      task: null,
+      worktree: '~',
+      branch: '',
+      session: null,
+    };
+    this.script.shells.set(handle, { ...newSession(fx, this.iso()), handle, lines, hasTerminal: true, open: false });
+  }
+
+  closeWindow(handle: string): void {
+    this.script.shells.delete(handle);
+  }
+
   /** The daemon's own typing: refused while a person holds the terminal, marked in the stream otherwise. */
   daemonTypes(agent: string, text: string): void {
     this.script.daemonTypes(this.session(agent), text);

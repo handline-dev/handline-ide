@@ -13,9 +13,9 @@ test('a window reads as its percent, aged when old, ended once its reset passed,
   assert.deepEqual(windowRead(null, null, now), { kind: 'none' });
 });
 
-test('a login runs while it waits or has sent its code', () => {
+test('a login runs while it waits', () => {
   assert.equal(loginRunning({ login: { state: 'waiting' } } as never), true);
-  assert.equal(loginRunning({ login: { state: 'code_sent' } } as never), true);
+  assert.equal(loginRunning({ login: { state: 'done' } } as never), false);
   assert.equal(loginRunning({} as never), false);
 });
 

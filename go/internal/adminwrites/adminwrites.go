@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/accounts/termlogin"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -19,8 +19,8 @@ import (
 type Env struct {
 	DB   *sql.DB
 	Home string
-	// Logins runs the web logins; nil serves neither account.login nor account.login_cancel.
-	Logins *weblogin.Manager
+	// Logins runs the logins; nil serves neither account.login nor account.login_cancel.
+	Logins *termlogin.Manager
 	// Run runs the vendor's logout for account.remove and answers its exit code (-1 when it could not run); nil runs the command.
 	Run func(argv []string, env map[string]string) int
 	// Changed tells the accounts topic that an account was added; nil tells no one.
@@ -58,7 +58,6 @@ func Register(s *rpc.Server, e *Env) {
 	if e.Logins != nil {
 		s.Register("account.login", rpc.Method{Handler: e.accountLogin, Refresh: e.refreshLogin})
 		s.Register("account.login_cancel", rpc.Method{Handler: e.accountLoginCancel})
-		s.Register("account.login_code", rpc.Method{Unkept: true, Handler: e.accountLoginCode})
 	}
 }
 

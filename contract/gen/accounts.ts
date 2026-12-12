@@ -52,11 +52,15 @@ export type Account = {
   agents_background?: number;
   /** Only with accounts.list `roster: true`. Agents whose config cannot be read and so count on no account; the same on every account, and every figure above is a floor while it is above 0. */
   agents_unplaced?: number;
-  /** The login in progress or the last one to end; null when none was started. Reported on the accounts topic as account.changed. Never carries the authorize URL: only the founder's account.login reply has it. */
+  /** The login in progress or the last one to end; null when none was started. Reported on the accounts topic as account.changed. */
   login?: {
     login_id: string;
-    state: "waiting" | "code_sent" | "done" | "failed" | "cancelled";
-    /** Why the login ended failed, one plain line (e.g. logged in to an Anthropic account other than the one recorded for this account); absent unless it failed. */
+    state: "waiting" | "done" | "failed" | "cancelled";
+    /** The node id (node.status `id`) of the machine the login runs on; absent for this daemon's own. */
+    machine?: string;
+    /** The handle of the login window while the login waits (terminal.attach `terminal`); absent once it ended. */
+    terminal?: string;
+    /** Why the login ended failed, one plain line (the login window closed before the login was finished, or it logged in to an Anthropic account other than the one recorded for this account); absent unless it failed. */
     reason?: string;
   } | null;
   /** Only with accounts.list `usage: true`. The plan as Anthropic names it (`Ultra`, `Max`, `Pro`), from the subscription and rate-limit tier claude reports; null when not recorded. */
@@ -455,23 +459,17 @@ export interface AccountsMethods {
   } };
   "account.login": { params: {
   account: string;
+  machine?: string;
   request_id: RequestId;
 }; result: Accepted & {
     login_id: string;
-    state: "waiting";
-    /** Claude: the authorize URL the CLI printed; the person opens it and brings the code back with account.login_code. Codex: the device page; the person opens it and types device_code there, and nothing comes back. */
-    url: string;
-    /** Codex only: the one-time code the CLI printed, for the person to type at url. Absent for claude. Kept in memory for the login only: never in an event, a log, the login row or the kept reply a retry gets. */
-    device_code?: string;
+    /** waiting while the window is open; a retry answers the state the login has now. */
+    state: "waiting" | "done" | "failed" | "cancelled";
+    /** The login window's handle, for terminal.attach and terminal.input: the person reads the vendor's login there, opens its link in their own browser and types the code into it. Absent once the login ended. */
+    terminal?: string;
   } };
   "account.login_cancel": { params: {
   login_id: string;
-  request_id: RequestId;
-}; result: Accepted };
-  "account.login_code": { params: {
-  login_id: string;
-  /** One-time; written to the CLI's stdin and nowhere else. */
-  code: string;
   request_id: RequestId;
 }; result: Accepted };
   "accounts.discover": { params: { [key: string]: unknown }; result: {
@@ -542,7 +540,6 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "account.add": { role: "owner", callers: null, write: true, since: 1 },
   "account.login": { role: "owner", callers: null, write: true, since: 1 },
   "account.login_cancel": { role: "owner", callers: null, write: true, since: 1 },
-  "account.login_code": { role: "owner", callers: null, write: true, since: 1 },
   "accounts.discover": { role: "owner", callers: null, write: false, since: 1 },
   "account.adopt": { role: "owner", callers: null, write: true, since: 1 },
   "account.remove": { role: "owner", callers: null, write: true, since: 1 },
@@ -567,13 +564,12 @@ export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" |
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const ACCOUNTS_APP_WRITES: { [K in "account.wake" | "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
+export const ACCOUNTS_APP_WRITES: { [K in "account.wake" | "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
   "account.wake": {"kind": "decided", "label": "wake"},
   "account.read_usage": {"kind": "decided", "label": "read usage"},
   "account.add": {"kind": "decided", "label": "add account"},
   "account.login": {"kind": "decided", "label": "log in"},
   "account.login_cancel": {"kind": "decided", "label": "cancel login"},
-  "account.login_code": {"kind": "decided", "label": "send code"},
   "account.adopt": {"kind": "decided", "label": "use this login"},
   "account.remove": {"kind": "decided", "label": "remove"},
 };

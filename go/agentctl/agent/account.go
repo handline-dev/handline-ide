@@ -19,8 +19,6 @@ type Account interface {
 	LoginArgv() []string
 	// LogoutArgv is the CLI's own logout, run with ConfigDirEnv set: it removes the credential, Handline never touches it.
 	LogoutArgv() []string
-	// WebLoginArgv is the command the daemon runs for a login the web page drives, with no terminal; ok is false for a CLI with none.
-	WebLoginArgv() (argv []string, ok bool)
 	// CredentialPresent is whether the config dir holds a login; known is false when this process cannot tell (a sandboxed one
 	// cannot see the keychain).
 	CredentialPresent(configDir string) (present, known bool)
@@ -32,12 +30,6 @@ type Account interface {
 // its config dir (claude's keychain entry) is not one.
 type Sharable interface {
 	CredentialFile() string
-}
-
-// DeviceCodeLogin is an Account whose web login prints a one-time code after its URL for the person to type there, and takes nothing
-// back: the login ends when the CLI exits.
-type DeviceCodeLogin interface {
-	DeviceCodeLogin() bool
 }
 
 var (

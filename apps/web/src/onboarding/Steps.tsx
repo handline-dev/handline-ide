@@ -4,7 +4,7 @@ import { Installing, useInstall } from '#src/install/install.tsx';
 import { useAiTools } from '#src/onboarding/data/progress.ts';
 import { Choice, StepView, useStepNav } from '#src/onboarding/StepView.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { LoginCode } from '#src/onboarding/LoginCode.tsx';
+import { PaneTab } from '#src/tools/TerminalTab.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
 const VENDOR: Record<string, { name: string; mark: string; tone: string }> = {
@@ -33,12 +33,7 @@ export function AiStep() {
   const login = ai.loginOf(row?.vendor ?? 'claude');
   const install = useInstall(row?.vendor ?? 'claude');
   const run = (p: Promise<unknown>) => p.catch((e: unknown) => toastFailed('Not signed in', e));
-  const logIn = () =>
-    run(
-      ai.logIn(row?.vendor ?? 'claude').then((s) => {
-        if (s) window.open(s.url, '_blank', 'noopener,noreferrer');
-      }),
-    );
+  const logIn = () => run(ai.logIn(row?.vendor ?? 'claude'));
   const ready = row?.state === 'ready';
   const found = row?.state === 'found';
   const primary = ready
@@ -59,7 +54,7 @@ export function AiStep() {
         <Choice
           picked={ready || found}
           icon={<Dot on={ready} />}
-          name={ready ? 'Claude account' : found ? 'Claude account found' : 'Finish signing in in your browser'}
+          name={ready ? 'Claude account' : found ? 'Claude account found' : 'Finish signing in below'}
           note={row.email ?? undefined}
         />
       )}
@@ -67,12 +62,11 @@ export function AiStep() {
         <Choice picked={false} icon={<Plus />} name={found ? 'Sign in with another account' : 'Sign in'} onPick={() => void logIn()} />
       )}
       {row && <Installing tool={row.vendor} />}
-      {login?.deviceCode && (
-        <p className="text-xs text-muted">
-          Code: <code className="font-mono text-fg">{login.deviceCode}</code>
-        </p>
+      {login && (
+        <div className="flex h-60 min-h-0 w-full overflow-hidden rounded-md">
+          <PaneTab handle={login.terminal} label="Login" />
+        </div>
       )}
-      {login && !login.deviceCode && <LoginCode account={login.account} loginId={login.loginId} />}
     </StepView>
   );
 }

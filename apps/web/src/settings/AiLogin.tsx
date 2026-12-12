@@ -1,7 +1,9 @@
 // A vendor's own login on this Mac, where it is used: Claude's in one line over the Accounts list, only when something needs doing;
-// Codex's on its row in Tools. A found login is used as it is; a missing one is logged in once in the browser.
+// Codex's on its row in Tools. A found login is used as it is; a missing one is logged in in the vendor's own login window.
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { useAiTools } from '#src/onboarding/data/progress.ts';
+import { SquareTerminal } from 'lucide-react';
+import { useAiTools, type Login } from '#src/onboarding/data/progress.ts';
+import { showLogin } from '#src/usage/LoginModal.tsx';
 import type { AiRow } from '#src/onboarding/data/steps.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { InstallButton, Installing } from '#src/install/install.tsx';
@@ -14,29 +16,25 @@ function useVendor(vendor: string) {
   const logIn = () =>
     run(async () => {
       const r = await ai.logIn(vendor);
-      if (r) window.open(r.url, '_blank', 'noopener,noreferrer');
+      if (r) showLogin(r.account, r.loginId, r.terminal);
     });
   const row: AiRow | undefined = ai.rows.find((r) => r.vendor === vendor);
   const act = () => (row?.state === 'found' && row.source && row.adoptable ? run(() => ai.adopt(vendor, row.source!)) : logIn());
   return { row, busy: ai.busy, login: ai.loginOf(vendor), act, logIn };
 }
 
-function Pending({ login }: { login: { url: string; deviceCode: string | null } | null }) {
+function Pending({ login }: { login: Login | null }) {
   return (
-    <>
-      {login && (
-        <span className="text-xs text-muted">
-          {login.deviceCode && (
-            <>
-              Code <code className="text-fg">{login.deviceCode}</code>{' '}
-            </>
-          )}
-          <a className="text-accent" href={login.url} target="_blank" rel="noreferrer">
-            Open the login page
-          </a>
-        </span>
-      )}
-    </>
+    login && (
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<SquareTerminal size={13} />}
+        onClick={() => showLogin(login.account, login.loginId, login.terminal)}
+      >
+        Show
+      </Button>
+    )
   );
 }
 
@@ -51,11 +49,7 @@ export function ClaudeNotice() {
   if (!missing && !found && r.state !== 'logging_in') return null;
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm text-fg">
-      {missing
-        ? 'Claude Code is not installed'
-        : r.state === 'logging_in'
-          ? 'Log in in your browser…'
-          : `Claude login found on ${mac.inline}`}
+      {missing ? 'Claude Code is not installed' : r.state === 'logging_in' ? 'Logging in…' : `Claude login found on ${mac.inline}`}
       {missing && <InstallButton tool="claude">Install</InstallButton>}
       {missing && <Installing tool="claude" />}
       {found && (

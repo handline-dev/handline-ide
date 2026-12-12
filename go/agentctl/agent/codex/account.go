@@ -22,7 +22,8 @@ func init() {
 func (Account) Name() string          { return Vendor }
 func (Account) ConfigDirName() string { return ".codex" }
 func (Account) ConfigDirEnv() string  { return "CODEX_HOME" }
-func (Account) LoginArgv() []string   { return []string{"codex", "login"} }
+// LoginArgv is the device login: its page and code are typed on any device, where the browser callback works only on the machine itself.
+func (Account) LoginArgv() []string { return []string{"codex", "login", "--device-auth"} }
 func (Account) LogoutArgv() []string  { return []string{"codex", "logout"} }
 
 // credentialFile is the file codex keeps a login in under its home.

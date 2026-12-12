@@ -3,14 +3,16 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/accounts/termlogin"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
@@ -31,23 +33,64 @@ func loginStates(t *testing.T, h *stream.Hub) (states []string) {
 		if e.Type != "account.changed" || json.Unmarshal(e.Data, &a) != nil || a.Name != "main" {
 			t.Fatalf("%s %s", e.Type, e.Data)
 		}
-		if strings.Contains(string(e.Data), "claude.example") || strings.Contains(string(e.Data), `"url"`) {
-			t.Fatalf("the authorize URL is in the stream_log: %s", e.Data)
-		}
 		states = append(states, a.Login.State)
 	}
 	return
 }
 
-func loginDaemon(t *testing.T, script string) *Daemon {
+// loginWindows is a terminal host whose windows a test closes; Cred is a credential it moves.
+type loginWindows struct {
+	mu   sync.Mutex
+	open map[string]bool
+	n    int
+	cred bool
+}
+
+func (w *loginWindows) CreateRun(_, _, _, _, _ string, _ bool) (string, string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.n++
+	h := fmt.Sprintf("%%%d", w.n)
+	w.open[h] = true
+	return h, ""
+}
+
+func (w *loginWindows) CloseTerminal(h string, _ bool) (bool, string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.open, h)
+	return true, ""
+}
+
+func (w *loginWindows) ListTerminals() map[string]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return maps.Clone(w.open)
+}
+
+func (w *loginWindows) closeAll() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	clear(w.open)
+}
+
+func (w *loginWindows) Cred(string, string) (bool, bool, *float64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.cred, true, nil
+}
+
+func (w *loginWindows) logIn() { w.mu.Lock(); w.cred = true; w.mu.Unlock() }
+
+func opener(w *loginWindows) termlogin.Opener {
+	return termlogin.Opener{Host: w, Every: time.Millisecond, Grace: time.Millisecond, Cred: w.Cred}
+}
+
+func loginDaemon(t *testing.T) (*Daemon, *loginWindows) {
 	t.Helper()
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	home := t.TempDir()
 	if err := os.MkdirAll(teamtest.AccountDir(t, home, "main"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	db, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
@@ -56,12 +99,13 @@ func loginDaemon(t *testing.T, script string) *Daemon {
 	}
 	t.Cleanup(func() { db.Close() })
 	d := &Daemon{db: db, cfg: Config{Home: home, Log: func(string, ...any) {}}, hub: stream.NewHub()}
+	w := &loginWindows{open: map[string]bool{}}
 	d.logins = newLogins(d.cfg)
-	d.logins.Lookup = func(string) (string, error) { return bin, nil }
+	d.logins.Local = opener(w)
 	d.hub.Log = &stream.Log{DB: db}
 	d.logins.Changed = d.accountChanged
 	t.Cleanup(d.logins.Close)
-	return d
+	return d, w
 }
 
 func awaitStates(t *testing.T, d *Daemon, n int) []string {
@@ -78,21 +122,14 @@ func awaitStates(t *testing.T, d *Daemon, n int) []string {
 }
 
 func TestALoginSaysWaitingThenDoneOnTheAccountsTopic(t *testing.T) {
-	// The login holds until the test has seen waiting: a login that finishes first would make the waiting event read the state it has
-	// by then, and the topic would say done twice.
-	release := filepath.Join(t.TempDir(), "release")
-	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\nwhile [ ! -e '"+release+"' ]; do sleep 0.02; done\ntouch \"$CLAUDE_CONFIG_DIR/.credentials.json\"\n")
-	t.Setenv("SANDBOX_RUNTIME", "")
-	t.Cleanup(func() { os.WriteFile(release, nil, 0o644) }) // a failure before the release must not leave the fake login spinning
-	if _, err := d.logins.Start("main"); err != nil {
+	d, w := loginDaemon(t)
+	if _, err := d.logins.Start("main", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := awaitStates(t, d, 1); got[0] != "waiting" {
 		t.Fatalf("%v", got)
 	}
-	if err := os.WriteFile(release, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	w.logIn()
 	got := awaitStates(t, d, 2)
 	if got[0] != "waiting" || got[1] != "done" {
 		t.Fatalf("%v", got)
@@ -101,11 +138,8 @@ func TestALoginSaysWaitingThenDoneOnTheAccountsTopic(t *testing.T) {
 
 // What an account.changed says is the state of the move that announced it, not the state the login has when the announcement is made.
 func TestAnAnnouncementSaysTheStateOfItsMoveNotTheLoginsStateNow(t *testing.T) {
-	release := filepath.Join(t.TempDir(), "release")
-	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\nwhile [ ! -e '"+release+"' ]; do sleep 0.02; done\ntouch \"$CLAUDE_CONFIG_DIR/.credentials.json\"\n")
-	t.Setenv("SANDBOX_RUNTIME", "")
-	t.Cleanup(func() { os.WriteFile(release, nil, 0o644) })
-	l, err := d.logins.Start("main")
+	d, _ := loginDaemon(t)
+	l, err := d.logins.Start("main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,33 +148,34 @@ func TestAnAnnouncementSaysTheStateOfItsMoveNotTheLoginsStateNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitStates(t, d, 2) // the login is cancelled now; an announcement of the earlier move must still say what that move was
-	d.accountChanged("main", weblogin.Login{ID: l.ID, State: weblogin.CodeSent, Seq: 1 << 20})
+	d.accountChanged("main", termlogin.Login{ID: l.ID, State: termlogin.Waiting, Seq: 1 << 20})
 	got := loginStates(t, d.hub)
-	if got[len(got)-1] != "code_sent" {
+	if got[len(got)-1] != "waiting" {
 		t.Fatalf("%v", got)
 	}
 }
 
 func TestACancelledLoginSaysCancelledOnTheAccountsTopic(t *testing.T) {
-	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\ncat > /dev/null\n")
-	l, err := d.logins.Start("main")
+	d, w := loginDaemon(t)
+	l, err := d.logins.Start("main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.logins.Cancel(l.ID); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond) // the reaped child must not say a second end
+	w.logIn()
+	time.Sleep(50 * time.Millisecond) // a credential after the cancel must not say a second end
 	got := awaitStates(t, d, 2)
-	if len(got) != 2 || got[0] != "waiting" || got[1] != "cancelled" {
-		t.Fatalf("%v", got)
+	if len(got) != 2 || got[0] != "waiting" || got[1] != "cancelled" || len(w.ListTerminals()) != 0 {
+		t.Fatalf("%v %v", got, w.ListTerminals())
 	}
 }
 
-// A login that prints its URL and exits at once moves twice in a breath; the two announcements are made on their own goroutines and must
-// reach the topic in the order of the moves, so no login ends on a state it has left.
+// A login whose window closes at once moves twice in a breath; the announcements must reach the topic in the order of the moves, so no
+// login ends on a state it has left.
 func TestTheTopicGetsTheMovesOfOneLoginInOrder(t *testing.T) {
-	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\nexit 1\n")
+	d, w := loginDaemon(t)
 	wordsOf := func() map[string][]string { // login id -> the states the topic said for it, in order
 		rows, err := d.hub.Log.Since(0, []string{"accounts"}, "", 1000)
 		if err != nil {
@@ -162,14 +197,14 @@ func TestTheTopicGetsTheMovesOfOneLoginInOrder(t *testing.T) {
 		return words
 	}
 	ended := map[string]string{} // login id -> the state it ended in
-	for i := 0; i < 60; i++ {
-		d.logins.Start("main") // may refuse: the child can end before Start answers; the login is still the account's latest
-		l := d.logins.Of("main")
-		if l == nil {
-			t.Fatal("no login recorded")
+	for i := 0; i < 30; i++ {
+		l, err := d.logins.Start("main", "")
+		if err != nil {
+			t.Fatal(err)
 		}
+		w.closeAll()
 		for {
-			if now, _ := d.logins.ByID(l.ID); now.State != weblogin.Waiting && now.State != weblogin.CodeSent {
+			if now, _ := d.logins.ByID(l.ID); now.State != termlogin.Waiting {
 				ended[l.ID] = now.State
 				break
 			}
@@ -184,7 +219,7 @@ func TestTheTopicGetsTheMovesOfOneLoginInOrder(t *testing.T) {
 	}
 	for id, words := range wordsOf() {
 		for i, w := range words {
-			if w != weblogin.Waiting && i != len(words)-1 {
+			if w != termlogin.Waiting && i != len(words)-1 {
 				t.Fatalf("login %s: %v, a state after it ended", id, words)
 			}
 		}
@@ -196,10 +231,10 @@ func TestTheTopicGetsTheMovesOfOneLoginInOrder(t *testing.T) {
 
 // An announcement made late, after one of a later move has gone out, is dropped: the topic never says an earlier state after a later one.
 func TestAnAnnouncementOlderThanThePublishedOneIsDropped(t *testing.T) {
-	d := loginDaemon(t, "exit 0\n")
-	d.accountChanged("main", weblogin.Login{ID: "a", State: weblogin.Failed, Seq: 2})
-	d.accountChanged("main", weblogin.Login{ID: "a", State: weblogin.Waiting, Seq: 1})
-	if got := loginStates(t, d.hub); len(got) != 1 || got[0] != weblogin.Failed {
+	d, _ := loginDaemon(t)
+	d.accountChanged("main", termlogin.Login{ID: "a", State: termlogin.Failed, Seq: 2})
+	d.accountChanged("main", termlogin.Login{ID: "a", State: termlogin.Waiting, Seq: 1})
+	if got := loginStates(t, d.hub); len(got) != 1 || got[0] != termlogin.Failed {
 		t.Fatalf("%v", got)
 	}
 }
@@ -209,10 +244,6 @@ func TestAFailedLoginsReasonIsAnnouncedAndLogged(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	home := t.TempDir()
 	if err := os.MkdirAll(teamtest.AccountDir(t, home, "main"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho https://claude.example/oauth/authorize?state=abc\nsleep 0.2\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	ended := make(chan string, 1)
@@ -228,11 +259,13 @@ func TestAFailedLoginsReasonIsAnnouncedAndLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	d.logins.Lookup = func(string) (string, error) { return bin, nil }
-	if _, err := d.logins.Start("main"); err != nil {
+	w := &loginWindows{open: map[string]bool{}}
+	d.logins.Local = opener(w)
+	if _, err := d.logins.Start("main", ""); err != nil {
 		t.Fatal(err)
 	}
-	const why = "the login command exited with an error"
+	w.closeAll()
+	const why = "the login window closed before the login was finished"
 	select {
 	case line := <-ended:
 		if line != "  login: main ended failed - "+why {

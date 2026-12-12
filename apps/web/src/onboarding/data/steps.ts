@@ -73,7 +73,7 @@ export function aiRows({
     if (!v) return [];
     const mine = accounts.filter((a) => a.vendor === vendor);
     const ready = mine.find((a) => a.login_state === 'ok');
-    const pending = mine.find((a) => a.login?.state === 'waiting' || a.login?.state === 'code_sent');
+    const pending = mine.find((a) => a.login?.state === 'waiting');
     const f = found.find((x) => x.vendor === vendor && x.logged_in !== false);
     const state: AiState = ready ? 'ready' : pending ? 'logging_in' : f ? 'found' : 'none';
     const account = ready ?? pending ?? mine[0];

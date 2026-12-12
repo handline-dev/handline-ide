@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/accounts/termlogin"
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	_ "github.com/handline/handline/go/agentctl/agent/vendors"
@@ -172,12 +172,12 @@ type Daemon struct {
 	hclock *reads.HealthClock // since when health has had its level, for every server
 	// headless is whether a terminal runs a Chat session now, as agent.open_terminal tells it: for the agent rows' session_mode_now.
 	headless func(agent, handle string) bool
-	tally    rpc.Tally         // the calls both servers answer, logged each minute (tallyLoop)
-	enrollMu sync.Mutex        // one machine registers at the account server at a time (relayEnroll)
-	traffic  traffic.Meter     // what the network doors carry to each kind of device, written each minute (tallyLoop)
-	views    reads.ViewCache   // the agents' view fields, shared by every read of them
-	early    reads.EarlyResets // the weeks that reset early, shared by every read of them
-	logins   *weblogin.Manager // the web logins
+	tally    rpc.Tally          // the calls both servers answer, logged each minute (tallyLoop)
+	enrollMu sync.Mutex         // one machine registers at the account server at a time (relayEnroll)
+	traffic  traffic.Meter      // what the network doors carry to each kind of device, written each minute (tallyLoop)
+	views    reads.ViewCache    // the agents' view fields, shared by every read of them
+	early    reads.EarlyResets  // the weeks that reset early, shared by every read of them
+	logins   *termlogin.Manager // the logins the app opens
 
 	acctMu    sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
 	acctSeq   map[string]uint64 // the number of the last move published for each account
@@ -306,16 +306,16 @@ func (d *Daemon) askFounder(title, body string, tags ...string) (int64, error) {
 	return taskwrites.AskFounder(d.db, d.teller(), title, body, tags...)
 }
 
-// accountChanged says an account changed (its web login moved) on the accounts topic, as accounts.list shows the account with the login in
+// accountChanged says an account changed (its login moved) on the accounts topic, as accounts.list shows the account with the login in
 // the state the move made, not the one it has by now. Announcements arrive in any order; one numbered before the last published for the
 // account is dropped, so the topic never says an earlier state after a later one.
-func (d *Daemon) accountChanged(name string, login weblogin.Login) {
+func (d *Daemon) accountChanged(name string, login termlogin.Login) {
 	d.acctMu.Lock()
 	defer d.acctMu.Unlock()
 	if login.Seq <= d.acctSeq[name] {
 		return
 	}
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return &login }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *termlogin.Login { return &login }}).Account(name)
 	if !ok {
 		return
 	}
@@ -329,12 +329,39 @@ func (d *Daemon) accountChanged(name string, login weblogin.Login) {
 	d.acctSeq[name] = login.Seq
 }
 
-// newLogins is the daemon's web logins, logging each end to the daemon's log.
-func newLogins(cfg Config) *weblogin.Manager { return &weblogin.Manager{Home: cfg.Home, Log: cfg.Log} }
+// newLogins is the daemon's logins, logging each end to the daemon's log.
+func newLogins(cfg Config) *termlogin.Manager {
+	return &termlogin.Manager{Home: cfg.Home, Log: cfg.Log}
+}
+
+// loginHost is the daemon's terminal host, read at each call, as a login window needs it.
+type loginHost struct{ backend func() term.Backend }
+
+func (h loginHost) CreateRun(cwd, title, agent, tag, command string, keepDone bool) (string, string) {
+	r, ok := h.backend().(term.Runs)
+	if !ok {
+		return "", "the terminal host cannot run a command"
+	}
+	return r.CreateRun(cwd, title, agent, tag, command, keepDone)
+}
+
+func (h loginHost) CloseTerminal(handle string, tab bool) (bool, string) {
+	t, ok := h.backend().(term.Host)
+	if !ok {
+		return false, "the terminal host cannot close a window"
+	}
+	return t.CloseTerminal(handle, tab)
+}
+
+func (h loginHost) ListTerminals() map[string]bool { return h.backend().ListTerminals() }
+
+func (h loginHost) TerminalsOf(handle string) map[string]bool {
+	return (&term.Term{Backend: h.backend()}).TerminalsOf(handle)
+}
 
 // accountAdded says an account was added on the accounts topic, as accounts.list shows it: registered, not logged in.
 func (d *Daemon) accountAdded(name string) {
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return nil }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *termlogin.Login { return nil }}).Account(name)
 	if !ok {
 		return
 	}

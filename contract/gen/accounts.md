@@ -9,9 +9,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.wake` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: wake |
 | `account.read_usage` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: read usage |
 | `account.add` | owner | yes | `account?`, `vendor?`, `request_id` | `Accepted & {account}` | `refused`, `bad_request` | role, state | decided: add account |
-| `account.login` | owner | yes | `account`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused`, `not_found` | role, state | decided: log in |
+| `account.login` | owner | yes | `account`, `machine?`, `request_id` | `Accepted & {login_id, state, terminal}` | `refused`, `not_found`, `bad_request` | role, state | decided: log in |
 | `account.login_cancel` | owner | yes | `login_id`, `request_id` | `Accepted` | `refused`, `not_found` | role | decided: cancel login |
-| `account.login_code` | owner | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: send code |
 | `accounts.discover` | owner |  | none | `{found}` | `refused` |  | not cached |
 | `account.adopt` | owner | yes | `vendor`, `source`, `account?`, `request_id` | `Accepted & {account}` | `refused`, `not_found`, `bad_request` | role, state | decided: use this login |
 | `account.remove` | owner | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` |  | decided: remove |
@@ -40,15 +39,11 @@ Register an account on this machine; it is not logged in until account.login run
 
 ### `account.login`
 
-Start a login on the account; answers the login id, the URL to open and, for codex, the code to type there. No terminal is opened: the CLI runs without one, its URL is read from its stdout and its code is fed to its stdin by account.login_code. Refused with gate `state` while the account is already logging in; not_found for an unknown account. The end of a login is not a method: the accounts topic reports it in the account's `login`, state waiting, then code_sent after account.login_code, then done, or failed with a `reason`, or cancelled by account.login_cancel. A login that is done leaves login_state ok. A codex login (codex login --device-auth) goes from waiting straight to done or failed when the CLI exits, with no code_sent: account.login_code on it is refused, gate `state`.
+Open the account's login, the vendor's own login command, in a terminal window of a machine; answers the login id and the window. The window runs the vendor's login (claude /login, codex login) with the account's config folder, on the machine named: a runner's window is reached through the master as any of its terminals. The daemon reads nothing the window shows and types nothing into it; it is the person's, as a shell is, and keeps no scrollback on disk. The login ends done once the account's credential there is new (the window then closes), failed when the window closes first or after 10 minutes, or cancelled by account.login_cancel; a runner sends a heartbeat at once on the end, so its login shows in Account.machines. Refused with gate `state` while the account is already logging in, and for a machine that is offline, is another person's (a login there spends that person's subscription) or runs a Handline too old for it, each with a plain reason. not_found for an unknown account; bad_request for an empty machine. The end of a login is not a method: the accounts topic reports it in the account's `login`. A login that is done here leaves login_state ok.
 
 ### `account.login_cancel`
 
-Stop a login in progress. Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second.
-
-### `account.login_code`
-
-Hand the one-time code from the authorize page to a login waiting for it. The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there.
+Stop a login in progress. Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login window is closed, on whichever machine it is.
 
 ### `accounts.discover`
 

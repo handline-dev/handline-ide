@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/accounts/termlogin"
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/usagepoll"
-	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
@@ -276,48 +276,49 @@ func currentLabel(cfg *accountRow, acct string) string {
 	return ""
 }
 
-// account.login starts the vendor's login as a child with no terminal and answers the URL it printed. The code comes later, by
-// account.login_code; the end of the login is the accounts topic's. Nothing the child prints is kept but that URL, which is not logged.
+// account.login opens the vendor's own login in a terminal window of the machine given (this one when none) and answers its handle: the
+// person watches and types into it from the app. The end of the login is the accounts topic's.
 func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
 	if err != nil {
 		return nil, err
 	}
-	l, err := e.Logins.Start(acct)
-	var no *weblogin.Refusal
+	node, ok := p["machine"].(string)
+	if v, given := p["machine"]; given && v != nil && (!ok || node == "") {
+		return nil, badParam("machine is a node id", "machine")
+	}
+	l, err := e.Logins.Start(acct, node)
+	var no *termlogin.Refusal
 	if errors.As(err, &no) {
 		return nil, refused(no.Reason, "state")
 	}
 	if err != nil {
 		return nil, refused("the login could not be started", "")
 	}
-	// The URL and device code are not kept in the request record; a retry's are refreshed from the login while it waits.
-	out, err := wrote(c, "login started on "+acct, map[string]any{"login_id": l.ID, "state": l.State})
-	if m, ok := out.(map[string]any); ok && err == nil {
-		m["url"] = l.URL
-		if l.DeviceCode != "" {
-			m["device_code"] = l.DeviceCode
-		}
-	}
-	return out, err
+	return wrote(c, "login started on "+acct, loginReply(l))
 }
 
-// refreshLogin gives a retried account.login the login's URL (and device code) while it still waits, and its state as it is now.
+func loginReply(l termlogin.Login) map[string]any {
+	out := map[string]any{"login_id": l.ID, "state": l.State}
+	if l.Terminal != "" {
+		out["terminal"] = l.Terminal
+	}
+	return out
+}
+
+// refreshLogin gives a retried account.login the login's state and window as they are now.
 func (e *Env) refreshLogin(_ *rpc.Conn, reply map[string]any) error {
 	id, _ := reply["login_id"].(string)
 	if l, ok := e.Logins.ByID(id); ok {
-		reply["state"] = l.State
-		if l.State == weblogin.Waiting {
-			reply["url"] = l.URL
-			if l.DeviceCode != "" {
-				reply["device_code"] = l.DeviceCode
-			}
+		delete(reply, "terminal")
+		for k, v := range loginReply(l) {
+			reply[k] = v
 		}
 	}
 	return nil
 }
 
-// account.login_cancel kills the login's process group. Cancelling a login that ended is accepted.
+// account.login_cancel ends the login and closes its window. Cancelling a login that ended is accepted.
 func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)
 	if !ok || id == "" {
@@ -327,30 +328,4 @@ func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, notFound("login", id, "no such login: "+id)
 	}
 	return wrote(c, "login cancelled", nil)
-}
-
-// account.login_code hands the one-time code to the login's stdin. The code is write-only: the method is Unkept, so no reply or params are
-// stored for a retry, and the answer, the event and every error leave it out.
-func (e *Env) accountLoginCode(_ *rpc.Conn, p map[string]any) (any, error) {
-	id, ok := p["login_id"].(string)
-	if !ok || id == "" {
-		return nil, badParam("login_id is a login's id", "login_id")
-	}
-	code, ok := p["code"].(string)
-	if !ok {
-		return nil, badParam("code is a string", "code")
-	}
-	err := e.Logins.SendCode(id, code)
-	var no *weblogin.Refusal
-	switch {
-	case errors.Is(err, weblogin.ErrUnknown):
-		return nil, notFound("login", id, "no such login: "+id)
-	case errors.Is(err, weblogin.ErrBadCode):
-		return nil, badParam("code is one line of text", "code")
-	case errors.As(err, &no):
-		return nil, refused(no.Reason, "state")
-	case err != nil:
-		return nil, refused("the code could not be handed to the login", "")
-	}
-	return map[string]any{"accepted": true, "said": "code handed to the login"}, nil
 }
