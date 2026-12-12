@@ -25,7 +25,8 @@ export interface TabPage extends EndpointPage, HoldPage, WatchPage {
     listener: (e: unknown, input: { type: string }) => void,
   ): unknown;
 }
-type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame' | 'webtab.passkey';
+type Method =
+  'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame' | 'webtab.passkey' | 'webtab.here';
 export interface WebTabsDeps {
   page(id: number): TabPage | null | undefined;
   endpoints: {
@@ -50,7 +51,7 @@ export interface WebTabsDeps {
   scale(page: TabPage): number;
 }
 type Caller = Sender & { sender: unknown };
-type Held = { page: TabPage; endpoint: string; off: () => void; open?: string };
+type Held = { page: TabPage; endpoint: string; off: () => void; open?: string; here?: string };
 
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
 const rid = () => randomUUID();
@@ -204,10 +205,17 @@ export class WebTabs {
     this.d.endpoints.join(h.page, ws);
   }
 
-  /** The app window says which page shows a tab, or (id null) that the tab is gone; open names the agent's ask it answers. */
+  /** The app window says which page shows a tab, or (id null) that the tab is gone; open names the agent's ask it answers, here the
+   * agent whose page the tab takes (Open here). */
   async show(e: Caller, arg: unknown): Promise<{ ok: true } | Fail<'bad_request'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    const { tab, id, open, closed } = (arg ?? {}) as { tab?: unknown; id?: unknown; open?: unknown; closed?: unknown };
+    const { tab, id, open, here, closed } = (arg ?? {}) as {
+      tab?: unknown;
+      id?: unknown;
+      open?: unknown;
+      here?: unknown;
+      closed?: unknown;
+    };
     if (typeof tab !== 'string' || !tab) return bad('tab is a name');
     if (id === null) {
       this.said.delete(tab);
@@ -229,7 +237,13 @@ export class WebTabs {
       if (!kept || page.isDestroyed()) this.d.endpoints.drop(page);
       return { ok: true };
     }
-    this.tabs.set(tab, { page, endpoint, off: this.follow(tab, page), ...(typeof open === 'string' && open ? { open } : {}) });
+    this.tabs.set(tab, {
+      page,
+      endpoint,
+      off: this.follow(tab, page),
+      ...(typeof open === 'string' && open ? { open } : {}),
+      ...(typeof here === 'string' && here ? { here } : {}),
+    });
     this.d.shown?.(tab, page);
     this.watches.shows(tab, page);
     this.tell(tab);
@@ -305,8 +319,9 @@ export class WebTabs {
   private tell(tab: string): void {
     const h = this.tabs.get(tab);
     if (!h || h.page.isDestroyed()) return;
-    const open = h.open;
+    const { open, here } = h;
     delete h.open;
+    delete h.here;
     const params = {
       tab,
       url: h.page.getURL(),
@@ -318,7 +333,14 @@ export class WebTabs {
       request_id: rid(),
       ...(open ? { open } : {}),
     };
-    void this.d.call('webtab.set', params).catch(() => undefined);
+    const set = this.d.call('webtab.set', params);
+    if (!here) return void set.catch(() => undefined);
+    // The daemon gives the agent's page to a tab it knows: told first.
+    void set
+      .then(() => this.d.call('webtab.here', { agent: here, tab, request_id: rid() }))
+      .catch((err: unknown) =>
+        this.d.forward({ kind: 'webtab_here_failed', tab, message: err instanceof Error ? err.message : String(err) }),
+      );
   }
 
   /** The hold ends, by any road: the window stops treating the tab as held. */

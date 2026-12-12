@@ -1500,6 +1500,10 @@
       "type": "string",
       "description": "For source browser: the app's web tab the agent drives (webtab.use), absent when it drives its own browser."
      },
+     "machine": {
+      "type": "string",
+      "description": "For source browser with web_tab: the name of the machine whose app holds that tab; absent when not known."
+     },
      "url": {
       "type": "string",
       "description": "For source browser: the address of the page the agent works in, in its own browser or its web tab; absent when not known, as for an agent on another machine."

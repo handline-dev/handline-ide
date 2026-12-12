@@ -6,7 +6,7 @@ import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
 import { askedOn, awayEnded, guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
-import { heldHere } from '#src/tools/webHere.ts';
+import { heldHere, hereFailed, takeGiven } from '#src/tools/webHere.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
 import { followLive } from '#src/tools/webLive.ts';
@@ -303,9 +303,9 @@ function tellShell(tab: string) {
   if (!el) return;
   const tell = () => {
     try {
-      const open = opens.get(tab);
+      const id = el.getWebContentsId(); // throws before dom-ready, which tells again
       void shell()
-        ?.webTab?.({ tab, id: el.getWebContentsId(), ...(open ? { open } : {}) })
+        ?.webTab?.({ tab, id, open: opens.get(tab), here: takeGiven(tab) })
         .catch(() => undefined); // background bookkeeping the person did not ask for: no toast
       opens.delete(tab);
     } catch {
@@ -462,6 +462,7 @@ function serveAgents() {
     else if (n.kind === 'webtab_download')
       toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
     else if (n.kind === 'webtab_resume_failed') toast(n.message || 'Could not give the page back', { tone: 'warning' });
+    else if (n.kind === 'webtab_here_failed') hereFailed.add(n.tab, n.message);
     else if (n.kind === 'webtab_open_link') linkOpens.emit(n.tab, n.url);
     else if (n.kind === 'webtab_key') barKeys.emit(n.tab, n.act);
     else webAgents.apply(n);

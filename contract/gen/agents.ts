@@ -407,6 +407,8 @@ export type AgentScreen = {
   in_use: boolean;
   /** For source browser: the app's web tab the agent drives (webtab.use), absent when it drives its own browser. */
   web_tab?: string;
+  /** For source browser with web_tab: the name of the machine whose app holds that tab; absent when not known. */
+  machine?: string;
   /** For source browser: the address of the page the agent works in, in its own browser or its web tab; absent when not known, as for an agent on another machine. */
   url?: string;
   /** For source browser: that page's title. For source window: the title of the window the agent captured last. */

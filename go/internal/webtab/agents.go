@@ -705,6 +705,17 @@ func (t *Tabs) Look(agent, kind string, box any) {
 	}
 }
 
+// TabOn is the name of the machine the tab agent uses is on, "" for none.
+func (t *Tabs) TabOn(agent string) string {
+	tab, _, ok := t.Mine(agent)
+	if !ok {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.tabs[tab].Machine
+}
+
 // Tab is the id of the tab agent uses, "" for none.
 func (t *Tabs) Tab(agent string) string {
 	tab, _, _ := t.Mine(agent)

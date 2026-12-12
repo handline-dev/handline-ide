@@ -485,3 +485,26 @@ test("a press in the tab's page counts as use", async () => {
   t.emit('before-mouse-event', { type: 'mouseDown' });
   assert.equal(used(), 1);
 });
+
+test('a tab opened with Open here takes the agent’s page once it is told, and a refusal is told to the window', async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3, here: 'gp.ann' });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(
+    t.calls.map(([m, p]) => [m, p.agent ?? null]),
+    [
+      ['webtab.set', null],
+      ['webtab.here', 'gp.ann'],
+    ],
+  );
+  t.emit('page-title-updated');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(t.calls.filter(([m]) => m === 'webtab.here').length, 1, 'given once');
+  const u = setup();
+  const tabs = u.tabs as unknown as { d: { call: (m: string, p: unknown) => Promise<unknown> } };
+  const ok = tabs.d.call;
+  tabs.d.call = async (m, p) => (m === 'webtab.here' ? Promise.reject(new Error('relay refused')) : ok(m, p));
+  await u.tabs.show(caller, { tab: 'w1', id: 3, here: 'gp.ann' });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(u.notices.slice(-1), [{ kind: 'webtab_here_failed', tab: 'w1', message: 'relay refused' }]);
+});

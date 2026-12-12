@@ -678,8 +678,12 @@ func TestAWebTabIsHeldOutsideAWatchAndToldWhereTheAgentLooks(t *testing.T) {
 	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
 	result(t, a.call("screen.act", `"source":"browser","kind":"click"`))
 	result(t, a.call("screen.act", `"source":"browser","kind":"click","box":{"x":1,"y":2,"width":3,"height":4}`))
-	if s := w.hub.Sources("a1"); len(s) != 1 || s[0].(map[string]any)["web_tab"] != "t1" {
+	if s := w.hub.Sources("a1"); len(s) != 1 || s[0].(map[string]any)["web_tab"] != "t1" || s[0].(map[string]any)["machine"] != nil {
 		t.Fatalf("the view: %v", s)
+	}
+	w.hub.WebTabOn = func(string) string { return "air" }
+	if s := w.hub.Sources("a1"); s[0].(map[string]any)["machine"] != "air" {
+		t.Fatalf("the view names the tab's machine: %v", s)
 	}
 	w.hub.HoldTab("a1", "Ron")
 	if got := refusal(a.call("screen.act", `"source":"browser","kind":"wait"`)); got != "Ron has the page" {

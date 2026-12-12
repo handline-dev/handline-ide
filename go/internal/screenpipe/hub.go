@@ -32,6 +32,8 @@ type Hub struct {
 	Log func(format string, args ...any)
 	// WebTab is the app's web tab an agent drives as its browser, "" for its own browser; nil: none does.
 	WebTab func(agent string) string
+	// WebTabOn is the name of the machine whose app holds the web tab an agent drives, "" for none known.
+	WebTabOn func(agent string) string
 	// Shut shuts down this machine's sources (screen.close); nil has nothing to shut down.
 	Shut Shutter
 	// Own is this machine's sources without the web tab an agent drives, where a hold taken in a watch is cleared; nil is Open.
@@ -371,6 +373,11 @@ func (h *Hub) Sources(agent string) []any {
 			row := map[string]any{"source": s, "in_use": h.inUseLocked(k)}
 			if tab != "" {
 				row["web_tab"] = tab
+				if h.WebTabOn != nil {
+					if on := h.WebTabOn(agent); on != "" {
+						row["machine"] = on
+					}
+				}
 			}
 			if ch := h.chans[k]; ch != nil {
 				ch.mu.Lock()

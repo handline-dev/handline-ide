@@ -2,7 +2,7 @@
 import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import { SAME_NETWORK_ONLY, type ScreenInput, type ScreenSource } from '@handline/client';
-import { Hand, Monitor, MousePointerClick, X } from 'lucide-react';
+import { Hand, Monitor, MonitorDown, MousePointerClick, X } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '#src/ui/toast.tsx';
 import { BrowserBar } from '#src/tools/BrowserBar.tsx';
@@ -16,6 +16,9 @@ import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
 import { SimButtons } from '#src/tools/SimButtons.tsx';
 import { ScreenShotSend } from '#src/tools/ScreenShotSend.tsx';
+import { useCanBringHere, useOpenHere } from '#src/tools/bringHere.ts';
+import { RemoteWhere } from '#src/tools/RemoteWhere.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
@@ -88,6 +91,11 @@ function Source({
   const other = !!holder && holder.kind !== 'agent' && !mine;
   const takeIt = () => take.mutateAsync({ agent, source, force: other, request_id: uuid() });
   const send = useScreenPress(agent, source);
+  const browser = useScreens(agent).find((s) => s.source === 'browser');
+  const canHere = useCanBringHere(agent, browser);
+  const here = useOpenHere(agent);
+  // Where the page runs: the Mac whose app holds its tab, else the agent's own machine (its own browser).
+  const where = browser?.machine ?? machine?.name;
   // The bar moves the agent's own browser, taking it first as a press in the page does.
   const go = (event: ScreenInput) =>
     void (async () => {
@@ -114,7 +122,12 @@ function Source({
           onOpen={(url) => go({ kind: 'nav', go: 'open', url })}
         >
           <ScreenShotSend agent={agent} name={name} frame={w.frame} />
-          {on.length > 0 && <BarNames names={on} icon="device" from="sm" />}
+          {canHere && (
+            <IconButton label="Open here" busy={here.busy} disabled={here.busy} onClick={() => here.open(page.url)}>
+              <MonitorDown size={14} />
+            </IconButton>
+          )}
+          {where && <RemoteWhere machine={where} />}
         </BrowserBar>
       ) : (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">

@@ -356,6 +356,18 @@ export const SEEDS: Record<string, Seed> = {
     d.screens.busy = { agent: ARCH, source: 'browser' };
   },
 
+  /** The architect drives a web tab the app on another Mac holds: here it is pictures, with where it runs. */
+  'screen-view-away': (d) => {
+    const s = d.sessions.get(ARCH)!;
+    s.fx.view = {
+      ...s.fx.view,
+      screens: [
+        { source: 'browser', in_use: true, web_tab: 'away', machine: 'studio', url: 'https://example.com/signup', title: 'Sign up' },
+      ],
+    };
+    d.screens.busy = { agent: ARCH, source: 'browser' };
+  },
+
   /** The architect asks the app for a web tab at a sign-up page and drives it: looks, types, clicks. */
   'web-tab': (d) => {
     d.webTabs.demo = ARCH;
