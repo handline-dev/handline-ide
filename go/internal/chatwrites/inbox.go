@@ -143,7 +143,7 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 			unseen := map[int64]mailRow{}
 			byAgent := map[string][]mailRow{}
 			for _, m := range rows {
-				cur, err := db.Cursor(tx, "for_you_seen:"+m.from)
+				cur, err := db.Cursor(tx, db.ForYouSeenOf(me)+m.from)
 				if err != nil {
 					return nil, err
 				}

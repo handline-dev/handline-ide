@@ -65,7 +65,7 @@ func TestEveryRowReaderScansItsColumnsAgainstTheSchema(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	reply, _ := AddRequest(q, NewRequest{Requester: "a", Target: "b", Body: "more", Kind: "ask", ParentID: rid, ChainID: itoa(rid)})
-	if rows, err := FollowupsPending(q, "b", rid); err != nil || len(rows) != 1 || rows[0].ID != reply {
+	if rows, err := followupsPending(q, "b", rid); err != nil || len(rows) != 1 || rows[0].ID != reply {
 		t.Fatal(rows, err)
 	}
 	// a queued delivery whose task has ended is a leftover

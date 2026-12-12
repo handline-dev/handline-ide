@@ -288,7 +288,7 @@ func mutateWatched(t *testing.T, d *sql.DB) {
 		"INSERT INTO agent_state(agent, state, updated) VALUES('bob', 'idle', 1)",
 		"INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'dialog', 'f', 't', '{}', 'd', 1, 1)",
 		"INSERT INTO prefs(person, nav, updated_at) VALUES('p1', '{}', 1)",
-		"INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:bob', 1, 1)",
+		"INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:bob', 1, 1)",
 		"INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES('bob', 1, 's', 'startup', 0, 't', 'p')",
 	} {
 		if _, err := d.Exec(q); err != nil {

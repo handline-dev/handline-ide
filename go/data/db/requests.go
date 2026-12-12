@@ -634,8 +634,8 @@ func FounderPending(q Q, target string) ([]*Request, error) {
 		" AND state = 'queued' AND delivered_at IS NULL ORDER BY queue_order, id", target)
 }
 
-// FollowupsPending is the requests to target that reply in the thread of its open head.
-func FollowupsPending(q Q, target string, head int64) ([]*Request, error) {
+// followupsPending is the requests to target that reply in the thread of its open head.
+func followupsPending(q Q, target string, head int64) ([]*Request, error) {
 	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND state = 'queued' AND parent_id = ? AND delivered_at IS NULL ORDER BY queue_order, id", target, head)
 }
 

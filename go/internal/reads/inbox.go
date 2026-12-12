@@ -171,7 +171,7 @@ func (e *Env) founderHeads(since int64, kept bool) ([]itemHead, error) {
 		}
 		cursor, ok := seen[m.from]
 		if !ok {
-			cr, err := queryOne(e.DB, "SELECT row_id FROM cursors WHERE name = ?", "for_you_seen:"+m.from)
+			cr, err := queryOne(e.DB, "SELECT row_id FROM cursors WHERE name = ?", db.ForYouSeenOf(e.person())+m.from)
 			if err != nil {
 				return nil, err
 			}
