@@ -13,22 +13,22 @@ const NoticeWatchS = 3600
 
 const noticeWatchPrefix = "notice_watch:"
 
-// NoticeTo is who hears that task t went wrong: the agent that opened it, unless it is the agent the notice is about; else actor.OwnerKey,
-// which the board's notice routing (supervisor's NoticeTarget) turns into the workspace's contact or no one.
+// NoticeTo is who hears that task t went wrong: the agent that opened it, unless it is the agent the notice is about; else "", which the
+// board's notice routing (supervisor's NoticeTarget) turns into the workspace's contact or no one.
 func NoticeTo(t *Task, about string) string {
 	if t != nil && t.OpenedBy != "" && t.OpenedBy != about && !actor.IsPerson(t.OpenedBy) {
 		return t.OpenedBy
 	}
-	return actor.OwnerKey
+	return ""
 }
 
 // AgentNoticeTo is who hears that agent went wrong with no task of its own in the notice: NoticeTo of the oldest open task waiting for
-// it, with that task's number; actor.OwnerKey and 0 when none waits.
+// it, with that task's number; "" and 0 when none waits.
 func AgentNoticeTo(q Q, agent string) (string, int64, error) {
 	tasks, err := taskRows(q, "SELECT "+taskCols+" FROM tasks WHERE owner = ? AND done_evidence IS NULL AND discarded_by IS NULL "+
 		"AND closed_at IS NULL ORDER BY created_at, id LIMIT 1", agent)
 	if err != nil || len(tasks) == 0 {
-		return actor.OwnerKey, 0, err
+		return "", 0, err
 	}
 	return NoticeTo(tasks[0], agent), tasks[0].ID, nil
 }

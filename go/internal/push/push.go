@@ -57,6 +57,7 @@ type Sender struct {
 	store     devices.Store
 	platforms map[string]sender
 	Log       func(format string, args ...any)
+	Owner     func() (string, error) // the install's owner, whose a device with no person is; nil is the first owner
 }
 
 // FromConfig is the sender config.yaml's credentials make, nil when none are named (push is off). A named file that cannot be read,
@@ -101,8 +102,14 @@ func (s *Sender) Notify(ctx context.Context, n Note) error {
 	if err != nil {
 		return err
 	}
+	owner := actor.OwnerKey
+	if s.Owner != nil {
+		if owner, err = s.Owner(); err != nil {
+			return err
+		}
+	}
 	for _, d := range ds {
-		if d.Push == nil || s.platforms[d.Push.Platform] == nil || n.Person != "" && personOf(d) != n.Person {
+		if d.Push == nil || s.platforms[d.Push.Platform] == nil || n.Person != "" && personOf(d, owner) != n.Person {
 			continue
 		}
 		sctx, cancel := context.WithTimeout(ctx, sendTimeout)
@@ -121,10 +128,10 @@ func (s *Sender) Notify(ctx context.Context, n Note) error {
 	return nil
 }
 
-// personOf is whose a device is: "" is the owner's.
-func personOf(d devices.Device) string {
+// personOf is whose a device is: "" is owner's.
+func personOf(d devices.Device, owner string) string {
 	if d.Person == "" {
-		return actor.OwnerKey
+		return owner
 	}
 	return d.Person
 }

@@ -151,6 +151,7 @@ func (d *Daemon) wirePush() {
 	}
 	if sender != nil {
 		sender.Log = cfg.Log
+		sender.Owner = func() (string, error) { return actor.Owner(d.db) }
 		d.push = sender
 	}
 }

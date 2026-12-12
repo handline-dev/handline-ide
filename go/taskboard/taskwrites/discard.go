@@ -227,13 +227,13 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 		return nil, refusal(fmt.Sprintf("task T%d was asked for by %s, so only they withdraw it - discard it with a reason instead", tid, addr.Ref(who)))
 	}
 	said := strings.TrimSpace(textsafe.Oneline(reason))
-	if said == "" && by == actor.OwnerKey {
-		said = "Discarded" // the founder needs no reason
+	if said == "" && actor.IsPerson(by) {
+		said = "Discarded" // a person needs no reason
 	}
 	if said == "" {
 		return nil, refusal("discarding needs a one-line reason")
 	}
-	fromAbove := by == actor.OwnerKey // live children outlive a parent the founder clears: they move up
+	fromAbove := actor.IsPerson(by) // live children outlive a parent a person clears: they move up
 	kids, err := openChildren(tx, tid)
 	if err != nil {
 		return nil, err
@@ -251,7 +251,7 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 			waits = append(waits, b.ID)
 		}
 	}
-	if len(waits) > 0 && by != actor.OwnerKey {
+	if len(waits) > 0 && !actor.IsPerson(by) {
 		return nil, refusal(fmt.Sprintf("task T%d is waiting on %s - it cannot be discarded until they close", tid, taskList(waits)))
 	}
 	// The asks its comments raised end with it, and are no request left open.
@@ -269,14 +269,14 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 		}
 	}
 	verdict := CancelVerdict
-	if by != actor.OwnerKey {
+	if !actor.IsPerson(by) {
 		verdict = fmt.Sprintf("withdrawn by %s: %s", addr.Ref(by), said)
 	}
-	stops := by == actor.OwnerKey
-	// A request that already landed is held by its agent and no cancel can take it back: the asker or the founder discards the task
+	stops := actor.IsPerson(by)
+	// A request that already landed is held by its agent and no cancel can take it back: the asker or a person discards the task
 	// all the same, the hold ends with it and the holder is told.
 	var holders []string
-	if (by == actor.OwnerKey || !stops && by == who) && allLanded(live) {
+	if (actor.IsPerson(by) || !stops && by == who) && allLanded(live) {
 		for _, r := range live {
 			holders = append(holders, r.Target)
 		}
@@ -347,9 +347,6 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 		return nil, err
 	}
 	byWord := addr.Ref(by)
-	if by == actor.OwnerKey {
-		byWord = "the founder"
-	}
 	var also []string
 	if !inHand {
 		also = append(also, t.Owner)

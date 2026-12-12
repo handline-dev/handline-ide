@@ -25,7 +25,7 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 		tid   int64
 	}
 	var all []held
-	rows, err := q.Query("SELECT agent, current_task FROM agent_state WHERE current_task IS NOT NULL AND agent != ?", actor.OwnerKey)
+	rows, err := q.Query("SELECT agent, current_task FROM agent_state WHERE current_task IS NOT NULL AND NOT " + actor.PersonSQL("agent"))
 	check(err)
 	for rows.Next() {
 		var h held
@@ -43,9 +43,9 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 		if t == nil || t.Acting != h.agent || !must(db.IsDoing(q, h.tid)) {
 			continue
 		}
-		var asking bool // the task already waits on the founder in a comment: the say is part of that, nothing to hand over
+		var asking bool // the task already waits on a person in a comment: the say is part of that, nothing to hand over
 		check(q.QueryRow("SELECT EXISTS(SELECT 1 FROM requests r JOIN task_requests tr ON tr.request_id = r.id WHERE tr.task_id = ? AND r.requester = ? "+
-			"AND r.target = ? AND r.comment_id IS NOT NULL AND r.state = 'queued')", h.tid, h.agent, actor.OwnerKey).Scan(&asking))
+			"AND "+actor.PersonSQL("r.target")+" AND r.comment_id IS NOT NULL AND r.state = 'queued')", h.tid, h.agent).Scan(&asking))
 		if asking {
 			continue
 		}
@@ -59,7 +59,7 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 	return nil
 }
 
-// saidThenStopped is the id of agent's Stop when its last turn ended with one and wrote a say to the founder.
+// saidThenStopped is the id of agent's Stop when its last turn ended with one and wrote a say to a person.
 func (e *Env) saidThenStopped(q db.Q, agent string) (int64, bool) {
 	var id, at int64
 	var kind string
@@ -75,7 +75,7 @@ func (e *Env) saidThenStopped(q db.Q, agent string) (int64, bool) {
 	var from int64
 	check(q.QueryRow("SELECT COALESCE(MAX(ts), 0) FROM events WHERE agent = ? AND kind = 'UserPromptSubmit' AND id < ?", agent, id).Scan(&from))
 	var said bool
-	check(q.QueryRow("SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ? AND target = ? AND kind = 'say' AND ts BETWEEN ? AND ?)",
-		agent, actor.OwnerKey, from, at).Scan(&said))
+	check(q.QueryRow("SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ? AND "+actor.PersonSQL("target")+" AND kind = 'say' AND ts BETWEEN ? AND ?)",
+		agent, from, at).Scan(&said))
 	return id, said
 }

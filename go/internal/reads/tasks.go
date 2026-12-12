@@ -259,7 +259,11 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, badParam(fmt.Sprintf("ids does not go with order %v", o), "order")
 		}
 	}
-	byKey, keyAt, keyID, err := keyedOrder(params, state, before, decidedSince != nil)
+	decider := ""
+	if decidedSince != nil {
+		decider = e.person()
+	}
+	byKey, keyAt, keyID, err := keyedOrder(params, state, before, decider)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +348,7 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 		cond("request = id")
 	}
 	if decidedSince != nil {
-		cond("id IN (SELECT "+eventTask+" FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND ts >= ? AND "+decisionSQL+")", actor.OwnerKey, *decidedSince)
+		cond("id IN (SELECT "+eventTask+" FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND ts >= ? AND "+decisionSQL+")", e.person(), *decidedSince)
 	}
 	if ids != nil {
 		cond("id IN ("+placeholders(len(ids))+")", ids...)
@@ -471,18 +475,20 @@ func optTaskIDs(params map[string]any, key string) ([]any, error) {
 // closedAtSQL is when a task was closed: the time it was discarded, else the time it was done.
 const closedAtSQL = "(CASE WHEN COALESCE(discarded_by, '') != '' THEN COALESCE(discarded_at, 0) ELSE COALESCE(done_at, 0) END)"
 
-// decidedSQL is the founder's newest decision on a task (Task.decided) as the id of its event: events are numbered as they are written, so
-// the id orders decisions by time and, unlike the time, never ties.
-const decidedSQL = "(SELECT MAX(id) FROM events WHERE kind = 'task_turn_pop' AND agent = '" + actor.OwnerKey + "' AND " + eventTask +
-	" = tasks.id AND " + decisionSQL + ")"
+// decidedSQL is the newest decision of person on a task (Task.decided) as the id of its event: events are numbered as they are written,
+// so the id orders decisions by time and, unlike the time, never ties. person is a key actor.Parse accepts, so it is safe inline.
+func decidedSQL(person string) string {
+	return "(SELECT MAX(id) FROM events WHERE kind = 'task_turn_pop' AND agent = '" + person + "' AND " + eventTask +
+		" = tasks.id AND " + decisionSQL + ")"
+}
 
 func keyCursor(at, id int64) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf("%d:%d", at, id)))
 }
 
 // keyedOrder reads order and cursor: the SQL a list goes by before id ("" for id alone: order closed by close time, order decided by
-// the founder's newest decision), and where the cursor says to go on from (id 0 is the start).
-func keyedOrder(params map[string]any, state *string, before *int64, decided bool) (key string, at, id int64, err error) {
+// decider's newest decision), and where the cursor says to go on from (id 0 is the start).
+func keyedOrder(params map[string]any, state *string, before *int64, decider string) (key string, at, id int64, err error) {
 	order, err := optStr(params, "order")
 	if err != nil {
 		return "", 0, 0, err
@@ -500,14 +506,16 @@ func keyedOrder(params map[string]any, state *string, before *int64, decided boo
 	case "closed":
 		key = closedAtSQL
 	case "decided":
-		key = decidedSQL
+		if actor.IsPerson(decider) {
+			key = decidedSQL(decider)
+		}
 	default:
 		return "", 0, 0, badParam("order is id, closed or decided", "order")
 	}
 	switch {
 	case by == "closed" && (state == nil || (*state != "done" && *state != "discarded" && *state != "closed")):
 		return "", 0, 0, badParam("order closed needs state done, discarded or closed", "order")
-	case by == "decided" && !decided:
+	case by == "decided" && key == "":
 		return "", 0, 0, badParam("order decided needs decided_since", "order")
 	case by != "closed" && state != nil && *state == "closed":
 		return "", 0, 0, badParam("state closed needs order closed", "order")
@@ -534,35 +542,40 @@ func (e *Env) firstRequest(tid int64) (row, error) {
 }
 
 // askerSQL is askerOf as a column of a tasks row. The + keeps the planner off requests_requester, which would read every request
-// of the founder's for each task.
-const askerSQL = "COALESCE(NULLIF(reporter, ''), CASE WHEN EXISTS (SELECT 1 FROM task_requests l JOIN requests r ON r.id = l.request_id " +
-	"WHERE l.task_id = tasks.id AND +r.requester = '" + actor.OwnerKey + "') THEN '" + actor.OwnerKey + "' ELSE opened_by END)"
+// of a person's for each task.
+const askerSQL = "COALESCE(NULLIF(reporter, ''), (SELECT r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id " +
+	"WHERE l.task_id = tasks.id AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid LIMIT 1), opened_by)"
 
 // askerOf is who a task answers to when it closes (askerFrom).
 func (e *Env) askerOf(t row) (string, error) {
 	if r := t.str("reporter"); r != "" {
 		return r, nil
 	}
-	fs, err := e.foundersIn([]int64{t.i("id")})
+	fs, err := e.personsIn([]int64{t.i("id")})
 	return askerFrom(t, fs[t.i("id")]), err
 }
 
-// askerFrom is who task row t answers to when it closes. Its reporter when one was set; else the founder, if any request linked to it came
-// from the founder (founder); else whoever opened it.
-func askerFrom(t row, founder bool) string {
+// askerFrom is who task row t answers to when it closes. Its reporter when one was set; else person, the sender of the first request
+// linked to it that a person sent; else whoever opened it.
+func askerFrom(t row, person string) string {
 	switch {
 	case t.str("reporter") != "":
 		return t.str("reporter")
-	case founder:
-		return actor.OwnerKey
+	case person != "":
+		return person
 	}
 	return t.str("opened_by")
 }
 
-// foundersIn is the tasks of ids with a request from the founder linked.
-func (e *Env) foundersIn(ids []int64) (map[int64]bool, error) {
-	return idSet(e.DB, "SELECT DISTINCT l.task_id AS id FROM task_requests l JOIN requests r ON r.id = l.request_id "+
-		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND +r.requester = '"+actor.OwnerKey+"'", ids) // + as in askerSQL
+// personsIn is, for each task of ids with a request a person sent linked, the sender of the first of them.
+func (e *Env) personsIn(ids []int64) (map[int64]string, error) {
+	rows, err := query(e.DB, "SELECT l.task_id AS id, r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id "+
+		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid DESC", db.Args(ids)...) // + as in askerSQL
+	out := map[int64]string{}
+	for _, r := range rows {
+		out[r.i("id")] = r.str("requester") // newest first, so the first link's sender is written last
+	}
+	return out, err
 }
 
 func (e *Env) blockers(tid int64) ([]row, error) {
@@ -631,9 +644,9 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 	return task, nil
 }
 
-// decisionSQL is, on a task_turn_pop event row the founder wrote, whether it is a decision: a turn of his own given back with a comment. A pass
+// decisionSQL is, on a task_turn_pop event row, whether it is a decision: a person's turn given back by that person with a comment. A pass
 // that closes the task (on_pass done) carries no comment, so it is none.
-const decisionSQL = "json_valid(payload) AND json_extract(payload, '$.agent') = '" + actor.OwnerKey + "' AND COALESCE(json_extract(payload, '$.comment'), 0) != 0"
+const decisionSQL = "json_valid(payload) AND json_extract(payload, '$.agent') = agent AND COALESCE(json_extract(payload, '$.comment'), 0) != 0"
 
 // decision is Task.decided: the founder's newest decision, its event row pop, on the ask of the turn the founder was given (its own text,
 // else the comment pushed with it), and the comment the founder gave it back with, as each reads now.

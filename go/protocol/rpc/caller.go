@@ -123,7 +123,7 @@ func (s *Server) noteFounderKey(pid int, client string) {
 	}
 	chain, terminal := processChain(pid)
 	payload := jsontext.Spaced(map[string]any{"pid": pid, "chain": chain, "terminal": terminal, "client": client}, false, false)
-	if err := s.Event(time.Now().Unix(), actor.OwnerKey, "founder_key", payload); err != nil && s.Log != nil {
+	if err := s.Event(time.Now().Unix(), s.owner(), "founder_key", payload); err != nil && s.Log != nil {
 		s.Log("  founder key: the record of pid %d was not written: %v", pid, err)
 	}
 }

@@ -56,8 +56,8 @@ func logf(e *supervisor.Env, format string, args ...any) {
 	}
 }
 
-// decide is the person's decision on a task they own closes its card with their words, and is their done on the task.
-func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, text string, effect func(q db.Q, message string) error) (*Result, error) {
+// decide is person by's decision on a task they own closes its card with their words, and is their done on the task.
+func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, by, text string, effect func(q db.Q, message string) error) (*Result, error) {
 	text = strings.TrimSpace(text)
 	t, err := db.GetTask(q, tid)
 	if err != nil {
@@ -66,8 +66,8 @@ func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, text s
 	switch {
 	case t == nil:
 		return refusal(fmt.Sprintf("no task T%d", tid)), nil
-	case t.Owner != actor.OwnerKey:
-		return refusal(fmt.Sprintf("task T%d is not the founder's to decide", tid)), nil
+	case t.Owner != by:
+		return refusal(fmt.Sprintf("task T%d is not yours to decide", tid)), nil
 	case t.Ended():
 		return refusal(fmt.Sprintf("task T%d is already decided", tid)), nil
 	}
@@ -87,7 +87,7 @@ func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, text s
 		return nil, err
 	}
 	var resolved *supervisor.Resolved
-	if card != nil && card.State == "queued" && card.Target == actor.OwnerKey {
+	if card != nil && card.State == "queued" && card.Target == by {
 		r, ok, msg, err := e.ResolveWrite(q, supervisor.ResolveIn{RID: card.ID, Verdict: text, Effect: effect})
 		if err != nil {
 			return nil, err
@@ -97,12 +97,12 @@ func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, text s
 		}
 		resolved, effect = r, nil
 	}
-	// The founder's words then go through task.done's rules, and the task closes.
+	// The person's words then go through task.done's rules, and the task closes.
 	tx, ok := q.(*sql.Tx)
 	if !ok || tell == nil {
 		return nil, fmt.Errorf("deciding T%d needs the call's transaction and the task teller", tid)
 	}
-	done, err := taskwrites.MarkDone(tx, e.Home, actor.OwnerKey, taskwrites.DoneIn{Task: tid, Words: text})
+	done, err := taskwrites.MarkDone(tx, e.Home, by, taskwrites.DoneIn{Task: tid, Words: text})
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, text s
 			guarded(e, fmt.Sprintf("telling after the decision on T%d", tid), func() (string, error) { return e.ResolveTell(e.DB, resolved) })
 		}
 		guarded(e, fmt.Sprintf("telling after T%d was decided", tid), func() (string, error) {
-			tell.Done(tid, actor.OwnerKey, done.Owner, done.Told, done.Finished)
+			tell.Done(tid, by, done.Owner, done.Told, done.Finished)
 			return "", nil
 		})
 		return decided
@@ -133,22 +133,22 @@ func cardOf(q db.Q, tid int64) (*db.Request, error) {
 	return db.GetRequest(q, id)
 }
 
-// DecideCard is task.done's way to decide (taskwrites.CardDecider): the founder's words on a task they own whose card still waits on them
+// DecideCard is task.done's way to decide (taskwrites.CardDecider): a person's words on a task they own whose card still waits on them
 // close the card and the task.
 func DecideCard(e *supervisor.Env, tell taskwrites.Teller) taskwrites.CardDecider {
-	return func(tx *sql.Tx, tid int64, words string) (bool, string, func(), error) {
+	return func(tx *sql.Tx, tid int64, by, words string) (bool, string, func(), error) {
 		if !e.Wired() { // no card can be resolved before every port has its owner: the task is marked done as before, its card left
 			return false, "", nil, nil
 		}
 		t, err := db.GetTask(tx, tid)
-		if err != nil || t == nil || t.Owner != actor.OwnerKey || t.Ended() {
+		if err != nil || t == nil || t.Owner != by || t.Ended() {
 			return false, "", nil, err
 		}
 		card, err := cardOf(tx, tid)
-		if err != nil || card == nil || card.State != "queued" || card.Target != actor.OwnerKey {
+		if err != nil || card == nil || card.State != "queued" || card.Target != by {
 			return false, "", nil, err
 		}
-		res, err := decide(e, tell, tx, tid, words, nil)
+		res, err := decide(e, tell, tx, tid, by, words, nil)
 		if err != nil {
 			return false, "", nil, err
 		}
@@ -224,7 +224,7 @@ func CancelPlan(q db.Q, rid int64) (bool, string, error) {
 		}
 	}
 	told := addr.Ref(requester) + " is not told"
-	if requester == actor.OwnerKey { // the confirm is the founder's to read
+	if actor.IsPerson(requester) { // the confirm is the person's to read
 		told = "you are not told"
 	}
 	if row.DeliveredAt.Valid {
@@ -241,9 +241,9 @@ func CancelPlan(q db.Q, rid int64) (bool, string, error) {
 	return true, out, nil
 }
 
-// ForYouSeen records that the person has agent's messages up to id upto in front of them: they are no longer new in FOR YOU. An id, not a
+// ForYouSeen records that person has agent's messages up to id upto in front of them: they are no longer new in FOR YOU. An id, not a
 // time: what arrives later has a higher one, so nothing unread is ever hidden.
-func ForYouSeen(q db.Q, agent string, upto int64) error {
+func ForYouSeen(q db.Q, person, agent string, upto int64) error {
 	key := "for_you_seen:" + agent
 	seen, err := db.Cursor(q, key)
 	if err != nil {
@@ -255,11 +255,11 @@ func ForYouSeen(q db.Q, agent string, upto int64) error {
 	if err := db.SetCursor(q, key, upto); err != nil {
 		return err
 	}
-	ids, err := db.IDs(q, "SELECT id FROM requests WHERE target = ? AND requester = ? AND id <= ? AND read_at IS NULL AND comment_id IS NULL", actor.OwnerKey, agent, upto)
+	ids, err := db.IDs(q, "SELECT id FROM requests WHERE target = ? AND requester = ? AND id <= ? AND read_at IS NULL AND comment_id IS NULL", person, agent, upto)
 	if err != nil {
 		return err
 	}
-	return db.MarkRead(q, ids)
+	return db.MarkRead(q, person, ids)
 }
 
 // closeCommentAsk closes the ask a task comment raised, as answered: the founder read it by name, or replied.

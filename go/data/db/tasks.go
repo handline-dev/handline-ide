@@ -251,8 +251,8 @@ func DiscardTask(q Q, tid int64, by, reason string) (bool, error) {
 // same owner is delivered from now. Once.
 func StampTaskDelivered(q Q, rid int64) error {
 	_, err := q.Exec("UPDATE tasks SET delivered_at = ? WHERE delivered_at IS NULL AND owner = "+
-		"(SELECT target FROM requests WHERE id = ? AND (kind = 'task' OR (target = ? AND COALESCE(kind, '') NOT IN ('say', 'report')))) AND id IN "+
-		"(SELECT task_id FROM task_requests WHERE request_id = ?)", Now(), rid, actor.OwnerKey, rid)
+		"(SELECT target FROM requests WHERE id = ? AND (kind = 'task' OR ("+actor.PersonSQL("target")+" AND COALESCE(kind, '') NOT IN ('say', 'report')))) AND id IN "+
+		"(SELECT task_id FROM task_requests WHERE request_id = ?)", Now(), rid, rid)
 	return err
 }
 
@@ -301,7 +301,7 @@ func TasksBlockedBy(q Q, tid int64) ([]int64, error) {
 }
 
 const openDecisionCardsSQL = "(SELECT MIN(l.request_id) FROM task_requests l JOIN tasks t ON t.id = l.task_id " +
-	"WHERE t.owner = ? AND t.discarded_by IS NULL AND t.done_evidence IS NULL GROUP BY t.id)"
+	"WHERE t.owner GLOB 'p[0-9]*' AND t.discarded_by IS NULL AND t.done_evidence IS NULL GROUP BY t.id)"
 
 // TaskOfCard is the decision task whose card is request rid, in whatever state it is now; 0 for none.
 func TaskOfCard(q Q, rid int64) (int64, error) {
@@ -324,11 +324,11 @@ func TaskOfCard(q Q, rid int64) (int64, error) {
 	return 0, nil
 }
 
-// OpenDecisionCardIDs is the queued cards of the founder's open decision tasks, oldest first; about
+// OpenDecisionCardIDs is the queued cards of the open decision tasks people hold, oldest first; about
 // agent (its requester) when given, whose body starts with prefix when given, and is exactly body when hasBody.
 func OpenDecisionCardIDs(q Q, agent, prefix string, body *string) ([]int64, error) {
-	query := "SELECT id FROM requests WHERE target = ? AND state = 'queued' AND id IN " + openDecisionCardsSQL
-	args := []any{actor.OwnerKey, actor.OwnerKey}
+	query := "SELECT id FROM requests WHERE " + actor.PersonSQL("target") + " AND state = 'queued' AND id IN " + openDecisionCardsSQL
+	var args []any
 	if agent != "" {
 		query += " AND requester = ?"
 		args = append(args, agent)
@@ -485,11 +485,11 @@ func Args(ids []int64) []any {
 	return out
 }
 
-// FounderAsked is whether task tid has an ask of the founder still open.
+// FounderAsked is whether task tid has an ask of a person still open.
 func FounderAsked(q Q, tid int64) (bool, error) {
 	var one int
-	err := q.QueryRow("SELECT 1 FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id WHERE l.task_id = ? AND r.target = ? "+
-		"AND COALESCE(r.kind, '') != 'say' AND r.state = 'queued' LIMIT 1", tid, actor.OwnerKey).Scan(&one)
+	err := q.QueryRow("SELECT 1 FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id WHERE l.task_id = ? AND "+actor.PersonSQL("r.target")+" "+
+		"AND COALESCE(r.kind, '') != 'say' AND r.state = 'queued' LIMIT 1", tid).Scan(&one)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -582,10 +582,10 @@ func AllTasks(q Q) ([]*Task, error) {
 
 // HolderOf is what kind of holder a task's owner is, for verdict.Overdue.
 func HolderOf(owner string) verdict.Holder {
-	switch owner {
-	case actor.OwnerKey:
+	switch {
+	case actor.IsPerson(owner):
 		return verdict.FounderHolds
-	case Gate:
+	case owner == Gate:
 		return verdict.GateHolds
 	}
 	return verdict.AgentHolds
@@ -602,7 +602,7 @@ func TaskBrief(q Q, tid int64) (rid int64, requester, body string, err error) {
 	return rid, requester, body, err
 }
 
-// TaskPerson is the person human names on task tid (addr.TaskPerson).
+// TaskPerson is the person task tid answers to (addr.TaskPerson).
 func TaskPerson(q Q, tid int64) (string, error) { return addr.TaskPerson(q, tid) }
 
 // People are the keys of the people not removed, oldest first.

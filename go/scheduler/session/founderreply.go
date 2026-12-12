@@ -1,11 +1,11 @@
 package session
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 )
 
 // A founder's message is typed into the agent's terminal as a bare prompt, so an answer typed back in the terminal looks natural, and
@@ -22,14 +22,14 @@ const FounderDeferKind = "founder_nudge_deferred"
 // answer: no say or other request from agent to the founder since it arrived, and no task made from it. 0 when none.
 func (e *Env) UnansweredFounder(agent string) (int64, error) {
 	var rid int64
-	err := e.DB.QueryRow("SELECT r.id FROM requests r WHERE r.requester = ? AND r.target = ? AND r.kind = 'say' AND r.founder_auth = 1 "+
+	err := e.DB.QueryRowContext(context.Background(), "SELECT r.id FROM requests r WHERE r.requester GLOB 'p[0-9]*' AND r.target = ? AND r.kind = 'say' AND r.founder_auth = 1 "+
 		"AND ("+arrivedAt+" >= (SELECT COALESCE(MAX(ts), 0) FROM events WHERE agent = ? AND kind IN ('Stop', 'StopFailure')) "+
 		"OR EXISTS (SELECT 1 FROM events d WHERE d.dedup_key = ?||r.id)) "+
 		"AND NOT EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = r.id) "+
 		"AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.from_request = r.id) "+
-		"AND NOT EXISTS (SELECT 1 FROM requests a WHERE a.requester = r.target AND a.target = ? AND a.ts >= "+arrivedAt+") "+
+		"AND NOT EXISTS (SELECT 1 FROM requests a WHERE a.requester = r.target AND a.target = r.requester AND a.ts >= "+arrivedAt+") "+
 		"AND NOT EXISTS (SELECT 1 FROM events e WHERE e.dedup_key = ?||r.id) "+
-		"ORDER BY r.id DESC LIMIT 1", actor.OwnerKey, agent, agent, founderDeferKey, actor.OwnerKey, founderNudgeKey).Scan(&rid)
+		"ORDER BY r.id DESC LIMIT 1", agent, agent, founderDeferKey, founderNudgeKey).Scan(&rid)
 	if err == sql.ErrNoRows {
 		return 0, nil
 	}

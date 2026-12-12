@@ -504,7 +504,7 @@ func TestANewCommentMovesTheFoundersTurnToIt(t *testing.T) {
 	if len(r.term.typed) != typed {
 		t.Fatalf("nobody is typed at (%d -> %d)", typed, len(r.term.typed))
 	}
-	r.refusedCall(r.k("alice"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"mine?","turn":"human","request_id":"p4"}`, held), "only it, or the founder")
+	r.refusedCall(r.k("alice"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"mine?","turn":"human","request_id":"p4"}`, held), "only it, or a person")
 	var n int
 	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND body = 'mine?'"), held).Scan(&n))
 	if n != 0 {

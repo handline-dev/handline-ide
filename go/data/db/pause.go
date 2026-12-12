@@ -35,9 +35,9 @@ func GetPause(q Q, now time.Time) (*Pause, error) {
 // PausePassed is the event task.send_now records on a task's delivery (request_id): it goes to its agent while new work is paused.
 const PausePassed = "pause_passed"
 
-// PassesPause is whether r goes while new work is paused: the founder sent it, or task.send_now let it go.
+// PassesPause is whether r goes while new work is paused: a person sent it, or task.send_now let it go.
 func PassesPause(q Q, r *Request) (bool, error) {
-	if r.Requester == actor.OwnerKey {
+	if actor.IsPerson(r.Requester) {
 		return true, nil
 	}
 	return RequestHasEvent(q, PausePassed, r.ID)
@@ -70,7 +70,7 @@ func PauseHeldTasks(q Q, agent string, now time.Time) ([]int64, error) {
 			return nil, err
 		}
 		for _, t := range ts {
-			if t.Owner != agent || t.DeliveredAt.Valid || t.Acting == actor.OwnerKey || t.Acting == Gate {
+			if t.Owner != agent || t.DeliveredAt.Valid || actor.IsPerson(t.Acting) || t.Acting == Gate {
 				continue
 			}
 			if bs, err := TaskBlockers(q, t.ID); err != nil || len(bs) > 0 {

@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -60,17 +61,20 @@ func (e *Env) inboxQueue(c *rpc.Conn, params map[string]any) (any, error) {
 			case <-time.After(pollEvery):
 			}
 		}
-		if !held && whose == actor.OwnerKey {
-			return e.founderQueue(all)
+		if !held && actor.IsPerson(whose) {
+			return e.For(whose).founderQueue(all)
 		} else if !held {
 			return e.agentQueue(whose, newest, all)
 		}
 	}
 }
 
-// listingRefusal is why caller may not list whose messages, "" when it may. The founder and the agent itself may.
+// listingRefusal is why caller may not list whose messages, "" when it may. An owner and whose itself may.
 func (e *Env) listingRefusal(caller, whose string) string {
-	if caller == actor.OwnerKey || caller == whose { // owner-only: the owner may list anyone's
+	if caller == whose {
+		return ""
+	}
+	if owner, err := addr.IsOwner(e.DB, caller); err == nil && owner { // the owner may list anyone's
 		return ""
 	}
 	return caller + " may not list " + whose + "'s messages: only " + whose + " and the human may. " +
@@ -80,12 +84,12 @@ func (e *Env) listingRefusal(caller, whose string) string {
 // newestWaiting is the number of the newest thing that waits in whose inbox, 0 for nothing: for the founder a mailbox row, for an agent a
 // request no state has settled.
 func (e *Env) newestWaiting(whose string) (int64, error) {
-	if whose != actor.OwnerKey {
+	if !actor.IsPerson(whose) {
 		r, err := queryOne(e.DB, "SELECT COALESCE(MAX(id), 0) AS newest FROM requests WHERE target = ? AND edge_ok AND state NOT IN "+
 			"('landed', 'denied', 'withdrawn', 'replaced')", whose)
 		return r.i("newest"), err
 	}
-	rows, err := e.mailboxRows()
+	rows, err := e.For(whose).mailboxRows()
 	var newest int64
 	for _, m := range rows {
 		newest = max(newest, m.id)
@@ -244,12 +248,12 @@ func (e *Env) founderQueue(all bool) (any, error) {
 		shown = append(shown, map[string]any{"id": l.id, "name": db.MsgNameOf(e.DB, l.ref), "from": l.from, "kind": kind, "decision": l.gate, "answer": false,
 			"line": head(oneline(firstLine(l.body)), lineShown), "unread": l.unread})
 	}
-	out := map[string]any{"whose": actor.OwnerKey, "newest": newest, "head": nil, "waiting": len(rows), "lines": shown}
+	out := map[string]any{"whose": e.person(), "newest": newest, "head": nil, "waiting": len(rows), "lines": shown}
 	if !all {
 		return out, nil
 	}
 	done, err := query(e.DB, "SELECT id, ref, requester, target, state, body, "+reasonSQL+" FROM requests "+
-		"WHERE (target = ? OR requester = ?) AND state != 'queued' ORDER BY id DESC LIMIT ?", actor.OwnerKey, actor.OwnerKey, dealtShown)
+		"WHERE (target = ? OR requester = ?) AND state != 'queued' ORDER BY id DESC LIMIT ?", e.person(), e.person(), dealtShown)
 	if err != nil {
 		return nil, err
 	}

@@ -204,7 +204,7 @@ func TestADiscardTypesItsSaysAndMovesTheOwnerOn(t *testing.T) {
 	agents.typed = map[string][]string{}
 	f := pipeTo(t, d, "k")
 	result(t, f.ask(`{"jsonrpc":"2.0","id":2,"method":"task.discard","params":{"task":1,"reason":"not needed","request_id":"d1"}}`))
-	if got := agents.said(key(t, d, "bob")); !strings.Contains(got, "T1 discarded by the founder: not needed") {
+	if got := agents.said(key(t, d, "bob")); !strings.Contains(got, "T1 discarded by @human: not needed") {
 		t.Fatalf("the discard was not told: %q", got)
 	}
 	if cur, _, _ := db.CurrentTask(d.db, key(t, d, "bob")); cur != second {

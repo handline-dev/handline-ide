@@ -47,7 +47,7 @@ func releaseMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			if len(turns) > 0 {
-				if top := turns[len(turns)-1].Agent; me != top && me != actor.OwnerKey {
+				if top := turns[len(turns)-1].Agent; me != top && !actor.IsPerson(me) {
 					return nil, refusal(fmt.Sprintf("T%d has turns on it, and %s's is on top: it releases by sending the task back (hl task back), "+
 						"or you take your turn back once it is passed", tid, top))
 				}

@@ -81,6 +81,12 @@ func readyTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 	if why := turnRefusal(t, tid, by); why != "" {
 		return nil, refusal(why)
 	}
+	if why, err := approveRefusal(tx, tid, by); err != nil || why != "" {
+		if err != nil {
+			return nil, err
+		}
+		return nil, refusal(why)
+	}
 	return r, nil
 }
 
@@ -107,10 +113,11 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 		)
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			var r *db.Review
+			approver := me
 			if evidence == 0 {
 				r, err = readyTask(tx, tid, me)
 			} else {
-				r, err = readyFromComment(tx, tid, me, evidence)
+				r, approver, err = readyFromComment(tx, tid, me, evidence)
 			}
 			if err == nil {
 				err = staleReady(r, shown)
@@ -125,7 +132,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if _, _, _, err := db.PopTurn(tx, tid, me, db.TurnPass, "", 0, 0); err != nil {
 				return nil, err
 			}
-			if err := db.AddVerdict(tx, tid, actor.OwnerKey, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {
+			if err := db.AddVerdict(tx, tid, approver, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {
 				return nil, err
 			}
 			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, okNote(r, evidence)+result+r.Delivery, paths.ListAgents(home), false); err != nil {

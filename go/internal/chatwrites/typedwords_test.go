@@ -34,7 +34,7 @@ func decideWith(t *testing.T, r *rig, tid int64, words string) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	res, err := decide(r.env, r.env, tx, tid, words, nil)
+	res, err := decide(r.env, r.env, tx, tid, "p1", words, nil)
 	if err != nil || !res.OK {
 		t.Fatalf("%+v %v", res, err)
 	}

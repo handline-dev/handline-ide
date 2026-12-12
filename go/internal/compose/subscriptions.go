@@ -11,7 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -28,7 +28,7 @@ func (a founderAsker) RaiseDecision(q db.Q, agent, text, reason string) (int64, 
 	return a.env.RaiseDecision(q, agent, text, reason, "", "", 0, 0)
 }
 
-// founderCloser is subscriptions.Tasks: a task marked done as the founder's own card, then told as any done is.
+// founderCloser is subscriptions.Tasks: a task marked done as its person's own card (its Decider), then told as any done is.
 type founderCloser struct {
 	env  *supervisor.Env
 	home string
@@ -39,7 +39,11 @@ func (c founderCloser) MarkDoneByFounder(_ db.Q, tid int64, reason string) (bool
 	if err != nil {
 		return false, "", err
 	}
-	res, err := taskwrites.MarkDone(tx, c.home, actor.OwnerKey, taskwrites.DoneIn{Task: tid, Words: reason})
+	who, err := addr.Decider(tx, tid)
+	var res *taskwrites.DoneResult
+	if err == nil {
+		res, err = taskwrites.MarkDone(tx, c.home, who, taskwrites.DoneIn{Task: tid, Words: reason})
+	}
 	if err != nil {
 		tx.Rollback()
 		var re *rpc.Error
@@ -51,7 +55,7 @@ func (c founderCloser) MarkDoneByFounder(_ db.Q, tid int64, reason string) (bool
 	if err := tx.Commit(); err != nil {
 		return false, "", err
 	}
-	c.env.Done(tid, actor.OwnerKey, res.Owner, res.Told, res.Finished)
+	c.env.Done(tid, who, res.Owner, res.Told, res.Finished)
 	return true, res.Said, nil
 }
 

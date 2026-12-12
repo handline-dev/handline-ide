@@ -9,9 +9,8 @@ import (
 	"github.com/handline/handline/go/kit/store"
 )
 
-// The first start makes the owner p1; a home whose owner came out another key is refused, since every write that names the person with
-// no caller in hand writes actor.OwnerKey.
-func TestTheDaemonStartsOnlyWhereTheOwnerIsOwnerKey(t *testing.T) {
+// The first start makes the owner p1; a home whose owner came out another key starts too, since no write names a person by that key.
+func TestTheDaemonStartsWhateverKeyTheOwnerHas(t *testing.T) {
 	open := func() *sql.DB {
 		t.Helper()
 		d, err := store.Open(filepath.Join(t.TempDir(), "db.sqlite"))
@@ -33,7 +32,10 @@ func TestTheDaemonStartsOnlyWhereTheOwnerIsOwnerKey(t *testing.T) {
 	if _, err := other.Exec("INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureOwner(other, name); err == nil {
-		t.Fatal("a home whose owner is p2 started")
+	if err := ensureOwner(other, name); err != nil {
+		t.Fatalf("a home whose owner is p2: %v", err)
+	}
+	if k, _ := actor.Owner(other); k != "p2" {
+		t.Fatalf("the owner is %s", k)
 	}
 }

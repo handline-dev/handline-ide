@@ -89,7 +89,7 @@ func TestNotifyCancelledVerbOnlyForADeliveredRequestClosedUnderIt(t *testing.T) 
 	}
 	r.TellNow(r.DB, rid)
 	after := &After{}
-	plan, ok, _, err := r.CancelWrite(r.DB, after, rid, nil, nil)
+	plan, ok, _, err := r.CancelWrite(r.DB, "p1", after, rid, nil, nil)
 	r.must(err)
 	if !ok {
 		t.Fatal("not cancelled")

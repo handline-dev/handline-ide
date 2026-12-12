@@ -155,7 +155,7 @@ func TestTheFoundersDiscardMovesChildrenUpAndDropsItsOwnWaits(t *testing.T) {
 		t.Fatal("the child moves up with the wait, and the task's own waits are dropped")
 	}
 	if count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 11 AND discarded_by = 'p1'") != 1 ||
-		count(t, db, "SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'worker' AND body = 'T11 discarded by the founder: gone'") != 1 { // local-ref-ok
+		count(t, db, "SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'worker' AND body = 'T11 discarded by <@p1>: gone'") != 1 { // local-ref-ok
 		t.Fatal("recorded as the founder's, and the owner is told")
 	}
 }

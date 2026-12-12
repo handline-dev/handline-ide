@@ -31,13 +31,13 @@ func SetTaskRequest(q Q, tid int64) error {
 	}
 	var req sql.NullInt64
 	switch {
-	case !parent.Valid && (reporter.String == actor.OwnerKey || (!reporter.Valid && openedBy == actor.OwnerKey)):
+	case !parent.Valid && (actor.IsPerson(reporter.String) || (!reporter.Valid && actor.IsPerson(openedBy))):
 		req = sql.NullInt64{Int64: tid, Valid: true}
 	case parent.Valid:
 		if err := q.QueryRow("SELECT request FROM tasks WHERE id = ?", parent.Int64).Scan(&req); err != nil {
 			return err
 		}
-	case openedBy != actor.OwnerKey && owner != actor.OwnerKey && owner != Gate:
+	case !actor.IsPerson(openedBy) && !actor.IsPerson(owner) && owner != Gate:
 		var err error
 		if req, err = turnRequest(q, tid, openedBy); err != nil {
 			return err
@@ -62,10 +62,10 @@ func turnRequest(q Q, tid int64, agent string) (sql.NullInt64, error) {
 	var req sql.NullInt64
 	var rid, top int64
 	err := q.QueryRow("SELECT r.id FROM requests r WHERE r.target = ?1 AND r.landed_at >= "+turnStart+
-		" AND r.requester = ?2 AND r.kind = 'say' AND r.founder_auth >= 1 "+
-		"AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.opened_by = ?1 AND o.id < ?3 AND o.created_at > r.landed_at AND o.parent_task IS NULL "+
-		"AND o.owner NOT GLOB 'p[0-9]*' AND o.owner != ?4) "+
-		"ORDER BY r.landed_at DESC, r.id DESC LIMIT 1", agent, actor.OwnerKey, tid, Gate).Scan(&rid)
+		" AND r.requester GLOB 'p[0-9]*' AND r.kind = 'say' AND r.founder_auth >= 1 "+
+		"AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.opened_by = ?1 AND o.id < ?2 AND o.created_at > r.landed_at AND o.parent_task IS NULL "+
+		"AND o.owner NOT GLOB 'p[0-9]*' AND o.owner != ?3) "+
+		"ORDER BY r.landed_at DESC, r.id DESC LIMIT 1", agent, tid, Gate).Scan(&rid)
 	if err == sql.ErrNoRows {
 		return req, nil
 	} else if err != nil {

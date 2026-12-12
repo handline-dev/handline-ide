@@ -176,7 +176,7 @@ func TestQueueDeliverSaysWhetherTheTaskWentOut(t *testing.T) {
 	ft, _ := db.NewTask(r.DB, "decide", r.k(("human")), r.k(("alice")), 0, db.DefaultPriority, "decision", 0, "")
 	row, _ = db.GetTask(r.DB, ft)
 	msg, _ = r.QueueDeliver(r.DB, ft, r.k(("human")), true, row)
-	if r.named(msg) != "task T3 is queued (human) - its card is on the founder's board" {
+	if r.named(msg) != "task T3 is queued (human) - its card is on human's board" {
 		t.Fatal(msg)
 	}
 }

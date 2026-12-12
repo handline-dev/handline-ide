@@ -13,7 +13,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/promptrows"
 	"github.com/handline/handline/go/internal/hooks"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/access"
@@ -102,7 +101,7 @@ func (w *hookWaits) take(id int64) chan Decision {
 
 // keepGrants keeps each of grant as agent's always grant, all or none, as the founder's settings change: a kept grant lifts a hide only
 // at launch, so the session starts fresh with it at its next idle moment (tick.ApplySettings).
-func (e *Env) keepGrants(agent string, grant []string) error {
+func (e *Env) keepGrants(agent, by string, grant []string) error {
 	tx, err := e.DB.Begin()
 	if err != nil {
 		return err
@@ -115,7 +114,7 @@ func (e *Env) keepGrants(agent string, grant []string) error {
 		}
 	}
 	if len(grant) > 0 {
-		if err := db.SetMeta(tx, db.SettingsByMeta(agent), actor.OwnerKey); err != nil {
+		if err := db.SetMeta(tx, db.SettingsByMeta(agent), by); err != nil {
 			return err
 		}
 	}
@@ -339,7 +338,7 @@ func (e *Env) answerHook(row *Block, c Choice) (bool, string) {
 			if err := e.keepRule(row.Agent, rule); err != nil {
 				return false, row.Agent + ": the rule was not kept - nothing sent: " + err.Error()
 			}
-		} else if err := e.keepGrants(row.Agent, row.Grant()); err != nil {
+		} else if err := e.keepGrants(row.Agent, c.Who, row.Grant()); err != nil {
 			return false, row.Agent + ": the grant was not kept - nothing sent: " + err.Error()
 		}
 	}

@@ -471,7 +471,7 @@ func Register(srv *rpc.Server, h *Hub) {
 		s := newSub(c, names, agent, visible)
 		if actor.IsPerson(c.Caller.Key) {
 			s.person = c.Caller.Key
-			if h.Render != nil && s.person != actor.OwnerKey {
+			if h.Render != nil {
 				person := s.person
 				s.render = func(ev *Event) *Event { return h.Render(person, ev) }
 			}

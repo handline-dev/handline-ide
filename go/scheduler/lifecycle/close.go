@@ -7,7 +7,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -524,7 +524,7 @@ func (m *Manager) RestartRetryNote(agent string, row *db.AgentState) (note strin
 func (m *Manager) Compact(agent string, st SessionStatus, by string, stop func() error) (ok bool, said string, err error) {
 	defer catch(&err)
 	if by == "" {
-		by = actor.OwnerKey
+		by = must(addr.OwnerOf(m.Q, agent))
 	}
 	row := must(db.GetAgentState(m.Q, agent))
 	if row == nil {
@@ -564,7 +564,7 @@ type RestartOpts struct {
 func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (ok bool, said string, err error) {
 	defer catch(&err)
 	if o.By == "" {
-		o.By = actor.OwnerKey
+		o.By = must(addr.OwnerOf(m.Q, agent))
 	}
 	if o.Cause == "" {
 		o.Cause = "restart"

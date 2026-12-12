@@ -7,7 +7,6 @@ import (
 	"strconv"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
@@ -24,7 +23,7 @@ type mailRow struct {
 	comment bool // an ask a task comment raised (requests.comment_id): read away only by naming it
 }
 
-func mailbox(q db.Q) ([]mailRow, error) {
+func mailbox(q db.Q, person string) ([]mailRow, error) {
 	gates, err := db.OpenDecisionCardIDs(q, "", "", nil)
 	if err != nil {
 		return nil, err
@@ -33,7 +32,7 @@ func mailbox(q db.Q) ([]mailRow, error) {
 	for _, g := range gates {
 		isGate[g] = true
 	}
-	rows, err := q.Query("SELECT id, requester, comment_id IS NOT NULL FROM requests WHERE target = ? AND "+db.FounderOpen("")+" ORDER BY id", actor.OwnerKey)
+	rows, err := q.Query("SELECT id, requester, comment_id IS NOT NULL FROM requests WHERE target = ? AND "+db.FounderOpen("")+" ORDER BY id", person)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +120,7 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 			said = fmt.Sprintf("item %d read", ids[0])
 		} else {
-			rows, err := mailbox(tx)
+			rows, err := mailbox(tx, me)
 			if err != nil {
 				return nil, err
 			}
@@ -137,7 +136,7 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 				if err != nil {
 					return nil, err
 				}
-				if row == nil || row.Target != actor.OwnerKey {
+				if row == nil || row.Target != me {
 					return nil, noItem(i) // one the person already read has left the mailbox: reading it again is nothing to do
 				}
 			}
@@ -219,7 +218,7 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 		}
 		for _, m := range reads {
-			if err := ForYouSeen(tx, m.agent, m.upto); err != nil {
+			if err := ForYouSeen(tx, me, m.agent, m.upto); err != nil {
 				return nil, err
 			}
 		}

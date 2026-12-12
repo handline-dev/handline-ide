@@ -107,6 +107,7 @@ func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 			pick.Note = strings.TrimSpace(text)
 		}
 		pick.By, _ = c.Caller.Info["name"].(string)
+		pick.Who = c.Caller.Actor()
 		res, err, again := e.deliver(block, pick)
 		if !again || try > 0 {
 			return res, err

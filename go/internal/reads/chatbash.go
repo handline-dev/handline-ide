@@ -9,7 +9,7 @@ import (
 	"github.com/handline/handline/go/taskboard/handoff"
 )
 
-const bashRowsSQL = "requester = '" + actor.OwnerKey + "' AND kind = 'say' AND body LIKE '!%' AND typed_at IS NOT NULL"
+var bashRowsSQL = actor.PersonSQL("requester") + " AND kind = 'say' AND body LIKE '!%' AND typed_at IS NOT NULL"
 
 // BashLine is a founder's ! line: who it went to, and whether it has landed.
 type BashLine struct {

@@ -27,16 +27,18 @@ func Viewer(c *rpc.Conn) string {
 	return actor.OwnerKey
 }
 
-// MayRead is whether viewer may read request id: the founder, its requester or target, the assignee, owner or opener of a task linked
-// to it, and the target of a message the founder sent under one of the founder's own (a quote).
+// MayRead is whether viewer may read request id: a person, its requester or target, the assignee, owner or opener of a task linked
+// to it, and the target of a message a person sent under it (a quote).
 func MayRead(q db.Q, viewer string, id int64, requester, target string) bool {
-	if viewer == actor.OwnerKey || viewer == requester || viewer == target {
+	if actor.IsPerson(viewer) || viewer == requester || viewer == target {
 		return true
 	}
 	var linked int
-	q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id = ?1 AND "+
+	if err := q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id = ?1 AND "+
 		"(t.owner = ?2 OR t.opened_by = ?2 OR t.reporter = ?2)) + (SELECT COUNT(*) FROM requests q WHERE q.parent_id = ?1 AND q.target = ?2 AND "+
-		"q.requester = ?3)", id, viewer, actor.OwnerKey).Scan(&linked)
+		actor.PersonSQL("q.requester")+")", id, viewer).Scan(&linked); err != nil {
+		return false
+	}
 	return linked > 0
 }
 

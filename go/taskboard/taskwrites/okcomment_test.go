@@ -39,11 +39,11 @@ func TestTheAssigneeRecordsTheFoundersOKFromTheirComment(t *testing.T) {
 		t.Fatalf("a comment older than the Ready: %q", got)
 	}
 	mine := comment(e.worker, "the founder said OK in chat")
-	if got := ok(e.worker, mine); !strings.Contains(got, "is not the founder's") {
+	if got := ok(e.worker, mine); !strings.Contains(got, "is not an approval") {
 		t.Fatalf("an agent's comment: %q", got)
 	}
 	exec(t, e.d, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'p2', 'ship it', 1)")
-	if got := ok(e.worker, int64(count(t, e.d, "SELECT MAX(id) FROM task_comments"))); !strings.Contains(got, "is not the founder's") {
+	if got := ok(e.worker, int64(count(t, e.d, "SELECT MAX(id) FROM task_comments"))); !strings.Contains(got, "is not an approval") {
 		t.Fatalf("another person's comment: %q", got)
 	}
 	yes := comment("", "좋아요, 올려주세요")

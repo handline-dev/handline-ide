@@ -23,7 +23,7 @@ func (e *Env) taskBoard(c *rpc.Conn, params map[string]any) (any, error) {
 	switch {
 	case everyone:
 	case actor.IsPerson(me):
-		q, args = q+" AND "+actingSQL+" = ?", []any{actor.OwnerKey}
+		q, args = q+" AND "+actingSQL+" = ?", []any{me}
 	default:
 		q, args = q+" AND ("+actingSQL+" = ? OR "+askerSQL+" = ?)", []any{me, me}
 	}

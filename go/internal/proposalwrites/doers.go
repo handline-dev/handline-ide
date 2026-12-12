@@ -45,7 +45,11 @@ func strPtr(s string) *string {
 }
 
 func (e *Env) register(name string, p step, repo, role string) error {
-	_, err := e.rosterIn(p).Register(name, team.RegisterOpts{Role: role, Repo: repo, By: p.str("requested_by"), Approver: actor.OwnerKey,
+	approver, err := actor.Owner(p.tx)
+	if err != nil {
+		return err
+	}
+	_, err = e.rosterIn(p).Register(name, team.RegisterOpts{Role: role, Repo: repo, By: p.str("requested_by"), Approver: approver,
 		Model: strPtr(p.str("model")), Effort: strPtr(p.str("effort")),
 		Vendor: strPtr(p.str("vendor")), Account: strPtr(team.PinFor(e.Home, p.str("vendor")))})
 	return err
@@ -383,12 +387,16 @@ func (e *Env) doContext(p step) (bool, string, error) {
 	}
 	names := make([]string, len(texts))
 	for i, t := range texts {
-		// The proposer wrote it and the founder OK'd it: only the founder decides a proposal (decide).
+		// The proposer wrote it and an owner OK'd it: only an owner decides a proposal (decide).
 		owner, err := db.InstructionOwner(p.tx, key, t[0])
 		if err != nil {
 			return false, "", err
 		}
-		if _, err := db.SetInstruction(p.tx, owner, t[0], t[1], p.str("requested_by"), actor.OwnerKey, time.Now().Unix()); err != nil {
+		approver, err := actor.Owner(p.tx)
+		if err != nil {
+			return false, "", err
+		}
+		if _, err := db.SetInstruction(p.tx, owner, t[0], t[1], p.str("requested_by"), approver, time.Now().Unix()); err != nil {
 			return false, "", err
 		}
 		names[i] = t[0]
