@@ -407,3 +407,38 @@ func TestANewAgentTakesItsVendorsDefaults(t *testing.T) {
 		t.Errorf("codex unset: %q %q", m, e)
 	}
 }
+
+// A temp has its agent's settings as they are now, not as they were when it was hired: a context limit or model changed on the agent
+// after the temp exists is what the temp's next session reads, and a setting set through the temp is the agent's. Its look and
+// schedules stay its own.
+func TestATempReadsItsAgentsSettingsNow(t *testing.T) {
+	home := newHome(t)
+	r := NewRoster(home)
+	register(t, r, "shop/lead")
+	lead := keyer(home)("shop/lead")
+	if err := r.SetKeys(lead, []yamlcompat.Pair{{Key: "context_tokens", Val: int64(700000)}, {Key: "schedules", Val: "[]"}}); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := store.Shared(paths.DBFile(home))
+	seat, err := NewSeat(d, lead, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetKeys(lead, []yamlcompat.Pair{{Key: "context_tokens", Val: int64(250000)}, {Key: "model", Val: "sonnet"}}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := r.Read(seat)
+	if err != nil || ContextTokensOf(cfg) != 250000 || cfg["model"] != "sonnet" || cfg["schedules"] != nil {
+		t.Fatalf("the temp reads %v %v: want its agent's context limit and model now, and no schedules", cfg, err)
+	}
+	if err := r.SetKeys(seat, []yamlcompat.Pair{{Key: "effort", Val: "low"}, {Key: "look", Val: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	if of, _ := r.Read(lead); of["effort"] != "low" || of["look"] == "x" {
+		t.Fatalf("the agent reads %v: an effort set through its temp is the agent's, a look the temp's own", of)
+	}
+	var stored sql.NullInt64
+	if err := d.QueryRow("SELECT context_tokens FROM agents WHERE id = (SELECT id FROM agents WHERE hired_from = ?)", lead).Scan(&stored); err != nil || stored.Valid {
+		t.Fatalf("the temp's row keeps a context limit of its own: %v %v", stored, err)
+	}
+}

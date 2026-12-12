@@ -247,6 +247,10 @@ func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 	if _, held := p.Where("bob"); held != pause.MachineHeld("MacBook Air: codex not installed") {
 		t.Fatalf("no codex: %q", held)
 	}
+	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(9, 1, 'bob-2', 'p1', 1, 'a1')")
+	if _, held := p.Where("bob-2"); held != pause.MachineHeld("MacBook Air: codex not installed") {
+		t.Fatalf("bob's temp runs bob's vendor: %q", held)
+	}
 }
 
 func TestAHoldOnTheWorkspaceHoldsItsStartsAndTheWorkOfASessionItHas(t *testing.T) {
