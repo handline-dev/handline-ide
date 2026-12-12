@@ -1441,6 +1441,8 @@ export interface CoreMethods {
   app?: string;
   /** A window id from screen.list; wins over app. */
   window?: number;
+  /** Keep the capture at device pixels; without it the PNG is scaled down to one pixel per point. */
+  full?: boolean;
 }; result: {
     path: string;
     app: string;

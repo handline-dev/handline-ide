@@ -7,13 +7,13 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 )
 
-// screenCmd is hl screen: `list` the on-screen windows, `shot --app <name> [--window <id>]` one window saved as a PNG. The daemon does
-// the capture, so macOS asks for screen recording for Handline and not for the agent's shell.
+// screenCmd is hl screen: `list` the on-screen windows, `shot --app <name> [--window <id>] [--full]` one window saved as a PNG, at one
+// pixel per point unless --full. The daemon does the capture, so macOS asks for screen recording for Handline and not for the agent's shell.
 func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
-	p, ok := parse(args[1:], []string{"--app", "--window"}, nil, nil)
+	p, ok := parse(args[1:], []string{"--app", "--window"}, []string{"--full"}, nil)
 	if !ok || len(p.pos) != 0 {
 		return 0, false
 	}
@@ -35,6 +35,7 @@ func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 		if app == "" && win == "" {
 			return wrongArgs("name the app to capture: --app <name>")
 		}
+		params["full"] = p.flags["--full"]
 		if app != "" {
 			params["app"] = app
 		}

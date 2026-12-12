@@ -8,6 +8,6 @@ description: Capture a native app window with hl screen when you need to see it.
 Use `hl browser shot` for a web page and `hl sim screenshot` for a phone app. Only a native window needs this.
 
 1. `hl screen list` prints each on-screen window: id, app, title.
-2. `hl screen shot --app <name>` saves that app's front window as a PNG and prints its path (`--window <id>` for a given one). Look at the file.
+2. `hl screen shot --app <name>` saves that app's front window as a PNG at 1x and prints its path (`--window <id>` for a given one, `--full` at device pixels for small text). Look at the file.
 
 Handline takes the picture, records it, and macOS asks for screen recording once, for Handline. Never run `screencapture` yourself: it makes macOS ask in the name of your terminal. A refusal names the setting that blocks it, or says where to turn Handline on.

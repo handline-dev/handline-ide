@@ -26,7 +26,7 @@ var browserVerbs = map[string]browserVerb{
 	"scroll": {[]string{"--in"}, nil, 1, 2}, "wait": {[]string{"--text", "--timeout"}, nil, 0, 1},
 	"back": {}, "forward": {}, "reload": {}, "tab": {nil, nil, 0, 2}, "viewport": {nil, nil, 2, 2},
 	"upload": {nil, nil, 2, -1}, "download": {[]string{"--timeout"}, nil, 1, 2}, "dialog": {nil, nil, 1, 2},
-	"console": {}, "network": {}, "eval": {nil, nil, 1, 1}, "shot": {nil, []string{"--full"}, 1, 1},
+	"console": {}, "network": {}, "eval": {nil, nil, 1, 1}, "shot": {nil, []string{"--page", "--full"}, 1, 1},
 }
 
 // browserCmd is hl browser: the app's web tab, else the agent's own Chrome (headless unless --show), its one page driven by each command.

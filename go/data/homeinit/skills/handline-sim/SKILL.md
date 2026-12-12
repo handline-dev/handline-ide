@@ -12,7 +12,7 @@ The same commands drive iOS and Android.
 3. `hl sim tree` prints the screen: type, "label", #id, =value and `@x,y WxH` (`--json` for all of it).
 4. `hl sim tap --label "General"` (or `--id`, or `--text` for part of a label or id) taps the first enabled match; `hl sim tap <x> <y>` a point. Run `tree` again after: the screen changed.
 5. `hl sim swipe up|down|left|right` (a finger's direction: up scrolls down), `hl sim type "text"`, `hl sim button home` (Android also back, menu, volumeup, volumedown, power, enter, appswitch), `hl sim rotate portrait|left|right|upsidedown`.
-6. `hl sim screenshot <file.png>`; look at the file to check what the app drew.
+6. `hl sim screenshot <file.png>` saves it at 1x (`--full` at device pixels for small text); look at the file to check what the app drew.
 
 With more than one device add `--device <name>` to each command. Only one agent drives a device: if the team has a shared run for simulators, take it first (`hl use <run> --hold`) and release it after (`hl use --release`).
 

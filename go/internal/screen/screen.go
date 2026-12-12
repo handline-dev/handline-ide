@@ -19,6 +19,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/shrink"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/settings"
 )
@@ -235,11 +236,22 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		note(*w, "", "failed", why)
 		return nil, rpc.Refused(why, "", "")
 	}
+	if full, _ := p["full"].(bool); !full {
+		shrinkToPoints(path)
+	}
 	note(*w, path, "ok", "")
 	if e.Captured != nil {
 		e.Captured(agent, w.App, w.Title)
 	}
 	return map[string]any{"path": path, "app": w.App, "title": w.Title, "window": w.ID}, nil
+}
+
+// shrinkToPoints scales a capture down to one pixel per point by the resolution screencapture declares in it (144 dpi on a Retina
+// screen). A capture it cannot read stays at device pixels: the picture is still worth more than nothing.
+func shrinkToPoints(path string) {
+	if raw, err := os.ReadFile(path); err == nil {
+		_ = shrink.File(path, shrink.Density(raw))
+	}
 }
 
 const maxPicture = 8 << 20

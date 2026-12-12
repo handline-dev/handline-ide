@@ -323,24 +323,47 @@ func (p *Page) Wait(target, text string, within time.Duration) error {
 	return nil
 }
 
-// Shot saves a PNG of the page to file: what the window shows, or the whole page when full.
-func (p *Page) Shot(file string, full bool) error {
-	params := map[string]any{"format": "png"}
-	if full {
-		raw, err := p.c.call("Page.getLayoutMetrics", nil)
-		if err != nil {
-			return err
-		}
-		var m struct {
-			Size struct{ Width, Height float64 } `json:"cssContentSize"`
-		}
-		if err := json.Unmarshal(raw, &m); err != nil {
-			return err
-		}
-		params["captureBeyondViewport"] = true
-		params["clip"] = map[string]any{"x": 0, "y": 0, "width": m.Size.Width, "height": m.Size.Height, "scale": 1}
+// Shot is what a screenshot takes: the whole page or what the window shows, and at device pixels or at one pixel per CSS pixel.
+type Shot struct {
+	WholePage    bool
+	DevicePixels bool
+}
+
+// Shot saves a PNG of the page to file, at one pixel per CSS pixel unless o asks for device pixels.
+func (p *Page) Shot(file string, o Shot) error {
+	raw, err := p.c.call("Page.getLayoutMetrics", nil)
+	if err != nil {
+		return err
 	}
-	raw, err := p.c.call("Page.captureScreenshot", params)
+	var m struct {
+		View struct {
+			PageX        float64 `json:"pageX"`
+			PageY        float64 `json:"pageY"`
+			ClientWidth  float64 `json:"clientWidth"`
+			ClientHeight float64 `json:"clientHeight"`
+		} `json:"cssVisualViewport"`
+		Size struct{ Width, Height float64 } `json:"cssContentSize"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return err
+	}
+	scale := 1.0
+	if !o.DevicePixels {
+		var dpr float64
+		if err := p.eval("devicePixelRatio", &dpr); err != nil {
+			return err
+		}
+		if dpr > 0 {
+			scale = 1 / dpr
+		}
+	}
+	clip := map[string]any{"x": m.View.PageX, "y": m.View.PageY, "width": m.View.ClientWidth, "height": m.View.ClientHeight, "scale": scale}
+	params := map[string]any{"format": "png", "clip": clip}
+	if o.WholePage {
+		params["captureBeyondViewport"] = true
+		clip["x"], clip["y"], clip["width"], clip["height"] = 0, 0, m.Size.Width, m.Size.Height
+	}
+	raw, err = p.c.call("Page.captureScreenshot", params)
 	if err != nil {
 		return err
 	}

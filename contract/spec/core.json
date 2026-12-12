@@ -7216,6 +7216,14 @@
       "type": "integer",
       "description": "A window id from screen.list; wins over app."
      }
+    },
+    {
+     "name": "full",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "Keep the capture at device pixels; without it the PNG is scaled down to one pixel per point."
+     }
     }
    ],
    "result": {

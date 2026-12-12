@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/internal/shrink/shrinktest"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -231,5 +233,36 @@ func TestHistoryListsCapturesNewestFirstAndPictureReadsOnlyTheirFile(t *testing.
 	e.DB.Exec(`UPDATE events SET payload = ? WHERE id = ?`, string(b), cs[1].ID)
 	if _, err := e.picture(&rpc.Conn{}, map[string]any{"id": json.Number(fmt.Sprint(cs[1].ID))}); err == nil {
 		t.Fatal("a path outside the shots folder must not be read")
+	}
+}
+
+func TestAShotIsAtPointsUnlessFull(t *testing.T) {
+	pic := shrinktest.Retina(t)
+	const granted = true
+	e, _ := env(t, granted, "")
+	list := e.Run
+	e.Run = func(name string, args ...string) ([]byte, error) {
+		if name == "screencapture" {
+			return nil, os.WriteFile(args[len(args)-1], pic, 0o644)
+		}
+		return list(name, args...)
+	}
+	for _, c := range []struct {
+		full bool
+		w, h int
+	}{{false, 20, 10}, {true, 40, 20}} {
+		got, err := shot(e, map[string]any{"agent": "a1", "app": "Finder", "full": c.full})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(got.(map[string]any)["path"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := png.DecodeConfig(f)
+		f.Close()
+		if err != nil || cfg.Width != c.w || cfg.Height != c.h {
+			t.Errorf("full %v: %dx%d, %v; want %dx%d", c.full, cfg.Width, cfg.Height, err, c.w, c.h)
+		}
 	}
 }
