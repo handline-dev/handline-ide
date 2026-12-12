@@ -7,7 +7,7 @@ import { STANDING } from '#src/town/poses.ts';
 
 const person = (key: string) => ({ key, name: key, activity: 'resting', doing: null, queue: 0, cached: false }) as Person;
 const cell = (cx: number, top: number): Box => ({ x: cx - 15, y: top, w: 30, h: 50 });
-const empty = (): Cast => ({ figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [], lights: [] });
+const empty = (): Cast => ({ figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] });
 /** One drawn at `cx` with its head top at `head` in a cell from `top`; its name under it at `name`, or over it with `up`. */
 function add(
   cast: Cast,

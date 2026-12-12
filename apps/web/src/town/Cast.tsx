@@ -48,11 +48,7 @@ export function People({
       const drawn = office.shown();
       if (!drawn) return;
       const [me, movers] = [founder.get(), crowd.get()];
-      gl.set({
-        sprites: castOf({ drawn, me, movers, cheers, look }),
-        shadows: shadowsOf(drawn, me, movers),
-        lights: drawn.cast.lights.filter((l) => !movers.has(l.key)),
-      });
+      gl.set({ sprites: castOf({ drawn, me, movers, cheers, look }), shadows: shadowsOf(drawn, me, movers) });
     };
     put();
     const offs = [founder.subscribe(put), crowd.subscribe(put), office.subscribe(put)];
@@ -182,7 +178,7 @@ function moverSprite(drawn: Drawn, key: string, m: Mover): Sprite {
 /** A placed person in its pose, sitting or standing still, down to its `cut`; hopping from `cheer` while it
  *  cheers, its chair staying put. Each starts its frames at its own one, so a room does not move in step, yet all of a pose change frame
  *  at once, so the office is drawn again once a frame. */
-function figureSprites({ person, look, box, pose, cut, rule }: Figure, cheer?: number): Sprite[] {
+function figureSprites({ person, look, box, pose, cut, rule, glow }: Figure, cheer?: number): Sprite[] {
   const f = pose.frames;
   // One that plays its frames now and then starts anywhere in its stretch, so two of them do not play together.
   const steps = f ? f.n + (f.idle ? Math.round(f.idle / f.ms) : 0) : 0;
@@ -199,6 +195,7 @@ function figureSprites({ person, look, box, pose, cut, rule }: Figure, cheer?: n
       shown: cut === undefined ? undefined : cut - box.y,
       hop: cheer,
       rule,
+      glow,
     },
   ];
 }
