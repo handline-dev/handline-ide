@@ -40,3 +40,24 @@ func between(s, from, to string) string {
 	v, _, _ := strings.Cut(rest, to)
 	return v
 }
+
+func TestATestBinaryHandsItsStandInUserHomeToWhatItStarts(t *testing.T) {
+	if os.Getenv("HL_PATHS_CHILD") == "root" {
+		os.Stdout.WriteString("root=" + os.Getenv("HANDLINE_TEST_ROOT") + "\n")
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestATestBinaryHandsItsStandInUserHomeToWhatItStarts$")
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "HANDLINE_TEST_ROOT=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(cmd.Env, "HL_PATHS_CHILD=root")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if got, want := between(string(out), "root=", "\n"), filepath.Join(filepath.Dir(os.Args[0]), "user-home"); got != want {
+		t.Fatalf("HANDLINE_TEST_ROOT = %q, want the stand-in %q", got, want)
+	}
+}
