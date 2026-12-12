@@ -479,7 +479,8 @@ body[data-layer='still'] .layer-drag {
 [data-spring] {
   position: relative;
 }
-[data-spring]::after {
+[data-spring]::after,
+[data-progress]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -491,6 +492,12 @@ body[data-layer='still'] .layer-drag {
     linear-gradient(#000 0 0) content-box exclude,
     linear-gradient(#000 0 0);
   animation: spring-fill var(--spring-hold) linear forwards;
+}
+/* A button whose work has a share done (Button progress): the same outline, filled to that share. */
+[data-progress]::after {
+  --spring: var(--progress);
+  animation: none;
+  transition: --spring 300ms ease-out;
 }
 
 /* A usage bar whose reading is not current: its track is striped. */

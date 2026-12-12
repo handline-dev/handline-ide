@@ -1,6 +1,6 @@
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 const variants = {
   primary: 'bg-accent text-accent-fg hover:opacity-90',
@@ -22,23 +22,29 @@ type Look = { variant: 'primary'; icon: ReactNode } | { variant?: Exclude<Varian
 export type ButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
   size?: keyof typeof sizes;
   busy?: boolean;
+  /** Busy with a share done (0..1): its words stay and an outline fills around it to that share. */
+  progress?: number;
   /** The icon after the words, as a Continue's arrow. */
   iconEnd?: boolean;
   children?: ReactNode;
 } & Look;
 
-/** Text button: sm 24px, md 28px, lg 40px. While `busy`, a spinner over its words at their width, and disabled. */
+/** Text button: sm 24px, md 28px, lg 40px. While `busy`, a spinner over its words at their width, and disabled; with `progress`, its words and a filling outline. */
 export function Button({
   variant = 'secondary',
   size = 'md',
   className = '',
-  busy = false,
+  busy: spinning = false,
+  progress,
   icon,
   iconEnd = false,
   children: words,
   disabled,
+  style,
   ...props
 }: ButtonProps) {
+  const filling = progress !== undefined;
+  const busy = spinning || filling;
   const children = iconEnd ? (
     <>
       {words}
@@ -56,9 +62,11 @@ export function Button({
       {...props}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
+      data-progress={filling || undefined}
+      style={filling ? ({ ...style, '--progress': `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` } as CSSProperties) : style}
       className={`relative inline-flex shrink-0 items-center justify-center rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none ${busy ? '' : 'disabled:opacity-40'} ${sizes[size]} ${variants[variant]} ${className}`}
     >
-      {busy ? (
+      {spinning && !filling ? (
         <>
           <span className="contents [&>*]:invisible [color:transparent]">{children}</span>
           <span aria-hidden className="absolute inset-0 grid place-items-center">

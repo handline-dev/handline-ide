@@ -58,6 +58,7 @@ export function ClusterRow({
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
+  const downloading = r.here && shellUpdate?.phase === 'preparing' && shellUpdate.step === 'Downloading' ? shellUpdate.fraction : undefined;
   return (
     <div
       data-device={r.id}
@@ -89,7 +90,13 @@ export function ClusterRow({
       <span className="w-20 shrink-0">{on && l?.mem != null ? <Bar pct={l.mem} label="Memory" /> : dash}</span>
       <span className="flex w-28 shrink-0 items-center justify-end gap-2">
         {behind || restart || moving ? (
-          <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={updating || restarting || moving} onClick={press}>
+          <Button
+            icon={restart ? <RefreshCw /> : <Download />}
+            disabled={busy}
+            busy={updating || restarting || moving}
+            progress={downloading}
+            onClick={press}
+          >
             {restart ? 'Restart' : 'Update'}
           </Button>
         ) : null}

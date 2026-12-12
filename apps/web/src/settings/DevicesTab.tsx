@@ -113,6 +113,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const keep = useKeepPlace(showOld);
   const all = useWrite('devices.update_all');
   useUpdateFailures(q.clusterUpdate);
+  const step = useUpdateStep(q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.started : '', q.rows);
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name || 'this cluster';
@@ -159,8 +160,20 @@ export function DevicesTab({ open: start }: { open?: string }) {
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
         {q.newest || behind || moving ? (
-          <Button variant="primary" icon={<Download />} busy={all.isPending || !!moving} onClick={updateAll}>
-            {moving || q.newest ? `Update to ${(moving || q.newest).split('+')[0]}` : 'Update all'}
+          <Button
+            variant="primary"
+            icon={<Download />}
+            busy={all.isPending || !!moving}
+            progress={step ? 0 : undefined}
+            onClick={updateAll}
+          >
+            {step ? (
+              <span className="tabular-nums">{`Updating ${step.done}/${step.total}`}</span>
+            ) : moving || q.newest ? (
+              `Update to ${(moving || q.newest).split('+')[0]}`
+            ) : (
+              'Update all'
+            )}
           </Button>
         ) : (
           q.rows.length > 0 && (
@@ -197,6 +210,16 @@ export function DevicesTab({ open: start }: { open?: string }) {
       {q.rows.filter((r) => r.runner).length > 1 && <AllDevices q={q} />}
     </SettingsPage>
   );
+}
+
+/** How far the cluster update that started at `started` is: the machines it has waited for at most, and how many of them it no longer waits
+ * for. undefined with none under way. */
+function useUpdateStep(started: string, rows: DeviceRow[]): { done: number; total: number } | undefined {
+  const waiting = rows.filter((r) => r.node?.updating).length;
+  const [most, setMost] = useState({ started: '', total: 0 });
+  const total = most.started === started ? Math.max(most.total, waiting) : waiting;
+  if (started && (most.started !== started || most.total !== total)) setMost({ started, total });
+  return started && total > 0 ? { done: total - waiting, total } : undefined;
 }
 
 /** The cluster's name, renamed by its owner (setting cluster_name). */
