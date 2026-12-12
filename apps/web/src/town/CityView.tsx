@@ -1,7 +1,7 @@
 // The city, drawn like the offices (street.ts, live.ts). The wheel, corner buttons and M zoom (camera.tsx). A click on a building
 // walks the founder in, on the street walks there; a double click, or any with the whole town in view, races it there.
 // The building site adds a workspace; the town's places (places.ts) open Settings, the mail, the board or Help; the HQ's screen, Requests.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type UIEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type UIEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
@@ -89,11 +89,16 @@ export function CityView({
     used.current = key;
     townPlaces.open(key, show);
   };
+  /** Out of door `d`, one square out, where the door shuts behind the founder. */
+  const goOut = (f: Founder, d: Door) =>
+    f.go(d.out, () => {
+      if (live.current?.key === d.key && live.current.way === 'held') swingTo({ key: d.key, way: 'shut' });
+    });
   /** In through a door: into its office; at a place, what it opens, and back out of its door. */
   const goIn = (f: Founder, d: Door) => {
     if (!isPlace(d.key)) return onEnter(d.key);
     openOnce(d.key);
-    f.go(d.out);
+    goOut(f, d);
   };
   /** Through an open door: from its doorstep into its doorway and in; a place opens from the doorstep. */
   const walkIn = (f: Founder, d: Door) => {
@@ -145,13 +150,14 @@ export function CityView({
   useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
   const swung = drawn.doors.find((d) => d.key === swing?.key);
   const near = useFounder(founder, (me) => !me || !swung || atDoor(swung, me.at));
-  // Out of the doorway the founder came out of; the door shuts once the founder is past the doorstep.
+  // Out of the doorway the founder came out of.
   const out = useRef(left);
+  const goOutOf = useEffectEvent((d: Door) => goOut(founder, d));
   useEffect(() => {
     const d = drawn.doors.find((d) => d.key === out.current);
     if (!d) return;
     out.current = null;
-    founder.go(d.out);
+    goOutOf(d);
   }, [walk, drawn, founder]);
   const way = swing && (swing.way === 'held' && !near ? 'shut' : swing.way);
   // The form opens a moment after the click that asks for it, so the second click of a double click does not land on it and close it.

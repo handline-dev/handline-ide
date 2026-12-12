@@ -102,6 +102,8 @@ function walkerOf() {
     held: new Set<string>(),
     /** The place `ground` is of. */
     where: '',
+    /** Gone out of it by a walk through its doorway. */
+    out: false,
     running: false,
     frame: 0,
     last: 0,
@@ -230,7 +232,11 @@ function walkerOf() {
       wake();
     },
     through: (path, then) => {
-      s.plan = { path: [...path], then, through: true };
+      const out = () => {
+        s.out = true;
+        then();
+      };
+      s.plan = { path: [...path], then: out, through: true };
       wake();
     },
     turn: (facing) => {
@@ -277,6 +283,7 @@ function walkerOf() {
     const was = s.ground && s.where === where ? s.ground : null;
     s.ground = ground;
     s.where = where;
+    if (!was) s.out = false;
     if (!ground) {
       stop();
       s.held.clear();
@@ -300,8 +307,10 @@ function walkerOf() {
     s.me = me;
     kept.set(where, { entry, me });
     emit();
+    // Gone out through the doorway, it stands past the front wall, not in the place: back in, it starts at the entry.
     return () => {
-      if (s.me) kept.set(where, { entry, me: s.me });
+      if (s.out) kept.delete(where);
+      else if (s.me) kept.set(where, { entry, me: s.me });
     };
   };
   /** Walks the founder by the keys while on, at a run while Shift is down. A key held from before (it walked the founder into this place)

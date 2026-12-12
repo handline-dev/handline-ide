@@ -151,4 +151,24 @@ describe('the founder in a doorway', () => {
     expect(then).toHaveBeenCalledOnce();
     act(() => root.unmount());
   });
+
+  it('back in after going out through the doorway, starts at the door, not past the front wall where it went', () => {
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={ground} />));
+    api.f.go(mid(4, 4));
+    step(120);
+    act(() => root.unmount());
+    const again = createRoot(document.createElement('div'));
+    act(() => again.render(<Probe walk={ground} />));
+    expect(api.f.get()?.at).toEqual(mid(4, 4));
+    const then = vi.fn();
+    api.f.through([mid(4, 5), [mid(4, 5)[0], 6 * T + T]], then);
+    step(120);
+    expect(then).toHaveBeenCalledOnce();
+    act(() => again.unmount());
+    const back = createRoot(document.createElement('div'));
+    act(() => back.render(<Probe walk={ground} />));
+    expect(api.f.get()?.at).toEqual(ground.entry);
+    act(() => back.unmount());
+  });
 });

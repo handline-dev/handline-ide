@@ -4,7 +4,7 @@
 import { BOARD, CITY_PITCH, HALL, HELP, HQ, MAIL, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
 import { helpPost, mailbox, noticeBoard, townHall } from '#src/town/landmarks.ts';
 import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
-import { DOOR, pen, type Kind, type Put, type Room } from '#src/town/room.ts';
+import { DOOR, pen, SQUARE, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
 import { hollowed } from '#src/town/doorway.ts';
 
@@ -288,7 +288,7 @@ function zebra({ put, x0, x1, z, long }: { put: Put; x0: number; x1: number; z: 
 export type Door = {
   key: string;
   at: [number, number];
-  /** On its doorstep; `inside`, in its doorway, behind the open door, where the founder goes in and comes out; `out`, a step away. */
+  /** On its doorstep; `inside`, in its doorway, behind the open door, where the founder goes in and comes out; `out`, one square out. */
   in: [number, number];
   inside: [number, number];
   out: [number, number];
@@ -376,7 +376,7 @@ export function cityRoom(city: City, cars: number, live: Live = { mail: false })
         at: [mid, front + 0.5],
         in: [mid, front + 0.05],
         inside: [mid, front - INSIDE],
-        out: [mid, front + 1],
+        out: [mid, front + SQUARE],
         x0: mid - 0.4,
         x1: mid + 0.4,
         front,
