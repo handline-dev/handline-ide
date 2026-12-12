@@ -85,7 +85,8 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       ref={root}
       data-no-walk
       className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${box}`}
-      style={narrow ? undefined : { width: nearBox.width }}
+      // A layer of its own, as a floating window's (FloatWindow.tsx).
+      style={{ width: narrow ? undefined : nearBox.width, willChange: 'opacity' }}
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
         {look && <Face look={look} size={20} />}

@@ -53,7 +53,9 @@ export function FloatWindow({
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.14, ease: 'easeOut' }}
       onPointerDownCapture={() => onFocus(focus && mine ? focus : panes(win.root)[0].id)}
-      style={{ [side]: GAP, width, top: GAP, bottom: GAP }}
+      // A layer of its own, which the town moving under it does not paint again. By opacity, not transform: a fixed child (the Quote button)
+      // stays placed by the viewport.
+      style={{ [side]: GAP, width, top: GAP, bottom: GAP, willChange: 'opacity' }}
       className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${big === null ? 'z-20' : 'z-30'} ${away ? 'unfocused' : ''} ${covered ? 'invisible' : ''}`}
     >
       <Workspace

@@ -107,7 +107,8 @@ export function Followed(props: {
       {room && pw > 0 && (
         <div
           ref={box}
-          className="absolute top-0 left-0 origin-top-left"
+          // A layer of its own, moved at each step without painting again what lies over it, as the city's (camera.tsx Placed).
+          className="absolute top-0 left-0 origin-top-left will-change-transform"
           style={{
             width: room.w * scale,
             height: room.h * scale,

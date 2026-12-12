@@ -196,8 +196,9 @@ export function Placed({ camera, from, children }: { camera: Camera; from: { eye
     put();
     return camera.subscribe(put);
   }, [camera, eye, a, b]);
+  // A layer of its own, which the page moves at each step without painting again what lies over it (a window, the controls).
   return (
-    <div ref={ref} className="absolute top-0 left-0 origin-top-left">
+    <div ref={ref} className="absolute top-0 left-0 origin-top-left will-change-transform">
       {children}
     </div>
   );
