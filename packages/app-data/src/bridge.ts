@@ -5,12 +5,14 @@ import type {
   Proposal,
   Account,
   AgentDetail,
+  AgentDetailExtra,
   AgentView,
   DaemonStatus,
   Event as WireEvent,
   InboxItem,
   Operation,
   Prefs,
+  RequestsChange,
   Task,
 } from '@handline/client';
 import { edit, editEntry, inRead, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
@@ -19,6 +21,7 @@ import { chatEvent, type MsgPage } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
 import { keyOf, qk, type Key } from '#src/reads.ts';
 import { reread } from '#src/reread.ts';
+import { applyRequestsChange } from '#src/requests-change.ts';
 import { placeTask } from '#src/task-lists.ts';
 
 type Rule = (c: Ctx, e: WireEvent) => void;
@@ -34,11 +37,16 @@ const rules: Record<string, Rule> = {
       fn: (l) => ({ ...l, agents: upsert({ list: l.agents, item: a, same: (x) => x.key === a.key }) }),
       cursor: e.cursor,
     });
+    // What the detail adds to the row (terminal, who may type, the open prompt) comes as agent.detail.
     edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: (old) => ({ ...old, ...a }), cursor: e.cursor });
-    // The row does not carry what the detail adds (terminal, who may type, the open prompt), so an open detail is read again.
-    reread(qc, { queryKey: qk.agent(d, a.key) });
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
     reread(qc, { queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });
+  },
+  'agent.detail': ({ qc, d }, e) => {
+    const { key, ...extra } = data<AgentDetailExtra & { key: string }>(e);
+    // Sent whole: a field it leaves out (session_unprompted when false) is gone, not kept from before.
+    const fn = ({ session_unprompted: _, settings: _s, mcp_servers: _m, project_rules: _p, ...old }: AgentDetail) => ({ ...old, ...extra });
+    edit<AgentDetail>({ qc, key: qk.agent(d, key), fn, cursor: e.cursor });
   },
   // The founder deleted an image: every picture of it goes blank, and the texts that carry it say so when read again.
   'attachment.removed': ({ qc, d }, e) => {
@@ -133,24 +141,21 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: keyOf(d, 'office.changes', { workspace }) });
   },
   'prefs.changed': ({ qc, d }, e) => put<Prefs>({ qc, key: qk.prefs(d), value: data<Prefs>(e), cursor: e.cursor }),
-  // The daemon's warnings come and go only here; any change to the Requests view is one of these.
+  // The daemon's warnings come and go only here; any change to the Requests view is one of these, and the last of a change carries it.
   'for_you.opened': forYou,
   'for_you.closed': forYou,
   'for_you.changed': forYou,
 };
 
-/** A for_you event: what requests.view or requests.pending shows changed (a row, its new mark, a note), so both are read again; a prompt
- * that opened or closed reads the prompts again, and its agent, whose state shows the prompt. */
+/** A for_you event: the last of a change carries what changed in requests.view and requests.pending (a row, its new mark, a note), which
+ * patches both; a prompt that opened or closed reads the prompts again (its agent's state and detail come as agents events). */
 function forYou({ qc, d }: Ctx, e: WireEvent) {
-  for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
-  const x = (e.data ?? {}) as { kind?: unknown; item?: { kind?: unknown; agent?: unknown } };
+  const x = (e.data ?? {}) as { kind?: unknown; item?: { kind?: unknown; agent?: unknown }; requests?: RequestsChange };
+  if (x.requests) applyRequestsChange({ qc, d }, x.requests, e.cursor);
   if (x.item?.kind !== 'prompt' && x.kind !== 'prompt') return;
   // The event's own agent is the person it is for; the item names the agent that asks. A closing carries no item: every agent's are read.
   const agent = typeof x.item?.agent === 'string' ? x.item.agent : null;
-  if (agent) {
-    reread(qc, { queryKey: qk.prompts(d, agent) });
-    reread(qc, { queryKey: qk.agent(d, agent) });
-  } else reread(qc, { queryKey: qk.prompts(d, '').slice(0, -1) });
+  reread(qc, { queryKey: agent ? qk.prompts(d, agent) : qk.prompts(d, '').slice(0, -1) });
 }
 
 /** Reads again each entry under `key` whose data `holds` what the event at `cursor` changed. Of one being read, the answer is asked. */

@@ -143,6 +143,31 @@ test("the badge follows the daemon's count on start, on for_you events and on re
   assert.deepEqual(log.badge, ['3', '5', '']);
 });
 
+test('an event that says the count sets the badge without reading the count again', async () => {
+  let calls = 0;
+  const handlers: { event?: (e: Event) => void } = {};
+  const feed = {
+    onEvent: (f: (e: Event) => void) => {
+      handlers.event = f;
+      return () => {};
+    },
+    onGap: () => () => {},
+    state: 'open',
+    onState: () => () => {},
+    subscribe: async () => {},
+    call: async (m: string) => {
+      calls++;
+      return lists(1, m);
+    },
+  } as unknown as Feed;
+  const { log, p } = ports();
+  await new Desk(feed, p).start();
+  handlers.event!(ev({ topic: 'for_you', type: 'for_you.opened', cursor: 2, data: { item: {}, count: 4 } }));
+  handlers.event!(ev({ topic: 'for_you', type: 'for_you.changed', cursor: 3, data: { requests: { view: { counts: { turn: 2 } } } } }));
+  assert.deepEqual(log.badge, ['1', '4', '2']);
+  assert.equal(calls, 1);
+});
+
 test('a desk whose subscribe failed once subscribes on the next start, with its handlers added once', async () => {
   let fails = 1,
     listeners = 0;

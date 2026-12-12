@@ -2,6 +2,7 @@
 /* eslint-disable */
 import type { DocUpdate } from './repos.ts';
 import type { ScreenBox, ScreenHolder, ScreenInput, ScreenSource } from './screen.ts';
+import type { PendingRequest, RequestsCounts, RequestsDecision, RequestsViewRow } from './tasks.ts';
 import type { Proposal } from './team.ts';
 import type { SettingKey } from '../settings.gen.ts';
 
@@ -807,6 +808,8 @@ export type ForYouOpened = {
   agent_name?: string;
   /** The item's notice for the person; absent when its kind is switched off. */
   notice?: Notice;
+  /** What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others. */
+  requests?: RequestsChange;
 };
 
 /** The data of a for_you.closed event: an item left the count (answered anywhere, closed, discarded, withdrawn, or deferred). */
@@ -817,10 +820,14 @@ export type ForYouClosed = {
   count: number;
   /** The id of the notice to take down (Notice.id); absent while another open item still holds that id. */
   withdraw?: string;
+  /** What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others. */
+  requests?: RequestsChange;
 };
 
-/** The data of a for_you.changed event: something requests.view answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. It carries nothing: read requests.view again. */
-export type ForYouChanged = {};
+/** The data of a for_you.changed event: something requests.view or requests.pending answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. */
+export type ForYouChanged = {
+  requests: RequestsChange;
+};
 
 /** The data of a for_you.notice event: a notice with no item behind it, a done task (Notice.kind `done`). It changes nothing requests.view answers. */
 export type ForYouNotice = {
@@ -936,6 +943,40 @@ export type SettingsList = {
   /** The agent's key, the workspace's id, the device's node id, the account's name; empty for the cluster. */
   target: string;
   settings: SettingItem[];
+};
+
+/** What changed in requests.view (at decided_limit 10) and requests.pending, carried by the for_you event that ends a change of either. A row's key is `t` and its task number, or for a row with no task its source, `:` and its id. A client builds each section from order, taking a row from rows or else from its own answer, and reads the answer again when one is in neither. */
+export type RequestsChange = {
+  view: {
+    /** By section, the key of each of its rows, in order: a row not in rows is the one the section held before. */
+    order: {
+      turn: string[];
+      alerts: string[];
+      later: string[];
+    };
+    /** By section, the rows new to it or changed since the change before, by row key. */
+    rows: {
+      turn: { [key: string]: RequestsViewRow };
+      alerts: { [key: string]: RequestsViewRow };
+      later: { [key: string]: RequestsViewRow };
+    };
+    counts: RequestsCounts;
+    /** The whole decided page, only when it changed; with decided_more. */
+    decided?: RequestsDecision[];
+    decided_more?: boolean;
+  };
+  pending: {
+    /** By section, the key of each of its rows, in order: a row not in rows is the one the section held before. */
+    order: {
+      answer: string[];
+      comments: string[];
+    };
+    /** By section, the rows new to it or changed since the change before, by row key. */
+    rows: {
+      answer: { [key: string]: PendingRequest };
+      comments: { [key: string]: PendingRequest };
+    };
+  };
 };
 
 export interface CoreMethods {

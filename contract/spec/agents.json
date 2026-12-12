@@ -722,173 +722,7 @@
       "$ref": "#/components/schemas/AgentView"
      },
      {
-      "type": "object",
-      "properties": {
-       "worktree": {
-        "oneOf": [
-         {
-          "type": "object",
-          "properties": {
-           "path": {
-            "type": "string"
-           },
-           "branch": {
-            "type": "string"
-           },
-           "repo": {
-            "oneOf": [
-             {
-              "type": "string"
-             },
-             {
-              "type": "null"
-             }
-            ],
-            "description": "owner/repo of the worktree's origin when it is on GitHub (https or ssh), else null."
-           }
-          },
-          "required": [
-           "path",
-           "branch",
-           "repo"
-          ]
-         },
-         {
-          "type": "null"
-         }
-        ]
-       },
-       "terminal": {
-        "oneOf": [
-         {
-          "type": "string",
-          "description": "Terminal handle for terminal.attach. Null for a structured agent."
-         },
-         {
-          "type": "null"
-         }
-        ]
-       },
-       "session_id": {
-        "oneOf": [
-         {
-          "type": "string"
-         },
-         {
-          "type": "null"
-         }
-        ]
-       },
-       "session_open": {
-        "type": "boolean",
-        "description": "A session is running. For a structured agent, its session is live (terminal is null)."
-       },
-       "session_unprompted": {
-        "type": "boolean",
-        "description": "The open session began as a new conversation and has had no prompt yet: a changed model or effort starts it again at once, with no handoff note. Absent when false."
-       },
-       "account_pick": {
-        "type": "object",
-        "properties": {
-         "account": {
-          "oneOf": [
-           {
-            "type": "string"
-           },
-           {
-            "type": "null"
-           }
-          ]
-         },
-         "reason": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "account",
-         "reason"
-        ],
-        "description": "The account the daemon would place a session start on, before session.start; account null with a reason when none can take work."
-       },
-       "prompt": {
-        "oneOf": [
-         {
-          "$ref": "#/components/schemas/Prompt"
-         },
-         {
-          "type": "null"
-         }
-        ],
-        "description": "The agent's open prompt, or null."
-       },
-       "settings": {
-        "$ref": "#/components/schemas/AgentSettingValues"
-       },
-       "cwd": {
-        "type": "string",
-        "description": "The directory a shell command for this agent runs in: its worktree when that is on disk, else the daemon's home directory. worktree.path is what the agent's record holds and may name a directory that is gone; cwd is always usable."
-       },
-       "mcp_servers": {
-        "type": "array",
-        "items": {
-         "type": "object",
-         "properties": {
-          "name": {
-           "type": "string"
-          },
-          "transport": {
-           "type": "string",
-           "description": "stdio, http, sse or what the row says; an open set."
-          },
-          "target": {
-           "type": "string",
-           "description": "The command without its arguments, or the address's scheme and host. Arguments, env, headers and an address's path may hold a key and are never sent."
-          }
-         },
-         "required": [
-          "name",
-          "transport",
-          "target"
-         ]
-        },
-        "description": "The agent's own MCP servers, from its row (mcp_config), in its order; empty for none or a value that is not a valid config."
-       },
-       "project_rules": {
-        "type": "array",
-        "items": {
-         "type": "object",
-         "properties": {
-          "name": {
-           "type": "string",
-           "description": "AGENTS.md or CLAUDE.md."
-          },
-          "path": {
-           "type": "string",
-           "description": "Absolute, in cwd: file.read shows it."
-          },
-          "lines": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "name",
-          "path",
-          "lines"
-         ]
-        },
-        "description": "The project rules files the agent's CLI reads from cwd, each with its line count; one that links to another is listed once. The role is agent.context's."
-       }
-      },
-      "required": [
-       "worktree",
-       "terminal",
-       "session_id",
-       "session_open",
-       "input_holders",
-       "account_pick",
-       "prompt",
-       "cwd"
-      ]
+      "$ref": "#/components/schemas/AgentDetailExtra"
      }
     ]
    },
@@ -1549,6 +1383,196 @@
      "source",
      "in_use"
     ]
+   },
+   "AgentDetailExtra": {
+    "type": "object",
+    "properties": {
+     "worktree": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "path": {
+          "type": "string"
+         },
+         "branch": {
+          "type": "string"
+         },
+         "repo": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "owner/repo of the worktree's origin when it is on GitHub (https or ssh), else null."
+         }
+        },
+        "required": [
+         "path",
+         "branch",
+         "repo"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "terminal": {
+      "oneOf": [
+       {
+        "type": "string",
+        "description": "Terminal handle for terminal.attach. Null for a structured agent."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "session_id": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "session_open": {
+      "type": "boolean",
+      "description": "A session is running. For a structured agent, its session is live (terminal is null)."
+     },
+     "session_unprompted": {
+      "type": "boolean",
+      "description": "The open session began as a new conversation and has had no prompt yet: a changed model or effort starts it again at once, with no handoff note. Absent when false."
+     },
+     "account_pick": {
+      "type": "object",
+      "properties": {
+       "account": {
+        "oneOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "account",
+       "reason"
+      ],
+      "description": "The account the daemon would place a session start on, before session.start; account null with a reason when none can take work."
+     },
+     "prompt": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Prompt"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The agent's open prompt, or null."
+     },
+     "settings": {
+      "$ref": "#/components/schemas/AgentSettingValues"
+     },
+     "cwd": {
+      "type": "string",
+      "description": "The directory a shell command for this agent runs in: its worktree when that is on disk, else the daemon's home directory. worktree.path is what the agent's record holds and may name a directory that is gone; cwd is always usable."
+     },
+     "mcp_servers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "transport": {
+         "type": "string",
+         "description": "stdio, http, sse or what the row says; an open set."
+        },
+        "target": {
+         "type": "string",
+         "description": "The command without its arguments, or the address's scheme and host. Arguments, env, headers and an address's path may hold a key and are never sent."
+        }
+       },
+       "required": [
+        "name",
+        "transport",
+        "target"
+       ]
+      },
+      "description": "The agent's own MCP servers, from its row (mcp_config), in its order; empty for none or a value that is not a valid config."
+     },
+     "project_rules": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "description": "AGENTS.md or CLAUDE.md."
+        },
+        "path": {
+         "type": "string",
+         "description": "Absolute, in cwd: file.read shows it."
+        },
+        "lines": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "name",
+        "path",
+        "lines"
+       ]
+      },
+      "description": "The project rules files the agent's CLI reads from cwd, each with its line count; one that links to another is listed once. The role is agent.context's."
+     }
+    },
+    "required": [
+     "worktree",
+     "terminal",
+     "session_id",
+     "session_open",
+     "input_holders",
+     "account_pick",
+     "prompt",
+     "cwd"
+    ],
+    "description": "What agent.get adds to an agent's row (AgentView): its worktree, session, terminal, open prompt and settings."
+   },
+   "AgentDetailChanged": {
+    "allOf": [
+     {
+      "type": "object",
+      "properties": {
+       "key": {
+        "type": "string",
+        "description": "The agent's key."
+       }
+      },
+      "required": [
+       "key"
+      ]
+     },
+     {
+      "$ref": "#/components/schemas/AgentDetailExtra"
+     }
+    ],
+    "description": "The data of an agent.detail event: what agent.get adds to the agent's row changed, and here it is whole, as agent.get reads now. A client puts it, with the rows agent.changed brings, in place of its cached agent.get and does not read that again. Fields read from disk (worktree.branch, project_rules) change with the agent's next event."
    }
   }
  },

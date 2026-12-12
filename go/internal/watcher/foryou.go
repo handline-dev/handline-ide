@@ -19,13 +19,15 @@ import (
 // ForYou is the for_you topic: an item that joins the count of what waits on the founder (opened, or back from Later) and one that leaves
 // it (answered anywhere, closed, withdrawn, deferred in the founder's prefs), each with the count after it; a rewritten question opens
 // again. An item that opens carries its notice, and one that closes withdraws its notice's id unless an open item still holds it. Any
-// other change to what requests.view or the answer of requests.pending shows is one for_you.changed. The first look says nothing: the
-// reads show what is there.
+// other change to what requests.view or the answer of requests.pending shows is one for_you.changed. The last event of a change of
+// either carries what changed in both answers (requestsChange), so a client patches them instead of reading them again. The first
+// look says nothing: the reads show what is there.
 type ForYou struct {
 	Reads *reads.Env
 	seen  map[string]map[string]map[string]any // by person
 	asked map[string]map[string]string         // by person: their question on each task item seen
 	view  map[string]string                    // by person: reads.Env.RequestsViewKey
+	sent  map[string]map[string]any            // by person: the answers the last RequestsChange led to
 }
 
 // ForYouSignature says how many deferrals, of every person, have run out their time: the database does not change then, so the watch would not look.
@@ -62,7 +64,7 @@ func (w *ForYou) Scan(_ *sql.DB, emit Emit) error {
 		return err
 	}
 	if w.seen == nil {
-		w.seen, w.asked, w.view = map[string]map[string]map[string]any{}, map[string]map[string]string{}, map[string]string{}
+		w.seen, w.asked, w.view, w.sent = map[string]map[string]map[string]any{}, map[string]map[string]string{}, map[string]string{}, map[string]map[string]any{}
 	}
 	for _, p := range people {
 		if err := w.scan(p, emit); err != nil {
@@ -108,12 +110,21 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	if err != nil {
 		return err
 	}
-	w.seen[person], w.asked[person], w.view[person] = now, asked, view
-	if len(told) == 0 && view != viewBefore {
-		told = append(told, stream.Entry{Topic: "for_you", Type: "for_you.changed", Title: "requests changed", Agent: person, Data: map[string]any{}})
+	if view != viewBefore {
+		if len(told) == 0 {
+			told = append(told, stream.Entry{Topic: "for_you", Type: "for_you.changed", Title: "requests changed", Agent: person, Data: map[string]any{}})
+		}
+		reqs, err := w.Reads.For(person).RequestsNow(items)
+		if err != nil {
+			return err
+		}
+		told[len(told)-1].Data.(map[string]any)["requests"] = requestsChange(w.sent[person], reqs)
+		w.sent[person] = reqs
 	}
+	w.seen[person], w.asked[person], w.view[person] = now, asked, view
 	for _, e := range told {
 		if _, err := emit(e); err != nil {
+			delete(w.sent, person) // a change no client was sent is not one to start from: the next carries every row
 			return err
 		}
 	}

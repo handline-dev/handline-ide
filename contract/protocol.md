@@ -176,7 +176,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 |---|---|---|
 | `status` | `status.changed` (DaemonStatus) | `daemon.status` |
 | `accounts` | `account.changed` (Account) | `accounts.list` |
-| `agents` | `agent.changed` (AgentView), `agent.removed` ({key}), `agent.control` (TimelineEntry), `access.changed` (AccessChanged) | `agents.list` |
+| `agents` | `agent.changed` (AgentView), `agent.detail` (AgentDetailChanged), `agent.removed` ({key}), `agent.control` (TimelineEntry), `access.changed` (AccessChanged) | `agents.list` |
 | `people` | `people.changed` ({}) | `people.list` |
 | `workspaces` | `workspaces.changed` ({}) | `workspaces.list` |
 | `nodes` | `nodes.changed` ({}) | `node.status` |

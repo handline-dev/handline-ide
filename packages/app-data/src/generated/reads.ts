@@ -114,6 +114,17 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "cache_until",
     "has_dialog"
   ],
+  "agent.detail": [
+    "key",
+    "worktree",
+    "terminal",
+    "session_id",
+    "session_open",
+    "input_holders",
+    "account_pick",
+    "prompt",
+    "cwd"
+  ],
   "agent.removed": [
     "key"
   ],
@@ -253,6 +264,9 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "kind",
     "id",
     "count"
+  ],
+  "for_you.changed": [
+    "requests"
   ],
   "for_you.notice": [
     "notice",

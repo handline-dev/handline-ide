@@ -1,6 +1,14 @@
 import type { DaemonClient, Event } from '@handline/client';
 import { badgeText, noticeOf, withdrawOf, type Notice } from '#src/notices.ts';
 
+/** The count of the founder's turn an event says: an item's opening or closing carries it, and a change its Requests counts; null when it
+ *  says none. */
+function turnOf(e: Event): number | null {
+  const d = (e.data ?? {}) as { count?: unknown; requests?: { view?: { counts?: { turn?: unknown } } } };
+  const n = e.type === 'for_you.changed' ? d.requests?.view?.counts?.turn : d.count;
+  return typeof n === 'number' ? n : null;
+}
+
 /** The part of the client the desk uses. */
 export type Feed = Pick<DaemonClient, 'onEvent' | 'onGap' | 'onState' | 'subscribe' | 'call' | 'state'>;
 
@@ -31,6 +39,8 @@ export class Desk {
   private heard = new WeakSet<Feed>();
   private boards = 0;
   private counts = new WeakMap<Feed, number>();
+  /** How many counts each daemon's events have told: a read answering after one of them is older than it. */
+  private told = new WeakMap<Feed, number>();
   /** The newest refresh: an older one that answers later sets no badge. */
   private asked = 0;
   constructor(client: Feed, ports: Ports, masters: () => Feed[] = () => []) {
@@ -49,7 +59,7 @@ export class Desk {
   private listen(): void {
     this.off.push(
       this.client.onEvent((e) => {
-        if (e.topic === 'for_you') this.heardFor(e, 'own');
+        if (e.topic === 'for_you') this.heardFor(e, 'own', this.client);
       }),
     );
     this.off.push(...this.counted(this.client));
@@ -74,7 +84,7 @@ export class Desk {
       const board = `m${++this.boards}`;
       this.off.push(
         m.onEvent((e) => {
-          if (e.topic === 'for_you') this.heardFor(e, board);
+          if (e.topic === 'for_you') this.heardFor(e, board, m);
         }),
         ...this.counted(m),
       );
@@ -90,8 +100,21 @@ export class Desk {
 
   async refresh(): Promise<void> {
     const mine = ++this.asked;
-    const n = (await Promise.all([this.client, ...this.masters()].map((f) => this.countOf(f)))).reduce((a, b) => a + b, 0);
-    if (mine === this.asked) this.ports.setBadge(badgeText(n), n);
+    await Promise.all([this.client, ...this.masters()].map((f) => this.countOf(f)));
+    if (mine === this.asked) this.show();
+  }
+
+  /** The badge from each daemon's last count. */
+  private show(): void {
+    const all = [this.client, ...this.masters()].reduce((sum, x) => sum + (x.state === 'closed' ? 0 : (this.counts.get(x) ?? 0)), 0);
+    this.ports.setBadge(badgeText(all), all);
+  }
+
+  /** A daemon's count as its event says it; a read of it sent before keeps it. */
+  private tally(f: Feed, n: number): void {
+    this.counts.set(f, n);
+    this.told.set(f, (this.told.get(f) ?? 0) + 1);
+    this.show();
   }
 
   /** The daemon's count of the founder's turn: while it is not connected (a call would wait for it), its last one; once closed (a cluster
@@ -100,8 +123,9 @@ export class Desk {
     if (f.state === 'closed') return 0;
     if (f.state !== 'open') return this.counts.get(f) ?? 0;
     try {
+      const told = this.told.get(f);
       const n = (await f.call('requests.view', { decided_limit: 1 })).counts.turn;
-      this.counts.set(f, n);
+      if (told === this.told.get(f)) this.counts.set(f, n);
       return n;
     } catch {
       return this.counts.get(f) ?? 0;
@@ -109,8 +133,12 @@ export class Desk {
   }
 
   /** `board` keys the notice ids; a master's notice opens only the window, since its numbers would open this Mac's items. */
-  private heardFor(e: Event, board: string): void {
-    if (e.type !== 'for_you.notice') void this.refresh();
+  private heardFor(e: Event, board: string, f: Feed): void {
+    if (e.type !== 'for_you.notice') {
+      const n = turnOf(e);
+      if (n === null) void this.refresh();
+      else this.tally(f, n);
+    }
     const gone = withdrawOf(e);
     if (gone !== null && this.shown.delete(`${board}|${gone}`)) this.ports.withdraw(`${board}|${gone}`);
     const got = noticeOf(e);

@@ -57,9 +57,16 @@ describe('agents', () => {
       session_open: false,
     });
   });
-  it('agent.changed also reads an open detail again, since the row lacks the terminal and who may type', () => {
+  it('agent.detail puts what the detail adds in the cached detail, which is not read again', () => {
     apply('agent.changed', agent('a', 'working'));
-    expect(stale(qk.agent(D, 'a'))).toBe(true);
+    apply('agent.detail', { key: 'a', terminal: 'w1', session_open: true, prompt: { id: 'p1' } });
+    expect(stale(qk.agent(D, 'a'))).toBe(false);
+    expect(qc.getQueryData(qk.agent(D, 'a'))).toMatchObject({ state: 'working', terminal: 'w1', session_open: true, prompt: { id: 'p1' } });
+    qc.setQueryData(qk.agent(D, 'a'), { ...agent('a'), session_unprompted: true });
+    apply('agent.detail', { key: 'a', session_open: true });
+    expect(qc.getQueryData(qk.agent(D, 'a'))).not.toHaveProperty('session_unprompted');
+    apply('agent.detail', { key: 'b', terminal: 'w2' });
+    expect(qc.getQueryData(qk.agent(D, 'b'))).toBeUndefined();
   });
   it('agent.changed adds an agent the list did not have, and leaves an uncached detail uncached', () => {
     apply('agent.changed', agent('c'));
@@ -199,9 +206,6 @@ describe('tasks and inbox', () => {
     expect(stale(qk.resource(D, 'requests.pending'))).toBe(false);
     expect(stale(qk.chatMessages(D, 'a'))).toBe(true);
     expect(stale(qk.chatMessages(D, 'b'))).toBe(false);
-    apply('for_you.changed', {}, { topic: 'for_you' });
-    expect(stale(qk.resource(D, 'requests.view'))).toBe(true);
-    expect(stale(qk.resource(D, 'requests.pending'))).toBe(true);
   });
   it('inbox.changed replaces the item in place', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1), item(2)], more: false });
@@ -234,13 +238,13 @@ describe('accounts, status, operations, devices, prompts', () => {
     apply('operation.progress', { id: 'op1', state: 'running' }, { topic: 'operations' });
     expect(qc.getQueryData(qk.operation(D, 'op1'))).toMatchObject({ id: 'op1', state: 'running' });
   });
-  it("a prompt opening reads that agent's prompts and detail again; one closing reads every agent's prompts", () => {
+  it("a prompt opening reads that agent's prompts again, and not its detail, which agent.detail brings; one closing reads every agent's prompts", () => {
     qc.setQueryData(qk.prompts(D, 'a'), { prompts: [] });
     qc.setQueryData(qk.prompts(D, 'b'), { prompts: [] });
     qc.setQueryData(qk.agent(D, 'a'), agent('a'));
     apply('for_you.opened', { item: { kind: 'prompt', id: 'p1', agent: 'a' }, count: 1 }, { topic: 'for_you', agent: 'founder' });
     expect(stale(qk.prompts(D, 'a'))).toBe(true);
-    expect(stale(qk.agent(D, 'a'))).toBe(true);
+    expect(stale(qk.agent(D, 'a'))).toBe(false);
     expect(stale(qk.prompts(D, 'b'))).toBe(false);
     apply('for_you.closed', { kind: 'prompt', id: 'p1', count: 0 }, { topic: 'for_you', agent: 'founder' });
     expect(stale(qk.prompts(D, 'b'))).toBe(true);

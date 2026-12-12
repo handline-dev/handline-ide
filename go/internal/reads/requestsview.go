@@ -255,6 +255,22 @@ func (e *Env) RequestsViewKey(forYou []map[string]any) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// RequestsNow is what requests.view (at decided_limit 10) and requests.pending answer the person now from the for_you items, which the
+// for_you event that ends a change of either carries (RequestsNow).
+func (e *Env) RequestsNow(forYou []map[string]any) (map[string]any, error) {
+	one := e.oneAnswer()
+	const light = false
+	view, err := one.view(decidedPage, forYou, light)
+	if err != nil {
+		return nil, err
+	}
+	pending, err := one.pendingAnswer(forYou)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"view": view, "pending": pending}, nil
+}
+
 // warningAnswers is the founder's newest limit answers to warnings on their turn (db.WarningAnswerKind), as decisions.
 func (e *Env) warningAnswers(limit int64) ([]map[string]any, error) {
 	rows, err := query(e.DB, "SELECT ts, payload FROM events WHERE kind = ? AND json_valid(payload) ORDER BY ts DESC, id DESC LIMIT ?", db.WarningAnswerKind, limit)

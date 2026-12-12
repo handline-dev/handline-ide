@@ -353,6 +353,16 @@ def gen_group_md(group: str, part: dict, spec: dict) -> str:
     return "\n".join(o) + "\n"
 
 
+def required_of(schema: dict, schemas: dict) -> list[str]:
+    """A schema's required names, with those of each part of its allOf."""
+    while "$ref" in schema:
+        schema = schemas[ref_name(schema["$ref"])]
+    out = list(schema.get("required", []))
+    for part in schema.get("allOf", []):
+        out += [n for n in required_of(part, schemas) if n not in out]
+    return out
+
+
 def event_fields(spec: dict) -> dict[str, list[str]]:
     """The fields each pushed event's data must carry: a schema's required list, or the non-optional names of an inline {a, b?}."""
     schemas = spec["components"]["schemas"]
@@ -360,7 +370,7 @@ def event_fields(spec: dict) -> dict[str, list[str]]:
     for topic in spec["x-topics"].values():
         for event, shape in topic["data"].items():
             if shape in schemas:
-                req = schemas[shape].get("required")
+                req = required_of(schemas[shape], schemas)
             elif shape.startswith("{"):
                 req = [n.strip() for n in shape.strip("{}").split(",") if n.strip() and not n.strip().endswith("?")]
             else:

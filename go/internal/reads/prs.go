@@ -16,8 +16,8 @@ func originOf(recorded string) string {
 	return watch.OriginRepo(out)
 }
 
-// originRepo is the GitHub repo (owner/name) of the origin of the recorded worktree, "" when it has none or is not on GitHub.
-func originRepo(recorded string) string {
+// OriginRepo is the GitHub repo (owner/name) of the origin of the recorded worktree, "" when it has none or is not on GitHub.
+func OriginRepo(recorded string) string {
 	if r := originOf(recorded); watch.RepoName(r) {
 		return r
 	}

@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -255,6 +257,18 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, err
 	}
+	extra, err := e.AgentDetailExtra(name, OriginRepo)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(out, extra)
+	return out, nil
+}
+
+// AgentDetailExtra is what agent.get adds to the agent's row, with origin the GitHub repo of a recorded worktree
+// (OriginRepo, or a memo of it).
+func (e *Env) AgentDetailExtra(name string, origin func(recorded string) string) (map[string]any, error) {
+	out := map[string]any{}
 	st, err := queryOne(e.DB, "SELECT worktree, terminal, resume_session, closed_at FROM agent_state WHERE agent = ?", name)
 	if err != nil {
 		return nil, err
@@ -262,7 +276,7 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 	out["worktree"] = nil
 	if path := st.str("worktree"); path != "" {
 		var repo any
-		if r := originRepo(path); r != "" {
+		if r := origin(path); r != "" {
 			repo = r
 		}
 		out["worktree"] = map[string]any{"path": path, "branch": branchOf(path), "repo": repo}
@@ -321,6 +335,9 @@ func (e *Env) agentSettings(name string) (map[string]string, error) {
 
 // branchOf is the branch checked out at path, or "" when git cannot say.
 func branchOf(path string) string {
+	if b, ok := headBranch(path); ok {
+		return b
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--abbrev-ref", "HEAD").Output()
@@ -328,6 +345,34 @@ func branchOf(path string) string {
 		return ""
 	}
 	return oneline(string(out))
+}
+
+// headBranch is what git rev-parse --abbrev-ref HEAD says at path, from the HEAD file of the repository or linked worktree rooted
+// there: the branch, or HEAD when it is detached. False when the files do not say, and git is asked.
+func headBranch(path string) (string, bool) {
+	head := filepath.Join(path, ".git", "HEAD")
+	if b, err := os.ReadFile(filepath.Join(path, ".git")); err == nil { // a linked worktree's .git is a file naming its git dir
+		dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+		if !ok {
+			return "", false
+		}
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(path, dir)
+		}
+		head = filepath.Join(dir, "HEAD")
+	}
+	b, err := os.ReadFile(head)
+	if err != nil {
+		return "", false
+	}
+	h := strings.TrimSpace(string(b))
+	if ref, ok := strings.CutPrefix(h, "ref: refs/heads/"); ok && ref != "" && ref != ".invalid" { // .invalid: a reftable repository
+		return ref, true
+	}
+	if len(h) >= 40 && strings.Trim(h, "0123456789abcdef") == "" {
+		return "HEAD", true
+	}
+	return "", false
 }
 
 // inputHolders is the spec's InputHolder list: whoever holds the input, else the daemon. A hold idle past the limit
@@ -346,6 +391,55 @@ func (e *Env) inputHolders(name string) ([]any, error) {
 }
 
 const promptStaleS = 10
+
+// AgentDetailKeyed are the tables keyed by agent that AgentDetailExtra reads, each read whole by AgentDetailRows.
+var AgentDetailKeyed = []string{"agents", "agent_state", "agent_view", "input_holders", "prompt_blocks"}
+
+var agentDetailKeyedSQL = map[string]string{
+	"agents":        "SELECT 'a' || id AS agent_key_, * FROM agents",
+	"agent_state":   "SELECT agent AS agent_key_, * FROM agent_state",
+	"agent_view":    "SELECT agent AS agent_key_, * FROM agent_view",
+	"input_holders": "SELECT agent AS agent_key_, * FROM input_holders",
+	"prompt_blocks": "SELECT agent AS agent_key_, * FROM prompt_blocks WHERE gone_at IS NULL",
+}
+
+// AgentDetailRows is, by agent key, its rows in AgentDetailKeyed, each as the table's name and its values: rows that are the same
+// mean an AgentDetailExtra that reads the same from the database. The roster's rows come first, as "agents" and a NUL.
+func (e *Env) AgentDetailRows() (map[string]string, error) {
+	out := map[string]string{}
+	for _, t := range AgentDetailKeyed {
+		rows, err := query(e.DB, agentDetailKeyedSQL[t])
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			key := r.str("agent_key_")
+			delete(r, "agent_key_")
+			out[key] += t + "\x00" + fmt.Sprintf("%q", map[string]any(r)) + "\x00"
+		}
+	}
+	return out, nil
+}
+
+// DetailDue is the next time (unix seconds) an agent.get answer changes with nothing written: an open prompt going stale (openPrompt)
+// or an input hold going idle (inputHolders); 0 for none.
+func (e *Env) DetailDue() (int64, error) {
+	now := time.Now().Unix()
+	idle := settingsreg.ClusterInt(e.Home, "input_hold_idle_s")
+	r, err := queryOne(e.DB, "SELECT (SELECT MIN(last_seen) FROM prompt_blocks WHERE gone_at IS NULL AND last_seen >= ?) AS prompt, "+
+		"(SELECT MIN(last_typed) FROM input_holders WHERE last_typed > ?) AS typed", now-promptStaleS, now-idle)
+	if err != nil || r == nil {
+		return 0, err
+	}
+	var due int64
+	if r.set("prompt") {
+		due = r.i("prompt") + promptStaleS + 1
+	}
+	if r.set("typed") && (due == 0 || r.i("typed")+idle < due) {
+		due = r.i("typed") + idle
+	}
+	return due, nil
+}
 
 var escOption = map[string]any{"key": "esc", "label": "Cancel (Esc)", "answer": "other", "highlighted": false}
 

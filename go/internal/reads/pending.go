@@ -18,7 +18,13 @@ type pendingRows struct {
 
 // requests.pending: what waits on the founder to act, by task.
 func (e *Env) requestsPending(_ *rpc.Conn, _ map[string]any) (any, error) {
-	p, err := e.pending(true, nil)
+	return e.pendingAnswer(nil)
+}
+
+// pendingAnswer is requests.pending's answer from the for_you items (nil: read them).
+func (e *Env) pendingAnswer(forYou []map[string]any) (map[string]any, error) {
+	const withComments = true
+	p, err := e.pending(withComments, forYou)
 	if err != nil {
 		return nil, err
 	}

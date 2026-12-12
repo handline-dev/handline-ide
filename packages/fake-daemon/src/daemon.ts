@@ -12,6 +12,7 @@ import { FakePairing, TS_IP } from '#src/pairing.ts';
 import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
+import { detailCarried, requestsCarried } from '#src/carried.ts';
 import { FakeRules } from '#src/workspacerules.ts';
 import { FakeAgentContext } from '#src/agentcontext.ts';
 import { FakeSchedules } from '#src/schedules.ts';
@@ -130,7 +131,11 @@ export class FakeDaemon {
     this.structure('handline.auditor'); // one agent played as a structured session, for the views and tests of one
     seedChat(this.chat, this.iso());
     seedNotices((topic, type, f) => this.emit(topic, type, f), this.iso());
+    this.seeded = true;
   }
+
+  /** The seeding is over: its events carry nothing beside their data, since a client reads what is there when it starts. */
+  private seeded = false;
 
   readonly iso = (): Timestamp => this.now().toISOString();
 
@@ -238,12 +243,15 @@ export class FakeDaemon {
       agent: f.agent ?? null,
       title: f.title ?? null,
       target: f.agent ? { screen: 'agent', id: f.agent } : null,
-      data: f.data ?? {},
+      data:
+        this.seeded && topic === 'for_you' && type !== 'for_you.notice' ? { ...f.data, requests: requestsCarried(this) } : (f.data ?? {}),
     };
     // devices is live only, as the daemon's: cursor 0 and never in the log
     const e = topic === 'devices' ? { cursor: 0, ...fields } : this.log.append(fields);
     for (const c of this.conns) if (c.topics?.has(topic)) this.notify(c, 'event', e);
     if (type === 'agent.removed' && f.agent) this.admin.prefs.forget(f.agent);
+    const extra = this.seeded && type === 'agent.changed' && f.agent ? detailCarried(this, f.agent) : null;
+    if (extra) this.emit('agents', 'agent.detail', { agent: f.agent, data: extra });
   }
 
   // ---- wire ----

@@ -182,6 +182,7 @@
    "snapshot": "agents.list",
    "data": {
     "agent.changed": "AgentView",
+    "agent.detail": "AgentDetailChanged",
     "agent.removed": "{key}",
     "agent.control": "TimelineEntry",
     "access.changed": "AccessChanged"
@@ -4090,6 +4091,14 @@
        }
       ],
       "description": "The item's notice for the person; absent when its kind is switched off."
+     },
+     "requests": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/RequestsChange"
+       }
+      ],
+      "description": "What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others."
      }
     },
     "required": [
@@ -4121,6 +4130,14 @@
      "withdraw": {
       "type": "string",
       "description": "The id of the notice to take down (Notice.id); absent while another open item still holds that id."
+     },
+     "requests": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/RequestsChange"
+       }
+      ],
+      "description": "What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others."
      }
     },
     "required": [
@@ -4131,8 +4148,15 @@
    },
    "ForYouChanged": {
     "type": "object",
-    "description": "The data of a for_you.changed event: something requests.view answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. It carries nothing: read requests.view again.",
-    "properties": {},
+    "description": "The data of a for_you.changed event: something requests.view or requests.pending answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed.",
+    "properties": {
+     "requests": {
+      "$ref": "#/components/schemas/RequestsChange"
+     }
+    },
+    "required": [
+     "requests"
+    ],
     "additionalProperties": false
    },
    "ForYouNotice": {
@@ -4473,6 +4497,150 @@
      "settings"
     ],
     "additionalProperties": false
+   },
+   "RequestsChange": {
+    "type": "object",
+    "description": "What changed in requests.view (at decided_limit 10) and requests.pending, carried by the for_you event that ends a change of either. A row's key is `t` and its task number, or for a row with no task its source, `:` and its id. A client builds each section from order, taking a row from rows or else from its own answer, and reads the answer again when one is in neither.",
+    "properties": {
+     "view": {
+      "type": "object",
+      "properties": {
+       "order": {
+        "type": "object",
+        "properties": {
+         "turn": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "alerts": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "later": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "turn",
+         "alerts",
+         "later"
+        ],
+        "description": "By section, the key of each of its rows, in order: a row not in rows is the one the section held before."
+       },
+       "rows": {
+        "type": "object",
+        "properties": {
+         "turn": {
+          "type": "object",
+          "additionalProperties": {
+           "$ref": "#/components/schemas/RequestsViewRow"
+          }
+         },
+         "alerts": {
+          "type": "object",
+          "additionalProperties": {
+           "$ref": "#/components/schemas/RequestsViewRow"
+          }
+         },
+         "later": {
+          "type": "object",
+          "additionalProperties": {
+           "$ref": "#/components/schemas/RequestsViewRow"
+          }
+         }
+        },
+        "required": [
+         "turn",
+         "alerts",
+         "later"
+        ],
+        "description": "By section, the rows new to it or changed since the change before, by row key."
+       },
+       "counts": {
+        "$ref": "#/components/schemas/RequestsCounts"
+       },
+       "decided": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/RequestsDecision"
+        },
+        "description": "The whole decided page, only when it changed; with decided_more."
+       },
+       "decided_more": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "order",
+       "rows",
+       "counts"
+      ]
+     },
+     "pending": {
+      "type": "object",
+      "properties": {
+       "order": {
+        "type": "object",
+        "properties": {
+         "answer": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "comments": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "answer",
+         "comments"
+        ],
+        "description": "By section, the key of each of its rows, in order: a row not in rows is the one the section held before."
+       },
+       "rows": {
+        "type": "object",
+        "properties": {
+         "answer": {
+          "type": "object",
+          "additionalProperties": {
+           "$ref": "#/components/schemas/PendingRequest"
+          }
+         },
+         "comments": {
+          "type": "object",
+          "additionalProperties": {
+           "$ref": "#/components/schemas/PendingRequest"
+          }
+         }
+        },
+        "required": [
+         "answer",
+         "comments"
+        ],
+        "description": "By section, the rows new to it or changed since the change before, by row key."
+       }
+      },
+      "required": [
+       "order",
+       "rows"
+      ]
+     }
+    },
+    "required": [
+     "view",
+     "pending"
+    ]
    }
   },
   "errors": {
