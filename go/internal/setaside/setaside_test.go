@@ -1,0 +1,167 @@
+package setaside
+
+import (
+	"database/sql"
+	"fmt"
+	"path/filepath"
+	"testing"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/storetest"
+)
+
+// forked is two boards that are one board up to a point: the old master's, which went on writing after it (aside), and the current
+// one, a copy of it at that point, which wrote its own rows after it from the same next ids (cur).
+func forked(t *testing.T, before, after func(q *sql.DB)) (aside, cur *sql.DB) {
+	t.Helper()
+	dir := t.TempDir()
+	a, err := storetest.OpenAt(t, filepath.Join(dir, "aside.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	before(a)
+	if _, err := a.Exec("VACUUM INTO ?", filepath.Join(dir, "cur.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+	c, err := storetest.OpenAt(t, filepath.Join(dir, "cur.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	after(a)
+	return a, c
+}
+
+func must[T any](t *testing.T) func(T, error) T {
+	return func(v T, err error) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
+// fork is two forked boards and the ids of the rows the old master wrote after the split: a comment on the task both hold, two tasks
+// opened by one agent in one second, a comment on the first, and a person's message. The current board wrote a task, a comment and a
+// message of its own after the split, from the same ids.
+type fork struct {
+	aside, cur                                    *sql.DB
+	shared, later, sharedNote, onLater, say, mine int64
+}
+
+func newFork(t *testing.T) fork {
+	id := must[int64](t)
+	var f fork
+	f.aside, f.cur = forked(t, func(a *sql.DB) {
+		f.shared = id(db.NewTask(a, "shared work", "a2", "a1", 0, 2, "report", 0, ""))
+		id(db.AddComment(a, f.shared, "a2", "before the split"))
+		id(db.AddRequest(a, db.NewRequest{Requester: "p1", Target: "a2", Body: "said before", Kind: "say"}))
+	}, func(a *sql.DB) {
+		f.sharedNote = id(db.AddComment(a, f.shared, "a2", "written on the old master"))
+		f.later = id(db.NewTask(a, "made on the old master", "a3", "a2", 0, 1, "report", 0, ""))
+		second := id(db.NewTask(a, "made next on the old master", "a3", "a2", 0, 1, "report", 0, ""))
+		if _, err := a.Exec("UPDATE tasks SET created_at = 1000 WHERE id IN (?, ?)", f.later, second); err != nil {
+			t.Fatal(err)
+		}
+		f.onLater = id(db.AddComment(a, f.later, "a3", "on the new task"))
+		f.say = id(db.AddRequest(a, db.NewRequest{Requester: "p1", Target: "a2", Body: "said after", Kind: "say"}))
+		id(db.AddRequest(a, db.NewRequest{Requester: "a2", Target: "p1", Body: "an agent's answer", Kind: "say"}))
+		if _, err := db.MarkTaskDone(a, f.shared, "abc123", "sha"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	f.mine = id(db.NewTask(f.cur, "the current board's own", "a5", "a4", 0, 2, "report", 0, ""))
+	id(db.AddComment(f.cur, f.mine, "a5", "the current board's own comment"))
+	id(db.AddRequest(f.cur, db.NewRequest{Requester: "a4", Target: "a5", Body: "own", Kind: "say"}))
+	return f
+}
+
+const board = "n1:db.set-aside-1.sqlite"
+
+func scan(t *testing.T, r *sql.Row, dest ...any) {
+	t.Helper()
+	if err := r.Scan(dest...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Rows written on the old master after the split are listed, those before it are not, and the current board's own rows after it,
+// with the same ids, are not taken for shared ones.
+func TestASetAsideBoardListsWhatItWroteAfterTheSplit(t *testing.T) {
+	f := newFork(t)
+	l, err := List(f.cur, Local{DB: f.aside}, board)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Split.Tasks != f.shared || l.Split.Comments != f.sharedNote-1 || l.Split.At == "" {
+		t.Fatalf("split = %+v, want tasks %d and comments %d", l.Split, f.shared, f.sharedNote-1)
+	}
+	type seen struct {
+		kind string
+		id   int64
+		text string
+	}
+	var got []seen
+	for _, it := range l.Items {
+		got = append(got, seen{it.Kind, it.ID, it.Text})
+	}
+	want := []seen{{KindTask, f.later, ""}, {KindTask, f.later + 1, ""}, {KindComment, f.sharedNote, "written on the old master"},
+		{KindComment, f.onLater, "on the new task"}, {KindDone, f.shared, "abc123"}, {KindSay, f.say, "said after"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("listed %+v, want %+v", got, want)
+	}
+	if it := l.Items[2]; it.TaskHere == nil || *it.TaskHere != f.shared || it.TaskTitle != "shared work" || it.Who != "a2" {
+		t.Fatalf("the comment on the shared task: %+v", it)
+	}
+	if it := l.Items[3]; it.TaskHere != nil {
+		t.Fatalf("a comment on a task made after the split has no task here yet: %+v", it)
+	}
+}
+
+// A picked comment goes back under its task: the shared one by its own id, and one made after the split under the task it was put back
+// as; a row put back is not taken for a shared one though it keeps its writer and time.
+func TestPickedItemsGoBackUnderTheRightTask(t *testing.T) {
+	f := newFork(t)
+	src := Local{DB: f.aside}
+	put, refused, err := PutBack(f.cur, src, board, []Pick{{KindComment, f.onLater}, {KindComment, f.sharedNote}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(put) != 1 || put[0].ID != f.sharedNote || len(refused) != 1 || refused[0].ID != f.onLater {
+		t.Fatalf("put %+v, refused %+v: want only the comment on the shared task in", put, refused)
+	}
+	var task int64
+	var author, body string
+	var at float64
+	scan(t, f.cur.QueryRow("SELECT task_id, author, body, created_at FROM task_comments WHERE id = ?", put[0].NewID), &task, &author, &body, &at)
+	if task != f.shared || author != "a2" || body != "written on the old master" || at == 0 {
+		t.Fatalf("the comment put back is under T%d by %s: %q at %v", task, author, body, at)
+	}
+
+	put, refused, err = PutBack(f.cur, src, board, []Pick{{KindComment, f.onLater}, {KindTask, f.later}, {KindComment, f.sharedNote}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(put) != 2 || put[0].Kind != KindTask || len(refused) != 1 || refused[0].ID != f.sharedNote {
+		t.Fatalf("put %+v, refused %+v: want the task and its comment in, the comment put back before refused", put, refused)
+	}
+	var title, owner, opener string
+	scan(t, f.cur.QueryRow("SELECT title, owner, opened_by FROM tasks WHERE id = ? AND queued_at IS NULL", put[0].NewID), &title, &owner, &opener)
+	if title != "made on the old master" || owner != "a3" || opener != "a2" {
+		t.Fatalf("the task put back is %q for %s by %s, want a draft as it was", title, owner, opener)
+	}
+	scan(t, f.cur.QueryRow("SELECT task_id FROM task_comments WHERE id = ?", put[1].NewID), &task)
+	if task != put[0].NewID {
+		t.Fatalf("the new task's comment went under T%d, want the task it was put back as, T%d", task, put[0].NewID)
+	}
+	l, err := List(f.cur, src, board)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The task put back took the id the next one has on the set-aside board, with the same writer and time: it is no shared row.
+	if put[0].NewID != f.later+1 || len(l.Items) != 3 || l.Items[0].ID != f.later+1 || l.Items[1].Kind != KindDone || l.Items[2].Kind != KindSay {
+		t.Fatalf("after the put-backs (task as T%d) the listing is %+v, want the next task, the done and the message left", put[0].NewID, l.Items)
+	}
+}

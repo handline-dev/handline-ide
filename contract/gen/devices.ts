@@ -245,6 +245,67 @@ export interface DevicesMethods {
   device: string;
   request_id: RequestId;
 }; result: Accepted };
+  "device.set_aside": { params: {
+  device: string;
+}; result: {
+    /** The set-aside board's file on that machine. */
+    board: string;
+    /** Where the boards part: for tasks, comments and requests, the id of the newest row of the set-aside board that this board holds too (same id, same time, same writer; 0 for none). Each row above it was written there after the split. */
+    split: {
+      /** The newest time a row both boards hold was written: when this board's copy stopped taking that master's writes. */
+      at: string;
+      tasks: number;
+      comments: number;
+      requests: number;
+    };
+    /** Oldest first: tasks made, then comments, dones and the person's messages, written there after the split; less what was put back before (device.put_back). */
+    items: {
+      /** A task made there, a comment, a done (its task's id), or a person's message. */
+      kind: "task" | "comment" | "done" | "say";
+      /** Its id on the set-aside board; a done's is its task's. */
+      id: number;
+      at: string;
+      /** Who wrote it there: a task's opener, a comment's author, a done's task owner, a message's sender. */
+      who: string;
+      /** A task's owner, a message's receiver; absent for a comment or a done. */
+      to?: string;
+      /** Its task on the set-aside board; absent for a message. */
+      task?: number;
+      /** That task's title there; absent for a message. */
+      task_title?: string;
+      /** That task on this board: the same task when it is from before the split, or the one it was put back as; null while it is not on this board, when a comment or a done of it is not put back until it is. */
+      task_here: number | null;
+      /** A task's brief, a comment's text, a done's evidence, a message's text. */
+      text: string;
+    }[];
+  } };
+  "device.put_back": { params: {
+  device: string;
+  items: {
+    kind: "task" | "comment" | "done" | "say";
+    id: number;
+  }[];
+  request_id: RequestId;
+}; result: {
+    /** The items that went in, with the row each is now. */
+    put: {
+      kind: string;
+      id: number;
+      /** The row it is on this board: a task's id, a comment's id (a done comes back as a comment on its task), a message's id. */
+      new_id?: number;
+      /** Why it was not put back. */
+      why?: string;
+    }[];
+    /** The items that did not, with why: one no longer listed (put back already), a comment or a done whose task is not on this board. */
+    refused: {
+      kind: string;
+      id: number;
+      /** The row it is on this board: a task's id, a comment's id (a done comes back as a comment on its task), a message's id. */
+      new_id?: number;
+      /** Why it was not put back. */
+      why?: string;
+    }[];
+  } };
   "device.rename": { params: {
   device: string;
   name: string;
@@ -441,6 +502,8 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "devices.update_all": { role: "agent", callers: null, write: true, since: 1 },
   "app.state": { role: "owner", callers: null, write: false, since: 1 },
   "device.make_master": { role: "owner", callers: null, write: true, since: 1 },
+  "device.set_aside": { role: "owner", callers: null, write: false, since: 1 },
+  "device.put_back": { role: "owner", callers: null, write: true, since: 1 },
   "device.rename": { role: "owner", callers: null, write: true, since: 1 },
   "device.push_token": { role: "member", callers: null, write: true, since: 1 },
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
@@ -460,10 +523,11 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "device.set_aside" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
   "app.state": false,
+  "device.set_aside": false,
   "node.status": {"resource": "nodes", "feed": "nodes"},
   "node.forward": false,
   "node.turn": false,
@@ -481,7 +545,7 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.rename" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.put_back" | "device.rename" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "signin.start": {"kind": "decided", "label": "sign in"},
@@ -491,6 +555,7 @@ export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "sign
   "device.update": {"kind": "decided", "label": "update"},
   "devices.update_all": {"kind": "decided", "label": "update all"},
   "device.make_master": {"kind": "decided", "label": "make master"},
+  "device.put_back": {"kind": "decided", "label": "put back"},
   "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,
 };

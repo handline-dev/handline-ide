@@ -35,6 +35,8 @@ export const NOT_QUERIES = [
   'node.outranked',
   // A runner's own: the founder at its terminal makes it the master (hl node promote).
   'node.promote',
+  // A set-aside board's listing, read when the owner opens it and again after a put-back.
+  'device.set_aside',
   'subscribe',
   'unsubscribe',
   'events.feed',

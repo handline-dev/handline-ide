@@ -764,6 +764,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return diskSetup(p)
 	case "runner.promote":
 		return r.promoteAsked()
+	case "runner.set_aside":
+		return r.setAside(p)
 	case "runner.port.open":
 		return r.portOpen(p)
 	case "runner.push":

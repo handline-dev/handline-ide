@@ -1,0 +1,144 @@
+// Package asideboard reads a board a master set aside when a newer master outranked it, page by page, for internal/setaside to
+// compare with the current board.
+package asideboard
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/handline/handline/go/kit/joined"
+)
+
+// Tables Read pages through, newest first, and Dones, the dones recorded from a time on (DonesSince).
+const (
+	Tasks    = "tasks"
+	Comments = "comments"
+	Requests = "requests"
+	Dones    = "dones"
+)
+
+// Row is one row of a set-aside board, as much of it as the listing and the put-back need.
+type Row struct {
+	ID       int64   `json:"id"`
+	At       float64 `json:"at"`                 // when it was written, in seconds (a comment's keeps its fraction); a done's: done_at
+	Who      string  `json:"who"`                // its writer: a task's opener, a comment's author, a request's requester, a done's owner
+	To       string  `json:"to,omitempty"`       // a task's owner, a request's target
+	Task     int64   `json:"task,omitempty"`     // a comment's task
+	Title    string  `json:"title,omitempty"`    // a task's title; a comment's or a done's task's
+	Kind     string  `json:"kind,omitempty"`     // a request's kind
+	Body     string  `json:"body,omitempty"`     // a task's brief, a comment's text, a person's message; a done's evidence
+	Priority int64   `json:"priority,omitempty"` // a task's
+	Expects  string  `json:"expects,omitempty"`  // a task's
+}
+
+var asideFile = regexp.MustCompile(`^db\.set-aside-(\d+)(-\d+)?\.sqlite$`)
+
+// Find is the board home set aside in dir when a newer master outranked it (joined.SetAsideOf): the first one set aside from then on.
+func Find(home, dir string) (string, bool) {
+	s, ok := joined.SetAsideOf(home)
+	if !ok {
+		return "", false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	best, bestAt, bestN := "", int64(0), int64(0)
+	for _, e := range entries {
+		m := asideFile.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		at, _ := strconv.ParseInt(m[1], 10, 64)
+		n, _ := strconv.ParseInt(strings.TrimPrefix(m[2], "-"), 10, 64) // a later board set aside in the same second has -1, -2...
+		if at >= s.Since && (best == "" || at < bestAt || at == bestAt && n < bestN) {
+			best, bestAt, bestN = e.Name(), at, n
+		}
+	}
+	return filepath.Join(dir, best), best != ""
+}
+
+// Open opens a set-aside board read-only.
+func Open(file string) (*sql.DB, error) {
+	return sql.Open("sqlite", "file:"+file+"?mode=ro&_pragma=busy_timeout(10000)")
+}
+
+// brief is a task's brief: the first task request it carries.
+const brief = "COALESCE((SELECT r.body FROM task_requests l JOIN requests r ON r.id = l.request_id " +
+	"WHERE l.task_id = t.id AND r.kind = 'task' ORDER BY r.id LIMIT 1), '')"
+
+// Read is up to limit rows of table below id before (0: from the newest), newest first. A request carries its body only when it is a
+// person's message: the rest are read only to find the split.
+func Read(db *sql.DB, table string, before int64, limit int) ([]Row, error) {
+	if before <= 0 {
+		before = 1 << 62
+	}
+	var q string
+	switch table {
+	case Tasks:
+		q = "SELECT id, created_at, opened_by, owner, 0, title, '', " + brief + ", priority, COALESCE(expects, '') FROM tasks t " +
+			"WHERE id < ? ORDER BY id DESC LIMIT ?"
+	case Comments:
+		q = "SELECT c.id, c.created_at, c.author, '', c.task_id, COALESCE((SELECT title FROM tasks WHERE id = c.task_id), ''), '', c.body, " +
+			"0, '' FROM task_comments c WHERE c.id < ? ORDER BY c.id DESC LIMIT ?"
+	case Requests:
+		q = "SELECT id, ts, requester, target, 0, '', COALESCE(kind, ''), CASE WHEN kind = 'say' AND requester LIKE 'p%' THEN body ELSE '' END, " +
+			"0, '' FROM requests WHERE id < ? ORDER BY id DESC LIMIT ?"
+	default:
+		return nil, fmt.Errorf("no such table: %q", table)
+	}
+	return rows(db, q, before, limit)
+}
+
+// DonesSince is up to limit tasks above id after done at or after at, with their evidence, oldest id first.
+func DonesSince(db *sql.DB, at, after int64, limit int) ([]Row, error) {
+	return rows(db, "SELECT id, done_at, owner, '', id, title, '', COALESCE(done_evidence, ''), 0, '' FROM tasks "+
+		"WHERE done_at >= ? AND id > ? ORDER BY id LIMIT ?", at, after, limit)
+}
+
+// MaxText and MaxBytes bound an answer, which goes over a runner's link whose messages are at most 1 MiB: a text is cut at MaxText,
+// and the rows end, after the first, before their texts pass MaxBytes. A shorter page is no end of the table: an empty one is.
+const (
+	MaxText  = 64 << 10
+	MaxBytes = 512 << 10
+)
+
+func rows(db *sql.DB, q string, args ...any) ([]Row, error) {
+	rs, err := db.QueryContext(context.Background(), q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := []Row{}
+	size := 0
+	for rs.Next() {
+		var r Row
+		if err := rs.Scan(&r.ID, &r.At, &r.Who, &r.To, &r.Task, &r.Title, &r.Kind, &r.Body, &r.Priority, &r.Expects); err != nil {
+			return nil, err
+		}
+		r.Title, r.Body = cut(r.Title), cut(r.Body)
+		if size += len(r.Title) + len(r.Body) + 256; size > MaxBytes && len(out) > 0 {
+			break
+		}
+		out = append(out, r)
+	}
+	return out, rs.Err()
+}
+
+func cut(s string) string {
+	if len(s) <= MaxText {
+		return s
+	}
+	n := MaxText
+	for n > 0 && !utf8.RuneStart(s[n]) { // not inside a character
+		n--
+	}
+	return s[:n]
+}

@@ -125,6 +125,7 @@ var layer = map[string]int{
 	"taskboard/msgtest": 2,
 	// L3 model
 	"data/states":             3,
+	"data/asideboard":         3,
 	"runner":                  3,
 	"data/stream":             3,
 	"data/team":               3,
@@ -185,6 +186,8 @@ var layer = map[string]int{
 	"taskboard/supervisor": 4,
 	"taskboard/costask":    4,
 	"taskboard/taskwrites": 4,
+	// L5 writes across domains
+	"setaside": 5,
 	// L6 runners
 	"agentview":           6,
 	"gates":               6,
