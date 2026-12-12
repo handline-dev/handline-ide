@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"slices"
 
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/kit/actor"
 )
 
 // EventFor is an event as person reads it (stream Hub.Render): a task's or an agent's row with the fields that differ by person read for
@@ -58,4 +60,37 @@ func withData(ev *stream.Event, data map[string]any) *stream.Event {
 	mine := *ev
 	mine.Data = b
 	return &mine
+}
+
+// OthersFields is, for each agent, what every person but the one the reads are for reads as their own on its row (agentEventFor): its
+// last word to them, how much of it they have not seen and how far they have seen it. The agents watcher compares it beside the row, so a
+// change only another person reads still sends agent.changed. Only those fields are read, so the shared view cache keeps the owner's.
+// An agent no other person has fields on is not in it.
+func (e *Env) OthersFields() (map[string]string, error) {
+	people, err := query(e.DB, "SELECT id FROM people WHERE removed_at IS NULL ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	out, me := map[string]string{}, e.person()
+	for _, r := range people {
+		p := actor.Key(actor.Person, r.i("id"))
+		if p == me {
+			continue
+		}
+		f := &viewFields{lastToFounder: map[string]map[string]any{}, founderUnread: map[string]int{}, founderSeen: map[string]int64{}}
+		if err := e.For(p).founderFields(f); err != nil {
+			return nil, err
+		}
+		agents := slices.Concat(slices.Collect(maps.Keys(f.lastToFounder)), slices.Collect(maps.Keys(f.founderUnread)),
+			slices.Collect(maps.Keys(f.founderSeen)))
+		slices.Sort(agents)
+		for _, a := range slices.Compact(agents) {
+			b, err := json.Marshal([]any{f.lastToFounder[a], f.founderUnread[a], f.founderSeen[a]})
+			if err != nil {
+				return nil, err
+			}
+			out[a] += p + "=" + string(b) + ";"
+		}
+	}
+	return out, nil
 }

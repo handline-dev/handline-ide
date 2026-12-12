@@ -16,11 +16,13 @@ import (
 // data, one that turned stalled also says so on the notifications topic, and an agent no longer listed is agent.removed. A client puts
 // the row in place of its listed one, so it carries every field the list does: a bare stored view would drop the queue count and the
 // rest read beside it until the list is read again. A row carries the agent's name, workspace and owner, so a rename is agent.changed
-// too. Its first look says nothing.
+// too. A row is read for the owner; the hub fills each other person's own fields as they read them (reads.EventFor), so a change in
+// those alone (their seen mark, the agent's word to them) sends the row too. Its first look says nothing.
 type Agents struct {
-	Reads *reads.Env
-	seen  map[string]string
-	query string // tests: a read that fails part way
+	Reads  *reads.Env
+	seen   map[string]string
+	others map[string]string // each agent's reads.OthersFields as last looked at
+	query  string            // tests: a read that fails part way
 }
 
 func (*Agents) Name() string { return "agents" }
@@ -97,8 +99,12 @@ func (a *Agents) Scan(q *sql.DB, emit Emit) error {
 		}
 		now[name] = string(b)
 	}
-	before := a.seen
-	a.seen = now
+	others, err := a.Reads.OthersFields()
+	if err != nil {
+		return err
+	}
+	before, othersBefore := a.seen, a.others
+	a.seen, a.others = now, others
 	if before == nil {
 		return nil
 	}
@@ -109,7 +115,7 @@ func (a *Agents) Scan(q *sql.DB, emit Emit) error {
 	slices.Sort(names)
 	for _, name := range names {
 		view := now[name]
-		if before[name] == view {
+		if before[name] == view && othersBefore[name] == others[name] {
 			continue
 		}
 		target := map[string]any{"screen": "agent", "id": name}
