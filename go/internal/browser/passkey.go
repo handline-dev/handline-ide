@@ -10,6 +10,9 @@ import (
 // person watching the page from another device has no Touch ID or key to give it. The page notes the requests it waits on, so the
 // agent and the person watching are told instead of waiting.
 
+// passkeyNotes turns the page's passkey notes on; they are off by the founder's choice.
+const passkeyNotes = false
+
 // passkeyBinding is the function a watch of the page gives it, which the page calls with "true" or "false" each time it starts or
 // stops waiting on a passkey; a page with no watch has none.
 const passkeyBinding = "hlPasskeyNote"

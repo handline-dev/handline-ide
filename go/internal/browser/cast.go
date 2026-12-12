@@ -73,7 +73,7 @@ func (s *Cast) Start(frame func(screenpipe.Frame), ended func()) error {
 	}
 	s.cast = c
 	s.mu.Unlock()
-	if s.passkey != nil {
+	if passkeyNotes && s.passkey != nil {
 		go s.followPasskeys() // off Start: it waits on the page's script, which a dialog only the cast's reader answers can hold
 	}
 	done := make(chan struct{})

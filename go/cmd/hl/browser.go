@@ -301,9 +301,10 @@ func browseIn(c *hlclient.Client, b *browser.Browser, err error, verb string, p 
 	if len(page.Asked) > 0 && verb != "dialog" {
 		fmt.Println("(hl browser dialog accept [<reply>] or dismiss sets how the next ones are answered)")
 	}
-	if page.Passkey {
-		fmt.Println(browser.PasskeyHint)
-	}
+	// Passkey notes are off by the founder's choice (go/internal/browser/page.go); to turn them back on, restore this hint with them:
+	// if page.Passkey {
+	// 	fmt.Println(browser.PasskeyHint)
+	// }
 	if err == nil && out != "" {
 		fmt.Println(out)
 	}

@@ -344,18 +344,11 @@ test("a watched tab is pictured until the watch ends; a watch's take pauses it a
     frames.map(([, p]) => [p.tab, p.data, p.width, p.height]),
     [['w1', Buffer.from('jpg').toString('base64'), 800, 600]],
   );
-  assert.deepEqual(
-    t.calls.filter(([m]) => m === 'webtab.passkey').map(([, p]) => [p.tab, p.pending]),
-    [['w1', true]],
-    'the page waits on a passkey request',
-  );
+  // Passkey notes are off by the founder's choice (web-watch.ts); restore these asserts when they are turned back on.
+  // assert.deepEqual(t.calls.filter(([m]) => m === 'webtab.passkey').map(([, p]) => [p.tab, p.pending]), [['w1', true]]);
   t.tabs.notice({ kind: 'webtab_watch', tab: 'w1', on: false });
   assert.deepEqual(t.pictured, { on: 1, off: 1 });
-  assert.deepEqual(
-    t.calls.filter(([m]) => m === 'webtab.passkey').map(([, p]) => p.pending),
-    [true, false],
-    'nobody watches it now',
-  );
+  // assert.deepEqual(t.calls.filter(([m]) => m === 'webtab.passkey').map(([, p]) => p.pending), [true, false]);
 
   const n = t.served.length;
   t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ron' });

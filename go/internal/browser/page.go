@@ -36,7 +36,11 @@ func (b *Browser) Page() (*Page, error) {
 			"or close, then open it again", err)
 	}
 	c.within = callWithin
-	for _, script := range []string{dialogScript(b.Accept, b.Reply), passkeyScript} {
+	scripts := []string{dialogScript(b.Accept, b.Reply)}
+	if passkeyNotes {
+		scripts = append(scripts, passkeyScript)
+	}
+	for _, script := range scripts {
 		if _, err := c.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": script}); err != nil {
 			c.close()
 			return nil, err
@@ -58,6 +62,9 @@ func (p *Page) Settle() error {
 	}
 	for _, d := range earlier {
 		p.asked(d.Type, d.Message, d.Accept)
+	}
+	if !passkeyNotes {
+		return nil
 	}
 	return p.eval(passkeyScript, &p.Passkey)
 }
