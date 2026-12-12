@@ -97,7 +97,7 @@ func (e *Env) heldWaits(agent string, tasks []row, on map[int64][]int64, byID ma
 // blockerHolder is who a blocker waits on: a draft with no turn on it waits for the founder to run it, any other task on who acts on it.
 func (e *Env) blockerHolder(t row, b *board) string {
 	if b.state(t) == "draft" && actingOf(t) == t.str("owner") {
-		return e.person()
+		return e.For("").person() // the stream logs this row once, as the owner reads it
 	}
 	return actingOf(t)
 }
