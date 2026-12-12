@@ -152,8 +152,8 @@ func LineStates(q Q, lines []TaskLine, covers []LineCover) (map[int64]LineState,
 	return out, nil
 }
 
-// OpenLines are the numbers of story's done lines that are open now, by number.
-func OpenLines(q Q, story int64) ([]int64, error) {
+// openLines are the numbers of story's done lines that are open now, by number.
+func openLines(q Q, story int64) ([]int64, error) {
 	lines, err := TaskLines(q, story)
 	if err != nil || len(lines) == 0 {
 		return nil, err
@@ -185,7 +185,7 @@ func OpenLinesNote(q Q, story, closed int64) (string, error) {
 		}
 		return "", err
 	}
-	open, err := OpenLines(q, story)
+	open, err := openLines(q, story)
 	if err != nil || len(open) == 0 {
 		return "", err
 	}

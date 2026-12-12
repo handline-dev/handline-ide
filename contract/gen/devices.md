@@ -17,6 +17,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `devices.update_all` | agent | yes | `request_id` | `{updated, refused}` | `refused` | build | decided: update all |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
+| `device.set_aside` | owner |  | `device` | `{board, split, items}` | `refused` | kind, node, board | not cached |
+| `device.put_back` | owner | yes | `device`, `items`, `request_id` | `{put, refused}` | `refused`, `bad_request` | kind, node, board | decided: put back |
 | `device.rename` | owner | yes | `device`, `name`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | network, name | authored: rename |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
 | `node.status` | agent |  | none | `{master, nodes, cluster, newest, update}` |  |  | `nodes`, fed by nodes |
@@ -81,6 +83,14 @@ The Mac app tells its own daemon the version it runs, the one it has ready, and 
 ### `device.make_master`
 
 Have one of the owner's Macs or servers take the master's place: "Make master" on its page. A device's page's Make master, on the master. Only the owner, for a machine of theirs that joined, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; one not linked to this master now, gate `node`. This master checks it can hand over to it as node.handover does (gates `copy`, `device`, `door`), and that machine checks it can take over as node.promote does (gates `state`, `board`, `door`, `copy`) and answers; then it does what node.promote does there: this master hands over (node.handover) and joins it as a runner. The answer comes before the move, which the page sees as the master going and the new one answering.
+
+### `device.set_aside`
+
+What the board a machine set aside as master, when a newer master outranked it, holds that this board lacks. On the master, for one of the owner's machines that was master and set its board aside unchanged when a newer master outranked it (Node.set_aside). That machine reads the board and this master compares it with its own: both are one board up to the point this board was restored from its copy, and from it each wrote its own rows from the same next ids, so nothing is merged by itself. Gate `kind`: the device is no Mac or server that joined; `node`: it is not linked to this master now; `board`: it keeps no board set aside, or that board shares no row with this one in its newest 20000 of a table.
+
+### `device.put_back`
+
+Enter the items the owner picked from a set-aside board on this board, as new rows. Each picked item of device.set_aside's list goes in as written there by its writer at its time, with a new id: a task as a draft for its owner (nobody is asked until it is queued), with its brief; a comment under its task; a done as a comment on its task that leads `Done on the set-aside board: ` and its evidence, the task's own state left as this board has it; a person's message as a message delivered and read. Tasks go first, so a comment picked with its task goes under the task it became. Each is kept as put back, and device.set_aside lists it no more.
 
 ### `device.rename`
 
