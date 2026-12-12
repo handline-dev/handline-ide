@@ -27,6 +27,7 @@ export function ScreenFrameView({
   watched,
   holds,
   take,
+  locked = false,
   glow,
   badge,
 }: {
@@ -35,6 +36,8 @@ export function ScreenFrameView({
   watched: Watched;
   holds: boolean;
   take: () => Promise<unknown>;
+  /** Someone else has it: a press here does not take it, only the badge's Take over does. */
+  locked?: boolean;
   /** The driver's colour token, drawn as an edge around the picture itself; null for none. */
   glow: 'accent' | 'warning' | null;
   /** Who drives, at the picture's bottom edge. */
@@ -55,7 +58,7 @@ export function ScreenFrameView({
   const taking = useRef<Promise<unknown> | null>(null);
   const send = (i: Parameters<typeof input>[0]) => (taking.current ? void taking.current.then(() => input(i)) : input(i));
   const own = () => {
-    if (holds || !frame) return holds;
+    if (holds || !frame || locked) return holds;
     taking.current ??= take().finally(() => setTimeout(() => (taking.current = null)));
     return true;
   };
@@ -175,12 +178,7 @@ export function ScreenFrameView({
         {frame && !holds && <ScreenMarks action={watched.action} fit={fit} />}
       </div>
       {badge && (
-        <div
-          className="pointer-events-none absolute flex items-end justify-center pb-2 [&>*]:pointer-events-auto"
-          style={frame ? { left: fit.left, top: fit.top, width: frame.width * fit.scale, height: frame.height * fit.scale } : { inset: 0 }}
-        >
-          {badge}
-        </div>
+        <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-2 [&>*]:pointer-events-auto">{badge}</div>
       )}
       {frame && zoom.view.z > 1 && (
         <button
