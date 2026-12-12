@@ -36,6 +36,7 @@ type rig struct {
 	home  string
 	db    db.Q
 	m     *fakeReader
+	b     *Board
 	p     *Poller
 	rec   []string
 	recOK bool
@@ -56,8 +57,9 @@ func newRig(t *testing.T, accts ...string) *rig {
 	t.Cleanup(func() { d.Close() })
 	r := &rig{home: home, db: d, m: &fakeReader{give: map[string]*usage.Reading{}}}
 	env := &usage.Env{Home: home, Now: func() float64 { return now }, Metered: func(string) bool { return true }}
-	r.p = &Poller{DB: d, Env: env, Home: home, Meter: r.m, LoggedIn: func(string) bool { return true },
-		Now: func() int64 { return now }, Recover: func(a string) (bool, string) { r.rec = append(r.rec, a); return r.recOK, a + " recovered" }}
+	r.b = &Board{DB: d, Env: env, Home: home, Login: func(string) bool { return true },
+		Recoverer: func(a string) (bool, string) { r.rec = append(r.rec, a); return r.recOK, a + " recovered" }}
+	r.p = &Poller{State: r.b, Meter: r.m, Now: func() int64 { return now }}
 	return r
 }
 
@@ -76,7 +78,7 @@ func TestAnAccountWithNoReadingIsAskedAndRecorded(t *testing.T) {
 	if len(r.m.asked) != 1 {
 		t.Fatalf("asked %v", r.m.asked)
 	}
-	st := r.p.Env.Read("a")
+	st := r.b.Env.Read("a")
 	if st.Short.Pct == nil || *st.Short.Pct != 35 {
 		t.Errorf("recorded %+v", st.Short)
 	}
@@ -184,7 +186,7 @@ func TestAnEndedWindowEarnsOneRealTurnPerReset(t *testing.T) {
 func TestAWindowStillReportedExhaustedHasNotEnded(t *testing.T) {
 	r := newRig(t, "a")
 	r.seed(t, "a", now-100, now-10)
-	st := r.p.Env.Read("a")
+	st := r.b.Env.Read("a")
 	if _, _, ok := EndedWindow(st, reading("a", 100, 10, now+60), now); ok {
 		t.Error("exhausted and not reset must not be called ended")
 	}
@@ -198,7 +200,7 @@ func TestAWindowStillReportedExhaustedHasNotEnded(t *testing.T) {
 
 func TestNotLoggedInIsLeftForTheLoginCheck(t *testing.T) {
 	r := newRig(t, "a")
-	r.p.LoggedIn = func(string) bool { return false }
+	r.b.Login = func(string) bool { return false }
 	r.p.Tick(context.Background())
 	if len(r.m.asked)+len(r.rec) != 0 {
 		t.Error("asked a logged-out account")
@@ -230,7 +232,7 @@ func TestAnAskedAccountIsReadFirstPastItsCadenceAndBackoff(t *testing.T) {
 	if len(r.m.asked) != 1 || r.m.asked[0] != "a" {
 		t.Fatalf("asked %v, want only the asked a", r.m.asked)
 	}
-	if st := r.p.Env.Read("a"); st.Short.Pct == nil || *st.Short.Pct != 40 {
+	if st := r.b.Env.Read("a"); st.Short.Pct == nil || *st.Short.Pct != 40 {
 		t.Errorf("recorded %+v", st.Short)
 	}
 	if askedNow(t, r, "a") {
@@ -300,7 +302,7 @@ func TestAFailedAskedReadIsBackedOffAndAnswered(t *testing.T) {
 
 func TestAnAskedAccountNotLoggedInIsNotRead(t *testing.T) {
 	r := newRig(t, "a")
-	r.p.LoggedIn = func(string) bool { return false }
+	r.b.Login = func(string) bool { return false }
 	_ = AskRead(r.db, "a", now)
 	r.p.Tick(context.Background())
 	if len(r.m.asked) != 0 || askedNow(t, r, "a") {
@@ -323,7 +325,7 @@ func TestStartReturnsAtOnceAndRunsOneReadAtATime(t *testing.T) {
 	r := newRig(t, "a")
 	h := heldReader{in: make(chan struct{}), out: make(chan struct{})}
 	r.p.Meter = h
-	r.p.Recover = func(string) (bool, string) { return false, "" }
+	r.b.Recoverer = func(string) (bool, string) { return false, "" }
 	AskRead(r.db, "a", now)
 	if !r.p.Start(context.Background()) {
 		t.Fatal("not started")
@@ -352,11 +354,11 @@ func TestAModelsWindowIsTheWeekOfAnAgentOfThatModel(t *testing.T) {
 	r := newRig(t, "a")
 	r.m.give["a"] = withFable(reading("a", 35, 39, now+3600), 100, now+9000)
 	r.p.Tick(context.Background())
-	if st := r.p.Env.Read("a").ForModel("claude-fable-5-2"); st.LongTrusted() == nil || *st.LongTrusted() != 100 ||
+	if st := r.b.Env.Read("a").ForModel("claude-fable-5-2"); st.LongTrusted() == nil || *st.LongTrusted() != 100 ||
 		st.Long.Reset != now+9000 || st.Long.Label() != "Fable 7d" {
 		t.Errorf("fable agent's week %+v", st.Long)
 	}
-	if st := r.p.Env.Read("a").ForModel("opus"); *st.LongTrusted() != 39 {
+	if st := r.b.Env.Read("a").ForModel("opus"); *st.LongTrusted() != 39 {
 		t.Errorf("opus agent's week %+v", st.Long)
 	}
 	// A reading that names no model windows leaves the last ones standing.
@@ -365,7 +367,7 @@ func TestAModelsWindowIsTheWeekOfAnAgentOfThatModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.p.Tick(context.Background())
-	if st := r.p.Env.Read("a"); *st.Short.Pct != 36 || len(st.Models) != 1 || *st.Models[0].Pct != 100 {
+	if st := r.b.Env.Read("a"); *st.Short.Pct != 36 || len(st.Models) != 1 || *st.Models[0].Pct != 100 {
 		t.Errorf("models after a reading with none %+v", st.Models)
 	}
 }

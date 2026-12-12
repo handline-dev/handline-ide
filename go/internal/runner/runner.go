@@ -215,7 +215,7 @@ func Start(cfg Config) (*Runner, error) {
 	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		pushers: map[string]*pusher{}, pushFail: map[string]string{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
-		refusedBuild: map[string]string{}, again: make(chan struct{})}
+		refusedBuild: map[string]string{}, again: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
 	control := termchan.NewControlLink(cfg.Control, true)
 	r.streams = termchan.NewStreams(func() *termchan.ControlLink { return control })

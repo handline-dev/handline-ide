@@ -32,6 +32,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/leasestore"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
@@ -231,6 +232,11 @@ func (d *Daemon) wireNodeReports() {
 			r.Extra = &usage.Extra{On: x.On, Cap: x.Cap, Spent: x.Spent, Currency: x.Currency}
 		}
 		usage.RecordNewer(cfg.Home, r)
+	}
+	// a login here that a real turn could not earn back leaves the account to a runner's
+	recoverer := &lifecycle.Recoverer{Home: cfg.Home}
+	d.nodes.Polled = func(acct string) bool {
+		return (team.Accounts{Home: cfg.Home}).LoggedIn(acct) && !recoverer.NeedsRelogin(acct)
 	}
 	d.nodes.Tokens = func(node, account string, raw json.RawMessage) error {
 		var calls []usage.Call

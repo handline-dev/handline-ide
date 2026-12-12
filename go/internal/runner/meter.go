@@ -2,12 +2,12 @@ package runner
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/accounts/usagepoll"
 )
 
 // Meter asks an account's CLI for its plan limits, and spends one real turn on it (usagepoll.Meter): only this machine holds the logins
@@ -24,20 +24,28 @@ const (
 )
 
 // metered is what this runner knows of one account folder's limits, while it is logged in as email: its newest reading, whether its
-// login was refused even after a real turn, and when to ask next, later after each failure in a row. Kept in memory: a runner has no
-// board.
+// login was refused even after a real turn, when to ask next and how many asks failed in a row, and the window resets a real turn was
+// spent past. Kept in memory: a runner has no board.
 type metered struct {
 	email       string
 	reading     *usage.Reading
 	loginFailed bool
-	next        time.Time
-	fails       int
+	next, fails int64
+	pinged      map[string]int64
 }
 
+// meters is the runner's usagepoll.State: the account folders it reads, by name.
 type meters struct {
 	sync.Mutex
-	by map[string]*metered
+	home  string // whose account folders: Config.AccountsHome
+	meter Meter
+	by    map[string]*metered
+	// only is the folders the master's last heartbeat answer named for this machine to read, each account read by one machine; nil when
+	// it named none (an older master): every folder.
+	only []string
 }
+
+var _ usagepoll.State = (*meters)(nil)
 
 // meter reads one due account every BeatEvery: the heartbeat after it carries the reading.
 func (r *Runner) meter() {
@@ -63,67 +71,171 @@ func (r *Runner) meter() {
 	}
 }
 
-// MeterOne asks the account whose reading is oldest of those due (none yet, or states.UsagePollS old, and not backed off) for its limits.
-// A refused login gets one real turn, which makes the CLI renew its token, and is asked again; still refused, it is marked so until a
-// reading comes.
+// MeterOne is one tick of the usage poller (usagepoll.Poller) over this machine's account folders.
 func (r *Runner) MeterOne(ctx context.Context) {
 	if r.cfg.Meter == nil {
 		return
 	}
-	now := time.Now()
+	p := &usagepoll.Poller{State: &r.meters, Meter: r.cfg.Meter, Log: func(format string, args ...any) { r.cfg.Log("runner:"+format, args...) }}
+	p.Tick(ctx)
+}
+
+// keepMeter keeps the account folders a heartbeat's answer named for this machine to read; an answer naming none (an older master)
+// leaves every folder read.
+func (r *Runner) keepMeter(raw any) {
+	list, ok := raw.([]any)
+	var only []string
+	for _, v := range list {
+		if f, _ := v.(string); f != "" {
+			only = append(only, f)
+		}
+	}
+	if ok && only == nil {
+		only = []string{}
+	}
 	r.meters.Lock()
-	if r.meters.by == nil {
-		r.meters.by = map[string]*metered{}
-	}
-	var due []string
-	at := map[string]int64{}
-	for _, a := range loggedInAccounts(r.cfg.AccountsHome) {
-		m := r.meters.by[a.Name]
-		if m == nil || m.email != a.Email { // logged in as another email: nothing known of it
-			m = &metered{email: a.Email}
-			r.meters.by[a.Name] = m
-		}
-		if !now.Before(m.next) {
-			due = append(due, a.Name)
-			if m.reading != nil {
-				at[a.Name] = m.reading.At
-			}
-		}
-	}
+	r.meters.only = only
 	r.meters.Unlock()
-	if len(due) == 0 {
-		return
+}
+
+// held is the folder's entry; the caller holds the lock.
+func (m *meters) held(acct string) *metered {
+	if m.by == nil {
+		m.by = map[string]*metered{}
 	}
-	sort.SliceStable(due, func(i, j int) bool { return at[due[i]] < at[due[j]] })
-	acct := due[0]
-	reading, refused := r.cfg.Meter.Read(ctx, acct)
-	if reading == nil && refused {
-		if ok, out, _ := r.cfg.Meter.RunModel(ctx, acct, recoverPrompt, recoverModel); ok {
-			reading, refused = r.cfg.Meter.Read(ctx, acct)
-		} else {
-			r.cfg.Log("runner: usage: %s: the turn that renews its login did not run: %s", acct, out)
+	e := m.by[acct]
+	if e == nil {
+		e = &metered{}
+		m.by[acct] = e
+	}
+	return e
+}
+
+// Accounts is the logged-in folders the master left this machine to read. A folder logged in as another email than before starts
+// again: nothing known of it.
+func (m *meters) Accounts() []string {
+	m.Lock()
+	only := m.only
+	m.Unlock()
+	var out []string
+	for _, a := range loggedInAccounts(m.home) {
+		if only != nil && !slices.Contains(only, a.Name) {
+			continue
+		}
+		m.Lock()
+		if e := m.held(a.Name); e.email != a.Email {
+			m.by[a.Name] = &metered{email: a.Email}
+		}
+		m.Unlock()
+		out = append(out, a.Name)
+	}
+	return out
+}
+
+// Status is the folder's newest reading as the poller judges it: its shortest and longest window.
+func (m *meters) Status(acct string) *usage.AccountStatus {
+	m.Lock()
+	defer m.Unlock()
+	st := &usage.AccountStatus{Account: acct}
+	rd := m.held(acct).reading
+	if rd == nil || len(rd.Windows) == 0 {
+		return st
+	}
+	ws := slices.Clone(rd.Windows)
+	slices.SortStableFunc(ws, func(a, b usage.ReadingWindow) int { return a.Minutes - b.Minutes })
+	window := func(w usage.ReadingWindow) usage.AcctWindow {
+		at := rd.At
+		return usage.AcctWindow{Minutes: w.Minutes, Pct: w.Pct, Reset: w.Reset, At: &at, Readable: true}
+	}
+	st.Exists, st.Short, st.Long = true, window(ws[0]), window(ws[len(ws)-1])
+	return st
+}
+
+// TurnSince is always true: a runner keeps no record of the turns taken, so each cadence may have had one.
+func (m *meters) TurnSince(string, int64) bool { return true }
+
+// Asked is false: an ask to read from the app reaches the master's poller only.
+func (m *meters) Asked(string) bool { return false }
+func (m *meters) Answered(string)   {}
+
+func (m *meters) Next(acct string) (int64, error) {
+	m.Lock()
+	defer m.Unlock()
+	return m.held(acct).next, nil
+}
+
+func (m *meters) SetNext(acct string, at int64) {
+	m.Lock()
+	defer m.Unlock()
+	m.held(acct).next = at
+}
+
+func (m *meters) Fails(acct string) int64 {
+	m.Lock()
+	defer m.Unlock()
+	return m.held(acct).fails
+}
+
+func (m *meters) SetFails(acct string, n int64) {
+	m.Lock()
+	defer m.Unlock()
+	m.held(acct).fails = n
+}
+
+func (m *meters) Pinged(acct, label string) int64 {
+	m.Lock()
+	defer m.Unlock()
+	return m.held(acct).pinged[label]
+}
+
+func (m *meters) SetPinged(acct, label string, reset int64) {
+	m.Lock()
+	defer m.Unlock()
+	e := m.held(acct)
+	if e.pinged == nil {
+		e.pinged = map[string]int64{}
+	}
+	e.pinged[label] = reset
+}
+
+// LoggedIn is true: Accounts lists logged-in folders only.
+func (m *meters) LoggedIn(string) bool { return true }
+
+// Recover spends one real turn on a refused login or an ended window, which makes the CLI renew its token or roll the window over, and
+// asks again; a read that failed with no refusal is only backed off. A refused login whose turn did not run, or that is still refused
+// after it, is marked so until a reading comes.
+func (m *meters) Recover(ctx context.Context, acct string, why usagepoll.Lost) (bool, string) {
+	if why == usagepoll.Unreadable {
+		return false, ""
+	}
+	mark := func() {
+		if why == usagepoll.Refused {
+			m.Lock()
+			m.held(acct).loginFailed = true
+			m.Unlock()
 		}
 	}
-	if ctx.Err() != nil {
-		return
+	if ok, out, _ := m.meter.RunModel(ctx, acct, recoverPrompt, recoverModel); !ok {
+		mark()
+		return false, "the turn that renews its login did not run: " + out
 	}
-	now = time.Now() // the asking can take minutes
-	r.meters.Lock()
-	defer r.meters.Unlock()
-	m := r.meters.by[acct]
-	if reading != nil {
-		m.reading, m.loginFailed, m.fails = reading, false, 0
-		m.next = now.Add(states.UsagePollS * time.Second)
-		return
+	rd, refused := m.meter.Read(ctx, acct)
+	if rd == nil {
+		if refused {
+			mark()
+			return false, "its login was still refused after a real turn"
+		}
+		return false, "still unreadable after a real turn"
 	}
-	m.loginFailed = m.loginFailed || refused
-	m.fails++
-	wait := time.Duration(states.UsagePollS) * time.Second
-	for i := 1; i < m.fails && wait < states.UsageFailBackoffCapS*time.Second; i++ {
-		wait *= 2
-	}
-	m.next = now.Add(min(wait, states.UsageFailBackoffCapS*time.Second))
-	r.cfg.Log("runner: usage: %s: could not ask (next try in %s, login refused: %v)", acct, m.next.Sub(now).Round(time.Second), refused)
+	m.Record(rd)
+	return true, acct + ": recovered - " + usagepoll.Describe(rd)
+}
+
+func (m *meters) Record(rd *usage.Reading) {
+	m.Lock()
+	defer m.Unlock()
+	e := m.held(rd.Account)
+	e.reading, e.loginFailed = rd, false
 }
 
 // reading is the account folder's newest reading while logged in as email, on the wire, and whether its login was refused.

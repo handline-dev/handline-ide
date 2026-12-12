@@ -4,16 +4,13 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/timefmt"
 )
 
@@ -22,17 +19,49 @@ type Reader interface {
 	Read(ctx context.Context, acct string) (r *usage.Reading, authFailed bool)
 }
 
-// Poller asks the accounts that are due for a reading, on each tick of the daemon's loop.
+// State is where a Poller keeps what it knows of each account, and how it earns one back with a real turn: the board on the master
+// (Board), memory on a runner, which has no board.
+type State interface {
+	// Accounts is the accounts to poll.
+	Accounts() []string
+	// Status is what is held of the account: its newest reading, and whether its vendor reports usage at all.
+	Status(acct string) *usage.AccountStatus
+	// TurnSince is whether a turn was taken on the account at or after at.
+	TurnSince(acct string, at int64) bool
+	// Asked is whether the founder asked to read the account now (AskRead); Answered drops the ask.
+	Asked(acct string) bool
+	Answered(acct string)
+	// Next is the unix second the account may be asked from; an error reads as not yet.
+	Next(acct string) (int64, error)
+	SetNext(acct string, at int64)
+	// Fails is how many reads of the account failed in a row; 0 forgets them.
+	Fails(acct string) int64
+	SetFails(acct string, n int64)
+	// Pinged is the reset of the account's window labelled label that a real turn was spent past, 0 for none.
+	Pinged(acct, label string) int64
+	SetPinged(acct, label string, reset int64)
+	LoggedIn(acct string) bool
+	// Recover earns an account back, why it needs it, with one real turn and records the reading itself.
+	Recover(ctx context.Context, acct string, why Lost) (ok bool, msg string)
+	Record(r *usage.Reading)
+}
+
+// Lost is why a Poller asks State.Recover for a real turn.
+type Lost int
+
+const (
+	// Unreadable: the CLI gave no reading, and did not say its login was refused.
+	Unreadable Lost = iota
+	// Refused: the CLI said its login was refused.
+	Refused
+	// WindowEnded: a window held as ended may need a turn to roll over.
+	WindowEnded
+)
+
+// Poller asks the accounts that are due for a reading, one success at a time.
 type Poller struct {
-	DB    db.Q
-	Env   *usage.Env
-	Home  string
+	State State
 	Meter Reader
-	// Recover earns a dead or ended account back with one real turn and records the reading itself (lifecycle.Recoverer.Recover).
-	Recover  func(acct string) (ok bool, msg string)
-	LoggedIn func(acct string) bool
-	// Accounts lists the account names; nil is every directory under Home/accounts.
-	Accounts func() []string
 	// Now is unix seconds; nil is the wall clock.
 	Now func() int64
 	Log func(format string, args ...any)
@@ -78,16 +107,14 @@ func (p *Poller) Wait() { p.inFlight.Wait() }
 // costs less of the tick the longer it keeps failing.
 func (p *Poller) Tick(ctx context.Context) {
 	now := p.now()
-	accts := p.accounts()
+	accts := append([]string(nil), p.State.Accounts()...)
 	at := map[string]int64{}
-	for _, a := range accts {
-		if s := p.Env.Read(a).Short.At; s != nil {
-			at[a] = *s
-		}
-	}
 	asked := map[string]bool{}
 	for _, a := range accts {
-		asked[a] = p.asked(a)
+		if s := p.State.Status(a).Short.At; s != nil {
+			at[a] = *s
+		}
+		asked[a] = p.State.Asked(a)
 	}
 	sort.SliceStable(accts, func(i, j int) bool {
 		if asked[accts[i]] != asked[accts[j]] {
@@ -100,13 +127,6 @@ func (p *Poller) Tick(ctx context.Context) {
 			return
 		}
 	}
-}
-
-func (p *Poller) accounts() []string {
-	if p.Accounts != nil {
-		return append([]string(nil), p.Accounts()...)
-	}
-	return paths.ListAccounts(p.Home)
 }
 
 // Due is why this account's limits need asking about, "" when they do not. The figures move when a turn is taken and at no
@@ -123,9 +143,7 @@ func (p *Poller) Due(acct string, st *usage.AccountStatus, now int64) string {
 			return "its " + w.Label() + " window has ended"
 		}
 	}
-	// Both are whole seconds, so a turn inside the reading's second cannot be placed on either side of it: asked, not assumed, because
-	// this gates handing out work.
-	if last, ok, err := db.LastAccountActivity(p.DB, acct); err == nil && ok && last >= *st.Short.At {
+	if p.State.TurnSince(acct, *st.Short.At) {
 		return "a turn since the last reading"
 	}
 	return ""
@@ -133,20 +151,14 @@ func (p *Poller) Due(acct string, st *usage.AccountStatus, now int64) string {
 
 // backoff waits the account out longer after each failure in a row; why, when known, is what the failure said.
 func (p *Poller) backoff(acct string, now int64, why string) {
-	var streak int64
-	if v, _, err := db.Meta(p.DB, "usage-fail:"+acct); err == nil {
-		streak, _ = strconv.ParseInt(v, 10, 64)
-	}
-	streak++
+	streak := p.State.Fails(acct) + 1
 	wait := int64(states.UsagePollS)
 	for i := int64(1); i < streak && wait < states.UsageFailBackoffCapS; i++ {
 		wait *= 2
 	}
-	if wait > states.UsageFailBackoffCapS {
-		wait = states.UsageFailBackoffCapS
-	}
-	_ = db.SetMeta(p.DB, "usage-fail:"+acct, strconv.FormatInt(streak, 10))
-	_ = db.SetCursor(p.DB, "usage-poll:"+acct, now+wait)
+	wait = min(wait, states.UsageFailBackoffCapS)
+	p.State.SetFails(acct, streak)
+	p.State.SetNext(acct, now+wait)
 	if why != "" {
 		why = ": " + why
 	}
@@ -154,8 +166,8 @@ func (p *Poller) backoff(acct string, now int64, why string) {
 }
 
 func (p *Poller) succeeded(acct string, now int64) {
-	_ = db.ClearMeta(p.DB, "usage-fail:"+acct)
-	_ = db.SetCursor(p.DB, "usage-poll:"+acct, now+states.UsagePollS)
+	p.State.SetFails(acct, 0)
+	p.State.SetNext(acct, now+states.UsagePollS)
 }
 
 // EndedWindow is the (label, reset) whose end is worth a real turn, ok false when none. A window the fresh reading still reports
@@ -177,42 +189,22 @@ func EndedWindow(st *usage.AccountStatus, r *usage.Reading, now int64) (label st
 	return "", 0, false
 }
 
-// readAskKey is the meta name of the founder's ask to read the account now; its value is when it was asked, for a reader of the table.
-func readAskKey(acct string) string { return "usage-read-now:" + acct }
-
-// AskRead is account.read_usage: read the account at the next tick. Asks before that read ends are one.
-func AskRead(q db.Q, acct string, at int64) error {
-	return db.SetMeta(q, readAskKey(acct), strconv.FormatInt(at, 10))
-}
-
-func (p *Poller) asked(acct string) bool {
-	_, ok, err := db.Meta(p.DB, readAskKey(acct))
-	return err == nil && ok
-}
-
-// answered drops the ask once its read ended, whatever it found.
-func (p *Poller) answered(acct string) {
-	if err := db.ClearMeta(p.DB, readAskKey(acct)); err != nil {
-		p.logf("  usage: %s: could not clear the ask to read it: %v", acct, err)
-	}
-}
-
 // pollAccount is one account's turn; true when it took the tick's one successful reading.
 func (p *Poller) pollAccount(ctx context.Context, acct string, now int64) bool {
-	asked := p.asked(acct)
-	cur, err := db.Cursor(p.DB, "usage-poll:"+acct)
+	asked := p.State.Asked(acct)
+	cur, err := p.State.Next(acct)
 	backedOff := err != nil || now < cur
 	if asked {
 		// A read cut short by the daemon stopping is not an answer: the ask waits for the next start.
 		defer func() {
 			if ctx.Err() == nil {
-				p.answered(acct)
+				p.State.Answered(acct)
 			}
 		}()
 	} else if backedOff {
 		return false
 	}
-	st := p.Env.Read(acct)
+	st := p.State.Status(acct)
 	if st.Unmetered {
 		return false
 	}
@@ -223,20 +215,24 @@ func (p *Poller) pollAccount(ctx context.Context, acct string, now int64) bool {
 	if why == "" {
 		return false
 	}
-	if !p.LoggedIn(acct) {
-		_ = db.SetCursor(p.DB, "usage-poll:"+acct, now+states.LoginCheckCooldownS)
+	if !p.State.LoggedIn(acct) {
+		p.State.SetNext(acct, now+states.LoginCheckCooldownS)
 		return false
 	}
 	// The CLI renews its own token when it starts, so there is no separate renewal step. A reading it cannot give is a dead token until
 	// a real turn says otherwise (the turn is what makes the CLI renew).
-	r, _ := p.Meter.Read(ctx, acct)
+	r, refused := p.Meter.Read(ctx, acct)
 	if r == nil {
 		// The real turn waits out the backoff, so pressing retry on a failing account does not spend one per press.
 		if backedOff {
 			p.backoff(acct, now, "")
 			return false
 		}
-		ok, msg := p.Recover(acct)
+		lost := Unreadable
+		if refused {
+			lost = Refused
+		}
+		ok, msg := p.State.Recover(ctx, acct, lost)
 		if ok {
 			p.succeeded(acct, now)
 			p.logf("  usage: %s", msg)
@@ -245,51 +241,23 @@ func (p *Poller) pollAccount(ctx context.Context, acct string, now int64) bool {
 		p.backoff(acct, now, msg)
 		return false
 	}
-	if label, reset, ended := EndedWindow(st, r, now); ended {
-		key := "reset-ping:" + acct + ":" + label
-		if v, _, _ := db.Meta(p.DB, key); v != strconv.FormatInt(reset, 10) {
-			// A stale reading can still report success right up to the boundary, and nothing else forces the account to roll over: spend
-			// the same real turn a dead token gets. A refusal is not a failure of this poll, the reading just fetched stands. Once per
-			// reset, so a server that keeps naming the old one does not get a turn on every poll.
-			ok, msg := p.Recover(acct)
-			if ok {
-				_ = db.SetMeta(p.DB, key, strconv.FormatInt(reset, 10))
-				p.succeeded(acct, now)
-				p.logf("  usage: %s", msg)
-				return true
-			}
-			p.logf("  usage: %s: the turn past the reset did not run: %s", acct, msg)
+	if label, reset, ended := EndedWindow(st, r, now); ended && p.State.Pinged(acct, label) != reset {
+		// A stale reading can still report success right up to the boundary, and nothing else forces the account to roll over: spend
+		// the same real turn a dead token gets. A refusal is not a failure of this poll, the reading just fetched stands. Once per
+		// reset, so a server that keeps naming the old one does not get a turn on every poll.
+		ok, msg := p.State.Recover(ctx, acct, WindowEnded)
+		if ok {
+			p.State.SetPinged(acct, label, reset)
+			p.succeeded(acct, now)
+			p.logf("  usage: %s", msg)
+			return true
 		}
+		p.logf("  usage: %s: the turn past the reset did not run: %s", acct, msg)
 	}
 	p.succeeded(acct, now)
-	usage.Record(p.Home, *r)
+	p.State.Record(r)
 	p.logf("  usage: %s: %s - %s", acct, why, Describe(r))
-	p.liftRefusals(acct, r)
 	return true
-}
-
-// liftRefusals forgets that acct refused a model once the account's own weekly window for that model's family has rolled over since:
-// the refusal was that window used up, and a new window has room.
-func (p *Poller) liftRefusals(acct string, r *usage.Reading) {
-	if len(r.Models) == 0 {
-		return
-	}
-	refused, err := db.RefusalsOn(p.DB, acct)
-	if err != nil {
-		return
-	}
-	for model, at := range refused {
-		for _, w := range r.Models {
-			began := w.Reset - int64(w.Minutes)*60
-			if !strings.EqualFold(w.Name, usage.Family(model)) || w.Reset == 0 || began <= at || w.Pct == nil ||
-				*w.Pct >= usage.LongBlock {
-				continue
-			}
-			if db.ClearRefusals(p.DB, acct, model) == nil {
-				p.logf("  usage: %s: its %s window rolled over - it may run %s again", acct, w.Name, model)
-			}
-		}
-	}
 }
 
 // Describe is the reading as one line for a log: each window by length, shortest first, then each model's own.

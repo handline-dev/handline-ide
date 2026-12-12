@@ -63,6 +63,7 @@ func (r *Runner) SendBeat() error {
 		}
 	}
 	r.keepFolders(got["folders"])
+	r.keepMeter(got["meter"])
 	stop, _ := got["stop"].([]any)
 	for _, v := range stop {
 		if agent, _ := v.(string); agent != "" {

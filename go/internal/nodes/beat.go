@@ -376,7 +376,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			stop = append(stop, s.Agent)
 		}
 	}
-	reply := map[string]any{"stop": stop}
+	reply := map[string]any{"stop": stop, "meter": r.meterFolders(node, b, accounts)}
 	if b.Origins != nil {
 		if err := team.KeepOrigins(r.DB, node, team.Lent, b.Origins); err != nil {
 			r.log("nodes: %s: its folders' origins not kept: %v", node, err)
@@ -411,6 +411,55 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		r.handOver(node)
 	}
 	return reply, nil
+}
+
+// meterFolders is the account folders of node's beat b whose usage its runner reads, so each board account is read by one machine: the
+// master reads the ones logged in on it (Polled), and any other is read by the machine up that joined first with it logged in, its login
+// not refused, in its first folder. A folder whose login was refused is still read by its own runner, which is how a new login there is
+// seen. nil, when the machines cannot be read, leaves the runner reading every folder.
+func (r *Registry) meterFolders(node string, b runner.Beat, accounts map[string]string) []string {
+	order, err := team.NodesByJoin(r.DB)
+	if err != nil {
+		r.log("nodes: %s: the machines' order cannot be read, so it reads the usage of all its accounts: %v", node, err)
+		return nil
+	}
+	if !slices.Contains(order, node) {
+		order = append(order, node)
+	}
+	r.mu.Lock()
+	beats := make(map[string]heard, len(r.beats))
+	for n, h := range r.beats {
+		beats[n] = h
+	}
+	r.mu.Unlock()
+	beats[node] = heard{beat: b, accounts: accounts}
+	reader := map[string]string{} // board account -> the node that reads it
+	for _, n := range order {
+		h, ok := beats[n]
+		if !ok || (n != node && !r.State(n).Up) {
+			continue
+		}
+		for _, a := range h.beat.Accounts {
+			if board := h.accounts[a.Name]; board != "" && !a.LoginFailed && reader[board] == "" {
+				reader[board] = n
+			}
+		}
+	}
+	out := []string{}
+	taken := map[string]bool{}
+	for _, a := range b.Accounts {
+		board := accounts[a.Name]
+		switch {
+		case board == "":
+		case a.LoginFailed:
+			out = append(out, a.Name)
+		case r.Polled != nil && r.Polled(board):
+		case reader[board] == node && !taken[board]:
+			taken[board] = true
+			out = append(out, a.Name)
+		}
+	}
+	return out
 }
 
 // ownerNode is whether node is a machine of the owner.
