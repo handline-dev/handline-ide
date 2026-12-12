@@ -12,7 +12,7 @@ describe('answerText', () => {
     expect(answerText({ label: 'Withdrawn', by: '', at })).toBe('Withdrawn');
     expect(answerText({ label: 'Cancelled', by: 'Sam', at })).toBe('Cancelled');
   });
-  it('reads a row closed before answers were recorded as answered in the terminal', () => {
-    expect(answerText(undefined)).toBe('Answered in the terminal');
+  it('reads a row closed before answers were recorded as just answered', () => {
+    expect(answerText(undefined)).toBe('Answered');
   });
 });

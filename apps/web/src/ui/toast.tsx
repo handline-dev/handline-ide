@@ -111,15 +111,18 @@ export function ToastHost() {
   );
 }
 
-/** The store's notices as toasts: a failure stays, with Try again when it can be asked again; a result goes by itself. */
+/** The store's notices as toasts: a failure stays, with Try again when it can be asked again; a result goes by itself. An unreachable
+ * daemon before anything was read is said by the window drawn in the app's place (Connect), not again here. */
 export function StoreToasts() {
   const store = useStore();
   useEffect(
     () =>
       store.onNotice((n) =>
-        n.level === 'fail'
-          ? toast(n.text, { tone: 'warning', ms: null, action: n.retry && { label: 'Try again', icon: <RotateCw />, run: n.retry } })
-          : toast(n.text),
+        n.level === 'fail' && store.unreachable && store.served.size === 0
+          ? undefined
+          : n.level === 'fail'
+            ? toast(n.text, { tone: 'warning', ms: null, action: n.retry && { label: 'Try again', icon: <RotateCw />, run: n.retry } })
+            : toast(n.text),
       ),
     [store],
   );

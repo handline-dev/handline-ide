@@ -5,9 +5,9 @@ import { questionText } from '#src/chat/PromptCard.tsx';
 import { clock } from '#src/format/time.ts';
 import { Ago } from '#src/ui/Ago.tsx';
 
-// A row closed before the daemon wrote how prompts end has no answer: those were answered at the terminal.
+// A row closed before the daemon wrote how prompts end has no answer: where it was answered is not known.
 export function answerText(a: TranscriptItem['answer']): string {
-  if (!a) return 'Answered in the terminal';
+  if (!a) return 'Answered';
   if (a.label === 'Answered' && a.note) return `You answered ${a.note}`;
   return a.label;
 }

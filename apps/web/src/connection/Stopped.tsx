@@ -45,7 +45,9 @@ export function Stopped({
   const [looked, setLooked] = useState<Looked>(null);
   const u = useShellUpdate();
   const failed = daemon?.state === 'failed';
-  if (waiting && !failed)
+  const stopped = daemon?.state === 'stopped';
+  // A stopped service starts only by a press: nothing is coming to wait for.
+  if (waiting && !failed && !stopped)
     return (
       <p role="status" className="flex items-center gap-2 rounded-lg border border-border bg-bg px-4 py-3 text-sm text-muted shadow-sm">
         <Spinner />
@@ -53,7 +55,6 @@ export function Stopped({
       </p>
     );
   if (removed && !failed) return <Removed onRetry={onRetry} />;
-  const stopped = daemon?.state === 'stopped';
   const said = failed
     ? failureOf(daemon.reason)
     : stopped
@@ -79,7 +80,7 @@ export function Stopped({
           )
         }
       >
-        <Details text={(failed || stopped) && daemon.reason ? daemon.reason : text} />
+        <Details text={failed || stopped ? daemon.reason : text} />
       </ModalFrame>
     </StandingModal>
   );
