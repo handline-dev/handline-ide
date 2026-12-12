@@ -10,6 +10,7 @@ import {
   lostAtLastReset,
   lostByAccount,
   stopTime,
+  underUsedPct,
   unusedLine,
   weekResets,
 } from '#src/outlook.ts';
@@ -84,6 +85,16 @@ describe('lostByAccount', () => {
       { account: 'beta', at: '2026-10-26T18:00:00Z', pct: 70 },
     ]);
     assert.deepEqual(lostAtLastReset(two), { account: 'beta', at: '2026-10-26T18:00:00Z', pct: 70 });
+  });
+  it('names the week under-used from 20% guessed unused at the last reset, rounded', () => {
+    const at = (pct: number) => ({
+      now: o.now,
+      by_account: [{ ...by, future: [w('2026-10-26T14:00:00Z', pct), w('2026-10-26T16:00:00Z', 98)] }],
+    });
+    assert.equal(underUsedPct(at(70.6)), 71);
+    assert.equal(underUsedPct(at(20)), 20);
+    assert.equal(underUsedPct(at(19.9)), null);
+    assert.equal(underUsedPct({ now: o.now }), null);
   });
   it('reads the point before the reset, not one at it, which has refilled', () => {
     const at = { ...by, future: [w('2026-10-26T14:00:00Z', 40), w('2026-10-26T15:00:00Z', 100), w('2026-10-26T16:00:00Z', 98)] };

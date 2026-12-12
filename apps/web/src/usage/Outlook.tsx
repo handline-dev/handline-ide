@@ -12,6 +12,7 @@ import {
   poolRunsOut,
   resetAfter,
   guessLine,
+  underUsedPct,
   lostAtLastReset,
   weekResets,
 } from '@handline/app-core/usage';
@@ -47,7 +48,7 @@ export function Outlook({ labels }: { labels: Labels }) {
   );
 }
 
-/** "All accounts · On pace", or when the accounts together run out first, when. */
+/** "All accounts · On pace", "71% unused at reset" when much of the week is guessed left over, or when the accounts together run out first, when. */
 function Readout({ o }: { o: Data }) {
   // The week left weighted by each account's budget, and that in plan money.
   const recorded = o.past.filter((p) => p.left_pct !== null).at(-1)?.left_pct ?? null;
@@ -57,12 +58,19 @@ function Readout({ o }: { o: Data }) {
   const reset = out && resetAfter(o, out);
   const then =
     out && (creditsThenWords((o.budget?.accounts ?? []).map((a) => a.extra)) ?? (reset && `Then wait for reset ${dayClock(reset)}`));
+  const unused = underUsedPct(o);
   const credits = creditsMonthWords(o.budget?.extra_spent);
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
       <strong title={left === null ? undefined : `Week ${shownLeft(left)}% left`} className="text-xl font-semibold text-fg tabular-nums">
         {'All accounts · '}
-        {left === null ? 'Week: no reading' : out ? `Runs out before reset · ${dayClock(out)}` : 'On pace'}
+        {left === null
+          ? 'Week: no reading'
+          : out
+            ? `Runs out before reset · ${dayClock(out)}`
+            : unused !== null
+              ? `${unused}% unused at reset`
+              : 'On pace'}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
       {then ? (

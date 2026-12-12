@@ -9,6 +9,7 @@ export {
   poolRunsOut,
   resetAfter,
   stopTime,
+  underUsedPct,
   unusedLine,
   weekResets,
 } from '#src/outlook.ts';

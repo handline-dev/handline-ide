@@ -119,3 +119,12 @@ export const poolRunsOut = (o: Pick<Outlook, 'now' | 'future'>): string | null =
 /** The first weekly reset after `at`, of any account; null with none in the span. */
 export const resetAfter = (o: Pick<Outlook, 'by_account'>, at: string): string | null =>
   weekResets(o).find((r) => Date.parse(r.at) > Date.parse(at))?.at ?? null;
+
+/** From this much of the week guessed unused at the last weekly reset, the week reads as under-used rather than on pace. */
+export const UNDER_USED_PCT = 20;
+
+/** The week guessed unused at the last weekly reset, rounded, when it is UNDER_USED_PCT or more; else null. */
+export function underUsedPct(o: Pick<Outlook, 'now' | 'by_account'>): number | null {
+  const lost = lostAtLastReset(o);
+  return lost && lost.pct >= UNDER_USED_PCT ? Math.round(lost.pct) : null;
+}

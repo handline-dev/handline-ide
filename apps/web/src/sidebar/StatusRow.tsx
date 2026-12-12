@@ -1,6 +1,7 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { shownLeft } from '@handline/app-core/usage';
+import { shownLeft, underUsedPct } from '@handline/app-core/usage';
+import { useOutlook } from '@handline/app-data';
 import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
@@ -40,6 +41,8 @@ const DOT: Record<Level, string> = { ok: 'bg-muted', held: 'bg-danger', down: 'b
 
 export function StatusRow() {
   const s = useStatusRow();
+  const outlook = useOutlook('7d').data;
+  const unused = outlook ? underUsedPct(outlook) : null;
   const busy = s.pending !== null;
   const bar = useRef<HTMLDivElement>(null);
   const usage = useOpenable('usage');
@@ -79,7 +82,9 @@ export function StatusRow() {
               ? 'Usage'
               : s.weekShort
                 ? 'Usage · Runs out before reset'
-                : 'Usage · On pace'}
+                : unused !== null
+                  ? `Usage · ${unused}% unused`
+                  : 'Usage · On pace'}
         </button>
       </span>
       <SetAside />
