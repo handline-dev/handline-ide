@@ -38,6 +38,9 @@ const OwnerKey = "p1"
 // PersonSQL is the SQL test that column col holds a person's key.
 func PersonSQL(col string) string { return col + " GLOB 'p[0-9]*'" }
 
+// AgentSQL is the SQL test that column col holds an agent's key.
+func AgentSQL(col string) string { return col + " GLOB 'a[0-9]*'" }
+
 // Key is the key of row id of kind k.
 func Key(k Kind, id int64) string { return string(rune(k)) + strconv.FormatInt(id, 10) }
 

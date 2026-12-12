@@ -35,6 +35,9 @@ type Hub struct {
 	// Render is an event as a person other than the owner reads it (their own unread count of a task), nil for the event as logged;
 	// nil renders nothing.
 	Render func(person string, ev *Event) *Event
+	// Hides is whether ev is kept from person (another person's chat with an agent, an agent's session they do not own); nil hides
+	// nothing.
+	Hides func(person string, ev *Event) bool
 
 	mu   sync.Mutex
 	subs map[*sub]struct{}
@@ -231,6 +234,7 @@ type sub struct {
 	agent   string              // only this agent's events and those of no agent; "" is every agent's
 	person  string              // the subscribing person: a personal topic's event of a person (its Agent a person key) goes to that person only
 	render  func(*Event) *Event // the event as this subscriber reads it (Hub.Render); nil, or a nil answer, is the event as logged
+	hides   func(*Event) bool   // whether this subscriber's person is kept from the event (Hub.Hides); nil hides nothing
 	visible func(*Event) bool
 	logged  bool // its topics are stream_log's, so it has cursors
 
@@ -291,6 +295,9 @@ func (s *sub) wants(ev *Event) bool {
 		return *ev.Agent == s.person
 	}
 	if s.agent != "" && ev.Agent != nil && *ev.Agent != s.agent {
+		return false
+	}
+	if s.hides != nil && s.hides(ev) {
 		return false
 	}
 	return s.visible == nil || s.visible(ev)
@@ -471,9 +478,12 @@ func Register(srv *rpc.Server, h *Hub) {
 		s := newSub(c, names, agent, visible)
 		if actor.IsPerson(c.Caller.Key) {
 			s.person = c.Caller.Key
+			person := s.person
 			if h.Render != nil {
-				person := s.person
 				s.render = func(ev *Event) *Event { return h.Render(person, ev) }
+			}
+			if h.Hides != nil {
+				s.hides = func(ev *Event) bool { return h.Hides(person, ev) }
 			}
 		}
 		top, err := h.add(s, since)
