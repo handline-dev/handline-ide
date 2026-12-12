@@ -718,6 +718,46 @@ export type WarningAnswer = {
   at: Timestamp;
 };
 
+/** What requests.view answers at decided_limit 10. */
+export type RequestsView = {
+  /** What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first. */
+  turn: RequestsViewRow[];
+  /** The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
+  alerts: RequestsViewRow[];
+  /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
+  later: RequestsViewRow[];
+  /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed. */
+  decided: RequestsDecision[];
+  /** Older decisions are left: a larger decided_limit reads them. */
+  decided_more: boolean;
+  counts: RequestsCounts;
+};
+
+export type RequestsPending = {
+  /** The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn. */
+  answer: PendingRequest[];
+  /** Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row. */
+  comments: PendingRequest[];
+};
+
+/** requests.view's counts. */
+export type RequestsCounts = {
+  /** The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters. */
+  turn: number;
+  /** turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them. */
+  by: {
+    approval: number;
+    decision: number;
+    question: number;
+    permission: number;
+    proposal: number;
+  };
+  /** How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
+  new: number;
+  /** turn counted by RequestsViewRow.workspace, by workspace key; a row whose workspace is null is in none. Only workspaces with a row are present: a missing key is 0. */
+  workspaces: { [key: string]: number };
+};
+
 export interface TasksMethods {
   "tasks.list": { params: {
   owner?: Who;
@@ -998,42 +1038,10 @@ export interface TasksMethods {
   upto?: number;
   request_id: RequestId;
 }; result: Accepted };
-  "requests.pending": { params: { [key: string]: unknown }; result: {
-    /** The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn. */
-    answer: PendingRequest[];
-    /** Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row. */
-    comments: PendingRequest[];
-  } & ReadCursor };
+  "requests.pending": { params: { [key: string]: unknown }; result: RequestsPending & ReadCursor };
   "requests.view": { params: {
   decided_limit?: number;
-}; result: {
-    /** What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first. */
-    turn: RequestsViewRow[];
-    /** The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
-    alerts: RequestsViewRow[];
-    /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
-    later: RequestsViewRow[];
-    /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed. */
-    decided: RequestsDecision[];
-    /** Older decisions are left: a larger decided_limit reads them. */
-    decided_more: boolean;
-    counts: {
-      /** The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters. */
-      turn: number;
-      /** turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them. */
-      by: {
-        approval: number;
-        decision: number;
-        question: number;
-        permission: number;
-        proposal: number;
-      };
-      /** How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
-      new: number;
-      /** turn counted by RequestsViewRow.workspace, by workspace key; a row whose workspace is null is in none. Only workspaces with a row are present: a missing key is 0. */
-      workspaces: { [key: string]: number };
-    };
-  } };
+}; result: RequestsView & ReadCursor };
   "task.comment.add": { params: {
   task: number;
   /** Markdown. It may name images (x-attachments, texts). Each @word that names someone the caller may reach is stored as <@key>, and reads give that token: a client writes it out as the reader's name. */

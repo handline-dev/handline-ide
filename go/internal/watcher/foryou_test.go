@@ -273,6 +273,12 @@ func TestForYouTellsEachPersonTheirOwn(t *testing.T) {
 			t.Fatalf("%s is not Kim's: %v", e.Type, e.Agent)
 		}
 	}
+	var opened struct {
+		Requests struct{ View struct{ Rows map[string]map[string]map[string]any } }
+	}
+	if err := json.Unmarshal(got[0].Data, &opened); err != nil || opened.Requests.View.Rows["turn"]["t1"]["my_turn"] != true {
+		t.Fatalf("the rows carried are read for Kim: %v %s", err, got[0].Data)
+	}
 }
 
 // A push note has no directory: an opened item's title names the refs in it, and its agent comes with the name the person uses.
@@ -295,5 +301,55 @@ func TestForYouOpenedNamesItsAgentAndRefs(t *testing.T) {
 	var data map[string]any
 	if len(got) != 1 || *got[0].Title != "ask @bob" || json.Unmarshal(got[0].Data, &data) != nil || data["agent_name"] != "bob" {
 		t.Fatalf("%+v %s", got, got[0].Data)
+	}
+}
+
+// The last event of a change carries what changed in requests.view and requests.pending: each section's keys in order, and only the
+// rows that are new or changed; the decided page only when it changed.
+func TestForYouCarriesOnlyTheRowsThatChanged(t *testing.T) {
+	d, l := rig(t)
+	scan := scanner(t, d, l)
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'w', 'boss', 1, 'boss'), "+
+		"(2, 'other', 'w', 'boss', 1, 'boss')")
+	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'A or B?', 'w', 1)")
+	scan()
+	carried := func() map[string]any {
+		t.Helper()
+		got, err := l.Since(0, []string{"for_you"}, "", 100)
+		if err != nil || len(got) == 0 {
+			t.Fatalf("%v %v", err, got)
+		}
+		var data struct{ Requests map[string]any }
+		if err := json.Unmarshal(got[len(got)-1].Data, &data); err != nil || data.Requests == nil {
+			t.Fatalf("no requests: %v %s", err, got[len(got)-1].Data)
+		}
+		return data.Requests
+	}
+	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(2, 1, 'p1', 'C or D?', 'w', 2)")
+	if got := scan(); fmt.Sprint(got) != "[for_you.opened]" {
+		t.Fatalf("a turn opened: %q", got)
+	}
+	first := carried()["view"].(map[string]any)
+	if _, ok := first["decided"]; !ok || len(first["rows"].(map[string]any)["turn"].(map[string]any)) != 2 {
+		t.Fatalf("the first change after a start carries every row and the decided page: %v", first)
+	}
+	exec(t, d, "UPDATE tasks SET title = 'pick one' WHERE id = 1")
+	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
+		t.Fatalf("a row's title changed: %q", got)
+	}
+	r := carried()
+	v, p := r["view"].(map[string]any), r["pending"].(map[string]any)
+	turn := v["rows"].(map[string]any)["turn"].(map[string]any)
+	if len(turn) != 1 || turn["t1"].(map[string]any)["title"] != "pick one" {
+		t.Fatalf("only the changed row: %v", turn)
+	}
+	if order := fmt.Sprint(v["order"].(map[string]any)["turn"]); order != "[t2 t1]" && order != "[t1 t2]" {
+		t.Fatalf("the turn's keys: %s", order)
+	}
+	if _, ok := v["decided"]; ok || v["counts"].(map[string]any)["turn"] != float64(2) {
+		t.Fatalf("decided did not change, the counts are whole: %v", v)
+	}
+	if a := p["rows"].(map[string]any)["answer"].(map[string]any); len(a) != 1 || a["t1"] == nil {
+		t.Fatalf("requests.pending's changed row: %v", a)
 	}
 }

@@ -7,11 +7,12 @@ The app tells the person what waits on them, in one place, with one primary acti
 - **Requests** groups what waits: Your turn, Notes, and Later (an item put off until a time or until a task is done,
   `packages/app-core/src/later.ts`). `requests.view` answers the whole tab in one read, sections decided by the daemon: the turn,
   the machine's alerts (the bar's bell), the rows put off (it applies the person's Later), the decisions, and the counts; any
-  change to it is a `for_you` event.
+  change to it is a `for_you` event, and the last event of a change carries the rows that changed, so the app patches the tab
+  instead of reading it again.
 - **One count, one set of words:** the daemon counts the turn (`counts.turn`) and says what each row asks (`need`: approval,
   decision, question, permission, proposal, review). The sidebar, the Town board, the daily report, the tray and the dock badge
-  show that count summed over clusters, under the name Your turn (`apps/web/src/requests/words.ts`); the badge reads it again
-  on each `for_you` event.
+  show that count summed over clusters, under the name Your turn (`apps/web/src/requests/words.ts`); the badge takes it from
+  each `for_you` event.
 - **Usage:** each account's 5-hour and week gauges with their reset times, and the Outlook page's guess of when a week
   runs out at the pace so far (`stats.outlook`, `runs_out_in_seconds`).
 - **A stop time per account, under its 5-hour gauge** (Usage, and Settings > Accounts): "agents stop at 17:40 at this

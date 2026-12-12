@@ -189,46 +189,7 @@ export type AgentLook = {
   kind?: string;
 };
 
-export type AgentDetail = AgentView & {
-  worktree: {
-    path: string;
-    branch: string;
-    /** owner/repo of the worktree's origin when it is on GitHub (https or ssh), else null. */
-    repo: string | null;
-  } | null;
-  terminal: string | null;
-  session_id: string | null;
-  /** A session is running. For a structured agent, its session is live (terminal is null). */
-  session_open: boolean;
-  /** The open session began as a new conversation and has had no prompt yet: a changed model or effort starts it again at once, with no handoff note. Absent when false. */
-  session_unprompted?: boolean;
-  /** The account the daemon would place a session start on, before session.start; account null with a reason when none can take work. */
-  account_pick: {
-    account: string | null;
-    reason: string;
-  };
-  /** The agent's open prompt, or null. */
-  prompt: Prompt | null;
-  settings?: AgentSettingValues;
-  /** The directory a shell command for this agent runs in: its worktree when that is on disk, else the daemon's home directory. worktree.path is what the agent's record holds and may name a directory that is gone; cwd is always usable. */
-  cwd: string;
-  /** The agent's own MCP servers, from its row (mcp_config), in its order; empty for none or a value that is not a valid config. */
-  mcp_servers?: {
-    name: string;
-    /** stdio, http, sse or what the row says; an open set. */
-    transport: string;
-    /** The command without its arguments, or the address's scheme and host. Arguments, env, headers and an address's path may hold a key and are never sent. */
-    target: string;
-  }[];
-  /** The project rules files the agent's CLI reads from cwd, each with its line count; one that links to another is listed once. The role is agent.context's. */
-  project_rules?: {
-    /** AGENTS.md or CLAUDE.md. */
-    name: string;
-    /** Absolute, in cwd: file.read shows it. */
-    path: string;
-    lines: number;
-  }[];
-};
+export type AgentDetail = AgentView & AgentDetailExtra;
 
 export type TimelineEntry = {
   id: number;
@@ -430,6 +391,54 @@ export type AgentScreen = {
   /** For source browser: true while a person watches the page and it waits on a passkey or security key request, which nobody can give it in a watch; absent otherwise. */
   passkey_pending?: boolean;
 };
+
+/** What agent.get adds to an agent's row (AgentView): its worktree, session, terminal, open prompt and settings. */
+export type AgentDetailExtra = {
+  worktree: {
+    path: string;
+    branch: string;
+    /** owner/repo of the worktree's origin when it is on GitHub (https or ssh), else null. */
+    repo: string | null;
+  } | null;
+  terminal: string | null;
+  session_id: string | null;
+  /** A session is running. For a structured agent, its session is live (terminal is null). */
+  session_open: boolean;
+  /** The open session began as a new conversation and has had no prompt yet: a changed model or effort starts it again at once, with no handoff note. Absent when false. */
+  session_unprompted?: boolean;
+  /** The account the daemon would place a session start on, before session.start; account null with a reason when none can take work. */
+  account_pick: {
+    account: string | null;
+    reason: string;
+  };
+  /** The agent's open prompt, or null. */
+  prompt: Prompt | null;
+  settings?: AgentSettingValues;
+  /** The directory a shell command for this agent runs in: its worktree when that is on disk, else the daemon's home directory. worktree.path is what the agent's record holds and may name a directory that is gone; cwd is always usable. */
+  cwd: string;
+  /** The agent's own MCP servers, from its row (mcp_config), in its order; empty for none or a value that is not a valid config. */
+  mcp_servers?: {
+    name: string;
+    /** stdio, http, sse or what the row says; an open set. */
+    transport: string;
+    /** The command without its arguments, or the address's scheme and host. Arguments, env, headers and an address's path may hold a key and are never sent. */
+    target: string;
+  }[];
+  /** The project rules files the agent's CLI reads from cwd, each with its line count; one that links to another is listed once. The role is agent.context's. */
+  project_rules?: {
+    /** AGENTS.md or CLAUDE.md. */
+    name: string;
+    /** Absolute, in cwd: file.read shows it. */
+    path: string;
+    lines: number;
+  }[];
+};
+
+/** The data of an agent.detail event: what agent.get adds to the agent's row changed, and here it is whole, as agent.get reads now. A client puts it, with the rows agent.changed brings, in place of its cached agent.get and does not read that again. Fields read from disk (worktree.branch, project_rules) change with the agent's next event. */
+export type AgentDetailChanged = {
+  /** The agent's key. */
+  key: string;
+} & AgentDetailExtra;
 
 export interface AgentsMethods {
   "agents.list": { params: {

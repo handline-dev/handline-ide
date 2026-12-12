@@ -9,6 +9,9 @@ const queued = new WeakSet<Query>();
 const holds = new WeakMap<Query, number>();
 const lost = new WeakSet<Query>();
 
+/** Whether a write holds the query's reads (holdReads). */
+export const isHeld = (q: Query) => holds.has(q);
+
 /** Marks what `filters` match stale and reads the open ones again; one already being read reads once more after it answers, and one a write
  * holds is read when the write lets go, since an answer from before the write would undo its guess. */
 export function reread(qc: QueryClient, filters: InvalidateQueryFilters): void {

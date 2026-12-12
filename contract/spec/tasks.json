@@ -2769,6 +2769,134 @@
      "at"
     ],
     "description": "The founder's answer to a warning on their turn, kept with what it was when they answered."
+   },
+   "RequestsView": {
+    "type": "object",
+    "properties": {
+     "turn": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RequestsViewRow"
+      },
+      "description": "What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first."
+     },
+     "alerts": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RequestsViewRow"
+      },
+      "description": "The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
+     },
+     "later": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RequestsViewRow"
+      },
+      "description": "The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here."
+     },
+     "decided": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RequestsDecision"
+      },
+      "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed."
+     },
+     "decided_more": {
+      "type": "boolean",
+      "description": "Older decisions are left: a larger decided_limit reads them."
+     },
+     "counts": {
+      "$ref": "#/components/schemas/RequestsCounts"
+     }
+    },
+    "required": [
+     "turn",
+     "alerts",
+     "later",
+     "decided",
+     "decided_more",
+     "counts"
+    ],
+    "description": "What requests.view answers at decided_limit 10."
+   },
+   "RequestsPending": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PendingRequest"
+      },
+      "description": "The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn."
+     },
+     "comments": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PendingRequest"
+      },
+      "description": "Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row."
+     }
+    },
+    "required": [
+     "answer",
+     "comments"
+    ]
+   },
+   "RequestsCounts": {
+    "type": "object",
+    "properties": {
+     "turn": {
+      "type": "integer",
+      "description": "The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters."
+     },
+     "by": {
+      "type": "object",
+      "description": "turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them.",
+      "properties": {
+       "approval": {
+        "type": "integer"
+       },
+       "decision": {
+        "type": "integer"
+       },
+       "question": {
+        "type": "integer"
+       },
+       "permission": {
+        "type": "integer"
+       },
+       "proposal": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "approval",
+       "decision",
+       "question",
+       "permission",
+       "proposal"
+      ],
+      "additionalProperties": false
+     },
+     "new": {
+      "type": "integer",
+      "description": "How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot."
+     },
+     "workspaces": {
+      "type": "object",
+      "description": "turn counted by RequestsViewRow.workspace, by workspace key; a row whose workspace is null is in none. Only workspaces with a row are present: a missing key is 0.",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     }
+    },
+    "required": [
+     "turn",
+     "by",
+     "new",
+     "workspaces"
+    ],
+    "description": "requests.view's counts."
    }
   }
  },
@@ -4509,27 +4637,7 @@
     "schema": {
      "allOf": [
       {
-       "type": "object",
-       "properties": {
-        "answer": {
-         "type": "array",
-         "items": {
-          "$ref": "#/components/schemas/PendingRequest"
-         },
-         "description": "The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn."
-        },
-        "comments": {
-         "type": "array",
-         "items": {
-          "$ref": "#/components/schemas/PendingRequest"
-         },
-         "description": "Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row."
-        }
-       },
-       "required": [
-        "answer",
-        "comments"
-       ]
+       "$ref": "#/components/schemas/RequestsPending"
       },
       {
        "$ref": "#/components/schemas/ReadCursor"
@@ -4566,103 +4674,13 @@
    "result": {
     "name": "result",
     "schema": {
-     "type": "object",
-     "properties": {
-      "turn": {
-       "type": "array",
-       "items": {
-        "$ref": "#/components/schemas/RequestsViewRow"
-       },
-       "description": "What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first."
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/RequestsView"
       },
-      "alerts": {
-       "type": "array",
-       "items": {
-        "$ref": "#/components/schemas/RequestsViewRow"
-       },
-       "description": "The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
-      },
-      "later": {
-       "type": "array",
-       "items": {
-        "$ref": "#/components/schemas/RequestsViewRow"
-       },
-       "description": "The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here."
-      },
-      "decided": {
-       "type": "array",
-       "items": {
-        "$ref": "#/components/schemas/RequestsDecision"
-       },
-       "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed."
-      },
-      "decided_more": {
-       "type": "boolean",
-       "description": "Older decisions are left: a larger decided_limit reads them."
-      },
-      "counts": {
-       "type": "object",
-       "properties": {
-        "turn": {
-         "type": "integer",
-         "description": "The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters."
-        },
-        "by": {
-         "type": "object",
-         "description": "turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them.",
-         "properties": {
-          "approval": {
-           "type": "integer"
-          },
-          "decision": {
-           "type": "integer"
-          },
-          "question": {
-           "type": "integer"
-          },
-          "permission": {
-           "type": "integer"
-          },
-          "proposal": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "approval",
-          "decision",
-          "question",
-          "permission",
-          "proposal"
-         ],
-         "additionalProperties": false
-        },
-        "new": {
-         "type": "integer",
-         "description": "How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot."
-        },
-        "workspaces": {
-         "type": "object",
-         "description": "turn counted by RequestsViewRow.workspace, by workspace key; a row whose workspace is null is in none. Only workspaces with a row are present: a missing key is 0.",
-         "additionalProperties": {
-          "type": "integer"
-         }
-        }
-       },
-       "required": [
-        "turn",
-        "by",
-        "new",
-        "workspaces"
-       ]
+      {
+       "$ref": "#/components/schemas/ReadCursor"
       }
-     },
-     "required": [
-      "turn",
-      "alerts",
-      "later",
-      "decided",
-      "decided_more",
-      "counts"
      ]
     }
    },
@@ -4673,7 +4691,7 @@
     "feed": "for_you"
    },
    "x-since": 1,
-   "description": "Any change to what it answers is an event on the for_you topic (for_you.opened, for_you.closed, else one for_you.changed), so a client reads it again on any for_you event. No notes: an `@human` comment shows in its agent's chat, and a daemon notice is a for_you event."
+   "description": "Any change to what it answers is an event on the for_you topic (for_you.opened, for_you.closed, else one for_you.changed), and the one that ends a change carries what changed in it at decided_limit 10 (RequestsChange): a client patches its answer in place and reads it again only on a gap or when a row it is to keep is not in its answer. No notes: an `@human` comment shows in its agent's chat, and a daemon notice is a for_you event."
   },
   {
    "name": "task.comment.add",

@@ -369,7 +369,7 @@ test('reconnect resumes at the newest event, replays nothing, and takes a fresh 
   await until(() => view.text().includes('● Understood, I will not push.'), 'terminal resync');
   await flush();
   assert.equal(seen.length, first, 'nothing from the outage is replayed');
-  daemon.emit('agents', 'agent.changed', { agent: A });
+  daemon.emit('agents', 'agent.control', { agent: A });
   await until(() => seen.length === first + 1, 'the stream continues');
   assert.equal(seen.at(-1), daemon.log.head, 'the first event after the outage is the newest one');
   assert.deepEqual(view.text(), daemon.sessions.get(A)!.lines.slice(-view.text().length));
@@ -403,7 +403,7 @@ test('a reconnect after more events than retention keeps gives no gap and replay
   net.down = false;
   await until(() => client.state === 'open', 'reconnect');
   assert.deepEqual(got, [], 'nothing replayed');
-  daemon.emit('agents', 'agent.changed', { agent: A });
+  daemon.emit('agents', 'agent.control', { agent: A });
   await until(() => got.length === 1, 'the stream continues');
   assert.deepEqual(gaps, []);
   client.close();

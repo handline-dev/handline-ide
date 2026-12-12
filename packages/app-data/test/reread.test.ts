@@ -77,7 +77,7 @@ it('a write that cancels the read for its guess is not undone by a read sent bef
   off();
 });
 
-it('an older answer landing after an event keeps what the event wrote until the next read', async () => {
+it('an older answer landing after an event keeps what the event wrote', async () => {
   const qc = new QueryClient();
   const c = { qc, d: D, me: 'me', author: 'me', now: 't' };
   const answers: (() => void)[] = [];
@@ -97,6 +97,6 @@ it('an older answer landing after an event keeps what the event wrote until the 
   answers[1]();
   await settle();
   expect(qc.getQueryData(qk.agent(D, 'a'))).toMatchObject({ state: 'working', terminal: 'old' });
-  expect(answers).toHaveLength(3);
+  expect(answers).toHaveLength(2);
   off();
 });

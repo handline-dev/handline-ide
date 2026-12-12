@@ -141,6 +141,7 @@ func detectorsOver(t *testing.T) []struct {
 	}
 	for _, mk := range []func(*reads.Env) Detector{
 		func(e *reads.Env) Detector { return &Tasks{Reads: e} }, func(e *reads.Env) Detector { return &Agents{Reads: e} },
+		func(e *reads.Env) Detector { return &AgentDetails{Reads: e} },
 		func(e *reads.Env) Detector { return &Notifications{Reads: e} }, func(e *reads.Env) Detector { return &Inbox{Reads: e} },
 		func(e *reads.Env) Detector { return &ForYou{Reads: e} }, func(*reads.Env) Detector { return &Prefs{} },
 		func(e *reads.Env) Detector { return &Proposals{Reads: e} }, func(*reads.Env) Detector { return &Office{} },

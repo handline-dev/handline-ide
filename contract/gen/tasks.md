@@ -21,8 +21,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.begin` | agent | yes | `title`, `body?`, `message`, `priority?`, `expects?`, `why?`, `request_id` | `Accepted & {task}` | `refused` |  | not from the app |
 | `task.start` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | not from the app |
 | `task.seen` | member | yes | `task`, `upto?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: mark seen |
-| `requests.pending` | member |  | none | `{answer, comments} & ReadCursor` |  |  | `requests-pending`, fed by for_you |
-| `requests.view` | member |  | `decided_limit?` | `{turn, alerts, later, decided, decided_more, counts}` |  |  | `requests-view`, fed by for_you |
+| `requests.pending` | member |  | none | `RequestsPending & ReadCursor` |  |  | `requests-pending`, fed by for_you |
+| `requests.view` | member |  | `decided_limit?` | `RequestsView & ReadCursor` |  |  | `requests-view`, fed by for_you |
 | `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `revises?`, `turn?`, `done?`, `owner?`, `later?`, `page?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |
 | `task.comment.recipients` | agent |  | `task`, `text`, `now?` | `{recipients}` | `not_found`, `bad_request` |  | `comment-recipients`, fed by tasks |
 | `task.comment.edit` | agent | yes | `task`, `comment`, `text`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: edit comment |
@@ -115,7 +115,7 @@ What waits on the founder to act, in one read. Agents' chat replies and the task
 
 ### `requests.view`
 
-The whole Requests tab in one reply: the founder's turn, the machine's alerts, the rows put off, what they decided, and the counts. The daemon decides every section and counts it; every surface shows those counts. Any change to what it answers is an event on the for_you topic (for_you.opened, for_you.closed, else one for_you.changed), so a client reads it again on any for_you event. No notes: an `@human` comment shows in its agent's chat, and a daemon notice is a for_you event.
+The whole Requests tab in one reply: the founder's turn, the machine's alerts, the rows put off, what they decided, and the counts. The daemon decides every section and counts it; every surface shows those counts. Any change to what it answers is an event on the for_you topic (for_you.opened, for_you.closed, else one for_you.changed), and the one that ends a change carries what changed in it at decided_limit 10 (RequestsChange): a client patches its answer in place and reads it again only on a gap or when a row it is to keep is not in its answer. No notes: an `@human` comment shows in its agent's chat, and a daemon notice is a for_you event.
 
 ### `task.comment.add`
 
