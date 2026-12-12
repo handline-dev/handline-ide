@@ -175,7 +175,7 @@ function drawnOf(plan: Plan, shot: Shot, pitch: number | null = null): Drawn {
   };
 }
 
-const NOBODY: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
+const NOBODY: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [], lights: [] };
 
 /** `drawn`'s room with the camera looking down `pitch` (view.ts viewAt), as it tilts to arrange the office: nobody in it, and the front
  *  wall's top per column worked out again for that camera. */

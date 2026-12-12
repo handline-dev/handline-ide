@@ -288,7 +288,9 @@ function zebra({ put, x0, x1, z, long }: { put: Put; x0: number; x1: number; z: 
 export type Door = {
   key: string;
   at: [number, number];
+  /** On its doorstep; `inside`, in its doorway, behind the open door, where the founder goes in and comes out; `out`, a step away. */
   in: [number, number];
+  inside: [number, number];
   out: [number, number];
   x0: number;
   x1: number;
@@ -301,10 +303,13 @@ export type Door = {
  *  board and help post), as before a door. */
 export type CityRoom = Room & { doors: Door[]; stops: Door[] };
 
+/** How far into its doorway (doorway.ts) the founder stands, in metres, between going in and coming out. */
+const INSIDE = 0.3;
+
 /** The spot before a thing standing at x whose front is at z: where the founder stands to use it. */
 const stopAt = ({ key, x, z, half, row }: { key: string; x: number; z: number; half: number; row?: number }): Door => {
   const at: [number, number] = [x, z + 0.45];
-  return { key, at, in: at, out: at, x0: x - half, x1: x + half, front: z, row };
+  return { key, at, in: at, inside: at, out: at, x0: x - half, x1: x + half, front: z, row };
 };
 
 /** On the HQ's pavement, its front at z = `front`, from x0 to x1: the help post left of its door and the mailbox right of it, so their
@@ -370,6 +375,7 @@ export function cityRoom(city: City, cars: number, live: Live = { mail: false })
         key: l.key,
         at: [mid, front + 0.5],
         in: [mid, front + 0.05],
+        inside: [mid, front - INSIDE],
         out: [mid, front + 1],
         x0: mid - 0.4,
         x1: mid + 0.4,
@@ -381,7 +387,7 @@ export function cityRoom(city: City, cars: number, live: Live = { mail: false })
       buildSite({ put, across: [sx0, sx1], depth: [front - DEPTH, front], curb: CURB });
       const mid = (sx0 + sx1) / 2;
       const at: [number, number] = [mid, front + 0.5];
-      stops.push({ key: SITE, at, in: at, out: at, x0: mid - 0.4, x1: mid + 0.4, front });
+      stops.push({ key: SITE, at, in: at, inside: at, out: at, x0: mid - 0.4, x1: mid + 0.4, front });
     }
     // A park where the buildings leave room: grass, rows of trees, a bench facing the street.
     for (const p of city.parks.filter((p) => inside(p.x, p.y))) {

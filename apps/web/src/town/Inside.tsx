@@ -35,7 +35,7 @@ import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomButtons } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
-import { SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
+import { SPOT_PAD } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { tiltedOf } from '#src/town/office.ts';
@@ -49,6 +49,7 @@ import { Hanging, hangsOn } from '#src/town/Hanging.tsx';
 import { HistoryButton, OfficeHistory } from '#src/town/OfficeHistory.tsx';
 import { Told } from '#src/town/Told.tsx';
 import { VisitBar, type Visits } from '#src/town/Visit.tsx';
+import { wayOut } from '#src/town/moves.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
 import type { Office as KeptOffice } from '@handline/client';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
@@ -247,14 +248,10 @@ function InRoom({
     hold = seen.ground.toFloor(x, y + (TRAY_H * k) / 2 / scale);
   }
   const focus: Pair | null = near?.mid ?? room?.mid ?? null;
-  // Come in by the door, the founder faces into the room while it swings shut, the view opening on the team (Followed).
+  // Come in by the door, the founder faces into the room while it swings shut, the view on the founder from the start (Followed).
   useEffect(() => {
     if (cameIn) founder.turn('up');
   }, [cameIn, founder]);
-  const [opening] = useState(() => {
-    const team = cameIn && !demo ? teamMiddle(drawn.cast) : null;
-    return team && { team, door: drawn.ground.entry };
-  });
   // One whose task is finished celebrates a few seconds.
   const cheers = useCheers();
   // The front wall goes see-through while a person reaches into it.
@@ -277,10 +274,13 @@ function InRoom({
     thingsNow.current = things;
   });
 
-  /** Walks out of the door: up to it, then, once nobody else swings it, it opens and the founder goes back to the city. */
+  /** Walks out of the door: up to it, facing it, then, once nobody else swings it, it opens and the founder goes back to the city. */
   const goOut = () => {
     const entry = drawn.ground.entry;
-    founder.go(entry, () => setLeaving(founder.get()?.at ?? entry));
+    founder.go(entry, () => {
+      founder.turn('down');
+      setLeaving(founder.get()?.at ?? entry);
+    });
   };
 
   // The board, easel or screen whose pins are open (Hanging.tsx).
@@ -302,7 +302,7 @@ function InRoom({
     if (swing.way !== 'open') return setSwing(null);
     // Sent somewhere else while it opened: it shuts again.
     const [me, from] = [founder.get()?.at, swing.from];
-    if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) onBack();
+    if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) founder.through(wayOut(drawn.stage.door), onBack);
     else setSwing({ way: 'shut', out: true });
   };
   return (
@@ -318,7 +318,6 @@ function InRoom({
           scale={scale}
           still={demo}
           focus={focus}
-          opening={opening}
           onEye={(eye) => office.go(stopOf(drawn, eye))}
         >
           {pw > 0 && (

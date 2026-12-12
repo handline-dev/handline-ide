@@ -67,6 +67,14 @@ export const seatsOf = (room: Room, floor: Floor) => new Map(room.places.map((p)
 
 export const doorOf = (room: Room): Door => ({ inside: room.entry, out: [room.entry[0], room.d - 0.03] });
 
+/** How far past its doorway the founder walks out, in metres, before the city shows. */
+const OUTSIDE = 0.9;
+/** The founder's way out of the door: through the doorway and a step past the front wall. */
+export const wayOut = ({ out: [x, z] }: Door): Spot[] => [
+  [x, z],
+  [x, z + OUTSIDE],
+];
+
 /** Whose seat differs between two layouts of the same room, one that is only in one of them coming in or going away. */
 export function changesOf(was: ReadonlyMap<string, Seat>, now: ReadonlyMap<string, Seat>): Change[] {
   const keys = new Set([...was.keys(), ...now.keys()]);

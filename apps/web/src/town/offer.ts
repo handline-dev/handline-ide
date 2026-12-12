@@ -4,12 +4,11 @@ import type { Methods } from '@handline/client';
 import { keptOf, type Kept } from '#src/town/kept.ts';
 import type { House } from '#src/town/model.ts';
 import { redraw, type Json } from '#src/town/pieces.ts';
-import { crew, FRONT, pen, SQUARE, type Block, type Room } from '#src/town/room.ts';
+import { crew, FRONT, pen, SQUARE, standsOn, type Block, type Room } from '#src/town/room.ts';
 
 export type OfficeLayout = Methods['office.offer']['params']['layout'];
 type Rect = OfficeLayout['floor'];
 
-const rectOf = (b: Block): Rect => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] });
 const around = (rs: Rect[]): Rect =>
   rs.reduce((a, r) => ({ x0: Math.min(a.x0, r.x0), z0: Math.min(a.z0, r.z0), x1: Math.max(a.x1, r.x1), z1: Math.max(a.z1, r.z1) }));
 
@@ -35,8 +34,8 @@ export function offered(room: Room, house: House): { offer: OfficeLayout; room: 
 function offerOfKept(kept: Kept, drawn: Block[], spans: [number, number][]): OfficeLayout {
   const pieces = kept.pieces.map(({ kind, args }, i) => {
     const blocks = drawn.slice(...spans[i]);
-    const bounds = blocks.length ? around(blocks.map(rectOf)) : { x0: 0, z0: 0, x1: 0, z1: 0 };
-    return { id: `p${i + 1}`, kind, args, shift: [0, 0], solid: blocks.filter((b) => b.solid).map(rectOf), bounds };
+    const bounds = blocks.length ? around(blocks.map(standsOn)) : { x0: 0, z0: 0, x1: 0, z1: 0 };
+    return { id: `p${i + 1}`, kind, args, shift: [0, 0], solid: blocks.filter((b) => b.solid).map(standsOn), bounds };
   });
   return {
     v: 1,
@@ -47,7 +46,7 @@ function offerOfKept(kept: Kept, drawn: Block[], spans: [number, number][]): Off
     flip: kept.flip === true,
     floor: { x0: 0, z0: 0, x1: kept.w, z1: kept.d - FRONT },
     fixed: kept.fixed,
-    fixed_solid: kept.fixed.filter((b) => b.solid).map(rectOf),
+    fixed_solid: kept.fixed.filter((b) => b.solid).map(standsOn),
     pieces,
     next: pieces.length,
   };

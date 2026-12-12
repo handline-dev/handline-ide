@@ -50,16 +50,17 @@ export function desk({ put, x, z, tag }: { put: Put; x: number; z: number; tag: 
 /** How high the seat of a desk chair turned out to the camera is, in metres: its sitter's feet reach the floor. */
 export const OUT_SEAT = 0.2;
 
-/** A desk chair 0.3 m across: a cross of legs on castors under a post, a seat, a back and two arms. Its back is toward the camera, the
- *  sitter facing the desk; `turned`, its back is to the desk, the sitter facing the camera; `out`, with no desk between
- *  us and the sitter, it is lower and wider than them, so its back, seat and arms show round them. */
+/** A desk chair 0.3 m across: legs on castors, a seat, a back and two arms, its back toward the camera; `turned`, its back to the desk;
+ *  `out`, with no desk between us and the sitter, lower and wider than them, so it shows round them; `pulled`, drawn that far back (-z)
+ *  from where it stands, still taking the floor there. */
 export function chair({
-  put,
+  put: draw,
   x,
-  z,
+  z: stands,
   tag,
   turned = false,
   out = false,
+  pulled = 0,
 }: {
   put: Put;
   x: number;
@@ -67,8 +68,11 @@ export function chair({
   tag: string;
   turned?: boolean;
   out?: boolean;
+  pulled?: number;
 }) {
-  const part = `chair:${x},${z}`;
+  const part = `chair:${x},${stands}`;
+  const z = stands - pulled;
+  const put = (b: Block) => draw(pulled ? { ...b, pulled } : b);
   const [cx, cz] = [x + 0.142, z - 0.13];
   const cloth = out ? CUSHION_SHADE : CUSHION;
   put({ from: [cx - 0.13, 0.02, cz - 0.02], to: [cx + 0.13, 0.05, cz + 0.02], kind: 'thing', part, tag, colour: CHAIR_LEG });
@@ -100,9 +104,9 @@ export function chair({
     colour: STEEL,
     round: 'y',
   });
-  const cushion = (from: number, to: number, more?: { solid: true }) =>
+  const cushion = (from: number, to: number, more?: Pick<Block, 'solid'>) =>
     put({ from: [from, seat - 0.05, z - 0.27], to: [to, seat, z - 0.02], kind: 'thing', part, colour: cloth, ...more });
-  // The floor it takes is the same turned out, so a layout (offer.ts) does not change as its sitter rests.
+  // The floor it takes is the same turned out or pulled back, so neither the walks nor a layout (offer.ts) change as its sitter rests.
   cushion(x, x + 0.285, { solid: true });
   if (out) {
     cushion(x0, x);
