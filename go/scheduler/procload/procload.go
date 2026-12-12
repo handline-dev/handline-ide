@@ -129,6 +129,9 @@ type Tracker struct {
 	// DB receives the per-minute rows; nil keeps none.
 	DB  *sql.DB
 	Log func(string)
+	// Devices, when set, receives the whole machine's CPU of each sample as device Node's.
+	Devices *Devices
+	Node    string
 
 	mu        sync.Mutex
 	marks     map[key]cpuMark
@@ -293,6 +296,7 @@ func (t *Tracker) Sample(now int64) error {
 			all += u.CPU
 		}
 		t.hour.Add(now, all/float64(m.Cores))
+		t.Devices.Add(t.Node, now, all/float64(m.Cores), m.Cores)
 	}
 	if over := len(t.ring) - int(Keep/Every); over > 0 {
 		t.ring = append(t.ring[:0:0], t.ring[over:]...)

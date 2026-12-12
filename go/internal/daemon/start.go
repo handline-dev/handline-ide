@@ -33,6 +33,7 @@ import (
 	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/leasestore"
 	"github.com/handline/handline/go/scheduler/lifecycle"
+	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
@@ -185,6 +186,7 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.Log = cfg.Log
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.nodes.Gate = &d.master.writes
+	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
 	d.app.machine, d.app.readyChanged = d.ownName, d.nodesChanged
 	if err := d.readNumber(); err != nil {
 		return err

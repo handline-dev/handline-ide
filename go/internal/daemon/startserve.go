@@ -223,6 +223,7 @@ func (d *Daemon) wireStream() {
 			d.load = &procload.Tracker{Home: cfg.Home, Log: func(s string) { cfg.Log("%s", s) }}
 		}
 		d.load.DB, d.load.Panes = db, d.agentPanes
+		d.load.Devices, d.load.Node = d.nodes.Devices, d.nodes.Self
 		if d.load.SimulatorOf == nil {
 			d.load.SimulatorOf = func(start int64) string {
 				a, err := agentload.SimulatorOf(db, start)
@@ -369,6 +370,17 @@ func (d *Daemon) runWatch(w *watcher.Watcher, notes chan stream.Entry) {
 			d.load.Run(d.stop)
 		}()
 	}
+	d.wg.Add(1)
+	go func() { // each device's minutes, the master's and its runners', written once ended; held while the master hands over
+		defer d.wg.Done()
+		sysres.Loop(d.stop, procload.Every, func(now int64) {
+			if d.master.writes.Enter() != nil {
+				return
+			}
+			defer d.master.writes.Leave()
+			d.nodes.Devices.Flush(now)
+		})
+	}()
 	d.wg.Add(1)
 	go func() { // a command's lease whose processes are gone is freed even where the processes are not sampled
 		defer d.wg.Done()

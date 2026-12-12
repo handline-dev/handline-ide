@@ -61,7 +61,7 @@ func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
 	r.mu.Unlock()
 }
 
-// keep makes b node's newest heartbeat, heard at at, and adds its CPU to node's hour when it carries a reading; r.mu is held.
+// keep makes b node's newest heartbeat, heard at at, and adds its CPU to node's hour and its minute (Devices) when it carries a reading; r.mu is held.
 func (r *Registry) keep(node string, b runner.Beat, at time.Time, accounts map[string]string) {
 	r.beats[node] = heard{beat: b, at: at, accounts: accounts}
 	if b.Load.CPU == nil {
@@ -73,6 +73,7 @@ func (r *Registry) keep(node string, b runner.Beat, at time.Time, accounts map[s
 		r.busy[node] = h
 	}
 	h.Add(at.Unix(), *b.Load.CPU)
+	r.Devices.Add(node, at.Unix(), *b.Load.CPU, b.Load.Cores)
 }
 
 // BusyHour is node's busy share over the hour before now, from its heartbeats; ok false when none came in it.

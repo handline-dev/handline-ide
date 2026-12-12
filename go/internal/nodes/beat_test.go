@@ -430,6 +430,31 @@ func TestARunnersHeartbeatFeedsItsHourOfCPU(t *testing.T) {
 	}
 }
 
+// A runner's heartbeats become its device's minutes, which answer how long it sat On and idle while the master was full.
+func TestARunnersHeartbeatsAreKeptPerMinute(t *testing.T) {
+	r := registry(t)
+	r.Devices = &procload.Devices{DB: r.DB}
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	base := int64(1_000_020)
+	for i, pct := range []float64{10, 30, 90} { // three minutes of the runner, the last one busy
+		t0 := time.Unix(base+int64(i)*60, 0)
+		r.SetClock(func() time.Time { return t0 })
+		beat := map[string]any{"version": "v1", "platform": runner.Platform(), "load": map[string]any{"cpu_pct": pct, "cores": 8}}
+		if _, err := r.heartbeat(link, beat); err != nil {
+			t.Fatal(err)
+		}
+		r.Devices.Add("master", base+int64(i)*60, 90, 12) // the master at 10.8 of its 12 cores
+	}
+	r.Devices.Flush(base + 180 + 30)
+	var idle int
+	err := r.DB.QueryRow(`SELECT COUNT(*) FROM device_minutes air JOIN device_minutes mini ON mini.minute = air.minute
+		WHERE air.node = 'n1' AND air.working = 1 AND air.cpu_avg < 25 AND mini.node = 'master' AND mini.cpu_avg * mini.cores / 100 >= 10`).Scan(&idle)
+	if err != nil || idle != 1 {
+		t.Fatalf("idle minutes = %d %v, want 1", idle, err)
+	}
+}
+
 // An agent's servers on a runner are those its session's runner's newest heartbeat names for it: not another agent's on that runner,
 // nor any while that runner is offline or for an agent whose session is not there.
 func TestServersOfAreTheAgentsFromItsRunnersNewestHeartbeat(t *testing.T) {
