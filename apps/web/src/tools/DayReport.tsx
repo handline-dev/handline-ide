@@ -8,6 +8,7 @@ import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
+import { DayNumbers } from '#src/report/DayNumbers.tsx';
 import { useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
 import { needParts, YOUR_TURN } from '#src/requests/words.ts';
 
@@ -35,6 +36,9 @@ export function DayReport() {
   return (
     <section className="flex flex-col gap-1">
       <h2 className="text-xs font-medium text-muted">Daily report · {dayWord(r.day)}</h2>
+      <div className="mb-3 mt-2">
+        <DayNumbers />
+      </div>
       <div className="rounded-lg border border-border px-3">
         <Line icon={<CircleCheck size={14} />} label="Finished">
           <b>{r.finished} tasks</b>
