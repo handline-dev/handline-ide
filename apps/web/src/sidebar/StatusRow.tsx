@@ -1,6 +1,7 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { shownLeft } from '@handline/app-core/usage';
+import { usePace } from '#src/usage/usePace.ts';
 import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
@@ -46,6 +47,7 @@ export function StatusRow() {
   // What the bar read last is stale while the master is gone: the bar says only that.
   const gone = useMasterGone();
   const wait = s.accountWait;
+  const pace = usePace();
   const warn = wait !== null || s.weekShort;
   if (gone)
     return (
@@ -75,11 +77,9 @@ export function StatusRow() {
           <Gauge size={14} />
           {wait
             ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
-            : s.weekLeft === null
+            : s.weekLeft === null || pace === null
               ? 'Usage'
-              : s.weekShort
-                ? 'Usage · Runs out before reset'
-                : 'Usage · On pace'}
+              : `Usage · ${pace}`}
         </button>
       </span>
       <SetAside />

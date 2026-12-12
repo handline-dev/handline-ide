@@ -51,11 +51,11 @@ type Forecast = NonNullable<NonNullable<Outlook['by_account']>[number]['forecast
 /** The least guessed loss an account row names: under it the row stays quiet. */
 export const UNUSED_SHOWN_PCT = 10;
 
-/** An account row's line under its Week bar, "71% · $3.28 unused" at its next reset (a click on the row puts the reset on the graph); null with no guess or one under UNUSED_SHOWN_PCT. */
+/** An account row's line under its Week bar, "71% · $3.28 left at reset" at its next reset (a click on the row puts the reset on the graph); null with no guess or one under UNUSED_SHOWN_PCT. */
 export function unusedLine(f: Forecast | null | undefined): string | null {
   if (!f || f.unused_pct < UNUSED_SHOWN_PCT) return null;
   const usd = f.unused_usd === null ? '' : ` · $${f.unused_usd.toFixed(2)}`;
-  return `${Math.round(f.unused_pct)}%${usd} unused`;
+  return `${Math.round(f.unused_pct)}%${usd} left at reset`;
 }
 
 /** Under this long to the stop, or from this much of the 5-hour window used, the stop time is red. */

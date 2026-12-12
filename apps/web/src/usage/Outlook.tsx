@@ -15,6 +15,7 @@ import {
   lostAtLastReset,
   weekResets,
 } from '@handline/app-core/usage';
+import { usePace } from '#src/usage/usePace.ts';
 import type { Outlook as Data } from '@handline/client';
 import { useOutlook } from '@handline/app-data';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -47,7 +48,7 @@ export function Outlook({ labels }: { labels: Labels }) {
   );
 }
 
-/** "All accounts · On pace", or when the accounts together run out first, when. */
+/** "All accounts · 8% behind pace", and when the accounts together run out first, when. */
 function Readout({ o }: { o: Data }) {
   // The week left weighted by each account's budget, and that in plan money.
   const recorded = o.past.filter((p) => p.left_pct !== null).at(-1)?.left_pct ?? null;
@@ -58,11 +59,13 @@ function Readout({ o }: { o: Data }) {
   const then =
     out && (creditsThenWords((o.budget?.accounts ?? []).map((a) => a.extra)) ?? (reset && `Then wait for reset ${dayClock(reset)}`));
   const credits = creditsMonthWords(o.budget?.extra_spent);
+  const pace = usePace();
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
       <strong title={left === null ? undefined : `Week ${shownLeft(left)}% left`} className="text-xl font-semibold text-fg tabular-nums">
         {'All accounts · '}
-        {left === null ? 'Week: no reading' : out ? `Runs out before reset · ${dayClock(out)}` : 'On pace'}
+        {left === null || pace === null ? 'Week: no reading' : pace}
+        {left !== null && out && <span className="text-warning">{` · runs out ${dayClock(out)}`}</span>}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
       {then ? (
@@ -73,6 +76,9 @@ function Readout({ o }: { o: Data }) {
     </span>
   );
 }
+
+/** A guessed amount at a reset still to come is left then; one at a reset already passed went unused. */
+const lostWord = (at: string, now: string) => (Date.parse(at) > Date.parse(now) ? 'left at reset' : 'unused at reset');
 
 function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
   // The range back from now to the end of the daemon's guess, a week ahead, readings or not: a span with none stays empty.
@@ -102,9 +108,10 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
             <span
               className="absolute -translate-y-full pr-4 text-right text-xs whitespace-nowrap text-accent"
               style={{ right: `${right}%`, bottom: `${Math.min(marked.pct, 88)}%` }}
-              title={`${named(labels, marked.account)}: ${Math.round(marked.pct)}% unused at reset ${dateTime(marked.at)}`}
+              title={`${named(labels, marked.account)}: ${Math.round(marked.pct)}% ${lostWord(marked.at, o.now)} ${dateTime(marked.at)}`}
             >
-              {Math.round(marked.pct)}% unused{marked.usd != null && ` · $${marked.usd.toFixed(2)}`}
+              {Math.round(marked.pct)}% {lostWord(marked.at, o.now)}
+              {marked.usd != null && ` · $${marked.usd.toFixed(2)}`}
             </span>
           </>
         )}
