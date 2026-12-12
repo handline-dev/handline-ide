@@ -445,8 +445,8 @@ describe('writes', () => {
       log.push(`end ${p.agent}${p.n}`);
       return {};
     });
-    const a = probe(() => useWrite('session.interrupt', 'a'));
-    const b = probe(() => useWrite('session.interrupt', 'b'));
+    const a = probe(() => useWrite('session.input', 'a'));
+    const b = probe(() => useWrite('session.input', 'b'));
     await mount(
       openStore(stub),
       <>
@@ -587,5 +587,31 @@ describe('workspace writes, against the fake daemon', () => {
     act(() => v.get().remove.mutate({ workspace: 'hl' }));
     await until(() => !v.get().dir.workspaces.some((w) => w.name === 'hl'), 'the workspace gone');
     expect(v.get().remove.isError).toBe(false);
+  });
+});
+
+describe("an agent's writes", () => {
+  it('a Stop goes while its wake is still out, and two messages still go in order', async () => {
+    const wake = deferred();
+    const first = deferred();
+    const stub = stubClient((m, p) => (m === 'session.start' ? wake.promise : m === 'chat.send' && p.text === 'one' ? first.promise : {}));
+    const w = probe(() => ({
+      start: useWrite('session.start', 'a'),
+      stop: useWrite('session.interrupt', 'a'),
+      send: useWrite('chat.send', 'a'),
+    }));
+    await mount(openStore(stub), w.node);
+    const sent = () => stub.calls.map((c) => c.method).filter((m) => m !== 'agents.list');
+    act(() => w.get().start.mutate({ agent: 'a' }));
+    await until(() => sent().includes('session.start'), 'the wake out');
+    act(() => w.get().stop.mutate({ agent: 'a' }));
+    await until(() => sent().includes('session.interrupt'), 'the Stop out while the wake waits');
+    wake.resolve({});
+    act(() => w.get().send.mutate({ agent: 'a', text: 'one' } as never));
+    act(() => w.get().send.mutate({ agent: 'a', text: 'two' } as never));
+    await until(() => stub.calls.some((c) => c.params.text === 'one'), 'the first message out');
+    expect(stub.calls.some((c) => c.params.text === 'two')).toBe(false);
+    first.resolve({});
+    await until(() => stub.calls.some((c) => c.params.text === 'two'), 'the second after it');
   });
 });

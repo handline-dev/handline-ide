@@ -7,7 +7,7 @@ import type { AgentDetail, AgentView, CallParams, MethodName, Methods } from '@h
 import { provisionalId, replace } from '#src/cache.ts';
 import { useData } from '#src/provider.ts';
 import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/reads.ts';
-import { NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
+import { AT_ONCE, NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
 import { holdReads, refetchFree, reread } from '#src/reread.ts';
 import { olderCall, tellOlder } from '#src/older.ts';
@@ -48,7 +48,8 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
   const mutation = useMutation<Methods[M]['result'], unknown, CallParams<M>, Mine>({
     mutationKey: writeKey(daemon, method),
     gcTime: spec.kept ? Infinity : undefined,
-    scope: target ? { id: `${daemon}:${target}` } : undefined,
+    // One agent's writes go in order; a Stop goes at once, not behind its pending wake or message.
+    scope: target && !AT_ONCE.has(method) ? { id: `${daemon}:${target}` } : undefined,
     mutationFn: async (p) => {
       refuseStructured({ qc, daemon, method, agent: (p as { agent?: string }).agent ?? target });
       return store.client.call(method, spec.send ? (spec.send(ctx(), p as never) as CallParams<M>) : p);

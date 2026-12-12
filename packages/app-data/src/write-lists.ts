@@ -3,6 +3,9 @@
 /** What a structured agent has no terminal for: a write of these to one is a bug in the view, not a refusal to wait for. */
 export const NOT_FOR_STRUCTURED = ['session.input', 'session.keys', 'input.take', 'input.release'] as const;
 
+/** What goes at once, outside its agent's queue of writes: a Stop does not wait for the wake or message still out. */
+export const AT_ONCE: ReadonlySet<string> = new Set(['session.interrupt']);
+
 /** The pairing writes run outside the cache: the redeem before hello, from the pair flow; the push token once paired, from the OS. */
 export const PAIRING = ['device.redeem', 'device.push_token'] as const;
 
