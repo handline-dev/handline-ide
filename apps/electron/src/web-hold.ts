@@ -1,6 +1,6 @@
-// The person and an agent share a web tab's page: the person's press or key only makes the agent's input wait for quiet
-// (web-endpoint.ts). Their key in a password field holds the page (webtab.held) until they press elsewhere in the app, leave the app, or the page
-// navigates. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), held until the page fires the input's event.
+// The person's press or key on a page an agent drives holds it (webtab.held), so every other device shows them on it, until they press
+// elsewhere in the app or leave it; a key in a password field marks it for the hold's end to empty, and ends the hold when the page
+// navigates too. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), held until the page fires its event.
 
 /** Puts the focused field in the page's record of password fields a person typed into, which the hold's end empties (the daemon's
  * emptyTyped, go/internal/browser/cast.go, reads the same record); true when the focus is a password field. */
@@ -29,9 +29,11 @@ export interface HoldDeps {
   /** Whether an agent drives the tab now (webtab_user), and whether the person holds it already. */
   driven(tab: string): boolean;
   isHeld(tab: string): boolean;
-  /** The person typed into a password field of the tab: told once, until they go elsewhere in the app, the page navigates or the
+  /** The person pressed or typed in the tab an agent drives: told once, until they go elsewhere in the app, the page navigates or the
    * agent leaves it. */
   held(tab: string): void;
+  /** The person's key landed in a password field of the tab. */
+  typed(tab: string): void;
   /** The person's press or key on this page: the agent's input on it waits for quiet, and their holds on every other page end. */
   pressed(page: { id: number }): void;
 }
@@ -39,13 +41,15 @@ export interface HoldDeps {
 /** Follows the person's presses and keys on tab's page; answers what stops following. A key of theirs marks the password field it
  * lands in, driven or not, so a tab an agent takes later is emptied of it too (the main frame's fields only). */
 export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => void {
-  const hold = (password: unknown) => {
-    if (password === true && d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
-  };
   const person = (key: boolean) => {
     if (d.acting(page)) return;
     d.pressed(page);
-    if (key) void page.executeJavaScript(MARK_TYPED).then(hold, () => undefined);
+    if (d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
+    if (key)
+      void page.executeJavaScript(MARK_TYPED).then(
+        (password) => password === true && d.typed(tab),
+        () => undefined,
+      );
   };
   const onKey = (_e: unknown, input: { type: string }) => input.type === 'keyDown' && person(true);
   const onMouse = (_e: unknown, input: { type: string }) => input.type === 'mouseDown' && person(false);

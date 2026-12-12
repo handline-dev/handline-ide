@@ -208,14 +208,16 @@ test('the page is served anew when the agent driving it changes, and a tab opene
   assert.deepEqual(t.forwarded, ['webtab_user', 'webtab_user']);
 });
 
-test("the person's press or key on a driven page only makes the agent wait; a key in a password field holds it once until they use the app elsewhere or the page navigates", async () => {
+test("the person's press or key on a driven page holds it once until they use the app elsewhere; a key marks the password field it lands in, whose page navigating ends the hold too", async () => {
   const t = setup();
   await t.tabs.show(caller, { tab: 'w1', id: 3 });
   const held = () => t.calls.filter(([m]) => m === 'webtab.held').length;
   const given = () => t.calls.filter(([m]) => m === 'webtab.continue').length;
   const tick = () => new Promise((r) => setImmediate(r));
   t.emit('before-input-event', { type: 'keyDown' });
+  await tick();
   assert.equal(t.scripts.length, 1, 'a key of the person marks the field it lands in, driven or not');
+  assert.equal(held(), 0, 'a page no agent drives is held by nobody');
   t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
   await tick();
   t.agentActs.on = true;
@@ -223,19 +225,14 @@ test("the person's press or key on a driven page only makes the agent wait; a ke
   t.agentActs.on = false;
   t.emit('before-mouse-event', { type: 'mouseMove' });
   assert.deepEqual(t.touched, [3], "the agent's own input and a move are no use of the page");
+  assert.equal(held(), 0, "the agent's own press holds nothing");
   const servedBefore = t.served.length;
   t.emit('before-mouse-event', { type: 'mouseDown' });
   t.emit('before-input-event', { type: 'keyDown' });
   await tick();
   assert.deepEqual(t.touched, [3, 3, 3], "the person's press and key make the agent's input wait");
-  assert.equal(held(), 0, 'a press or key outside a password field holds nothing');
-  assert.equal(t.served.length, servedBefore, "the agent's connection is kept");
+  assert.equal(held(), 1, 'a press holds it, told once');
   assert.equal(t.forwarded.filter((k) => k === 'webtab_person').length, 2, 'the window dims the cursor');
-  t.focus.password = true;
-  t.emit('before-input-event', { type: 'keyDown' });
-  t.emit('before-input-event', { type: 'keyDown' });
-  await tick();
-  assert.equal(held(), 1, 'a key in a password field holds it, told once');
   assert.equal(t.tabs.elsewhere('w1'), false, 'the person here took it');
   assert.deepEqual(t.served.slice(servedBefore), ['drop', 'serve'], 'the agent connection ends');
   t.tabs.outside({ id: 3 });
@@ -244,12 +241,19 @@ test("the person's press or key on a driven page only makes the agent wait; a ke
   await tick();
   assert.equal(given(), 1, 'a press in the app window gives the page back');
   assert.deepEqual(t.forwarded.slice(-1), ['webtab_resumed']);
-  t.emit('before-input-event', { type: 'keyDown' });
+  t.emit('before-mouse-event', { type: 'mouseDown' });
   await tick();
-  assert.equal(held(), 2, 'the next password key holds again');
+  assert.equal(held(), 2, 'the next press holds again');
   t.emit('did-navigate');
   await tick();
-  assert.equal(given(), 2, 'the page navigating gives it back: the form went');
+  assert.equal(given(), 1, 'a press hold outlasts the link it followed');
+  t.focus.password = true;
+  t.emit('before-input-event', { type: 'keyDown' });
+  await tick();
+  assert.equal(held(), 2, 'a key on the held page holds nothing new');
+  t.emit('did-navigate');
+  await tick();
+  assert.equal(given(), 2, 'with a password field typed into, the page navigating gives it back: the form went');
   assert.equal(t.tabs.elsewhere('w1'), true, 'given back to the agent');
 });
 

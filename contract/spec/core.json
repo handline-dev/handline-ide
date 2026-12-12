@@ -1006,7 +1006,7 @@
      "name"
     ]
    },
-   "note": "To the app that told the tab: who holds the page of the agent using the tab now (the person typing in a password field there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address, or Give back in a watch). The agent is paused while it is held."
+   "note": "To the app that told the tab: who holds the page of the agent using the tab now (the person pressing or typing there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address after they typed into a password field, or Give back in a watch). The agent is paused while it is held."
   },
   "webtab_dial": {
    "params": {
