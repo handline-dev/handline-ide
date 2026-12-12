@@ -397,6 +397,35 @@ export type SpendWeek = {
   }[];
 };
 
+/** The person's numbers per day, from what the daemon already records, oldest day first. */
+export type ReportNumbers = {
+  days: NumbersDay[];
+  /** The cluster's machines set to work now. */
+  working_machines: number;
+};
+
+/** One local day's numbers. */
+export type NumbersDay = {
+  /** The day, YYYY-MM-DD. */
+  day: string;
+  /** Waits put on the person that day: turns pushed to them, asks to them, and, for the owner, permission prompts and agents' proposals raised. A Ready the land gate approved itself is none. */
+  decisions: number;
+  /** decisions by need, in the words requests.view counts by. */
+  by: {
+    approval: number;
+    decision: number;
+    question: number;
+    permission: number;
+    proposal: number;
+  };
+  /** Tasks finished that day, not discarded, that any call was charged to. */
+  finished: number;
+  /** The median list-price cost of those tasks, children included; null with none. */
+  median_usd: number | null;
+  /** Machines whose agents made a call that day; null when no call names a machine. */
+  machines: number | null;
+};
+
 export interface AccountsMethods {
   "accounts.list": { params: {
   /** Add each account's agents_assigned, agents_running, agents_background and agents_unplaced. Default false. */
@@ -491,6 +520,10 @@ export interface AccountsMethods {
   /** YYYY-MM-DD in the daemon's zone; today when absent. Another shape is bad_request. */
   day?: string;
 }; result: DayReport };
+  "report.numbers": { params: {
+  /** How many local days in the daemon's zone, today the last; outside 1 to 90 is bad_request. */
+  days: number;
+}; result: ReportNumbers };
   "stats.outlook": { params: {
   /** Headroom: that long back and as long ahead. Cost per day: the last that many days (under 1 day counts as 1). */
   range: "12h" | "24h" | "3d" | "7d" | "14d" | "30d";
@@ -516,17 +549,19 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "stats.get": { role: "member", callers: null, write: false, since: 1 },
   "spend.week": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "report.day": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
+  "report.numbers": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "stats.outlook": { role: "member", callers: null, write: false, since: 1 },
   "stats.retro": { role: "member", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "stats.get" | "spend.week" | "report.day" | "stats.outlook" | "stats.retro"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "stats.get" | "spend.week" | "report.day" | "report.numbers" | "stats.outlook" | "stats.retro"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "accounts.list": {"resource": "accounts", "feed": "accounts"},
   "accounts.discover": false,
   "stats.get": {"resource": "stats", "feed": null},
   "spend.week": {"resource": "spend_week", "feed": null},
   "report.day": {"resource": "report_day", "feed": null},
+  "report.numbers": {"resource": "report_numbers", "feed": null},
   "stats.outlook": {"resource": "outlook", "feed": null},
   "stats.retro": {"resource": "retro", "feed": null},
 };

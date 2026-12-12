@@ -202,3 +202,17 @@ func (e *Env) Between(q db.Q, from, to int64) (*Day, error) {
 	}
 	return out, rows.Err()
 }
+
+// PaidMedian is the tasks of ids that any call was charged to in spend (TaskSpend) and the median of what they cost; none is the zero Done.
+func PaidMedian(spend map[int64]*Spend, ids []int64) Done {
+	var costs []float64
+	for _, id := range ids {
+		if s := spend[id]; s != nil {
+			costs = append(costs, s.USD)
+		}
+	}
+	if len(costs) == 0 {
+		return Done{}
+	}
+	return Done{Tasks: len(costs), Median: median(costs)}
+}

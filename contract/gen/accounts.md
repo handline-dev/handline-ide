@@ -18,6 +18,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
 | `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
 | `report.day` | agent (only agent, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |
+| `report.numbers` | agent (only agent, owner) |  | `days` | `ReportNumbers` | `bad_request` |  | `report_numbers`, snapshot |
 | `stats.outlook` | member |  | `range`, `agent?` | `Outlook` | `bad_request` |  | `outlook`, snapshot |
 | `stats.retro` | member |  | `task` | `Retro` | `not_found`, `bad_request` |  | `retro`, snapshot |
 
@@ -72,6 +73,10 @@ This week's list-price spend for the Agent defaults screen: the total since Mond
 ### `report.day`
 
 A day's report: tasks finished, spend and the costliest task.
+
+### `report.numbers`
+
+The person's three numbers for each of the last days: decisions asked of them, the median cost of a finished task, and the machines that ran agent work.
 
 ### `stats.outlook`
 

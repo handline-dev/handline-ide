@@ -19,6 +19,7 @@ export const reads = {
   "stats.get": { resource: "stats" },
   "spend.week": { resource: "spend_week" },
   "report.day": { resource: "report_day" },
+  "report.numbers": { resource: "report_numbers" },
   "stats.outlook": { resource: "outlook" },
   "stats.retro": { resource: "retro" },
   "agents.list": { resource: "agents", feed: "agents" },

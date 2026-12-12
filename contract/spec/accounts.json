@@ -1628,6 +1628,105 @@
      "agents"
     ],
     "additionalProperties": false
+   },
+   "ReportNumbers": {
+    "type": "object",
+    "description": "The person's numbers per day, from what the daemon already records, oldest day first.",
+    "properties": {
+     "days": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/NumbersDay"
+      }
+     },
+     "working_machines": {
+      "type": "integer",
+      "description": "The cluster's machines set to work now."
+     }
+    },
+    "required": [
+     "days",
+     "working_machines"
+    ],
+    "additionalProperties": false
+   },
+   "NumbersDay": {
+    "type": "object",
+    "description": "One local day's numbers.",
+    "properties": {
+     "day": {
+      "type": "string",
+      "description": "The day, YYYY-MM-DD."
+     },
+     "decisions": {
+      "type": "integer",
+      "description": "Waits put on the person that day: turns pushed to them, asks to them, and, for the owner, permission prompts and agents' proposals raised. A Ready the land gate approved itself is none."
+     },
+     "by": {
+      "type": "object",
+      "description": "decisions by need, in the words requests.view counts by.",
+      "properties": {
+       "approval": {
+        "type": "integer"
+       },
+       "decision": {
+        "type": "integer"
+       },
+       "question": {
+        "type": "integer"
+       },
+       "permission": {
+        "type": "integer"
+       },
+       "proposal": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "approval",
+       "decision",
+       "question",
+       "permission",
+       "proposal"
+      ],
+      "additionalProperties": false
+     },
+     "finished": {
+      "type": "integer",
+      "description": "Tasks finished that day, not discarded, that any call was charged to."
+     },
+     "median_usd": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The median list-price cost of those tasks, children included; null with none."
+     },
+     "machines": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Machines whose agents made a call that day; null when no call names a machine."
+     }
+    },
+    "required": [
+     "day",
+     "decisions",
+     "by",
+     "finished",
+     "median_usd",
+     "machines"
+    ],
+    "additionalProperties": false
    }
   }
  },
@@ -2359,6 +2458,45 @@
    "x-write": false,
    "x-app-cache": {
     "resource": "report_day",
+    "feed": null
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-callers": [
+    "agent",
+    "owner"
+   ]
+  },
+  {
+   "name": "report.numbers",
+   "summary": "The person's three numbers for each of the last days: decisions asked of them, the median cost of a finished task, and the machines that ran agent work.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "days",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 90,
+      "description": "How many local days in the daemon's zone, today the last; outside 1 to 90 is bad_request."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/ReportNumbers"
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "report_numbers",
     "feed": null
    },
    "x-since": 1,
