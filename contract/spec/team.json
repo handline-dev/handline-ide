@@ -374,7 +374,7 @@
      },
      "display_name": {
       "type": "string",
-      "description": "What the app shows for the person."
+      "description": "What the app shows for the person; empty while they are invited and have not joined."
      },
      "handle": {
       "oneOf": [
@@ -385,7 +385,7 @@
         "type": "null"
        }
       ],
-      "description": "The word other people address them by in team mode; null in personal mode."
+      "description": "The word other people address them by (@handle), made from their name when they name themself (person.rename, person.join); null before."
      },
      "role": {
       "type": "string",
@@ -397,6 +397,17 @@
      "removed": {
       "type": "boolean",
       "description": "The owner removed them (person.remove): kept so their past words still name them, with no device and no login."
+     },
+     "invited_until": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set while they are invited and have not joined: until when their invite link works (person.invite). null once they joined, and for a person added before."
      }
     },
     "required": [
@@ -404,7 +415,8 @@
      "display_name",
      "handle",
      "role",
-     "removed"
+     "removed",
+     "invited_until"
     ]
    },
    "Workspace": {
@@ -739,16 +751,9 @@
   },
   {
    "name": "person.invite",
-   "summary": "Add a person; device.pair with their key makes the link that pairs their first device.",
+   "summary": "Invite a person: a link that joins them from anywhere, with a sign-in and their own name.",
    "paramStructure": "by-name",
    "params": [
-    {
-     "name": "display_name",
-     "required": true,
-     "schema": {
-      "type": "string"
-     }
-    },
     {
      "name": "role",
      "required": false,
@@ -780,12 +785,21 @@
       },
       "person": {
        "type": "string",
-       "description": "The new person's key."
+       "description": "The invited person's key: listed in people.list with no name until they join (invited_until)."
+      },
+      "link": {
+       "type": "string",
+       "description": "The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the cluster's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at."
+      },
+      "expires_at": {
+       "$ref": "#/components/schemas/Timestamp"
       }
      },
      "required": [
       "accepted",
-      "person"
+      "person",
+      "link",
+      "expires_at"
      ]
     }
    },
@@ -807,7 +821,197 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Adds the person with their role (member when left out). Their first device pairs with a code from device.pair given `person`: that device is theirs and acts with their role, and they pair more of their own with device.pair. A retry with the same request_id is the same person."
+   "description": "Adds the person with their role (member when left out) and no name, and makes their invite at the account server: the link opens the app, which signs in with it and joins with person.join, where the person gives their name. The owner names no one. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id is the same person, with a new link.",
+   "x-gates": [
+    "own_name",
+    "signin"
+   ]
+  },
+  {
+   "name": "person.rename",
+   "summary": "Give yourself a name: your display name and the handle made from it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "name",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "One line of 1 to 64 characters."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "accepted": {
+       "type": "boolean",
+       "const": true
+      },
+      "handle": {
+       "type": "string",
+       "description": "The handle made from the name: its ASCII letters and digits, else person; unique among people, agents, workspaces and the reserved words, with a number on a clash. A handle that is still the one the name makes is kept."
+      }
+     },
+     "required": [
+      "accepted",
+      "handle"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "rename"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "Names the person calling, and nobody else: a person changes their own name."
+  },
+  {
+   "name": "person.join",
+   "summary": "Join the cluster as the invited person this device signed in as.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "name",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The person's name, one line of 1 to 64 characters: their first device gives it, and a later one's is not read."
+     }
+    },
+    {
+     "name": "email",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The sign-in's email: only its local part is read, for a handle when the name has no ASCII letter, and it is not kept."
+     }
+    },
+    {
+     "name": "device_name",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "How this device is listed."
+     }
+    },
+    {
+     "name": "kind",
+     "required": false,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "node",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A mac's or a server's node id, as device.redeem takes it."
+     }
+    },
+    {
+     "name": "machine",
+     "required": false,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "accepted": {
+       "type": "boolean",
+       "const": true
+      },
+      "person": {
+       "type": "string",
+       "description": "The person's key."
+      },
+      "handle": {
+       "type": "string"
+      },
+      "token": {
+       "type": "string",
+       "description": "This device's token at the master, in this one reply only."
+      },
+      "device": {
+       "type": "string"
+      },
+      "node": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "relay": {
+       "type": "object",
+       "description": "The account server, this device's id there and the owner machines' public keys."
+      }
+     },
+     "required": [
+      "accepted",
+      "person",
+      "handle",
+      "token",
+      "device",
+      "node",
+      "relay"
+     ]
+    }
+   },
+   "x-role": "anonymous",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "invite"
+   ],
+   "description": "The one call besides device.redeem an unpaired caller may make, and only through the relay: the account server says which invited person the device that dials is (it signed in with their invite), and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. The person's first device names them; every device of theirs is paired as theirs, as device.redeem pairs one, and a device that joins again with the same sign-in replaces the device it joined as before. Not replayed by request_id: a retry runs again."
   },
   {
    "name": "person.set_role",
@@ -869,7 +1073,7 @@
   },
   {
    "name": "person.remove",
-   "summary": "Remove a person: their devices are revoked and their machines leave.",
+   "summary": "Remove a person: their devices are revoked, their machines leave and they leave the cluster at the account server.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -912,7 +1116,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves), the codes made for them stop working, and they can no longer log in. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`)."
+   "description": "Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`)."
   },
   {
    "name": "workspaces.list",

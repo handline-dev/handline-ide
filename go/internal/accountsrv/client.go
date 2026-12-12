@@ -128,23 +128,28 @@ type Grant struct {
 	} `json:"account"`
 	Cluster string `json:"cluster"`
 	Device  struct {
-		ID    string `json:"id"`
-		Key   string `json:"key"`
-		Owner bool   `json:"owner"`
+		ID     string `json:"id"`
+		Key    string `json:"key"`
+		Owner  bool   `json:"owner"`
+		Person string `json:"person"` // the person key of a sign-in with a person invite; "" for the account's own cluster
 	} `json:"device"`
 }
 
-// PollSignIn asks once whether the device code was approved: an *Error with authorization_pending or slow_down until it is.
-func (c *Client) PollSignIn(deviceCode, kind, encPub string) (Grant, error) {
-	return c.token(map[string]any{"device_code": deviceCode, "device": map[string]any{"kind": kind, "enc_pub": encPub}})
+// PollSignIn asks once whether the device code was approved: an *Error with authorization_pending or slow_down until it is. invite is
+// a person invite's ticket, which joins the invited cluster as that person; "" for the account's own cluster.
+func (c *Client) PollSignIn(deviceCode, kind, encPub, invite string) (Grant, error) {
+	return c.token(map[string]any{"device_code": deviceCode, "device": map[string]any{"kind": kind, "enc_pub": encPub}}, invite)
 }
 
-// FinishSignIn redeems the one-time code a browser sign-in gave the app's loopback listener.
-func (c *Client) FinishSignIn(code, kind, encPub string) (Grant, error) {
-	return c.token(map[string]any{"code": code, "device": map[string]any{"kind": kind, "enc_pub": encPub}})
+// FinishSignIn redeems the one-time code a browser sign-in gave the app's loopback listener; invite as PollSignIn's.
+func (c *Client) FinishSignIn(code, kind, encPub, invite string) (Grant, error) {
+	return c.token(map[string]any{"code": code, "device": map[string]any{"kind": kind, "enc_pub": encPub}}, invite)
 }
 
-func (c *Client) token(body map[string]any) (Grant, error) {
+func (c *Client) token(body map[string]any, invite string) (Grant, error) {
+	if invite != "" {
+		body["invite"] = invite
+	}
 	var g Grant
 	if err := c.call("POST", "/v1/signin/token", "", body, &g); err != nil {
 		return Grant{}, err
@@ -160,6 +165,7 @@ type Device struct {
 	ID     string `json:"id"`
 	Kind   string `json:"kind"`
 	Owner  bool   `json:"owner"`
+	Person string `json:"person"` // the invited person it is bound to; "" for the owner's devices
 	EncPub string `json:"enc_pub"`
 }
 
@@ -227,4 +233,29 @@ func (c *Client) RelayToken(key string) (string, int64, error) {
 	}
 	err := c.call("POST", "/v1/relay-token", key, nil, &out)
 	return out.Token, out.ExpiresAt, err
+}
+
+// Invite is a person invite for person, the cluster's own key for them (p<n>): its ticket, which a sign-in spends to join as that
+// person, and when it expires (unix seconds).
+func (c *Client) Invite(key, person string) (ticket string, expiresAt int64, err error) {
+	var out struct {
+		Ticket    string `json:"ticket"`
+		ExpiresAt int64  `json:"expires_at"`
+	}
+	if err := c.call("POST", "/v1/invites", key, map[string]any{"person": person}, &out); err != nil {
+		return "", 0, err
+	}
+	if out.Ticket == "" {
+		return "", 0, errors.New("account server: an invite with no ticket")
+	}
+	return out.Ticket, out.ExpiresAt, nil
+}
+
+// RemoveMember removes person from the cluster, and with them their devices and open invites there; one with none is no error.
+func (c *Client) RemoveMember(key, person string) error {
+	err := c.call("DELETE", "/v1/members/"+url.PathEscape(person), key, nil, nil)
+	if Is(err, "not_found") {
+		return nil
+	}
+	return err
 }

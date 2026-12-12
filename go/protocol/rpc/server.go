@@ -62,6 +62,9 @@ type Method struct {
 	// Refresh, if set, rewrites a kept reply before a retry gets it: the reply for what the write is now, not frozen at its first answer.
 	// An error is the retry's answer instead.
 	Refresh func(c *Conn, reply map[string]any) error
+	// Fresh, if set, adds to a write's reply what must never be kept (a link that carries a secret): it runs once the reply is kept,
+	// and again on each retry after Refresh. An error is the answer, and a retry runs it again.
+	Fresh func(c *Conn, reply map[string]any) error
 }
 
 // Server holds what every connection shares.
@@ -198,14 +201,16 @@ type Conn struct {
 	refusalNoted map[string]bool
 	// Remote is the peer's host on the network listener, "" elsewhere; Door is the IP of the listener's door it came through.
 	Remote, Door string
-	closeFn      func()
-	device       string // the paired device this connection hello'd with
-	deviceName   string
-	release      func()
-	wmu          sync.Mutex
-	done         chan struct{} // closed when the client is gone
-	waiting      sync.WaitGroup
-	reads        chan struct{} // a slot per read running beside the loop
+	// PeerKey is the public key (base64url) the device at the other end of a relay connection proved in its handshake; "" elsewhere.
+	PeerKey    string
+	closeFn    func()
+	device     string // the paired device this connection hello'd with
+	deviceName string
+	release    func()
+	wmu        sync.Mutex
+	done       chan struct{} // closed when the client is gone
+	waiting    sync.WaitGroup
+	reads      chan struct{} // a slot per read running beside the loop
 	// afterReply runs once the reply of the call in hand is sent; onClose when the connection ends.
 	afterReply, onClose []func()
 	// callName and callRID name the write in hand while its handler runs (see Effect); calls on a plain connection run one at a time,
@@ -293,16 +298,21 @@ func (c *Conn) KeepAlive(dead time.Duration) {
 func (c *Conn) Done() <-chan struct{} { return c.done }
 
 // Serve answers calls on tr until it ends. pid is the peer process on the local socket, 0 elsewhere.
-func (s *Server) Serve(tr Transport, pid int) { s.serve(tr, pid, "", "", nil) }
+func (s *Server) Serve(tr Transport, pid int) { s.serve(tr, pid, "", "", "", nil) }
 
 // ServeNet serves a connection of the network listener: remote is the peer's host, door the IP of the door it came through, closeConn
 // ends the connection.
 func (s *Server) ServeNet(tr Transport, remote, door string, closeConn func()) {
-	s.serve(tr, 0, remote, door, closeConn)
+	s.serve(tr, 0, remote, door, "", closeConn)
 }
 
-func (s *Server) serve(tr Transport, pid int, remote, door string, closeConn func()) {
-	c := &Conn{srv: s, tr: tr, Pid: pid, Remote: remote, Door: door, closeFn: closeConn, done: make(chan struct{}), reads: make(chan struct{}, ReadsBeside),
+// ServeRelay serves a connection through the relay door: remote is the peer's relay id, peerKey the public key it proved.
+func (s *Server) ServeRelay(tr Transport, remote, peerKey string, closeConn func()) {
+	s.serve(tr, 0, remote, RelayDoor, peerKey, closeConn)
+}
+
+func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, closeConn func()) {
+	c := &Conn{srv: s, tr: tr, Pid: pid, Remote: remote, Door: door, PeerKey: peerKey, closeFn: closeConn, done: make(chan struct{}), reads: make(chan struct{}, ReadsBeside),
 		calls: outCalls{prefix: "d"}}
 	defer func() {
 		c.calls.close()
@@ -362,7 +372,7 @@ const (
 )
 
 // admit is the network gate, before the message is even parsed into a call: a connection no device token opened
-// may call device.redeem, or hello with a token that is paired; a paired one stays only while its device does.
+// may call device.redeem, person.join through the relay, or hello with a token that is paired; a paired one stays only while its device does.
 func (c *Conn) admit(raw []byte) admission {
 	if c.device != "" {
 		if c.srv.Net.Live(c.device) {
@@ -375,6 +385,10 @@ func (c *Conn) admit(raw []byte) admission {
 			switch obj["method"] {
 			case "device.redeem":
 				return let
+			case "person.join": // the account server's word on who the device is comes only through the relay
+				if c.Door == RelayDoor {
+					return let
+				}
 			case "hello":
 				p, _ := obj["params"].(map[string]any)
 				return c.admitHello(p)
@@ -568,7 +582,7 @@ func (c *Conn) route(msg any) (routed, error) {
 		}
 		params = pm
 	}
-	if name != "hello" && name != "device.redeem" && !c.saidHello {
+	if name != "hello" && name != "device.redeem" && name != "person.join" && !c.saidHello {
 		return routed{}, BadRequestError("the first call is hello", "method", BadRequest)
 	}
 	m, found := c.srv.methods[name]

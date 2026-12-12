@@ -1,0 +1,222 @@
+package hlclient
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/relay"
+	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/protected"
+)
+
+// Invite is a person invite link read (https://handline.dev/join/<ticket>#from=&cluster=&as=): its ticket, who invites, the cluster's
+// name and the account server ("" for Handline's own).
+type Invite struct {
+	Ticket, From, Cluster, AccountServer string
+}
+
+// ReadInvite reads a person invite link; an error for anything else, a pairing link included.
+func ReadInvite(link string) (Invite, error) {
+	u, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" {
+		return Invite{}, errors.New("not an invite link")
+	}
+	ticket, ok := strings.CutPrefix(u.Path, "/join/")
+	if !ok || ticket == "" || strings.Contains(ticket, "/") {
+		return Invite{}, errors.New("not an invite link: it is https://handline.dev/join/…")
+	}
+	q, _ := url.ParseQuery(u.Fragment)
+	in := Invite{Ticket: ticket, From: q.Get("from"), Cluster: q.Get("cluster"), AccountServer: q.Get("as")}
+	if in.AccountServer != "" {
+		if err := accountsrv.Check(in.AccountServer); err != nil {
+			return Invite{}, err
+		}
+	}
+	return in, nil
+}
+
+// Joining is what a device that joins by an invite says: the person's name (read on their first device only), how the device is
+// listed, its kind and, for a mac or a server, its node id and machine.
+type Joining struct {
+	Name, DeviceName, Kind, Node, Machine string
+}
+
+// SignIn is how the joining device signs in with the invite: Code, the one-time code a browser sign-in gave the app; else a device code,
+// which Show is given to put before the person while it is asked.
+type SignIn struct {
+	Code string
+	Show func(accountsrv.DeviceCode)
+}
+
+// JoinInvite signs home in at the account server with in's ticket, which makes this device the invited person's, and joins their
+// cluster over the relay as them (person.join), naming them on their first device. What it answers is kept in home's protected store as
+// Join keeps a join; the person's handle is answered too.
+func JoinInvite(home string, in Invite, s SignIn, j Joining) (joined.Master, string, error) {
+	if protected.InAgentSession() { // before the invite is spent: its key could not be kept
+		return joined.Master{}, "", protected.ErrNotTheFounder
+	}
+	server := in.AccountServer
+	if server == "" {
+		server = accountsrv.Production
+	}
+	if k, ok := accountsrv.Load(home); ok {
+		return rejoin(home, k, j)
+	}
+	key, err := accountsrv.StaticKey(home)
+	if err != nil {
+		return joined.Master{}, "", err
+	}
+	g, err := signInInvited(accountsrv.New(server), in.Ticket, kindAt(j.Kind), relay.EncodeKey(key.Public), s)
+	if err != nil {
+		return joined.Master{}, "", err
+	}
+	if g.Device.Person == "" {
+		return joined.Master{}, "", errors.New("the account server joined this device to no invited person")
+	}
+	k := accountsrv.Kept{Server: server, Cluster: g.Cluster, Device: g.Device.ID, Key: g.Device.Key, Email: g.Account.Email}
+	if err := accountsrv.Save(home, k); err != nil {
+		return joined.Master{}, "", err
+	}
+	return joinWith(home, k, j)
+}
+
+// rejoin is a join on a home that is signed in already: one that signed in with an invite and whose join was not answered joins with
+// that sign-in again (the invite is spent); a home signed in to a cluster of its own, or joined already, is refused, so neither loses
+// what it has.
+func rejoin(home string, k accountsrv.Kept, j Joining) (joined.Master, string, error) {
+	if k.Owner {
+		return joined.Master{}, "", errors.New("signed in to a cluster of its own already: open the invite in the Handline app, which joins it beside that one")
+	}
+	if _, ok := joined.Of(home); ok {
+		return joined.Master{}, "", errors.New("joined a cluster already")
+	}
+	return joinWith(home, k, j)
+}
+
+// joinWith joins the cluster of k, an invited person's sign-in, through the relay to its owner machines.
+func joinWith(home string, k accountsrv.Kept, j Joining) (joined.Master, string, error) {
+	server := k.Server
+	ds, err := accountsrv.New(server).Devices(k.Key)
+	if err != nil {
+		return joined.Master{}, "", fmt.Errorf("signed in, but the cluster's owner machines were not read: %w", err)
+	}
+	var keys []string
+	for _, dv := range ds {
+		if dv.Owner && dv.EncPub != "" {
+			keys = append(keys, dv.EncPub)
+		}
+	}
+	if len(keys) == 0 {
+		return joined.Master{}, "", errors.New("the cluster has no owner machine on the relay: its owner's Mac signs in first")
+	}
+	return joinAsInvited(home, server, k, keys, k.Email, j)
+}
+
+// kindAt is the account server's kind for a device kind: a phone, else a desktop.
+func kindAt(kind string) string {
+	if kind == "ios" || kind == "android" {
+		return "phone"
+	}
+	return "desktop"
+}
+
+// signInInvited is the account server's grant for a sign-in with the invite ticket: at once with s.Code, else by a device code shown
+// with s.Show and asked every interval until the person approves, refuses or it expires.
+func signInInvited(c *accountsrv.Client, ticket, kind, pub string, s SignIn) (accountsrv.Grant, error) {
+	if s.Code != "" {
+		return c.FinishSignIn(s.Code, kind, pub, ticket)
+	}
+	dc, err := c.StartSignIn(kind)
+	if err != nil {
+		return accountsrv.Grant{}, err
+	}
+	if s.Show != nil {
+		s.Show(dc)
+	}
+	every := time.Duration(max(dc.Interval, 1)) * time.Second
+	until := time.Now().Add(time.Duration(max(dc.ExpiresIn, 60)) * time.Second)
+	for time.Now().Before(until) {
+		time.Sleep(every)
+		g, err := c.PollSignIn(dc.DeviceCode, kind, pub, ticket)
+		switch {
+		case accountsrv.Is(err, "authorization_pending"):
+		case accountsrv.Is(err, "slow_down"):
+			every += 5 * time.Second
+		case err == nil || accountsrv.Refused(err):
+			return g, err
+		}
+	}
+	return accountsrv.Grant{}, errors.New("the sign-in expired: open the invite link again")
+}
+
+// joinAsInvited calls person.join at the master over the relay, sealed to the owner machines' keys, and keeps the token it answers.
+func joinAsInvited(home, server string, k accountsrv.Kept, keys []string, email string, j Joining) (joined.Master, string, error) {
+	key, err := accountsrv.StaticKey(home)
+	if err != nil {
+		return joined.Master{}, "", err
+	}
+	tokens := &accountsrv.Tokens{C: accountsrv.New(server), Key: k.Key}
+	d := &relay.Dialer{Base: server, Token: tokens.Get, Key: key, Keys: func() [][]byte { return decodeKeys(keys) }}
+	defer d.Close()
+	ws, err := dialOver(d, "/rpc", nil)
+	if err != nil {
+		return joined.Master{}, "", err
+	}
+	defer ws.Close()
+	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "person.join", "params": map[string]any{
+		"name": j.Name, "email": email, "device_name": j.DeviceName, "kind": j.Kind, "node": j.Node, "machine": j.Machine,
+		"request_id": "join-" + k.Device + "-" + fmt.Sprint(time.Now().UnixNano())}}
+	_ = ws.SetWriteDeadline(time.Now().Add(RelayWait))
+	if err := ws.WriteJSON(req); err != nil {
+		return joined.Master{}, "", err
+	}
+	_ = ws.SetReadDeadline(time.Now().Add(RelayWait))
+	var reply struct {
+		Result struct {
+			Handle string `json:"handle"`
+			Token  string `json:"token"`
+			Device string `json:"device"`
+			Node   string `json:"node"`
+		} `json:"result"`
+		Error *struct {
+			Message string         `json:"message"`
+			Data    map[string]any `json:"data"`
+		} `json:"error"`
+	}
+	lost := func(err error) (joined.Master, string, error) {
+		return joined.Master{}, "", fmt.Errorf("%w: join again", err)
+	}
+	if err := ws.ReadJSON(&reply); err != nil {
+		return lost(err)
+	}
+	if reply.Error != nil {
+		reason, _ := reply.Error.Data["reason"].(string)
+		if reason == "" {
+			reason = reply.Error.Message
+		}
+		return joined.Master{}, "", errors.New(reason)
+	}
+	r := reply.Result
+	if r.Token == "" || r.Device == "" {
+		return lost(errors.New("the master answered no token"))
+	}
+	if r.Node != "" && r.Node != j.Node {
+		if err := joined.KeepNodeID(home, r.Node); err != nil {
+			return lost(err)
+		}
+	}
+	if _, ok := joined.BoardOf(home); !ok {
+		if err := joined.KeepBoard(home, joined.OwnBoard); err != nil {
+			return lost(err)
+		}
+	}
+	m := joined.Master{Token: r.Token, Device: r.Device, Keys: keys, At: time.Now().Unix()}
+	if err := joined.Keep(home, m); err != nil {
+		return lost(err)
+	}
+	return m, r.Handle, nil
+}

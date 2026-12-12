@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -18,8 +17,23 @@ var nodeID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 // lends are the kinds that lend their machine: they redeem with its node id and are On or Off.
 var lends = map[string]bool{"mac": true, "server": true}
 
-// personOf is the person a caller is: a person's own key, or a device's person; "" for an agent or no one.
-func personOf(c *rpc.Conn) string {
+// JoinShape is what a joining device says it is, read as device.redeem reads it: a kind this daemon does not know is none, a mac or a
+// server names its node id and nothing else does, and only a machine names its hardware (one unreadable is none).
+func JoinShape(kind, node, machine string) (string, string, error) {
+	if !kinds[kind] {
+		kind = "" // a kind this daemon does not know is kept as none, so a newer client still pairs
+	}
+	if lends[kind] != (node != "") || !nodeID.MatchString(node) && node != "" {
+		return "", "", rpc.BadRequestError("node is the machine's node id, given by a mac or a server and by nothing else", "node", rpc.InvalidParams)
+	}
+	if node == "" || !nodeID.MatchString(machine) {
+		machine = "" // only a machine names one; one this daemon cannot read is kept as none
+	}
+	return kind, machine, nil
+}
+
+// PersonOf is the person a caller is: a person's own key, or a device's person; "" for an agent or no one.
+func PersonOf(c *rpc.Conn) string {
 	switch c.Caller.Kind {
 	case "person":
 		return c.Caller.Key
@@ -61,18 +75,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 				return nil, rpc.BadRequestError("host is one of connection.addresses", "host", rpc.InvalidParams)
 			}
 		}
-		person := personOf(c)
-		if v, has := p["person"]; has { // the owner makes the link of a person they invited
-			k, _ := v.(string)
-			if actor.KindOf(k) != actor.Person {
-				return nil, rpc.BadRequestError("person is a person's key (p<n>)", "person", rpc.InvalidParams)
-			}
-			if k != person && c.Caller.Role != "owner" {
-				return nil, rpc.Refused("a member pairs only their own devices", "person", "")
-			}
-			person = k
-		}
-		code, expires, door, pairing, ok := m.PairOn(ttl, host, person)
+		code, expires, door, pairing, ok := m.PairOn(ttl, host, PersonOf(c))
 		if !ok && host != "" {
 			return nil, rpc.Refused("no door can serve "+host+": choose one of connection.addresses", "network", "")
 		} else if !ok {
@@ -95,16 +98,11 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, pairingRefused()
 		}
 		kind, _ := p["kind"].(string)
-		if !kinds[kind] {
-			kind = "" // a kind this daemon does not know is kept as none, so a newer client still pairs
-		}
 		node, _ := p["node"].(string)
-		if lends[kind] != (node != "") || !nodeID.MatchString(node) && node != "" {
-			return nil, rpc.BadRequestError("node is the machine's node id, given by a mac or a server and by nothing else", "node", rpc.InvalidParams)
-		}
 		machine, _ := p["machine"].(string)
-		if node == "" || !nodeID.MatchString(machine) {
-			machine = "" // only a machine names one; one this daemon cannot read is kept as none
+		kind, machine, err := JoinShape(kind, node, machine)
+		if err != nil {
+			return nil, err
 		}
 		replaces, _ := p["replaces"].(string)
 		token, d, pairing, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: kind, Node: node, Machine: machine,
@@ -143,7 +141,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if m == nil {
 			return nil, rpc.NotFoundError("no such device: " + id)
 		}
-		if c.Caller.Role != "owner" && !m.Owns(id, personOf(c)) {
+		if c.Caller.Role != "owner" && !m.Owns(id, PersonOf(c)) {
 			return nil, rpc.Refused("a member revokes only their own devices", "person", "")
 		}
 		found, err := m.Revoke(id)
@@ -167,7 +165,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if m == nil || m.MakeMaster == nil {
 			return nil, off()
 		}
-		if !m.Owns(id, personOf(c)) {
+		if !m.Owns(id, PersonOf(c)) {
 			return nil, rpc.Refused("only the person whose device it is makes it the master", "person", "")
 		}
 		if err := m.MakeMaster(id); err != nil {
@@ -211,7 +209,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			self, _ := c.Caller.Info["device"].(string)
 			mine := "" // the owner sees everyone's, a member their own
 			if c.Caller.Role != "owner" {
-				mine = personOf(c)
+				mine = PersonOf(c)
 			}
 			if list, err = m.List(self, mine); err != nil {
 				return nil, err

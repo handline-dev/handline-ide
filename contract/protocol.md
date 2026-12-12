@@ -20,7 +20,7 @@ The first call is hello. Compatibility: adding a method or field never changes p
 
 ## Roles
 
-Order: anonymous < agent < member < owner. x-role on a method is the lowest role that may call it. Roles are proven, not assumed. owner: the connection said hello with the founder key and it matches (a Unix-socket peer being the same user proves nothing, because agents run as that user). agent: the peer pid verifies against a recorded session. member: a paired device of a person with role member (person.invite, person.set_role). A paired device acts with its person's role, so the owner's local callers and devices are owner. Anything else is anonymous: on the Unix socket it may call only hello and device.redeem; on the network listener it is unpaired and may call only device.redeem (see Framing, network). A call below its role is refused, gate `role`. session.keys acts at a shell prompt as they do anywhere in the pane: only a paired device can connect to the network listener and an unpaired caller gets no data, so a shell is within what a paired device may reach.
+Order: anonymous < agent < member < owner. x-role on a method is the lowest role that may call it. Roles are proven, not assumed. owner: the connection said hello with the founder key and it matches (a Unix-socket peer being the same user proves nothing, because agents run as that user). agent: the peer pid verifies against a recorded session. member: a paired device of a person with role member (person.invite, person.join, person.set_role). A paired device acts with its person's role, so the owner's local callers and devices are owner. Anything else is anonymous: on the Unix socket it may call only hello and device.redeem; on the network listener it is unpaired and may call only device.redeem, and person.join through the relay (see Framing, network). A call below its role is refused, gate `role`. session.keys acts at a shell prompt as they do anywhere in the pane: only a paired device can connect to the network listener and an unpaired caller gets no data, so a shell is within what a paired device may reach.
 
 ## Errors
 
@@ -48,7 +48,7 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 | `unsupported` | The host or the format cannot do it: a resize on a host that cannot, bytes on a terminal whose host serves only text. The typing and terminal methods for an agent it runs as a structured session. |
 | `not_self` | The agent named is not the caller's own session. |
 | `attempt_limit` | Too many wrong pairing codes: five wrong tries kill a code, and five wrong codes in ten minutes from one address refuse device.redeem from it for fifteen minutes. |
-| `unpaired` | A network connection with no valid device token called anything but device.redeem. The reply is always message "refused" and reason "not paired": no data, no method list, no version, no hint. A revoked token is refused the same way, and its connections are closed. |
+| `unpaired` | A network connection with no valid device token called anything but device.redeem or person.join. The reply is always message "refused" and reason "not paired": no data, no method list, no version, no hint. A revoked token is refused the same way, and its connections are closed. |
 | `device` | device.push_token: the connection is no paired device (the local socket, an agent), so it has no row to keep a push token on. |
 | `pairing_code` | device.redeem: the code is wrong, expired or already used. The reply does not say which. |
 | `proposal_changed` | proposal.decide: the proposal changed after the caller read it (its `subject` is no longer the one handed in). Checked after the settled check. Nothing was done; the refusal's `proposal` is the proposal as it is now, to be read and decided again. |
@@ -96,7 +96,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [repos](gen/repos.md): 18 methods
 - [screen](gen/screen.md): 8 methods
 - [tasks](gen/tasks.md): 39 methods
-- [team](gen/team.md): 18 methods
+- [team](gen/team.md): 20 methods
 - [terminal](gen/terminal.md): 9 methods
 - [webtab](gen/webtab.md): 14 methods
 

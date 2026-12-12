@@ -102,10 +102,10 @@ func TestSignInPollsUntilApprovedAndTheDeviceCallsCarryTheKey(t *testing.T) {
 	if err != nil || d.UserCode != "ABCD" {
 		t.Fatalf("%+v %v", d, err)
 	}
-	if _, err := c.PollSignIn(d.DeviceCode, "desktop", "PUB"); !Is(err, "authorization_pending") {
+	if _, err := c.PollSignIn(d.DeviceCode, "desktop", "PUB", ""); !Is(err, "authorization_pending") {
 		t.Fatalf("first poll: %v", err)
 	}
-	g, err := c.PollSignIn(d.DeviceCode, "desktop", "PUB")
+	g, err := c.PollSignIn(d.DeviceCode, "desktop", "PUB", "")
 	if err != nil || g.Device.Key != "hld_k" || !g.Device.Owner || g.Cluster != "c1" {
 		t.Fatalf("%+v %v", g, err)
 	}

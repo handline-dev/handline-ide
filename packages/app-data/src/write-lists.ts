@@ -6,8 +6,8 @@ export const NOT_FOR_STRUCTURED = ['session.input', 'session.keys', 'input.take'
 /** What goes at once, outside its agent's queue of writes: a Stop does not wait for the wake or message still out. */
 export const AT_ONCE: ReadonlySet<string> = new Set(['session.interrupt']);
 
-/** The pairing writes run outside the cache: the redeem before hello, from the pair flow; the push token once paired, from the OS. */
-export const PAIRING = ['device.redeem', 'device.push_token'] as const;
+/** The pairing writes run outside the cache: the redeem and an invited device's join before hello; the push token once paired, from the OS. */
+export const PAIRING = ['device.redeem', 'person.join', 'device.push_token'] as const;
 
 /** Agent commands: an agent sends these, the UI never does. Guard test 2 reads this list. */
 export const NOT_FROM_UI = [

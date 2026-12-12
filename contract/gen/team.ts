@@ -138,13 +138,15 @@ export type ProposalArgs = {
 export type Person = {
   /** p<n>. */
   key: string;
-  /** What the app shows for the person. */
+  /** What the app shows for the person; empty while they are invited and have not joined. */
   display_name: string;
-  /** The word other people address them by in team mode; null in personal mode. */
+  /** The word other people address them by (@handle), made from their name when they name themself (person.rename, person.join); null before. */
   handle: string | null;
   role: "owner" | "member";
   /** The owner removed them (person.remove): kept so their past words still name them, with no device and no login. */
   removed: boolean;
+  /** Set while they are invited and have not joined: until when their invite link works (person.invite). null once they joined, and for a person added before. */
+  invited_until: Timestamp | null;
 };
 
 export type Workspace = {
@@ -215,14 +217,49 @@ export interface TeamMethods {
     people: Person[];
   } };
   "person.invite": { params: {
-  display_name: string;
   /** member when left out. */
   role?: "owner" | "member";
   request_id: RequestId;
 }; result: {
     accepted: true;
-    /** The new person's key. */
+    /** The invited person's key: listed in people.list with no name until they join (invited_until). */
     person: string;
+    /** The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the cluster's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at. */
+    link: string;
+    expires_at: Timestamp;
+  } };
+  "person.rename": { params: {
+  /** One line of 1 to 64 characters. */
+  name: string;
+  request_id: RequestId;
+}; result: {
+    accepted: true;
+    /** The handle made from the name: its ASCII letters and digits, else person; unique among people, agents, workspaces and the reserved words, with a number on a clash. A handle that is still the one the name makes is kept. */
+    handle: string;
+  } };
+  "person.join": { params: {
+  /** The person's name, one line of 1 to 64 characters: their first device gives it, and a later one's is not read. */
+  name?: string;
+  /** The sign-in's email: only its local part is read, for a handle when the name has no ASCII letter, and it is not kept. */
+  email?: string;
+  /** How this device is listed. */
+  device_name: string;
+  kind?: string;
+  /** A mac's or a server's node id, as device.redeem takes it. */
+  node?: string;
+  machine?: string;
+  request_id: RequestId;
+}; result: {
+    accepted: true;
+    /** The person's key. */
+    person: string;
+    handle: string;
+    /** This device's token at the master, in this one reply only. */
+    token: string;
+    device: string;
+    node: string | null;
+    /** The account server, this device's id there and the owner machines' public keys. */
+    relay: { [key: string]: unknown };
   } };
   "person.set_role": { params: {
   /** The person's key, p<n>. */
@@ -343,6 +380,8 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "proposal.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "people.list": { role: "agent", callers: null, write: false, since: 1 },
   "person.invite": { role: "owner", callers: null, write: true, since: 1 },
+  "person.rename": { role: "member", callers: null, write: true, since: 1 },
+  "person.join": { role: "anonymous", callers: null, write: true, since: 1 },
   "person.set_role": { role: "owner", callers: null, write: true, since: 1 },
   "person.remove": { role: "owner", callers: null, write: true, since: 1 },
   "workspaces.list": { role: "agent", callers: null, write: false, since: 1 },
@@ -369,10 +408,12 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "workspaces.list" | "worksp
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.set_role" | "person.remove" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.join" | "person.set_role" | "person.remove" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "person.invite": {"kind": "decided", "label": "invite"},
+  "person.rename": {"kind": "decided", "label": "rename"},
+  "person.join": false,
   "person.set_role": {"kind": "decided", "label": "change role"},
   "person.remove": {"kind": "decided", "label": "remove"},
   "workspace.create": {"kind": "decided", "label": "create workspace"},

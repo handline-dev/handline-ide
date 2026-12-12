@@ -178,6 +178,7 @@ var layer = map[string]int{
 	"deskrpc":              4,
 	"rpctest":              3,
 	"pausewrites":          4,
+	"peoplewrites":         4,
 	"proposalwrites":       4,
 	"reads":                4,
 	"settingsreg":          4,

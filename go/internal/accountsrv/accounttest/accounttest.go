@@ -18,10 +18,14 @@ import (
 // anyDevice and ownerOnly are who may make a call: any device of the cluster, or an owner machine only.
 const anyDevice, ownerOnly = false, true
 
+// notOwner is a device that is no owner machine.
+const notOwner = false
+
 // Device is a device as the server keeps it.
 type Device struct {
 	ID, Kind, Key, EncPub string
 	Owner                 bool
+	Person                string // the invited person a sign-in with their invite bound it to
 }
 
 // Server is the account server and its relay.
@@ -36,11 +40,12 @@ type Server struct {
 	next    int
 	devices map[string]*Device // by id
 	tickets map[string]bool
+	invites map[string]string // person invite ticket -> person key
 }
 
 // Start serves an account server until Close.
 func Start() *Server {
-	s := &Server{Relay: relaytest.New(), devices: map[string]*Device{}, tickets: map[string]bool{}}
+	s := &Server{Relay: relaytest.New(), devices: map[string]*Device{}, tickets: map[string]bool{}, invites: map[string]string{}}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/relay", s.Relay)
 	mux.HandleFunc("POST /v1/signin/device", func(w http.ResponseWriter, r *http.Request) {
@@ -53,18 +58,27 @@ func Start() *Server {
 				Kind   string `json:"kind"`
 				EncPub string `json:"enc_pub"`
 			} `json:"device"`
+			Invite string `json:"invite"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
-		owner := b.Device.Kind == "desktop"    // a desktop that signs in is an owner machine
+		if b.Invite != "" {
+			s.invited(w, b.Invite, b.Device.Kind, b.Device.EncPub)
+			return
+		}
+		owner := b.Device.Kind == "desktop" // a desktop that signs in is an owner machine
 		d := s.add(b.Device.Kind, owner, b.Device.EncPub)
 		reply(w, 200, map[string]any{"account": map[string]any{"id": "acct1", "email": "owner@example.com"}, "cluster": "c1",
-			"device": map[string]any{"id": d.ID, "key": d.Key, "owner": d.Owner}})
+			"device": map[string]any{"id": d.ID, "key": d.Key, "owner": d.Owner, "person": nil}})
 	})
 	mux.HandleFunc("GET /v1/devices", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, _ *Device) {
 		s.mu.Lock()
 		out := []map[string]any{}
 		for _, d := range s.devices {
-			out = append(out, map[string]any{"id": d.ID, "kind": d.Kind, "owner": d.Owner, "enc_pub": d.EncPub})
+			var person any
+			if d.Person != "" {
+				person = d.Person
+			}
+			out = append(out, map[string]any{"id": d.ID, "kind": d.Kind, "owner": d.Owner, "person": person, "enc_pub": d.EncPub})
 		}
 		s.mu.Unlock()
 		reply(w, 200, map[string]any{"devices": out})
@@ -98,6 +112,7 @@ func Start() *Server {
 		s.mu.Unlock()
 		reply(w, 201, map[string]any{"ticket": t, "expires_at": time.Now().Add(15 * time.Minute).Unix()})
 	}))
+	s.people(mux)
 	mux.HandleFunc("POST /v1/tickets/redeem", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Ticket string `json:"ticket"`
@@ -131,6 +146,62 @@ func Start() *Server {
 	}))
 	s.URL = s.srv.URL
 	return s
+}
+
+// people serves a cluster's people: person invites, and removing a person with their devices and invites.
+func (s *Server) people(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/invites", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		var b struct {
+			Person string `json:"person"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
+		s.mu.Lock()
+		s.next++
+		t := fmt.Sprintf("inv%d", s.next)
+		s.invites[t] = b.Person
+		s.mu.Unlock()
+		reply(w, 201, map[string]any{"ticket": t, "expires_at": time.Now().Add(7 * 24 * time.Hour).Unix()})
+	}))
+	mux.HandleFunc("DELETE /v1/members/{person}", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		person := r.PathValue("person")
+		s.mu.Lock()
+		found := false
+		for id, d := range s.devices {
+			if d.Person == person {
+				delete(s.devices, id)
+				found = true
+			}
+		}
+		for t, p := range s.invites {
+			if p == person {
+				delete(s.invites, t)
+			}
+		}
+		s.mu.Unlock()
+		if !found {
+			reply(w, 404, map[string]any{"error": "not_found"})
+			return
+		}
+		w.WriteHeader(204)
+	}))
+}
+
+// invited answers a sign-in with a person invite: a device of the invited person, no owner machine; the invite is spent either way.
+func (s *Server) invited(w http.ResponseWriter, invite, kind, encPub string) {
+	s.mu.Lock()
+	person, ok := s.invites[invite]
+	delete(s.invites, invite)
+	s.mu.Unlock()
+	if !ok {
+		reply(w, 400, map[string]any{"error": "invalid_invite"})
+		return
+	}
+	d := s.add(kind, notOwner, encPub)
+	s.mu.Lock()
+	d.Person = person
+	s.mu.Unlock()
+	reply(w, 200, map[string]any{"account": map[string]any{"id": "acct-" + person, "email": "mina.k@example.com"}, "cluster": "c1",
+		"device": map[string]any{"id": d.ID, "key": d.Key, "owner": false, "person": person}})
 }
 
 // Close stops the server.

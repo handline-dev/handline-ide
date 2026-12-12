@@ -459,7 +459,12 @@ func (n *netDoors) serveRPC(l *networkListener, up *websocket.Upgrader, door str
 			return
 		}
 		defer l.drop(c)
-		n.rs.ServeNet(traffic.Wrap(rpc.NewWSTransport(ws), &n.d.traffic, n.d.deviceKind), remoteHost(r.RemoteAddr), door, func() { ws.Close() })
+		tr := traffic.Wrap(rpc.NewWSTransport(ws), &n.d.traffic, n.d.deviceKind)
+		if k, ok := c.(interface{ PeerKey() []byte }); ok && door == rpc.RelayDoor {
+			n.rs.ServeRelay(tr, remoteHost(r.RemoteAddr), relay.EncodeKey(k.PeerKey()), func() { ws.Close() })
+			return
+		}
+		n.rs.ServeNet(tr, remoteHost(r.RemoteAddr), door, func() { ws.Close() })
 	}
 }
 

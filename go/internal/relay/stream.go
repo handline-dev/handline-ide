@@ -149,6 +149,9 @@ func (c *stream) Close() error {
 func (c *stream) LocalAddr() net.Addr  { return Addr{Device: c.s.ep.self()} }
 func (c *stream) RemoteAddr() net.Addr { return Addr{Device: c.s.peer} }
 
+// PeerKey is the static public key the device at the other end proved in the session's handshake.
+func (c *stream) PeerKey() []byte { return c.s.Static }
+
 func (c *stream) SetDeadline(t time.Time) error {
 	return c.SetReadDeadline(t)
 }

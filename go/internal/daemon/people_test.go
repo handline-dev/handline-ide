@@ -1,30 +1,50 @@
 package daemon
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/accountsrv/accounttest"
+	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/devices"
 )
 
 func rpcAs(c *wsClient, method, params string) map[string]any {
 	return c.ask(`{"jsonrpc":"2.0","id":9,"method":"` + method + `","params":` + params + `}`)
 }
 
-// The owner invites Kim and pairs her first device; it acts as a member: it sees only Kim's devices, pairs and lends a machine of Kim's
+// member is a person put straight on the board, named name, with a code that pairs a device of theirs: for a test that needs a member
+// and not the invite, which needs the account server and the relay.
+func member(t *testing.T, d *Daemon, name string) (key, code string) {
+	t.Helper()
+	res, err := d.db.Exec("INSERT INTO people(display_name, handle, role, created_at) VALUES(?, ?, 'member', 0)", name, strings.ToLower(name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key = actor.Key(actor.Person, id)
+	code, _, _ = d.dev.PairAt(time.Minute, devices.Door{}, key)
+	return key, code
+}
+
+// Kim, a member, pairs her first device; it acts as a member: it sees only Kim's devices, pairs and lends a machine of Kim's
 // own, and is refused what is the owner's. A role change closes her connections, the founder stays an owner, and removing Kim closes
 // her connections, ends her token, takes her machine out of the cluster, ends any code made for her, and keeps her in people.list as removed.
-func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
+func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
 	ownerDev := joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)
 	owner := helloAs(t, d, ownerDev["token"].(string))
 
-	kimKey := rpcAs(owner, "person.invite", `{"display_name":"Kim","request_id":"inv-kim"}`)["result"].(map[string]any)["person"].(string)
-	if again := rpcAs(owner, "person.invite", `{"display_name":"Kim","request_id":"inv-kim"}`)["result"].(map[string]any); kimKey == "p1" ||
-		again["person"] != kimKey {
-		t.Fatalf("invite %s, its retry %v", kimKey, again)
-	}
-	link := rpcAs(owner, "device.pair", `{"person":"`+kimKey+`","request_id":"kim-link"}`)["result"].(map[string]any)
-	kimDev := joinAs(t, d, link["code"].(string), "kim-phone", "ios", "")["result"].(map[string]any)
+	kimKey, code := member(t, d, "Kim")
+	kimDev := joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)
 	kim := helloAs(t, d, kimDev["token"].(string))
 
 	list := rpcAs(kim, "devices.list", `{}`)["result"].(map[string]any)["devices"].([]any)
@@ -35,9 +55,8 @@ func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 		t.Fatalf("the owner sees: %v", all)
 	}
 	for _, refused := range []struct{ method, params, gate string }{
-		{"person.invite", `{"display_name":"Lee","request_id":"inv-lee"}`, "role"},
+		{"person.invite", `{"request_id":"inv-lee"}`, "role"},
 		{"device.revoke", `{"device":"` + ownerDev["device"].(string) + `","request_id":"rv"}`, "person"},
-		{"device.pair", `{"person":"p1","request_id":"kim-for-p1"}`, "person"},
 		{"shell.open", `{"request_id":"sh"}`, "role"},
 		{"task.redo", `{"task":1,"note":"again","request_id":"ok"}`, "role"},
 	} {
@@ -69,7 +88,7 @@ func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 	}
 	rpcAs(owner, "person.set_role", `{"person":"`+kimKey+`","role":"member","request_id":"demote-kim"}`)
 	kim = helloAs(t, d, kimDev["token"].(string))
-	late := rpcAs(owner, "device.pair", `{"person":"`+kimKey+`","request_id":"kim-late"}`)["result"].(map[string]any)["code"].(string)
+	late, _, _ := d.dev.PairAt(time.Minute, devices.Door{}, kimKey)
 	if r := rpcAs(owner, "person.remove", `{"person":"`+kimKey+`","request_id":"rm-kim"}`); r["result"] == nil {
 		t.Fatalf("remove: %v", r)
 	}
@@ -93,4 +112,134 @@ func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 	if r := joinAs(t, d, late, "kim-tablet", "ios", ""); gate(r) != "pairing_code" {
 		t.Fatalf("a code made for Kim paired after she was removed: %v", r)
 	}
+}
+
+// An invite needs the inviting person's own name first, and a master signed in at the account server.
+func TestAnInviteAsksTheInvitersNameAndASignIn(t *testing.T) {
+	d := startNet(t)
+	code, _, _ := d.dev.Pair(time.Minute)
+	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	if r := rpcAs(owner, "person.invite", `{"request_id":"inv"}`); gate(r) != "own_name" {
+		t.Fatalf("an invite before the owner named themself: %v", r)
+	}
+	if r := rpcAs(owner, "person.rename", `{"name":" ","request_id":"blank"}`); r["error"] == nil {
+		t.Fatalf("a blank name: %v", r)
+	}
+	if r := rpcAs(owner, "person.rename", `{"name":"Sam Lee","request_id":"me"}`)["result"].(map[string]any); r["handle"] != "sam-lee" {
+		t.Fatalf("rename: %v", r)
+	}
+	if r := rpcAs(owner, "person.invite", `{"request_id":"inv2"}`); gate(r) != "signin" {
+		t.Fatalf("an invite from a master not signed in: %v", r)
+	}
+}
+
+// inviteLink is the link of an invite the owner makes, checked: it names the inviter, a retry is the same person with a new link, the
+// person is listed with no name until they join, and the link, which carries its ticket, is never kept in the database.
+func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
+	t.Helper()
+	rpcAs(owner, "person.rename", `{"name":"Sam Lee","request_id":"me"}`)
+	inv := rpcAs(owner, "person.invite", `{"request_id":"inv"}`)["result"].(map[string]any)
+	again := rpcAs(owner, "person.invite", `{"request_id":"inv"}`)["result"].(map[string]any)
+	link, _ := inv["link"].(string)
+	if inv["person"] != "p2" || again["person"] != "p2" || again["link"] == link || !strings.HasPrefix(link, JoinPage) ||
+		!strings.Contains(link, "#") || !strings.Contains(link, "from=Sam+Lee") || inv["expires_at"] == nil {
+		t.Fatalf("invite %v, its retry %v", inv, again)
+	}
+	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
+	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil || p["handle"] != nil {
+		t.Fatalf("the invited person before they joined: %v", p)
+	}
+	var kept, links int
+	if err := d.db.QueryRow("SELECT COUNT(*), COUNT(CASE WHEN reply LIKE '%join/%' THEN 1 END) FROM rpc_replies WHERE method = 'person.invite'").
+		Scan(&kept, &links); err != nil || kept != 1 || links != 0 {
+		t.Fatalf("the invite's reply kept %d times, %d with its link, which carries its ticket (%v)", kept, links, err)
+	}
+	return link
+}
+
+// joinRefusals are the joins refused once Mina joined from home with in: the same device again, a machine signed in to a cluster of
+// its own, and a device whose relay key is not the one the account server keeps.
+func joinRefusals(t *testing.T, d *Daemon, home string, in hlclient.Invite) {
+	t.Helper()
+	if _, _, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "ios"}); err == nil {
+		t.Fatal("a device joined a second time")
+	}
+	if _, _, err := hlclient.JoinInvite(d.cfg.Home, in, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "mac"}); err == nil ||
+		!strings.Contains(err.Error(), "cluster of its own") {
+		t.Fatalf("a machine signed in to its own cluster joined another: %v", err)
+	}
+	k, _ := accountsrv.Load(home)
+	if _, _, err := d.invited(k.Device, "not-its-key"); err == nil {
+		t.Fatal("a device that proved another key than the account server keeps joined as the invited person")
+	}
+}
+
+// The owner invites a person by a link and names no one; the person signs in with it and joins over the relay with their name, which
+// makes their handle; they rename themself and nobody else; removing them takes them out at the account server, ends their device,
+// and gives the turn they held to the owner who removed them.
+func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
+	d, as := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ := d.dev.Pair(time.Minute)
+	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	link := inviteLink(t, d, owner)
+	if r := rpcAs(owner, "person.join", `{"name":"x","device_name":"x","request_id":"j"}`); gate(r) != "invite" {
+		t.Fatalf("person.join outside the relay: %v", r)
+	}
+	home := t.TempDir()
+	in, err := hlclient.ReadInvite(link)
+	if err != nil || in.AccountServer != as.URL {
+		t.Fatalf("read %+v: %v", in, err)
+	}
+	m, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "김민아", DeviceName: "mina-phone", Kind: "ios"})
+	if err != nil || handle != "mina-k" { // no ASCII letter in the name: the sign-in's email, mina.k@
+		t.Fatalf("join: %q %v", handle, err)
+	}
+	mina := helloAs(t, d, m.Token)
+	joinRefusals(t, d, home, in)
+	if list := rpcAs(mina, "devices.list", `{}`)["result"].(map[string]any)["devices"].([]any); len(list) != 1 ||
+		list[0].(map[string]any)["person"] != "p2" || list[0].(map[string]any)["role"] != "member" {
+		t.Fatalf("Mina's devices: %v", list)
+	}
+	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
+	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" || p["invited_until"] != nil {
+		t.Fatalf("Mina once joined: %v", p)
+	}
+	if r := rpcAs(mina, "person.rename", `{"name":"Sam Lee","request_id":"rn"}`)["result"].(map[string]any); r["handle"] != "sam-lee-2" {
+		t.Fatalf("a name whose handle is taken: %v", r)
+	}
+	if r := rpcAs(mina, "person.rename", `{"name":"Sam Lee","person":"p1","request_id":"rn-owner"}`)["result"].(map[string]any); r["handle"] != "sam-lee-2" {
+		t.Fatalf("a rename names the caller only: %v", r)
+	}
+	removeMina(t, d, as, owner, mina)
+}
+
+// removeMina removes Mina while she holds the turn on an open task: her connection closes, the turn goes to the owner, and the account
+// server no longer has her.
+func removeMina(t *testing.T, d *Daemon, as *accounttest.Server, owner, mina *wsClient) {
+	t.Helper()
+	tid, err := db.NewTask(d.db, "Mina's", "a9", "a8", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.db.Exec("INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(?, 0, 'p2', 'a9', 0)", tid); err != nil {
+		t.Fatal(err)
+	}
+	if r := rpcAs(owner, "person.remove", `{"person":"p2","request_id":"rm"}`); r["result"] == nil || !mina.closed() {
+		t.Fatalf("remove %v; Mina's connection closed %v", r, mina.closed())
+	}
+	var turn string
+	if err := d.db.QueryRow("SELECT agent FROM task_turns WHERE task_id = ?", tid).Scan(&turn); err != nil || turn != "p1" {
+		t.Fatalf("Mina's turn is on %q (%v)", turn, err)
+	}
+	waitTrue(t, "Mina is still a member at the account server", hangWait, func() bool {
+		for _, dv := range as.Devices() {
+			if dv.Person == "p2" {
+				return false
+			}
+		}
+		return true
+	})
 }
