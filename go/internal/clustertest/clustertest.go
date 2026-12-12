@@ -1,5 +1,6 @@
 // Package clustertest is cluster.Start for a test: handlined and hl built from this tree once per test process, homes in a short
-// temp folder, every process stopped and the homes removed when the test ends, the daemons' logs printed when it failed.
+// temp folder, every process stopped and the homes removed when the test ends, the daemons' logs printed when it failed. Each cluster
+// has its own root, free ports, tmux servers and machine ids, so the tests run side by side.
 package clustertest
 
 import (

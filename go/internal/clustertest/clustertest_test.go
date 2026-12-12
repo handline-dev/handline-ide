@@ -25,6 +25,7 @@ func TestMain(m *testing.M) {
 // A master and a runner start joined: the master lists the runner On under the master's founder; a runner killed and started
 // again on its home is listed again, its board set aside once; and nothing is left running when the test ends.
 func TestAMasterAndARunnerStartJoined(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{})
 	r := c.Runners[0]
 	node := joined.NodeIDOf(r.Home)
@@ -58,6 +59,7 @@ func TestAMasterAndARunnerStartJoined(t *testing.T) {
 
 // Two runners both join (slice 18 needs two).
 func TestTwoRunnersBothJoin(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
 	for _, r := range c.Runners {
 		if !c.Master.Lists(joined.NodeIDOf(r.Home)) {
@@ -76,6 +78,7 @@ func TestTwoRunnersBothJoin(t *testing.T) {
 
 // A joined runner runs in runner mode: no board, linked to the master; its own socket answers hello but forwards only its agents' calls.
 func TestARunnerRunsLinkedToTheMasterAndForwardsOnlyItsAgents(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{})
 	r := c.Runners[0]
 	for end := time.Now().Add(cluster.JoinWait); ; time.Sleep(100 * time.Millisecond) {
@@ -97,6 +100,7 @@ func TestARunnerRunsLinkedToTheMasterAndForwardsOnlyItsAgents(t *testing.T) {
 
 // A cluster's master streams the board's changes though it runs no agent side: a runner's heartbeat is a nodes.changed.
 func TestAClusterMasterStreamsARunnersHeartbeat(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{})
 	q, err := sql.Open("sqlite", paths.DBFile(c.Master.Home))
 	if err != nil {
@@ -121,6 +125,7 @@ func TestAClusterMasterStreamsARunnersHeartbeat(t *testing.T) {
 
 // A runner whose device the master revokes stops: it says so once, marks its home removed, and dials the master no more.
 func TestARevokedRunnerStopsDialling(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{})
 	r := c.Runners[0]
 	waitFor(t, "link", func() bool { return logSays(r, "runner: linked to the master") })

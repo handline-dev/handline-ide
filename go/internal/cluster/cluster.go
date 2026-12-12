@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -125,13 +127,46 @@ func newNode(o Opts, name string, i int) (*Node, error) {
 	return &Node{Name: name, Home: home, Socket: sock, Addr: "127.0.0.1:" + strconv.Itoa(port), o: o}, nil
 }
 
+// The ports freePort picks from: below the range the system hands out for outgoing connections and port 0 (32768 up on Linux, 49152
+// up on macOS), so a port a stopped node leaves free is not taken by another cluster's connection or listener before it starts again.
+const (
+	portLow  = 20000
+	portHigh = 32000
+)
+
+var (
+	portMu    sync.Mutex
+	portsUsed = map[int]bool{} // every port this process gave a node: never given twice, so clusters side by side never share one
+)
+
+// freePort is a free port no other node of this process has had.
 func freePort() (int, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
+	portMu.Lock()
+	defer portMu.Unlock()
+	for range 1000 {
+		p := portLow + rand.IntN(portHigh-portLow)
+		if portsUsed[p] || !PortFree("127.0.0.1:"+strconv.Itoa(p)) {
+			continue
+		}
+		portsUsed[p] = true
+		return p, nil
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port, nil
+	return 0, errors.New("no free port between " + strconv.Itoa(portLow) + " and " + strconv.Itoa(portHigh))
+}
+
+// PortWait is how long a start waits for its port. A bind is refused while any process holds a copy of a socket on the port, and a
+// child another test forks holds a copy of each of this process's sockets until it runs its program: a probe's socket, closed at once
+// here, can keep the port a moment.
+const PortWait = 5 * time.Second
+
+// portFreeWithin is whether addr can be listened on within wait.
+func portFreeWithin(addr string, wait time.Duration) bool {
+	for end := time.Now().Add(wait); !PortFree(addr); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			return false
+		}
+	}
+	return true
 }
 
 // PortFree is whether addr can be listened on now.
@@ -182,7 +217,7 @@ func (n *Node) pidFile() string { return filepath.Join(n.Home, "handlined.pid") 
 func (n *Node) Log() string { return filepath.Join(n.Home, "handlined.log") }
 
 func (n *Node) start() error {
-	if !PortFree(n.Addr) {
+	if !portFreeWithin(n.Addr, PortWait) {
 		return fmt.Errorf("%s is in use", n.Addr)
 	}
 	log, err := os.OpenFile(n.Log(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
