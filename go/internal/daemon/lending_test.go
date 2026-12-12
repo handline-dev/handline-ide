@@ -217,7 +217,7 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	if r := row(joined.NodeIDOf(d.cfg.Home)); r["device"] != nil {
 		t.Fatalf("the master's own row names a device: %v", r)
 	}
-	d.nodes.Hear("n-box", runner.Beat{Battery: true, Load: runner.Load{Cores: 8, CPU: 37.6, RAMTotal: 16 << 30, RAMFree: 4 << 30, AgentsRSS: 2 << 30}}, time.Now())
+	d.nodes.Hear("n-box", runner.Beat{Battery: true, Load: runner.Load{Cores: 8, CPU: new(37.6), RAMTotal: 16 << 30, RAMFree: 4 << 30, AgentsRSS: 2 << 30}}, time.Now())
 	if r := row("n-box"); r["battery"] != true {
 		t.Fatalf("after a heartbeat: battery %v", r["battery"])
 	} else if _, has := r["load"]; has {

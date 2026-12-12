@@ -289,8 +289,8 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 	} else {
 		if b, _, ok := d.nodes.Heard(node); ok {
 			v.Version, v.UpdateTo = b.Version, d.nodes.UpdateTo(b)
-			if b.Load.Cores > 0 { // a heartbeat that read no load
-				v.CPU = devices.Percent(b.Load.CPU, 100)
+			if b.Load.CPU != nil {
+				v.CPU = devices.Percent(*b.Load.CPU, 100)
 			}
 			v.Cores, v.RAMTotal = b.Load.Cores, b.Load.RAMTotal
 		}

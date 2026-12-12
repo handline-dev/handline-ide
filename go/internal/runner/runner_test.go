@@ -146,6 +146,11 @@ func TestAHeartbeatCarriesTheMachinesCores(t *testing.T) {
 	if cores, _ := load["cores"].(float64); cores < 1 {
 		t.Fatalf("load %v", load)
 	}
+	_, cpu := load["cpu_pct"]
+	_, agents := load["agents_cpu_pct"]
+	if cpu || agents { // no CPU reading before the sampler has two samples: absent, not 0
+		t.Fatalf("a CPU figure with no reading: %v", load)
+	}
 }
 
 // A runner whose logins are another home's names that home's logged-in account folders, its own having none, and reads that home's

@@ -58,7 +58,7 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 		if h.free == 0 {
 			h.free = 8 * gb
 		}
-		b := runner.Beat{Version: "v1", Load: runner.Load{Cores: 4, CPU: h.cpu, AgentsCPU: h.agentCPU * float64(h.sessions), RAMFree: h.free,
+		b := runner.Beat{Version: "v1", Load: runner.Load{Cores: 4, CPU: new(h.cpu), AgentsCPU: new(h.agentCPU * float64(h.sessions)), RAMFree: h.free,
 			RAMTotal: 16 * gb, AgentsRSS: gb * int64(h.sessions)},
 			Has: runner.Has{CLIs: []string{"claude"}}, Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}
 		for i := 0; i < h.sessions; i++ {

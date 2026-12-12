@@ -53,14 +53,15 @@ type NodeDoor struct {
 	Door
 }
 
-// Load is the machine as a heartbeat measured it; a figure it could not read is 0.
+// Load is the machine as a heartbeat measured it; a figure it could not read is 0, a CPU figure nil.
 type Load struct {
 	Cores int `json:"cores"`
-	// CPU is what every process used, AgentsCPU its sessions' process trees' part, in percent of the whole machine (procload.Busy).
-	CPU       float64 `json:"cpu_pct"`
-	AgentsCPU float64 `json:"agents_cpu_pct"`
-	RAMTotal  int64   `json:"ram_total"`
-	RAMFree   int64   `json:"ram_free"`
+	// CPU is what every process used, AgentsCPU its sessions' process trees' part, in percent of the whole machine (procload.Busy);
+	// nil when the runner has no reading yet, or is older than the field.
+	CPU       *float64 `json:"cpu_pct,omitempty"`
+	AgentsCPU *float64 `json:"agents_cpu_pct,omitempty"`
+	RAMTotal  int64    `json:"ram_total"`
+	RAMFree   int64    `json:"ram_free"`
 	// AgentsRSS is the memory its sessions' process trees use.
 	AgentsRSS int64 `json:"agents_rss"`
 }
