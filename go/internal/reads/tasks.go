@@ -823,7 +823,7 @@ func (e *Env) Tasks(ids []int64) (map[int64]map[string]any, error) {
 	if len(ids) == 0 {
 		return out, nil
 	}
-	b, err := e.loadBoard()
+	b, err := e.loadBoardOf(ids)
 	if err != nil {
 		return nil, err
 	}

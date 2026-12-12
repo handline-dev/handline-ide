@@ -91,6 +91,9 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 	event := func(typ string, id int) *stream.Event {
 		return &stream.Event{Topic: "chat", Type: typ, Agent: &bob, Data: json.RawMessage(fmt.Sprintf(`{"id": %d}`, id))}
 	}
+	inbox := func(id int) *stream.Event {
+		return &stream.Event{Topic: "inbox", Type: "inbox.added", Agent: &bob, Data: json.RawMessage(fmt.Sprintf(`{"id": %d}`, id))}
+	}
 	for _, c := range []struct {
 		person string
 		ev     *stream.Event
@@ -102,8 +105,12 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		{"p1", event("chat.message", 4), false}, {"p2", event("chat.message", 6), false},
 		{"p1", event("chat.transcript", 0), false}, {"p2", event("chat.transcript", 0), true},
 		{"p2", event("chat.working", 0), false},
+		{"p1", inbox(2), true}, {"p2", inbox(2), false}, // Kim's word in bob's inbox
+		{"p1", inbox(3), true}, {"p2", inbox(3), false}, // an item of Kim's own inbox
+		{"p1", inbox(5), false}, {"p2", inbox(5), true}, // an item of the owner's
+		{"p2", inbox(6), false}, // another agent's task to bob: shared
 	} {
-		if got := e.ChatEventHidden(c.person, c.ev); got != c.hidden {
+		if got := e.EventHidden(c.person, c.ev); got != c.hidden {
 			t.Errorf("%s %s %s: hidden %v", c.person, c.ev.Type, c.ev.Data, got)
 		}
 	}

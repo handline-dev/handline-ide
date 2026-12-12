@@ -1,8 +1,6 @@
 package reads
 
 import (
-	"bytes"
-	"encoding/json"
 	"strconv"
 
 	"github.com/handline/handline/go/data/db"
@@ -66,34 +64,31 @@ func (e *Env) unreadOf(tid int64) (unread, error) {
 
 func (e *Env) unreadAll() (map[int64]unread, error) { return e.unreadBy("") }
 
-// TaskEventFor is a tasks event as person reads it: its task's unread count is theirs, not the owner's it was logged with (stream
-// Hub.Render). Any other event is nil, read as logged.
+// personalTaskKeys are a Task's fields that differ by the person reading it: their unread comments, their decision, and whether it waits
+// on them, which its status follows.
+var personalTaskKeys = []string{"unread", "first_unread", "decided", "waiting", "status"}
+
+// TaskEventFor is a tasks event as person reads it (stream Hub.Render): the row as logged, with its personal fields (personalTaskKeys) read
+// for person. The owner reads it as logged, which is as they read it; a person whose fields cannot be read gets none rather than the
+// owner's. Any other event is nil, read as logged.
 func (e *Env) TaskEventFor(person string, ev *stream.Event) *stream.Event {
-	if ev.Topic != "tasks" {
+	if ev.Topic != "tasks" || person == e.person() {
 		return nil
 	}
-	dec := json.NewDecoder(bytes.NewReader(ev.Data))
-	dec.UseNumber()
-	var task map[string]any
-	if dec.Decode(&task) != nil {
-		return nil
-	}
-	tid, ok := rpc.AsInt(task["id"])
+	task, ok := decoded(ev)
 	if !ok {
 		return nil
 	}
-	u, err := e.For(person).unreadOf(tid)
-	if err != nil {
-		return nil
+	var theirs map[string]any
+	if tid, ok := rpc.AsInt(task["id"]); ok {
+		if rows, err := e.For(person).Tasks([]int64{tid}); err == nil {
+			theirs = rows[tid]
+		}
 	}
-	withUnread(task, u)
-	data, err := json.Marshal(task)
-	if err != nil {
-		return nil
+	for _, k := range personalTaskKeys {
+		task[k] = theirs[k]
 	}
-	mine := *ev
-	mine.Data = data
-	return &mine
+	return withData(ev, task)
 }
 
 func withUnread(task map[string]any, u unread) {

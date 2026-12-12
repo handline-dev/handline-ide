@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/actor"
@@ -19,8 +20,8 @@ const (
 	newestTouch  = "SELECT COALESCE(MAX(COALESCE(state_at, ts)), 0) FROM requests"
 )
 
-// Inbox is the inbox topic: an item that arrived (inbox.added) or changed, was read or answered (inbox.changed), in the founder's inbox and
-// in every agent's. It is change-driven: a pass reads the requests touched since the last one and builds items for those alone; the
+// Inbox is the inbox topic: an item that arrived (inbox.added) or changed, was read or answered (inbox.changed), in each person's inbox and
+// in every agent's; the hub keeps an item from a person it is not theirs (reads.EventHidden). It is change-driven: a pass reads the requests touched since the last one and builds items for those alone; the
 // founder's inbox, which is a view over several requests and the for_you_seen cursors, is rebuilt only when one of its requests was touched
 // or a cursor moved. What it last said is kept in memory, so the first look after a start says nothing. Every item is the one inbox.list
 // returns (reads.FounderItems and reads.AgentItems).
@@ -82,15 +83,25 @@ func (n *Inbox) floorNow(q *sql.DB) (int64, error) {
 	return floor, err
 }
 
-// founderItems is the founder's items from the floor up, by request.
+// founderItems is every person's items from the floor up, by request, each read for the person it is to: a request is in one person's
+// inbox, so the ids never clash. A board with no person yet reads as its owner's.
 func (n *Inbox) founderItems() (map[int64]map[string]any, error) {
-	items, err := n.Reads.FounderItems(n.floor)
+	people, err := db.People(n.Reads.DB)
 	if err != nil {
 		return nil, err
 	}
+	if len(people) == 0 {
+		people = []string{""}
+	}
 	out := map[int64]map[string]any{}
-	for _, it := range items {
-		out[it["id"].(int64)] = it
+	for _, person := range people {
+		items, err := n.Reads.For(person).FounderItems(n.floor)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			out[it["id"].(int64)] = it
+		}
 	}
 	return out, nil
 }

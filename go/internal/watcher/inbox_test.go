@@ -95,6 +95,50 @@ func TestTheInboxIsToldWhenAnItemArrivesChangesOrLeavesAndTheFirstLookSaysNothin
 	}
 }
 
+// With two people each one's inbox is told, each item read for the person it is to: Kim's seen mark turns her item read and leaves the
+// owner's unread.
+func TestEachPersonsInboxIsToldAndReadForThatPerson(t *testing.T) {
+	d, l := rig(t)
+	exec(t, d, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	in := &Inbox{Reads: &reads.Env{DB: d}, Now: func() time.Time { return time.Unix(t0, 0) }}
+	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
+	if err := in.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	request(t, d, 1, t0+5, "amy", "p1", "for the owner")
+	request(t, d, 2, t0+5, "amy", "p2", "for Kim")
+	if err := in.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	read := func(e *stream.Event) (float64, any) {
+		var item map[string]any
+		if json.Unmarshal(e.Data, &item) != nil {
+			t.Fatalf("%s", e.Data)
+		}
+		return item["id"].(float64), item["read"]
+	}
+	got := inboxRows(t, l)
+	if len(got) != 2 {
+		t.Fatalf("%d rows: %+v", len(got), got)
+	}
+	for i, e := range got {
+		if id, r := read(e); id != float64(i+1) || r != false || e.Type != "inbox.added" {
+			t.Fatalf("row %d: %s %s", i, e.Type, e.Data)
+		}
+	}
+	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p2:amy', 99, 0)")
+	if err := in.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	got = inboxRows(t, l)
+	if len(got) != 3 {
+		t.Fatalf("%d rows: %+v", len(got), got)
+	}
+	if id, r := read(got[2]); id != 2 || r != true {
+		t.Fatalf("Kim's seen mark: %s", got[2].Data)
+	}
+}
+
 func TestAFirstLookThatFailsIsTakenAgainAndStillSaysNothing(t *testing.T) {
 	d, l := rig(t)
 	for i := int64(1); i <= 50; i++ {

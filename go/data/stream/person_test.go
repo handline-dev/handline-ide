@@ -42,3 +42,21 @@ func TestAnEventHiddenFromAPersonIsNotSentToThem(t *testing.T) {
 		t.Error("an event not hidden was kept back")
 	}
 }
+
+// A logged event is rendered once per person, however many of their connections it is offered to; a live-only one each time.
+func TestAPersonsConnectionsShareOneRenderOfAnEvent(t *testing.T) {
+	h := NewHub()
+	calls := 0
+	h.Render = func(string, *Event) *Event { calls++; return nil }
+	ev := &Event{Topic: "tasks", Cursor: 7}
+	h.renderFor("p2", ev)
+	h.renderFor("p2", ev)
+	h.renderFor("p3", ev)
+	h.renderFor("p2", &Event{Topic: "tasks", Cursor: 8})
+	live := &Event{Topic: "tasks"}
+	h.renderFor("p2", live)
+	h.renderFor("p2", live)
+	if calls != 5 {
+		t.Fatalf("%d renders, want 5", calls)
+	}
+}

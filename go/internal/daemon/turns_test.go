@@ -251,15 +251,16 @@ func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
 	}
 }
 
-// A tasks event reaches each person with their own unread count: Kim, who has read the task, gets 0 where the founder gets 1.
-func TestATasksEventCarriesEachPersonsOwnUnreadCount(t *testing.T) {
+// A tasks event reaches each person with their own unread count and turn: Kim, who has read the task and whose turn it is, gets 0 unread
+// and waits on her, where the founder gets 1 unread and no wait on them.
+func TestATasksEventCarriesEachPersonsOwnUnreadCountAndTurn(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	kimKey := rpcAs(owner, "person.invite", `{"display_name":"Kim","request_id":"inv-kim"}`)["result"].(map[string]any)["person"].(string)
 	link := rpcAs(owner, "device.pair", `{"person":"`+kimKey+`","request_id":"kim-link"}`)["result"].(map[string]any)
 	kim := helloAs(t, d, joinAs(t, d, link["code"].(string), "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
-	tid, err := db.NewTask(d.db, "read by Kim", "a9", "p1", 0, db.DefaultPriority, "", 0, "")
+	tid, err := db.NewTask(d.db, "read by Kim", "a9", "a8", 0, db.DefaultPriority, "", 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,6 +269,12 @@ func TestATasksEventCarriesEachPersonsOwnUnreadCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.SetCursor(d.db, db.SeenKey(kimKey, tid), mid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SetTaskQueued(d.db, tid, "a8"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PushTurn(d.db, tid, db.Turn{Agent: kimKey, Ask: "look", By: "a9", Since: 1}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []*wsClient{owner, kim} {
@@ -279,15 +286,23 @@ func TestATasksEventCarriesEachPersonsOwnUnreadCount(t *testing.T) {
 		Data: map[string]any{"id": tid, "title": "read by Kim", "unread": 1, "first_unread": mid}}); err != nil {
 		t.Fatal(err)
 	}
-	unread := func(c *wsClient) any {
+	task := func(c *wsClient) map[string]any {
 		t.Helper()
 		m, ok := c.next(hangWait)
 		if !ok {
 			t.Fatal("no tasks event")
 		}
-		return m["params"].(map[string]any)["data"].(map[string]any)["unread"]
+		return m["params"].(map[string]any)["data"].(map[string]any)
 	}
-	if f, k := unread(owner), unread(kim); f != float64(1) || k != float64(0) {
-		t.Fatalf("unread: the founder %v, Kim %v", f, k)
+	waitsOn := func(task map[string]any) any {
+		w, _ := task["waiting"].(map[string]any)
+		return w["on"]
+	}
+	f, k := task(owner), task(kim)
+	if f["unread"] != float64(1) || k["unread"] != float64(0) {
+		t.Fatalf("unread: the founder %v, Kim %v", f["unread"], k["unread"])
+	}
+	if waitsOn(f) == "founder" || waitsOn(k) != "founder" {
+		t.Fatalf("waits on: the founder %v, Kim %v", f["waiting"], k["waiting"])
 	}
 }

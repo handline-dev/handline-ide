@@ -39,13 +39,34 @@ type Hub struct {
 	// nothing.
 	Hides func(person string, ev *Event) bool
 
-	mu   sync.Mutex
-	subs map[*sub]struct{}
+	mu       sync.Mutex
+	subs     map[*sub]struct{}
+	rendered map[string]renderedEvent // each person's newest logged event as Render made it, so their several connections render it once
 	top  int64 // the newest cursor handed to the subscribers
 	wake chan struct{}
 }
 
-func NewHub() *Hub { return &Hub{subs: map[*sub]struct{}{}, wake: make(chan struct{}, 1)} }
+func NewHub() *Hub {
+	return &Hub{subs: map[*sub]struct{}{}, rendered: map[string]renderedEvent{}, wake: make(chan struct{}, 1)}
+}
+
+type renderedEvent struct {
+	cursor int64
+	ev     *Event
+}
+
+// renderFor is Render of ev for person, with h.mu held (subscribers are offered events under it). A logged event is rendered once per
+// person, however many connections they have.
+func (h *Hub) renderFor(person string, ev *Event) *Event {
+	if r, ok := h.rendered[person]; ok && ev.Cursor > 0 && r.cursor == ev.Cursor {
+		return r.ev
+	}
+	mine := h.Render(person, ev)
+	if ev.Cursor > 0 {
+		h.rendered[person] = renderedEvent{ev.Cursor, mine}
+	}
+	return mine
+}
 
 func msgOf(ev *Event) []byte {
 	b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "event", "params": ev})
@@ -480,7 +501,7 @@ func Register(srv *rpc.Server, h *Hub) {
 			s.person = c.Caller.Key
 			person := s.person
 			if h.Render != nil {
-				s.render = func(ev *Event) *Event { return h.Render(person, ev) }
+				s.render = func(ev *Event) *Event { return h.renderFor(person, ev) }
 			}
 			if h.Hides != nil {
 				s.hides = func(ev *Event) bool { return h.Hides(person, ev) }
