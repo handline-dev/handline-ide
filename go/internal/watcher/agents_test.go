@@ -232,3 +232,58 @@ func TestASessionMovedFromChatToItsTerminalIsAgentChanged(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// A member's own seen mark on an agent, and the agent's new word to them, send agent.changed though the row read for the owner is
+// unchanged; the member's connection reads it with their own fields and the owner's with the owner's.
+func TestAChangeInAnotherPersonsOwnFieldsSendsTheAgent(t *testing.T) {
+	d, l := rig(t)
+	hire(t, d, "bob")
+	exec(t, d, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	exec(t, d, "INSERT INTO agent_view(agent, view, updated) VALUES('a1', ?, 0)", view("idle"))
+	exec(t, d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'a1', 'p2', 'for Kim', 'queued', 'ask')")
+	a := agentsOn(t, d)
+	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
+	changed := func() []*stream.Event {
+		t.Helper()
+		got, err := l.Since(0, []string{"agents"}, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	unread := func(person string, ev *stream.Event) any {
+		t.Helper()
+		if mine := a.Reads.EventFor(person, ev); mine != nil {
+			ev = mine
+		}
+		var v map[string]any
+		if err := json.Unmarshal(ev.Data, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v["founder_unread"]
+	}
+	if err := a.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES(?, 1, 1)", db.ForYouSeenOf("p2")+"a1")
+	if err := a.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	got := changed()
+	if len(got) != 1 || got[0].Type != "agent.changed" || unread("p2", got[0]) != float64(0) || unread("p1", got[0]) != float64(0) {
+		t.Fatalf("Kim's seen mark: %+v", got)
+	}
+	exec(t, d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'a1', 'p2', 'more for Kim', 'queued', 'ask')")
+	if err := a.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	if got = changed(); len(got) != 2 || unread("p2", got[1]) != float64(1) || unread("p1", got[1]) != float64(0) {
+		t.Fatalf("bob's new word to Kim: %+v", got)
+	}
+	if err := a.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	if got = changed(); len(got) != 2 {
+		t.Fatalf("nothing changed: %d events", len(got))
+	}
+}
