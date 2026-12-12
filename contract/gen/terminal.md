@@ -41,7 +41,7 @@ Open a new plain shell in an agent's worktree, or with no agent in the home fold
 
 ### `shell.close`
 
-Close a shell shell.open started. Closes the shell's window. A handle that is not a shell (an agent's own terminal included) is not_found, so this cannot end an agent's session.
+Close a shell shell.open started. One whose window is gone already counts as closed; a pane that is no shell is not_found. Closes the shell's window. A handle that is not a shell (an agent's own terminal included) is not_found, so this cannot end an agent's session.
 
 ### `tools.install`
 

@@ -23,11 +23,16 @@ type shellHost struct {
 	runs   []string
 	ended  map[string]term.PaneRun // run windows tmux keeps after their command
 	tags   map[string]string       // handle -> the tag CreateRun gave its window
+	blind  bool                    // the host cannot list its panes
+	away   bool                    // the machine of every run did not answer
 }
 
 func newShellHost(h *fakeHost) *shellHost { return &shellHost{fakeHost: h, panes: map[string]string{}} }
 
 func (h *shellHost) ListTerminals() map[string]bool {
+	if h.blind {
+		return nil
+	}
 	m := map[string]bool{"%1": true}
 	for p := range h.panes {
 		m[p] = true
@@ -169,8 +174,38 @@ func TestShellCloseClosesAShellAndNothingElse(t *testing.T) {
 	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": sh}); err != nil || len(h.closed) != 1 || h.closed[0] != sh {
 		t.Fatalf("%v %v", err, h.closed)
 	}
+	// A shell its host cannot list is not known gone; once listed without it (it exited, or its run's command ended and took its
+	// window), it counts as closed.
+	h.blind = true
 	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": sh}); err == nil {
-		t.Fatal("a shell already closed")
+		t.Fatal("a shell the host cannot list was called closed")
+	}
+	h.blind = false
+	if got, err := r.e.shellClose(person("casey"), map[string]any{"terminal": sh}); err != nil || len(h.closed) != 1 ||
+		got.(map[string]any)["accepted"] != true {
+		t.Fatalf("closing a shell already gone: %v %v %v", got, err, h.closed)
+	}
+}
+
+// A run's window already gone counts as closed; one whose pane id is now another command's is not closed.
+func TestCloseRunOfAGoneWindowIsDone(t *testing.T) {
+	r, h, _ := shellRig(t)
+	if _, err := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann, "command": "sleep 9", "block": "12:1"}); err != nil {
+		t.Fatal(err)
+	}
+	runs, _ := cmdruns.Of(r.e.DB, 12)
+	run := runs[0]
+	h.ended = map[string]term.PaneRun{run.Terminal: {Tag: "another"}}
+	if err := r.e.CloseRun(run); err == nil || len(h.closed) != 0 {
+		t.Fatalf("a window that is another command's now: %v %v", err, h.closed)
+	}
+	h.ended, h.away = map[string]term.PaneRun{}, true
+	if err := r.e.CloseRun(run); err == nil {
+		t.Fatal("a run whose machine did not answer was called closed")
+	}
+	h.away = false
+	if err := r.e.CloseRun(run); err != nil || len(h.closed) != 0 {
+		t.Fatalf("a window already gone: %v %v", err, h.closed)
 	}
 }
 
@@ -185,6 +220,10 @@ func (h *shellHost) CreateRun(cwd, title, agent, tag, command string, _ bool) (s
 }
 
 func (h *shellHost) PaneRuns() map[string]term.PaneRun { return h.ended }
+
+func (h *shellHost) PaneRunsAnswered() (map[string]term.PaneRun, func(string) bool) {
+	return h.ended, func(string) bool { return !h.away }
+}
 func (h *shellHost) RunOutput(string, int) []string    { return nil }
 
 func TestShellOpenWithACommandRunsItAndRecordsTheRunOfItsBlock(t *testing.T) {

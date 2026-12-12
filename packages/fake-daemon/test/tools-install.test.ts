@@ -27,7 +27,8 @@ test('tools.install runs a missing tool or an uninstalled vendor in a window tha
   daemon.endInstall('codex');
   assert.equal((await client.call('daemon.status', {})).vendors?.find((v) => v.vendor === 'codex')?.installed, true);
   await assert.rejects(client.call('tools.install', { tool: 'claude', request_id: 'i5' }), (e: RpcError) => e.data?.what === 'tool');
-  await assert.rejects(client.call('shell.close', { terminal: git.terminal, request_id: 'i6' })); // it closed when git came
+  const closed = await client.call('shell.close', { terminal: git.terminal, request_id: 'i6' });
+  assert.match(String(closed.said), /already closed/); // it closed when git came
 });
 
 test('the installing-git seed has git missing and its install running, which shell.close takes away', async () => {

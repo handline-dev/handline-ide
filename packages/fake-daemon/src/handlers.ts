@@ -48,6 +48,16 @@ function formatOf(p: Record<string, unknown>): 'text' | 'bytes' | 'styled' {
   throw badRequest(`format is text, bytes or styled, not ${String(p.format)}`, 'format');
 }
 
+/** Whether a handle is an agent's own terminal, which is no shell to close. */
+function paneOfAnAgent(byTerminal: Call['byTerminal'], handle: string): boolean {
+  try {
+    byTerminal(handle);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const BASE: Record<string, (h: Call) => unknown> = {
   ...PROPOSAL_HANDLERS,
   ...STRIP_HANDLERS,
@@ -317,9 +327,12 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (run) startRun({ chat, agent: s.fx.name, terminal, r: run, now: iso });
     return { agent: s.fx.name, terminal, cwd: `/fake/worktrees/${s.fx.name}`, host: 'fake' };
   },
-  'shell.close': ({ p, script, chat }) => {
+  'shell.close': ({ p, script, chat, byTerminal }) => {
     if (typeof p.terminal !== 'string' || p.terminal === '') throw invalidParams('terminal is a handle', 'terminal');
-    if (!script.shells.delete(p.terminal)) throw new Failure('not_found', `no shell ${p.terminal}`, { field: 'terminal' });
+    if (!script.shells.delete(p.terminal)) {
+      if (paneOfAnAgent(byTerminal, p.terminal)) throw new Failure('not_found', `no shell ${p.terminal}`, { field: 'terminal' });
+      return script.accepted(`Shell ${p.terminal} was already closed.`); // its window is gone
+    }
     stopRun(chat, p.terminal);
     return script.accepted('Shell closed.');
   },
