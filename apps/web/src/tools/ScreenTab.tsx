@@ -90,10 +90,12 @@ function Source({
   const send = useScreenPress(agent, source);
   // The bar moves the agent's own browser, taking it first as a press in the page does.
   const go = (event: ScreenInput) =>
-    void (async () => {
-      if (!mine) await takeIt();
-      await send(event);
-    })().catch((e: unknown) => toast(why(e), { tone: 'warning' }));
+    other
+      ? toast(`${holder.name} is using it`)
+      : void (async () => {
+          if (!mine) await takeIt();
+          await send(event);
+        })().catch((e: unknown) => toast(why(e), { tone: 'warning' }));
   // A passkey the page asks for cannot reach it here: said once when it starts asking, then gone.
   useEffect(() => {
     if (passkey) toast("Passkey can't be used here");
@@ -131,6 +133,7 @@ function Source({
           watched={w}
           holds={mine}
           take={takeIt}
+          locked={other}
           glow={other ? null : mine ? 'warning' : 'accent'}
           badge={
             w.failed !== SAME_NETWORK_ONLY &&
@@ -144,7 +147,7 @@ function Source({
                 ) : (
                   <MousePointerClick size={12} aria-hidden className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />
                 )}
-                {other ? `${holder.name} has it` : doing}
+                {other ? `${holder.name} is using it` : doing}
                 <button
                   type="button"
                   aria-label="Take over"
