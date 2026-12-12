@@ -10,7 +10,7 @@ export type Sub = TaskDetail['subtasks'][number];
 export const startsAfter = (t: Task, open: Set<number>) => (t.blocked_by ?? []).filter((n) => open.has(n));
 
 /** What a sub-task's word says: for you (Ready, a question), waiting on another, or neither. */
-export type Word = { text: string; kind: 'you' | 'waiting' | 'other' };
+export type Word = { text: string; kind: 'you' | 'waiting' | 'other'; after?: number[] };
 
 /** The word a node, the sub-task's header and the Plan line give a sub-task: one word per state everywhere. */
 export function wordOf({ task: x, sub, me, open }: { task: Task; sub: Sub | undefined; me: string; open: Set<number> }): Word {
@@ -19,7 +19,7 @@ export function wordOf({ task: x, sub, me, open }: { task: Task; sub: Sub | unde
   if (asks) return { text: `${count(asks, 'question')} for you`, kind: 'you' };
   const after = startsAfter(x, open);
   if (x.state !== 'done' && x.state !== 'discarded' && after.length)
-    return { text: `Waiting on ${after.map((n) => `T${n}`).join(', ')}`, kind: 'waiting' };
+    return { text: `Waiting on ${after.map((n) => `T${n}`).join(', ')}`, kind: 'waiting', after };
   if (x.state === 'doing' && sub?.review?.redo) return { text: `Working · sent back ${sub.review.redo}×`, kind: 'other' };
   return { text: look(x).word, kind: 'other' };
 }

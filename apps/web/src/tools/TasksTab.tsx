@@ -1,3 +1,4 @@
+import { TaskRefs } from '#src/ui/TaskRefs.tsx';
 import { count } from '#src/format/count.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -231,11 +232,11 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 /** A task as the chat's task cards draw one: its state's square, number and title, and a line under it. */
 /** Why it waits, in a few words: on the founder, on tasks by number, on its own open sub-tasks (`kids`, those in the list), or the
  * first clause of the daemon's sentence. */
-function waitWords(t: Task, kids: number[]): string | null {
+function waitWords(t: Task, kids: number[]): ReactNode {
   const w = t.waiting;
   if (w?.on === 'founder') return 'Your turn';
   const others = w?.tasks.filter((n) => !kids.includes(n)) ?? [];
-  if (others.length) return `Waits on ${others.map((n) => `T${n}`).join(', ')}`;
+  if (others.length) return <TaskRefs lead="Waits on" ids={others} />;
   if (w?.tasks.length) return `${count(w.tasks.length, 'sub-task')} open`;
   const text = w?.text ?? t.block_reason ?? t.hold_reason;
   return text ? text.split(/[,;(]/)[0].trim() : null;
@@ -249,7 +250,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
   const lease = useLeaseWaits().get(t.id);
   const refs = useRefs();
   const words = waitWords(t, kids);
-  const held: ReactNode = lease ? <LeaseChip wait={lease} task={t.id} /> : words && refs(words);
+  const held: ReactNode = lease ? <LeaseChip wait={lease} task={t.id} /> : typeof words === 'string' ? refs(words) : words;
   const yours = foundersTurn(t, me);
   // The assignee is left out while the list is already that agent's.
   const chain = turnChain(t, me, nameOf);

@@ -1,4 +1,5 @@
 // The Plan strip on a task page: every sub-task as a flat row in the order the plan runs, or the graph in their place.
+import { TaskRefs } from '#src/ui/TaskRefs.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -144,7 +145,9 @@ function Row({ t, word, tone, covers }: { t: Task; word: Word; tone: string; cov
   const state = (
     <span className={`flex shrink-0 items-center gap-1.5 text-sm ${tone} ${narrow ? 'text-xs' : 'w-52'}`}>
       {mark}
-      <span className="truncate">{t.state === 'done' ? 'Merged' : word.text}</span>
+      <span className="truncate">
+        {t.state === 'done' ? 'Merged' : word.after ? <TaskRefs lead="Waiting on" ids={word.after} plain /> : word.text}
+      </span>
     </span>
   );
   return (

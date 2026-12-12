@@ -27,7 +27,7 @@ export function useVerdictPress(t: TaskDetail) {
       ready: t.review?.comment ?? 0,
       said: p.said ?? '',
       note: p.note,
-      confirm: () => undoable(`T${t.id} ${p.ok ? 'approved' : 'sent back'}`),
+      confirm: () => undoable(`${p.ok ? 'Approved' : 'Sent back'} T${t.id} ${t.title}`),
     }).then(
       (sent) => sent && p.then?.(),
       (e) => isRefused(e) && sayRefusal(e),

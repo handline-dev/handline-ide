@@ -8,6 +8,8 @@ import { createContext, Fragment, useContext, type ReactNode, type MouseEvent, t
 import { useOpenable } from '#src/layout/openable.tsx';
 import { fileOf, taskOfId, webOf } from '#src/layout/kinds.tsx';
 import { Mention, useAgentByName } from '#src/ui/Face.tsx';
+import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { TaskCard } from '#src/ui/TaskCard.tsx';
 
 /** containsNode's allowPartialContainment. */
 const PARTLY = true;
@@ -290,6 +292,19 @@ export function Linked({ text }: { text: string }) {
         const agent = i % 2 && p.startsWith('@') ? agentOf(p.slice(1)) : null;
         if (agent) return <Mention key={i} who={agent} />;
         const target = i % 2 ? linkOf(p) : null;
+        if (target && /^T\d+$/.test(p))
+          return (
+            <HoverCard
+              key={i}
+              trigger={
+                <span>
+                  <Opens opens={target}>{p}</Opens>
+                </span>
+              }
+            >
+              <TaskCard id={Number(p.slice(1))} />
+            </HoverCard>
+          );
         return target ? (
           <Opens key={i} opens={target}>
             {p}

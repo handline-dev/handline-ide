@@ -3,6 +3,7 @@ import { useNameOf } from '@handline/app-data';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
+import { TaskTitle } from '#src/ui/TaskCard.tsx';
 
 export type Waits = { task: number; holder: string | null; more: number };
 
@@ -33,7 +34,8 @@ export function WaitsLine({ w, short = false }: { w: Waits; short?: boolean }) {
       >
         T{w.task}
       </button>
-      <span className="min-w-0 truncate">
+      <TaskTitle id={w.task} />
+      <span className="shrink-0">
         {!short && holder && `(${holder})`}
         {more}
       </span>

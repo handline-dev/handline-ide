@@ -1,4 +1,5 @@
 // The Run window of a plan's drafts, and a draft's own Run.
+import { TaskRefs } from '#src/ui/TaskRefs.tsx';
 import { useNameOf, useWrite } from '@handline/app-data';
 import type { Task, TaskDetail } from '@handline/client';
 import { Play } from 'lucide-react';
@@ -104,7 +105,7 @@ function RunWindow({
                 <td className="py-2 pr-3">{d.title}</td>
                 <td className="py-2 pr-3">{nameOf(d.to)}</td>
                 <td className={`py-2 ${after.length ? 'text-muted' : ''}`}>
-                  {after.length ? `after ${after.map((x) => `T${x}`).join(', ')}` : 'now'}
+                  {after.length ? <TaskRefs lead="after" ids={after} /> : 'now'}
                 </td>
                 {story?.lines && (
                   <td className="py-2">
