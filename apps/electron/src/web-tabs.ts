@@ -69,6 +69,8 @@ export class WebTabs {
   /** Of those, the ones held by a press here, not a watch's take. */
   private mine = new Set<string>();
   private ending = new Set<string>();
+  /** The held tabs with a password field the person typed into: their page navigating ends the hold, the form gone with it. */
+  private typed = new Set<string>();
   private serving = false;
   /** When the person last pressed or typed in this app (0: not yet), and when that was last told. */
   private usedAt = 0;
@@ -130,6 +132,7 @@ export class WebTabs {
     this.users.clear();
     this.holds.clear();
     this.mine.clear();
+    this.typed.clear();
     this.watches.clear();
     for (const tab of driven) void this.rotate(tab); // the agent's endpoint ends with the daemon's word that it has the tab
   }
@@ -242,7 +245,7 @@ export class WebTabs {
   private follow(tab: string, page: TabPage): () => void {
     const tell = () => this.tell(tab);
     const navigated = () => {
-      if (this.mine.has(tab)) void this.giveBack(tab); // the password form went with the page
+      if (this.typed.has(tab)) void this.giveBack(tab);
       tell();
     };
     const gone = () => {
@@ -271,6 +274,9 @@ export class WebTabs {
         // not told: the person's next press or key tells it
         void this.d.call('webtab.held', { tab: t, request_id: rid() }).catch(() => this.unhold(t));
         void this.rotate(t); // the agent's connection to the page ends: nothing of it runs while the person has it
+      },
+      typed: (t) => {
+        if (this.mine.has(t)) this.typed.add(t);
       },
     });
     return () => {
@@ -318,6 +324,7 @@ export class WebTabs {
   /** The hold ends, by any road: the window stops treating the tab as held. */
   private unhold(tab: string): void {
     this.mine.delete(tab);
+    this.typed.delete(tab);
     if (this.holds.delete(tab)) this.d.forward({ kind: 'webtab_resumed', tab });
   }
 
