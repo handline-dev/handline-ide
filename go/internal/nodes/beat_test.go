@@ -385,6 +385,21 @@ func TestARunnersBusyShareIsItsHourOfBeats(t *testing.T) {
 	}
 }
 
+// A runner's heartbeat over its link feeds its hour of CPU, as a test's Hear does.
+func TestARunnersHeartbeatFeedsItsHourOfCPU(t *testing.T) {
+	r := registry(t)
+	t0 := time.Unix(1_000_020, 0)
+	r.SetClock(func() time.Time { return t0 })
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	if _, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(), "load": map[string]any{"cpu_pct": 40}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := r.BusyHour("n1", t0); !ok || got != 40 {
+		t.Fatalf("share = %v %v, want 40", got, ok)
+	}
+}
+
 // An agent's servers on a runner are those its session's runner's newest heartbeat names for it: not another agent's on that runner,
 // nor any while that runner is offline or for an agent whose session is not there.
 func TestServersOfAreTheAgentsFromItsRunnersNewestHeartbeat(t *testing.T) {
