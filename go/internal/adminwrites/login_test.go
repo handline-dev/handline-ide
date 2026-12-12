@@ -1,89 +1,119 @@
 package adminwrites
 
 import (
-	"database/sql"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
-	"github.com/handline/handline/go/accounts/weblogin"
-	"github.com/handline/handline/go/data/team/teamtest"
-	"github.com/handline/handline/go/kit/store"
-	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/accounts/termlogin"
 )
 
-const loginURL = "https://claude.example/oauth/authorize?state=abc" // what testdata/claude-login prints
-
-func loginRig(t *testing.T) *rig {
-	t.Helper()
-	r := newRig(t)
-	// checked in: a newly written executable's first exec can stall seconds on macOS
-	bin, err := filepath.Abs("testdata/claude-login")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.e.Logins = &weblogin.Manager{Home: r.home, Lookup: func(string) (string, error) { return bin, nil }}
-	t.Cleanup(r.e.Logins.Close)
-	Register(r.srv, r.e)
-	return r
+// windows is a terminal host that opens a window per CreateRun and keeps what it was asked.
+type windows struct {
+	mu      sync.Mutex
+	open    map[string]bool
+	command string
+	stamp   string
+	closed  []string
 }
 
-func TestAccountLoginAnswersTheURLAndKeepsItOutOfTheRecord(t *testing.T) {
-	r := loginRig(t)
+func (w *windows) CreateRun(_, _, agent, _, command string, _ bool) (string, string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.command, w.stamp = command, agent
+	h := "%" + string(rune('0'+len(w.open)))
+	w.open[h] = true
+	return h, ""
+}
+
+func (w *windows) CloseTerminal(handle string, _ bool) (bool, string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.open, handle)
+	w.closed = append(w.closed, handle)
+	return true, ""
+}
+
+func (w *windows) ListTerminals() map[string]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := map[string]bool{}
+	for h := range w.open {
+		out[h] = true
+	}
+	return out
+}
+
+func loginRig(t *testing.T) (*rig, *windows, *[]string) {
+	t.Helper()
+	r := newRig(t)
+	w := &windows{open: map[string]bool{}}
+	var asked []string
+	r.e.Logins = &termlogin.Manager{Home: r.home, Self: "self", Local: termlogin.Opener{Host: w, Every: time.Hour,
+		Cred: func(string, string) (bool, bool, *float64) { return false, true, nil }},
+		Remote: func(node, account, vendor string) (string, error) {
+			asked = append(asked, node+" "+account+" "+vendor)
+			if node == "old" {
+				return "", &termlogin.Refusal{Reason: "old runs a Handline too old to log in from here: update it first"}
+			}
+			w.mu.Lock()
+			w.open[node+":%5"] = true
+			w.mu.Unlock()
+			return node + ":%5", nil
+		}}
+	t.Cleanup(r.e.Logins.Close)
+	Register(r.srv, r.e)
+	return r, w, &asked
+}
+
+func TestAccountLoginOpensTheVendorsOwnLoginInAWindow(t *testing.T) {
+	r, w, _ := loginRig(t)
 	if r.code(r.one("account.login", `{"account":"nobody","request_id":"l0"}`)) != "not_found" {
 		t.Fatal("no such account")
 	}
 	res := r.result(r.one("account.login", `{"account":"main","request_id":"l1"}`))
 	id, _ := res["login_id"].(string)
-	if res["url"] != loginURL || res["state"] != "waiting" || id == "" {
+	if res["terminal"] != "%0" || res["state"] != "waiting" || id == "" {
 		t.Fatalf("%v", res)
 	}
-	var kept string
-	if err := r.e.DB.QueryRow("SELECT result_json FROM write_effects WHERE request_id = 'l1'").Scan(&kept); err != nil || strings.Contains(kept, "claude.example") {
-		t.Fatalf("the request record keeps the URL: %q (%v)", kept, err)
+	if !strings.Contains(w.command, "CLAUDE_CONFIG_DIR='") || !strings.HasSuffix(w.command, "'claude' '/login'; exit 0") || w.stamp != termlogin.Stamp {
+		t.Fatalf("the window runs %q stamped %q", w.command, w.stamp)
 	}
 	again := r.result(r.one("account.login", `{"account":"main","request_id":"l1"}`))
-	if again["replayed"] != true || again["login_id"] != id || again["url"] != loginURL {
-		t.Fatalf("a retry gets the same login and, while it waits, its URL: %v", again)
+	if again["replayed"] != true || again["login_id"] != id || again["terminal"] != "%0" {
+		t.Fatalf("a retry gets the same login and its window: %v", again)
 	}
 	if r.code(r.one("account.login", `{"account":"main","request_id":"l2"}`)) != "refused" {
 		t.Fatal("a second login on the account is refused")
 	}
 }
 
-func TestACodexLoginAnswersItsDeviceCodeOnlyToItsStarterAndTakesNoCode(t *testing.T) {
-	r := newRig(t)
-	if err := os.WriteFile(filepath.Join(teamtest.AccountDir(t, r.home, "main"), "vendor"), []byte("codex\n"), 0o644); err != nil {
-		t.Fatal(err)
+func TestAccountLoginOnAMachineOpensItThere(t *testing.T) {
+	r, _, asked := loginRig(t)
+	res := r.result(r.one("account.login", `{"account":"main","machine":"n2","request_id":"m1"}`))
+	if res["terminal"] != "n2:%5" || len(*asked) != 1 || (*asked)[0] != "n2 main claude" {
+		t.Fatalf("%v %v", res, *asked)
 	}
-	bin, err := filepath.Abs("testdata/codex-login")
-	if err != nil {
-		t.Fatal(err)
+	if l := r.e.Logins.Of("main"); l == nil || l.Machine != "n2" || l.Terminal != "n2:%5" {
+		t.Fatalf("%+v", l)
 	}
-	r.e.Logins = &weblogin.Manager{Home: r.home, Lookup: func(string) (string, error) { return bin, nil }}
-	t.Cleanup(r.e.Logins.Close)
-	Register(r.srv, r.e)
-	res := r.result(r.one("account.login", `{"account":"main","request_id":"x1"}`))
-	if res["url"] != "https://auth.example/codex/device" || res["device_code"] != "AB12-CD3EF" {
-		t.Fatalf("%v", res)
+	r.result(r.one("account.login_cancel", `{"login_id":"`+res["login_id"].(string)+`","request_id":"m2"}`))
+	if res := r.result(r.one("account.login", `{"account":"main","machine":"self","request_id":"m3"}`)); res["terminal"] != "%0" || len(*asked) != 1 {
+		t.Fatalf("this machine's own id logs in here: %v", res)
 	}
-	var kept string
-	if err := r.e.DB.QueryRow("SELECT result_json FROM write_effects WHERE request_id = 'x1'").Scan(&kept); err != nil || strings.Contains(kept, "AB12") {
-		t.Fatalf("the request record keeps the code: %q (%v)", kept, err)
+	r.result(r.one("account.login_cancel", `{"login_id":"`+r.e.Logins.Of("main").ID+`","request_id":"m4"}`))
+	m := r.one("account.login", `{"account":"main","machine":"old","request_id":"m5"}`)
+	if r.code(m) != "refused" || !strings.Contains(m["error"].(map[string]any)["message"].(string), "too old") {
+		t.Fatalf("%v", m)
 	}
-	if again := r.result(r.one("account.login", `{"account":"main","request_id":"x1"}`)); again["device_code"] != "AB12-CD3EF" {
-		t.Fatalf("a retry while it waits gets the code: %v", again)
-	}
-	id, _ := res["login_id"].(string)
-	if got := r.code(r.one("account.login_code", `{"login_id":"`+id+`","code":"x","request_id":"x2"}`)); got != "refused" {
-		t.Fatalf("a codex login took a code: %s", got)
+	if r.code(r.one("account.login", `{"account":"main","machine":"","request_id":"m6"}`)) != "bad_request" {
+		t.Fatal("an empty machine is bad")
 	}
 }
 
-func TestAccountLoginCancelIsIdempotentAndKnowsItsIds(t *testing.T) {
-	r := loginRig(t)
+func TestAccountLoginCancelIsIdempotentClosesTheWindowAndKnowsItsIds(t *testing.T) {
+	r, w, _ := loginRig(t)
 	id := r.result(r.one("account.login", `{"account":"main","request_id":"c1"}`))["login_id"].(string)
 	if r.code(r.one("account.login_cancel", `{"login_id":"login_nope","request_id":"c2"}`)) != "not_found" {
 		t.Fatal("an id never issued is not found")
@@ -96,88 +126,35 @@ func TestAccountLoginCancelIsIdempotentAndKnowsItsIds(t *testing.T) {
 			t.Fatal("cancel is accepted, twice")
 		}
 	}
-	if l := r.e.Logins.Of("main"); l == nil || l.State != weblogin.Cancelled {
-		t.Fatalf("%+v", l)
+	if l := r.e.Logins.Of("main"); l == nil || l.State != termlogin.Cancelled || l.Terminal != "" || len(w.closed) != 1 {
+		t.Fatalf("%+v %v", l, w.closed)
 	}
-	if _, ok := r.result(r.one("account.login", `{"account":"main","request_id":"c6"}`))["url"]; !ok {
+	if _, ok := r.result(r.one("account.login", `{"account":"main","request_id":"c6"}`))["terminal"]; !ok {
 		t.Fatal("a new login can start after the cancel")
 	}
 }
 
-const plantedCode = "PLANTED-CODE-7f3a91"
-
-// everything is every cell of every table of the database as text, so a planted string can be looked for anywhere.
-func everything(t *testing.T, db *sql.DB) string {
-	t.Helper()
-	var all strings.Builder
-	tabs, err := db.Query("SELECT name FROM sqlite_master WHERE type = 'table'")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for tabs.Next() {
-		var n string
-		tabs.Scan(&n)
-		names = append(names, n)
-	}
-	tabs.Close()
-	for _, n := range names {
-		rows, err := db.Query("SELECT * FROM \"" + n + "\"")
-		if err != nil {
-			t.Fatal(err)
+func TestALoginOnAMachineEndsWhenItsWindowGoesAsItsRunnerSays(t *testing.T) {
+	r, w, _ := loginRig(t)
+	r.e.Logins.Local.Every = time.Millisecond
+	in := map[string]bool{}
+	r.e.Logins.Ended = func(node, handle string) (bool, bool) { w.mu.Lock(); defer w.mu.Unlock(); return in[node+" main"], true }
+	for _, c := range []struct {
+		node      string
+		loggedIn  bool
+		wantState string
+	}{{"n2", true, termlogin.Done}, {"n3", false, termlogin.Failed}} {
+		res := r.result(r.one("account.login", `{"account":"main","machine":"`+c.node+`","request_id":"g-`+c.node+`"}`))
+		w.mu.Lock()
+		in[c.node+" main"] = c.loggedIn
+		delete(w.open, res["terminal"].(string))
+		w.mu.Unlock()
+		deadline := time.Now().Add(5 * time.Second)
+		for r.e.Logins.Of("main").State == termlogin.Waiting && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
 		}
-		cols, _ := rows.Columns()
-		for rows.Next() {
-			cells := make([]any, len(cols))
-			ptrs := make([]any, len(cols))
-			for i := range cells {
-				ptrs[i] = &cells[i]
-			}
-			rows.Scan(ptrs...)
-			fmt.Fprintln(&all, n, cells)
-			for _, c := range cells {
-				if b, ok := c.([]byte); ok {
-					all.Write(b)
-				}
-			}
+		if l := r.e.Logins.Of("main"); l.State != c.wantState || l.Terminal != "" {
+			t.Fatalf("%s: %+v", c.node, l)
 		}
-		rows.Close()
-	}
-	return all.String()
-}
-
-func TestAccountLoginCodeIsWriteOnly(t *testing.T) {
-	r := loginRig(t)
-	var logged strings.Builder
-	s := rpc.NewServer(auth{}, "x", store.LatestVersion(), "local", func(f string, a ...any) { fmt.Fprintf(&logged, f+"\n", a...) })
-	s.DB = r.e.DB
-	Register(s, r.e)
-	r.srv = s
-	id := r.result(r.one("account.login", `{"account":"main","request_id":"k1"}`))["login_id"].(string)
-	if r.code(r.one("account.login_code", `{"login_id":"login_nope","code":"`+plantedCode+`","request_id":"k2"}`)) != "not_found" {
-		t.Fatal("an id never issued is not found")
-	}
-	if r.code(r.one("account.login_code", `{"login_id":"`+id+`","request_id":"k3"}`)) != "bad_request" {
-		t.Fatal("code is required")
-	}
-	res := r.result(r.one("account.login_code", `{"login_id":"`+id+`","code":"`+plantedCode+`","request_id":"k4"}`))
-	if res["accepted"] != true || strings.Contains(fmt.Sprint(res), plantedCode) {
-		t.Fatalf("the reply echoes the code: %v", res)
-	}
-	if l, _ := r.e.Logins.ByID(id); l.State != weblogin.CodeSent {
-		t.Fatalf("%+v", l)
-	}
-	// a second code, with a new request id and with the same one, is refused each time; the refusal does not carry the code
-	for _, rid := range []string{"k5", "k4"} {
-		m := r.one("account.login_code", `{"login_id":"`+id+`","code":"`+plantedCode+`2","request_id":"`+rid+`"}`)
-		if r.code(m) != "refused" || strings.Contains(fmt.Sprint(m), "PLANTED") {
-			t.Fatalf("%v", m)
-		}
-	}
-	if db := everything(t, r.e.DB); strings.Contains(db, "PLANTED") {
-		t.Fatal("the code is in the database")
-	}
-	if strings.Contains(logged.String(), "PLANTED") {
-		t.Fatalf("the code is in the log:\n%s", logged.String())
 	}
 }

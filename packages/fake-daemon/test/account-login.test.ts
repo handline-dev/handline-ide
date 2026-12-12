@@ -2,50 +2,41 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Event, type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
-import { DEVICE_CODE, GOOD_LOGIN_CODE } from '#src/accounts.ts';
 
-type Login = { login_id: string; state: string; url: string };
+type Login = { login_id: string; state: string; terminal: string };
 
-test('a login answers its id and URL, the code ends it done and the account is logged in', async () => {
+test('a login answers its id and window, ends done once the person logged in there, and the account is logged in', async () => {
   const { client, daemon } = setup();
   await client.start();
+  daemon.accounts.loginMs = 10;
   const seen: Event[] = [];
   client.onEvent((e) => e.topic === 'accounts' && seen.push(e));
   await client.subscribe(['accounts']);
   const r = (await client.call('account.login', { account: 'gamma', request_id: 'l1' })) as unknown as Login;
-  assert.equal(r.state, 'waiting');
-  assert.match(r.url, /^https:/);
-  assert.equal(
-    ((await client.call('accounts.list', {})).accounts as { name: string; login: { state: string } | null }[]).find(
-      (a) => a.name === 'gamma',
-    )?.login?.state,
-    'waiting',
-  );
-  await client.call('account.login_code', { login_id: r.login_id, code: GOOD_LOGIN_CODE, request_id: 'l2' });
+  assert.deepEqual([r.state, typeof r.terminal], ['waiting', 'string']);
+  const again = (await client.call('account.login', { account: 'gamma', request_id: 'l1' })) as unknown as Login;
+  assert.equal(again.terminal, r.terminal, 'a retry gets the same window');
+  await new Promise((done) => setTimeout(done, 40));
   const states = seen.map((e) => (e.data as { login: { state: string } }).login.state);
-  assert.deepEqual(states, ['waiting', 'code_sent', 'done']);
+  assert.deepEqual(states, ['waiting', 'done']);
   assert.equal(daemon.accounts.list().accounts.find((a) => a.name === 'gamma')?.login_state, 'ok');
   client.close();
 });
 
-test('a wrong code ends the login failed with a reason; a second login is refused while one waits; cancel is idempotent', async () => {
+test('a login on another machine opens its window there; a second login is refused while one waits; cancel is idempotent', async () => {
   const { client, daemon } = setup();
   await client.start();
-  const first = (await client.call('account.login', { account: 'gamma', request_id: 'm1' })) as unknown as Login;
+  const first = (await client.call('account.login', { account: 'gamma', machine: 'n2', request_id: 'm1' })) as unknown as Login;
+  assert.match(first.terminal, /^n2:/);
+  const row = () => daemon.accounts.list().accounts.find((a) => a.name === 'gamma')!;
+  assert.deepEqual([row().login?.machine, row().login?.terminal], ['n2', first.terminal]);
   const again = await client.call('account.login', { account: 'gamma', request_id: 'm2' }).catch((e: RpcError) => e);
   assert.equal((again as RpcError).data?.gate, 'state');
-  await client.call('account.login_code', { login_id: first.login_id, code: 'nope', request_id: 'm3' });
-  const row = () => daemon.accounts.list().accounts.find((a) => a.name === 'gamma')!;
-  assert.deepEqual([row().login?.state, row().login_state], ['failed', 'needs_login']);
-  assert.equal(typeof row().login?.reason, 'string');
-  const late = await client
-    .call('account.login_code', { login_id: first.login_id, code: GOOD_LOGIN_CODE, request_id: 'm4' })
-    .catch((e: RpcError) => e);
-  assert.equal((late as RpcError).data?.gate, 'state');
-  const second = (await client.call('account.login', { account: 'gamma', request_id: 'm5' })) as unknown as Login;
-  await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm6' });
-  await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm7' });
-  assert.equal(row().login?.state, 'cancelled');
+  await client.call('account.login_cancel', { login_id: first.login_id, request_id: 'm3' });
+  await client.call('account.login_cancel', { login_id: first.login_id, request_id: 'm4' });
+  assert.deepEqual([row().login?.state, row().login?.terminal], ['cancelled', undefined]);
+  const empty = await client.call('account.login', { account: 'gamma', machine: '', request_id: 'm5' }).catch((e: RpcError) => e);
+  assert.equal((empty as RpcError).code, 'bad_request');
   client.close();
 });
 
@@ -72,36 +63,6 @@ test('account.add registers an account that needs a login, and refuses a used na
   client.close();
 });
 
-test('a login code is kept in no request record: the same request_id is judged again, not replayed', async () => {
-  const { client } = setup();
-  await client.start();
-  const login = (await client.call('account.login', { account: 'gamma', request_id: 'k1' })) as unknown as Login;
-  const first = await client.call('account.login_code', { login_id: login.login_id, code: GOOD_LOGIN_CODE, request_id: 'k2' });
-  assert.equal(first.replayed, undefined);
-  const again = (await client
-    .call('account.login_code', { login_id: login.login_id, code: GOOD_LOGIN_CODE, request_id: 'k2' })
-    .catch((e: RpcError) => e)) as RpcError;
-  assert.equal(again.data?.gate, 'state');
-  client.close();
-});
-
-test('a codex login answers a device code, takes no code back, and ends done on its own', async () => {
-  const { client, daemon } = setup();
-  await client.start();
-  daemon.accounts.add({ name: 'cx', vendor: 'codex', login_state: 'needs_login' });
-  daemon.accounts.deviceLoginMs = 10;
-  const r = (await client.call('account.login', { account: 'cx', request_id: 'c1' })) as unknown as Login & { device_code: string };
-  assert.deepEqual([r.state, r.device_code], ['waiting', DEVICE_CODE]);
-  const code = await client.call('account.login_code', { login_id: r.login_id, code: 'x', request_id: 'c2' }).catch((e: RpcError) => e);
-  assert.equal((code as RpcError).data?.gate, 'state');
-  await new Promise((done) => setTimeout(done, 40));
-  const row = daemon.accounts.list().accounts.find((a) => a.name === 'cx')!;
-  assert.deepEqual([row.login?.state, row.login_state], ['done', 'ok']);
-  const claude = (await client.call('account.login', { account: 'gamma', request_id: 'c3' })) as Record<string, unknown>;
-  assert.equal(claude.device_code, undefined, 'a claude login has no device code');
-  client.close();
-});
-
 test('daemon.status lists every vendor with whether it is installed and its fix', async () => {
   const { client } = setup();
   await client.start();
@@ -116,14 +77,12 @@ test('daemon.status lists every vendor with whether it is installed and its fix'
   client.close();
 });
 
-test('a codex device code is kept in no request record, and a login of a removed account never ends done', async () => {
+test('a login of a removed account never ends done', async () => {
   const { client, daemon } = setup();
   await client.start();
   daemon.accounts.add({ name: 'cx', vendor: 'codex', login_state: 'needs_login' });
-  daemon.accounts.deviceLoginMs = 10;
+  daemon.accounts.loginMs = 10;
   await client.call('account.login', { account: 'cx', request_id: 'd1' });
-  const again = await client.call('account.login', { account: 'cx', request_id: 'd1' });
-  assert.deepEqual([again.replayed, again.device_code], [true, undefined], 'a retry gets the reply without the code');
   const seen: Event[] = [];
   client.onEvent((e) => e.topic === 'accounts' && seen.push(e));
   await client.subscribe(['accounts']);

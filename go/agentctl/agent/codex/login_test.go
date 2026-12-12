@@ -4,8 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/handline/handline/go/agentctl/agent"
 )
 
 // fakeCodex puts a codex on PATH whose `login status` answers from $CODEX_HOME/says ("in", "out", anything else a failure), on stderr
@@ -65,15 +63,5 @@ func TestWithNoCodexInstalledALoginCannotBeTold(t *testing.T) {
 	write(t, filepath.Join(dir, "auth.json"), "{}")
 	if p, k := (Account{}).CredentialPresent(dir); p || k {
 		t.Fatalf("got %v %v", p, k)
-	}
-}
-
-func TestTheWebLoginIsADeviceLogin(t *testing.T) {
-	argv, ok := Account{}.WebLoginArgv()
-	if !ok || len(argv) != 3 || argv[2] != "--device-auth" {
-		t.Fatalf("%v %v", argv, ok)
-	}
-	if d, ok := agent.Account(Account{}).(agent.DeviceCodeLogin); !ok || !d.DeviceCodeLogin() {
-		t.Fatal("not a device login")
 	}
 }

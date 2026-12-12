@@ -4,11 +4,7 @@ import { Failure, invalidParams } from '#src/errors.ts';
 import { FIVE_S, WEEK_S, withOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
 
-/** The code a test daemon's login takes as right; any other ends the login failed. */
-export const GOOD_LOGIN_CODE = 'good-code';
 const VENDORS = ['claude', 'opencode', 'codex'];
-/** The one-time code a fake codex login shows. */
-export const DEVICE_CODE = 'FAKE-1234';
 
 /** A name account.add and account.adopt take: absent, or one plain line with no slash, not starting with a dot. */
 function checkName(name: unknown): void {
@@ -165,9 +161,6 @@ export class FakeAccounts {
         return this.register(p, accepted);
       case 'account.login':
         return this.startLogin(p, accepted);
-      case 'account.login_code':
-        this.giveCode(p);
-        return accepted('Code sent.');
       case 'accounts.discover':
         return { found: this.found.map((f) => ({ ...f })) };
       case 'account.adopt':
@@ -258,31 +251,32 @@ export class FakeAccounts {
     return name;
   }
 
-  /** A codex login ends done this long after it starts, as the CLI exits once the person typed the code. */
-  deviceLoginMs = 3000;
+  /** A login ends done this long after it starts, as if the person logged in in its window. */
+  loginMs = 3000;
 
   private logins = new Map<string, Account>();
   private loginSeq = 0;
 
-  /** A login runs without a terminal: the reply holds the URL, and the code comes back through `giveCode`. One at a time per account. */
+  /** A login opens the vendor's login in a window of the machine given (this one when none) and answers its handle; the person logs in
+   * there. One at a time per account. */
   private startLogin(p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
     const r = this.find(p.account);
-    if (r.login && (r.login.state === 'waiting' || r.login.state === 'code_sent'))
+    if (p.machine !== undefined && (typeof p.machine !== 'string' || !p.machine)) throw invalidParams('machine is a node id', 'machine');
+    if (r.login?.state === 'waiting')
       throw new Failure('refused', `${r.name} is already logging in`, { reason: 'logging_in', gate: 'state' });
     const login_id = `login-${++this.loginSeq}`;
+    const given = typeof p.machine === 'string' ? p.machine : undefined;
+    const machine = given === SELF_NODE ? undefined : given;
+    const terminal = machine ? `${machine}:%${100 + this.loginSeq}` : `%${100 + this.loginSeq}`;
     this.logins.set(login_id, r);
-    this.setLogin({ r, login_id, state: 'waiting' });
-    if (r.vendor === 'codex') {
-      // The device flow: the person types the code at the page, and the CLI exits logged in; nothing comes back through the app.
-      const end = () =>
-        this.rows.includes(r) &&
-        r.login?.login_id === login_id &&
-        r.login.state === 'waiting' &&
-        this.setLogin({ r, login_id, state: 'done' });
-      setTimeout(end, this.deviceLoginMs).unref();
-      return accepted('Login started.', { login_id, state: 'waiting', url: 'https://auth.example/codex/device', device_code: DEVICE_CODE });
-    }
-    return accepted('Login started.', { login_id, state: 'waiting', url: `https://login.example/authorize?login=${login_id}` });
+    this.setLogin({ r, login_id, state: 'waiting', machine, terminal });
+    const end = () =>
+      this.rows.includes(r) &&
+      r.login?.login_id === login_id &&
+      r.login.state === 'waiting' &&
+      this.setLogin({ r, login_id, state: 'done', machine });
+    setTimeout(end, this.loginMs).unref();
+    return accepted('Login started.', { login_id, state: 'waiting', terminal });
   }
 
   private setLogin({
@@ -290,13 +284,17 @@ export class FakeAccounts {
     login_id,
     state,
     reason,
+    machine,
+    terminal,
   }: {
     r: Account;
     login_id: string;
     state: NonNullable<Account['login']>['state'];
     reason?: string;
+    machine?: string;
+    terminal?: string;
   }): void {
-    r.login = reason ? { login_id, state, reason } : { login_id, state };
+    r.login = { login_id, state, ...(machine && { machine }), ...(terminal && { terminal }), ...(reason && { reason }) };
     if (state === 'done') r.login_state = 'ok';
     this.emit(this.view(r));
   }
@@ -306,22 +304,10 @@ export class FakeAccounts {
     return r;
   }
 
-  /** The code goes to a login that waits for it; the login ends at once, done for the right code and failed with a reason for any other. */
-  private giveCode(p: Record<string, unknown>): void {
-    const r = this.login(p.login_id);
-    if (typeof p.code !== 'string' || !p.code) throw invalidParams('a code is needed', 'code');
-    if (r.login!.state !== 'waiting' || r.vendor === 'codex')
-      throw new Failure('refused', 'the login is not waiting for a code', { reason: 'not_waiting', gate: 'state' });
-    this.setLogin({ r, login_id: String(p.login_id), state: 'code_sent' });
-    if (p.code === GOOD_LOGIN_CODE) this.setLogin({ r, login_id: String(p.login_id), state: 'done' });
-    else this.setLogin({ r, login_id: String(p.login_id), state: 'failed', reason: 'the code was not accepted' });
-  }
-
   /** Idempotent: a login that has ended stays as it ended. */
   private cancelLogin(p: Record<string, unknown>): void {
     const r = this.login(p.login_id);
-    if (r.login!.state === 'waiting' || r.login!.state === 'code_sent')
-      this.setLogin({ r, login_id: String(p.login_id), state: 'cancelled' });
+    if (r.login!.state === 'waiting') this.setLogin({ r, login_id: String(p.login_id), state: 'cancelled', machine: r.login!.machine });
   }
 
   /** The sequence of `hl account remove`: refused while an agent is on the account; a dry run says so and changes nothing; else `confirm` is the name. */

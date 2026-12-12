@@ -126,6 +126,7 @@ type Runner struct {
 	sendMu      sync.Mutex                            // one send up at a time, so two never cross
 	stopped     bool                                  // Close ran: no link is kept from here
 	sessions    map[string]session
+	logins      map[string]bool      // how each login window that ended here ended, by its handle: done when its credential was new
 	pushers     map[string]*pusher   // a worktree's push running now
 	sessionless map[string]time.Time // by agent with a device booted here, when a sweep first saw it with no session here
 	pushFail    map[string]string    // by repo: git's reason its last push failed; none once a push to it goes through

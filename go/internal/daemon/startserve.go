@@ -35,7 +35,7 @@ import (
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// wirePrompts makes the web logins and the prompt code a Chat agent's asks go through.
+// wirePrompts makes the logins and the prompt code a Chat agent's asks go through.
 func (d *Daemon) wirePrompts() {
 	cfg, db := d.cfg, d.db
 	d.logins = newLogins(cfg)
@@ -88,6 +88,8 @@ func (d *Daemon) wireTerminals() {
 		return &term.Machines{Local: local, Remote: runners, Machine: d.nodes.MachineOf}
 	})
 	d.tchan.Relay = d.nodes
+	d.logins.Self, d.logins.Local.Host = d.nodes.Self, loginHost{d.tchan.Backend}
+	d.logins.Remote, d.logins.Ended = d.nodes.OpenLogin, d.nodes.LoginEnded
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
 	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged, IdleS: func() int64 {
 		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)

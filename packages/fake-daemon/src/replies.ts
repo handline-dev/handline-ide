@@ -21,8 +21,7 @@ export class Replies {
     }
     const result = make();
     if (result instanceof Later) return result; // a held answer is not kept: the same request_id asks again
-    const { device_code: _, ...keep } = result; // a codex login's one-time code is never kept
-    this.kept.set(request_id, { params: sig, result: keep });
+    this.kept.set(request_id, { params: sig, result });
     return result;
   }
 }

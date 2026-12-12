@@ -23,9 +23,6 @@ func (Driver) ConfigDirEnv() string  { return "CLAUDE_CONFIG_DIR" }
 func (Driver) LoginArgv() []string   { return []string{"claude", "/login"} }
 func (Driver) LogoutArgv() []string  { return []string{"claude", "auth", "logout"} }
 
-// WebLoginArgv prints the authorize URL and reads the code on stdin.
-func (Driver) WebLoginArgv() ([]string, bool) { return []string{"claude", "auth", "login"}, true }
-
 // KeychainService is the macOS Keychain service name Claude Code uses for a config dir: the default ~/.claude uses
 // "Claude Code-credentials", any other dir that name plus the first 8 hex of the sha256 of its path.
 func KeychainService(configDir string) string {

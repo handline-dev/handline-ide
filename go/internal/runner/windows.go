@@ -2,6 +2,12 @@ package runner
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/handline/handline/go/accounts/termlogin"
+	"github.com/handline/handline/go/data/team"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -11,7 +17,7 @@ import (
 
 // windowCalls are the runner.* calls of shells and command windows, which windows serves.
 var windowCalls = map[string]bool{"runner.shell.open": true, "runner.run.open": true, "runner.windows": true, "runner.run.output": true,
-	"runner.window.close": true}
+	"runner.window.close": true, "runner.login.open": true, "runner.login.ended": true}
 
 func (r *Runner) windows(method string, p map[string]any) (any, error) {
 	str := func(k string) string { s, _ := p[k].(string); return s }
@@ -51,8 +57,67 @@ func (r *Runner) windows(method string, p map[string]any) (any, error) {
 		return map[string]any{"rows": append([]string{}, runs.RunOutput(str("handle"), rows)...)}, nil
 	case "runner.window.close":
 		return r.closeWindow(str("handle"))
+	case "runner.login.open":
+		return r.openLogin(str("account"), str("vendor"))
+	case "runner.login.ended":
+		r.mu.Lock()
+		done, ended := r.logins[str("handle")]
+		r.mu.Unlock()
+		return map[string]any{"ended": ended, "done": done}, nil
 	}
 	return nil, rpc.BadRequestError("no such method: "+method, "method", rpc.NoSuchMethod)
+}
+
+// openLogin opens the vendor's login for account in a window here, in its folder on this machine (termlogin.FolderOn). The window
+// closes once the credential is new or the login ends, and a heartbeat goes first so the master sees the login before the window goes.
+func (r *Runner) openLogin(account, vendor string) (any, error) {
+	runs, can := r.cfg.Term.(term.Runs)
+	if !can {
+		return nil, rpc.Refused("this runner's terminal host cannot run a command", "unsupported", "")
+	}
+	if account == "" || strings.Contains(account, "/") || strings.HasPrefix(account, ".") {
+		return nil, rpc.BadRequestError("account is a name", "account", rpc.InvalidParams)
+	}
+	if err := team.CheckVendor(vendor); err != nil {
+		return nil, rpc.BadRequestError(err.Error(), "vendor", rpc.InvalidParams)
+	}
+	dir := termlogin.FolderOn(r.cfg.AccountsHome, account, vendor)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, rpc.Refused("the account's config folder cannot be made here", "state", "")
+	}
+	if err := keepVendor(filepath.Dir(dir), vendor); err != nil {
+		return nil, rpc.Refused("the account's folder cannot be marked "+vendor+" here", "state", "")
+	}
+	host := loginHost{runs, r.cfg.Term}
+	var handle string
+	h, _, why := termlogin.Opener{Host: host}.Open(vendor, dir, "Log in "+account, "login:"+account, func(done bool) {
+		r.mu.Lock()
+		if r.logins == nil {
+			r.logins = map[string]bool{}
+		}
+		r.logins[handle] = done
+		r.mu.Unlock()
+		_ = r.SendBeat()
+	})
+	r.mu.Lock()
+	handle = h
+	r.mu.Unlock()
+	return opened(h, why)
+}
+
+// keepVendor records the vendor of a folder that names none, as the master's own account folders do; a claude folder needs none.
+func keepVendor(folder, vendor string) error {
+	file := filepath.Join(folder, "vendor")
+	if _, err := os.Stat(file); err == nil || vendor == team.DefaultVendor {
+		return nil
+	}
+	return os.WriteFile(file, []byte(vendor+"\n"), 0o600)
+}
+
+// loginHost is the runner's terminal host as a login needs it.
+type loginHost struct {
+	term.Runs
+	Terminals
 }
 
 func opened(handle, why string) (any, error) {

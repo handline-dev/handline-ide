@@ -92,7 +92,7 @@ func (h *Hub) Append(e Entry) (*Event, error) {
 }
 
 // AccountChanged appends account.changed on the accounts topic; account is the spec's Account, as accounts.list shows it (it holds no
-// credential). A web login calls it each time its state moves.
+// credential). A login calls it each time its state moves.
 func (h *Hub) AccountChanged(account any) error {
 	_, err := h.Append(Entry{Topic: "accounts", Type: "account.changed", Data: account})
 	return err

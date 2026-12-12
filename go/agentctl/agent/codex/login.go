@@ -9,14 +9,6 @@ import (
 	"github.com/handline/handline/go/agentctl/agent"
 )
 
-// WebLoginArgv is the device login: it prints a page and a one-time code to type there, and ends when the person has.
-func (Account) WebLoginArgv() ([]string, bool) {
-	return []string{"codex", "login", "--device-auth"}, true
-}
-
-// DeviceCodeLogin: the web login's code is typed at its page, never brought back.
-func (Account) DeviceCodeLogin() bool { return true }
-
 // CredentialPresent is a run of `codex login status` under the account's CODEX_HOME once its auth.json is there: exit 0 is logged in,
 // "Not logged in" is not, anything else (no codex, a run that fails) cannot tell.
 func (a Account) CredentialPresent(configDir string) (present, known bool) {

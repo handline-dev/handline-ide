@@ -381,7 +381,7 @@ func paceOf(p *usage.Pace) any {
 	return map[string]any{"state": p.State, "line_pct": p.Line, "used_pct": p.Used, "rate_pct_h": p.RateH}
 }
 
-// loginOf is the account's latest web login as the accounts topic shows it, nil when none was started. It never has the authorize URL: only the founder's account.login reply does.
+// loginOf is the account's latest login as the accounts topic shows it, nil when none was started.
 func (e *Env) loginOf(acct string) map[string]any {
 	if e.Login == nil {
 		return nil
@@ -391,6 +391,12 @@ func (e *Env) loginOf(acct string) map[string]any {
 		return nil
 	}
 	out := map[string]any{"login_id": l.ID, "state": l.State}
+	if l.Machine != "" {
+		out["machine"] = l.Machine
+	}
+	if l.Terminal != "" {
+		out["terminal"] = l.Terminal
+	}
 	if l.Reason != "" {
 		out["reason"] = l.Reason
 	}

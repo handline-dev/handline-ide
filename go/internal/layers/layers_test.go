@@ -159,7 +159,7 @@ var layer = map[string]int{
 	"accounts/usage":          3,
 	"accounts/usagepoll":      3,
 	"taskboard/watch":         3,
-	"accounts/weblogin":       3,
+	"accounts/termlogin":      3,
 	"scheduler/worktreepaths": 3,
 	"scheduler/worktreesetup": 3,
 	"scheduler/worktreepool":  3,
