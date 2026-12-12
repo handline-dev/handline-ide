@@ -479,3 +479,16 @@ func TestAHeartbeatAsksForItsWorkspacesFoldersAndKeepsTheirOrigins(t *testing.T)
 		t.Fatalf("kept %q %v", kept, err)
 	}
 }
+
+// A runner's link is direct unless it came over the relay; a runner with no link is neither.
+func TestARunnersLinkIsDirectUnlessOverTheRelay(t *testing.T) {
+	r := registry(t)
+	r.mu.Lock()
+	r.links = map[string]*rpc.Conn{"n1": {Door: "10.0.0.2"}, "n2": {Door: rpc.RelayDoor}, "n3": nil}
+	r.mu.Unlock()
+	for node, want := range map[string]bool{"n1": true, "n2": false, "n3": false, "n4": false} {
+		if got := r.Direct(node); got != want {
+			t.Errorf("%s: %v", node, got)
+		}
+	}
+}

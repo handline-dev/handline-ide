@@ -172,7 +172,7 @@ export class WebTabs {
   /** A daemon notice: the driving agent is kept (a change serves the page anew), and every notice goes on to the window. */
   notice(n: WebTabNotice): void {
     if (n.kind === 'webtab_dial') return void this.dialBack(n.tab, n.dial);
-    if (n.kind === 'webtab_open') return this.d.forward({ ...n, node: this.d.node() });
+    if (n.kind === 'webtab_open') return this.d.forward({ ...n, node: n.node ?? this.d.node() });
     if (n.kind === 'webtab_watch' || n.kind === 'webtab_input') return void this.watches.ask(n, this.tabs.get(n.tab)?.page);
     if (n.kind === 'webtab_holder' && !n.name) this.unhold(n.tab);
     if (n.kind === 'webtab_holder' && n.name && this.users.has(n.tab) && !this.holds.has(n.tab)) {

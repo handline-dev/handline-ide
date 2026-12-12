@@ -26,8 +26,8 @@ func (t *Tabs) here(c *rpc.Conn, p map[string]any) (any, error) {
 	if !ok || cur.away || cur.app != appKey(c) {
 		return nil, notFound(tab)
 	}
-	if t.Hooks.Remote != nil && t.Hooks.Remote(agent) {
-		return nil, refusedState(agent + " runs on another machine, where this app's tabs are not")
+	if _, relayed := t.runsOn(agent); relayed {
+		return nil, refusedState(agent + " runs on a machine linked over the relay, which no page crosses")
 	}
 	old, _, _ := t.Mine(agent)
 	if old == tab {

@@ -105,3 +105,22 @@ func TestARunnersAgentIsWatchedAndDrivenThroughTheMaster(t *testing.T) {
 		t.Errorf("link calls: %s", got)
 	}
 }
+
+// A runner's agent that drives the app's web tab is watched in that tab, on the master, not through its runner.
+func TestARunnersAgentInAWebTabIsWatchedOnTheMaster(t *testing.T) {
+	w := newWorld(t)
+	l := &link{on: map[string]func(map[string]any){}, runner: &Streams{Open: func(string, string) (Source, error) { return nil, ErrNotOpen }}}
+	w.hub.Stream, w.hub.Call = l.Stream, l.Call
+	w.hub.Node = func(string) string { return "n1" }
+	w.hub.WebTab = func(agent string) string { return map[string]string{"a1": "t1"}[agent] }
+	w.openTab()
+	c := dial(t, w.founder, "founder")
+	result(t, c.call("screen.attach", page))
+	result(t, c.call("screen.detach", page))
+	if started, _, _ := w.src.counts(); started != 1 {
+		t.Errorf("the web tab was watched %d times", started)
+	}
+	if got := strings.Join(l.calls, ","); strings.Contains(got, "runner.screen") {
+		t.Errorf("watched through the runner: %s", got)
+	}
+}

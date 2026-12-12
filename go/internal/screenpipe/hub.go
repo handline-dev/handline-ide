@@ -253,14 +253,11 @@ func (h *Hub) GiveBackTab(agent string, release func() error) error {
 	return err
 }
 
-// source is k's source wherever its agent runs.
+// source is k's source wherever its agent runs: the app's web tab it drives is this machine's to open, wherever the agent runs.
 func (h *Hub) source(k key) (Source, error) {
-	if h.Node != nil {
-		if node := h.Node(k.agent); node != "" {
-			if h.Stream == nil || h.Call == nil {
-				return nil, ErrNotOpen
-			}
-			return &relaySource{stream: h.Stream, call: h.Call, node: node, agent: k.agent, source: k.source}, nil
+	if h.tabOf(k) == "" {
+		if src, remote, err := h.runnerSource(k); remote {
+			return src, err
 		}
 	}
 	if h.Open == nil {
@@ -269,9 +266,27 @@ func (h *Hub) source(k key) (Source, error) {
 	return h.Open(k.agent, k.source)
 }
 
+// runnerSource is k's source over the link of the runner its agent runs on; remote is false for an agent of this machine.
+func (h *Hub) runnerSource(k key) (src Source, remote bool, err error) {
+	if h.Node == nil {
+		return nil, false, nil
+	}
+	node := h.Node(k.agent)
+	switch {
+	case node == "":
+		return nil, false, nil
+	case h.Stream == nil || h.Call == nil:
+		return nil, true, ErrNotOpen
+	}
+	return &relaySource{stream: h.Stream, call: h.Call, node: node, agent: k.agent, source: k.source}, true, nil
+}
+
 // ownSource is k's source as a watch had it: never the web tab.
 func (h *Hub) ownSource(k key) (Source, error) {
-	if h.Own == nil || h.Node != nil && h.Node(k.agent) != "" {
+	if src, remote, err := h.runnerSource(k); remote {
+		return src, err
+	}
+	if h.Own == nil {
 		return h.source(k)
 	}
 	return h.Own(k.agent, k.source)
