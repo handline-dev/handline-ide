@@ -21,6 +21,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       since: ago(2),
       kind: 'machine',
       machine: 'n-d-laptop',
+      count: 1,
     };
   },
   /** An account at its usage limit holds a start while the week, all accounts together, is on pace. */
