@@ -1092,6 +1092,13 @@ func (r *Runner) linked() *rpc.Link {
 	return r.link
 }
 
+// linkedHow is the link to the master now and whether it is over the relay.
+func (r *Runner) linkedHow() (*rpc.Link, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.link, r.relayed
+}
+
 // tellTurn marks agent's turn for the master (node.turn), sent by sendTurns. While the master is away nothing is sent: the link's next
 // start tells every session's.
 func (r *Runner) tellTurn(agent string) {
@@ -1265,14 +1272,15 @@ func (r *Runner) mirror() {
 }
 
 // Pull is one pass of mirror: it pulls until the copy here holds all of the master's. One pull at a time: two would write the same
-// files' pieces.
+// files' pieces. Over the relay it pulls nothing: every byte there is counted, so the copy waits for a direct link, falling behind
+// meanwhile as node.status shows.
 func (r *Runner) Pull() error {
 	r.pulling.Lock()
 	defer r.pulling.Unlock()
 	dir := boardcopy.Dir(r.cfg.Home)
 	for {
-		l := r.linked()
-		if l == nil || r.leading {
+		l, relayed := r.linkedHow()
+		if l == nil || relayed || r.leading {
 			return nil
 		}
 		have, err := boardcopy.List(dir)
@@ -1288,6 +1296,9 @@ func (r *Runner) Pull() error {
 		if errors.As(err, &refused) && refused.Data["gate"] == "owner" { // only the owner's machines keep one
 			return os.RemoveAll(dir)
 		}
+		if errors.As(err, &refused) && refused.Data["gate"] == "relay" { // the link went over the relay meanwhile
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -1295,19 +1306,24 @@ func (r *Runner) Pull() error {
 		if err != nil {
 			return err
 		}
-		var res struct {
-			Send []boardcopy.Piece `json:"send"`
-			Gone []string          `json:"gone"`
-			More bool              `json:"more"`
-		}
+		var res boardcopy.Answer
 		if err := json.Unmarshal(b, &res); err != nil {
 			return err
+		}
+		if cleared, err := boardcopy.Adopt(dir, res.Board); err != nil || cleared { // what it answered was for files no longer here
+			if err != nil {
+				return err
+			}
+			continue
 		}
 		if err := boardcopy.Apply(dir, res.Send, res.Gone); err != nil {
 			return err
 		}
 		if !res.More { // nothing more is coming: a file still half here will not be
-			return boardcopy.DropParts(dir, res.Send)
+			if err := boardcopy.DropParts(dir, res.Send); err != nil {
+				return err
+			}
+			return boardcopy.Fold(dir)
 		}
 	}
 }

@@ -117,6 +117,9 @@ app attaches to a runner's terminal through the master, which relays the bytes.
 
 - **The copy** (`go/internal/boardcopy`): Litestream, as a library inside the master, writes each committed change of the
   board to `<home>/board-copy`; each of the owner's runners pulls what it lacks every second (`node.copy.files`).
+  A runner pulls a snapshot only when it has none or was away longer than the master keeps changes (12 to 24 hours);
+  otherwise it pulls only the changes after the ones it holds, and folds them into its own snapshot once they grow as
+  large. Over the relay it pulls nothing and its copy falls behind until the link is direct again.
   `node.status` shows per runner how far behind its copy is. Other people's runners get no copy. The copy is only ever
   restored, never read from.
 - **Taking over, by hand:** Make master on a device's page, or `hl node promote` on one of the owner's machines. With the

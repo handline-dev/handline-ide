@@ -325,6 +325,9 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 	if node == "" {
 		return nil, rpc.Refused("node.handover is a runner's own call, on its link", "node", "")
 	}
+	if c.Door == rpc.RelayDoor { // the board's copy is not sent over the relay, so its last changes would never arrive
+		return nil, rpc.Refused("the master hands over only on a direct link: the board's copy is not sent over the relay", "relay", "")
+	}
 	own, addr, fp, err := d.canHandOver(node)
 	if err != nil {
 		return nil, err

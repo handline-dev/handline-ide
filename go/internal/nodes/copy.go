@@ -102,6 +102,9 @@ func (r *Registry) copyFiles(c *rpc.Conn, p map[string]any) (any, error) {
 		r.Copy.set(node, nil)
 		return nil, rpc.Refused("only the owner's machines keep a copy of the board", "owner", "")
 	}
+	if c.Door == rpc.RelayDoor { // every byte over the relay is counted: the copy waits for a direct link
+		return nil, rpc.Refused("the board's copy is not sent over the relay", "relay", "")
+	}
 	var have, parts []boardcopy.File
 	for key, into := range map[string]*[]boardcopy.File{"have": &have, "parts": &parts} {
 		if v, ok := p[key]; ok {
@@ -112,13 +115,13 @@ func (r *Registry) copyFiles(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	r.Copy.pulled(node, have)
-	send, gone, more, err := boardcopy.Changes(r.Copy.Dir, have, parts, CopyChunk)
+	ans, err := boardcopy.Changes(r.Copy.Dir, have, parts, CopyChunk)
 	if err != nil {
 		return nil, err
 	}
-	if len(send) == 0 && len(gone) == 0 { // it already holds all of the copy: only this says so for certain
+	if ans.Current { // it already holds all of the copy: only this says so for certain
 		now := time.Now()
 		r.Copy.set(node, &now)
 	}
-	return map[string]any{"send": send, "gone": gone, "more": more}, nil
+	return ans, nil
 }
