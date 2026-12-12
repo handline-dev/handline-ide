@@ -102,7 +102,7 @@ func TestARunnerRunsLinkedToTheMasterAndForwardsOnlyItsAgents(t *testing.T) {
 func TestAClusterMasterStreamsARunnersHeartbeat(t *testing.T) {
 	t.Parallel()
 	c := Start(t, Opts{})
-	q, err := sql.Open("sqlite", paths.DBFile(c.Master.Home))
+	q, err := sql.Open("sqlite", "file:"+paths.DBFile(c.Master.Home)+"?_pragma=busy_timeout(5000)") // the daemon writes it too
 	if err != nil {
 		t.Fatal(err)
 	}
