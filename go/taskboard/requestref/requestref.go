@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -34,7 +35,7 @@ func MayRead(q db.Q, viewer string, id int64, requester, target string) bool {
 		return true
 	}
 	if actor.IsPerson(viewer) {
-		return !anotherPersonsChat(q, id, requester, target)
+		return !OthersChat(q, viewer, id)
 	}
 	var linked int
 	if err := q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id = ?1 AND "+
@@ -45,18 +46,30 @@ func MayRead(q db.Q, viewer string, id int64, requester, target string) bool {
 	return linked > 0
 }
 
-// anotherPersonsChat is whether request id, which its viewer neither sent nor got, is a say between a person and an agent: that person's
-// chat, which only they read. A failed read counts as one.
-func anotherPersonsChat(q db.Q, id int64, requester, target string) bool {
-	person, other := requester, target
-	if actor.IsPerson(target) {
-		person, other = target, requester
+// OthersChatSQL is the SQL test that a row of requests is a say between a person and an agent, either way, whose person is not the
+// viewer bound to its one ?: that person's chat, which only they read. MayRead and every chat view ask this one test.
+var OthersChatSQL = "(kind = 'say' AND ? NOT IN (requester, target) AND ((" + actor.PersonSQL("requester") + " AND " +
+	actor.AgentSQL("target") + ") OR (" + actor.PersonSQL("target") + " AND " + actor.AgentSQL("requester") + ")))"
+
+// OthersChat is whether request id is another person's chat with an agent, for viewer (OthersChatSQL). A failed read counts as one.
+func OthersChat(q db.Q, viewer string, id int64) bool {
+	var other bool
+	err := q.QueryRow("SELECT "+OthersChatSQL+" FROM requests WHERE id = ?", viewer, id).Scan(&other)
+	return err != nil || other
+}
+
+// SessionRefusal is why viewer may not watch agent's session (its transcript and its terminal), nil when it may: a person watches only an
+// agent they own, since the session holds its owner's typed words and the agent's replies to them. Another person reaches the agent by tasks
+// and comments.
+func SessionRefusal(q db.Q, viewer, agent string) error {
+	if !actor.IsPerson(viewer) {
+		return nil
 	}
-	if !actor.IsPerson(person) || actor.KindOf(other) != actor.Agent {
-		return false
+	owner, err := addr.OwnerOf(q, agent)
+	if err != nil || owner == viewer {
+		return err
 	}
-	r, err := db.GetRequest(q, id)
-	return err != nil || r == nil || r.Kind.String == "say"
+	return rpc.Refused("an agent's transcript and terminal are its owner's only; reach it by a task or a comment", "owner", "")
 }
 
 // Resolve is the id of the request value names in field: a JSON integer is an id; a string is msg_<hash> or the bare hash, a prefix of its

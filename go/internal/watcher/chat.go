@@ -293,7 +293,7 @@ func (c *Chat) tell(emit Emit, req *reads.ChatRequest) error {
 			continue
 		}
 		told = append(told, agent)
-		listed, err := c.Reads.ChatLists(req.ID, agent)
+		listed, err := c.Reads.ChatLists(req.ID, agent, "")
 		if err != nil {
 			return err
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 // search is a person's one box over what was agreed: tasks (title, brief, what the end kept), comments and the messages a chat draws.
@@ -84,7 +85,7 @@ const searchCommentsSQL = "SELECT m.id, m.task_id, m.author, m.body, m.created_a
 // searchMessagesSQL is the requests a chat draws that hold the text: not one taken back or never delivered, not a notice a digest
 // listed or a comment's forward (chatLists leaves both out), not the daemon's own notices (no screen shows them as talk), not a person's
 // task delivery (drawn as its task card), and not a task's brief (briefSQL), which is that task's hit. A message between people is in no agent's chat. All of it is said here, before the limit, so
-// the limit counts hits.
+// the limit counts hits. Another person's chat with an agent is not the viewer's to find (requestref.OthersChatSQL, bound with the viewer).
 var searchMessagesSQL = "SELECT id, ts, requester, target, " +
 	"(SELECT MIN(task_id) FROM task_requests WHERE request_id = requests.id) AS task_id, " +
 	"(SELECT t.title FROM tasks t JOIN task_requests q ON q.task_id = t.id WHERE q.request_id = requests.id ORDER BY t.id LIMIT 1) AS task_title, " +
@@ -93,9 +94,9 @@ var searchMessagesSQL = "SELECT id, ts, requester, target, " +
 	" AND NOT (requester IN " + personKeys + " AND kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = requests.id))" +
 	" AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")" +
 	" AND NOT EXISTS (SELECT 1 FROM task_requests l JOIN tasks t ON t.id = l.task_id JOIN requests r ON r.id = l.request_id " +
-	"WHERE l.request_id = requests.id AND " + briefSQL + ") ORDER BY id DESC LIMIT ?"
+	"WHERE l.request_id = requests.id AND " + briefSQL + ") AND NOT " + requestref.OthersChatSQL + " ORDER BY id DESC LIMIT ?"
 
-func (e *Env) search(_ *rpc.Conn, params map[string]any) (any, error) {
+func (e *Env) search(c *rpc.Conn, params map[string]any) (any, error) {
 	text, ok := params["query"].(string)
 	text = strings.TrimSpace(text)
 	if !ok || text == "" {
@@ -132,12 +133,13 @@ func (e *Env) search(_ *rpc.Conn, params map[string]any) (any, error) {
 		hits = append(hits, map[string]any{"kind": "comment", "at": ts(m["created_at"]), "snippet": snippetOf(m.str("body"), text),
 			"task": m.i("task_id"), "title": m.str("title"), "comment": m.i("id"), "from": m.str("author")})
 	}
-	messages, err := query(e.DB, searchMessagesSQL, like, limit+1)
+	viewer := requestref.Viewer(c)
+	messages, err := query(e.DB, searchMessagesSQL, like, viewer, limit+1)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range cut(messages) {
-		hit, err := e.messageHit(r, text)
+		hit, err := e.messageHit(r, text, viewer)
 		if err != nil {
 			return nil, err
 		}
@@ -164,8 +166,8 @@ func taskHit(t row, text string) map[string]any {
 
 // messageHit is a request as a hit with the chat that shows it, as chat.search finds it for a person; nil when no chat does (a
 // message between people).
-func (e *Env) messageHit(r row, text string) (map[string]any, error) {
-	found, err := e.locateMessage(r.i("id"), ownerOfChat(r))
+func (e *Env) messageHit(r row, text, viewer string) (map[string]any, error) {
+	found, err := e.locateMessage(r.i("id"), ownerOfChat(r), viewer)
 	if err != nil {
 		return nil, err
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 // terminal.attach, detach, history, resize and input; input.take, release and ask. They serve the IDE and the web UI, which no longer read terminals themselves; no hl command serves them.
@@ -209,6 +210,15 @@ func (e *Env) handleOf(params map[string]any) (handle, agent string, err error) 
 	return "", "", notFound("no terminal "+handle, "terminal", handle)
 }
 
+// watchRefusal is why the caller of c may not watch agent's terminal, nil when it may (requestref.SessionRefusal); a terminal no agent
+// has is anyone's to watch.
+func (e *Env) watchRefusal(c *rpc.Conn, agent string) error {
+	if agent == "" {
+		return nil
+	}
+	return requestref.SessionRefusal(e.DB, requestref.Viewer(c), agent)
+}
+
 func has(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -308,6 +318,9 @@ func (e *Env) attach(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	handle, agent, err := e.handleOf(params)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.watchRefusal(c, agent); err != nil {
 		return nil, err
 	}
 	holders, err := e.holders(agent)
@@ -444,7 +457,7 @@ func (e *Env) detach(c *rpc.Conn, params map[string]any) (any, error) {
 	return map[string]any{}, nil
 }
 
-func (e *Env) history(_ *rpc.Conn, params map[string]any) (any, error) {
+func (e *Env) history(c *rpc.Conn, params map[string]any) (any, error) {
 	before, err := intParam(params, "before", 0, 1<<40)
 	if err != nil {
 		return nil, err
@@ -457,8 +470,11 @@ func (e *Env) history(_ *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	handle, _, err := e.handleOf(map[string]any{"terminal": params["terminal"]})
+	handle, agent, err := e.handleOf(map[string]any{"terminal": params["terminal"]})
 	if err != nil {
+		return nil, err
+	}
+	if err := e.watchRefusal(c, agent); err != nil {
 		return nil, err
 	}
 	if format == "bytes" {

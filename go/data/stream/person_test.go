@@ -29,3 +29,16 @@ func TestAPersonsEventGoesToThatPersonOnly(t *testing.T) {
 		}
 	}
 }
+
+// An event the hub hides from a person (Hub.Hides) is not sent to their subscription; the rest is.
+func TestAnEventHiddenFromAPersonIsNotSentToThem(t *testing.T) {
+	bob := "a3"
+	s := &sub{topics: map[string]bool{"chat": true}, person: "p2"}
+	s.hides = func(ev *Event) bool { return ev.Type == "chat.transcript" }
+	if s.wants(&Event{Topic: "chat", Type: "chat.transcript", Agent: &bob}) {
+		t.Error("a hidden event was sent")
+	}
+	if !s.wants(&Event{Topic: "chat", Type: "chat.message", Agent: &bob}) {
+		t.Error("an event not hidden was kept back")
+	}
+}

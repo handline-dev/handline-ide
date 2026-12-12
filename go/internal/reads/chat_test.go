@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
@@ -759,46 +760,6 @@ func TestBackgroundWorkIsNoTurnToStop(t *testing.T) {
 	}
 }
 
-// An agent's chat is one thread every person sees: the owner's and a member's messages to the agent and its replies to each, each
-// naming who wrote it; what it says to another agent is in it too, as a quiet line.
-func TestAnAgentsChatIsOneThreadEveryPersonSees(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	addAgent(t, e, "bob", "")
-	addAgent(t, e, "cat", "")
-	bob, cat := teamtest.Key(t, e.Home, "bob"), teamtest.Key(t, e.Home, "cat")
-	for _, q := range []string{
-		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', '" + bob + "', 'from the owner', 'done', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p2', '" + bob + "', 'from Kim', 'done', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(3, 3, '" + bob + "', 'p2', 'to Kim', 'done', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(4, 4, '" + bob + "', '" + cat + "', 'to cat', 'done', 'say')",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(got)
-	var out struct {
-		Messages []struct {
-			ID   int64
-			From string
-		}
-	}
-	json.Unmarshal(b, &out)
-	who := map[int64]string{}
-	for _, m := range out.Messages {
-		who[m.ID] = m.From
-	}
-	if len(who) != 4 || who[1] != "p1" || who[2] != "p2" || who[3] != bob || who[4] != bob {
-		t.Fatalf("%s", b)
-	}
-}
-
 // One rule says what an agent's chat lists, and its page, its live events and chat.locate all follow it.
 func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	t.Parallel()
@@ -847,21 +808,21 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 		t.Fatalf("bob's chat lists %v", ids)
 	}
 	for id := int64(1); id <= 18; id++ {
-		listed, err := e.ChatLists(id, bob)
+		listed, err := e.ChatLists(id, bob, actor.OwnerKey)
 		if err != nil || listed != slices.Contains(ids, id) {
 			t.Errorf("ChatLists(%d) = %v (%v), the page says %v", id, listed, err, slices.Contains(ids, id))
 		}
 	}
-	if found, err := e.locateMessage(6, bob); err != nil || found.kind != "chat" || found.agent != amy {
+	if found, err := e.locateMessage(6, bob, actor.OwnerKey); err != nil || found.kind != "chat" || found.agent != amy {
 		t.Fatalf("amy's word to bob is found in amy's chat: %+v %v", found, err)
 	}
-	if found, err := e.locateMessage(14, bob); err != nil || found.kind != "chat" || found.agent != amy {
+	if found, err := e.locateMessage(14, bob, actor.OwnerKey); err != nil || found.kind != "chat" || found.agent != amy {
 		t.Fatalf("the unsent brief amy wrote is found in amy's chat: %+v %v", found, err)
 	}
-	if found, err := e.locateMessage(15, bob); err != nil || found.kind != "alone" {
+	if found, err := e.locateMessage(15, bob, actor.OwnerKey); err != nil || found.kind != "alone" {
 		t.Fatalf("a word taken back is in no chat: %+v %v", found, err)
 	}
-	if found, err := e.locateMessage(10, bob); err != nil || found.kind != "alone" {
+	if found, err := e.locateMessage(10, bob, actor.OwnerKey); err != nil || found.kind != "alone" {
 		t.Fatalf("the board's word is in no chat: %+v %v", found, err)
 	}
 	if HasChat("gate") || HasChat("sys") || HasChat("schedule") || HasChat("p1") || !HasChat(bob) {

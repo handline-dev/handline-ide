@@ -59,11 +59,12 @@ const requestSelect = "SELECT id, ref, ts, state_at, requester, target, state, b
 
 // chat is what one call reads with: the database and the task board, loaded when a task delivery needs it.
 type chat struct {
-	e     *Env
-	b     *board
-	loads int  // how many times a board was loaded
-	pass  bool // b is the whole board, loaded once and kept for a pass of the chat watcher; else each page loads its own tasks' part
-	agent bool // the caller is an agent: an image part carries its path
+	e      *Env
+	b      *board
+	loads  int    // how many times a board was loaded
+	pass   bool   // b is the whole board, loaded once and kept for a pass of the chat watcher; else each page loads its own tasks' part
+	agent  bool   // the caller is an agent: an image part carries its path
+	viewer string // who reads (chatLists)
 }
 
 func isAgent(c *rpc.Conn) bool { return c != nil && c.Caller.Role == "agent" }
@@ -75,17 +76,23 @@ const personKeys = "(SELECT 'p' || id FROM people)"
 // person's words with it, either way, save a person's task delivery (its task card); what it says to another agent; what another agent
 // sends it with a task; what it was sent on a schedule. Never the board's own words, a notice a digest listed, a forward
 // (db.ForwardedSQL), or talk with its own temps. Never one not delivered (reachedSQL), save the brief of a task it opened (openedTask).
-func chatLists(agent string) (string, []any) {
+// viewer is who reads: a person reads no other person's chat with it (requestref.OthersChatSQL); anyone else, it or the daemon (""), all.
+func chatLists(agent, viewer string) (string, []any) {
 	other := "requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" + actor.Schedule + "')"
-	return "((" +
-			"(requester IN " + personKeys + " AND target = ? AND NOT " + carriesTask + ")" +
-			" OR (requester = ? AND target IN " + personKeys + ")" +
-			" OR (requester = ? AND target NOT IN " + personKeys + ")" +
-			" OR (target = ? AND " + other + " AND " + carriesTask + ")" +
-			" OR (requester = '" + actor.Schedule + "' AND target = ?)" +
-			") AND (" + reachedSQL + " OR (requester = ? AND " + openedTask + "))" +
-			" AND NOT " + tempTalkSQL + " AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + "))",
+	where, args := "(("+
+		"(requester IN "+personKeys+" AND target = ? AND NOT "+carriesTask+")"+
+		" OR (requester = ? AND target IN "+personKeys+")"+
+		" OR (requester = ? AND target NOT IN "+personKeys+")"+
+		" OR (target = ? AND "+other+" AND "+carriesTask+")"+
+		" OR (requester = '"+actor.Schedule+"' AND target = ?)"+
+		") AND ("+reachedSQL+" OR (requester = ? AND "+openedTask+"))"+
+		" AND NOT "+tempTalkSQL+" AND NOT "+db.Digested("")+" AND id NOT IN ("+db.ForwardedSQL+"))",
 		[]any{agent, agent, agent, agent, agent, agent, agent, agent, agent, agent}
+	if actor.IsPerson(viewer) {
+		where = "(" + where + " AND NOT " + requestref.OthersChatSQL + ")"
+		args = append(args, viewer)
+	}
+	return where, args
 }
 
 // HasChat is whether n has a chat of its own: an agent, not a person and not the task board, the scheduler or the gate, which only send.
@@ -93,9 +100,9 @@ func HasChat(n string) bool {
 	return n != "" && !actor.IsPerson(n) && n != actor.Sys && n != actor.Schedule && n != actor.Gate
 }
 
-// ChatLists is whether agent's chat lists request id: a live event goes to the chats that list it.
-func (e *Env) ChatLists(id int64, agent string) (bool, error) {
-	where, args := chatLists(agent)
+// ChatLists is whether agent's chat lists request id for viewer (chatLists): a live event goes to the chats that list it.
+func (e *Env) ChatLists(id int64, agent, viewer string) (bool, error) {
+	where, args := chatLists(agent, viewer)
 	var n int
 	err := e.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE id = ? AND "+where, append([]any{id}, args...)...).Scan(&n)
 	return n > 0, err
@@ -154,7 +161,7 @@ func (c *chat) requestRow(id int64) (row, error) {
 
 // page is a chat's requests, oldest first, and whether older ones remain; since reads from that id on.
 func (c *chat) page(agent string, before, since *int64, limit int) ([]row, bool, error) {
-	where, args := chatLists(agent)
+	where, args := chatLists(agent, c.viewer)
 	q := requestSelect + " WHERE " + where
 	if since != nil {
 		rs, err := query(c.e.DB, q+" AND id >= ? ORDER BY id", append(args, *since)...)
@@ -185,7 +192,7 @@ func (c *chat) page(agent string, before, since *int64, limit int) ([]row, bool,
 
 // after is the limit requests just newer than id, oldest first, and whether newer ones remain.
 func (c *chat) after(agent string, id int64, limit int) ([]row, bool, error) {
-	where, args := chatLists(agent)
+	where, args := chatLists(agent, c.viewer)
 	rs, err := query(c.e.DB, requestSelect+" WHERE "+where+
 		" AND id > ? ORDER BY id LIMIT ?", append(args, id, limit+1)...)
 	if err != nil {
@@ -454,7 +461,7 @@ func (e *Env) chatMessages(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ch := &chat{e: e, agent: isAgent(c)}
+	ch := &chat{e: e, agent: isAgent(c), viewer: requestref.Viewer(c)}
 	var rs []row
 	var more bool
 	if q.since != nil {
@@ -595,8 +602,8 @@ type located struct {
 }
 
 // locateMessage is the chat the request numbered mid is drawn in: agent's own when it lists it, else that of the request's other agent
-// end that does.
-func (e *Env) locateMessage(mid int64, agent string) (located, error) {
+// end that does, for viewer (chatLists).
+func (e *Env) locateMessage(mid int64, agent, viewer string) (located, error) {
 	r, err := queryOne(e.DB, "SELECT id, requester, target FROM requests WHERE id = ?", mid)
 	if err != nil || r == nil {
 		return located{kind: "alone"}, err
@@ -608,7 +615,7 @@ func (e *Env) locateMessage(mid int64, agent string) (located, error) {
 			continue
 		}
 		seen[n] = true
-		listed, err := e.ChatLists(req, n)
+		listed, err := e.ChatLists(req, n, viewer)
 		if err != nil {
 			return located{}, err
 		}
@@ -655,7 +662,7 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 	if agent == "" {
 		return nil, noMessage(nothing)
 	}
-	found, err := e.locateMessage(mid, agent)
+	found, err := e.locateMessage(mid, agent, requestref.Viewer(c))
 	if err != nil {
 		return nil, err
 	}
@@ -663,7 +670,7 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, noMessage(nothing)
 	}
 	chatAgent := found.agent
-	ch := &chat{e: e, agent: isAgent(c)}
+	ch := &chat{e: e, agent: isAgent(c), viewer: requestref.Viewer(c)}
 	back0 := found.request + 1
 	back, older, err := ch.page(chatAgent, &back0, nil, limit/2+1)
 	if err != nil {
@@ -694,9 +701,16 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 	if newer {
 		to = (all[0].i("ts") + 1) * 1_000_000
 	}
-	items, cutOlder, cutNewer, err := e.transcriptSpan(chatAgent, from, to, r.i("ts")*1_000_000)
-	if err != nil {
+	items, cutOlder, cutNewer := []any{}, false, false
+	var refused *rpc.Error
+	switch err := requestref.SessionRefusal(e.DB, ch.viewer, chatAgent); {
+	case errors.As(err, &refused): // another person's: the messages without the transcript
+	case err != nil:
 		return nil, err
+	default:
+		if items, cutOlder, cutNewer, err = e.transcriptSpan(chatAgent, from, to, r.i("ts")*1_000_000); err != nil {
+			return nil, err
+		}
 	}
 	return map[string]any{"agent": chatAgent, "message": message, "messages": page, "more_older": older, "more_newer": newer,
 		"transcript": items, "transcript_more_older": cutOlder, "transcript_more_newer": cutNewer}, nil
@@ -757,7 +771,7 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	own := isAgent(c)
+	own, viewer := isAgent(c), requestref.Viewer(c)
 	if own {
 		// An agent searches its own messages only, every one it sent or received, each found in the chat that lists it.
 		me := c.Caller.Key
@@ -778,14 +792,18 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	where, scopeArgs := "1 = 1", []any{}
 	switch {
 	case own: // what its chat lists, and another agent's word to it, which the sender's chat lists
-		where, scopeArgs = chatLists(agent)
+		where, scopeArgs = chatLists(agent, agent)
 		where = "(" + where + " OR (target = ? AND requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" +
 			actor.Schedule + "') AND " + reachedSQL + " AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")))"
 		scopeArgs = append(scopeArgs, agent)
 	case agent != "":
-		where, scopeArgs = chatLists(agent)
-	default: // the board's own words are in no chat
+		where, scopeArgs = chatLists(agent, viewer)
+	default: // the board's own words are in no chat, and another person's chat with an agent is in none a person reads
 		where = "requester NOT IN ('" + actor.Sys + "', '" + actor.Gate + "') AND (" + reachedSQL + " OR " + openedTask + ")"
+		if actor.IsPerson(viewer) {
+			where += " AND NOT " + requestref.OthersChatSQL
+			scopeArgs = append(scopeArgs, viewer)
+		}
 	}
 	switch {
 	case with != nil && agent != "":
@@ -805,7 +823,7 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ch := &chat{e: e, agent: isAgent(c)}
+	ch := &chat{e: e, agent: isAgent(c), viewer: viewer}
 	var rows []row
 	var agents []string
 	for _, h := range hits {
@@ -820,7 +838,7 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 		if chatAgent == "" {
 			continue
 		}
-		found, err := e.locateMessage(h.i("id"), chatAgent)
+		found, err := e.locateMessage(h.i("id"), chatAgent, viewer)
 		if err != nil {
 			return nil, err
 		}
@@ -1076,6 +1094,9 @@ func (e *Env) chatTranscript(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	agent, err := e.chatAgent(params, true)
 	if err != nil {
+		return nil, err
+	}
+	if err := requestref.SessionRefusal(e.DB, requestref.Viewer(c), agent); err != nil {
 		return nil, err
 	}
 	task, err := rangedInt(params, "task", 1, 0)
