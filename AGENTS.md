@@ -124,7 +124,8 @@ agent from the daemon's database; this file does not repeat them.
   breaks an existing test in `apps/web/test`, it updates that test.
   To see or press a screen in the desktop app, `node tools/app.mjs start|shot|click|hover|key|type|text|eval|drag-check|stop` runs a separate test instance (never the user's window); `stop` it when done.
   Work is not done until the tests pass. While iterating, run only the
-  tests you touched (`cd go && go test ./internal/<pkg> -run <name>`; for an app, the test files you touched and
+  tests you touched (`cd go && go test ./internal/<pkg> -run <name>`, but `tools/test-go.sh ./internal/<pkg> -run <name>` for
+  internal/clustertest and internal/daemon, whose tests run the daemon it builds; for an app, the test files you touched and
   the package typecheck); run the whole suite only through `tools/check.sh` before the push. For a Go change, also run Go with `-race` at the exact sha
   on the packages it touches (`HANDLINE_GO_RACE=1 tools/test-go.sh ./internal/<pkg>/...`: the variable adds `-race` to the Go tests, leaving the SQLite library uninstrumented, and only this run sets it; in the
   foreground with a 600000 ms Bash timeout, never in the background); the whole suite under `-race` is the nightly run on main, which opens an issue when it fails.

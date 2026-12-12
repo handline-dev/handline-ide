@@ -57,6 +57,9 @@ def main(paths):
             continue
         seen.add(ip)
         todo.extend(importers.get(ip, ()))
+    # the tests of these two run a handlined and hl built from the tree, which their own binaries do not link
+    if {prefix + "/cmd/handlined", prefix + "/cmd/hl"} & seen:
+        seen |= {prefix + "/internal/clustertest", prefix + "/internal/daemon"}
     return sorted("." + ip[len(prefix):] for ip in seen if ip in by_path)
 
 
