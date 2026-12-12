@@ -15,20 +15,32 @@ server repository; the daemon, the app and the relay are built against this page
   and the provider's tokens are dropped.
 - Clusters and the account that owns each.
 - Devices: id, cluster, kind (`desktop` or `phone`), whether it is an owner machine, created, last seen, a SHA-256
-  of its device key, its public encryption key (X25519, 32 bytes, base64url).
+  of its device key, its public encryption key (X25519, 32 bytes, base64url), and the invited person it is bound to
+  (empty for the owner's devices).
+- Memberships: a person of a cluster other than its owner, by the cluster's own key for that person (the daemon's
+  person id, at most 64 of `A-Z a-z 0-9 _ -`) and the account that signed in with their invite. An account may own
+  one cluster and be a member of others; a cluster has each person and each account once.
 - Join tickets: a hash, the cluster, 15 minutes.
+- Person invites: a hash, the cluster, the person key, and an expiry (the server's `INVITE_SECONDS`, 7 days).
 - Plans: state and renewal date.
 - Relayed bytes per account per day.
 - Sign-ins in flight: a browser's session (15 minutes, with no IP or browser string), a hashed one-time code
   (3 minutes), a device code (15 minutes).
 
-No device or cluster names, no IP log, no work, no code, no model account.
+No person, device or cluster names, no IP log, no work, no code, no model account.
 
 ## Sign-in
 
 Google or GitHub only; no passwords. Sign-in runs on better-auth; the providers call back to
 `https://<host>/auth/callback/{google|github}`. An account needs a verified email. A desktop that signs in becomes an owner machine of its account's
 cluster (the cluster is made at the account's first sign-in); a phone that signs in joins it as a device.
+
+A sign-in that carries a person invite (`"invite"` in the token call below) joins the invited cluster instead: the
+device, desktop or phone, is that person's and not an owner machine, the account becomes the person's membership,
+and no cluster of the account's own is made. The invite and the sign-in code are spent by the call whatever it answers: `400
+invalid_invite` when it is used, expired or unknown, `409 already_member` when the account owns the cluster or is
+in it as another person, or the person is in it as another account. The same account and person coming back with a
+new invite adds a device.
 
 ### A desktop with a browser (loopback, RFC 8252)
 
@@ -38,7 +50,7 @@ cluster (the cluster is made at the account's first sign-in); a phone that signs
 2. After the provider, the page names the account and asks "Sign in Handline on this computer?"; its Sign in button
    sends the browser to the listener with `?code=<code>&state=<state>`. A sign-in that did not finish comes back as
    `?error=access_denied&state=<state>`. The code works once, for 3 minutes.
-3. `POST /v1/signin/token` `{"code", "device": {"kind", "enc_pub"}}` answers the grant below.
+3. `POST /v1/signin/token` `{"code", "device": {"kind", "enc_pub"}, "invite"?}` answers the grant below.
 
 ### A machine without a browser (device code)
 
@@ -47,7 +59,7 @@ cluster (the cluster is made at the account's first sign-in); a phone that signs
 2. The machine shows `user_code` and `verification_uri` (`https://<host>/device`); the person opens it on any
    screen, signs in, sees the code, the account and what is asking (Owner machine or Phone), and presses Sign in. Each step is a form posted from that page
    alone, so a link on another site cannot sign a stranger's machine in to the account of whoever clicks it.
-3. The machine polls `POST /v1/signin/token` `{"device_code", "device": {"kind", "enc_pub"}}` every `interval`
+3. The machine polls `POST /v1/signin/token` `{"device_code", "device": {"kind", "enc_pub"}, "invite"?}` every `interval`
    seconds: `400 {"error": "authorization_pending"}` until the person has approved (`slow_down` when it polls
    faster, `access_denied` when the person pressed Cancel, `expired_token` after 15 minutes), then the grant. The
    `kind` must be the one the code was asked for, else `invalid_grant` and the code is spent.
@@ -58,9 +70,11 @@ cluster (the cluster is made at the account's first sign-in); a phone that signs
 {
   "account": { "id": "…", "email": "…" },
   "cluster": "…",
-  "device": { "id": "…", "key": "hld_…", "owner": true }
+  "device": { "id": "…", "key": "hld_…", "owner": true, "person": null }
 }
 ```
+
+`person` is the person key of an invited sign-in's device, else `null`.
 
 The device key is shown once and kept in the protected store. A used, expired or unknown code is
 `400 invalid_grant`.
@@ -69,14 +83,21 @@ The device key is shown once and kept in the protected store. A used, expired or
 
 | Call | Who | Body | Answer |
 |---|---|---|---|
-| `GET /v1/me` | any device | | `{"cluster", "device": {"id", "kind", "owner"}}` |
-| `GET /v1/devices` | any device | | `{"devices": [{"id", "kind", "owner", "created_at", "last_seen_at", "enc_pub"}]}` |
+| `GET /v1/me` | any device | | `{"cluster", "device": {"id", "kind", "owner", "person"}}` |
+| `GET /v1/devices` | any device | | `{"devices": [{"id", "kind", "owner", "person", "created_at", "last_seen_at", "enc_pub"}]}` |
 | `POST /v1/devices` | owner | `{"kind", "owner", "enc_pub"}` | `201 {"id", "key"}` |
 | `DELETE /v1/devices/{id}` | owner | | `204`; `404 not_found` outside the cluster |
 | `POST /v1/tickets` | owner | | `201 {"ticket", "expires_at"}`, 15 minutes |
 | `POST /v1/tickets/redeem` | anyone with the ticket | `{"ticket"}` | `{"cluster", "token", "expires_at"}`; once, else `400 invalid_ticket` |
+| `POST /v1/invites` | owner | `{"person"}` | `201 {"ticket", "expires_at"}` |
+| `GET /v1/members` | owner | | `{"members": [{"person", "created_at"}], "seats"}` |
+| `DELETE /v1/members/{person}` | owner | | `204`, and the person's devices and open invites in the cluster end; `404 not_found` when it has none |
 
 A call an owner machine alone may make gets `403 forbidden` from another device.
+
+`seats` is the number of members, the owner not counted: the quantity a cluster pays for. A person invite link
+carries its ticket, and the inviter's and the cluster's names ride only in the link's `#` fragment for the link page to
+show; the server never sees them.
 
 Joining a machine elsewhere: the master's join link carries a ticket. The joining machine redeems it for a guest
 relay token, reaches the master through the relay, and the master registers it with `POST /v1/devices` and hands it
