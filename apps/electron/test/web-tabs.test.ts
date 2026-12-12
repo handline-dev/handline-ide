@@ -283,17 +283,20 @@ test("a watch's hold is not ended by the app window's own input", async () => {
   assert.equal(t.calls.filter(([m]) => m === 'webtab.continue').length, 0);
 });
 
-test("only the app window's press or key counts as going elsewhere; its losing focus does not", () => {
+test("the app window's press or key, or its losing focus, counts as going elsewhere", () => {
   const on = new Map<string, (e: unknown, i: { type: string }) => void>();
   const host = { on: (ev: string, f: never) => void on.set(ev, f), removeListener: (ev: string) => void on.delete(ev) };
   let n = 0;
-  const off = followHost(host, () => n++);
-  assert.deepEqual([...on.keys()].sort(), ['before-input-event', 'before-mouse-event'], 'no blur or focus listener');
+  const win = { on: (ev: string, f: never) => void on.set(ev, f), removeListener: (ev: string) => void on.delete(ev) };
+  const off = followHost(host, win, () => n++);
+  assert.deepEqual([...on.keys()].sort(), ['before-input-event', 'before-mouse-event', 'blur']);
   on.get('before-mouse-event')!({}, { type: 'mouseMove' });
   on.get('before-mouse-event')!({}, { type: 'mouseDown' });
   on.get('before-input-event')!({}, { type: 'keyUp' });
   on.get('before-input-event')!({}, { type: 'keyDown' });
   assert.equal(n, 2);
+  on.get('blur')!({}, { type: '' });
+  assert.equal(n, 3);
   off();
   assert.equal(on.size, 0);
 });

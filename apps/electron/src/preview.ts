@@ -249,7 +249,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     if (said.ok && window !== e.sender) {
       window = e.sender;
       const w = e.sender;
-      followHost(w, () => {
+      followHost(w, BrowserWindow.fromWebContents(w), () => {
         tabs.outside(null);
         tabs.used();
       });

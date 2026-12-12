@@ -1,5 +1,5 @@
 // The person and an agent share a web tab's page: the person's press or key only makes the agent's input wait for quiet
-// (web-endpoint.ts). Their key in a password field holds the page (webtab.held) until they press elsewhere in the app or the page
+// (web-endpoint.ts). Their key in a password field holds the page (webtab.held) until they press elsewhere in the app, leave the app, or the page
 // navigates. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), held until the page fires the input's event.
 
 /** Puts the focused field in the page's record of password fields a person typed into, which the hold's end empties (the daemon's
@@ -65,14 +65,22 @@ export interface HostPage {
   removeListener(event: 'before-input-event' | 'before-mouse-event', listener: InputListener): unknown;
 }
 
-/** Calls outside on the person's press or key in the app window itself. Only input: the window losing focus (another app, a password
- * manager) ends nothing, so a hold lasts until they come back and use something else. */
-export function followHost(host: HostPage, outside: () => void): () => void {
+/** The app window itself, which loses focus when the person goes to another app. */
+export interface HostWindow {
+  on(event: 'blur', listener: () => void): unknown;
+  removeListener(event: 'blur', listener: () => void): unknown;
+}
+
+/** Calls outside on the person's press or key in the app window itself, and when the window loses focus: a hold ends as soon as the
+ * person leaves the app, coming back to it holding nothing. */
+export function followHost(host: HostPage, win: HostWindow | null, outside: () => void): () => void {
   const onKey: InputListener = (_e, input) => input.type === 'keyDown' && outside();
   const onMouse: InputListener = (_e, input) => input.type === 'mouseDown' && outside();
   host.on('before-input-event', onKey);
   host.on('before-mouse-event', onMouse);
+  win?.on('blur', outside);
   return () => {
+    win?.removeListener('blur', outside);
     host.removeListener('before-input-event', onKey);
     host.removeListener('before-mouse-event', onMouse);
   };
