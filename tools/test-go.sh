@@ -72,7 +72,7 @@ if [ -z "$gates" ]; then
     done
     [ -n "$all" ] && main=(./...)
     for a in "${main[@]}"; do
-        case "$a" in ./... | ./internal/... | ./internal/clustertest | ./internal/clustertest/...) test_bin || exit 1 ;; esac
+        case "$a" in ./... | ./internal/... | ./internal/clustertest | ./internal/clustertest/ | ./internal/clustertest/... | ./internal/daemon | ./internal/daemon/ | ./internal/daemon/...) test_bin || exit 1 ;; esac
     done
     if [ ${#main[@]} -gt 0 ]; then
         echo "tools/test-go.sh: go test ${run[*]} ${flags[*]} ${main[*]}" >&2

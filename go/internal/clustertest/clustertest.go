@@ -1,4 +1,4 @@
-// Package clustertest is cluster.Start for a test: handlined and hl built from this tree once per test process, homes in a short
+// Package clustertest is cluster.Start for a test: handlined and hl built from this tree by tools/test-go.sh, homes in a short
 // temp folder, every process stopped and the homes removed when the test ends, the daemons' logs printed when it failed. Each cluster
 // has its own root, free ports, tmux servers and machine ids, so the tests run side by side.
 package clustertest
@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/handline/handline/go/internal/cluster"
@@ -24,44 +23,22 @@ type Opts struct {
 	RunnerBin string // the runners' handlined and hl, "" for Build's
 }
 
-var built struct {
-	once sync.Once
-	dir  string
-	temp bool // dir is this process's to remove
-	err  error
-}
-
-// Build is the folder of the handlined and hl built from this tree, once per test process: HANDLINE_TEST_BIN when tools/test-go.sh
-// built them into a folder named by their hash, which is what keys go test's cached result to the daemon's code.
+// Build is the folder of the handlined and hl built from this tree, which tools/test-go.sh builds into a folder named by their hash and
+// passes as HANDLINE_TEST_BIN: the name is what keys go test's cached result to the daemon's code, which the test binary does not link.
+// A run without it fails: its result would be cached against nothing the daemon's code changes.
 func Build(t testing.TB) string {
 	t.Helper()
-	built.once.Do(func() {
-		if dir := os.Getenv("HANDLINE_TEST_BIN"); dir != "" {
-			built.dir = dir
-			return
-		}
-		mod, err := moduleDir()
-		if err != nil {
-			built.err = err
-			return
-		}
-		if built.dir, built.err = os.MkdirTemp("", "hlbin"); built.err != nil {
-			return
-		}
-		built.temp = true
-		if out, err := exec.CommandContext(context.Background(), "go", "-C", mod, "build", "-o", built.dir+"/", "./cmd/handlined", "./cmd/hl").CombinedOutput(); err != nil {
-			built.err = fmt.Errorf("go build: %v\n%s", err, out)
-		}
-	})
-	if built.err != nil {
-		t.Fatal(built.err)
+	dir := os.Getenv("HANDLINE_TEST_BIN")
+	if dir == "" {
+		t.Fatal("HANDLINE_TEST_BIN is not set: run this test with tools/test-go.sh <package> [-run <name>], which builds the daemon it runs")
 	}
-	return built.dir
+	return dir
 }
 
 // BuildAs is a folder of handlined and hl built from this tree stamped as version v: a machine on another build than Build's.
 func BuildAs(t testing.TB, v string) string {
 	t.Helper()
+	Build(t) // keys the result to the daemon's code
 	mod, err := moduleDir()
 	if err != nil {
 		t.Fatal(err)
@@ -82,13 +59,6 @@ func moduleDir() (string, error) {
 		return "", fmt.Errorf("go env GOMOD: %w", err)
 	}
 	return filepath.Dir(strings.TrimSpace(string(mod))), nil
-}
-
-// Remove removes what Build made; a package's TestMain calls it after its tests.
-func Remove() {
-	if built.temp {
-		os.RemoveAll(built.dir)
-	}
 }
 
 // Start is a master and o.Runners runners, each joined and On.

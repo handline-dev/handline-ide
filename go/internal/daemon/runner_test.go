@@ -453,9 +453,7 @@ func TestMain(m *testing.M) {
 	machineHosts = func(Config) []netAddress { return nil }
 	machineHTTPS = func() bool { return false }
 	listPorts = func() string { return "" }
-	code := m.Run()
-	clustertest.Remove() // the handlined and hl the runner test built
-	os.Exit(code)
+	os.Exit(m.Run())
 }
 
 // The hooks of a session on a runner reach the master's board, and the runner's own tracker tells the master the turn: bob works on
