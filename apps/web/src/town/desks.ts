@@ -24,6 +24,7 @@ import { placeOf } from '#src/town/steady.ts';
 
 const SHEET_T = 0.022; // one paper of a stack
 const MOST_SHEETS = 14; // a stack stops growing here, however long the queue
+const REST_BACK = 0.5; // how many squares one resting across its desk pulls its chair back
 
 /** A desk at (x, z) with a stack of `n` papers on its back right corner, each a little askew. */
 function paperDesk({ put, x, z, tag, n }: { put: Put; x: number; z: number; tag: string; n: number }) {
@@ -87,13 +88,16 @@ export const workDesk = piece(
     const out = turned && !ctx.vacant;
     paperDesk({ put, x, z, tag: `desk:${p.key}`, n: p.queue });
     if (down) {
-      // Across its desk, facing the camera: the screen's back toward us, the chair on the desk's far side, the sitter on its seat.
+      // Across its desk, facing the camera: the screen's back toward us, the chair on the desk's far side, the sitter on its seat; resting,
+      // its chair pulled back from the desk, so the mug in its hands shows over it.
       const far = z - F.DESK_D;
+      const pulled = out ? sq(REST_BACK) : 0;
       F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
-      F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true });
+      F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true, pulled });
       G.packed({ put, p, x, z, across: true });
-      if (sits) ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - ACROSS_SEAT, how: 'desk', chair, turned: true, down: true });
+      if (sits)
+        ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - ACROSS_SEAT, how: 'desk', chair, turned: true, down: true, pulled });
       return;
     }
     const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);

@@ -112,6 +112,22 @@ describe('keptRoom', () => {
     }
   });
 
+  it('keeps the floor one walks on whether its people work or rest at their desks', () => {
+    const doing = (activity: Activity): House => {
+      const h = house(6, 0);
+      const people = h.people.map((p) => ({ ...p, activity, cached: true }));
+      return { ...h, lead: people[0], people };
+    };
+    const floorOf = (h: House, density: (typeof DENSITIES)[number]) => {
+      const r = fittedRoom({ house: h, density });
+      return squaresOf({ w: r.w, d: r.d, solid: footprints(r.blocks), tile: SQUARE });
+    };
+    for (const density of DENSITIES) {
+      const [work, rest] = [floorOf(doing('working'), density), floorOf(doing('resting'), density)];
+      expect([[...rest.free], [...(rest.shut ?? [])]], density).toEqual([[...work.free], [...(work.shut ?? [])]]);
+    }
+  });
+
   it('draws the chair of one resting at its desk as one at work has it while the people do not show', () => {
     const doing = (activity: Activity): House => {
       const h = house(6, 0);

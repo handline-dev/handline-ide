@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Sprite } from '#src/town/cover.ts';
 import { buildsOf, type Built } from '#src/town/officeBuilds.ts';
 import { copyPassOf, type CopyPass } from '#src/town/copyPass.ts';
+import { lightPassOf, type LightPass } from '#src/town/lightPass.ts';
 import { soonOf, textureOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
 import { rendererOf } from '#src/town/live.ts';
 import type { Off } from '#src/town/laid.ts';
@@ -25,6 +26,8 @@ const WRITE = true;
 const FADE_MS = 150;
 /** The room is drawn again each time the camera moves on by this part of a metre: its nearest rows move about a pixel for it. */
 const EYE_STEPS = 16;
+/** How bright a lit screen's glow is at its middle, as a part of the screen's own colour. */
+const GLOW = 0.5;
 
 /** What the office's canvas shows: the room laid out by `plan`, the camera across from `eye` metres; drawn `scale` times as big on a
  *  canvas of `canvas` pixels, `ratio` to a layout pixel, whose top left is layout pixel `origin` of the picture; what was placed from
@@ -38,6 +41,8 @@ export type Look = {
   canvas: [number, number];
   lean: LeanBy;
   shadows: readonly Shadow[];
+  /** The glow of each lit screen facing away (lightPass.ts). */
+  lights: readonly Shadow[];
   screens: readonly ScreenAt[];
   sprites: readonly Sprite[];
   /** The door turned so; null shut. */
@@ -63,14 +68,14 @@ export type Look = {
 function paint({
   gl,
   renderer,
-  passes: { copy, people },
+  passes: { copy, people, light },
   built: b,
   look,
   wallAlpha,
 }: {
   gl: WebGL2RenderingContext;
   renderer: THREE.WebGLRenderer;
-  passes: { copy: CopyPass; people: SpritePass };
+  passes: { copy: CopyPass; people: SpritePass; light: LightPass };
   built: Built;
   look: Look;
   wallAlpha: number;
@@ -100,6 +105,8 @@ function paint({
   const shown = look.people;
   const drawn =
     shown > 0 ? people.draw({ sprites: look.sprites, room, frame: at, now: Date.now(), shown }) : { moving: false, next: Infinity };
+  const glow = SCREEN_LIT.map((c) => (c / 255) * GLOW * shown) as [number, number, number];
+  if (shown > 0 && look.pitch === null) light.draw({ ...at, lights: look.lights, glow });
   const rows = look.wallRows;
   if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
   // three.js takes no VAO bound as its own, so none is left bound.
@@ -130,16 +137,16 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     lost();
   };
   canvas.addEventListener('webglcontextlost', onLost);
-  const copy = copyPassOf(gl);
-  const people = spritePassOf(gl, schedule);
+  const [copy, people, light] = [copyPassOf(gl), spritePassOf(gl, schedule), lightPassOf(gl)];
   let passes = false;
-  void Promise.all([copy.ready, people.ready]).then(() => {
+  void Promise.all([copy.ready, people.ready, light.ready]).then(() => {
     passes = true;
     schedule();
   });
   const look: Partial<Look> = {
     lean: { skew: 0, shift: 0 },
     shadows: [],
+    lights: [],
     screens: [],
     sprites: [],
     swing: null,
@@ -192,7 +199,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
    *  is drawn when it is due. */
   const drawCanvas = (b: Built, now: number) => {
     const fading = fade(now);
-    const { moving, next } = paint({ gl, renderer, passes: { copy, people }, built: b, look: look as Look, wallAlpha: wall.alpha });
+    const { moving, next } = paint({ gl, renderer, passes: { copy, people, light }, built: b, look: look as Look, wallAlpha: wall.alpha });
     clearTimeout(later);
     if (next < Infinity) later = setTimeout(schedule, Math.max(0, next - Date.now()));
     return moving || fading;
@@ -239,8 +246,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
       cancelFrame(frame);
       clearTimeout(later);
       builds.dispose();
-      copy.dispose();
-      people.dispose();
+      for (const pass of [copy, people, light]) pass.dispose();
       renderer.dispose();
       // Let go of the context itself: the page keeps only a few.
       gl.getExtension('WEBGL_lose_context')?.loseContext();

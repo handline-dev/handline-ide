@@ -111,3 +111,44 @@ describe('a rush', () => {
     act(() => root.unmount());
   });
 });
+
+describe('the founder in a doorway', () => {
+  it('starts in a doorway off free floor, and walks through it all the way, neither a click nor the room laid out again cutting it short', () => {
+    const wall = [{ x0: 0, z0: 0, x1: 6 * T, z1: T }];
+    const doorway: Walk = { floor: squaresOf({ w: 6 * T, d: 6 * T, solid: wall, tile: T }), entry: mid(2, 0), speed: 1.5, stride: 0.3 };
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={doorway} />));
+    expect(api.f.get()?.at).toEqual(mid(2, 0));
+    const then = vi.fn();
+    api.f.through([mid(2, 2)], then);
+    api.f.go(mid(5, 5));
+    step(5);
+    // The room laid out again on the way, with another floor.
+    const moved = squaresOf({ w: 6 * T, d: 6 * T, solid: [...wall, { x0: 5 * T, z0: 5 * T, x1: 6 * T, z1: 6 * T }], tile: T });
+    act(() => root.render(<Probe walk={{ ...doorway, floor: moved }} />));
+    step(120);
+    expect(api.f.get()).toMatchObject({ at: mid(2, 2), moving: false });
+    expect(then).toHaveBeenCalledOnce();
+    act(() => root.unmount());
+  });
+
+  it('walks through to the end of the doorway with a key held on a floor of squares, and what comes after still follows', () => {
+    const wall = [{ x0: 0, z0: 0, x1: 6 * T, z1: T }];
+    const doorway: Walk = {
+      floor: squaresOf({ w: 6 * T, d: 6 * T, solid: wall, tile: T }),
+      entry: mid(2, 0),
+      speed: 1.5,
+      stride: 0.3,
+      tile: T,
+    };
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={doorway} />));
+    const then = vi.fn();
+    api.f.through([mid(2, 2)], then);
+    key('keydown', 'ArrowRight');
+    step(120);
+    key('keyup', 'ArrowRight');
+    expect(then).toHaveBeenCalledOnce();
+    act(() => root.unmount());
+  });
+});

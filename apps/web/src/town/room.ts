@@ -44,11 +44,15 @@ export type Block = {
   round?: 'x' | 'y' | 'z';
   /** The founder walks round it. */
   solid?: boolean;
+  /** Drawn this far back (-z) from where it stands, as a chair pulled back: it takes the floor where it stands. */
+  pulled?: number;
   /** Drawn as this piece of a model (models.gen.ts: its name and which coloured part), fitted into the block's box. */
   model?: [string, number];
   /** The id of the piece of a kept layout that drew it (kept.ts), so a click on it picks that piece to arrange. */
   piece?: string;
 };
+/** The floor a block takes: its own, or where it stands when it is drawn pulled back. */
+export const standsOn = (b: Block) => ({ x0: b.from[0], z0: b.from[2] + (b.pulled ?? 0), x1: b.to[0], z1: b.to[2] + (b.pulled ?? 0) });
 /** Where a person is: on a desk chair (its tag), on a sofa, at a table with a laptop (an agent's temp, drawn as its agent `of`), or
  *  standing (`door`, as one starting does inside the door); (x, z) on the floor. */
 export type Place = {
@@ -62,6 +66,8 @@ export type Place = {
   chair?: string;
   turned?: boolean;
   down?: boolean;
+  /** How far back (-z) from its place its chair is pulled: its place, and so its name, stay where the chair stands. */
+  pulled?: number;
 };
 /** How far behind a table's far chair one stands to talk to its sitter, in metres. */
 export const TABLE_UP = 0.45;

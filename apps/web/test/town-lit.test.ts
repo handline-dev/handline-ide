@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { litOf, SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
+import { litOf, SPOT_PAD } from '#src/town/lit.ts';
 import { figureSpan, type Box, type Cast } from '#src/town/people.ts';
 import { PEOPLE } from '#src/town/figures.gen.ts';
 import type { Person } from '#src/town/model.ts';
@@ -7,7 +7,7 @@ import { STANDING } from '#src/town/poses.ts';
 
 const person = (key: string) => ({ key, name: key, activity: 'resting', doing: null, queue: 0, cached: false }) as Person;
 const cell = (cx: number, top: number): Box => ({ x: cx - 15, y: top, w: 30, h: 50 });
-const empty = (): Cast => ({ figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] });
+const empty = (): Cast => ({ figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [], lights: [] });
 /** One drawn at `cx` with its head top at `head` in a cell from `top`; its name under it at `name`, or over it with `up`. */
 function add(
   cast: Cast,
@@ -46,19 +46,5 @@ describe('litOf', () => {
     // However close the one across, its own head stays lit.
     cast.heads.find((h) => h.key === 'across')!.y = 81;
     expect(litOf(cast, 'a')!.box.h).toBeGreaterThan(0);
-  });
-});
-
-describe('teamMiddle', () => {
-  it('is the middle of where the team stands at its desks, and none in an office without desks', () => {
-    const cast = empty();
-    expect(teamMiddle(cast)).toBeNull();
-    for (const [key, at] of [
-      ['a', [2, 2]],
-      ['b', [4, 2]],
-      ['c', [6, 8]],
-    ] as const)
-      cast.desks.push({ ...cell(0, 0), person: person(key), at: [...at] });
-    expect(teamMiddle(cast)).toEqual([4, 4]);
   });
 });

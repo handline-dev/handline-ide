@@ -52,6 +52,8 @@ export type Founder = {
   go: (to: Spot, then?: () => void) => void;
   /** As `go`, but there within RUSH_S however far it is: far off, it races there. */
   rush: (to: Spot, then?: () => void) => void;
+  /** Walks straight along `path`, off free floor too (through a doorway), and then does `then`; nothing else walks it on till then. */
+  through: (path: Spot[], then: () => void) => void;
   turn: (facing: Facing) => void;
   sit: (seat: Spot, left: Spot) => void;
   get: () => Walker | null;
@@ -93,8 +95,8 @@ function walkerOf() {
   const s = {
     me: null as Walker | null,
     ground: null as Walk | null,
-    /** `speed`: a rush's own, in place of the walk's. */
-    plan: null as { path: Spot[]; then?: () => void; speed?: number } | null,
+    /** `speed`: a rush's own, in place of the walk's; `through`: a walk through a doorway, which nothing cuts short. */
+    plan: null as { path: Spot[]; then?: () => void; speed?: number; through?: boolean } | null,
     /** Where the founder gets up to from the chair it sits in. */
     side: null as Spot | null,
     held: new Set<string>(),
@@ -127,7 +129,8 @@ function walkerOf() {
     if (off && (dir[0] || dir[1]) && !s.plan) s.plan = { path: [outOf(g.floor, m.at)] };
     let next: Walker;
     // Square by square, a held key plans the next square whenever the founder stands on one.
-    if (g.tile && (dir[0] || dir[1]) && !off && !s.plan?.path.length) {
+    const walking = !!s.plan?.path.length || !!s.plan?.through;
+    if (g.tile && (dir[0] || dir[1]) && !off && !walking) {
       const to = tileStep({ floor: g.floor, tile: g.tile, at: m.at, dir });
       const mid = nearestTile(g.floor, g.tile, m.at);
       const on = mid && Math.hypot(mid[0] - m.at[0], mid[1] - m.at[1]) < 1e-6;
@@ -142,7 +145,9 @@ function walkerOf() {
         return;
       }
     }
-    if ((dir[0] || dir[1]) && !off && !g.tile) {
+    // Held keys walk it over free floor, never off a doorway walk.
+    const keyed = !g.tile && !s.plan?.through;
+    if ((dir[0] || dir[1]) && !off && keyed) {
       s.plan = null;
       const at = step({ floor: g.floor, at: m.at, dir, dist: reach(g.speed, dt, { running: s.running }) });
       const facing = facingOf(dir, m.facing);
@@ -205,12 +210,13 @@ function walkerOf() {
   };
   const founder: Founder = {
     go: (to, then) => {
+      if (s.plan?.through) return;
       const path = wayTo(to);
       s.plan = path && { path, then };
       wake();
     },
     rush: (to, then) => {
-      if (!s.ground || !s.me) return;
+      if (!s.ground || !s.me || s.plan?.through) return;
       const path = wayTo(to);
       // With no way there, it stands there at once, so what comes after still happens.
       if (!path) {
@@ -223,13 +229,17 @@ function walkerOf() {
       s.plan = { path, then, speed: Math.max(s.ground.speed, far / RUSH_S) };
       wake();
     },
+    through: (path, then) => {
+      s.plan = { path: [...path], then, through: true };
+      wake();
+    },
     turn: (facing) => {
       if (!s.me || s.me.moving || s.me.seated) return;
       s.me = { ...s.me, facing };
       emit();
     },
     sit: (seat, left) => {
-      if (s.me?.seated && s.me.at[0] === seat[0] && s.me.at[1] === seat[1]) return;
+      if (s.plan?.through || (s.me?.seated && s.me.at[0] === seat[0] && s.me.at[1] === seat[1])) return;
       // In from the nearer side: `left`, or the same distance on the chair's right when that is free floor and closer.
       const right: Spot = [2 * seat[0] - left[0], left[1]];
       const me = s.me?.at;
@@ -273,15 +283,19 @@ function walkerOf() {
       s.plan = null;
       return undefined;
     }
-    if (!was || !sameFloor(was.floor, ground.floor)) s.plan = null;
+    // A walk through a doorway goes on over the place laid out again: it never was on its floor.
+    const through = !!was && !!s.plan?.through;
+    if (!was || (!sameFloor(was.floor, ground.floor) && !through)) s.plan = null;
     const entry = ground.entry.join(',');
     const k = kept.get(where);
     let me = was && s.me ? s.me : k?.entry === entry ? k.me : standing(ground.entry);
     // The room laid out again (another team size) may have put furniture where the founder stood; on the same floor it stays, seated or
     // on its way into or out of a chair.
-    const same = was && sameFloor(was.floor, ground.floor);
+    const same = through || (was && sameFloor(was.floor, ground.floor));
     if (me.seated && !same) me = { ...me, seated: false };
-    if (!same && !freeAt(ground.floor, me.at)) me = { ...me, at: freeNear(ground.floor, me.at) ?? ground.entry };
+    // Its entry may be off free floor (in a doorway), where it walks out from.
+    const atEntry = me.at[0] === ground.entry[0] && me.at[1] === ground.entry[1];
+    if (!same && !atEntry && !freeAt(ground.floor, me.at)) me = { ...me, at: freeNear(ground.floor, me.at) ?? ground.entry };
     if (!same) s.side = null;
     s.me = me;
     kept.set(where, { entry, me });

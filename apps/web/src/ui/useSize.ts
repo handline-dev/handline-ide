@@ -10,6 +10,8 @@ export function useSize<E extends HTMLElement, T>(el: E | RefObject<E | null> | 
   useLayoutEffect(() => {
     const node = el && 'current' in el ? el.current : el;
     if (!node) return;
+    // Read before the first paint: the observer's first answer comes a frame later, which would show the initial value for a frame.
+    setValue(latest.current(node));
     const ro = new ResizeObserver(() => setValue(latest.current(node)));
     ro.observe(node);
     return () => ro.disconnect();

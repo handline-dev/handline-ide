@@ -48,7 +48,11 @@ export function People({
       const drawn = office.shown();
       if (!drawn) return;
       const [me, movers] = [founder.get(), crowd.get()];
-      gl.set({ sprites: castOf({ drawn, me, movers, cheers, look }), shadows: shadowsOf(drawn, me, movers) });
+      gl.set({
+        sprites: castOf({ drawn, me, movers, cheers, look }),
+        shadows: shadowsOf(drawn, me, movers),
+        lights: drawn.cast.lights.filter((l) => !movers.has(l.key)),
+      });
     };
     put();
     const offs = [founder.subscribe(put), crowd.subscribe(put), office.subscribe(put)];

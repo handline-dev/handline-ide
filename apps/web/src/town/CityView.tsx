@@ -36,7 +36,8 @@ const FORM_MS = 250;
 const AT_DOOR = 0.7;
 /** How close the founder stands to a front on its doorstep, where held keys stop it: it goes in from there. */
 const DOORSTEP = 0.3;
-const atDoor = (d: Door, [x, z]: Spot) => x > d.x0 && x < d.x1 && z > d.front && z - d.front < AT_DOOR;
+/** At its door: before its front, or in its doorway. */
+const atDoor = (d: Door, [x, z]: Spot) => x > d.x0 && x < d.x1 && z > Math.min(d.front, d.inside[1] - 0.01) && z - d.front < AT_DOOR;
 /** A door swinging; `from` is where the founder stood when it began to open. */
 type Swinging = { key: string; way: Way; from?: Spot };
 
@@ -68,7 +69,7 @@ export function CityView({
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   const walk = useMemo(() => {
     const door = drawn.doors.find((d) => d.key === left);
-    return door ? { ...drawn.ground, entry: door.in } : drawn.ground;
+    return door ? { ...drawn.ground, entry: door.inside } : drawn.ground;
   }, [drawn, left]);
   // The door swinging, if any: one the founder came out of starts open. `live` is the latest, for walks that end after a render.
   const [swing, setSwing] = useState<Swinging | null>(() => (left ? { key: left, way: 'held' } : null));
@@ -94,17 +95,20 @@ export function CityView({
     openOnce(d.key);
     f.go(d.out);
   };
-  /** Through an open door: in at once from its doorstep, else walking into the doorway first. */
+  /** Through an open door: from its doorstep into its doorway and in; a place opens from the doorstep. */
   const walkIn = (f: Founder, d: Door) => {
     const me = f.get();
-    if (!me || me.at[1] - d.front < DOORSTEP) goIn(f, d);
-    else f.go(d.in, () => goIn(f, d));
+    const inside = () => (isPlace(d.key) ? goIn(f, d) : f.through([d.inside], () => goIn(f, d)));
+    if (!me || me.at[1] - d.front < DOORSTEP) inside();
+    else f.go(d.in, inside);
   };
-  /** At a door: it opens, and the founder goes in once it is open. Another door swinging snaps shut. */
+  /** At a door: the founder faces it while it opens, and goes in once it is open. Another door swinging snaps shut. */
   const enter = (f: Founder, d: Door) => {
     const s = live.current;
-    if (s?.key === d.key && s.way === 'held') walkIn(f, d);
-    else if (s?.key !== d.key || s.way === 'shut') swingTo({ key: d.key, way: 'open', from: f.get()?.at });
+    if (s?.key === d.key && s.way === 'held') return walkIn(f, d);
+    if (s?.key === d.key && s.way !== 'shut') return;
+    f.turn('up');
+    swingTo({ key: d.key, way: 'open', from: f.get()?.at });
   };
   const founder = useWalker(walk, 'city', (at, [, dz], f) => {
     if (dz >= 0) return;
@@ -141,7 +145,7 @@ export function CityView({
   useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
   const swung = drawn.doors.find((d) => d.key === swing?.key);
   const near = useFounder(founder, (me) => !me || !swung || atDoor(swung, me.at));
-  // Out of the door the founder came out of; it shuts once the founder is past the doorstep.
+  // Out of the doorway the founder came out of; the door shuts once the founder is past the doorstep.
   const out = useRef(left);
   useEffect(() => {
     const d = drawn.doors.find((d) => d.key === out.current);

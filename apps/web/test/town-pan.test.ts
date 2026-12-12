@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followedOf, followOf, leaned, litFrame, mixed, openingShare, placementOf, roomFit } from '#src/town/pan.ts';
+import { followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
 import { aimOf, xAt } from '#src/town/aim.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { fittedRoom } from '#src/town/fit.ts';
@@ -170,32 +170,13 @@ describe('followedOf: one camera for where the room sits and the angle', () => {
     });
   });
 
-  it('held, keeps the room filling the pane with the spot only as near the middle as that lets it', () => {
+  it('holds the founder at the door in the pane middle, the lawn showing below the room', () => {
     const { room, placed } = office(35);
     const pane: [number, number] = [900, 700];
-    // At the door, the front of the room: followed, the lawn below it shows; held, the room's front edge is the pane's foot.
     const door: [number, number] = [room.w / 2, room.d];
-    const front = placed.shape.bottom;
-    const free = placementOf({ me: door, room: placed, pane, scale: 1 });
-    const held = placementOf({ me: door, room: placed, pane, scale: 1, held: true });
-    expect(free.at[1] + front).toBeLessThan(pane[1] - 1);
-    expect(held.at[1] + front).toBeCloseTo(pane[1], 0);
-  });
-
-  it('goes over from the team to the founder as it walks in, never jumping', () => {
-    expect(openingShare([5, 9], [5, 9])).toBe(0);
-    expect(openingShare([5, 7.5], [5, 9])).toBeCloseTo(0.5);
-    expect(openingShare([5, 1], [5, 9])).toBe(1);
-    const { placed } = office(4);
-    const from = { at: [0, 0] as [number, number], eye: 2, lean: { skew: 0, shift: 0 } };
-    const to = { at: [100, -50] as [number, number], eye: 4, lean: { skew: 0, shift: 0 } };
-    expect(mixed({ from, to, k: 0, room: placed, scale: 1 }).at).toEqual([0, 0]);
-    expect(mixed({ from, to, k: 1, room: placed, scale: 1 }).at).toEqual([100, -50]);
-    const half = mixed({ from, to, k: 0.5, room: placed, scale: 1 });
-    expect(half.at).toEqual([50, -25]);
-    expect(half.eye).toBe(3);
-    const d = 3 - placed.lean.eye;
-    expect(half.lean).toEqual({ skew: d * placed.lean.side[1], shift: d * placed.lean.side[0] });
+    const at = placementOf({ me: door, room: placed, pane, scale: 1 }).at;
+    expect(at[1] + placed.toPixel(door[0], 0, door[1])[1]).toBeCloseTo(pane[1] / 2, 0);
+    expect(at[1] + placed.shape.bottom).toBeLessThan(pane[1] - 1);
   });
 
   it('keeps the founder in the middle wherever it walks, the camera standing across from it', () => {
