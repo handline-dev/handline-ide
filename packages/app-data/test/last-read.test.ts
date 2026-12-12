@@ -68,7 +68,7 @@ describe('last read', () => {
     expect(daemon).toHaveBeenCalledOnce();
   });
 
-  it('keeps no accounts and no settings list, whose answers hold emails and environment values', () => {
+  it('keeps no accounts and no settings list and no sign-in status, whose answers hold emails and environment values', () => {
     vi.useFakeTimers();
     const k = kv();
     const s = store();
@@ -78,6 +78,7 @@ describe('last read', () => {
     const off = keepData({ kv: k, daemon: 'ws://m', store: s, qc });
     qc.setQueryData(qk.accounts('ws://m'), { accounts: [{ email: 'a@example.com' }] });
     qc.setQueryData(qk.resource('ws://m', 'settings.list'), { settings: [{ key: 'env.API_KEY', value: 'sk-1' }] });
+    qc.setQueryData(qk.resource('ws://m', 'signin.status'), { signed_in: true, email: 'o@example.com' });
     qc.setQueryData(qk.agents('ws://m'), { agents: [{ key: 'lead' }] });
     vi.advanceTimersByTime(31_000);
     off();
