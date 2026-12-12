@@ -4,7 +4,7 @@ import { listeners } from '#src/persist/store.ts';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
-import { awayEnded, guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
+import { askedOn, awayEnded, guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
 import { heldHere } from '#src/tools/webHere.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
@@ -418,7 +418,7 @@ function openAsked() {
   const s = webAgents.get();
   for (const o of s.opening) {
     const tab = newId();
-    pages.set(tab, { tab, url: o.url, asked: o.url, reload: 0, on: null });
+    pages.set(tab, { tab, url: o.url, asked: o.url, reload: 0, on: askedOn(o) });
     heldHere(tab);
     opens.set(tab, o.open);
     webAgents.keep(o.open, tab);

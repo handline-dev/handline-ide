@@ -43,11 +43,11 @@ function pinned(host: string, fp: string): Promise<tls.TLSSocket> {
   });
 }
 
-/** Opens `port` on machine `node` through `door`; rejects with the door's one-line reason when it refuses. */
-export async function openPort(door: PortDoor, node: string, port: number): Promise<Duplex> {
+/** Opens a WebSocket to `path` (with its query) on `door`, the token in Authorization; rejects with the door's one-line reason when
+ * it refuses. */
+export async function openDoor(door: PortDoor, path: string): Promise<WebSocket> {
   if (!door.fp && !loopback(door.host)) throw new Error(`${door.host} has no pinned certificate`);
-  const q = new URLSearchParams({ node, port: String(port) });
-  const url = `${door.fp ? 'wss' : 'ws'}://${door.host}/port?${q}`;
+  const url = `${door.fp ? 'wss' : 'ws'}://${door.host}${path}`;
   const sock = door.fp ? await pinned(door.host, door.fp) : null;
   const ws = new WebSocket(url, {
     headers: { Authorization: `Bearer ${door.token}` },
@@ -69,6 +69,12 @@ export async function openPort(door: PortDoor, node: string, port: number): Prom
     sock?.destroy();
     throw e;
   });
+  return ws;
+}
+
+/** Opens `port` on machine `node` through `door`; rejects with the door's one-line reason when it refuses. */
+export async function openPort(door: PortDoor, node: string, port: number): Promise<Duplex> {
+  const ws = await openDoor(door, `/port?${new URLSearchParams({ node, port: String(port) })}`);
   ws.binaryType = 'nodebuffer';
   return createWebSocketStream(ws);
 }

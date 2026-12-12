@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Fail, ShellWebTabNotice } from '@handline/app-core/shared';
 import type { WebTabNotice } from '@handline/client';
+import type { WebSocket } from 'ws';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
 import { followPerson, type HoldPage } from '#src/web-hold.ts';
@@ -32,7 +33,13 @@ export interface WebTabsDeps {
     drop(page: TabPage): void;
     acting(page: { id: number }): boolean;
     personActed(page: { id: number }): void;
+    /** Gives the page a socket dialled to the master (webtab_dial); false when it is not served or has its connection already. */
+    join(page: TabPage, ws: WebSocket): boolean;
   };
+  /** Opens the master's door for a page's socket an agent opened there (webtab_dial's dial id). */
+  dial(id: string): Promise<WebSocket>;
+  /** The node of the master this connection reaches, '' before its hello: an agent's localhost is there. */
+  node(): string;
   /** A write on the daemon. */
   call(method: Method, params: Record<string, unknown>): Promise<unknown>;
   /** Hands a daemon notice on to the app window (it opens, closes and marks its tabs). */
@@ -47,6 +54,8 @@ type Held = { page: TabPage; endpoint: string; off: () => void; open?: string };
 
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
 const rid = () => randomUUID();
+/** The person's use is told at most this often: the daemon only needs which app was used last. */
+export const USED_MS = 30_000;
 
 export class WebTabs {
   private tabs = new Map<string, Held>();
@@ -61,6 +70,10 @@ export class WebTabs {
   private mine = new Set<string>();
   private ending = new Set<string>();
   private serving = false;
+  /** When the person last pressed or typed in this app (0: not yet), and when that was last told. */
+  private usedAt = 0;
+  private toldUsed = 0;
+  private usedTimer: ReturnType<typeof setTimeout> | undefined;
   private origin: string;
   private d: WebTabsDeps;
   private watches: TabWatches;
@@ -78,8 +91,30 @@ export class WebTabs {
   ready(e: Caller): { ok: true } | Fail<'bad_request'> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     this.serving = true;
-    void this.d.call('webtab.serve', { request_id: rid() }).catch(() => undefined);
+    this.serve();
     return { ok: true };
+  }
+
+  /** The person pressed or typed in the app's window: the daemon opens an agent's new page in the app used last. */
+  used(): void {
+    this.usedAt = Date.now();
+    if (this.usedTimer) return;
+    const wait = this.toldUsed + USED_MS - this.usedAt;
+    if (wait <= 0) return this.tellUsed();
+    this.usedTimer = setTimeout(() => {
+      this.usedTimer = undefined;
+      this.tellUsed();
+    }, wait);
+    this.usedTimer.unref?.(); // a later word, not a reason to keep the app up
+  }
+
+  private tellUsed(): void {
+    this.toldUsed = Date.now();
+    if (this.serving) this.serve();
+  }
+
+  private serve(): void {
+    void this.d.call('webtab.serve', { request_id: rid(), ...(this.usedAt ? { used: this.usedAt } : {}) }).catch(() => undefined);
   }
 
   /** The window is gone: no more tabs are opened for agents until a window is ready again. */
@@ -132,6 +167,8 @@ export class WebTabs {
 
   /** A daemon notice: the driving agent is kept (a change serves the page anew), and every notice goes on to the window. */
   notice(n: WebTabNotice): void {
+    if (n.kind === 'webtab_dial') return void this.dialBack(n.tab, n.dial);
+    if (n.kind === 'webtab_open') return this.d.forward({ ...n, node: this.d.node() });
     if (n.kind === 'webtab_watch' || n.kind === 'webtab_input') return void this.watches.ask(n, this.tabs.get(n.tab)?.page);
     if (n.kind === 'webtab_holder' && !n.name) this.unhold(n.tab);
     if (n.kind === 'webtab_holder' && n.name && this.users.has(n.tab) && !this.holds.has(n.tab)) {
@@ -148,6 +185,20 @@ export class WebTabs {
       }
     }
     this.d.forward(n);
+  }
+
+  /** An agent on the master opened the tab's page there: the socket dialled back carries its DevTools messages. */
+  private async dialBack(tab: string, id: string): Promise<void> {
+    const h = this.tabs.get(tab);
+    if (!h || h.page.isDestroyed()) return;
+    let ws: WebSocket;
+    try {
+      ws = await this.d.dial(id);
+    } catch {
+      return; // the agent's own connection fails at the master, which says why
+    }
+    if (this.tabs.get(tab) !== h) return ws.close(1001, 'the page went away');
+    this.d.endpoints.join(h.page, ws);
   }
 
   /** The app window says which page shows a tab, or (id null) that the tab is gone; open names the agent's ask it answers. */
@@ -184,7 +235,7 @@ export class WebTabs {
 
   /** Tells the daemon every tab again, and that this connection serves them: on each connect, a restarted daemon knowing none. */
   tellAll(): void {
-    if (this.serving) void this.d.call('webtab.serve', { request_id: rid() }).catch(() => undefined);
+    if (this.serving) this.serve();
     for (const tab of this.tabs.keys()) this.tell(tab);
   }
 
@@ -208,6 +259,7 @@ export class WebTabs {
       driven: (t) => this.users.has(t),
       isHeld: (t) => this.holds.has(t),
       pressed: (p) => {
+        if (!this.watches.remote(p)) this.used();
         this.d.endpoints.personActed(p);
         if (this.users.has(tab)) this.d.forward({ kind: 'webtab_person', tab });
         this.outside(p);

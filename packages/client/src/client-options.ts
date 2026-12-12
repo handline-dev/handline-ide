@@ -41,7 +41,8 @@ export type WebTabNotice =
   | Kinded<'webtab_look'>
   | Kinded<'webtab_watch'>
   | Kinded<'webtab_input'>
-  | Kinded<'webtab_holder'>;
+  | Kinded<'webtab_holder'>
+  | Kinded<'webtab_dial'>;
 
 export type Handler<T> = (value: T) => void;
 

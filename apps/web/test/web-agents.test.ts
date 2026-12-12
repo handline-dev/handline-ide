@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  askedOn,
   awayEnded,
   EMPTY,
   forget,
@@ -22,8 +23,8 @@ describe('web tabs an agent uses', () => {
   it('keeps the tab opened for an ask by the ask id, whatever is on screen, and closes the one let go of', () => {
     const s = run(
       EMPTY,
-      { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://a/' },
-      { kind: 'webtab_open', open: 'o2', agent: 'bob', url: 'http://a/' },
+      { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://a/', node: 'mini' },
+      { kind: 'webtab_open', open: 'o2', agent: 'bob', url: 'http://a/', node: 'mini' },
     );
     // The second ask of the same address is taken by its own id, not the oldest of that address.
     const k = keep(s, 'o2', 't2');
@@ -37,6 +38,12 @@ describe('web tabs an agent uses', () => {
     const c = run(s, { kind: 'webtab_user', tab: 't', agent: 'bob' }, { kind: 'webtab_close', tab: 't' });
     expect(c.closing).toEqual(['t']);
     expect(c.tabs.t).toBeUndefined();
+  });
+
+  it("loads an ask's page on the machine of the master that asked, not this Mac", () => {
+    const [o] = run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://localhost:3000/', node: 'mini' }).opening;
+    expect(askedOn(o)).toEqual({ cluster: '', node: 'mini' });
+    expect(askedOn({ ...o, node: '' })).toBeNull();
   });
 
   it('pauses on the person’s press until the user changes', () => {
@@ -69,7 +76,7 @@ describe('web tabs an agent uses', () => {
   });
 
   it('counts a tab opened for an agent as its Web tab until its page goes, and one it drives', () => {
-    const k = keep(run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'about:blank' }), 'o1', 't1');
+    const k = keep(run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'about:blank', node: 'mini' }), 'o1', 't1');
     // Laid beside the chat, the tab is still bob's: the Agent screen leaves bob's browser out.
     expect(hasWebTab(unkeep(k, 't1'), 'bob')).toBe(true);
     expect(hasWebTab(k, 'ann')).toBe(false);
@@ -78,7 +85,7 @@ describe('web tabs an agent uses', () => {
   });
 
   it('lets a tab go when its agent does: no Web tab of its any more, a kept one closes, a laid one stays', () => {
-    const k = keep(run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'about:blank' }), 'o1', 't1');
+    const k = keep(run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'about:blank', node: 'mini' }), 'o1', 't1');
     const gone = run(k, { kind: 'webtab_user', tab: 't1', agent: null });
     expect(hasWebTab(gone, 'bob')).toBe(false);
     expect(keptClosing(gone)).toEqual(['t1']);

@@ -15,7 +15,7 @@ import {
   type WebContents,
   type WebPreferences,
 } from 'electron';
-import type { DaemonClient } from '@handline/client';
+import { masterOf, type DaemonClient } from '@handline/client';
 import type { Fail, ShellApi, ShellWebTabNotice } from '@handline/app-core/shared';
 import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
@@ -28,8 +28,9 @@ import { onlyDownloading, saveInto } from '#src/web-download.ts';
 import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 import { listenSocks } from '#src/port-socks.ts';
-import { PARTITION, WebMachines } from '#src/web-machines.ts';
-import { machineDeps, type DoorDeps } from '#src/web-doors.ts';
+import { OWN, PARTITION, WebMachines } from '#src/web-machines.ts';
+import { doorOf, machineDeps, type DoorDeps } from '#src/web-doors.ts';
+import { openDoor } from '#src/port-tunnel.ts';
 
 /** The machines' sessions, once handlePreview made them: until then a page attaches in this Mac's own only. */
 let machines: WebMachines | null = null;
@@ -145,6 +146,13 @@ export async function capturePage(
   return image.isEmpty() ? { ok: false, code: 'unavailable', message: 'Blank page' } : { ok: true, png: image.toPNG().toString('base64') };
 }
 
+/** The master this Mac's own home obeys, which alone is served this Mac's tabs: no other cluster's connection asks for them. Its
+ * door is dialled back for a page's socket an agent opened there, and its node is where an agent's localhost is. */
+const masterSide = (client: DaemonClient, doors: DoorDeps) => ({
+  dial: async (id: string) => openDoor(await doorOf(doors, OWN), `/webtab?${new URLSearchParams({ back: id })}`),
+  node: () => masterOf(client.hello)?.node ?? '',
+});
+
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
  * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
 export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
@@ -190,6 +198,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     page: (id) => webContents.fromId(id),
     endpoints,
     call: (method, params) => client.call(method, params),
+    ...masterSide(client, doors),
     forward,
     shown: (tab, page) => {
       void sizes.show(tab, page as WebContents | null);
@@ -240,7 +249,10 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     if (said.ok && window !== e.sender) {
       window = e.sender;
       const w = e.sender;
-      followHost(w, () => tabs.outside(null));
+      followHost(w, () => {
+        tabs.outside(null);
+        tabs.used();
+      });
       w.on('input-event', (_e, p) => chrome.press(w, p, { agent: false }));
       w.once('destroyed', () => {
         if (window !== w) return;

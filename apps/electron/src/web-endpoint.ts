@@ -244,6 +244,18 @@ export class PageEndpoints {
     this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(found.s, ws));
   }
 
+  /** A socket the app dialled to its master for this page (webtab_dial), taken as a connection to its endpoint is: one at a time, that
+   * page alone, under the same refusals. False, the socket closed, when the page is not served or has its connection already. */
+  join(page: EndpointPage, ws: WebSocket): boolean {
+    const s = this.served.get(page);
+    if (!s || s.socket || page.isDestroyed()) {
+      ws.close(1013, 'the page is taken');
+      return false;
+    }
+    this.connect(s, ws);
+    return s.socket === ws;
+  }
+
   /** The lease is taken once the handshake is done, so a handshake that fails holds nothing. */
   private connect(s: Served, ws: WebSocket): void {
     const { page } = s;

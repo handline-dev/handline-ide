@@ -4,9 +4,12 @@ import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
 
 export type Look = { act: string; box: { x: number; y: number; width: number; height: number } | null; at: number };
+/** Where the page of an agent's ask loads its localhost: the master that asked, in this Mac's own cluster (''), not this Mac. */
+export const askedOn = (o: Opening): { cluster: string; node: string } | null => (o.node ? { cluster: '', node: o.node } : null);
 /** `touched`: when the person last pressed or typed on the page. */
 export type Driven = { agent: string | null; look: Look | null; held: boolean; touched: number | null };
-export type Opening = { open: string; agent: string; url: string };
+/** `node`: the master that asked, where the agent's localhost is ('' when not known). */
+export type Opening = { open: string; agent: string; url: string; node: string };
 /** A tab opened for an agent's ask whose chat has not shown since: its page is laid, hidden, and the tab is in no layout yet. */
 export type Kept = { tab: string; agent: string; url: string };
 /** A tab the person closed while an agent held it: its page goes on, hidden, until the status bar's Background or its chat's browser
@@ -36,7 +39,7 @@ export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAg
   };
   switch (n.kind) {
     case 'webtab_open':
-      return { ...s, opening: [...s.opening.filter((o) => o.open !== n.open), { open: n.open, agent: n.agent, url: n.url }] };
+      return { ...s, opening: [...s.opening.filter((o) => o.open !== n.open), { open: n.open, agent: n.agent, url: n.url, node: n.node }] };
     case 'webtab_close':
       return { ...tab(n.tab, () => NONE), closing: [...s.closing.filter((t) => t !== n.tab), n.tab] };
     case 'webtab_user': {

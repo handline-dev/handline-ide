@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { followHost } from '#src/web-hold.ts';
-import { WebTabs, type TabPage } from '#src/web-tabs.ts';
+import type { WebSocket } from 'ws';
+import { USED_MS, WebTabs, type TabPage } from '#src/web-tabs.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
 const host = {};
@@ -39,6 +40,9 @@ function setup() {
   const calls: [string, Record<string, unknown>][] = [];
   const served: string[] = [];
   const forwarded: string[] = [];
+  const notices: unknown[] = [];
+  const joined: [number, unknown][] = [];
+  const dialled: string[] = [];
   const agentActs = { on: false };
   const scripts: string[] = [];
   const focus = { password: false }; // whether the page's focused field is a password field
@@ -91,9 +95,21 @@ function setup() {
       drop: () => void served.push('drop'),
       acting: () => agentActs.on,
       personActed: (p) => void touched.push(p.id),
+      join: (p, ws) => {
+        joined.push([p.id, ws]);
+        return true;
+      },
     },
     call: async (method, params) => void calls.push([method, params]),
-    forward: (n) => void forwarded.push(n.kind),
+    dial: async (id) => {
+      dialled.push(id);
+      return { close: () => undefined, id } as unknown as WebSocket;
+    },
+    node: () => 'mini',
+    forward: (n) => {
+      forwarded.push(n.kind);
+      notices.push(n);
+    },
     scale: () => 1,
   });
   const told = () => calls.map(([m, p]) => [m, p.tab, p.url, p.title, p.endpoint]);
@@ -104,6 +120,9 @@ function setup() {
     calls,
     served,
     forwarded,
+    notices,
+    joined,
+    dialled,
     agentActs,
     scripts,
     focus,
@@ -414,4 +433,48 @@ test('a tab tells what its bar shows, again when its page starts and stops loadi
       [true, true, false],
     ],
   );
+});
+
+test("a dial from the master gives the tab's page the socket dialled back, and is not passed to the window", async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_dial', tab: 'w1', dial: 'd1' });
+  t.tabs.notice({ kind: 'webtab_dial', tab: 'nope', dial: 'd2' });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(t.dialled, ['d1'], 'only a tab this app told is dialled for');
+  assert.equal(t.joined.length, 1);
+  assert.equal(t.joined[0][0], 3);
+  assert.ok(!t.forwarded.includes('webtab_dial'));
+});
+
+test("an agent's ask goes to the window with the node of the master that asked", () => {
+  const t = setup();
+  t.tabs.notice({ kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://localhost:3000/' });
+  assert.deepEqual(t.notices, [{ kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://localhost:3000/', node: 'mini' }]);
+});
+
+test("the person's press or key is told with the serve at most every 30 seconds, the latest one once the time is up", (ctx) => {
+  ctx.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const t = setup();
+  t.tabs.ready(caller);
+  const serves = () => t.calls.filter(([m]) => m === 'webtab.serve').map(([, p]) => p.used);
+  assert.deepEqual(serves(), [undefined], 'not used yet');
+  t.tabs.used();
+  assert.deepEqual(serves(), [undefined, 1_000_000]);
+  ctx.mock.timers.tick(5_000);
+  t.tabs.used();
+  ctx.mock.timers.tick(10_000);
+  t.tabs.used();
+  assert.equal(serves().length, 2, 'held within 30 s');
+  ctx.mock.timers.tick(USED_MS - 15_000);
+  assert.deepEqual(serves(), [undefined, 1_000_000, 1_015_000]);
+});
+
+test("a press in the tab's page counts as use", async () => {
+  const t = setup();
+  t.tabs.ready(caller);
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  const used = () => t.calls.filter(([m, p]) => m === 'webtab.serve' && p.used).length;
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  assert.equal(used(), 1);
 });

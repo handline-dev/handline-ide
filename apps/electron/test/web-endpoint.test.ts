@@ -351,3 +351,29 @@ test('a read goes past an input waiting for quiet, and an input whose page was s
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual(f.input, [], 'the waiting input never reached the page');
 });
+
+test("a socket dialled back to the master is the page's one connection, under the same refusals", async (t) => {
+  const { endpoints, f } = await served();
+  const { WebSocketServer } = await import('ws');
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  t.after(() => {
+    endpoints.stop();
+    wss.close();
+  });
+  const took: boolean[] = [];
+  wss.on('connection', (ws) => void took.push(endpoints.join(f.page, ws)));
+  await new Promise((r) => wss.once('listening', r));
+  const url = `ws://127.0.0.1:${(wss.address() as { port: number }).port}`;
+  const a = await connect(url);
+  assert.deepEqual((await a.call('Page.navigate', { url: 'https://example.org/' })).result, { did: 'Page.navigate' });
+  assert.match((await a.call('Network.getAllCookies')).error?.message ?? '', /reaches past this page/);
+  const b = await connect(url);
+  await b.closed;
+  assert.deepEqual(took, [true, false], 'one at a time');
+  a.ws.close();
+  await a.closed;
+  endpoints.drop(f.page);
+  const c = await connect(url);
+  await c.closed;
+  assert.deepEqual(took, [true, false, false], 'a page no longer served takes none');
+});
