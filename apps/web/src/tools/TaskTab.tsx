@@ -162,25 +162,30 @@ export function TaskTab({
       <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to comment' }}>
         <QuoteTo.Provider value={quote}>
           {/* The title line above the scroll area, the comment box below it: the page scrolls between them. */}
-          {/* With a way back (a narrow Requests pane), the state, back and buttons share one line and the title has the next to itself. */}
-          <Page className={`flex shrink-0 gap-3 pt-4 pb-2 text-base text-fg ${back ? 'flex-wrap items-center' : 'items-start'}`}>
-            {back && (
-              <span className="-ml-2 flex items-center gap-1">
+          {/* Narrow (a way back, or a pane under 40rem): the state, back and buttons share one line and the title has the next to itself, two lines at most. */}
+          <div className="@container shrink-0">
+            <Page
+              className={`flex gap-3 pt-4 pb-2 text-base text-fg ${back ? 'flex-wrap items-center' : 'flex-wrap items-center @[40rem]:flex-nowrap @[40rem]:items-start'}`}
+            >
+              <span className={`-ml-2 flex items-center gap-1 ${back ? '' : '@[40rem]:hidden'}`}>
                 {back}
                 {stateMark}
               </span>
-            )}
-            <h1 className={`min-w-0 text-lg font-semibold ${back ? 'order-last basis-full' : 'flex-1'}`}>
-              {!back && stateMark}
-              <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
-              <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
-            </h1>
-            {back && <span className="flex-1" />}
-            {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
-            {/* In the title line, so the answer is in view however long the result is. */}
-            {t.review && <Verdict t={t} bare />}
-            <Verbs id={t.id} open={open} state={t.state} />
-          </Page>
+              <h1
+                title={t.title}
+                className={`min-w-0 text-lg font-semibold ${back ? 'order-last line-clamp-2 basis-full' : 'order-last line-clamp-2 basis-full @[40rem]:order-none @[40rem]:line-clamp-none @[40rem]:flex-1 @[40rem]:basis-auto'}`}
+              >
+                {!back && <span className="hidden @[40rem]:inline">{stateMark}</span>}
+                <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
+                <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
+              </h1>
+              <span className={`flex-1 ${back ? '' : '@[40rem]:hidden'}`} />
+              {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
+              {/* In the title line, so the answer is in view however long the result is. */}
+              {t.review && <Verdict t={t} bare />}
+              <Verbs id={t.id} open={open} state={t.state} />
+            </Page>
+          </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className={`min-h-0 flex-1 ${SHARP_TOP}`}>
               <Page className="flex flex-col gap-6 pt-2 pb-4 text-base text-fg">

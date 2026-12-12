@@ -1,5 +1,5 @@
 // The Run window of a plan's drafts, and a draft's own Run.
-import { TaskRefs } from '#src/ui/TaskRefs.tsx';
+import { Linked } from '#src/ui/Markdown.tsx';
 import { useNameOf, useWrite } from '@handline/app-data';
 import type { Task, TaskDetail } from '@handline/client';
 import { Play } from 'lucide-react';
@@ -73,7 +73,7 @@ function RunWindow({
   return (
     <ModalFrame
       title="Run this plan"
-      size="xl"
+      size="wide"
       footer={
         <>
           <span className="mr-auto self-center text-sm text-muted">
@@ -86,35 +86,45 @@ function RunWindow({
         </>
       }
     >
-      <table className="w-full text-sm">
+      <table className="w-full table-fixed text-sm">
         <thead className="text-left text-xs text-muted">
           <tr className="border-b border-border">
-            <th className="py-2 font-normal" />
             <th className="py-2 font-normal">Task</th>
-            <th className="py-2 font-normal">Goes to</th>
-            <th className="py-2 font-normal">Starts</th>
-            {story?.lines && <th className="py-2 font-normal">Covers</th>}
+            <th className="w-36 py-2 font-normal">Goes to</th>
+            <th className="w-36 py-2 font-normal">Starts</th>
+            {story?.lines && <th className="w-40 py-2 font-normal">Covers</th>}
           </tr>
         </thead>
         <tbody>
-          {drafts.map((d) => {
-            const after = startsAfter(d, open);
-            return (
-              <tr key={d.id} className="border-b border-border">
-                <td className="py-2 pr-3 text-muted">T{d.id}</td>
-                <td className="py-2 pr-3">{d.title}</td>
-                <td className="py-2 pr-3">{nameOf(d.to)}</td>
-                <td className={`py-2 ${after.length ? 'text-muted' : ''}`}>
-                  {after.length ? <TaskRefs lead="after" ids={after} /> : 'now'}
-                </td>
-                {story?.lines && (
-                  <td className="py-2">
-                    <Covers covers={coversOf(d.id)} />
+          {[...drafts]
+            .sort((a, b) => Number(startsAfter(a, open).length > 0) - Number(startsAfter(b, open).length > 0))
+            .map((d) => {
+              const after = startsAfter(d, open);
+              return (
+                <tr key={d.id} className="border-b border-border">
+                  <td className="truncate py-2 pr-3" title={d.title}>
+                    <span className="mr-1.5 text-muted">T{d.id}</span>
+                    {d.title}
                   </td>
-                )}
-              </tr>
-            );
-          })}
+                  <td className="truncate py-2 pr-3">{nameOf(d.to)}</td>
+                  <td className={`truncate py-2 pr-3 ${after.length ? 'text-muted' : ''}`}>
+                    {after.length ? (
+                      <>
+                        after <Linked text={`T${after[0]}`} />
+                        {after.length > 1 && ` +${after.length - 1}`}
+                      </>
+                    ) : (
+                      'now'
+                    )}
+                  </td>
+                  {story?.lines && (
+                    <td className="py-2">
+                      <Covers covers={coversOf(d.id)} />
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
         </tbody>
       </table>
       {story?.lines && (
