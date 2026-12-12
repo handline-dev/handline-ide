@@ -3,7 +3,8 @@
 import type { WebTabNotice } from '@handline/client';
 import { PageCast, within, type CastPage, type Frame } from '#src/web-cast.ts';
 import { MARK_TYPED } from '#src/web-hold.ts';
-import { followPasskeys, type PasskeyPage } from '#src/web-passkey.ts';
+// import { followPasskeys } from '#src/web-passkey.ts';
+import type { PasskeyPage } from '#src/web-passkey.ts';
 import { movePage, sendScreenInput, type KeyPage, type NavPage, type ScreenInput } from '#src/web-input.ts';
 import { leases as appLeases, type DebugLeases, type Lease } from '#src/debug-lease.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
@@ -107,7 +108,9 @@ export class TabWatches {
     this.casts.delete(tab);
     if (!want) return;
     const cast = new PageCast(want, { send: (f) => this.d.send(tab, f), scale: () => this.d.scale(want) });
-    const passkeys = followPasskeys(want, (pending) => this.d.passkey(tab, pending));
+    // Passkey notes are off by the founder's choice; to turn them back on, restore this call and its import:
+    // const passkeys = followPasskeys(want, (pending) => this.d.passkey(tab, pending));
+    const passkeys = (): void => undefined;
     this.casts.set(tab, { page: want, cast, passkeys, lease: this.lease(want) });
     cast.start();
   }

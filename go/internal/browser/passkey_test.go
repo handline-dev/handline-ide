@@ -28,6 +28,7 @@ const noWindow = false
 // A page's passkey request that has not settled is told to a watch of the page as it starts and settles, and to the agent's next command, and
 // one offered in a sign-in field's suggestions is not; leaving the page ends it.
 func TestAPendingPasskeyRequestIsToldToTheWatchAndTheAgent(t *testing.T) {
+	t.Skip("passkey notes are off (passkeyNotes); drop this skip when they are turned back on")
 	engine := testEngine(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
