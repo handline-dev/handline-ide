@@ -100,8 +100,9 @@ function App() {
   return (
     <RequestsAcross>
       <div className="flex h-full flex-col">
-        {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things. */}
-        <div ref={root} inert={town} className="flex min-h-0 flex-1">
+        {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things, and not drawn: the town
+            gets the graphics memory, and a piece of the town the page could not keep drawn shows nothing of the IDE through it. */}
+        <div ref={root} inert={town} className={`flex min-h-0 flex-1 ${town ? 'invisible' : ''}`}>
           <motion.div
             initial={false}
             animate={{ width: open ? width : 0 }}
@@ -173,7 +174,7 @@ function App() {
           takes the last region drawn where drag strips and this overlap. */}
       <div
         inert={town}
-        className="app-no-drag fixed z-30"
+        className={`app-no-drag fixed z-30 ${town ? 'invisible' : ''}`}
         style={{ top: 'var(--controls-top, 6px)', left: 'calc(8px + var(--lights-w, 0px))' }}
       >
         <SidebarControls onToggle={toggle} />
