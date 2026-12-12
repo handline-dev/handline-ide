@@ -56,6 +56,12 @@ func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
 	if _, ok := r.links[node]; !ok {
 		r.links[node] = nil
 	}
+	r.keep(node, b, at, accounts)
+	r.mu.Unlock()
+}
+
+// keep makes b node's newest heartbeat, heard at at, and adds its CPU to node's hour; r.mu is held.
+func (r *Registry) keep(node string, b runner.Beat, at time.Time, accounts map[string]string) {
 	r.beats[node] = heard{beat: b, at: at, accounts: accounts}
 	h := r.busy[node]
 	if h == nil {
@@ -63,7 +69,6 @@ func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
 		r.busy[node] = h
 	}
 	h.Add(at.Unix(), b.Load.CPU)
-	r.mu.Unlock()
 }
 
 // BusyHour is node's busy share over the hour before now, from its heartbeats; ok false when none came in it.
@@ -333,7 +338,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	accounts := r.boardAccounts(node, b)
 	r.mu.Lock()
 	before, had := r.beats[node]
-	r.beats[node] = heard{beat: b, at: now, accounts: accounts}
+	r.keep(node, b, now, accounts)
 	opening := map[string]bool{}
 	for a := range r.opening[node] {
 		opening[a] = true
