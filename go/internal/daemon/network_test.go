@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/contracttest"
+	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -270,6 +272,34 @@ func TestTheLockoutHostIsTheAddressWithoutThePort(t *testing.T) {
 		if got := remoteHost(addr); got != want || got == "" {
 			t.Errorf("%s: %q", addr, got)
 		}
+	}
+}
+
+func TestWrongCodesOverTheRelayLockOutOnlyTheRelayPeerThatSentThem(t *testing.T) {
+	m := startNet(t).dev
+	guesser, other := remoteHost(relay.Addr{Device: "dev_guesser"}.String()), remoteHost(relay.Addr{Device: "dev_other"}.String())
+	gateOf := func(err error) any {
+		var e *rpc.Error
+		if !errors.As(err, &e) {
+			return err
+		}
+		return e.Data["gate"]
+	}
+	for i := 0; i < 5; i++ {
+		if _, _, err := m.Redeem("WRONG", "p", "", "", guesser); gateOf(err) != "pairing_code" {
+			t.Fatalf("wrong code %d: %v", i, err)
+		}
+	}
+	gate := func(remote string) any {
+		code, _, _ := m.Pair(time.Minute)
+		_, _, err := m.Redeem(code, "p", "", "", remote)
+		return gateOf(err)
+	}
+	if g := gate(other); g != nil {
+		t.Fatalf("another relay peer was refused: %v", g)
+	}
+	if g := gate(guesser); g != "attempt_limit" {
+		t.Fatalf("the relay peer that sent the wrong codes was not locked out: %v", g)
 	}
 }
 

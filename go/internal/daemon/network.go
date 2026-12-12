@@ -20,6 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -753,7 +754,12 @@ func (n *netDoors) pageOrigin(r *http.Request) bool {
 	return false
 }
 
+// remoteHost is who wrong pairing codes count against: a direct caller's IP, a relay caller's own device (relay:<device>), never the
+// "relay" every relay address would split to.
 func remoteHost(addr string) string {
+	if strings.HasPrefix(addr, relay.Addr{}.Network()+":") {
+		return addr
+	}
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return addr
