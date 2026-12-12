@@ -2,7 +2,9 @@
 """What a test run left behind. tools/check.sh gives the run a directory of its own and points TMPDIR and TMUX_TMPDIR
 into it, so every temp home, tmux socket and scratch binary the run makes is under it. It is in /tmp, not the per-user
 TMPDIR, so a socket under it still fits in the 104 bytes a socket path holds:
-    run="$(tools/leakcheck.py begin $$)"   prints the directory, owned by pid $$; TMPDIR is <run>/tmp, TMUX_TMPDIR <run> itself
+    run="$(tools/leakcheck.py begin $$)"   prints the directory, owned by pid $$; TMPDIR is <run>/tmp, TMUX_TMPDIR <run> itself.
+It is the first free of a few fixed slots, /tmp/hlc.0 to /tmp/hlc.3, else a new one: go test keys a cached result on TMPDIR, so a
+result one checkout ran in a slot is reused by any checkout that gets the slot.
     tools/leakcheck.py end [--interrupted] "$run"   exit 1, naming each, when the run left any of:
 - a process whose command line names the directory (a daemon on a temp home, a fake claude, a test binary);
 - a tmux server still answering on a socket under <run>/tmux-<uid>;
@@ -19,6 +21,8 @@ stopped since, and runs killed before end could run.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
 import re
 import shutil
@@ -38,6 +42,20 @@ def slug(path: Path) -> str:
 
 
 KEEP_S = 24 * 3600
+SLOTS = [Path(f"/tmp/hlc.{i}") for i in range(4)]
+LOCK = Path("/tmp/hlc.lock")
+
+
+@contextlib.contextmanager
+def locked(lock: Path = LOCK):
+    """The runs' one lock, held while a run picks its directory and writes its owner, and while a sweep removes: a directory another run
+    has just made, before its owner is written, is never taken for a dead one."""
+    with open(lock, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def names(run: Path) -> set[str]:
@@ -54,7 +72,7 @@ def alive(run: Path) -> bool:
     return True
 
 
-def sweep_kept(root: Path = Path("/tmp")) -> None:
+def sweep_kept(root: Path = Path("/tmp"), lock: Path = LOCK) -> None:
     """Removes the runs' directories under root older than KEEP_S whose owner has exited and that no process names on its command
     line. Nothing is removed when the processes cannot be listed: a sweep never stops a run from starting."""
     old = []
@@ -72,12 +90,13 @@ def sweep_kept(root: Path = Path("/tmp")) -> None:
         return
     if ps.returncode != 0 or not ps.stdout:
         return
-    for p in old:
-        if not any(n in ps.stdout for n in names(p)):
-            try:
-                remove(p)
-            except OSError:
-                pass
+    with locked(lock):
+        for p in old:
+            if not mentions(ps.stdout, p) and not alive(p):
+                try:
+                    remove(p)
+                except OSError:
+                    pass
 
 
 def in_use(run: Path) -> bool:
@@ -101,15 +120,21 @@ def take(at: Path) -> Path | None:
     return run
 
 
-def new_run(at: Path | None = None, owner: int | None = None) -> Path:
-    """A run's directory, owned by the process owner: the shell begin names, or this one for run. at when it is free (take), else a
-    new one."""
-    run = take(at) if at is not None else None
-    if run is None:
-        sweep_kept()
-        run = Path(tempfile.mkdtemp(prefix="hlc.", dir="/tmp"))
+def new_run(at: Path | None = None, owner: int | None = None, slots: list[Path] = SLOTS, lock: Path = LOCK) -> Path:
+    """A run's directory, owned by the process owner: the shell begin names, or this one for run. at when it is free (take), else the
+    first free slot when no at is given, else a new one."""
+    pid = str(os.getpid() if owner is None else owner)
+    with locked(lock):
+        for place in [at] if at is not None else slots:
+            run = take(place)
+            if run is not None:
+                (run / "tmp").mkdir()
+                (run / "owner").write_text(pid)
+                return run
+    sweep_kept(lock=lock)
+    run = Path(tempfile.mkdtemp(prefix="hlc.", dir="/tmp"))
     (run / "tmp").mkdir()
-    (run / "owner").write_text(str(os.getpid() if owner is None else owner))
+    (run / "owner").write_text(pid)
     return run
 
 
@@ -118,11 +143,15 @@ def begin(owner: int, at: Path | None = None) -> int:
     return 0
 
 
+def mentions(text: str, run: Path) -> bool:
+    """Whether text names run as a whole path, so /tmp/hlc.0 is not found in /tmp/hlc.0k3x."""
+    return any(re.search(re.escape(n) + r"(?![\w.-])", text) for n in names(run))
+
+
 def processes(run: Path) -> list[str]:
-    spelled = names(run)
     out = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout
     return [line.strip() for line in out.splitlines()
-            if any(n in line for n in spelled) and str(os.getpid()) != line.split()[0]]
+            if mentions(line, run) and str(os.getpid()) != line.split()[0]]
 
 
 def tmux_servers(run: Path) -> list[str]:

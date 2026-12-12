@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -65,6 +66,64 @@ class EndRemovesItsDirectory(unittest.TestCase):
             finally:
                 p.kill()
                 p.wait()
+
+
+class Slots(unittest.TestCase):
+    """A run with no directory of its own takes the first free of the fixed slots, so its TMPDIR, and go test's cache, repeat."""
+
+    def setUp(self):
+        base = tempfile.TemporaryDirectory()
+        self.addCleanup(base.cleanup)
+        self.base = Path(base.name)
+        self.slots = [self.base / f"hlc.{i}" for i in range(2)]
+        self.lock = self.base / "hlc.lock"
+        self.made: list[Path] = []
+        self.addCleanup(lambda: [leakcheck.remove(p) for p in self.made if p.exists()])
+
+    def new(self, owner: int | None = None) -> Path:
+        run = leakcheck.new_run(owner=os.getpid() if owner is None else owner, slots=self.slots, lock=self.lock)
+        self.made.append(run)
+        return run
+
+    def test_two_begins_at_once_get_different_slots(self):
+        gate = threading.Barrier(2)
+        got: list[Path] = []
+
+        def begin():
+            gate.wait()
+            got.append(self.new())
+
+        threads = [threading.Thread(target=begin) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(got), self.slots)
+
+    def test_a_slot_whose_owner_has_exited_is_reused(self):
+        first = self.new(owner=999999999)
+        self.assertEqual(first, self.slots[0])
+        self.assertEqual(self.new(), self.slots[0])
+
+    def test_a_slot_with_a_live_owner_is_skipped(self):
+        self.assertEqual(self.new(), self.slots[0])
+        self.assertEqual(self.new(), self.slots[1])
+
+    def test_all_slots_busy_gives_a_new_directory(self):
+        self.new()
+        self.new()
+        extra = self.new()
+        self.assertNotIn(extra, self.slots)
+        self.assertTrue(extra.name.startswith("hlc."))
+
+
+class Mentions(unittest.TestCase):
+    def test_a_slot_is_named_only_as_a_whole_path(self):
+        slot = Path("/tmp/hlc.0")
+        self.assertTrue(leakcheck.mentions("go test -o /tmp/hlc.0/tmp/x", slot))
+        self.assertTrue(leakcheck.mentions("tmux -S /tmp/hlc.0", slot))
+        self.assertFalse(leakcheck.mentions("tmux -S /tmp/hlc.0k3x/s", slot))
+        self.assertFalse(leakcheck.mentions("tmux -S /tmp/hlc.01/s", slot))
 
 
 class SweepKept(unittest.TestCase):
