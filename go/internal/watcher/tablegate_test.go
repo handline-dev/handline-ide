@@ -76,7 +76,7 @@ func TestADetectorRunsOnlyWhenATableItNamesChanged(t *testing.T) {
 		t.Fatalf("an update and a delete in one look ran %d, want 3", tasks.runs)
 	}
 	exec(t, d, "INSERT INTO events(ts, agent, kind) VALUES(1, 'bob', 'task_new')")
-	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:bob', 1, 1)")
+	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:bob', 1, 1)")
 	look(false)
 	if tasks.runs != 3 || reqs.runs != 1 {
 		t.Fatalf("an event and a cursor no one here names ran %d and %d", tasks.runs, reqs.runs)
@@ -177,7 +177,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 	}{
 		{"agent_state", "INSERT INTO agent_state(agent, state, updated) VALUES('a', 'idle', 1)", "UPDATE agent_state SET state = 'x'", "DELETE FROM agent_state"},
 		{"agent_view", "INSERT INTO agent_view(agent, view, updated) VALUES('a', '{}', 1)", "UPDATE agent_view SET view = '[]'", "DELETE FROM agent_view"},
-		{"cursors", "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:a', 1, 1)", "UPDATE cursors SET row_id = 2 WHERE name = 'for_you_seen:a'", "DELETE FROM cursors WHERE name = 'for_you_seen:a'"},
+		{"cursors", "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:a', 1, 1)", "UPDATE cursors SET row_id = 2 WHERE name = 'for_you_seen:p1:a'", "DELETE FROM cursors WHERE name = 'for_you_seen:p1:a'"},
 		{"events", "INSERT INTO events(ts, agent, kind) VALUES(1, 'a', 'task_new')", "UPDATE events SET ts = 2", "DELETE FROM events"},
 		{"meta", "INSERT INTO meta(name, value, updated) VALUES('m', 'v', 1)", "UPDATE meta SET value = 'w'", "DELETE FROM meta"},
 		{"operations", "INSERT INTO operations(id, kind, state, created_at, updated_at) VALUES('o', 'k', 's', 1, 1)", "UPDATE operations SET state = 't'", "DELETE FROM operations"},

@@ -21,6 +21,10 @@ func ResultSeenKey(person string, tid int64) string {
 // SeenPrefixOf is the cursors holding how far person has read each task's comments.
 func SeenPrefixOf(person string) string { return "task_seen:" + person + ":" }
 
+// ForYouSeenOf is the cursors holding, for person, the newest message of each agent they have seen in For you: the prefix of the
+// agent's key.
+func ForYouSeenOf(person string) string { return "for_you_seen:" + person + ":" }
+
 // SeenKey is how far person has read task tid's comments.
 func SeenKey(person string, tid int64) string {
 	return SeenPrefixOf(person) + strconv.FormatInt(tid, 10)

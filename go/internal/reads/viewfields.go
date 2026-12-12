@@ -114,7 +114,7 @@ func (e *Env) founderFields(f *viewFields) error {
 	for _, m := range rows {
 		cur, ok := seen[m.from]
 		if !ok {
-			cr, err := queryOne(e.DB, "SELECT row_id FROM cursors WHERE name = ?", "for_you_seen:"+m.from)
+			cr, err := queryOne(e.DB, "SELECT row_id FROM cursors WHERE name = ?", db.ForYouSeenOf(e.person())+m.from)
 			if err != nil {
 				return err
 			}
@@ -125,12 +125,13 @@ func (e *Env) founderFields(f *viewFields) error {
 			f.founderUnread[m.from]++
 		}
 	}
-	cursors, err := query(e.DB, "SELECT name, row_id FROM cursors WHERE name LIKE 'for_you_seen:%'")
+	prefix := db.ForYouSeenOf(e.person())
+	cursors, err := query(e.DB, "SELECT name, row_id FROM cursors WHERE name GLOB ? || '*'", prefix)
 	if err != nil {
 		return err
 	}
 	for _, c := range cursors {
-		f.founderSeen[strings.TrimPrefix(c.str("name"), "for_you_seen:")] = c.i("row_id")
+		f.founderSeen[strings.TrimPrefix(c.str("name"), prefix)] = c.i("row_id")
 	}
 	return nil
 }

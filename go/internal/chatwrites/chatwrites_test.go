@@ -424,8 +424,29 @@ func TestSeenMovesTheMarkAndReadsWhatIsBehindIt(t *testing.T) {
 		t.Fatal("read up to the mark and no further")
 	}
 	r.result(r.one(s, "chat.seen", `{"agent":"alice","up_to":1,"request_id":"n2"}`))
-	if c, _ := dbpkg.Cursor(r.db, "for_you_seen:"+r.k("alice")); c != a {
+	if c, _ := dbpkg.Cursor(r.db, "for_you_seen:p1:"+r.k("alice")); c != a {
 		t.Fatalf("the mark never moves back: %d", c)
+	}
+}
+
+// One person's seen mark is theirs: another person's mark and unread messages stay as they were.
+func TestOnePersonsSeenLeavesAnothersUnread(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	toOwner := r.request("alice", "human", "for the owner")
+	toMia := r.request("alice", "human", "for mia")
+	if _, err := r.db.Exec("UPDATE requests SET target = 'p2' WHERE id = ?", toMia); err != nil {
+		t.Fatal(err)
+	}
+	if err := ForYouSeen(r.db, "p2", r.k("alice"), toMia); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := dbpkg.Cursor(r.db, "for_you_seen:p1:"+r.k("alice")); c != 0 {
+		t.Fatalf("the owner's mark moved: %d", c)
+	}
+	if r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND read_at IS NULL", toOwner) != 1 ||
+		r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND read_at IS NOT NULL", toMia) != 1 {
+		t.Fatal("only the person's own message is read")
 	}
 }
 
@@ -453,7 +474,7 @@ func TestSeenAllMarksEveryAgentUpToNowAndNotWhatArrivesAfter(t *testing.T) {
 		t.Fatal("a message after the call stays unseen")
 	}
 	for _, who := range []string{"alice", "bob"} {
-		if c, _ := dbpkg.Cursor(r.db, "for_you_seen:"+r.k(who)); c != b {
+		if c, _ := dbpkg.Cursor(r.db, "for_you_seen:p1:"+r.k(who)); c != b {
 			t.Fatalf("%s's mark is the newest message at the call: %d", who, c)
 		}
 	}

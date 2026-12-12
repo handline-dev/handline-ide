@@ -61,7 +61,7 @@ func TestTheInboxIsToldWhenAnItemArrivesChangesOrLeavesAndTheFirstLookSaysNothin
 		t.Fatalf("%+v", got)
 	}
 	// a cursor moves: the item is read
-	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:amy', 99, 0)")
+	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:amy', 99, 0)")
 	in.Scan(d, emit)
 	got = inboxRows(t, l)
 	if len(got) != 5 { // items 2 and 4 both turn read
@@ -127,7 +127,7 @@ func TestInboxEventsMatchTheRecordedRows(t *testing.T) {
 			run("INSERT INTO requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(3, ?, 'amy', 'bob', 'do x', 'task', 'queued', 1)", now+100)
 			run("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(4, ?, 'cat', 'p1', 'decide?', 'queued', 1)", now+100)
 			run("UPDATE requests SET read_at = ?, state_at = ? WHERE id = 1", now+101, now+101)
-			run("INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:amy', 99, 0)")
+			run("INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:amy', 99, 0)")
 			run("UPDATE requests SET state = 'answered', state_at = ? WHERE id = 4", now+102)
 		})
 	if len(py) != len(events) || len(py) == 0 {

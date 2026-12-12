@@ -206,7 +206,7 @@ func (e *Env) founderQueue(all bool) (any, error) {
 	var newest int64
 	for _, m := range rows {
 		newest = max(newest, m.id)
-		cr, err := queryOne(e.DB, "SELECT row_id FROM cursors WHERE name = ?", "for_you_seen:"+m.from)
+		cr, err := queryOne(e.DB, "SELECT row_id FROM cursors WHERE name = ?", db.ForYouSeenOf(e.person())+m.from)
 		if err != nil {
 			return nil, err
 		}

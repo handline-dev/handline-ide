@@ -180,7 +180,7 @@ func TestInboxQueueOfTheFounderPrintsAsHlInboxDid(t *testing.T) {
 		"(9, 90, 'bob', 'p1', 'old question', 'landed', 'ask', 1, NULL, 90), (10, 95, 'dee', 'p1', 'no kind', 'queued', NULL, 1, NULL, NULL)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'decide', 'p1', 'bob', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 5)")
-	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:amy', 1, 1)")
+	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:amy', 1, 1)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(91, 'p1', 'dismissed', '{"request_id": 9, "by": "p1", "reason": "stale"}')`)
 	printsAs(t, e, actor.OwnerKey, "founder-mailbox")
 	got := queueOf(t, e, asFounder, nil)

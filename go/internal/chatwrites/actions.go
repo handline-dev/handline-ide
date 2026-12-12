@@ -244,7 +244,7 @@ func CancelPlan(q db.Q, rid int64) (bool, string, error) {
 // ForYouSeen records that person has agent's messages up to id upto in front of them: they are no longer new in FOR YOU. An id, not a
 // time: what arrives later has a higher one, so nothing unread is ever hidden.
 func ForYouSeen(q db.Q, person, agent string, upto int64) error {
-	key := "for_you_seen:" + agent
+	key := db.ForYouSeenOf(person) + agent
 	seen, err := db.Cursor(q, key)
 	if err != nil {
 		return err

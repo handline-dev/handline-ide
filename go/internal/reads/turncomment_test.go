@@ -75,11 +75,11 @@ func TestANoteSeenInItsAuthorsChatIsRead(t *testing.T) {
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(30, 10, 'amy', 'human', 'before', 'landed', 'say'), "+
 		"(31, 25, 'amy', 'human', 'after', 'landed', 'say')")
 	notes := func() int { _, n := turnAndNotes(pending(t, e)); return n }
-	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:amy', 30, 1)")
+	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:amy', 30, 1)")
 	if n := notes(); n != 1 {
 		t.Fatalf("the chat seen only before the comment: %v", n)
 	}
-	run(t, e, "UPDATE cursors SET row_id = 31 WHERE name = 'for_you_seen:amy'")
+	run(t, e, "UPDATE cursors SET row_id = 31 WHERE name = 'for_you_seen:p1:amy'")
 	if n := notes(); n != 0 {
 		t.Fatalf("the chat seen past the comment: %v", n)
 	}
