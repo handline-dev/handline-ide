@@ -1,6 +1,7 @@
 // What hides a person drawn on the graphics card (spritePass.ts): what each of the room's objects is, beside its drawing's ids and depths
 // (live.ts info); and each person's rule for which of the room's pixels stand in front of it.
 import type { AgentLook } from '@handline/client';
+import type { Shadow } from '#src/town/gl.ts';
 import type { Meta } from '#src/town/scene3d.ts';
 import { DOOR, WALLS } from '#src/town/room.ts';
 import { FLAT } from '#src/town/people.ts';
@@ -75,6 +76,8 @@ export type Sprite = {
   hop?: number;
   rule?: Rule;
   frames?: { n: number; ms: number; phase: number; idle?: number };
+  /** A light on it from its middle out (`cx`, `cy`, `rx`, `ry`, in picture pixels), fading in steps. */
+  glow?: Shadow;
 };
 
 /** How far up a cheering person is, in picture pixels, `ms` into the cheer: three times through it, two hops of 4 in its first 60%. */
