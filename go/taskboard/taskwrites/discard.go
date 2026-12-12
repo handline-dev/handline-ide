@@ -219,6 +219,12 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 	case t.done():
 		return nil, refusal(fmt.Sprintf("task T%d is done - `hl task reopen T%d` if the result was wrong", tid, tid))
 	}
+	if why, err := personRefusal(tx, tid, by, "discard"); err != nil || why != "" {
+		if err != nil {
+			return nil, err
+		}
+		return nil, refusal(why)
+	}
 	who, err := asker(tx, t)
 	if err != nil {
 		return nil, err

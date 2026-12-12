@@ -188,6 +188,15 @@ type editRun struct {
 
 // write is every part of the edit in one transaction, so a later refusal undoes the earlier parts.
 func (e *editRun) write(tx *sql.Tx) (map[string]any, error) {
+	if ok, err := hasTask(tx, e.tid); err != nil || !ok {
+		if err == nil {
+			err = refusal(fmt.Sprintf("no task T%d", e.tid))
+		}
+		return nil, err
+	}
+	if err := refusePerson(tx, e.tid, e.me, "edit"); err != nil {
+		return nil, err
+	}
 	if err := e.begin(tx); err != nil {
 		return nil, err
 	}

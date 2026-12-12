@@ -21,6 +21,21 @@ func setParent(tx *sql.Tx, tid, parent int64, by string) (why string, m reparent
 	if err != nil || t == nil {
 		return fmt.Sprintf("no task T%d", tid), m, err
 	}
+	moved := []int64{tid}
+	for _, id := range []int64{parent, t.Parent.Int64} {
+		if id == 0 {
+			continue
+		}
+		if ok, err := hasTask(tx, id); err != nil || !ok {
+			return fmt.Sprintf("no task T%d", id), m, err
+		}
+		moved = append(moved, id)
+	}
+	for _, id := range moved {
+		if why, err := personRefusal(tx, id, by, "move tasks under or out of"); err != nil || why != "" {
+			return why, m, err
+		}
+	}
 	if t.Parent.Int64 == parent {
 		return fmt.Sprintf("task T%d already sits there - nothing to move", tid), m, nil
 	}

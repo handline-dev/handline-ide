@@ -39,6 +39,9 @@ func sendNow(c *rpc.Conn, tid int64, owner *string) (map[string]any, error) {
 		if t == nil {
 			return nil, rpc.NotFoundError(fmt.Sprintf("no task T%d", tid))
 		}
+		if err := refusePerson(tx, tid, c.Caller.Actor(), "send now"); err != nil {
+			return nil, err
+		}
 		now := time.Now()
 		if pz, err := db.GetPause(tx, now); err != nil || pz == nil {
 			if err != nil {

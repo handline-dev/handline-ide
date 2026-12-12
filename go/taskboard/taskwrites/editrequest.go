@@ -18,7 +18,12 @@ func setRequest(tx *sql.Tx, tid int64, by string, serves int64) (string, string,
 		return fmt.Sprintf("no task T%d", tid), "", err
 	}
 	if by != t.OpenedBy && !actor.IsPerson(by) {
-		return fmt.Sprintf("T%d was opened by %s: only its opener or a person sets the request it serves", tid, addr.Ref(t.OpenedBy)), "", nil
+		return fmt.Sprintf("T%d was opened by %s: only its opener, the task's person or an owner sets the request it serves", tid, addr.Ref(t.OpenedBy)), "", nil
+	}
+	if by != t.OpenedBy {
+		if why, err := personRefusal(tx, tid, by, "set the request of"); err != nil || why != "" {
+			return why, "", err
+		}
 	}
 	if t.Parent.Valid {
 		return fmt.Sprintf("T%d serves its parent T%d's request: move it to the top first (`hl task edit T%d --no-parent`)", tid, t.Parent.Int64, tid), "", nil

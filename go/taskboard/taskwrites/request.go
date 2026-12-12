@@ -38,7 +38,9 @@ func founderMessage(tx *sql.Tx, c *rpc.Conn, p map[string]any) (int64, *db.Reque
 	case !actor.IsPerson(req.Requester) || actor.IsPerson(req.Target):
 		return 0, nil, refusal(fmt.Sprintf("%s is not a message from a person to an agent", name))
 	case !actor.IsPerson(me) && me != req.Target:
-		return 0, nil, refusal(fmt.Sprintf("%s was sent to %s: only it, or a person, may act on it", name, addr.Ref(req.Target)))
+		return 0, nil, refusal(fmt.Sprintf("%s was sent to %s: only it, or its author, may act on it", name, addr.Ref(req.Target)))
+	case actor.IsPerson(me) && me != req.Requester:
+		return 0, nil, refusal(fmt.Sprintf("%s is %s's message: only its author acts on it", name, addr.Ref(req.Requester)))
 	}
 	return rid, req, nil
 }

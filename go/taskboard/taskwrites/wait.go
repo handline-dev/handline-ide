@@ -85,6 +85,9 @@ func (g gateWait) tell(tell Teller, tid int64) {
 // request names it as the task's. A w that closes tid asks who may mark it done (closeRefusal).
 func waitOn(tx *sql.Tx, home string, tell Teller, me string, tid int64, w *db.Watch, title string, secs int64) (gateWait, error) {
 	var g gateWait
+	if err := refusePerson(tx, tid, me, "make wait"); err != nil {
+		return g, err
+	}
 	if w.Closes != 0 {
 		if why, err := closeRefusal(tx, me, tid); err != nil || why != "" {
 			if err == nil {
@@ -142,8 +145,8 @@ func closeRefusal(tx *sql.Tx, by string, tid int64) (string, error) {
 	if ok, err := mayClose(tx, by, t); err != nil || ok {
 		return "", err
 	}
-	return fmt.Sprintf("task T%d can be closed by its merge only on the word of who may mark it done: its assignee (%s), owner (%s), its parent's owner "+
-		"or the founder. Without --then done the wait only gives it back to its holder", tid, addr.Ref(t.Owner), addr.Ref(t.reporter())), nil
+	return fmt.Sprintf("task T%d can be closed by its merge only on the word of who may mark it done: its assignee (%s), owner (%s), its parent's owner, "+
+		"the task's person or an owner. Without --then done the wait only gives it back to its holder", tid, addr.Ref(t.Owner), addr.Ref(t.reporter())), nil
 }
 
 // gateDeadline is a gate's time box when none is given: a day, or for a pull request waited on until it lands the founder's

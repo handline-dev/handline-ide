@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
@@ -45,7 +44,7 @@ func strPtr(s string) *string {
 }
 
 func (e *Env) register(name string, p step, repo, role string) error {
-	approver, err := actor.Owner(p.tx)
+	approver, err := p.approver()
 	if err != nil {
 		return err
 	}
@@ -392,7 +391,7 @@ func (e *Env) doContext(p step) (bool, string, error) {
 		if err != nil {
 			return false, "", err
 		}
-		approver, err := actor.Owner(p.tx)
+		approver, err := p.approver()
 		if err != nil {
 			return false, "", err
 		}

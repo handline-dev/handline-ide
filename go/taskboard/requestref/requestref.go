@@ -27,11 +27,14 @@ func Viewer(c *rpc.Conn) string {
 	return actor.OwnerKey
 }
 
-// MayRead is whether viewer may read request id: a person, its requester or target, the assignee, owner or opener of a task linked
-// to it, and the target of a message a person sent under it (a quote).
+// MayRead is whether viewer may read request id: its requester or target; a person, but for another person's chat with an agent; the
+// assignee, owner or opener of a task linked to it; and the target of a message a person sent under it (a quote).
 func MayRead(q db.Q, viewer string, id int64, requester, target string) bool {
-	if actor.IsPerson(viewer) || viewer == requester || viewer == target {
+	if viewer == requester || viewer == target {
 		return true
+	}
+	if actor.IsPerson(viewer) {
+		return !anotherPersonsChat(q, id, requester, target)
 	}
 	var linked int
 	if err := q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id = ?1 AND "+
@@ -40,6 +43,20 @@ func MayRead(q db.Q, viewer string, id int64, requester, target string) bool {
 		return false
 	}
 	return linked > 0
+}
+
+// anotherPersonsChat is whether request id, which its viewer neither sent nor got, is a say between a person and an agent: that person's
+// chat, which only they read. A failed read counts as one.
+func anotherPersonsChat(q db.Q, id int64, requester, target string) bool {
+	person, other := requester, target
+	if actor.IsPerson(target) {
+		person, other = target, requester
+	}
+	if !actor.IsPerson(person) || actor.KindOf(other) != actor.Agent {
+		return false
+	}
+	r, err := db.GetRequest(q, id)
+	return err != nil || r == nil || r.Kind.String == "say"
 }
 
 // Resolve is the id of the request value names in field: a JSON integer is an id; a string is msg_<hash> or the bare hash, a prefix of its

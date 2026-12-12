@@ -78,7 +78,7 @@ func readyTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 	if r == nil || !r.Ready {
 		return nil, refusal(fmt.Sprintf("T%d is not Ready for you: only a story's sub-task its assignee finished waits for Approve or Send back", tid))
 	}
-	if why := turnRefusal(t, tid, by); why != "" {
+	if why := openRefusal(t, tid); why != "" {
 		return nil, refusal(why)
 	}
 	if why, err := approveRefusal(tx, tid, by); err != nil || why != "" {

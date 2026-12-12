@@ -208,6 +208,14 @@ type step struct {
 	after *[]func() string
 }
 
+// approver is the owner who decided the proposal; the first owner for one decided before that was recorded.
+func (s step) approver() (string, error) {
+	if who := s.str("decided_by"); actor.IsPerson(who) {
+		return who, nil
+	}
+	return actor.Owner(s.tx)
+}
+
 // later runs fn (the terminal host's) after the last step, which has the database locked until then.
 func (s step) later(fn func() string) {
 	*s.after = append(*s.after, fn)
@@ -271,6 +279,7 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 			cur.set("requested_by", prop.get("requested_by"))
 			cur.set("why", prop.get("why"))
 			cur.set("created", prop.get("created"))
+			cur.set("decided_by", prop.get("decided_by"))
 		}
 		doer := e.doer(item.kind())
 		if doer == nil {

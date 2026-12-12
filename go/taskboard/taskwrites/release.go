@@ -65,6 +65,12 @@ func releaseMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				}
 				return accepted(fmt.Sprintf("T%d sent back to %s: %s", tid, addr.Ref(p.To), why), nil), nil
 			}
+			if why, err := personRefusal(tx, tid, me, "release"); err != nil || why != "" {
+				if err != nil {
+					return nil, err
+				}
+				return nil, refusal(why)
+			}
 			if r, err = releaseTask(tx, home, me, tid, reason); err != nil {
 				return nil, err
 			}

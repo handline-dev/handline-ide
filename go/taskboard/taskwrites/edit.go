@@ -150,6 +150,9 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 	if t == nil {
 		return fmt.Sprintf("no task T%d", tid), "", nil
 	}
+	if why, err := personRefusal(tx, tid, by, "edit"); err != nil || why != "" {
+		return why, "", err
+	}
 	reshape := title != nil || priority != nil || estimate != nil || timeoutS != nil || body != nil || evidence != nil
 	if owner != nil && *owner != t.Owner && !actor.IsPerson(*owner) {
 		if why, err := undeliverable(tx, t, *owner, home); err != nil || why != "" {

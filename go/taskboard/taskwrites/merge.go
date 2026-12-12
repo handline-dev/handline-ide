@@ -33,6 +33,11 @@ func mergeMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 			if err != nil {
 				return nil, err
 			}
+			for _, id := range append([]int64{keep}, others...) {
+				if err := refusePerson(tx, id, by, "merge"); err != nil {
+					return nil, err
+				}
+			}
 			var involved []*task
 			for _, id := range append([]int64{keep}, others...) {
 				t, err := getTask(tx, id)

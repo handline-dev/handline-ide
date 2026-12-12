@@ -128,6 +128,9 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 	if t == nil {
 		return queuedSet{}, refusal(fmt.Sprintf("no task T%d", tid))
 	}
+	if err := refusePerson(tx, tid, by, "queue or park"); err != nil {
+		return queuedSet{}, err
+	}
 	st, err := state(tx, t)
 	if err != nil {
 		return queuedSet{}, err

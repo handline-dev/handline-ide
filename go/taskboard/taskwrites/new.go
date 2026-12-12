@@ -262,6 +262,9 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		} else if !ok {
 			return 0, nil, refusal(fmt.Sprintf("no task T%d", parent))
 		}
+		if err := refusePerson(tx, parent, me, "open a sub-task under"); err != nil {
+			return 0, nil, err
+		}
 		if !in.DuplicateOK {
 			if err := duplicateRefusal(tx, parent, clean); err != nil {
 				return 0, nil, err
