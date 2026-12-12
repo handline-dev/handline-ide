@@ -99,8 +99,14 @@ func (d *Daemon) wireTerminals() {
 	}
 	d.screens = d.screenHub()
 	d.webtabs.Hooks = webtab.Hooks{
-		Remote: func(agent string) bool { return d.screens.Node != nil && d.screens.Node(agent) != "" },
-		Hold:   func(agent, name string) { d.screens.HoldTab(agent, name) },
+		Runner: func(agent string) (string, bool) {
+			if d.screens.Node == nil {
+				return "", false
+			}
+			node := d.screens.Node(agent)
+			return node, node != "" && d.nodes.Direct(node)
+		},
+		Hold: func(agent, name string) { d.screens.HoldTab(agent, name) },
 		Continue: func(agent, endpoint string) error {
 			return d.screens.GiveBackTab(agent, func() error { return browser.EmptyTyped(endpoint) })
 		},

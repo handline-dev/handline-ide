@@ -104,18 +104,24 @@ func (d *door) cut(id string) {
 
 // find is the tab whose page the token in hex is, and that page.
 func (d *door) find(token string) (string, *doorPage, bool) {
-	raw, err := hex.DecodeString(token)
-	if err != nil || len(raw) != 32 {
-		return "", nil, false
-	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for id, p := range d.pages {
-		if subtle.ConstantTimeCompare(p.token[:], raw) == 1 {
-			return id, p, true
+	return byToken(d.pages, token, func(p *doorPage) []byte { return p.token[:] })
+}
+
+// byToken is the key and page of pages whose token is token in hex, compared in constant time.
+func byToken[P any](pages map[string]P, token string, of func(P) []byte) (string, P, bool) {
+	var none P
+	raw, err := hex.DecodeString(token)
+	if err != nil || len(raw) != 32 {
+		return "", none, false
+	}
+	for k, p := range pages {
+		if subtle.ConstantTimeCompare(of(p), raw) == 1 {
+			return k, p, true
 		}
 	}
-	return "", nil, false
+	return "", none, false
 }
 
 // take marks p's socket busy, false when one is already; give frees it; joined says how to cut it, false when p is no longer served.
@@ -286,17 +292,7 @@ func (t *Tabs) joinPage(w http.ResponseWriter, r *http.Request, id string, p *do
 		back.Close()
 		return
 	}
-	ws.SetReadLimit(256 << 20)
-	back.SetReadLimit(256 << 20)
-	var once sync.Once
-	closeBoth := func() {
-		once.Do(func() {
-			for _, c := range []*websocket.Conn{ws, back} {
-				_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseGoingAway, ""), time.Now().Add(time.Second))
-				c.Close()
-			}
-		})
-	}
+	closeBoth := joining(ws, back)
 	defer closeBoth()
 	if !t.door.joined(id, p, closeBoth) {
 		return

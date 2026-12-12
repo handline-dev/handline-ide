@@ -460,6 +460,12 @@ test("an agent's ask goes to the window with the node of the master that asked",
   assert.deepEqual(t.notices, [{ kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://localhost:3000/', node: 'mini' }]);
 });
 
+test("an ask for an agent on a runner keeps that runner's node: its localhost is there", () => {
+  const t = setup();
+  t.tabs.notice({ kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://localhost:3000/', node: 'air' });
+  assert.deepEqual(t.notices, [{ kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://localhost:3000/', node: 'air' }]);
+});
+
 test("the person's press or key is told with the serve at most every 30 seconds, the latest one once the time is up", (ctx) => {
   ctx.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
   const t = setup();

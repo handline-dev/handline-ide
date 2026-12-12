@@ -467,7 +467,7 @@ func (h *Hub) logf(format string, args ...any) {
 
 // tabOf is the web tab k's source is, "" for none.
 func (h *Hub) tabOf(k key) string {
-	if k.source != "browser" || h.WebTab == nil || h.Node != nil && h.Node(k.agent) != "" { // a runner's agent: its own browser there
+	if k.source != "browser" || h.WebTab == nil {
 		return ""
 	}
 	return h.WebTab(k.agent)

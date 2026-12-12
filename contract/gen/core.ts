@@ -1689,6 +1689,8 @@ export interface Notifications {
   open: string;
   agent: string;
   url: string;
+  /** The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master. */
+  node?: string;
 };
   webtab_close: {
   tab: string;

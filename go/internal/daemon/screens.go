@@ -38,6 +38,9 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 		if _, _, ok := d.webtabs.Mine(agent); ok {
 			return &tabSource{tabs: d.webtabs, agent: agent}, nil
 		}
+		if h.Node != nil && h.Node(agent) != "" { // a runner's agent that let go of its tab meanwhile: its own browser is there, not here
+			return nil, screenpipe.ErrNotOpen
+		}
 		return own(agent, source)
 	}
 	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": pages, sim.Source: sim.Opener(d.cfg.Home)})

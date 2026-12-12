@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/fileon"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
+	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/scheduler/procload"
 	"maps"
 	"net"
@@ -107,6 +108,8 @@ type Runner struct {
 	ln     net.Listener
 	// relayLn is the relay door; nil without one.
 	relayLn net.Listener
+	// tabs is this machine's endpoint for the pages of its agents' web tabs; nil until the master gives one.
+	tabs *webtab.RunnerDoor
 	// turns watches the sessions here, from their hooks and processes, and tells the master each turn (node.turn); hooks records
 	// each hook event: the tracker hears it, then the master, or the spool while the master is away.
 	turns *turns.Tracker
@@ -286,7 +289,11 @@ func (r *Runner) Close() {
 		if r.link != nil {
 			r.link.Close()
 		}
+		tabs := r.tabs
 		r.mu.Unlock()
+		if tabs != nil {
+			tabs.Close()
+		}
 	})
 	r.wg.Wait()
 }
@@ -334,7 +341,11 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	case "lease.take":
 		return r.takeLease(l, c, params)
 	}
-	return r.forwardOn(l, c, name, params)
+	res, err := r.forwardOn(l, c, name, params)
+	if err != nil {
+		return res, err
+	}
+	return r.swapEndpoint(c.Caller.Key, name, res)
 }
 
 // keepLinked keeps the link to the master open, dialling again after a wait that grows to a minute while it cannot, until the master

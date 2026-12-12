@@ -11,18 +11,20 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// The app's back-dial for a page's socket takes a live paired device's token and an id a page waits on.
+// The app's back-dial for a page's socket takes a live paired device's token and an id a page waits on; a runner's dial for its
+// agent's page takes a runner's.
 func TestWebTabBackDialIsRefusedWithAStatusAndAReason(t *testing.T) {
 	d, _ := startPort(t)
 	token, _ := pair(t, d, "air")
 	for _, c := range []struct {
-		token, origin string
-		status        int
-		says          string
+		token, origin, query string
+		status               int
+		says                 string
 	}{
-		{"", "", 401, "no live paired device's token"},
-		{token, "https://evil.example", 403, "another origin"},
-		{token, "", 404, "no page waits for this back-dial"},
+		{"", "", "back=nope", 401, "no live paired device's token"},
+		{token, "https://evil.example", "back=nope", 403, "another origin"},
+		{token, "", "back=nope", 404, "no page waits for this back-dial"},
+		{token, "", "page=" + strings.Repeat("0a", 32), 404, "no such page"}, // a runner's dial, from a device that lends no machine
 	} {
 		h := http.Header{}
 		if c.token != "" {
@@ -32,7 +34,7 @@ func TestWebTabBackDialIsRefusedWithAStatusAndAReason(t *testing.T) {
 			h.Set("Origin", c.origin)
 		}
 		dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
-		ws, resp, err := dialer.Dial(fmt.Sprintf("wss://%s/webtab?back=nope", d.NetworkAddr()), h)
+		ws, resp, err := dialer.Dial(fmt.Sprintf("wss://%s/webtab?%s", d.NetworkAddr(), c.query), h)
 		if ws != nil {
 			ws.Close()
 		}
