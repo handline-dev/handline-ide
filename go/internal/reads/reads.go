@@ -184,8 +184,8 @@ func Register(s *rpc.Server, env Env) {
 	e.samples = &usage.SampleCache{}
 	s.Register("load.get", rpc.Method{Handler: e.loadGet, Read: true})
 	s.Register("daemon.status", rpc.Method{Handler: e.status, Read: true})
-	s.Register("agents.list", rpc.Method{Handler: e.agentsList, Read: true})
-	s.Register("agent.get", rpc.Method{Handler: e.agentGet, Read: true})
+	s.Register("agents.list", rpc.Method{Handler: e.asCaller((*Env).agentsList), Read: true})
+	s.Register("agent.get", rpc.Method{Handler: e.asCaller((*Env).agentGet), Read: true})
 	s.Register("agent.strip", rpc.Method{Handler: e.agentStrip, Read: true})
 	s.Register("agent.timeline", rpc.Method{Handler: e.agentTimeline, Read: true})
 	s.Register("tasks.list", rpc.Method{Handler: e.asCaller((*Env).tasksList), Read: true})

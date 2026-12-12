@@ -2,10 +2,13 @@ package reads
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // An agent.changed row reaches Kim with what the agent last said to her and how much of it she has not seen, not the owner's; the owner
@@ -31,4 +34,46 @@ func TestAnAgentEventCarriesEachPersonsOwnLastWordAndUnseen(t *testing.T) {
 	if last["text"] != "for Kim" || view["founder_unread"] != float64(1) || view["founder_seen"] != float64(0) || view["key"] != "x" {
 		t.Errorf("Kim's row: %v", view)
 	}
+}
+
+// agents.list and agent.get answer Kim with what bob last said to her and how far she has seen it, as her agent.changed rows do, not
+// the owner's.
+func TestAgentReadsCarryTheCallersOwnLastWordAndSeen(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(3, 1, ?, 'p2', 'seen by Kim', 'queued', 'ask'), "+
+		"(4, 2, ?, 'p1', 'for the owner', 'queued', 'ask'), (5, 3, ?, 'p2', 'for Kim', 'queued', 'ask')", bob, bob, bob)
+	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES(?, 3, 1), (?, 4, 1)", db.ForYouSeenOf("p2")+bob, db.ForYouSeenOf("p1")+bob)
+	s := rpc.NewServer(nil, "x", 0, "local", func(string, ...any) {})
+	Register(s, *e)
+	kim := rpc.Caller{Kind: "person", Key: "p2", Role: "member"}
+	check := func(method string, row map[string]any) {
+		t.Helper()
+		last, _ := row["last_to_founder"].(map[string]any)
+		if last["text"] != "for Kim" || fmt.Sprint(row["founder_seen"]) != "3" || fmt.Sprint(row["founder_unread"]) != "1" {
+			t.Errorf("%s for Kim: last %v, seen %v, unread %v", method, last, row["founder_seen"], row["founder_unread"])
+		}
+	}
+	got, err := s.Dispatch(kim, "t", "", "agents.list", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := false
+	for _, a := range got.(map[string]any)["agents"].([]map[string]any) {
+		if a["key"] == bob {
+			check("agents.list", a)
+			listed = true
+		}
+	}
+	if !listed {
+		t.Fatal("agents.list has no bob")
+	}
+	one, err := s.Dispatch(kim, "t", "", "agent.get", map[string]any{"agent": bob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("agent.get", one.(map[string]any))
 }
