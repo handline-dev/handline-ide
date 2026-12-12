@@ -65,14 +65,14 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       task: 1684,
       created: new Date(Date.now() - 3600e3).toISOString(),
     });
-    // One still running, its window waiting on a prompt the command printed.
+    // One still running, its window waiting on a prompt the command printed, as large as the daemon's own windows (200x50).
     const arch = d.script.sessions.get(ARCH);
     if (arch) {
       const lines = ['$ brew install tmux', '==> Fetching dependencies for tmux: libevent, utf8proc', '==> Installing tmux', 'Password:'];
       d.script.shells.set('%run1', {
         ...newSession(arch.fx, new Date().toISOString()),
         handle: '%run1',
-        lines,
+        ...{ lines, cols: 200, rows: 50 },
         hasTerminal: true,
         open: false,
       });

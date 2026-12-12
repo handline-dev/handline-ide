@@ -26,6 +26,8 @@ export interface PaneTerm {
   /** Calls `fn` when the grid that fits the element becomes known or changes without the element changing size (the cells were just measured). */
   onFit?(fn: () => void): Disposable;
   setFontSize(px: number): void;
+  /** Calls `fn` with the cursor's row on screen and the grid's rows, each time the screen is drawn. */
+  onCursor?(fn: (row: number, rows: number) => void): Disposable;
   /** A gutter tick on the cursor row with a tooltip: where the daemon typed. Never part of the stream. */
   mark(label: string): void;
   focus(): void;
@@ -95,6 +97,13 @@ export function paint({ term, view, e, done }: { term: TermLike; view: ByteTermi
 export const DEFAULT_FONT = 13;
 export const MIN_FONT = 9;
 /** A viewer that does not hold the input follows the host's grid: the font is scaled to fit it, down to a floor. */
+/** How far a follower's screen, taller than its box and laid at the box's bottom, moves down so the cursor's row is the last one seen:
+ * a command's output starts at the top of a grid far taller than a chat card, whose bottom rows are still empty. */
+export function cursorShift(o: { row: number; rows: number; screen: number; box: number }): number {
+  if (!o.rows || o.screen <= o.box) return 0;
+  const below = ((o.rows - 1 - o.row) * o.screen) / o.rows;
+  return Math.max(0, Math.min(below, o.screen - o.box));
+}
 export function fontFor(widthPx: number, cols: number): number {
   if (!widthPx || !cols) return DEFAULT_FONT;
   return Math.max(MIN_FONT, Math.min(DEFAULT_FONT, Math.floor(widthPx / (cols * 0.62))));

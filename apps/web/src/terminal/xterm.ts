@@ -97,6 +97,7 @@ export const createXterm: CreateTerm = (host) => {
         last = now;
       });
     },
+    onCursor: (fn) => term.onRender(() => fn(term.buffer.active.cursorY, term.rows)),
     setFontSize: (px) => {
       if (term.options.fontSize !== px) traceResize('font', `${term.options.fontSize} -> ${px}`);
       term.options.fontSize = px;

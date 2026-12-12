@@ -10,6 +10,7 @@ import { keep, reclaim } from '#src/terminal/keep.ts';
 import {
   DEFAULT_FONT,
   MAX_UNWRITTEN,
+  cursorShift,
   fontFor,
   gridToSend,
   AGENT_MIN,
@@ -205,6 +206,13 @@ function BytesTab({
       stage.addEventListener('keydown', leave);
       watch.observe(el);
       const fitted = pane.onFit?.(layout); // xterm measures its cells after it first draws: no element resize says so
+      const box = () => el.clientHeight - parseFloat(getComputedStyle(el).paddingTop) - parseFloat(getComputedStyle(el).paddingBottom);
+      const cursor = follows
+        ? pane.onCursor?.((row, rows) => {
+            const shift = cursorShift({ row, rows, screen: stage.offsetHeight, box: box() });
+            stage.style.transform = shift ? `translateY(${shift}px)` : '';
+          })
+        : undefined;
       let off = () => {};
       /** The daemon names a holder by the caller's name (a device's own name), not the person's key. */
       const mine = (h: ByteTerminalView['holders'][number]) => h.name === store.callerName;
@@ -252,6 +260,8 @@ function BytesTab({
       cleanup = () => {
         watch.disconnect();
         fitted?.dispose();
+        cursor?.dispose();
+        stage.style.transform = '';
         clearTimeout(timer);
         typing.dispose();
         stage.removeEventListener('mousedown', grab);
