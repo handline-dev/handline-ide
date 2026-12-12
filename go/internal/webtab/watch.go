@@ -28,7 +28,7 @@ func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func(), p
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tab := t.mineLocked(agent)
-	if tab == "" || t.host == nil {
+	if tab == "" || !t.servedLocked(tab) {
 		return nil, screenpipe.ErrNotOpen
 	}
 	if old := t.watches[agent]; old != nil {
@@ -36,13 +36,13 @@ func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func(), p
 	}
 	w := &watch{tab: tab, frame: frame, ended: ended, passkey: passkey}
 	t.watches[agent] = w
-	t.tellLocked("webtab_watch", map[string]any{"tab": tab, "on": true})
+	t.tellTabLocked(tab, "webtab_watch", map[string]any{"tab": tab, "on": true})
 	return func() {
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if t.watches[agent] == w {
 			delete(t.watches, agent)
-			t.tellLocked("webtab_watch", map[string]any{"tab": tab, "on": false})
+			t.tellTabLocked(tab, "webtab_watch", map[string]any{"tab": tab, "on": false})
 		}
 	}, nil
 }
@@ -50,12 +50,12 @@ func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func(), p
 // endWatchesLocked ends each watch whose tab is no longer its agent's or whose app is gone; under mu, the ends told off it.
 func (t *Tabs) endWatchesLocked() {
 	for agent, w := range t.watches {
-		if _, ok := t.tabs[w.tab]; ok && t.users[w.tab] == agent && t.host != nil {
+		if t.servedLocked(w.tab) && t.users[w.tab] == agent {
 			continue
 		}
 		delete(t.watches, agent)
 		if _, ok := t.tabs[w.tab]; ok {
-			t.tellLocked("webtab_watch", map[string]any{"tab": w.tab, "on": false})
+			t.tellTabLocked(w.tab, "webtab_watch", map[string]any{"tab": w.tab, "on": false})
 		}
 		go w.ended()
 	}
@@ -77,13 +77,13 @@ func (t *Tabs) Input(agent string, ev screenpipe.Input) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tab := t.mineLocked(agent)
-	if tab == "" || t.host == nil {
+	if tab == "" || !t.servedLocked(tab) {
 		return screenpipe.ErrNotOpen
 	}
 	if err := canMove(t.tabs[tab], ev); err != nil {
 		return err
 	}
-	t.tellLocked("webtab_input", map[string]any{"tab": tab, "event": ev.Wire()})
+	t.tellTabLocked(tab, "webtab_input", map[string]any{"tab": tab, "event": ev.Wire()})
 	return nil
 }
 
@@ -121,7 +121,7 @@ func (t *Tabs) Holder(agent, name string) {
 		delete(t.taken, tab)
 		delete(t.pending, tab)
 	}
-	t.tellLocked("webtab_holder", map[string]any{"tab": tab, "name": orNil(name)})
+	t.tellTabLocked(tab, "webtab_holder", map[string]any{"tab": tab, "name": orNil(name)})
 }
 
 // frame is webtab.frame: the app's picture of a watched tab, passed to its watch. One for a tab nobody watches now is dropped.
@@ -144,6 +144,9 @@ func (t *Tabs) frame(c *rpc.Conn, p map[string]any) (any, error) {
 	jpeg, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
 		return nil, bad("data is a JPEG in base64", "data")
+	}
+	if !t.ownTab(c, tab) {
+		return map[string]any{"accepted": true, "said": "frame"}, nil
 	}
 	t.mu.Lock()
 	var to func(screenpipe.Frame)
@@ -172,6 +175,9 @@ func (t *Tabs) passkey(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, bad("tab is the web tab's id", "tab")
 	case !ok:
 		return nil, bad("pending is true or false", "pending")
+	}
+	if !t.ownTab(c, tab) {
+		return map[string]any{"accepted": true, "said": "passkey"}, nil
 	}
 	t.mu.Lock()
 	var to func(bool)

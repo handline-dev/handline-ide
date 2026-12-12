@@ -98,7 +98,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [tasks](gen/tasks.md): 39 methods
 - [team](gen/team.md): 18 methods
 - [terminal](gen/terminal.md): 9 methods
-- [webtab](gen/webtab.md): 13 methods
+- [webtab](gen/webtab.md): 14 methods
 
 ## Who the caller is
 
@@ -278,12 +278,13 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 - `screen_holder`: Who drives a watched source changed (screen.take, give_back, or its holder stopped watching). Params: `{   agent: string;   source: ScreenSource;   holder: ScreenHolder; }`
 - `screen_ended`: The source went away (the agent closed its browser): the attach is over. Params: `{   agent: string;   source: ScreenSource; }`
 - `webtab_open`: To the connection that serves web tabs (webtab.serve): open a web tab for agent beside its chat at url, and tell it with webtab.set carrying open. Params: `{   open: string;   agent: string;   url: string; }`
-- `webtab_close`: To the connection that serves web tabs: close this tab, which an agent opened and let go of. Params: `{   tab: string; }`
-- `webtab_user`: To the connection that serves web tabs: the agent that uses the tab now, null for none. The app serves the page under a new token when it changes, so an endpoint goes with the agent it was given to. Params: `{   tab: string;   agent: string | null; }`
-- `webtab_look`: To the connection that serves web tabs: where the agent using the tab acts or looks (act: screen.act's kind, the reading ones too), with the target's box or null for the whole page. Never page text or typed text. Params: `{   tab: string;   act: string;   box: ScreenBox | null; }`
-- `webtab_watch`: To the connection that serves web tabs: a person watches the agent's browser, which is this tab (on), or no longer does. While on, the app sends the page's picture with webtab.frame whenever it changes. Params: `{   tab: string;   on: boolean; }`
-- `webtab_input`: To the connection that serves web tabs: a person's input on the tab's page from a watch (screen.input), sent only while they hold it. The app gives it to the page as the person's own, the password field a key lands in marked as typed. Params: `{   tab: string;   event: ScreenInput; }`
-- `webtab_holder`: To the connection that serves web tabs: who holds the page of the agent using the tab now (the person typing in a password field there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address, or Give back in a watch). The agent is paused while it is held. Params: `{   tab: string;   name: string | null; }`
+- `webtab_close`: To the app that told the tab: close this tab, which an agent opened and let go of. Params: `{   tab: string; }`
+- `webtab_user`: To the app that told the tab: the agent that uses the tab now, null for none. The app serves the page under a new token when it changes, so an endpoint goes with the agent it was given to. Params: `{   tab: string;   agent: string | null; }`
+- `webtab_look`: To the app that told the tab: where the agent using the tab acts or looks (act: screen.act's kind, the reading ones too), with the target's box or null for the whole page. Never page text or typed text. Params: `{   tab: string;   act: string;   box: ScreenBox | null; }`
+- `webtab_watch`: To the app that told the tab: a person watches the agent's browser, which is this tab (on), or no longer does. While on, the app sends the page's picture with webtab.frame whenever it changes. Params: `{   tab: string;   on: boolean; }`
+- `webtab_input`: To the app that told the tab: a person's input on the tab's page from a watch (screen.input), sent only while they hold it. The app gives it to the page as the person's own, the password field a key lands in marked as typed. Params: `{   tab: string;   event: ScreenInput; }`
+- `webtab_holder`: To the app that told the tab: who holds the page of the agent using the tab now (the person typing in a password field there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address, or Give back in a watch). The agent is paused while it is held. Params: `{   tab: string;   name: string | null; }`
+- `webtab_dial`: To the app on another machine that told the tab: an agent opened its page's socket on this machine. Open a WebSocket to this daemon's door at /webtab?back=<dial> with the device's token in Authorization: Bearer, within 10 s, and join it to the page's own socket, one text frame each way per message. Params: `{   tab: string;   dial: string; }`
 
 ## Terminal channel
 

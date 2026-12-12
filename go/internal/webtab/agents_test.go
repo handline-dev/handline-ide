@@ -29,6 +29,11 @@ func dialPeer(t *testing.T, tabs *Tabs, s *rpc.Server, key string) *peer {
 	tabs.Register(s)
 	cl, sv := net.Pipe()
 	go func() { s.Serve(rpc.NewLineTransport(sv), 0); sv.Close() }()
+	return peerOn(t, cl, `"client":"t","protocol":1,"key":"`+key+`"`)
+}
+
+// peerOn is the connection cl, its replies and notices read apart, after a hello with params hello.
+func peerOn(t *testing.T, cl net.Conn, hello string) *peer {
 	p := &peer{t: t, cl: cl, replies: make(chan map[string]any, 8), notices: make(chan map[string]any, 32)}
 	go func() {
 		rd := bufio.NewReader(cl)
@@ -49,7 +54,7 @@ func dialPeer(t *testing.T, tabs *Tabs, s *rpc.Server, key string) *peer {
 		}
 	}()
 	t.Cleanup(func() { cl.Close() })
-	p.call("hello", `"client":"t","protocol":1,"key":"`+key+`"`)
+	p.call("hello", hello)
 	return p
 }
 

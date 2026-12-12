@@ -1,7 +1,6 @@
 package webtab
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -25,8 +24,12 @@ type Hooks struct {
 	Held func(agent string) string
 	// Changed is told an agent whose web tab changed, so its view follows.
 	Changed func(agent string)
-	// Machine is the name of the machine the app and its tabs are on, which a refusal to a caller from elsewhere says.
+	// Machine is the name of this machine, which its app's tabs are on.
 	Machine func() string
+	// Owner is the owner's key: only the owner's own devices serve tabs from another machine.
+	Owner func() string
+	// Meter is told the size of each message a page's socket carries from (in) and to (out) the app on device, on another machine.
+	Meter func(device string) (in, out func(n int))
 }
 
 // DefaultWait is how long webtab.open and webtab.use wait for the app, for each of a new tab and its page served under a new token.
@@ -50,6 +53,9 @@ func own(c *rpc.Conn) (string, error) {
 
 // ErrClosedGate is the gate of the refusal an agent hears after the person closed its web tab: hl says it, not its own browser.
 const ErrClosedGate = "web_tab_closed"
+
+// ErrAwayGate is the gate of the refusal an agent hears while the machine its page is on does not answer: hl says it, not its own browser.
+const ErrAwayGate = "web_tab_away"
 
 // reopen ends the refusal after the person closed agent's web tab: it opens, picks or lets go of one.
 func (t *Tabs) reopen(agent string) {
@@ -82,16 +88,26 @@ func (t *Tabs) answer(agent, tab, endpoint string) (any, error) {
 	if err := t.heldErr(agent); err != nil {
 		return nil, err
 	}
-	return map[string]any{"tab": tab, "endpoint": endpoint}, nil
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string]any{"tab": tab, "endpoint": endpoint, "machine": t.tabs[tab].Machine}
+	if to, ok := t.moved[agent]; ok { // told once, with the first answer since
+		delete(t.moved, agent)
+		out["moved"] = to
+	}
+	return out, nil
 }
 
 // given is answer for a tab the agent has already: one still being given to it (its page made new and emptied) has no endpoint yet.
 func (t *Tabs) given(agent, tab, endpoint string) (any, error) {
 	t.mu.Lock()
-	pending := t.pending[tab]
+	pending, cur := t.pending[tab], t.tabs[tab]
 	t.mu.Unlock()
 	if err := t.heldErr(agent); err != nil {
 		return nil, err
+	}
+	if cur.away {
+		return nil, rpc.Refused(cur.Machine+", where your page is, does not answer: hl browser open <url> opens the page elsewhere", ErrAwayGate, "")
 	}
 	if pending {
 		return nil, rpc.Refused("the web tab is still being given to you: try again", "input_holder", "")
@@ -116,7 +132,7 @@ func (t *Tabs) interrupted(agent, tab string) error {
 	}
 	_, _, _ = t.assign(tab, "", false)
 	if by == agent {
-		t.tell("webtab_close", map[string]any{"tab": tab})
+		t.tellTab(tab, "webtab_close", map[string]any{"tab": tab})
 	}
 	return err
 }
@@ -130,23 +146,13 @@ func (t *Tabs) gave(agent, tab string) {
 	t.mu.Unlock()
 }
 
-// app refuses anyone but the app on this machine: an agent must not end its own pause.
-func (t *Tabs) app(c *rpc.Conn) error {
-	if err := t.local(c); err != nil {
-		return err
-	}
-	if c.Caller.Kind == "agent" {
-		return rpc.Refused("only the app's window calls this", "role", "")
-	}
-	return nil
-}
-
 func (t *Tabs) registerAgents(s *rpc.Server) {
 	s.Register("webtab.serve", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.serve})
 	s.Register("webtab.frame", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.frame})
 	s.Register("webtab.passkey", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.passkey})
 	s.Register("webtab.held", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.held})
 	s.Register("webtab.continue", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.cont})
+	s.Register("webtab.here", rpc.Method{Unkept: true, OwnEvent: true, Waits: true, Handler: t.here})
 	s.Register("webtab.open", rpc.Method{Unkept: true, OwnEvent: true, Waits: true, Handler: t.open})
 	s.Register("webtab.use", rpc.Method{Unkept: true, OwnEvent: true, Waits: true, Handler: t.use})
 	s.Register("webtab.mine", rpc.Method{Read: true, Handler: t.mine})
@@ -167,79 +173,6 @@ func (t *Tabs) broadcast() {
 	t.endWatchesLocked()
 	close(t.changed)
 	t.changed = make(chan struct{})
-}
-
-// tell sends the serving app one notice; with no app nothing.
-func (t *Tabs) tell(method string, params map[string]any) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.tellLocked(method, params)
-}
-
-// tellLocked queues the notice under mu, so the app hears changes in the order they were made; one goroutine sends while any wait.
-func (t *Tabs) tellLocked(method string, params map[string]any) {
-	b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
-	if t.host == nil || err != nil {
-		return
-	}
-	t.outbox = append(t.outbox, notice{t.host, b})
-	if t.sending {
-		return
-	}
-	t.sending = true
-	go func() {
-		for {
-			t.mu.Lock()
-			if len(t.outbox) == 0 {
-				t.sending = false
-				t.mu.Unlock()
-				return
-			}
-			n := t.outbox[0]
-			t.outbox = t.outbox[1:]
-			t.mu.Unlock()
-			n.to.SendRaw(n.body)
-		}
-	}()
-}
-
-func (t *Tabs) serve(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := t.app(c); err != nil {
-		return nil, err
-	}
-	conn := c.Root()
-	if stop, _ := p["stop"].(bool); stop {
-		t.mu.Lock()
-		if t.host == conn {
-			t.host = nil
-			t.broadcast()
-		}
-		t.mu.Unlock()
-		return map[string]any{"accepted": true, "said": "no longer serving web tabs"}, nil
-	}
-	t.mu.Lock()
-	t.host = conn
-	for id, a := range t.users { // a window that came back is told who uses its tabs again, and which are watched
-		t.tellLocked("webtab_user", map[string]any{"tab": id, "agent": a})
-	}
-	for id := range t.users {
-		if t.taken[id] && t.holders[id] != "" {
-			t.tellLocked("webtab_holder", map[string]any{"tab": id, "name": t.holders[id]})
-		}
-	}
-	for _, w := range t.watches {
-		t.tellLocked("webtab_watch", map[string]any{"tab": w.tab, "on": true})
-	}
-	t.mu.Unlock()
-	conn.OnClose(func() {
-		t.mu.Lock()
-		if t.host == conn {
-			t.host = nil
-			t.broadcast()
-		}
-		t.mu.Unlock()
-	})
-	return map[string]any{"accepted": true, "said": "serving web tabs"}, nil
 }
 
 // fresh waits for tab's page to be served under an endpoint other than was: the app makes a new token when a tab's user changes.
@@ -291,7 +224,7 @@ func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err e
 				delete(t.pending, id)
 				delete(t.taken, id)
 				dropped = append(dropped, id)
-				t.tellLocked("webtab_user", map[string]any{"tab": id, "agent": nil})
+				t.tellTabLocked(id, "webtab_user", map[string]any{"tab": id, "agent": nil})
 			}
 		}
 		t.users[tab] = agent
@@ -304,7 +237,7 @@ func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err e
 		if agent != "" {
 			t.pending[tab] = true
 		}
-		t.tellLocked("webtab_user", map[string]any{"tab": tab, "agent": orNil(agent)})
+		t.tellTabLocked(tab, "webtab_user", map[string]any{"tab": tab, "agent": orNil(agent)})
 	}
 	t.broadcast()
 	t.mu.Unlock()
@@ -380,12 +313,16 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		address = "about:blank"
 	}
 	t.reopen(agent)
-	if tab, endpoint, ok := t.Mine(agent); ok {
-		return t.given(agent, tab, endpoint)
-	}
+	old, endpoint, has := t.Mine(agent)
 	t.mu.Lock()
+	cur, here := t.tabs[old], t.hereLocked()
+	if has && !cur.away && (here == nil || here == cur.conn) { // where the person is, or nobody has said where that is
+		t.mu.Unlock()
+		return t.given(agent, old, endpoint)
+	}
+	cands := t.candidatesLocked()
 	switch {
-	case t.host == nil:
+	case len(cands) == 0:
 		t.mu.Unlock()
 		return nil, refusedState("no app serves web tabs")
 	case t.opening[agent]:
@@ -393,27 +330,22 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, refusedState("a web tab is already being opened for you")
 	}
 	t.opening[agent] = true
-	t.opens++
-	id := fmt.Sprintf("o%d", t.opens)
-	got := make(chan string, 1)
-	t.waiting[id] = waiting{agent: agent, got: got}
 	t.mu.Unlock()
 	defer func() {
 		t.mu.Lock()
-		delete(t.waiting, id)
 		delete(t.opening, agent)
-		var late string
-		select {
-		case late = <-got: // told just as the ask gave up: nobody will use it
-		default:
-		}
 		t.mu.Unlock()
-		if late != "" {
-			t.tell("webtab_close", map[string]any{"tab": late})
-		}
 	}()
-	t.tell("webtab_open", map[string]any{"open": id, "agent": agent, "url": address})
-	tab, err := t.opened(c, got)
+	var tab string
+	for i, conn := range cands { // an app that does not answer in time is passed over; the last has the whole wait
+		wait := t.answerWait()
+		if i == len(cands)-1 {
+			wait = t.wait()
+		}
+		if tab, err = t.ask(c, conn, agent, address, wait); err == nil || isDone(c) {
+			break
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -428,6 +360,7 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 				return nil, err
 			}
 			t.gave(agent, tab)
+			t.letGo(old, agent)
 			return t.answer(agent, tab, endpoint)
 		}
 	}
@@ -438,17 +371,64 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 	delete(t.byAgent, tab)
 	t.mu.Unlock()
 	if user, _, _ := t.assign(tab, "", false); user == agent || user == "" {
-		t.tell("webtab_close", map[string]any{"tab": tab})
+		t.tellTab(tab, "webtab_close", map[string]any{"tab": tab})
 	}
 	return nil, err
 }
 
-// opened waits for the app to tell the tab it opened for an ask: its id.
-func (t *Tabs) opened(c *rpc.Conn, got chan string) (string, error) {
-	deadline := time.After(t.wait())
+func isDone(c *rpc.Conn) bool {
+	select {
+	case <-c.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// letGo closes the tab old an agent had before, when it was opened for it and nobody uses it now: its page went where the person is.
+func (t *Tabs) letGo(old, agent string) {
+	if old == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.byAgent[old] == agent && t.users[old] == "" {
+		delete(t.byAgent, old)
+		t.tellTabLocked(old, "webtab_close", map[string]any{"tab": old})
+	}
+}
+
+// ask has the app on conn open a tab for agent at address, and waits up to wait for it to tell the tab: its id.
+func (t *Tabs) ask(c, conn *rpc.Conn, agent, address string, wait time.Duration) (string, error) {
+	t.mu.Lock()
+	t.opens++
+	id := fmt.Sprintf("o%d", t.opens)
+	got := make(chan string, 1)
+	t.waiting[id] = waiting{asked: conn, agent: agent, got: got}
+	t.tellToLocked(conn, "webtab_open", map[string]any{"open": id, "agent": agent, "url": address})
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		delete(t.waiting, id)
+		var late string
+		select {
+		case late = <-got: // told just as the ask gave up: nobody will use it
+		default:
+		}
+		t.mu.Unlock()
+		if late != "" {
+			t.tellTab(late, "webtab_close", map[string]any{"tab": late})
+		}
+	}()
+	return t.opened(c, conn, got, wait)
+}
+
+// opened waits for the app on conn to tell the tab it opened for an ask: its id.
+func (t *Tabs) opened(c, conn *rpc.Conn, got chan string, wait time.Duration) (string, error) {
+	deadline := time.After(wait)
 	for {
 		t.mu.Lock()
-		ch, served := t.changed, t.host != nil
+		ch, served := t.changed, t.hosts[conn] != nil
 		t.mu.Unlock()
 		if !served {
 			return "", refusedState("the app stopped serving web tabs")
@@ -528,14 +508,15 @@ func (t *Tabs) list(c *rpc.Conn, _ map[string]any) (any, error) {
 		return nil, err
 	}
 	t.mu.Lock()
-	served := t.host != nil
+	served := len(t.hosts) > 0
 	t.mu.Unlock()
 	var mineFirst, rest []any
 	for _, tab := range t.List() {
 		t.mu.Lock()
 		user, by := t.users[tab.ID], t.byAgent[tab.ID]
 		t.mu.Unlock()
-		row := map[string]any{"tab": tab.ID, "url": tab.URL, "title": tab.Title, "user": orNil(user), "opened_by": orNil(by)}
+		row := map[string]any{"tab": tab.ID, "url": tab.URL, "title": tab.Title, "user": orNil(user), "opened_by": orNil(by),
+			"machine": tab.Machine}
 		if user == agent || by == agent {
 			mineFirst = append(mineFirst, row)
 		} else {
@@ -557,7 +538,7 @@ func (t *Tabs) Release(agent string) {
 	t.mu.Unlock()
 	_, _, _ = t.assign(tab, "", false)
 	if by == agent {
-		t.tell("webtab_close", map[string]any{"tab": tab})
+		t.tellTab(tab, "webtab_close", map[string]any{"tab": tab})
 	}
 }
 
@@ -566,6 +547,7 @@ func (t *Tabs) Release(agent string) {
 func (t *Tabs) Gone(agent string) {
 	t.mu.Lock()
 	delete(t.shut, agent)
+	delete(t.moved, agent)
 	for id, a := range t.byAgent {
 		if a == agent && t.users[id] != agent {
 			delete(t.byAgent, id)
@@ -581,9 +563,9 @@ func (t *Tabs) Gone(agent string) {
 	delete(t.users, tab)
 	delete(t.pending, tab)
 	delete(t.taken, tab)
-	t.tellLocked("webtab_user", map[string]any{"tab": tab, "agent": nil})
+	t.tellTabLocked(tab, "webtab_user", map[string]any{"tab": tab, "agent": nil})
 	if shut {
-		t.tellLocked("webtab_close", map[string]any{"tab": tab})
+		t.tellTabLocked(tab, "webtab_close", map[string]any{"tab": tab})
 	}
 	t.broadcast()
 	t.mu.Unlock()
@@ -618,7 +600,7 @@ func (t *Tabs) Ended(agent string) {
 		delete(t.users, id)
 		delete(t.pending, id)
 		delete(t.taken, id)
-		t.tellLocked("webtab_user", map[string]any{"tab": id, "agent": nil})
+		t.tellTabLocked(id, "webtab_user", map[string]any{"tab": id, "agent": nil})
 	}
 	t.broadcast()
 	t.mu.Unlock()
@@ -653,7 +635,7 @@ func (t *Tabs) closeTab(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, refusedState("only a web tab opened for you can be closed")
 	}
 	_, _, _ = t.assign(tab, "", false)
-	t.tell("webtab_close", map[string]any{"tab": tab})
+	t.tellTab(tab, "webtab_close", map[string]any{"tab": tab})
 	return map[string]any{"accepted": true, "said": "closing the web tab"}, nil
 }
 
@@ -664,6 +646,9 @@ func (t *Tabs) held(c *rpc.Conn, p map[string]any) (any, error) {
 	tab, _ := p["tab"].(string)
 	if tab == "" {
 		return nil, bad("tab is the web tab's id", "tab")
+	}
+	if !t.ownTab(c, tab) {
+		return map[string]any{"accepted": true, "said": "held"}, nil
 	}
 	name, _ := c.Caller.Info["name"].(string)
 	t.mu.Lock()
@@ -693,6 +678,9 @@ func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
 	if tab == "" {
 		return nil, bad("tab is the web tab's id", "tab")
 	}
+	if !t.ownTab(c, tab) {
+		return map[string]any{"accepted": true, "said": "given back"}, nil
+	}
 	t.mu.Lock()
 	user, cur := t.users[tab], t.tabs[tab]
 	t.mu.Unlock()
@@ -713,7 +701,7 @@ func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
 // Look tells the app where the agent using a tab acts or looks: the act, and the target's box or nil for the whole page.
 func (t *Tabs) Look(agent, kind string, box any) {
 	if tab, _, ok := t.Mine(agent); ok {
-		t.tell("webtab_look", map[string]any{"tab": tab, "act": kind, "box": box})
+		t.tellTab(tab, "webtab_look", map[string]any{"tab": tab, "act": kind, "box": box})
 	}
 }
 

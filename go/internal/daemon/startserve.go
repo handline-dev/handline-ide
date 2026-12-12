@@ -21,8 +21,10 @@ import (
 	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/termchan"
+	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/internal/watcher"
 	"github.com/handline/handline/go/internal/webtab"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/devices"
@@ -106,6 +108,14 @@ func (d *Daemon) wireTerminals() {
 		Empty:   browser.EmptyTyped,
 		Held:    func(agent string) string { return d.screens.HeldTab(agent) },
 		Machine: d.ownName,
+		Owner: func() string {
+			k, _ := actor.Owner(d.db)
+			return k
+		},
+		Meter: func(device string) (in, out func(int)) {
+			m := d.traffic.Pipe(traffic.DeviceKind(d.deviceKind(device)))
+			return m.In, m.Out
+		},
 		Changed: func(agent string) {
 			go d.screens.Follow(agent)
 			if d.screens.Changed != nil {

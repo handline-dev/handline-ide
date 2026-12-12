@@ -99,6 +99,15 @@ func (t *Transport) WriteMessage(b []byte) error {
 	return t.Transport.WriteMessage(b)
 }
 
+// KeepAlive pings through the transport under it, when it can (rpc.Conn.KeepAlive).
+func (t *Transport) KeepAlive(dead time.Duration, done <-chan struct{}) {
+	if k, ok := t.Transport.(interface {
+		KeepAlive(time.Duration, <-chan struct{})
+	}); ok {
+		k.KeepAlive(dead, done)
+	}
+}
+
 // Close closes the transport under it, when it can be closed (rpc.Conn.HangUp).
 func (t *Transport) Close() error {
 	if c, ok := t.Transport.(interface{ Close() error }); ok {

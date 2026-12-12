@@ -16,7 +16,7 @@ import (
 // and its own browser is no way round it. Any other failure is no web tab.
 func held(err error) error {
 	var refused *hlclient.RPCError
-	if errors.As(err, &refused) && (refused.Data["gate"] == "input_holder" || closedByPerson(err)) {
+	if errors.As(err, &refused) && (refused.Data["gate"] == "input_holder" || refused.Data["gate"] == webtab.ErrAwayGate || closedByPerson(err)) {
 		return err
 	}
 	return nil
@@ -29,16 +29,39 @@ func closedByPerson(err error) bool {
 	return errors.As(err, &refused) && refused.Data["gate"] == webtab.ErrClosedGate
 }
 
-// webTab is the app's web tab the agent uses, nil when it uses none or the daemon serves none.
-func webTab(c *hlclient.Client) (*browser.Browser, error) {
+// webTab is the app's web tab the agent uses, nil when it uses none or the daemon serves none. moved is the machine a person moved its
+// page to since its last call, "" for none.
+func webTab(c *hlclient.Client) (b *browser.Browser, moved string, err error) {
 	res, err := c.Call("webtab.mine", map[string]any{})
 	if err != nil {
-		return nil, held(err)
+		return nil, "", held(err)
 	}
 	if endpoint, _ := res["endpoint"].(string); endpoint != "" {
-		return browser.AtTab(endpoint), nil
+		moved, _ = res["moved"].(string)
+		return atTab(res, endpoint), moved, nil
 	}
-	return nil, nil
+	return nil, "", nil
+}
+
+// atTab is the web tab at endpoint as the daemon answered it, with the machine it is on.
+func atTab(res map[string]any, endpoint string) *browser.Browser {
+	b := browser.AtTab(endpoint)
+	b.On, _ = res["machine"].(string)
+	return b
+}
+
+// movedLine says a person moved the agent's page to machine: the refs it read before are another page's.
+func movedLine(machine string) string {
+	return "your page moved to " + machine + ", where a person opened it: what you read of it before is gone, so read it again (hl browser read --tree)"
+}
+
+// movedRefuses says a verb is not done on a page that moved since the agent last read it: one that acts on what it read.
+func movedRefuses(verb string) bool {
+	switch verb {
+	case "open", "read", "shot", "tab", "back", "forward", "reload", "wait", "console", "network", "viewport", "eval":
+		return false
+	}
+	return true
 }
 
 // openWebTab is the agent's web tab, a new one the app opens when it has none; nil with why when there is none to have (no app, another
@@ -52,7 +75,10 @@ func openWebTab(c *hlclient.Client) (b *browser.Browser, why string, err error) 
 	if endpoint == "" {
 		return nil, why, nil
 	}
-	return browser.AtTab(endpoint), "", nil
+	if moved, _ := res["moved"].(string); moved != "" {
+		fmt.Println(movedLine(moved))
+	}
+	return atTab(res, endpoint), "", nil
 }
 
 // pickWebTab is webtab.open's answer as the endpoint to drive, or why there is none.
@@ -72,7 +98,7 @@ func pickWebTab(res map[string]any, err error) (endpoint, why string) {
 
 // releaseWebTab lets go of the agent's web tab (closing it when it was opened for the agent), and says whether it had one.
 func releaseWebTab(c *hlclient.Client) (bool, error) {
-	b, err := webTab(c)
+	b, _, err := webTab(c)
 	if closedByPerson(err) { // its own browser is asked for: the refusal ends
 		_, err = c.Call("webtab.release", map[string]any{"request_id": newRequestID()})
 		return false, err
@@ -112,6 +138,9 @@ func webTabLines(agent string, rows []map[string]any) string {
 		title, _ := r["title"].(string)
 		url, _ := r["url"].(string)
 		fmt.Fprintf(&out, "%s %d  %s  %s", mark, i+1, title, url)
+		if on, _ := r["machine"].(string); on != "" {
+			fmt.Fprintf(&out, "  on %s", on)
+		}
 		if user != "" && user != agent {
 			fmt.Fprintf(&out, "  (%s is using it)", user)
 		}
