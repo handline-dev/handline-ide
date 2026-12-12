@@ -3,6 +3,7 @@
 // founder lets it show faintly.
 import type { AgentLook } from '@handline/client';
 import { CHEER_MS } from '#src/town/cheers.ts';
+import { SCREEN_LIT } from '#src/town/furniture.ts';
 import { FLAGS_W, hopAt, type Sprite } from '#src/town/cover.ts';
 import { dressed, UP } from '#src/town/dress.ts';
 import { bindOn, cornersOf, programOf, readyOf, unpack, type LeanBy } from '#src/town/gl.ts';
@@ -12,6 +13,12 @@ import { lookKey, OWN } from '#src/town/sheet.ts';
 
 /** The depth taken where nothing is drawn, in metres. */
 const FARTHEST = 16_777_215 / 1024;
+/** How many steps a light on someone falls off in. */
+const STEPS = 4;
+/** At a lit screen's light's middle, how much it brightens what it lights, and how much of its own colour it adds there. */
+const LIGHT = { brighten: 0.6, tint: 0.3 };
+/** A lit screen's colour, 0-1 each. */
+const SCREEN = SCREEN_LIT.map((c) => c / 255) as [number, number, number];
 
 const VERTEX = `#version 300 es
 in vec2 corner;
@@ -64,6 +71,9 @@ uniform bool see;
 uniform float seeThrough;
 uniform float up;
 uniform float shown;
+uniform vec2 lean;
+uniform vec4 glow;
+uniform vec3 light;
 in vec2 uv;
 out vec4 colour;
 /** The room's object id (x) and depth in metres (y) at picture pixel p, top-down. */
@@ -99,9 +109,21 @@ void paint() {
   if (see && (bits & 4) != 0) colour *= seeThrough;
   else discard;
 }
+/** A light from glow's middle out to its reach (zw), on what is drawn here, a picture pixel a step. */
+void lit() {
+  if (glow.z <= 0.0) return;
+  vec2 at = vec2(gl_FragCoord.x, height - gl_FragCoord.y) / ratio + origin;
+  at.x -= lean.x * at.y + lean.y;
+  vec2 d = (floor(at / scale) + 0.5 - glow.xy) / glow.zw;
+  float q = max(0.0, 1.0 - dot(d, d));
+  float g = floor(q * q * ${STEPS.toFixed(1)} + 0.5) / ${STEPS.toFixed(1)};
+  colour.rgb += (colour.rgb * ${LIGHT.brighten.toFixed(2)} + colour.a * ${LIGHT.tint.toFixed(2)}) * light * g;
+  colour.rgb = min(colour.rgb, vec3(colour.a));
+}
 /** The people fade out together as the office is arranged (shown 0-1). */
 void main() {
   paint();
+  lit();
   colour *= shown;
 }`;
 
@@ -225,6 +247,7 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform1f(where('height'), h0);
     gl.uniform1f(where('seeThrough'), 1 - SEE_THROUGH);
     gl.uniform1f(where('shown'), shown);
+    gl.uniform3f(where('light'), ...SCREEN);
     let [moving, next] = [false, Infinity];
     for (const s of sprites) {
       const sheet = sheetOf(s.url, s.look);
@@ -241,6 +264,8 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
       const [u0, u1] = s.flip ? [x0 + s.cell.w, x0] : [x0, x0 + s.cell.w];
       gl.uniform4f(where('cell'), u0 / sheet.w, s.cell.y / sheet.h, (u1 - u0) / sheet.w, (s.cell.h * (shown / s.box.h)) / sheet.h);
       rule(s, room, frame);
+      const g = s.glow;
+      gl.uniform4f(where('glow'), g?.cx ?? 0, g?.cy ?? 0, g?.rx ?? 0, g?.ry ?? 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     return { moving, next };

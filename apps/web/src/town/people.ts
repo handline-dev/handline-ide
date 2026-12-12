@@ -74,6 +74,8 @@ export type Figure = {
   z: number;
   rule: Rule;
   cut?: number;
+  /** The light of its screen on it, seen from behind across its desk (spritePass.ts). */
+  glow?: Shadow;
 };
 /** Where a mark over a person goes: the middle of its head's top, or of its chair's when nobody sits at its desk. */
 export type Head = { key: string; x: number; y: number };
@@ -90,8 +92,6 @@ export type Cast = {
   names: Name[];
   /** The soft dark ovals on the floor under those standing, each with whose it is (`key`). */
   shadows: (Shadow & { key: string })[];
-  /** The glow of each lit screen seen from behind, over its desk and the one at it, with whose it is (`key`). */
-  lights: (Shadow & { key: string })[];
   /** `seat`: its chair, where the founder sits down from `at`. */
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
@@ -187,7 +187,7 @@ function onSofa(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, les
 
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
 export function castOf(frame: Seen, room: Room): Cast {
-  const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [], lights: [] };
+  const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
   const tags = tagsOf(room.blocks, frame);
   const looks = looksOf(room.people);
   const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
@@ -237,9 +237,9 @@ export function castOf(frame: Seen, room: Room): Cast {
     const table = place.how === 'table';
     if (table || (place.how === 'desk' && place.chair && place.turned)) {
       const drawing = facingUs(place, frame.toPixel, byRowAt);
-      const seen = draw(drawing);
-      // Across its desk its screen faces away: its light on the desk and on its face says it is on.
-      if (place.down && LIT.includes(p.activity)) cast.lights.push({ key: p.key, ...glowAt(frame.toPixel, place) });
+      // Across its desk its screen faces away: its light on the face over it says it is on.
+      const lit = place.down && LIT.includes(p.activity);
+      const seen = draw(lit ? { ...drawing, more: { ...drawing.more, glow: glowAt(frame.toPixel, place) } } : drawing);
       const at = table
         ? { at: [place.x, place.z - TABLE_UP] as [number, number] }
         : { at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') };
@@ -331,12 +331,12 @@ function union(a: Box | null, b: Box | null): Box | null {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }
 
-/** The glow of the screen of one sitting across its desk at `place`: from the screen's middle, over the desk round it and up to the face. */
+/** The light of the screen of one sitting across its desk at `place`: from the screen's middle, fading up its face. */
 function glowAt(toPixel: Seen['toPixel'], { x, z }: Pick<Place, 'x' | 'z'>): Shadow {
   const at = z + ACROSS_SEAT + DESK_D - 0.1;
-  const [cx, cy] = toPixel(x, DESK_TOP + 0.22, at);
-  const [ex] = toPixel(x + 0.4, DESK_TOP + 0.22, at);
-  const [, ey] = toPixel(x, DESK_TOP + 0.6, at);
+  const [cx, cy] = toPixel(x, DESK_TOP + 0.19, at);
+  const [ex] = toPixel(x + 0.3, DESK_TOP + 0.19, at);
+  const [, ey] = toPixel(x, DESK_TOP + 0.65, at);
   return { cx, cy, rx: Math.max(1, ex - cx), ry: Math.max(1, cy - ey) };
 }
 
