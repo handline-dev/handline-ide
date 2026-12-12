@@ -1,14 +1,13 @@
-import { ChevronRight, Download, House, LogOut, Play, RotateCw } from 'lucide-react';
+import { ChevronRight, Download, House, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
-import { useShellClusters, useShellDaemonValue } from '#src/shell-values.ts';
+import { useShellDaemonValue } from '#src/shell-values.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { failureOf, updateStep } from '#src/connection/failure.ts';
 import { useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
-import { leaveCluster as leave } from '#src/connection/join.tsx';
 import { ModalFrame, StandingModal } from '#src/ui/modal.tsx';
 
 /** The desktop app's daemon, as its shell says it; null outside the shell. While `reloadWhenUp`, the page loads again once the daemon
@@ -54,9 +53,14 @@ export function Stopped({
       </p>
     );
   if (removed && !failed) return <Removed onRetry={onRetry} />;
-  const said = failed ? failureOf(daemon.reason) : { newer: false, title: "Can't connect", line: 'Not connected' };
+  const stopped = daemon?.state === 'stopped';
+  const said = failed
+    ? failureOf(daemon.reason)
+    : stopped
+      ? { newer: false, title: 'Handline stopped', line: '' }
+      : { newer: false, title: "Can't connect", line: 'Not connected' };
   const start = daemon?.canStart ? () => void shell()?.startDaemon?.() : undefined;
-  const retry = failed ? start : onRetry;
+  const retry = failed || stopped ? start : onRetry;
   return (
     <StandingModal>
       <ModalFrame
@@ -67,15 +71,15 @@ export function Stopped({
           said.newer ? (
             <UpdateNow u={u} onLooked={setLooked} />
           ) : retry ? (
-            <Button variant="primary" icon={failed ? <Play /> : <RotateCw />} autoFocus onClick={retry}>
-              Try again
+            <Button variant="primary" icon={failed || stopped ? <Play /> : <RotateCw />} autoFocus onClick={retry}>
+              {stopped ? 'Start' : 'Try again'}
             </Button>
           ) : (
-            <WayOut u={u} onLooked={setLooked} />
+            <UpdateNow u={u} onLooked={setLooked} />
           )
         }
       >
-        <Details text={failed && daemon.reason ? daemon.reason : text} />
+        <Details text={(failed || stopped) && daemon.reason ? daemon.reason : text} />
       </ModalFrame>
     </StandingModal>
   );
@@ -139,21 +143,6 @@ function UpdateNow({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looke
     <Button variant="primary" icon={<Download />} autoFocus busy={looking || step === 'wait'} onClick={press}>
       Update
     </Button>
-  );
-}
-
-/** Nothing to try again: Leave when this Mac's board is a cluster it joined, and Update. */
-function WayOut({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looked) => void }) {
-  const own = useShellClusters()?.find((c) => c.id === '') ?? null;
-  return (
-    <>
-      {own && (
-        <Button icon={<LogOut />} onClick={() => void leave('', own.name)}>
-          Leave {own.name}
-        </Button>
-      )}
-      <UpdateNow u={u} onLooked={onLooked} />
-    </>
   );
 }
 
