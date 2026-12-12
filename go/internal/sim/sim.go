@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/handline/handline/go/internal/shrink"
 )
 
 // Device is a device that could be booted.
@@ -208,6 +210,7 @@ type backend interface {
 	button(b *Booted, name string) error
 	rotate(b *Booted, to string) error
 	screenshot(b *Booted, file string) error
+	perPoint(b *Booted, file string) (float64, error)
 	shutdown(b *Booted) error
 }
 
@@ -408,10 +411,21 @@ func (e *Env) Button(b *Booted, name string) error { return e.backend(b.Platform
 // Rotate turns the device to portrait, upsidedown, left or right.
 func (e *Env) Rotate(b *Booted, to string) error { return e.backend(b.Platform).rotate(b, to) }
 
-// Screenshot saves what is on the screen to file as a PNG.
-func (e *Env) Screenshot(b *Booted, file string) error {
+// Shot is how a screenshot is saved: at one pixel per point unless DevicePixels.
+type Shot struct{ DevicePixels bool }
+
+// Screenshot saves what is on the screen to file as a PNG. One whose density cannot be read, or that cannot be shrunk, stays at device
+// pixels: the picture is still worth more than nothing.
+func (e *Env) Screenshot(b *Booted, file string, o Shot) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
-	return e.backend(b.Platform).screenshot(b, file)
+	be := e.backend(b.Platform)
+	if err := be.screenshot(b, file); err != nil || o.DevicePixels {
+		return err
+	}
+	if by, err := be.perPoint(b, file); err == nil {
+		_ = shrink.File(file, by)
+	}
+	return nil
 }

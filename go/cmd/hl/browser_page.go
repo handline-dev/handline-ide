@@ -113,7 +113,7 @@ func onPage(c *hlclient.Client, page *browser.Page, verb string, p parsed, withi
 	case "shot":
 		var file string
 		if file, err = filepath.Abs(p.pos[0]); err == nil {
-			if err = page.Shot(file, p.flags["--full"]); err == nil {
+			if err = page.Shot(file, browser.Shot{WholePage: p.flags["--page"], DevicePixels: p.flags["--full"]}); err == nil {
 				out = file
 			}
 		}

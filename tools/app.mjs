@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // An agent runs, looks at and presses a separate test instance of this worktree's desktop app, never the user's window: it has its own
 // scratch home, data folder, free ports (never 9333) and a DevTools port only it knows. Clicks are the page's own (DevTools input).
-// Usage: app.mjs start [--fake [--cluster[=offline]] | --attach HOME ADDR] [--no-build] | shot [--out FILE] [--width W] | click <css | x,y> | hover <css | x,y>
-//   | key "<Meta+Shift+t>" | drag <from> <to> (a press, moves, a release) | type "<text>" | text <css> | eval "<js>"
+// Usage: app.mjs start [--fake [--cluster[=offline]] | --attach HOME ADDR] [--no-build] | shot [--out FILE] [--width W] [--full: device pixels]
+//   | click <css | x,y> | hover <css | x,y> | key "<Meta+Shift+t>" | drag <from> <to> (a press, moves, a release) | type "<text>" | text <css> | eval "<js>"
 //   | drag-check (clickable things on a drag area) | overflow [width ...] (what runs past the right edge; default 480 768 1280) | status | stop [--all]
 // --attach HOME ADDR: the app adopts the daemon already running on HOME and listening on ADDR (hl dev cluster's master), never stopping it.
 import { execFileSync, spawn } from 'node:child_process';
@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { dispose, freePort, listening, scratch, startApp, until } from './app-instance.mjs';
+import { captureShot } from './app-shot.mjs';
 
 const top = path.resolve(import.meta.dirname, '..');
 const home = process.env.HANDLINE_HOME ?? path.join(os.homedir(), '.handline');
@@ -278,7 +279,7 @@ const commands = {
       if (width) await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 0, mobile: false });
       try {
         if (width) await new Promise((done) => setTimeout(done, 800));
-        return await call('Page.captureScreenshot', { format: 'png' });
+        return await captureShot(call, flag('--full'));
       } finally {
         if (width) await call('Emulation.clearDeviceMetricsOverride');
       }

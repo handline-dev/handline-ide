@@ -36,15 +36,15 @@ var usages = map[string][2]string{
   console                              the page's console messages and errors
   network                              what the page loaded: status, kind, time, address
   eval "<script>"                      run a script in the page
-  shot <file.png> [--full]             save a screenshot
+  shot <file.png> [--page] [--full]    save a screenshot at 1x; --page the whole page, --full at device pixels
   close`,
 		`hl browser click e12`},
 	"use":        {`hl use <run|port>... -- <command...>   |   hl use <run|port> --hold   |   hl use --release [<run|port>]   |   hl use --extend [<run|port>]   |   hl use add|remove|list`, `hl use xcode port -- npm run e2e`},
 	"use add":    {`hl use add <name> --cmd <command> [--cmd <command>]... [--at-once N] [--mac | --workspace <w>] --why "<why>" (a command: a program, a program and its first words, a script path, or @build-test, @simulator, @browser)`, `hl use add xcode --cmd xcodebuild --mac --why "one build at a time keeps the fans down"`},
 	"use remove": {`hl use remove <name> [--mac | --workspace <w>]`, `hl use remove xcode --mac`},
 	"use list":   {`hl use list`, `hl use list`},
-	"screen":     {`hl screen list   |   hl screen shot --app <name> [--window <id>]   (a native window saved as a PNG, its path printed; for a web page use hl browser, for a phone app hl sim)`, `hl screen shot --app Finder`},
-	"sim":        {`hl sim list   |   hl sim boot <device>   |   hl sim install <app>   |   hl sim launch <bundle id|package>   |   hl sim tree [--json]   |   hl sim tap (<x> <y> | --label L | --id I | --text T)   |   hl sim swipe (up|down|left|right | <x1> <y1> <x2> <y2>)   |   hl sim type "<text>"   |   hl sim button <name>   |   hl sim rotate <portrait|left|right|upsidedown>   |   hl sim screenshot <file.png>   |   hl sim shutdown [<device>]   (a command after boot takes --device <name|id> when you hold more than one)`, `hl sim tap --label "General"`},
+	"screen":     {`hl screen list   |   hl screen shot --app <name> [--window <id>] [--full]   (a native window saved as a PNG at 1x, --full at device pixels, its path printed; for a web page use hl browser, for a phone app hl sim)`, `hl screen shot --app Finder`},
+	"sim":        {`hl sim list   |   hl sim boot <device>   |   hl sim install <app>   |   hl sim launch <bundle id|package>   |   hl sim tree [--json]   |   hl sim tap (<x> <y> | --label L | --id I | --text T)   |   hl sim swipe (up|down|left|right | <x1> <y1> <x2> <y2>)   |   hl sim type "<text>"   |   hl sim button <name>   |   hl sim rotate <portrait|left|right|upsidedown>   |   hl sim screenshot <file.png> [--full] (1x; --full at device pixels)   |   hl sim shutdown [<device>]   (a command after boot takes --device <name|id> when you hold more than one)`, `hl sim tap --label "General"`},
 	"version":    {`hl version`, `hl version`},
 	"land":       {`hl land check [<commit>]   (a workspace's land_check: refuses a push whose screen work no OK was given for; the commit is HEAD by default)`, `hl land check`},
 	"handoff":    {`hl handoff slow [--since <span>] [--agent <name>]`, `hl handoff slow --since 7d`},

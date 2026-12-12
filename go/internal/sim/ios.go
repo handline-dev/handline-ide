@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"io/fs"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -292,6 +294,30 @@ func (i *ios) rotate(b *Booted, to string) error {
 func (i *ios) screenshot(b *Booted, file string) error {
 	_, err := i.e.runOut("xcrun", "simctl", "io", b.ID, "screenshot", "--type=png", file)
 	return err
+}
+
+// perPoint is the screenshot's pixels per point: its long side against the screen's in points, which the driver says with a frame (a
+// small one: big enough that no side of a tall phone rounds to nothing). A Simulator's scale is whole (2 or 3).
+func (i *ios) perPoint(b *Booted, file string) (float64, error) {
+	got, err := i.call(b, map[string]any{"op": "frame", "max": 64.0})
+	if err != nil {
+		return 0, err
+	}
+	w, _ := got["width"].(float64)
+	h, _ := got["height"].(float64)
+	f, err := os.Open(file)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	px, err := png.DecodeConfig(f)
+	if err != nil {
+		return 0, err
+	}
+	if max(w, h) <= 0 {
+		return 0, errors.New("the driver said no screen size")
+	}
+	return math.Round(float64(max(px.Width, px.Height)) / max(w, h)), nil
 }
 
 func (i *ios) shutdown(b *Booted) error {

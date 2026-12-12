@@ -89,6 +89,8 @@ var layer = map[string]int{
 	"layers":                 0,
 	"homefiles":              0,
 	"screenpipe":             0,
+	"shrink":                 0,
+	"shrink/shrinktest":      0,
 	"webtab":                 0,
 	"outcome":                0,
 	"status":                 0,

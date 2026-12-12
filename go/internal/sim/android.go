@@ -320,6 +320,27 @@ func (a *android) screenshot(b *Booted, file string) error {
 	return os.WriteFile(file, out, 0o644)
 }
 
+// densityRE is a density wm prints: the physical one, and an override when one is set.
+var densityRE = regexp.MustCompile(`(Physical|Override) density: (\d+)`)
+
+// perPoint is the screen's pixels per density-independent pixel, Android's point: its density over 160, the override when one is set.
+func (a *android) perPoint(b *Booted, _ string) (float64, error) {
+	out, err := a.adb(b.Serial, "shell", "wm", "density")
+	if err != nil {
+		return 0, err
+	}
+	dpi := 0
+	for _, m := range densityRE.FindAllStringSubmatch(out, -1) {
+		if n, _ := strconv.Atoi(m[2]); n > 0 && (dpi == 0 || m[1] == "Override") {
+			dpi = n
+		}
+	}
+	if dpi == 0 {
+		return 0, fmt.Errorf("wm density said no density: %s", out)
+	}
+	return float64(dpi) / 160, nil
+}
+
 func (a *android) shutdown(b *Booted) error {
 	if b.Adopted {
 		return nil

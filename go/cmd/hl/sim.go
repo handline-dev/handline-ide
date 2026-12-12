@@ -30,7 +30,7 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		}
 		return 0, true
 	}
-	p, ok := parse(rest, []string{"--device", "--label", "--id", "--text"}, []string{"--json"}, nil)
+	p, ok := parse(rest, []string{"--device", "--label", "--id", "--text"}, []string{"--json", "--full"}, nil)
 	if !ok {
 		return 0, false
 	}
@@ -226,7 +226,7 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 			return 0, false
 		}
 		abs, _ := filepath.Abs(p.pos[0])
-		if err = e.Screenshot(b, abs); err == nil {
+		if err = e.Screenshot(b, abs, sim.Shot{DevicePixels: p.flags["--full"]}); err == nil {
 			fmt.Println(abs)
 		}
 	case "shutdown":

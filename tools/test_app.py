@@ -79,5 +79,32 @@ setInterval(() => {}, 1000);
             subprocess.run(["rm", "-rf", root])
 
 
+class Shot(unittest.TestCase):
+    """app.mjs shot saves one pixel per CSS pixel unless --full: a 2x window is captured at half scale."""
+
+    def capture(self, device_pixels):
+        script = """
+import { captureShot } from %r;
+const calls = [];
+const call = async (method, params) => {
+  calls.push([method, params]);
+  if (method === 'Page.getLayoutMetrics') return { cssVisualViewport: { pageX: 0, pageY: 30, clientWidth: 400, clientHeight: 300 } };
+  if (method === 'Runtime.evaluate') return { result: { value: 2 } };
+  return { data: '' };
+};
+await captureShot(call, %s);
+console.log(JSON.stringify(calls.find(([m]) => m === 'Page.captureScreenshot')[1]));
+""" % (str(APP.with_name("app-shot.mjs")), "true" if device_pixels else "false")
+        r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_the_default_is_one_pixel_per_css_pixel(self):
+        self.assertEqual(self.capture(False)["clip"], {"x": 0, "y": 30, "width": 400, "height": 300, "scale": 0.5})
+
+    def test_full_keeps_device_pixels(self):
+        self.assertEqual(self.capture(True)["clip"]["scale"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

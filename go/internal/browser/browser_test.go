@@ -126,7 +126,7 @@ func TestDrivesAPageInItsOwnProfile(t *testing.T) {
 		t.Errorf("title after the click = %q, %v", title, err)
 	}
 	shot := filepath.Join(t.TempDir(), "s.png")
-	if err := p.Shot(shot, true); err != nil {
+	if err := p.Shot(shot, Shot{WholePage: true}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(shot); !bytes.HasPrefix(b, []byte("\x89PNG")) {
