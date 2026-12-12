@@ -9,6 +9,7 @@ import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Block } from '#src/settings/Meter.tsx';
+import { Blockers, WorkspacesHere } from '#src/settings/DeviceNotes.tsx';
 import { Bar } from '#src/ui/Meter.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -174,6 +175,8 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
               />
             )}
           </div>
+          <Blockers row={row} />
+          <WorkspacesHere row={row} />
           {row.master && <MachineSections load={row.load} />}
           {!row.master && row.runner && (
             <>
