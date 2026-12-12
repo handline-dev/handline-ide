@@ -403,3 +403,14 @@ func TestASettingsProposalForADeviceKeepsItsNodeID(t *testing.T) {
 		t.Fatalf("drafted:\n%s %v", b, err)
 	}
 }
+
+func TestApproverIsOnlyWhoDecided(t *testing.T) {
+	p := &Prop{}
+	if _, err := (step{Prop: p}).approver(); !team.IsRefusal(err) {
+		t.Fatalf("no decided_by: want a refusal, got %v", err)
+	}
+	p.set("decided_by", "p2")
+	if who, err := (step{Prop: p}).approver(); err != nil || who != "p2" {
+		t.Fatalf("approver = %q, %v", who, err)
+	}
+}
