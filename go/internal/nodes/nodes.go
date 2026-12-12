@@ -84,6 +84,8 @@ type Registry struct {
 	// StartsOn, when set, is whether agent has an account it may start on that is logged in on node: the launch's own answer, which
 	// placement and a wake read too.
 	StartsOn func(agent, node string) bool
+	// Devices, when set, keeps each runner's CPU per minute from its heartbeats.
+	Devices *procload.Devices
 	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts
 	// it while it runs, so the handover's drain waits for it as for the servers' writes.
 	Gate    *rpc.WriteGate
