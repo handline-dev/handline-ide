@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -208,12 +209,12 @@ type step struct {
 	after *[]func() string
 }
 
-// approver is the owner who decided the proposal; the first owner for one decided before that was recorded.
+// approver is the owner who decided the proposal.
 func (s step) approver() (string, error) {
 	if who := s.str("decided_by"); actor.IsPerson(who) {
 		return who, nil
 	}
-	return actor.Owner(s.tx)
+	return "", &names.Refusal{Msg: "who approved it is not recorded"}
 }
 
 // later runs fn (the terminal host's) after the last step, which has the database locked until then.
