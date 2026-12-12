@@ -6,15 +6,18 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
-// Root is the repository root, found by walking up from the test's folder (a build with -trimpath hides where the source was).
+// Root is the repository root, found by walking up from the test's folder (a build with -trimpath hides where the source was). It asks
+// syscall, which go test does not log, so the walk through the checkout does not key a cached result to it.
 func Root(t testing.TB) string {
 	t.Helper()
-	dir, err := os.Getwd()
+	dir, err := syscall.Getwd()
+	var st syscall.Stat_t
 	for err == nil {
-		if _, e := os.Stat(filepath.Join(dir, "contract", "spec")); e == nil {
+		if e := syscall.Stat(filepath.Join(dir, "contract", "spec"), &st); e == nil {
 			return dir
 		}
 		parent := filepath.Dir(dir)

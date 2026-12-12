@@ -280,8 +280,8 @@ func (c *Client) call(method string, params map[string]any, conn net.Conn) (map[
 	if c.Key != "" {
 		hello["key"] = c.Key
 	}
-	if wd, err := os.Getwd(); err == nil {
-		hello["cwd"] = wd // where a person's agent names resolve
+	if helloCwd != "" {
+		hello["cwd"] = helloCwd // where a person's agent names resolve
 	}
 	if c.note != nil {
 		hello["note"], c.note = c.note, nil
@@ -377,3 +377,7 @@ func newID() string {
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
+
+// helloCwd is the folder this process started in, read once: hl never changes its folder, and a test reading it per call would key go
+// test's cached result to the checkout it ran in.
+var helloCwd, _ = os.Getwd()

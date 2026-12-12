@@ -4,6 +4,7 @@
 package clustertest
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -26,24 +27,29 @@ type Opts struct {
 var built struct {
 	once sync.Once
 	dir  string
+	temp bool // dir is this process's to remove
 	err  error
 }
 
-// Build is the folder of the handlined and hl built from this tree, once per test process.
+// Build is the folder of the handlined and hl built from this tree, once per test process: HANDLINE_TEST_BIN when tools/test-go.sh
+// built them into a folder named by their hash, which is what keys go test's cached result to the daemon's code.
 func Build(t testing.TB) string {
 	t.Helper()
 	built.once.Do(func() {
-		mod, err := exec.Command("go", "env", "GOMOD").Output() // the daemon's module: internal reaches no other
+		if dir := os.Getenv("HANDLINE_TEST_BIN"); dir != "" {
+			built.dir = dir
+			return
+		}
+		mod, err := moduleDir()
 		if err != nil {
-			built.err = fmt.Errorf("go env GOMOD: %w", err)
+			built.err = err
 			return
 		}
 		if built.dir, built.err = os.MkdirTemp("", "hlbin"); built.err != nil {
 			return
 		}
-		cmd := exec.Command("go", "build", "-o", built.dir+"/", "./cmd/handlined", "./cmd/hl")
-		cmd.Dir = filepath.Dir(strings.TrimSpace(string(mod)))
-		if out, err := cmd.CombinedOutput(); err != nil {
+		built.temp = true
+		if out, err := exec.CommandContext(context.Background(), "go", "-C", mod, "build", "-o", built.dir+"/", "./cmd/handlined", "./cmd/hl").CombinedOutput(); err != nil {
 			built.err = fmt.Errorf("go build: %v\n%s", err, out)
 		}
 	})
@@ -56,22 +62,31 @@ func Build(t testing.TB) string {
 // BuildAs is a folder of handlined and hl built from this tree stamped as version v: a machine on another build than Build's.
 func BuildAs(t testing.TB, v string) string {
 	t.Helper()
-	mod, err := exec.Command("go", "env", "GOMOD").Output()
+	mod, err := moduleDir()
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	cmd := exec.Command("go", "build", "-ldflags", "-X github.com/handline/handline/go/kit/version.Sha="+v, "-o", dir+"/", "./cmd/handlined", "./cmd/hl")
-	cmd.Dir = filepath.Dir(strings.TrimSpace(string(mod)))
+	cmd := exec.CommandContext(context.Background(), "go", "-C", mod, "build", "-ldflags", "-X github.com/handline/handline/go/kit/version.Sha="+v, "-o", dir+"/", "./cmd/handlined", "./cmd/hl")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	return dir
 }
 
+// moduleDir is the daemon's module folder, which internal reaches no other from. It is asked of go and passed as -C, never stat'd or
+// made a command's folder here: go test keys its cache on the paths a test touches in the module, and this one is per checkout.
+func moduleDir() (string, error) {
+	mod, err := exec.CommandContext(context.Background(), "go", "env", "GOMOD").Output()
+	if err != nil {
+		return "", fmt.Errorf("go env GOMOD: %w", err)
+	}
+	return filepath.Dir(strings.TrimSpace(string(mod))), nil
+}
+
 // Remove removes what Build made; a package's TestMain calls it after its tests.
 func Remove() {
-	if built.dir != "" {
+	if built.temp {
 		os.RemoveAll(built.dir)
 	}
 }

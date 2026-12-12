@@ -14,20 +14,35 @@ fi
 . "$here/go-env.sh"
 # The live tests spend real tokens: a shell that exported HANDLINE_LIVE still does not run them here.
 unset HANDLINE_LIVE
-# A scratch home for anything a test starts that reads one: never the live home of the agent running this. Its path is fixed
-# per checkout, since go test keys its cache on the environment a test reads, and a fresh path each run would miss it.
-scratch_home="${TMPDIR:-/tmp}/handline-go-home.$(printf %s "$here" | cksum | cut -d' ' -f1)"
-rm -rf "$scratch_home" && mkdir -p "$scratch_home" || exit 1
-trap 'rm -rf "$scratch_home"' EXIT
-export HANDLINE_HOME="$scratch_home"
-# The user home the tests and the daemons they start see: nothing they write lands in the real ~/.config or ~/.claude.
-mkdir -p "$scratch_home/user" && export HANDLINE_TEST_ROOT="$scratch_home/user"
+# go test keys a cached result on the environment a test reads, so nothing per checkout or per agent is left in it: another worktree's
+# run at the same commit is reused. A test binary with no home set gets its stand-in user home beside itself (go/kit/paths), and so do
+# the processes it starts, never the live home.
+unset HANDLINE_HOME HANDLINE_TEST_ROOT HANDLINE_AGENT HANDLINE_TEST_BIN
 real_protected="$HOME/.config/handline/protected"
 protected_before="$(ls -A "$real_protected" 2>/dev/null)"
 protected_unchanged() {
     [ "$(ls -A "$real_protected" 2>/dev/null)" = "$protected_before" ] && return 0
     echo "FAIL  the Go tests wrote to the real $real_protected" >&2
     return 1
+}
+# test_bin builds the handlined and hl the cluster tests run into a shared folder named by the binaries' hash, exported as
+# HANDLINE_TEST_BIN: the name is what tells go test the daemon changed (the tests' own binary does not link it), and worktrees at one
+# commit share it. The build records no checkout path, dirty flag or commit, so a commit that leaves the daemon as it was keeps the
+# result. Built once per run and moved in whole, so two runs racing are safe; a folder no run has used for a day is removed.
+test_bin() {
+    [ -n "${HANDLINE_TEST_BIN:-}" ] && return 0
+    # Beside the build cache, not under TMPDIR: tools/check.sh gives each run a TMPDIR of its own and counts what is left in it.
+    local bins tmp sum
+    bins="$(dirname "$(go env GOCACHE)")/handline-testbin"
+    mkdir -p "$bins" && tmp="$(mktemp -d "$bins/.build.XXXXXX")" || return 1
+    go build -trimpath -buildvcs=false -ldflags "-X github.com/handline/handline/go/kit/version.Sha=testbuild" -o "$tmp/" ./cmd/handlined ./cmd/hl ||
+        { rm -rf "$tmp"; return 1; }
+    sum="$(cat "$tmp/handlined" "$tmp/hl" | shasum -a 256 | cut -c1-16)"
+    # rename(2) onto a folder another run already made fails, where mv would move this one inside it.
+    python3 -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$tmp" "$bins/$sum" 2>/dev/null || { rm -rf "$tmp"; touch -c "$bins/$sum"; }
+    [ -x "$bins/$sum/handlined" ] || { echo "tools/test-go.sh: no handlined in $bins/$sum" >&2; return 1; }
+    find "$bins" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} +
+    export HANDLINE_TEST_BIN="$bins/$sum"
 }
 gates= fakes=
 # The modules beside the daemon's, each tested and built on its own (go/go.work lists them all).
@@ -56,6 +71,9 @@ if [ -z "$gates" ]; then
         [ -n "$mine" ] && main+=("$a")
     done
     [ -n "$all" ] && main=(./...)
+    for a in "${main[@]}"; do
+        case "$a" in ./... | ./internal/... | ./internal/clustertest | ./internal/clustertest/...) test_bin || exit 1 ;; esac
+    done
     if [ ${#main[@]} -gt 0 ]; then
         echo "tools/test-go.sh: go test ${run[*]} ${flags[*]} ${main[*]}" >&2
         go test "${run[@]}" "${flags[@]}" "${main[@]}" || exit 1
@@ -94,7 +112,7 @@ if [ ! -f "$harness" ]; then
     exit 0
 fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/handlined.XXXXXX")" || exit 1
-trap 'rm -rf "$work" "$scratch_home"' EXIT
+trap 'rm -rf "$work"' EXIT
 # The lists are kept one name per line in byte order, so two branches deleting neighbouring names merge instead of conflicting.
 for list in "$here"/../go/conformance-{missing,needvar,skip,fakes-skip}.txt; do
     grep -v '^#' "$list" | LC_ALL=C sort -c 2>/dev/null || {
