@@ -299,8 +299,8 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 				return err
 			}
 		}
-		if me == actor.OwnerKey && !in.Draft { // the founder's own task needs no one's approval
-			if _, err := db.SetTaskQueued(tx, tid, actor.OwnerKey); err != nil {
+		if !in.Draft && (me == actor.OwnerKey || owner != db.Gate) { // a draft waits for task.queue, and an agent's gate is the daemon's to hold
+			if _, err := db.SetTaskQueued(tx, tid, me); err != nil {
 				return err
 			}
 		}
@@ -421,11 +421,6 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 			}
 			if err := open(rid); err != nil {
 				return 0, nil, err
-			}
-			if me != actor.OwnerKey { // the founder's own task is queued by open
-				if _, err := db.SetTaskQueued(tx, tid, me); err != nil {
-					return 0, nil, err
-				}
 			}
 			return tid, &Asked{OK: true, Msg: where}, nil
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -300,6 +301,32 @@ func TestTheFoundersTaskDoneOnTheirOwnTodoWorksBeforeThePortsAreWired(t *testing
 	task, err := db.GetTask(d.db, 1)
 	if err != nil || task == nil || !task.Ended() {
 		t.Fatalf("not done: %+v %v", task, err)
+	}
+}
+
+// An agent's task sent at open is queued by its opener, so the board reads it as approved, not as a draft with work out; a draft stays unqueued
+// and unsent, with no mismatch either.
+func TestATaskAnAgentSendsAtOpenIsQueuedByItsOpener(t *testing.T) {
+	const wirePorts = true
+	d, _ := tellDaemon(t, wirePorts)
+	bob := key(t, d, "bob")
+	f := pipeTo(t, d, "") // the agent "a" (pidAuth)
+	sent := int64(result(t, f.ask(`{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":"`+bob+`","title":"fix it","body":"b","request_id":"n1"}}`))["task"].(float64))
+	draft := int64(result(t, f.ask(`{"jsonrpc":"2.0","id":3,"method":"task.new","params":{"owner":"`+bob+`","title":"later","body":"b","draft":true,"request_id":"n2"}}`))["task"].(float64))
+	for tid, want := range map[int64]string{sent: "a", draft: ""} {
+		task, err := db.GetTask(d.db, tid)
+		if err != nil || task.QueuedBy.String != want {
+			t.Fatalf("T%d queued by %q, want %q (%v)", tid, task.QueuedBy.String, want, err)
+		}
+	}
+	got, err := (&reads.Env{DB: d.db, Home: d.cfg.Home}).Tasks([]int64{sent, draft})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tid := range []int64{sent, draft} {
+		if m := got[tid]["mismatch"]; m != nil {
+			t.Errorf("T%d: %v", tid, m)
+		}
 	}
 }
 
