@@ -49,9 +49,11 @@ func (n *netDoors) startRelay() {
 	up := websocket.Upgrader{CheckOrigin: n.pageOrigin}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, rpc.RelayDoor))
-	mux.HandleFunc("/port", func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
-	})
+	for _, path := range []string{"/port", "/webtab"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
+		})
+	}
 	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
 	stop := make(chan struct{})
 	tokens := &accountsrv.Tokens{C: accountsrv.New(k.Server), Key: k.Key}

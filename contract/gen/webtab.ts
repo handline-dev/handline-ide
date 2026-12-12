@@ -28,6 +28,8 @@ export interface WebtabMethods {
   "webtab.serve": { params: {
   /** True: this connection no longer serves web tabs (its window closed); webtab.open is refused at once. */
   stop?: boolean;
+  /** When the person last pressed or typed in this app, in unix ms; said again when it changes. An agent's new page opens in the app used last. */
+  used?: number;
   request_id: RequestId;
 }; result: Accepted };
   "webtab.open": { params: {
@@ -38,6 +40,10 @@ export interface WebtabMethods {
     tab: string;
     /** The page's DevTools endpoint, http://127.0.0.1:<port>/<token>. For this agent only, while it uses the tab: the app makes a new token when the tab's user changes. */
     endpoint: string;
+    /** The machine the page is on. */
+    machine?: string;
+    /** Present once after a person moved the agent's page (webtab.here): the machine it is on now. What was read of the page before is gone. */
+    moved?: string;
   } };
   "webtab.use": { params: {
   /** The web tab's id in the app's layout. */
@@ -51,9 +57,13 @@ export interface WebtabMethods {
   "webtab.mine": { params: { [key: string]: unknown }; result: {
     tab: string | null;
     endpoint: string | null;
+    /** The machine the page is on; absent with no tab. */
+    machine?: string;
+    /** Present once after a person moved the agent's page (webtab.here): the machine it is on now. What was read of the page before is gone. */
+    moved?: string;
   } };
   "webtab.list": { params: { [key: string]: unknown }; result: {
-    /** An app serves web tabs on this machine (webtab.serve). */
+    /** An app serves web tabs (webtab.serve), on this machine or another. */
     served: boolean;
     tabs: {
       tab: string;
@@ -63,6 +73,8 @@ export interface WebtabMethods {
       user: string | null;
       /** The agent it was opened for; null for a tab the person opened. */
       opened_by: string | null;
+      /** The machine the tab is on. */
+      machine: string;
     }[];
   } };
   "webtab.release": { params: {
@@ -101,6 +113,13 @@ export interface WebtabMethods {
   tab: string;
   request_id: RequestId;
 }; result: Accepted };
+  "webtab.here": { params: {
+  /** The agent whose page it is. */
+  agent: string;
+  /** The tab this app told (webtab.set) that becomes the agent's. */
+  tab: string;
+  request_id: RequestId;
+}; result: Accepted };
 }
 
 export const WEBTAB_METHODS: { [K in keyof WebtabMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -117,6 +136,7 @@ export const WEBTAB_METHODS: { [K in keyof WebtabMethods]: { role: Role; callers
   "webtab.passkey": { role: "owner", callers: null, write: true, since: 1 },
   "webtab.held": { role: "owner", callers: null, write: true, since: 1 },
   "webtab.continue": { role: "owner", callers: null, write: true, since: 1 },
+  "webtab.here": { role: "owner", callers: null, write: true, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
@@ -126,7 +146,7 @@ export const WEBTAB_APP_CACHE: { [K in "webtab.mine" | "webtab.list"]: { resourc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.serve" | "webtab.open" | "webtab.use" | "webtab.release" | "webtab.close" | "webtab.frame" | "webtab.passkey" | "webtab.held" | "webtab.continue"]: { kind: WriteKind; label: string } | false } = {
+export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.serve" | "webtab.open" | "webtab.use" | "webtab.release" | "webtab.close" | "webtab.frame" | "webtab.passkey" | "webtab.held" | "webtab.continue" | "webtab.here"]: { kind: WriteKind; label: string } | false } = {
   "webtab.set": false,
   "webtab.drop": false,
   "webtab.serve": false,
@@ -138,4 +158,5 @@ export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.s
   "webtab.passkey": false,
   "webtab.held": false,
   "webtab.continue": false,
+  "webtab.here": false,
 };

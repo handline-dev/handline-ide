@@ -26,6 +26,8 @@ type Browser struct {
 	Reply  string   `json:"reply,omitempty"`  // what an accepted prompt answers
 	// Base is a web tab's page endpoint (http://127.0.0.1:<port>/<token>) in place of a Chrome's port: one page, kept nowhere.
 	Base string `json:"-"`
+	// On is the machine a web tab's page is on, "" when not said.
+	On string `json:"-"`
 }
 
 // ErrWebTab is what a verb that needs the whole browser (a download, another tab) answers on the app's web tab.

@@ -214,6 +214,7 @@ type Conn struct {
 	calls             outCalls                                   // the calls this end makes to the client (Call)
 	notice            func(method string, params map[string]any) // the client's notifications, when they are not calls (OnNotice)
 	root              *Conn                                      // the connection a call that runs beside the loop came on; nil on that connection itself
+	pinging           sync.Once                                  // KeepAlive started
 }
 
 // OnNotice takes every notification the client sends from here on, on the connection's loop, in order with the answers to its Calls:
@@ -275,6 +276,18 @@ func (c *Conn) OnClose(f func()) { c.onClose = append(c.onClose, f) }
 // AfterReply runs f once the reply to the call being handled is sent (not when it could not be): for what must not reach the client first.
 // Not for a method that Waits.
 func (c *Conn) AfterReply(f func()) { c.afterReply = append(c.afterReply, f) }
+
+// KeepAlive pings the client and hangs up once it has answered nothing for dead, once per connection: on a transport that cannot ping
+// (the local socket) it does nothing.
+func (c *Conn) KeepAlive(dead time.Duration) {
+	root := c.Root()
+	k, ok := root.tr.(interface {
+		KeepAlive(dead time.Duration, done <-chan struct{})
+	})
+	if ok {
+		root.pinging.Do(func() { go k.KeepAlive(dead, root.done) })
+	}
+}
 
 // Done is closed once the client has hung up: a call that waits stops then.
 func (c *Conn) Done() <-chan struct{} { return c.done }

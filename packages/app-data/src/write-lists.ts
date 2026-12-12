@@ -32,6 +32,7 @@ export const NOT_FROM_UI = [
   'webtab.passkey',
   'webtab.held',
   'webtab.continue',
+  'webtab.here',
   'webtab.open',
   'webtab.use',
   'webtab.release',

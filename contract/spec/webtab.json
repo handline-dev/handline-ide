@@ -96,7 +96,7 @@
    "x-gates": [
     "role"
    ],
-   "description": "Sent again on each change of address, title or what its bar shows (can_back, can_forward, loading) and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it. A set with open is the tab an agent's webtab.open waits for: that agent uses it and opened it."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. Sent again on each change of address, title or what its bar shows (can_back, can_forward, loading) and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it: at once on this machine's socket; a network connection's tabs are kept 15 s for the same device's app coming back (webtab.serve), refused meanwhile. The endpoint an app on another machine tells is on its own loopback: the agent is given this machine's own endpoint to that page instead (webtab_dial). A tab id another app told is refused, gate state. A set with open is the tab an agent's webtab.open waits for: that agent uses it and opened it."
   },
   {
    "name": "webtab.drop",
@@ -140,11 +140,11 @@
    "x-gates": [
     "role"
    ],
-   "description": "A tab not told is accepted too. Keeps no reply and leaves no event."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. A tab not told, or told by another app, is accepted and changes nothing. Keeps no reply and leaves no event."
   },
   {
    "name": "webtab.serve",
-   "summary": "The desktop app says this connection opens and closes web tabs for agents (webtab_open, webtab_close) and is told who uses each (webtab_user), or with stop that it no longer does.",
+   "summary": "The desktop app says this connection opens and closes web tabs for agents (webtab_open, webtab_close), is told who uses each (webtab_user) and when to dial back for a page's socket (webtab_dial), or with stop that it no longer does.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -153,6 +153,14 @@
      "schema": {
       "type": "boolean",
       "description": "True: this connection no longer serves web tabs (its window closed); webtab.open is refused at once."
+     }
+    },
+    {
+     "name": "used",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "When the person last pressed or typed in this app, in unix ms; said again when it changes. An agent's new page opens in the app used last."
      }
     },
     {
@@ -184,7 +192,7 @@
    "x-gates": [
     "role"
    ],
-   "description": "Local socket only. Until a connection has said it, webtab.open is refused and an agent's hl browser uses its own browser. The last connection to say it is the one asked; it lasts while that connection does. Keeps no reply and leaves no event. Which agent uses which tab is kept in memory only: a daemon that starts again knows none, and the app forgets them when its connection drops."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. Until a connection has said it, webtab.open is refused and an agent's hl browser uses its own browser. Several apps serve at once: an agent's new page is asked of the app used last (used), none used yet of this machine's app, then the app that said it last; an app that tells no tab within 3 s is passed over, the last one asked having the whole wait. It lasts while that connection does; a network connection that answers no ping for 10 s counts as gone. Each tab's notices go to the app that told it. A tab the same device's app tells again (webtab.set) within 15 s of its connection ending is that app's again, under the same endpoint; one it does not tell goes. Keeps no reply and leaves no event. Which agent uses which tab is kept in memory only: a daemon that starts again knows none, and the app forgets them when its connection drops."
   },
   {
    "name": "webtab.open",
@@ -218,6 +226,14 @@
       "endpoint": {
        "type": "string",
        "description": "The page's DevTools endpoint, http://127.0.0.1:<port>/<token>. For this agent only, while it uses the tab: the app makes a new token when the tab's user changes."
+      },
+      "machine": {
+       "type": "string",
+       "description": "The machine the page is on."
+      },
+      "moved": {
+       "type": "string",
+       "description": "Present once after a person moved the agent's page (webtab.here): the machine it is on now. What was read of the page before is gone."
       }
      },
      "required": [
@@ -241,9 +257,10 @@
    "x-gates": [
     "role",
     "state",
-    "input_holder"
+    "input_holder",
+    "web_tab_away"
    ],
-   "description": "The caller is the agent itself, on the app's own machine. One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app."
+   "description": "The caller is the agent itself, on this machine. The tab it uses is answered while it is on the app the person used last, or nobody has said which that is; otherwise a new one opens by the order of webtab.serve and the old one is let go of (closed when it was opened for the agent). One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app. Refused the same, gate web_tab_away, while the tab it uses is on an app that is gone and may come back."
   },
   {
    "name": "webtab.use",
@@ -336,6 +353,14 @@
          "type": "null"
         }
        ]
+      },
+      "machine": {
+       "type": "string",
+       "description": "The machine the page is on; absent with no tab."
+      },
+      "moved": {
+       "type": "string",
+       "description": "Present once after a person moved the agent's page (webtab.here): the machine it is on now. What was read of the page before is gone."
       }
      },
      "required": [
@@ -358,9 +383,10 @@
    ],
    "x-gates": [
     "role",
-    "input_holder"
+    "input_holder",
+    "web_tab_away"
    ],
-   "description": "The caller is the agent itself. tab and endpoint are null when it uses none. A tab still being given to it (webtab.use or webtab.open not answered yet) is refused, gate input_holder. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app."
+   "description": "The caller is the agent itself. tab and endpoint are null when it uses none. A tab still being given to it (webtab.use or webtab.open not answered yet) is refused, gate input_holder. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app. While the app the page is on is gone and may come back, it is refused, gate web_tab_away, naming that machine."
   },
   {
    "name": "webtab.list",
@@ -374,7 +400,7 @@
      "properties": {
       "served": {
        "type": "boolean",
-       "description": "An app serves web tabs on this machine (webtab.serve)."
+       "description": "An app serves web tabs (webtab.serve), on this machine or another."
       },
       "tabs": {
        "type": "array",
@@ -411,6 +437,10 @@
            }
           ],
           "description": "The agent it was opened for; null for a tab the person opened."
+         },
+         "machine": {
+          "type": "string",
+          "description": "The machine the tab is on."
          }
         },
         "required": [
@@ -418,7 +448,8 @@
          "url",
          "title",
          "user",
-         "opened_by"
+         "opened_by",
+         "machine"
         ]
        }
       }
@@ -598,7 +629,7 @@
    "x-gates": [
     "role"
    ],
-   "description": "Local socket only, and refused to an agent. Sent only while the tab is watched, and only when its picture changed. One for a tab nobody watches now is accepted and dropped. Keeps no reply and leaves no event."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. Sent only while the tab is watched, and only when its picture changed. One for a tab nobody watches now is accepted and dropped. Keeps no reply and leaves no event."
   },
   {
    "name": "webtab.passkey",
@@ -650,7 +681,7 @@
    "x-gates": [
     "role"
    ],
-   "description": "Local socket only, and refused to an agent. Sent while the tab is watched (webtab_watch): once when the watch starts and at each change, and false when it ends or the page is left. One for a tab nobody watches now is accepted and dropped. Keeps no reply and leaves no event."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. Sent while the tab is watched (webtab_watch): once when the watch starts and at each change, and false when it ends or the page is left. One for a tab nobody watches now is accepted and dropped. Keeps no reply and leaves no event."
   },
   {
    "name": "webtab.held",
@@ -694,7 +725,7 @@
    "x-gates": [
     "role"
    ],
-   "description": "Local socket only. The agent using the tab is held, as screen.take holds a source: each of its hl browser verbs is refused with `<person> has the page` until webtab.continue. A tab no agent uses is accepted and holds nothing. Keeps no reply and leaves no event."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. The agent using the tab is held, as screen.take holds a source: each of its hl browser verbs is refused with `<person> has the page` until webtab.continue. A tab no agent uses is accepted and holds nothing. Keeps no reply and leaves no event."
   },
   {
    "name": "webtab.continue",
@@ -739,7 +770,63 @@
     "role",
     "state"
    ],
-   "description": "Local socket only. The password fields the person typed into and did not submit are emptied first, then the agent may act again and, if it was refused meanwhile, is told so in one line, as with screen.give_back. Refused, gate state, when the fields could not be emptied: the page stays the person's. A tab no agent uses is accepted. The hold also ends with the agent's session, or when the tab or its app goes: the fields are then emptied before an agent is next given the page (webtab.use)."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. The password fields the person typed into and did not submit are emptied first, then the agent may act again and, if it was refused meanwhile, is told so in one line, as with screen.give_back. Refused, gate state, when the fields could not be emptied: the page stays the person's. A tab no agent uses is accepted. The hold also ends with the agent's session, or when the tab or its app goes: the fields are then emptied before an agent is next given the page (webtab.use)."
+  },
+  {
+   "name": "webtab.here",
+   "summary": "A person's Open here: the app gives an agent's page to a tab of its own, opened at the same address.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The agent whose page it is."
+     }
+    },
+    {
+     "name": "tab",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The tab this app told (webtab.set) that becomes the agent's."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state"
+   ],
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. Answered once the tab is the agent's and its page is served under a new token and emptied (webtab_user), within 20 s. The tab the agent used before is let go of, closed when it was opened for it; a page of its own browser is no longer used. The agent's next webtab.mine or webtab.open says moved. Not found for a tab this app did not tell; refused, gate state, for one another agent uses or an agent on another machine. Keeps no reply and leaves no event."
   }
  ]
 }

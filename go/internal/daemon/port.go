@@ -17,21 +17,8 @@ import (
 // listens on, for a live paired device: one of this home's on the master's own machine, else through that runner (relayPort). A
 // runner dials /port?back=<id> to carry its end. Every refusal is an HTTP status and a one-line reason before the upgrade.
 func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.ResponseWriter, r *http.Request) {
-	if !n.pageOrigin(r) {
-		http.Error(w, "refused: a page of another origin", http.StatusForbidden)
-		return
-	}
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	known := false
-	if ok && token != "" && n.d.dev != nil {
-		var err error
-		if known, err = n.d.dev.Know(token); err != nil {
-			http.Error(w, "the daemon could not read its devices; try again", http.StatusServiceUnavailable)
-			return
-		}
-	}
-	if !known {
-		http.Error(w, "refused: no live paired device's token in Authorization: Bearer", http.StatusUnauthorized)
+	token, ok := n.deviceToken(w, r)
+	if !ok {
 		return
 	}
 	q := r.URL.Query()
@@ -73,6 +60,28 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 		defer leave()
 		portpipe.Splice(ws, tcp, closeBoth, n.d.traffic.Pipe(n.d.portDevice(token)))
 	}
+}
+
+// deviceToken is the live paired device's token a door request carries in Authorization: Bearer; false once it is refused.
+func (n *netDoors) deviceToken(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if !n.pageOrigin(r) {
+		http.Error(w, "refused: a page of another origin", http.StatusForbidden)
+		return "", false
+	}
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	known := false
+	if ok && token != "" && n.d.dev != nil {
+		var err error
+		if known, err = n.d.dev.Know(token); err != nil {
+			http.Error(w, "the daemon could not read its devices; try again", http.StatusServiceUnavailable)
+			return "", false
+		}
+	}
+	if !known {
+		http.Error(w, "refused: no live paired device's token in Authorization: Bearer", http.StatusUnauthorized)
+		return "", false
+	}
+	return token, true
 }
 
 // holdPort counts ws among the door's connections and binds it to token's device, whose revocation then calls closeBoth; leave undoes

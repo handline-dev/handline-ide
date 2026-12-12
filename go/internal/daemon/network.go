@@ -423,6 +423,7 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, ip))
 	mux.HandleFunc("/port", func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) })
+	mux.HandleFunc("/webtab", func(w http.ResponseWriter, r *http.Request) { n.backWebTab(l, &up, w, r) })
 	if n.ui != nil && spec.web {
 		mux.Handle("/", n.ui)
 	}

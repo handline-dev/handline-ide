@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -111,6 +113,12 @@ func (c *conn) read(deadline time.Time) (message, error) {
 		return m, errors.New("the page closed or crashed (" + m.Method + ")")
 	}
 	return m, nil
+}
+
+// Cut says err is the page's connection ending under a call: what the call asked may have been done.
+func Cut(err error) bool {
+	var closed *websocket.CloseError
+	return errors.As(err, &closed) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed)
 }
 
 type target struct {

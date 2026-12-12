@@ -193,7 +193,9 @@ func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration
 		if b, why, err = openWebTab(c); err != nil {
 			return err
 		}
-		if b != nil {
+		if b != nil && b.On != "" {
+			fmt.Println("in the app's web tab on " + b.On + ", beside your chat")
+		} else if b != nil {
 			fmt.Println("in the app's web tab, beside your chat")
 		} else {
 			fmt.Println("in your own browser: " + why)
@@ -203,8 +205,14 @@ func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration
 			return err
 		}
 	default:
-		if b, err = webTab(c); err != nil && (verb != "tab" || !closedByPerson(err)) { // the tabs are listed and picked still
+		var moved string
+		if b, moved, err = webTab(c); err != nil && (verb != "tab" || !closedByPerson(err)) { // the tabs are listed and picked still
 			return err
+		}
+		if moved != "" && movedRefuses(verb) {
+			return errors.New(movedLine(moved))
+		} else if moved != "" {
+			fmt.Println(movedLine(moved))
 		}
 		if err != nil {
 			return browseWebTab(c, nil, verb, p, within)
@@ -281,6 +289,9 @@ func browseIn(c *hlclient.Client, b *browser.Browser, err error, verb string, p 
 	}
 	defer page.Close()
 	out, err := onPage(c, page, verb, p, within)
+	if b.Base != "" && b.On != "" && browser.Cut(err) {
+		err = fmt.Errorf("the connection to the page on %s was cut: what you asked may have been done, so look before you repeat it", b.On)
+	}
 	if serr := page.Settle(); err == nil {
 		err = serr
 	}

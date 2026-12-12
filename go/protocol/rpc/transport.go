@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -56,12 +57,38 @@ func (t *LineTransport) WriteMessage(b []byte) error {
 
 // WSTransport is the network listener's framing: one JSON object per text frame.
 type WSTransport struct {
-	ws *websocket.Conn
+	ws    *websocket.Conn
+	heard atomic.Int64 // when the client last sent anything, a pong included, in unix ns
 }
 
 func NewWSTransport(ws *websocket.Conn) *WSTransport {
 	ws.SetReadLimit(MaxLineBytes)
-	return &WSTransport{ws: ws}
+	t := &WSTransport{ws: ws}
+	t.heard.Store(time.Now().UnixNano())
+	ws.SetPongHandler(func(string) error {
+		t.heard.Store(time.Now().UnixNano())
+		return nil
+	})
+	return t
+}
+
+// KeepAlive pings the client until done, and closes the connection once it has heard nothing for dead: a machine that slept or left
+// the network sends no close.
+func (t *WSTransport) KeepAlive(dead time.Duration, done <-chan struct{}) {
+	tick := time.NewTicker(dead / 4)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+		}
+		if time.Since(time.Unix(0, t.heard.Load())) > dead {
+			t.ws.Close()
+			return
+		}
+		_ = t.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(dead/4))
+	}
 }
 
 func (t *WSTransport) Pending() bool { return false }
@@ -69,6 +96,9 @@ func (t *WSTransport) Pending() bool { return false }
 func (t *WSTransport) ReadMessage(timeout time.Duration) ([]byte, error) {
 	t.ws.SetReadDeadline(time.Now().Add(timeout))
 	typ, b, err := t.ws.ReadMessage()
+	if err == nil {
+		t.heard.Store(time.Now().UnixNano())
+	}
 	if err != nil {
 		if err == websocket.ErrReadLimit {
 			return nil, BadRequestError("a message is at most 1048576 bytes", "", BadRequest)

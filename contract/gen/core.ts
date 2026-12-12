@@ -1712,6 +1712,10 @@ export interface Notifications {
   tab: string;
   name: string | null;
 };
+  webtab_dial: {
+  tab: string;
+  dial: string;
+};
 }
 
 /** The state words the daemon sends; an open set, so a client keeps a fallback. */

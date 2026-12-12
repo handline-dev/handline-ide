@@ -249,7 +249,7 @@ var specMethods = []SpecMethod{
 	{Name: "terminal.detach", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "terminal", Type: "string", Required: true}, {Name: "format", Type: "string", Required: false}}, Result: ""},
 	{Name: "webtab.set", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "url", Type: "string", Required: true}, {Name: "title", Type: "string", Required: true}, {Name: "endpoint", Type: "string", Required: true}, {Name: "can_back", Type: "bool", Required: false}, {Name: "can_forward", Type: "bool", Required: false}, {Name: "loading", Type: "bool", Required: false}, {Name: "open", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.drop", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
-	{Name: "webtab.serve", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "stop", Type: "bool", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
+	{Name: "webtab.serve", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "stop", Type: "bool", Required: false}, {Name: "used", Type: "json.Number", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.open", Role: "agent", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "url", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: ""},
 	{Name: "webtab.use", Role: "agent", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: ""},
 	{Name: "webtab.mine", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{}, Result: ""},
@@ -260,6 +260,7 @@ var specMethods = []SpecMethod{
 	{Name: "webtab.passkey", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "pending", Type: "bool", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.held", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.continue", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
+	{Name: "webtab.here", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true}, {Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 }
 
 // LookPeople are the people the agents are drawn as (x-looks), in look order: each one's head and its clothes' colours.

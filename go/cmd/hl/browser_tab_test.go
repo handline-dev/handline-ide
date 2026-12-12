@@ -129,3 +129,22 @@ func TestBrowserSaysThePersonClosedTheWebTab(t *testing.T) {
 		t.Errorf("tab: %d %q", code, errs)
 	}
 }
+
+// The page's Mac is gone: a verb says which and goes to no browser of its own. A page a person moved refuses a verb that acts on what was
+// read before, once, and the tabs say which Mac each is on.
+func TestBrowserSaysWhereThePageIs(t *testing.T) {
+	r := newRig(t)
+	r.daemon(map[string]string{"webtab.mine": "error[web_tab_away]:Air, where your page is, does not answer"})
+	if out, errs, code := r.run(asAgent, "browser", "read"); code != 1 || out != "" || !strings.Contains(errs, "Air, where your page is") {
+		t.Errorf("away: %d %q %q", code, out, errs)
+	}
+	r = newRig(t)
+	r.daemon(map[string]string{"webtab.mine": `{"tab":"t1","endpoint":"` + tabEndpoint + `","machine":"Air","moved":"Air"}`,
+		"webtab.list": `{"served":true,"tabs":[{"tab":"t1","url":"https://a/","title":"A","user":"a.one","opened_by":null,"machine":"Air"}]}`})
+	if _, errs, code := r.run(asAgent, "browser", "click", "e12"); code != 1 || !strings.Contains(errs, "your page moved to Air") {
+		t.Errorf("click after a move: %d %q", code, errs)
+	}
+	if out, _, code := r.run(asAgent, "browser", "tab"); code != 0 || !strings.Contains(out, "your page moved to Air") || !strings.Contains(out, "https://a/  on Air") {
+		t.Errorf("tab after a move: %d %q", code, out)
+	}
+}
