@@ -9,6 +9,7 @@ import { shell } from '#src/shell.ts';
 import { UpdateMark } from '#src/ui/UpdateMark.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useMasterName } from '#src/connection/master.tsx';
+import { useShellUpdateValue } from '#src/shell-values.ts';
 
 /** The version a restart's toast was shown for, once per page. */
 let toldUpdated = '';
@@ -16,8 +17,7 @@ import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** The shell's update, null in a plain browser or while there is none. `first` stands until the shell says. */
 export function useShellUpdate(first: ShellUpdate | null = null): ShellUpdate | null {
-  const [u, setU] = useState(first);
-  useEffect(() => shell()?.onUpdate?.(setU), []);
+  const u = useShellUpdateValue() ?? first;
   const updated = u?.updated ?? '';
   useEffect(() => {
     if (!updated || updated === toldUpdated) return;

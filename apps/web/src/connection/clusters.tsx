@@ -6,6 +6,7 @@ import { DaemonProvider, useSelected, useStore } from '@handline/app-react';
 import { DaemonClient, DIRECT_MS, webSocketTransport } from '@handline/client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
+import { useShellClusters } from '#src/shell-values.ts';
 import { orRelay, within } from '#src/connection/cluster.ts';
 import { TabId } from '#src/persist/tabState.ts';
 import { pressedIn, scopeModals } from '#src/ui/modal.tsx';
@@ -32,31 +33,31 @@ export const useCluster = () => useContext(HereContext);
 
 /** Keeps a store connected for each joined cluster (its DataProvider keeps its cache current) and gives the list to the tree. */
 export function JoinedClusters({ children }: { children: ReactNode }) {
-  const [joined, setJoined] = useState<Joined[]>([]);
-  const [ready, setReady] = useState(() => !shell()?.onClusters);
-  const [ownJoined, setOwnJoined] = useState(false);
+  const list = useShellClusters();
+  const [made, setMade] = useState<{ from: ShellCluster[] | null; joined: Joined[] }>({ from: null, joined: [] });
+  const had = useRef(new Map<string, Joined>());
   // One store per cluster, kept while it is joined: its master's address or token changing makes a new one.
   useEffect(() => {
-    let had = new Map<string, Joined>();
-    return shell()?.onClusters?.((list) => {
-      setOwnJoined(list.some((c) => c.id === ''));
-      const next = list.flatMap((c): Joined[] => {
-        if (c.id === '') return []; // the page's own board
-        const h = had.get(c.id);
-        if (h && h.daemon === c.daemon && h.token === c.token) return [{ ...h, name: c.name, relay: c.relay, reachable: c.reachable }];
-        const connect = async () => {
-          const direct = () => within(webSocketTransport(c.daemon), DIRECT_MS);
-          const relay = () => had.get(c.id)?.relay ?? null; // as the shell says it then
-          return (await orRelay({ direct, relay, open: webSocketTransport })).transport;
-        };
-        const client = new DaemonClient({ client: 'web-pc', token: c.token, connect });
-        return [{ ...c, store: new Store(client), queries: makeQueryClient() }];
-      });
-      had = new Map(next.map((j) => [j.id, j]));
-      setJoined(next);
-      setReady(true);
+    if (!list) return;
+    const next = list.flatMap((c): Joined[] => {
+      if (c.id === '') return []; // the page's own board
+      const h = had.current.get(c.id);
+      if (h && h.daemon === c.daemon && h.token === c.token) return [{ ...h, name: c.name, relay: c.relay, reachable: c.reachable }];
+      const connect = async () => {
+        const direct = () => within(webSocketTransport(c.daemon), DIRECT_MS);
+        const relay = () => had.current.get(c.id)?.relay ?? null; // as the shell says it then
+        return (await orRelay({ direct, relay, open: webSocketTransport })).transport;
+      };
+      const client = new DaemonClient({ client: 'web-pc', token: c.token, connect });
+      return [{ ...c, store: new Store(client), queries: makeQueryClient() }];
     });
-  }, []);
+    had.current = new Map(next.map((j) => [j.id, j]));
+    setMade({ from: list, joined: next });
+  }, [list]);
+  const joined = made.joined;
+  // Outside the shell nothing is joined; in it, the tree waits for the first list's stores.
+  const ready = !shell()?.onClusters || (list !== null && made.from === list);
+  const ownJoined = list?.some((c) => c.id === '') ?? false;
   const here: Home = { store: useStore(), queries: useQueries(), daemon: useData().daemon };
   return (
     <ReadyContext.Provider value={ready}>

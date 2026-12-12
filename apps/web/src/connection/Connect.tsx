@@ -2,6 +2,7 @@
 import { tokenView } from '@handline/app-core/devices';
 import { Store } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
+import { useShellClusters } from '#src/shell-values.ts';
 import { DataProvider, forgetKept, keepData, makeQueryClient, restoreKept } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
 import { DaemonClient, masterOf, webSocketTransport, type Node } from '@handline/client';
@@ -84,7 +85,10 @@ export function Connect({ children }: { children: ReactNode }) {
     },
     [machines, storage, url],
   );
-  useEffect(() => shell()?.onClusters?.((list) => machines.relaySaid(list.find((c) => c.id === '')?.relay)), [machines]);
+  const shellClusters = useShellClusters();
+  useEffect(() => {
+    if (shellClusters) machines.relaySaid(shellClusters.find((c) => c.id === '')?.relay);
+  }, [machines, shellClusters]);
   const { store, queries } = useMemo(() => {
     const t = token ?? undefined;
     const m = masterConnect({ url, kept: machines.get, open: webSocketTransport, token: t, relay: shell()?.onClusters && machines.relay });

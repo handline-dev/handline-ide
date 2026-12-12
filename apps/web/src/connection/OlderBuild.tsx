@@ -3,7 +3,7 @@ import { olderWhere, onOlder, setAppBuild, updateMaster } from '@handline/app-da
 import type { DaemonClient } from '@handline/client';
 import { ArrowUp } from 'lucide-react';
 import { useEffect } from 'react';
-import { shell } from '#src/shell.ts';
+import { useShellBuild, useShellInstalled } from '#src/shell-values.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
@@ -21,12 +21,14 @@ export async function sayOlder({ side, client, what }: { side: 'daemon' | 'app';
 
 /** Learns the app's own build once and says each older-build failure the write layer finds. */
 export function OlderBuild() {
+  const build = useShellBuild();
+  const app = useShellInstalled();
+  const sha = build?.sha ?? null;
+  const version = app?.version ?? null;
+  const known = build !== undefined && app !== undefined;
   useEffect(() => {
-    const s = shell();
-    void Promise.all([s?.build?.().catch(() => null), s?.updateChannel?.().catch(() => null)]).then(([b, c]) =>
-      setAppBuild({ sha: b?.ok ? b.sha : null, version: c?.ok ? c.version : null }),
-    );
-    return onOlder((t) => void sayOlder(t));
-  }, []);
+    if (known) setAppBuild({ sha, version });
+  }, [known, sha, version]);
+  useEffect(() => onOlder((t) => void sayOlder(t)), []);
   return null;
 }

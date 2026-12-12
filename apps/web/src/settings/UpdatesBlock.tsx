@@ -2,17 +2,17 @@
 import { UPDATE_CHANNELS, type ShellUpdate, type UpdateChannel as Channel } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { useUpdateAct } from '#src/sidebar/UpdateButton.tsx';
 import { shell } from '#src/shell.ts';
+import { installed, useShellInstalled, type ShellInstalled, useShellUpdateValue } from '#src/shell-values.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 const WORD: Record<Channel, string> = { stable: 'Stable', nightly: 'Nightly', canary: 'Canary' };
 
-type Installed = { channel: Channel | null; version: string | null; source: string | null; ahead: boolean; following: boolean };
+type Installed = ShellInstalled;
 
 /** A GitHub release address as its repository and tag; any other address without its scheme. */
 function shortSource(url: string): string {
@@ -22,33 +22,14 @@ function shortSource(url: string): string {
 
 /** The installed app's version (null for a checkout), channel and update address; null in a browser. */
 function useInstalled(): [Installed | null, (c: Channel) => void, (on: boolean) => void] {
-  const [now, setNow] = useState<Installed | null>(null);
-  const [read, setRead] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void shell()
-      ?.updateChannel?.()
-      .then(
-        (r) =>
-          live &&
-          r.ok &&
-          setNow({ channel: r.channel, version: r.version, source: r.source, ahead: r.ahead, following: r.following === true }),
-      );
-    return () => {
-      live = false;
-    };
-  }, [read]);
+  const now = useShellInstalled() ?? null;
   const pick = (c: Channel) => {
-    setNow((n) => n && { ...n, channel: c });
-    void shell()
-      ?.setUpdateChannel?.(c)
-      .finally(() => setRead((k) => k + 1));
+    installed.guess(now && { ...now, channel: c });
+    void shell()?.setUpdateChannel?.(c).finally(installed.again);
   };
   const setAhead = (on: boolean) => {
-    setNow((n) => n && { ...n, ahead: on });
-    void shell()
-      ?.setDownloadAhead?.(on)
-      .finally(() => setRead((k) => k + 1));
+    installed.guess(now && { ...now, ahead: on });
+    void shell()?.setDownloadAhead?.(on).finally(installed.again);
   };
   return [now, pick, setAhead];
 }
@@ -66,8 +47,7 @@ function line(u: ShellUpdate | null): string {
 export function UpdatesBlock() {
   const [app, pick, setAhead] = useInstalled();
   const daemon = useRead('daemon.status', {}).data?.version;
-  const [u, setU] = useState<ShellUpdate | null>(null);
-  useEffect(() => shell()?.onUpdate?.(setU), []);
+  const u = useShellUpdateValue();
   const { act, busy } = useUpdateAct();
   const version = app?.version ?? daemon;
   if (!version) return null;

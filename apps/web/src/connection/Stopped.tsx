@@ -1,7 +1,8 @@
 import { ChevronRight, Download, House, LogOut, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
+import type { ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
+import { useShellClusters, useShellDaemonValue } from '#src/shell-values.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
@@ -14,8 +15,7 @@ import { ModalFrame, StandingModal } from '#src/ui/modal.tsx';
  * turns running, so a window left on a failure or a start comes up by itself; with `staleWhenRunning` (a failure the page was handed
  * at load) also when the first word is already running. */
 export function useShellDaemon({ reloadWhenUp, staleWhenRunning }: { reloadWhenUp: boolean; staleWhenRunning: boolean }) {
-  const [daemon, setDaemon] = useState<ShellDaemon | null>(null);
-  useEffect(() => shell()?.onDaemon?.(setDaemon), []);
+  const daemon = useShellDaemonValue();
   const was = useRef<string | null>(null);
   const state = daemon?.state ?? null;
   useEffect(() => {
@@ -144,8 +144,7 @@ function UpdateNow({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looke
 
 /** Nothing to try again: Leave when this Mac's board is a cluster it joined, and Update. */
 function WayOut({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looked) => void }) {
-  const [own, setOwn] = useState<ShellCluster | null>(null);
-  useEffect(() => shell()?.onClusters?.((list) => setOwn(list.find((c) => c.id === '') ?? null)), []);
+  const own = useShellClusters()?.find((c) => c.id === '') ?? null;
   return (
     <>
       {own && (
