@@ -1,9 +1,13 @@
 package taskwrites
 
 import (
+	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // On a board with several people a finish waits for the person the task answers to, and their OK, or an owner's, approves it; another
@@ -81,5 +85,92 @@ func TestAnyPersonOnTheBoardTakesTasks(t *testing.T) {
 	}
 	if got := errText(e.as(e.worker, "task.handoff", `"task":9,"to":"p4","note":"yours",`)); got == "" {
 		t.Fatal("a handoff to a removed person")
+	}
+}
+
+// A write on a task is its person's or an owner's: another member reads the task and comments, and is refused each write, saying the
+// rule. A person's message to an agent is acted on by its author only. On a one-person board the owner is both, so nothing changes.
+func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
+	d, home, _ := discardEnvHome(t)
+	worker := as(t, home, "worker")
+	exec(t, d, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Lee', 'member', 0, NULL)")
+	open := func(id int, done bool) {
+		t.Helper()
+		evidence := "NULL"
+		if done {
+			evidence = "'shipped'"
+		}
+		exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(%d, 'part', %q, 'p2', 1, %s)", id, worker, evidence))
+	}
+	tx := func() *sql.Tx {
+		t.Helper()
+		tx, err := d.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tx
+	}
+	const (
+		rule            = "only the task's person or an owner can"
+		notDone, isDone = false, true
+		park, notOwn    = false, false
+	)
+	open(1, notDone)
+	for _, by := range []string{"p2", "p1", "p3"} {
+		q := tx()
+		tk, _ := getTask(q, 1)
+		turn, err := turnRefusal(q, tk, 1, by)
+		closes, err2 := mayClose(q, by, tk)
+		req, _, err3 := setRequest(q, 1, by, 0)
+		if err != nil || err2 != nil || err3 != nil {
+			t.Fatal(err, err2, err3)
+		}
+		reporter, _, err4 := editTask(q, 1, by, home, nil, new(by), nil, nil, nil, nil, nil, nil)
+		moved, _, err5 := setParent(q, 1, 0, by)
+		_, queueErr := setQueued(q, home, 1, by, park, "")
+		if err4 != nil || err5 != nil {
+			t.Fatal(err4, err5)
+		}
+		if strings.Contains(reporter, rule) != (by == "p3") || strings.Contains(moved, rule) != (by == "p3") ||
+			(queueErr != nil && strings.Contains(queueErr.Error(), rule)) != (by == "p3") {
+			t.Fatalf("%s: reporter %q, move %q, queue %v", by, reporter, moved, queueErr)
+		}
+		_, discardErr := discardOne(q, home, by, 1, "no", "", notOwn)
+		_ = q.Rollback()
+		refused := by == "p3"
+		if (turn != "") != refused || closes == refused || (strings.Contains(req, rule)) != refused || (discardErr != nil) != refused {
+			t.Fatalf("%s: turn %q, closes %v, request %q, discard %v", by, turn, closes, req, discardErr)
+		}
+		if refused && (!strings.Contains(turn, rule+" move the turns of T1") || !strings.Contains(discardErr.Error(), rule+" discard T1")) {
+			t.Fatalf("the refusal says the rule: %q, %v", turn, discardErr)
+		}
+	}
+	q := tx()
+	_, tagErr := (&editRun{editReq: &editReq{tid: 1, addTags: []string{"x"}}, home: home, me: "p3"}).write(q)
+	_, _, childErr := OpenTask(q, nil, "p3", NewIn{Owner: worker, Title: "under yours", Parent: 1, HasParent: true, Prio: 2})
+	_ = q.Rollback()
+	if tagErr == nil || !strings.Contains(tagErr.Error(), rule+" edit T1") || childErr == nil || !strings.Contains(childErr.Error(), rule) {
+		t.Fatalf("another member tags or opens a sub-task under T1: %v, %v", tagErr, childErr)
+	}
+	open(2, isDone)
+	for _, by := range []string{"p2", "p1", "p3"} {
+		q := tx()
+		why, _, err := editTask(q, 2, by, home, nil, nil, nil, nil, new("shipped twice"), nil, nil, nil)
+		_ = q.Rollback()
+		if err != nil || (why != "") != (by == "p3") {
+			t.Fatalf("%s rewrites the result: %q %v", by, why, err)
+		}
+	}
+
+	rid := int64(count(t, d, "SELECT COALESCE(MAX(id), 0) + 1 FROM requests"))
+	exec(t, d, fmt.Sprintf("INSERT INTO requests(id, requester, target, body, kind, ts, ref) VALUES(%d, 'p2', %q, 'look at this', 'say', 1, 'abc123abc123')", rid, worker))
+	for _, by := range []string{"p2", "p1", "p3"} {
+		c := &rpc.Conn{Caller: rpc.Caller{Kind: "person", Key: by, Role: "member"}}
+		q := tx()
+		_, _, err := founderMessage(q, c, map[string]any{"request": json.Number(fmt.Sprint(rid))})
+		_ = q.Rollback()
+		if (err != nil) != (by != "p2") {
+			t.Fatalf("%s acts on p2's message: %v", by, err)
+		}
 	}
 }

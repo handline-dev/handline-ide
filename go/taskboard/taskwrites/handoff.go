@@ -247,6 +247,11 @@ func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, 
 	if t == nil {
 		return Handover{}, nil, refusal(fmt.Sprintf("no task T%d", tid))
 	}
+	if by != t.Acting {
+		if err := refusePerson(tx, tid, by, "hand on"); err != nil {
+			return Handover{}, nil, err
+		}
+	}
 	if to, err = paths.TakesTask(tx, to, tid); err != nil {
 		return Handover{}, nil, err
 	}

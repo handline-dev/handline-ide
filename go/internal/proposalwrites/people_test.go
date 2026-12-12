@@ -26,4 +26,8 @@ func TestAProposalIsAnyOwnersToDecide(t *testing.T) {
 	if ok, said, err := r.e.decide(pid, "approved", owner, "", subject, nil, tellNobody); !ok || err != nil {
 		t.Fatalf("a second owner was refused: %q %v", said, err)
 	}
+	var by string
+	if err := r.db.QueryRow("SELECT set_by FROM workspace_settings WHERE key = 'land_by'").Scan(&by); err != nil || by != "p3" {
+		t.Fatalf("the rule names %q as who set it, not the owner who decided: %v", by, err)
+	}
 }

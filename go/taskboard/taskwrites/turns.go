@@ -58,7 +58,7 @@ func pushTurnPassing(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, com
 			t.Acting = base // a draft's opener asks a person on it
 		}
 	}
-	if actor.IsPerson(to) && ask != "" && turnRefusal(t, tid, to) == "" && actor.IsPerson(t.Acting) && len(turns) > 0 && by == Below(turns, base) {
+	if actor.IsPerson(to) && ask != "" && openRefusal(t, tid) == "" && actor.IsPerson(t.Acting) && len(turns) > 0 && by == Below(turns, base) {
 		// the founder's turn is their one question slot on the task: asking again rewrites it
 		changed, err := db.ReaskTopTurn(tx, tid, by, ask, comment)
 		if err != nil || !changed {
@@ -66,7 +66,10 @@ func pushTurnPassing(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, com
 		}
 		return Handover{}, &Asked{OK: true, Msg: "the founder's turn now hangs on this comment", Reask: true}, nil
 	}
-	if why := turnRefusal(t, tid, by); why != "" {
+	if why, err := turnRefusal(tx, t, tid, by); err != nil || why != "" {
+		if err != nil {
+			return Handover{}, nil, err
+		}
 		return Handover{}, nil, refusal(why)
 	}
 	if in, err := db.InStack(tx, tid, to); err != nil {
@@ -136,23 +139,37 @@ func Below(turns []db.Turn, owner string) string {
 	return owner
 }
 
-// turnRefusal is why by may not push or pop on task t now, or "": the task is open and by acts on it or is a person.
-func turnRefusal(t *task, tid int64, by string) string {
+// openRefusal is why task t is not open for turns, or "".
+func openRefusal(t *task, tid int64) string {
 	switch {
 	case t == nil:
 		return fmt.Sprintf("no task T%d", tid)
 	case t.done() || t.DiscardedBy.Valid && t.DiscardedBy.String != "":
 		return fmt.Sprintf("task T%d is already finished", tid)
-	case !actor.IsPerson(by) && by != t.Acting:
-		return fmt.Sprintf("T%d is %s's turn: only it, or a person, moves its turns", tid, addr.Ref(t.Acting))
 	}
 	return ""
+}
+
+// turnRefusal is why by may not push or pop on task t now, or "": the task is open and by acts on it, or is the task's person or an owner.
+func turnRefusal(q db.Q, t *task, tid int64, by string) (string, error) {
+	switch why := openRefusal(t, tid); {
+	case why != "":
+		return why, nil
+	case by == t.Acting:
+		return "", nil
+	case !actor.IsPerson(by):
+		return fmt.Sprintf("T%d is %s's turn: only it, the task's person or an owner moves its turns", tid, addr.Ref(t.Acting)), nil
+	}
+	return personRefusal(q, tid, by, "move the turns of")
 }
 
 // takeBackRefusal is turnRefusal of a pop, which also lets the agent that put a person's turn on take it back while it is unanswered: a
 // pass with a note saying why, of a turn that runs nothing on its pass and is not a Ready's (which only the founder's verdict ends).
 func takeBackRefusal(tx *sql.Tx, t *task, tid int64, by, outcome, note string, turns []db.Turn) (string, error) {
-	why := turnRefusal(t, tid, by)
+	why, err := turnRefusal(tx, t, tid, by)
+	if err != nil {
+		return "", err
+	}
 	if why == "" || t == nil || t.done() || t.DiscardedBy.String != "" || len(turns) == 0 {
 		return why, nil
 	}

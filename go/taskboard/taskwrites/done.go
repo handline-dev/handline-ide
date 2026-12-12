@@ -316,7 +316,7 @@ func mayCloseRefusal(tx *sql.Tx, by string, t *task) error {
 	if ok, err := mayClose(tx, by, t); err != nil || ok {
 		return err
 	}
-	return refusal(fmt.Sprintf("task T%d can only be marked done by its assignee (%s), owner (%s), its parent's owner or the founder", t.ID, addr.Ref(t.Owner), addr.Ref(t.reporter())))
+	return refusal(fmt.Sprintf("task T%d can only be marked done by its assignee (%s), owner (%s), its parent's owner, the task's person or an owner", t.ID, addr.Ref(t.Owner), addr.Ref(t.reporter())))
 }
 
 // waitsRefusal refuses a done of t while something holds it: open children, or blockers for anyone but the founder; and, for a done
@@ -383,7 +383,12 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 			return nil, err
 		}
 		for _, r := range reqs {
-			if r.State == "queued" && (by == t.Owner || by == t.Acting || by == t.reporter() || actor.IsPerson(by)) {
+			if r.State != "queued" {
+				continue
+			}
+			if ok, err := leftoverSettler(tx, by, t); err != nil {
+				return nil, err
+			} else if ok {
 				notes, err := endTask(tx, home, tid, by, t, doneText(tid, by, t.DoneEvidence.String), delivery.Failed(t.DoneEvidence.String), nil)
 				if err != nil {
 					return nil, err
@@ -489,10 +494,22 @@ func doneText(tid int64, by, evidence string) string {
 	return strings.TrimRight(fmt.Sprintf("T%d done by %s: %s", tid, addr.Ref(by), strings.Join(strings.Fields(evidence), " ")), ": ")
 }
 
-// mayClose is whether by may mark t done: its assignee, owner, a person, or the owner of its parent task.
-func mayClose(tx *sql.Tx, by string, t *task) (bool, error) {
-	if by == t.Owner || by == t.Acting || by == t.reporter() || actor.IsPerson(by) {
+// leftoverSettler is whether by may settle a done task's leftover request: its assignee, owner, the task's person or an owner.
+func leftoverSettler(tx *sql.Tx, by string, t *task) (bool, error) {
+	if by == t.Owner || by == t.Acting || by == t.reporter() {
 		return true, nil
+	}
+	if !actor.IsPerson(by) {
+		return false, nil
+	}
+	why, err := personRefusal(tx, t.ID, by, "settle")
+	return why == "", err
+}
+
+// mayClose is whether by may mark t done: its assignee, owner, the task's person or an owner, or the owner of its parent task.
+func mayClose(tx *sql.Tx, by string, t *task) (bool, error) {
+	if ok, err := leftoverSettler(tx, by, t); err != nil || ok {
+		return ok, err
 	}
 	if t.Parent.Valid {
 		p, err := getTask(tx, t.Parent.Int64)

@@ -68,3 +68,34 @@ func TestAHashMarkWhereAMessageIsNamedSaysItIsAPR(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A person's chat with an agent is theirs alone to read, an owner's included; every other request any person reads, as tasks are
+// shared.
+func TestAPersonsChatWithAnAgentIsTheirsToRead(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	if _, err := q.Exec("INSERT INTO requests(id, requester, target, body, state, kind, ts, ref) VALUES" +
+		"(1, 'p2', 'a5', 'hi', 'landed', 'say', 1, 'aa0000000001'), (2, 'a5', 'p2', 'hello', 'landed', 'say', 1, 'aa0000000002'), " +
+		"(3, 'a5', 'p2', 'A or B?', 'landed', 'ask', 1, 'aa0000000003'), (4, 'a5', 'a6', 'go', 'landed', 'say', 1, 'aa0000000004')"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		viewer string
+		id     int64
+		may    bool
+	}{
+		{"p2", 1, true}, {"p2", 2, true}, {"p1", 1, false}, {"p3", 2, false},
+		{"p1", 3, true}, {"p3", 4, true}, {"a6", 1, false},
+	} {
+		var requester, target string
+		if err := q.QueryRow("SELECT requester, target FROM requests WHERE id = ?", c.id).Scan(&requester, &target); err != nil {
+			t.Fatal(err)
+		}
+		if got := MayRead(q, c.viewer, c.id, requester, target); got != c.may {
+			t.Errorf("%s reads %d: %v, want %v", c.viewer, c.id, got, c.may)
+		}
+	}
+}

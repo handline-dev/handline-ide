@@ -234,7 +234,10 @@ func TestAnotherPersonsHeldMessageIsNotTheCallersToCancelOrSendNow(t *testing.T)
 	res := r.result(r.one(s, "chat.send", send("p2 wrote this", "d1", "")))
 	rid := int64(res["request"].(float64))
 	r.db.Exec("UPDATE requests SET requester = 'p2' WHERE id = ?", rid)
-	r.refusedWith(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c1"}`, rid)), "state")
+	if e, _ := r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c1"}`, rid))["error"].(map[string]any); e == nil ||
+		!strings.Contains(fmt.Sprint(e["message"]), "no message") { // another person's chat with an agent is theirs to read
+		t.Fatalf("cancel of another person's message: %v", e)
+	}
 	r.one(s, "chat.send_now", fmt.Sprintf(`{"request":%d,"request_id":"n1"}`, rid))
 	if op, _ := f.ledger(r.k("bob")).Get(supervisor.RequestOp(rid)); op.State != delivery.Queued {
 		t.Fatalf("still queued in the session, neither withdrawn nor written: %v", op)
