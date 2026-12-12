@@ -99,6 +99,7 @@ export function HangPanel({ piece, viewer, h, onClose }: { piece: Piece; viewer:
           key={adding}
           kind={adding}
           onHang={(ref, title) => h.hang(piece.id, { kind: adding, ref, ...(title ? { title } : {}) })}
+          sending={(ref) => h.hanging(piece.id, ref)}
           onDone={() => setAdding(null)}
         />
       )}
@@ -127,20 +128,24 @@ function AddRef({
   kind,
   onHang,
   onDone,
+  sending: sendingRef,
 }: {
   kind: 'link' | 'page';
   onHang: (ref: string, title: string) => Promise<boolean>;
   onDone: () => void;
+  /** Whether a hang of this address is on its way (the office change's own pending). */
+  sending: (ref: string) => boolean;
 }) {
   const [ref, setRef] = useState('');
   const [title, setTitle] = useState('');
-  const [sending, setSending] = useState(false);
+  // The address sent, so the button stays busy while it is on its way whatever the field holds meanwhile.
+  const [sent, setSent] = useState<string | null>(null);
+  const sending = sent !== null && sendingRef(sent);
   const why = ref.trim() ? whyNotRef(kind, ref) : null;
   const submit = async () => {
-    if (!ref.trim() || why) return;
-    setSending(true);
+    if (!ref.trim() || why || sending) return;
+    setSent(ref.trim());
     const ok = await onHang(ref.trim(), title.trim());
-    setSending(false);
     if (ok) onDone();
   };
   const send = (e: FormEvent) => {
