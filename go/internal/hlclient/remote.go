@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -218,11 +219,27 @@ func DialDoor(addr, fp, path string, header http.Header) (*websocket.Conn, error
 		}
 	}
 	ws, resp, err := dialer.Dial(scheme+"://"+addr+path, header)
+	var refused *DoorRefused
 	if resp != nil && resp.Body != nil {
+		if err != nil && resp.StatusCode != http.StatusSwitchingProtocols {
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			refused = &DoorRefused{Status: resp.StatusCode, Said: strings.TrimSpace(string(b))}
+		}
 		resp.Body.Close()
+	}
+	if refused != nil {
+		return nil, fmt.Errorf("cannot reach the master at %s: %w", addr, refused)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach the master at %s: %w", addr, err)
 	}
 	return ws, nil
 }
+
+// DoorRefused is the master's door answering a dial with a refusal: its HTTP status and the line it said.
+type DoorRefused struct {
+	Status int
+	Said   string
+}
+
+func (e *DoorRefused) Error() string { return e.Said }

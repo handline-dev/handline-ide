@@ -223,15 +223,15 @@ func TestAgentsDriveTheAppsWebTabsOneAtATime(t *testing.T) {
 	}
 }
 
-func TestAnAgentOnAnotherMachineIsGivenNoWebTab(t *testing.T) {
+func TestAnAgentOnARunnerOverTheRelayIsGivenNoWebTab(t *testing.T) {
 	home := t.TempDir()
 	d := teamtest.Seed(t, home, "gp", "gp/ann")
 	tabs := New()
-	tabs.Hooks.Remote = func(string) bool { return true }
+	tabs.Hooks.Runner = func(string) (string, bool) { return "n1", false }
 	s := rpc.NewServer(auth{teamtest.Key(t, home, "gp/ann")}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = d
 	a := dialPeer(t, tabs, s, "agent")
-	if got := a.call("webtab.open", `"request_id":"o1"`); !strings.Contains(errText(got), "another machine") {
+	if got := a.call("webtab.open", `"request_id":"o1"`); !strings.Contains(errText(got), "relay") {
 		t.Fatalf("%v", got)
 	}
 }

@@ -10,8 +10,9 @@ import (
 
 // Hooks are what the tabs need of the rest of the daemon; a nil one does nothing.
 type Hooks struct {
-	// Remote says whether an agent runs on another machine, where the app's tabs are not.
-	Remote func(agent string) bool
+	// Runner is the node an agent runs on, "" for this machine, and whether that runner's link reaches this one over a direct door. A
+	// page never crosses the relay: an agent on a runner linked only over it is given no web tab, and uses its own browser.
+	Runner func(agent string) (node string, direct bool)
 	// Hold pauses the agent's page for the person named. Continue gives it back once the password fields they typed into on the page
 	// at endpoint are emptied; Unhold gives it back with nothing to empty, the agent having left the tab.
 	// These three are the hold of the web tab alone: a hold of the agent's own browser is another, which none of them ends.
@@ -41,6 +42,15 @@ func notFound(tab string) error {
 	nf := rpc.NotFoundError("no web tab " + tab)
 	nf.Data = map[string]any{"what": "tab", "name": tab}
 	return nf
+}
+
+// runsOn is the node agent runs on, "" for this machine; relayed says that runner reaches this one over the relay only.
+func (t *Tabs) runsOn(agent string) (node string, relayed bool) {
+	if t.Hooks.Runner == nil {
+		return "", false
+	}
+	node, direct := t.Hooks.Runner(agent)
+	return node, node != "" && !direct
 }
 
 // own is the calling agent, refused for anyone else: these are an agent's own calls.
@@ -305,8 +315,9 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if t.Hooks.Remote != nil && t.Hooks.Remote(agent) {
-		return nil, refusedState("the app's web tabs are on another machine")
+	node, relayed := t.runsOn(agent)
+	if relayed {
+		return nil, refusedState("the app's web tabs are not reached over the relay")
 	}
 	address, _ := p["url"].(string)
 	if address == "" {
@@ -342,7 +353,7 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		if i == len(cands)-1 {
 			wait = t.wait()
 		}
-		if tab, err = t.ask(c, conn, agent, address, wait); err == nil || isDone(c) {
+		if tab, err = t.ask(c, conn, agent, node, address, wait); err == nil || isDone(c) {
 			break
 		}
 	}
@@ -398,14 +409,19 @@ func (t *Tabs) letGo(old, agent string) {
 	}
 }
 
-// ask has the app on conn open a tab for agent at address, and waits up to wait for it to tell the tab: its id.
-func (t *Tabs) ask(c, conn *rpc.Conn, agent, address string, wait time.Duration) (string, error) {
+// ask has the app on conn open a tab for agent at address, and waits up to wait for it to tell the tab: its id. node is the runner the
+// agent runs on, whose localhost the page loads, "" for this machine.
+func (t *Tabs) ask(c, conn *rpc.Conn, agent, node, address string, wait time.Duration) (string, error) {
 	t.mu.Lock()
 	t.opens++
 	id := fmt.Sprintf("o%d", t.opens)
 	got := make(chan string, 1)
 	t.waiting[id] = waiting{asked: conn, agent: agent, got: got}
-	t.tellToLocked(conn, "webtab_open", map[string]any{"open": id, "agent": agent, "url": address})
+	ask := map[string]any{"open": id, "agent": agent, "url": address}
+	if node != "" {
+		ask["node"] = node
+	}
+	t.tellToLocked(conn, "webtab_open", ask)
 	t.mu.Unlock()
 	defer func() {
 		t.mu.Lock()
@@ -453,6 +469,9 @@ func (t *Tabs) use(c *rpc.Conn, p map[string]any) (any, error) {
 	tab, _ := p["tab"].(string)
 	if tab == "" {
 		return nil, bad("tab is the web tab's id", "tab")
+	}
+	if _, relayed := t.runsOn(agent); relayed {
+		return nil, refusedState("the app's web tabs are not reached over the relay")
 	}
 	t.reopen(agent)
 	was, endpoint, err := t.assign(tab, agent, true)

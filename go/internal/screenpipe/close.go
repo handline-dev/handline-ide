@@ -70,9 +70,9 @@ func (h *Hub) closeCall(c *rpc.Conn, params map[string]any) (any, error) {
 	return map[string]any{"accepted": true, "said": "closed " + k.agent + "'s " + k.source}, nil
 }
 
-// shut shuts k down on the machine its agent runs on.
+// shut shuts k down on the machine its agent runs on; the app's web tab it drives is let go of here.
 func (h *Hub) shut(k key) error {
-	if h.Node != nil {
+	if h.Node != nil && h.tabOf(k) == "" {
 		if node := h.Node(k.agent); node != "" {
 			if h.Call == nil {
 				return errors.New("its machine is not linked")

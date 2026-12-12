@@ -1,11 +1,13 @@
 package daemon
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/portpipe"
+	"github.com/handline/handline/go/internal/webtab"
 )
 
 // backWebTab is the door's /webtab?back=<id>: the app on another of the owner's machines dials it for the socket of its page an agent
@@ -18,6 +20,10 @@ func (n *netDoors) backWebTab(l *networkListener, up *websocket.Upgrader, w http
 	dev, known := n.d.dev.ByToken(token)
 	if !known {
 		http.Error(w, "refused: no live paired device's token in Authorization: Bearer", http.StatusUnauthorized)
+		return
+	}
+	if r.URL.Query().Has("page") {
+		n.runnerWebTab(l, up, w, r, token, dev.ID, dev.Node)
 		return
 	}
 	back, found := n.d.webtabs.Claim(r.URL.Query().Get("back"), dev.ID)
@@ -43,4 +49,40 @@ func (n *netDoors) backWebTab(l *networkListener, up *websocket.Upgrader, w http
 	}
 	defer leave()
 	back.Deliver(ws)
+}
+
+// runnerWebTab is the door's /webtab?page=<token>: a runner dials it for the page of the web tab one of its agents was given, by the
+// token of the endpoint it was given here, and the socket is joined to that page. Only that runner's own device token takes it.
+func (n *netDoors) runnerWebTab(l *networkListener, up *websocket.Upgrader, w http.ResponseWriter, r *http.Request, token, device, node string) {
+	endpoint, err := n.d.webtabs.ForRunner(r.URL.Query().Get("page"), node)
+	var page *websocket.Conn
+	if err == nil {
+		page, err = webtab.DialPage(endpoint)
+	}
+	if err != nil {
+		status := http.StatusBadGateway
+		var refused *webtab.PageRefused
+		if errors.As(err, &refused) {
+			status = refused.Status
+		}
+		http.Error(w, "refused: "+err.Error(), status)
+		return
+	}
+	ws, err := up.Upgrade(w, r, nil)
+	if err != nil {
+		page.Close()
+		return
+	}
+	closeBoth := portpipe.Closer(ws, page)
+	leave, ok := n.holdPort(l, ws, token, closeBoth)
+	if !ok {
+		closeBoth()
+		return
+	}
+	defer leave()
+	in, out := func(int) {}, func(int) {}
+	if meter := n.d.webtabs.Hooks.Meter; meter != nil {
+		in, out = meter(device)
+	}
+	webtab.Join(ws, page, in, out)
 }

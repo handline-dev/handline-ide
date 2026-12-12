@@ -869,6 +869,10 @@
      },
      "url": {
       "type": "string"
+     },
+     "node": {
+      "type": "string",
+      "description": "The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master."
      }
     },
     "required": [

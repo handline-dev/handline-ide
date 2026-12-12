@@ -356,6 +356,14 @@ func (r *Registry) NodeOf(c *rpc.Conn) string {
 	return ""
 }
 
+// Direct says whether node's link reaches this master over a direct door, not the relay.
+func (r *Registry) Direct(node string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l := r.links[node]
+	return l != nil && l.Door != rpc.RelayDoor
+}
+
 // Runner is the master's hand on node: the calls that drive it. An error when node has no link now.
 func (r *Registry) Runner(node string) (*Runner, error) {
 	r.mu.Lock()
