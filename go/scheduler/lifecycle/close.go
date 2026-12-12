@@ -74,11 +74,35 @@ func (m *Manager) cacheExpiredAt(agent, session string, now int64) bool {
 
 // cachePast is whether the session's prompt cache has lapsed by its clock, whatever the agent's ignore_cache_expiry says.
 func (m *Manager) cachePast(agent, session string, now int64) bool {
+	until, ok := m.cacheUntil(agent, session)
+	return !ok || now >= until
+}
+
+// cacheUntil is when the session's prompt cache stops serving a resume: its last response, plus its TTL, less the margin a resume needs;
+// with no TTL in the transcript, ResumeWarmS after the agent last did anything. ok is false with neither.
+func (m *Manager) cacheUntil(agent, session string) (until int64, ok bool) {
 	if at, ttl, ttlKnown, ok := m.Handoff.CacheClock(m.Q, agent, session); ok && ttlKnown {
-		return now-at >= ttl-m.Handoff.CacheMargin(ttl)
+		return at + ttl - m.Handoff.CacheMargin(ttl), true
 	}
 	last, ok := must2(db.LastActivity(m.Q, agent))
-	return !ok || now-last >= states.ResumeWarmS
+	return last + states.ResumeWarmS, ok
+}
+
+// CacheUntil is when this agent's prompt cache stops serving a resume, by the clock a wake reads (cachePast): of the session a wake
+// would resume, the closed one's when closed, else the live one's. ok is false when there is nothing to resume or nothing to go by. Like
+// cachePast it is the real cache, whatever ignore_cache_expiry says; the wake's other reasons for a fresh start are not in it.
+func (m *Manager) CacheUntil(agent string) (until int64, ok bool, err error) {
+	defer catch(&err)
+	row := must(db.GetAgentState(m.Q, agent))
+	session := ""
+	if row != nil {
+		session = row.ResumeSession.String
+		if row.ClosedAt.Int64 != 0 && session == "" {
+			return 0, false, nil
+		}
+	}
+	until, ok = m.cacheUntil(agent, session)
+	return until, ok, nil
 }
 
 func must2[A, B any](a A, b B, err error) (A, B) {

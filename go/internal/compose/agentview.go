@@ -18,7 +18,6 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/tick"
-	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 // rowSessions is what the view knows of the sessions whose rows this daemon writes: with terminals, the terminal agents, whose session is
@@ -70,13 +69,8 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		},
 		Account: func(agent string) (string, error) { return team.CurrentAccount(q, agent) },
 		CacheLeft: func(agent string, now float64) (float64, bool, error) {
-			acct, _ := team.CurrentAccount(q, agent)
-			c := handoff.ReadClock(tu.ReadForAgent(agent, acct).TranscriptPath)
-			if c == nil {
-				return 0, false, nil
-			}
-			left, ok := c.Left(now)
-			return left, ok, nil
+			until, ok, err := lc.Manager.CacheUntil(agent)
+			return float64(until) - now, ok, err
 		},
 		CtxPct: func(agent, acct string) *int {
 			st := tu.ReadForAgent(agent, acct)

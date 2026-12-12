@@ -328,3 +328,52 @@ func TestLetGoClosesAClosedAgentsTerminalButLeavesAnOpenSessionAndForgetConversa
 		t.Fatal("an agent never started is let go at once")
 	}
 }
+
+// clockHandoff gives each named session's transcript a cache clock: its last response and an hour's TTL; any other session has none.
+type clockHandoff struct {
+	fakeHandoff
+	at map[string]int64
+}
+
+func (h clockHandoff) CacheClock(_ db.Q, _, session string) (int64, int64, bool, bool) {
+	at, ok := h.at[session]
+	return at, 3600, ok, ok
+}
+
+func (clockHandoff) CacheMargin(int64) int64 { return 300 }
+
+func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
+	const keepPane, paneMayClose = true, true
+	m, _, _ := newManager(t)
+	now := m.now()
+	m.Handoff = clockHandoff{at: map[string]int64{"sess-1": now - 20*60, "": now - 30*60}}
+	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	if ok, why, err := m.EndSession("a", "sess-1", SessionStatus{SessionID: "sess-1"}, keepPane, !paneMayClose); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, why, err)
+	}
+	if until, ok, err := m.CacheUntil("a"); err != nil || !ok || until != now+40*60-300 {
+		t.Fatalf("closed 20 min after an hour-cached turn: %d (now %d) %v %v", until, now, ok, err)
+	}
+	if m.cachePast("a", "sess-1", now+40*60-301) || !m.cachePast("a", "sess-1", now+40*60-300) {
+		t.Fatal("the wake and the view read one clock")
+	}
+	check(db.ForgetResume(m.Q, "a"))
+	if _, ok, err := m.CacheUntil("a"); err != nil || ok {
+		t.Fatalf("closed with nothing to resume: no cache to show, %v %v", ok, err)
+	}
+
+	check(db.SetTerminal(m.Q, "b", "t2", "/wt2"))
+	if until, ok, err := m.CacheUntil("b"); err != nil || !ok || until != now+30*60-300 {
+		t.Fatalf("live, idle 30 min after an hour-cached turn: %d (now %d) %v %v", until, now, ok, err)
+	}
+
+	check(db.SetTerminal(m.Q, "c", "t3", "/wt3"))
+	check(db.SetResumeSession(m.Q, "c", "no-transcript"))
+	if _, ok, err := m.CacheUntil("c"); err != nil || ok {
+		t.Fatalf("no transcript and no activity: nothing to go by, %v %v", ok, err)
+	}
+	must(db.AddEventAt(m.Q, now-100, "c", "Stop"))
+	if until, ok, err := m.CacheUntil("c"); err != nil || !ok || until != now-100+states.ResumeWarmS {
+		t.Fatalf("no transcript: last activity and the warm window, %d %v %v", until, ok, err)
+	}
+}
