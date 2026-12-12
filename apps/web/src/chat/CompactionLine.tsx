@@ -26,6 +26,7 @@ const causes: Record<string, string> = {
   restart: 'restarted',
   settings_applied: 'settings changed',
   start: 'new work arrived',
+  task_done: 'previous task finished',
   wake: '', // a wake gives no reason; an expired cache is recorded as idle_close or fresh close
 };
 const causeWords = (cause?: string) => (cause ? (causes[cause] ?? cause.replaceAll('_', ' ')) : null);
