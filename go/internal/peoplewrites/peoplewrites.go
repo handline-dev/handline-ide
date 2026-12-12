@@ -1,0 +1,279 @@
+// Package peoplewrites serves the people methods: an owner invites a person by a link (person.invite), changes a role
+// (person.set_role) and removes a person (person.remove); each person names themself (person.rename). The people topic tells each
+// change from the table itself.
+package peoplewrites
+
+import (
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// Roles are the roles a person has: the owner decides (trust, settings, people, gates), a member gives work, comments, chats and lends.
+var Roles = map[string]bool{"owner": true, "member": true}
+
+// maxName bounds a person's display name, in characters.
+const maxName = 64
+
+// inviteFor is how long an invite is kept as pending before the account server says when its link expires.
+const inviteFor = 7 * 24 * time.Hour
+
+// Env is what the people methods need: the board, the devices (nil with no network listener), and the account server through this
+// master, which the daemon gives.
+type Env struct {
+	DB  *sql.DB
+	Dev *devices.Manager
+	// Invite makes a person invite at the account server for person, the inviter named in its link: the link, and when it expires. A
+	// *rpc.Error refusal when this master is not signed in as an owner machine; nil Invite is never signed in.
+	Invite func(person, inviter string) (link string, expires time.Time, err error)
+	// Leave takes person out of the cluster at the account server, with their devices and open invites there, asked again until it
+	// is done; nothing while this master is not signed in.
+	Leave func(person string)
+}
+
+// Register adds the people methods.
+func Register(s *rpc.Server, e *Env) {
+	s.Register("person.invite", rpc.Method{Handler: e.invite, Fresh: e.inviteLink})
+	s.Register("person.rename", rpc.Method{Handler: e.rename})
+	s.Register("person.set_role", rpc.Method{Handler: e.setRole})
+	s.Register("person.remove", rpc.Method{Handler: e.remove, Refresh: func(_ *rpc.Conn, res map[string]any) error {
+		key, _ := res["person"].(string)
+		return e.removed(key)
+	}})
+}
+
+func (e *Env) invite(c *rpc.Conn, p map[string]any) (any, error) {
+	role := "member"
+	if v, has := p["role"]; has {
+		if role, _ = v.(string); !Roles[role] {
+			return nil, rpc.BadRequestError("role is owner or member", "role", rpc.InvalidParams)
+		}
+	}
+	if _, err := e.ownName(devices.PersonOf(c)); err != nil {
+		return nil, err
+	}
+	if e.Invite == nil {
+		return nil, notSignedIn()
+	}
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		now := time.Now()
+		id, err := team.InvitePerson(tx, role, now.Unix(), now.Add(inviteFor).Unix())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"accepted": true, "person": actor.Key(actor.Person, id)}, nil
+	})
+}
+
+// inviteLink adds the link of res's person to res and keeps when it expires: after the reply is kept, as the link carries the invite's
+// ticket. Refused for a person who joined or was removed since.
+func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
+	inviter, err := e.ownName(devices.PersonOf(c))
+	if err != nil {
+		return err
+	}
+	if e.Invite == nil {
+		return notSignedIn()
+	}
+	key, _ := res["person"].(string)
+	_, id, _ := actor.Parse(key)
+	invited, err := team.Invited(e.DB, id)
+	if err != nil {
+		return err
+	}
+	if !invited {
+		return rpc.Refused(key+" has joined or was removed: an invite link is for a person who has not joined", "invite", "")
+	}
+	link, expires, err := e.Invite(key, inviter)
+	if err != nil {
+		return err
+	}
+	if err := team.KeepInviteExpiry(e.DB, id, expires.Unix()); err != nil {
+		return err
+	}
+	res["link"], res["expires_at"] = link, expires.UTC().Format("2006-01-02T15:04:05Z")
+	return nil
+}
+
+func notSignedIn() error {
+	return rpc.Refused("sign in first: an invite link works from anywhere through the account server", "signin", "")
+}
+
+// ownName is the display name of me, the person who invites, which their invite link shows; refused while they have not named
+// themself (person.rename), as the first person has not before their first invite.
+func (e *Env) ownName(me string) (string, error) {
+	_, id, ok := actor.Parse(me)
+	if !ok || actor.KindOf(me) != actor.Person {
+		return "", rpc.Refused("an invite is a person's: this caller is no person", "person", "")
+	}
+	name, handle, err := team.Named(e.DB, id)
+	if err != nil {
+		return "", err
+	}
+	if handle == "" {
+		return "", rpc.Refused("name yourself first (person.rename): the person you invite sees who invited them", "own_name", "")
+	}
+	return name, nil
+}
+
+func (e *Env) rename(c *rpc.Conn, p map[string]any) (any, error) {
+	me := devices.PersonOf(c)
+	if me == "" {
+		return nil, rpc.Refused("person.rename names the person calling, and this caller is no person", "person", "")
+	}
+	name, err := Name(p)
+	if err != nil {
+		return nil, err
+	}
+	_, id, _ := actor.Parse(me)
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if _, err := current(tx, id); err != nil {
+			return nil, err
+		}
+		handle, err := team.NamePerson(tx, id, name, "")
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"accepted": true, "handle": handle}, nil
+	})
+}
+
+// Name is the name param: a person's display name, one line, trimmed, at most maxName characters.
+func Name(p map[string]any) (string, error) {
+	name, _ := p["name"].(string)
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > maxName || strings.ContainsAny(name, "\r\n\t") {
+		return "", rpc.BadRequestError("name is the person's name: one line of 1 to 64 characters", "name", rpc.InvalidParams)
+	}
+	return name, nil
+}
+
+func (e *Env) setRole(c *rpc.Conn, p map[string]any) (any, error) {
+	id, err := personParam(p)
+	if err != nil {
+		return nil, err
+	}
+	role, _ := p["role"].(string)
+	if !Roles[role] {
+		return nil, rpc.BadRequestError("role is owner or member", "role", rpc.InvalidParams)
+	}
+	if err := founderStays(id); err != nil {
+		return nil, err
+	}
+	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		was, err := current(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if was == "owner" && role != "owner" {
+			if err := notLastOwner(tx, id); err != nil {
+				return nil, err
+			}
+		}
+		if err := team.SetRole(tx, id, role); err != nil {
+			return nil, err
+		}
+		return map[string]any{"accepted": true}, nil
+	})
+	if err == nil && e.Dev != nil { // a connection holds the role it said hello with: it logs in again under the new one
+		e.Dev.CloseAllOf(actor.Key(actor.Person, id))
+	}
+	return res, err
+}
+
+func (e *Env) remove(c *rpc.Conn, p map[string]any) (any, error) {
+	id, err := personParam(p)
+	if err != nil {
+		return nil, err
+	}
+	if err := founderStays(id); err != nil {
+		return nil, err
+	}
+	key := actor.Key(actor.Person, id)
+	// The row says removed first: from then on no device of theirs logs in or pairs (person.join), so revoking the devices after leaves
+	// none behind. A retry that finds the write kept revokes them again (Refresh).
+	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		was, err := current(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if was == "owner" {
+			if err := notLastOwner(tx, id); err != nil {
+				return nil, err
+			}
+		}
+		if err := team.RemovePerson(tx, id, time.Now().Unix()); err != nil {
+			return nil, err
+		}
+		if owner := devices.PersonOf(c); owner != "" && owner != key {
+			if err := team.TurnsTo(tx, key, owner); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"accepted": true, "person": key}, nil
+	})
+	if err == nil {
+		err = e.removed(key)
+	}
+	return res, err
+}
+
+// removed ends what a removed person still holds: their devices here, and their membership at the account server.
+func (e *Env) removed(key string) error {
+	if actor.KindOf(key) != actor.Person {
+		return nil
+	}
+	if e.Dev != nil {
+		if err := e.Dev.RevokeAllOf(key); err != nil {
+			return err
+		}
+	}
+	if e.Leave != nil {
+		e.Leave(key)
+	}
+	return nil
+}
+
+// founderStays refuses a change to the founder's person (actor.OwnerKey): the daemon names them as the owner wherever it has no caller.
+func founderStays(id int64) error {
+	if actor.Key(actor.Person, id) == actor.OwnerKey {
+		return rpc.Refused("the founder stays an owner", "last_owner", "")
+	}
+	return nil
+}
+
+func personParam(p map[string]any) (int64, error) {
+	key, _ := p["person"].(string)
+	k, id, ok := actor.Parse(key)
+	if !ok || k != actor.Person {
+		return 0, rpc.BadRequestError("person is a person's key (p<n>)", "person", rpc.InvalidParams)
+	}
+	return id, nil
+}
+
+// current is the role of the person who has not been removed.
+func current(tx *sql.Tx, id int64) (string, error) {
+	role, err := team.Role(tx, id)
+	if errors.Is(err, team.ErrNoPerson) {
+		return "", rpc.NotFoundError("no such person: " + actor.Key(actor.Person, id))
+	}
+	return role, err
+}
+
+func notLastOwner(tx *sql.Tx, id int64) error {
+	others, err := team.OtherOwners(tx, id)
+	if err != nil {
+		return err
+	}
+	if others == 0 {
+		return rpc.Refused("the last owner stays an owner: make another person owner first", "last_owner", "")
+	}
+	return nil
+}

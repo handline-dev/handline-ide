@@ -119,7 +119,7 @@ func (d *Daemon) startSignIn(code string) (any, error) {
 	pub := relay.EncodeKey(key.Public)
 	c := accountsrv.New(d.accountServer())
 	if code != "" {
-		g, err := c.FinishSignIn(code, "desktop", pub)
+		g, err := c.FinishSignIn(code, "desktop", pub, "")
 		if err != nil {
 			return nil, rpc.Refused("the sign-in did not finish: "+err.Error(), "signin", "")
 		}
@@ -165,7 +165,7 @@ func (d *Daemon) pollSignIn(c *accountsrv.Client, dc accountsrv.DeviceCode, pub 
 		if !current {
 			return // signed out, or another sign-in took its place
 		}
-		g, err := c.PollSignIn(dc.DeviceCode, "desktop", pub)
+		g, err := c.PollSignIn(dc.DeviceCode, "desktop", pub, "")
 		switch {
 		case accountsrv.Is(err, "authorization_pending"):
 			continue

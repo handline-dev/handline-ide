@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime"
 
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -19,7 +20,16 @@ func line(v any) string { return textsafe.Oneline(fmt.Sprint(v)) }
 // daemon picks. The daemon refuses it to an agent session. `hl device update` updates a machine of the cluster or all of them, an
 // agent's too. `hl device rename` gives a device a new name. Listing and revoking devices are the app's.
 func device(c *hlclient.Client, args []string) (int, bool) {
-	if len(args) == 2 && args[0] == "join" {
+	if len(args) >= 2 && args[0] == "join" {
+		p, ok := parse(args[2:], []string{"--name", "--code"}, nil, nil)
+		if !ok || len(p.pos) != 0 {
+			return 0, false
+		}
+		if in, err := hlclient.ReadInvite(args[1]); err == nil {
+			name, _ := p.opt("--name")
+			code, _ := p.opt("--code")
+			return joinInvite(c.Home, in, name, code), true
+		}
 		return join(c.Home, args[1]), true
 	}
 	if len(args) == 2 && args[0] == "update" {
@@ -72,6 +82,34 @@ func join(home, link string) int {
 		fmt.Println("encryption: none (the link names no certificate; plain HTTP)")
 	}
 	fmt.Printf("joined %s as %s (%s, device %s), On: its person can switch it Off in Cluster\n", line(m.Addr), line(name), kind, line(m.Device))
+	fmt.Println("restart the daemon here: its own board is set aside, unchanged, and a new one opens")
+	return 0
+}
+
+// joinInvite is `hl device join <invite link> --name <name>`: this machine signs in with the invite, with code (a browser sign-in's
+// one-time code) or else a device code it prints, and joins the invited cluster over the relay as that person, named name on their
+// first device. The daemon here sets its board aside at its next start, as a join does.
+func joinInvite(home string, in hlclient.Invite, name, code string) int {
+	node, err := joined.NodeID(home, nil)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	kind := "server"
+	if runtime.GOOS == "darwin" {
+		kind = "mac"
+	}
+	device := sysres.MachineName()
+	show := func(dc accountsrv.DeviceCode) {
+		fmt.Printf("sign in: open %s and enter %s\n", line(dc.VerifyURI), line(dc.UserCode))
+	}
+	m, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: code, Show: show},
+		hlclient.Joining{Name: name, DeviceName: device, Kind: kind, Node: node, Machine: sysres.MachineID()})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "join refused:", err)
+		return 1
+	}
+	fmt.Printf("joined %s as @%s (%s, device %s), On: you can switch it Off in Cluster\n", line(orEmpty(in.Cluster)), line(handle), line(device), line(m.Device))
 	fmt.Println("restart the daemon here: its own board is set aside, unchanged, and a new one opens")
 	return 0
 }

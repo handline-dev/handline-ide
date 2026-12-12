@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -150,9 +151,16 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 	if err != nil {
 		return nil, err
 	}
-	_, err = db.Exec("INSERT OR REPLACE INTO rpc_replies(caller, request_id, method, params, reply, ts) VALUES(?,?,?,?,?,?)",
-		writer, rid, name, pkey, string(b), now)
-	return out, err
+	if _, err = db.ExecContext(context.Background(), "INSERT OR REPLACE INTO rpc_replies(caller, request_id, method, params, reply, ts) VALUES(?,?,?,?,?,?)",
+		writer, rid, name, pkey, string(b), now); err != nil {
+		return nil, err
+	}
+	if reply, ok := out.(map[string]any); ok && m.Fresh != nil {
+		if err := m.Fresh(c, reply); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // CommitThen is what an Effect function returns to commit its writes and still answer with Err.
@@ -203,6 +211,11 @@ func replayed(c *Conn, method Method, kept string) (any, error) {
 	m["replayed"] = true
 	if method.Refresh != nil {
 		if err := method.Refresh(c, m); err != nil {
+			return nil, err
+		}
+	}
+	if method.Fresh != nil {
+		if err := method.Fresh(c, m); err != nil {
 			return nil, err
 		}
 	}

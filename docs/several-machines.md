@@ -136,6 +136,17 @@ app attaches to a runner's terminal through the master, which relays the bytes.
 The owner decides (trust, settings, people, gates); a member gives work, comments, chats and may lend machines. Each
 person has their own devices. A turn that waits on a person names that person.
 
+- **Invite:** an owner picks a role and gets one link (`person.invite`), made at the account server and good for 7 days;
+  they type no name. Their own name is asked first, the first time (`person.rename`). The master must be signed in.
+- **Join:** the invited device signs in at the account server with the link's ticket, which binds it to that person, and
+  calls `person.join` over the relay. The master asks the account server which person that device is, checks the key it
+  proved on the relay, names the person on their first device (`name`) and pairs the device as theirs. The handle is made
+  from the name (its ASCII letters, else the sign-in email's local part), unique among people, agents, workspaces and the
+  reserved words, with a number on a clash. A person renames only themself.
+- **Remove:** `person.remove` revokes the person's devices (their machines leave as a revoked device's do), ends their
+  membership at the account server, and gives each turn they held on an open task to the owner who removed them; their
+  tasks keep their name.
+
 ## 6. What the app reads
 
 `node.status` and the `nodes` topic (the master, each runner with its person, online or offline, load, accounts,

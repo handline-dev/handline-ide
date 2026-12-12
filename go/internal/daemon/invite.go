@@ -1,0 +1,220 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+	"time"
+
+	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/peoplewrites"
+	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// JoinPage is where a person invite link opens: the page offers the app, which signs in with the link's ticket and joins.
+const JoinPage = "https://handline.dev/join/"
+
+// invitePerson makes person's invite at the account server and its link: the join page with the ticket, and in the fragment, which
+// the server never sees, who invites, the cluster's name and the account server when it is not Handline's own.
+func (d *Daemon) invitePerson(person, inviter string) (string, time.Time, error) {
+	k, ok := accountsrv.Load(d.cfg.Home)
+	if !ok || !k.Owner {
+		return "", time.Time{}, rpc.Refused("sign in first: an invite link works from anywhere through the account server", "signin", "")
+	}
+	ticket, exp, err := accountsrv.New(k.Server).Invite(k.Key, person)
+	if err != nil {
+		return "", time.Time{}, rpc.Refused("the account server made no invite: "+err.Error(), "signin", "")
+	}
+	q := url.Values{"from": {inviter}, "cluster": {reads.ClusterName(d.db)}}
+	if k.Server != accountsrv.Production {
+		q.Set("as", k.Server)
+	}
+	u, err := url.Parse(JoinPage + url.PathEscape(ticket))
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	u.RawFragment = q.Encode()
+	u.Fragment, _ = url.PathUnescape(u.RawFragment)
+	return u.String(), time.Unix(exp, 0), nil
+}
+
+// personLeaves takes person out of the cluster at the account server, asked again until it is done, the daemon stops or this master
+// leaves the cluster.
+func (d *Daemon) personLeaves(person string) {
+	k, ok := accountsrv.Load(d.cfg.Home)
+	if !ok || !k.Owner {
+		return
+	}
+	go func() {
+		c := accountsrv.New(k.Server)
+		for wait := time.Second; ; wait = min(2*wait, time.Minute) {
+			err := c.RemoveMember(k.Key, person)
+			if err == nil {
+				return
+			}
+			if accountsrv.Refused(err) { // asking again does not change it (this machine is no owner there now)
+				d.cfg.Log("people: the account server refused to remove %s: %v", person, err)
+				return
+			}
+			if wait == time.Second {
+				d.cfg.Log("people: %s was not removed at the account server, which is asked again: %v", person, err)
+			}
+			select {
+			case <-d.stop:
+				return
+			case <-time.After(wait):
+			}
+			now, ok := accountsrv.Load(d.cfg.Home)
+			if !ok || now.Server != k.Server || now.Cluster != k.Cluster {
+				return
+			}
+			k = now
+		}
+	}()
+}
+
+// leaveRemoved asks the account server again to remove each removed person, as person.remove did: a removal it had not taken when
+// the daemon stopped is not lost. One already gone there is no error.
+func (d *Daemon) leaveRemoved() {
+	if k, ok := accountsrv.Load(d.cfg.Home); !ok || !k.Owner {
+		return
+	}
+	ids, err := team.RemovedPeople(d.db)
+	if err != nil {
+		d.cfg.Log("people: the removed people were not read: %v", err)
+		return
+	}
+	for _, id := range ids {
+		d.personLeaves(actor.Key(actor.Person, id))
+	}
+}
+
+// registerJoin adds person.join: the call of a device that signed in with a person invite, through the relay, which the account server
+// bound to that person. The person's first device names them; every device of theirs is paired as theirs.
+func (d *Daemon) registerJoin(s *rpc.Server) {
+	s.Register("person.join", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		peer, ok := strings.CutPrefix(c.Remote, "relay:")
+		if c.Door != rpc.RelayDoor || !ok || peer == "" || c.PeerKey == "" || d.dev == nil {
+			return nil, notInvited()
+		}
+		device, _ := p["device_name"].(string)
+		if device = strings.TrimSpace(device); device == "" {
+			return nil, rpc.BadRequestError("device_name is how this device is listed", "device_name", rpc.InvalidParams)
+		}
+		kind, _ := p["kind"].(string)
+		node, _ := p["node"].(string)
+		machine, _ := p["machine"].(string)
+		kind, machine, err := devices.JoinShape(kind, node, machine)
+		if err != nil {
+			return nil, err
+		}
+		d.joinMu.Lock() // one join at a time: two of one sign-in would both find no device to replace
+		defer d.joinMu.Unlock()
+		k, person, err := d.invited(peer, c.PeerKey)
+		if err != nil {
+			return nil, err
+		}
+		name, err := d.nameToGive(person, p)
+		if err != nil {
+			return nil, err
+		}
+		was, err := team.JoinedDevice(d.db, peer, person) // the device this one joined as before: replaced, so one sign-in is one device
+		if err != nil {
+			return nil, err
+		}
+		token, dv, replaced, err := d.dev.JoinAs(person, devices.Redeeming{Name: device, Kind: kind, Node: node, Machine: machine,
+			Remote: c.Remote, Replaces: was})
+		if err != nil {
+			return nil, err
+		}
+		if err := dbpkg.SetAccountDevice(d.db, dv.ID, peer); err != nil {
+			return nil, err
+		}
+		// Named once the device is theirs: a join that pairs nothing leaves the person invited, and its retry names them.
+		handle, err := d.joinName(person, name, p)
+		if err != nil {
+			return nil, err
+		}
+		if replaced {
+			d.hub.Emit("device.revoked", map[string]any{"device": was}, nil, "device "+was+" replaced by "+dv.ID)
+		}
+		d.hub.Emit("device.paired", d.dev.Row(dv), nil, dv.Name+" joined")
+		var nodeOf any
+		if dv.Node != "" {
+			nodeOf = dv.Node
+		}
+		return map[string]any{"accepted": true, "person": person, "handle": handle, "token": token, "device": dv.ID, "node": nodeOf,
+			"relay": map[string]any{"server": k.Server, "device": peer, "keys": d.relayKeys()}}, nil
+	}})
+}
+
+func notInvited() error {
+	return rpc.Refused("This device has no invite to this cluster: open the invite link again", "invite", "")
+}
+
+// invited is the person the account server bound the relay device peer to by their invite, whose key the device proved; refused when
+// it is no invited person's device of this cluster, or the person was removed.
+func (d *Daemon) invited(peer, key string) (accountsrv.Kept, string, error) {
+	k, ok := accountsrv.Load(d.cfg.Home)
+	if !ok || !k.Owner {
+		return k, "", notInvited()
+	}
+	ds, err := accountsrv.New(k.Server).Devices(k.Key)
+	if err != nil {
+		return k, "", rpc.Refused("the account server did not answer: try again", "signin", "")
+	}
+	for _, a := range ds {
+		if a.ID != peer {
+			continue
+		}
+		if a.Owner || actor.KindOf(a.Person) != actor.Person || a.EncPub != key {
+			return k, "", notInvited()
+		}
+		_, id, _ := actor.Parse(a.Person)
+		if removed, err := team.Removed(d.db, id); errors.Is(err, team.ErrNoPerson) || removed {
+			return k, "", notInvited()
+		} else if err != nil {
+			return k, "", err
+		}
+		return k, a.Person, nil
+	}
+	return k, "", notInvited()
+}
+
+// nameToGive is the name the join gives person: "" for a person named before, who keeps their name; the name param for one not
+// named yet, which must be there.
+func (d *Daemon) nameToGive(person string, p map[string]any) (string, error) {
+	_, id, _ := actor.Parse(person)
+	_, handle, err := team.Named(d.db, id)
+	if err != nil || handle != "" {
+		return "", err
+	}
+	return peoplewrites.Name(p)
+}
+
+// joinName gives person name, when there is one to give (nameToGive), with the email param's local part for a handle, and answers
+// their handle.
+func (d *Daemon) joinName(person, name string, p map[string]any) (string, error) {
+	_, id, _ := actor.Parse(person)
+	if name == "" {
+		_, handle, err := team.Named(d.db, id)
+		return handle, err
+	}
+	email, _ := p["email"].(string)
+	tx, err := d.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }() // after the commit it does nothing
+	h, err := team.NamePerson(tx, id, name, email)
+	if err != nil {
+		return "", err
+	}
+	return h, tx.Commit()
+}

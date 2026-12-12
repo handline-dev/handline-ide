@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -72,7 +73,7 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 
 // peopleList is people.list: every person, by key.
 func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
-	rs, err := e.DB.Query("SELECT id, display_name, handle, role, removed_at IS NOT NULL FROM people ORDER BY id")
+	rs, err := e.DB.QueryContext(context.Background(), "SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at FROM people ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -83,14 +84,19 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		var name, role string
 		var handle sql.NullString
 		var removed bool
-		if err := rs.Scan(&id, &name, &handle, &role, &removed); err != nil {
+		var invited sql.NullInt64
+		if err := rs.Scan(&id, &name, &handle, &role, &removed, &invited); err != nil {
 			return nil, err
 		}
-		var h any
+		var h, until any
 		if handle.Valid {
 			h = handle.String
 		}
-		people = append(people, map[string]any{"key": actor.Key(actor.Person, id), "display_name": name, "handle": h, "role": role, "removed": removed})
+		if invited.Valid {
+			until = time.Unix(invited.Int64, 0).UTC().Format("2006-01-02T15:04:05Z")
+		}
+		people = append(people, map[string]any{"key": actor.Key(actor.Person, id), "display_name": name, "handle": h, "role": role, "removed": removed,
+			"invited_until": until})
 	}
 	return map[string]any{"people": people}, rs.Err()
 }

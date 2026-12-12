@@ -329,6 +329,16 @@ func (m *Manager) RedeemReplacing(r Redeeming) (token string, d Device, pairing 
 	return token, d, pairing, replaced, nil
 }
 
+// JoinAs pairs a device of person with no code, for a device the account server says is theirs (person.join): as RedeemReplacing does
+// with a code made for person through the relay door.
+func (m *Manager) JoinAs(person string, r Redeeming) (token string, d Device, replaced bool, err error) {
+	r.Code, _, _ = m.PairAt(time.Minute, Door{IPs: []string{rpc.RelayDoor}}, person)
+	defer m.dropCode(r.Code)
+	r.Door = rpc.RelayDoor
+	token, d, _, replaced, err = m.RedeemReplacing(r)
+	return token, d, replaced, err
+}
+
 // closerOf is what closes the connections devices ids have open now, and none they open later. Until it runs they are still the
 // device's (Live): a connection taken out sooner would be answered unpaired on its next call.
 func (m *Manager) closerOf(ids []string) func() {

@@ -180,6 +180,7 @@ func (d *Daemon) wireDevices() {
 	d.dev.MakeMaster = d.makeMaster
 	d.dev.PushPlatforms = d.push.Platforms()
 	d.wireRelay()
+	d.leaveRemoved()
 }
 
 // makeMaster asks the runner of device to take over as the master.

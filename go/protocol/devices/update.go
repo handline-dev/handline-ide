@@ -9,7 +9,7 @@ import (
 
 // mayUpdate is whether c may update d: a person their own devices; the owner, and an agent, which works for the owner, the owner's.
 func mayUpdate(c *rpc.Conn, d Device) bool {
-	if p := personOf(c); p != "" && d.Person == p {
+	if p := PersonOf(c); p != "" && d.Person == p {
 		return true
 	}
 	owners := d.Role == "owner" || d.Person == "" && d.Role == "" // a device paired before people had keys is the owner's

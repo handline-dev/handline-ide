@@ -32,6 +32,7 @@ import (
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/peoplewrites"
 	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/internal/pausewrites"
 	"github.com/handline/handline/go/internal/placement"
@@ -174,6 +175,7 @@ type Daemon struct {
 	headless func(agent, handle string) bool
 	tally    rpc.Tally         // the calls both servers answer, logged each minute (tallyLoop)
 	enrollMu sync.Mutex        // one machine registers at the account server at a time (relayEnroll)
+	joinMu   sync.Mutex        // one person.join at a time
 	traffic  traffic.Meter     // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views    reads.ViewCache   // the agents' view fields, shared by every read of them
 	early    reads.EarlyResets // the weeks that reset early, shared by every read of them
@@ -569,7 +571,8 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	nodes.Register(s, func() *rpc.Server { return d.local }, d.nodes)
 	devices.Register(s, d.dev, d.hub.Emit)
 	d.app.register(s)
-	devices.RegisterPeople(s, d.dev)
+	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Invite: d.invitePerson, Leave: d.personLeaves})
+	d.registerJoin(s)
 	stream.Register(s, d.hub)
 	if d.cfg.Transcripts {
 		s.DeclareCapabilities(func() map[string]any { return map[string]any{"transcript": true} })

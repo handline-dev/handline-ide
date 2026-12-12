@@ -8,7 +8,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `proposal.propose` | agent | yes | `kind`, `args`, `why?`, `request_id` | `Accepted & {proposal}` | `refused`, `bad_request` |  | not from the app |
 | `proposal.withdraw` | agent | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | proposal_settled | decided: withdraw |
 | `people.list` | agent |  | none | `{people}` | `bad_request` |  | `people`, fed by people |
-| `person.invite` | owner | yes | `display_name`, `role?`, `request_id` | `{accepted, person}` | `refused`, `not_found`, `bad_request` |  | decided: invite |
+| `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
+| `person.rename` | member | yes | `name`, `request_id` | `{accepted, handle}` | `refused`, `not_found`, `bad_request` |  | decided: rename |
+| `person.join` | anonymous | yes | `name?`, `email?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
 | `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: remove |
 | `workspaces.list` | agent |  | none | `{workspaces}` | `bad_request` |  | `workspaces`, fed by workspaces |
@@ -38,7 +40,15 @@ Every person, so a client writes out a person key by name.
 
 ### `person.invite`
 
-Add a person; device.pair with their key makes the link that pairs their first device. Adds the person with their role (member when left out). Their first device pairs with a code from device.pair given `person`: that device is theirs and acts with their role, and they pair more of their own with device.pair. A retry with the same request_id is the same person.
+Invite a person: a link that joins them from anywhere, with a sign-in and their own name. Adds the person with their role (member when left out) and no name, and makes their invite at the account server: the link opens the app, which signs in with it and joins with person.join, where the person gives their name. The owner names no one. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id is the same person, with a new link.
+
+### `person.rename`
+
+Give yourself a name: your display name and the handle made from it. Names the person calling, and nobody else: a person changes their own name.
+
+### `person.join`
+
+Join the cluster as the invited person this device signed in as. The one call besides device.redeem an unpaired caller may make, and only through the relay: the account server says which invited person the device that dials is (it signed in with their invite), and the key it proved in the relay's handshake must be the one the account server keeps for it, else it is refused, gate `invite`. The person's first device names them; every device of theirs is paired as theirs, as device.redeem pairs one, and a device that joins again with the same sign-in replaces the device it joined as before. Not replayed by request_id: a retry runs again.
 
 ### `person.set_role`
 
@@ -46,7 +56,7 @@ Make a person an owner or a member. The owner decides (trust, settings, people, 
 
 ### `person.remove`
 
-Remove a person: their devices are revoked and their machines leave. Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves), the codes made for them stop working, and they can no longer log in. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`).
+Remove a person: their devices are revoked, their machines leave and they leave the cluster at the account server. Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`).
 
 ### `workspaces.list`
 

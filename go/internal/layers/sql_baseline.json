@@ -87,7 +87,6 @@
   "kit/paths/paths.go": {"reads": 2, "writes": 0},
   "kit/paths/temps.go": {"reads": 2, "writes": 0},
   "protocol/devices/own.go": {"reads": 2, "writes": 3},
-  "protocol/devices/people.go": {"reads": 2, "writes": 3},
   "protocol/devices/sqlite.go": {"reads": 3, "writes": 11},
   "protocol/rpc/server.go": {"reads": 1, "writes": 0},
   "protocol/rpc/write.go": {"reads": 2, "writes": 4},

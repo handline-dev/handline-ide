@@ -133,9 +133,8 @@ func TestAPersonsEventReachesOnlyTheirConnections(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
-	kimKey := rpcAs(owner, "person.invite", `{"display_name":"Kim","request_id":"inv-kim"}`)["result"].(map[string]any)["person"].(string)
-	link := rpcAs(owner, "device.pair", `{"person":"`+kimKey+`","request_id":"kim-link"}`)["result"].(map[string]any)
-	kim := helloAs(t, d, joinAs(t, d, link["code"].(string), "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	kimKey, code := member(t, d, "Kim")
+	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	for _, c := range []*wsClient{owner, kim} {
 		if r := rpcAs(c, "subscribe", `{"topics":["for_you"]}`); r["result"] == nil {
 			t.Fatalf("subscribe: %v", r)
@@ -257,9 +256,8 @@ func TestATasksEventCarriesEachPersonsOwnUnreadCountAndTurn(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
-	kimKey := rpcAs(owner, "person.invite", `{"display_name":"Kim","request_id":"inv-kim"}`)["result"].(map[string]any)["person"].(string)
-	link := rpcAs(owner, "device.pair", `{"person":"`+kimKey+`","request_id":"kim-link"}`)["result"].(map[string]any)
-	kim := helloAs(t, d, joinAs(t, d, link["code"].(string), "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	kimKey, code := member(t, d, "Kim")
+	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	tid, err := db.NewTask(d.db, "read by Kim", "a9", "a8", 0, db.DefaultPriority, "", 0, "")
 	if err != nil {
 		t.Fatal(err)

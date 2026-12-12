@@ -10,7 +10,7 @@ const dir: Directory = {
     { key: 'a4', name: 'designer', workspace: 'w2' },
     { key: 'a5', name: 'auditor', workspace: 'w2' },
   ],
-  people: [{ key: 'p1', display_name: 'Sam', handle: null, role: 'owner', removed: false }],
+  people: [{ key: 'p1', display_name: 'Sam', handle: null, role: 'owner', removed: false, invited_until: null }],
   workspaces: [
     {
       key: 'w1',
