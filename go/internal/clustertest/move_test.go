@@ -16,6 +16,7 @@ import (
 // the runner is asked to unpack it. Both daemons share this machine's disk, so the runner finds the paths taken and refuses before
 // anything is written: the project stays on the master, whole. (The copy arriving on a disk of its own is projectdir's replay test.)
 func TestAMoveRunsOverTheLinkAndARefusalLeavesTheProjectWhereItWas(t *testing.T) {
+	t.Parallel()
 	stub := filepath.Join(t.TempDir(), "claude")
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)

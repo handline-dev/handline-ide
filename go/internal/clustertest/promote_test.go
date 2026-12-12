@@ -102,6 +102,7 @@ func joinedAsRunner(t *testing.T, master, old *cluster.Node, aside int) {
 // A planned move loses no write: writes go to the master while runner1 is made the master; every write the master answered is on
 // runner1 after, the master joins it as a runner with its board set aside, and runner2 finds it.
 func TestAPlannedMoveLosesNoWrite(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	ready(t, c, r1, r2)
@@ -153,6 +154,7 @@ func TestAPlannedMoveLosesNoWrite(t *testing.T) {
 // The master killed: runner1 made the master takes over from its copy; runner2 and a phone paired with the old master reach it with
 // their tokens; the old master started again becomes its runner, its board set aside.
 func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	phone := pairPhone(t, c.Master)
@@ -178,6 +180,7 @@ func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
 
 // A master paused through the move (a laptop asleep) is made a runner once it runs again: the new master dials it until it answers.
 func TestAMasterPausedThroughTheMoveBecomesARunnerOnceItRuns(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	ready(t, c, r1, r2)
@@ -228,6 +231,7 @@ func pairPhone(t *testing.T, master *cluster.Node) string {
 // The old master started again while runner1's promote still waits on its handover starts as master; runner1 takes over from its
 // copy with the higher number and the old master joins it as a runner.
 func TestAMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	ready(t, c, r1, r2)
@@ -255,6 +259,7 @@ func TestAMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 // The same after a first move: runner1, master number 2, started again while runner2's promote waits on its handover joins runner2,
 // master number 3.
 func TestASecondMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	ready(t, c, r1, r2)
@@ -287,6 +292,7 @@ func TestASecondMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 // Make master pressed on the master (device.make_master): the runner answers that it takes over, the master hands over to it and
 // joins it as a runner. Pressed on the runner it is node.promote, as in the tests above.
 func TestMakeMasterOnTheMasterMovesItToThatDevice(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	ready(t, c, r1, r2)

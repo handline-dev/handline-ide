@@ -20,6 +20,7 @@ import (
 // workspace.move off a runner that is stopped, once it has been offline a minute: the master clones the project from the remote the runner last said it has (a git
 // daemon here), sets the workspace's machine and takes back the session it had there, with no wait on its turn.
 func TestAMoveOffAStoppedRunnerClonesTheRemoteAndTakesItsSessionsBack(t *testing.T) {
+	t.Parallel()
 	stub := filepath.Join(t.TempDir(), "claude")
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)

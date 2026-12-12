@@ -50,6 +50,7 @@ func runsOn(n *cluster.Node, path string) bool {
 // build and starts again on it; started again on its old build, it starts on the kept one; on Auto a runner on another build takes it
 // by itself.
 func TestALentMacRunsTheMastersBuild(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{})
 	r := c.Runners[0]
 	kept := filepath.Join(runner.BuildDir(r.Home), "handlined")

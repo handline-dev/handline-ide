@@ -12,6 +12,7 @@ import (
 // A runner that sleeps (stopped, its link left up and silent, as a Mac with its lid shut) reads offline after a minute, and its sessions
 // stay its own however long it sleeps: nothing is taken back and its agent's task is told nothing. Woken, it reads online with them.
 func TestARunnerAsleepKeepsItsSessionsAndIsOnlineAgainWhenItWakes(t *testing.T) {
+	t.Parallel()
 	c := Start(t, Opts{})
 	q, err := sql.Open("sqlite", paths.DBFile(c.Master.Home))
 	if err != nil {
