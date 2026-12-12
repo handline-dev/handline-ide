@@ -35,6 +35,16 @@ func (e *Env) shells() (term.Shells, bool) {
 	return s, ok
 }
 
+// gone is whether the machine handle is on lists its panes without it: false when it cannot say.
+func (e *Env) gone(handle string) bool {
+	b := e.Backend()
+	if !b.Available() {
+		return false
+	}
+	list := (&term.Term{Backend: b}).TerminalsOf(handle)
+	return list != nil && !list[handle]
+}
+
 // PaneRuns is what the host says of its command windows (term.Runs.PaneRuns); nil when it is not running or cannot say.
 func (e *Env) PaneRuns() map[string]term.PaneRun {
 	if b := e.Backend(); b.Available() {
@@ -340,8 +350,13 @@ func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 	if handle == "" {
 		return nil, bad("terminal is a handle", "terminal")
 	}
+	// A shell whose window is gone (it exited, or its run's command ended) is closed already; one its machine cannot list is not known gone.
+	gone := map[string]any{"accepted": true, "said": "shell " + handle + " was already closed"}
 	agent := e.shellOf(handle)
 	if agent == "" {
+		if e.gone(handle) {
+			return gone, nil
+		}
 		return nil, notFound("no shell "+handle, "terminal", handle)
 	}
 	h, ok := e.Backend().(term.Host)
@@ -349,6 +364,9 @@ func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.Refused("the terminal host cannot close a shell", "unsupported", "")
 	}
 	if ok, why := h.CloseTerminal(handle, true); !ok {
+		if e.gone(handle) { // it ended between the look and the close
+			return gone, nil
+		}
 		return nil, rpc.Refused("shell "+handle+" was not closed: "+why, "state", "")
 	}
 	if agent == homeShell {
@@ -361,7 +379,15 @@ func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 func (e *Env) CloseRun(r cmdruns.Run) error {
 	handle := r.Terminal
 	h, ok := e.Backend().(term.Host)
-	if !ok || e.PaneRuns()[handle].Tag != r.Tag() {
+	if !ok {
+		return rpc.Refused("the terminal host cannot close a window", "unsupported", "")
+	}
+	runs, answered := e.RunsAnswered()
+	win, listed := runs[handle]
+	if runs != nil && !listed && (answered == nil || answered(handle)) { // its window is gone: the run ends at the next look
+		return nil
+	}
+	if win.Tag != r.Tag() {
 		return rpc.Refused("window "+handle+" is no longer this command's", "state", "")
 	}
 	if ok, why := h.CloseTerminal(handle, true); !ok {

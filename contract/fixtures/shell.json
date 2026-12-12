@@ -79,9 +79,9 @@
    ]
   },
   {
-   "name": "shell.close.not_a_shell_is_not_found",
+   "name": "shell.close.a_gone_shell_is_closed",
    "spec": "shell.close",
-   "about": "A handle that is no shell (any other pane) is not_found.",
+   "about": "A shell whose window is gone already (it exited, or its run's command ended) counts as closed.",
    "as": "founder",
    "steps": [
     {
@@ -107,11 +107,8 @@
        "request_id": "s3"
       }
      },
-     "error": {
-      "data": {
-       "code": "not_found"
-      },
-      "code": -32001
+     "result": {
+      "accepted": true
      }
     }
    ]

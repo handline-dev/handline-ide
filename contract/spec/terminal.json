@@ -690,7 +690,7 @@
   },
   {
    "name": "shell.close",
-   "summary": "Close a shell shell.open started.",
+   "summary": "Close a shell shell.open started. One whose window is gone already counts as closed; a pane that is no shell is not_found.",
    "paramStructure": "by-name",
    "params": [
     {
