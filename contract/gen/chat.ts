@@ -653,7 +653,7 @@ export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat
   "chat.step": {"resource": "chat-step", "id": "item", "feed": null},
   "chat.search": {"resource": "chat-search", "feed": null},
   "attachment.get": false,
-  "attachment.files": false,
+  "attachment.files": {"resource": "attachment-files", "id": "id", "feed": null},
   "inbox.list": {"resource": "inbox", "feed": "inbox"},
   "inbox.queue": false,
   "inbox.get": {"resource": "inbox-item", "id": "id", "feed": "inbox"},

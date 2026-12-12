@@ -35,9 +35,11 @@ export const reads = {
   "chat.locate": { resource: "chat-locate" },
   "chat.step": { resource: "chat-step", id: "item" },
   "chat.search": { resource: "chat-search" },
+  "attachment.files": { resource: "attachment-files", id: "id" },
   "inbox.list": { resource: "inbox", feed: "inbox" },
   "inbox.get": { resource: "inbox-item", id: "id", feed: "inbox" },
   "devices.list": { resource: "devices", feed: "devices" },
+  "signin.status": { resource: "signin" },
   "node.status": { resource: "nodes", feed: "nodes" },
   "office.get": { resource: "office", id: "workspace", feed: "office" },
   "office.changes": { resource: "office-changes", id: "workspace", feed: "office" },
@@ -65,7 +67,7 @@ export const reads = {
 } as const satisfies Record<string, { resource: string; id?: string; feed?: Topic }>;
 
 /** The reads the app does not cache (x-app-cache false). */
-export const NOT_CACHED = ["hello", "whoami", "subscribe", "unsubscribe", "lease.take", "lease.release", "lease.extend", "events.feed", "screen.list", "screen.shot", "screen.picture", "land.check", "screen.policy", "accounts.discover", "session.launch_prepare", "permission.ask", "progress.get", "agent.context", "agent.memory", "attachment.get", "attachment.files", "inbox.queue", "request.read", "signin.status", "app.state", "node.forward", "node.turn", "node.transcript", "node.heartbeat", "node.tokens", "node.copy.files", "node.build.read", "node.promote", "node.handover", "node.outranked", "node.launch", "node.agent_files", "traffic.get", "desks.list", "file.get", "doc.open", "doc.pull", "doc.close", "screen.attach", "screen.detach", "screen.act", "screen.status", "lessons.list", "workspace.rules", "terminal.attach", "terminal.history", "terminal.open", "terminal.detach", "webtab.mine", "webtab.list"] as const;
+export const NOT_CACHED = ["hello", "whoami", "subscribe", "unsubscribe", "lease.take", "lease.release", "lease.extend", "events.feed", "screen.list", "screen.shot", "screen.picture", "land.check", "screen.policy", "accounts.discover", "session.launch_prepare", "permission.ask", "progress.get", "agent.context", "agent.memory", "attachment.get", "inbox.queue", "request.read", "app.state", "node.forward", "node.turn", "node.transcript", "node.heartbeat", "node.tokens", "node.copy.files", "node.build.read", "node.promote", "node.handover", "node.outranked", "node.launch", "node.agent_files", "traffic.get", "desks.list", "file.get", "doc.open", "doc.pull", "doc.close", "screen.attach", "screen.detach", "screen.act", "screen.status", "lessons.list", "workspace.rules", "terminal.attach", "terminal.history", "terminal.open", "terminal.detach", "webtab.mine", "webtab.list"] as const;
 
 /** The writes the app does not make from a screen (x-app-write false). */
 export const NOT_WRITTEN = ["hook.record", "subagent.start", "session.wake", "say", "request.withdraw", "device.redeem", "device.relay", "device.push_token", "task.handoff", "task.progress", "task.reason", "task.begin", "task.start", "task.wait", "lesson.add", "lesson.merge", "proposal.propose", "webtab.set", "webtab.drop", "webtab.serve", "webtab.open", "webtab.use", "webtab.release", "webtab.close", "webtab.frame", "webtab.passkey", "webtab.held", "webtab.continue"] as const;

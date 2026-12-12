@@ -895,7 +895,7 @@
    "x-since": 1,
    "errors": [],
    "description": "Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, signed out) or the wait ends, so the app follows a sign-in without polling.",
-   "x-app-cache": false
+   "x-app-cache": {"resource": "signin", "feed": null}
   },
   {
    "name": "signin.start",

@@ -7,7 +7,8 @@ const MAX = 3_000_000; // characters; a bigger cache is not kept rather than cro
 const SAVE_AFTER = 30_000;
 /** Reads never kept, as a device's storage may be a file agents can read: the accounts' emails, and the environment values among the
  * settings, which may be keys. */
-const PRIVATE = new Set<unknown>([reads['accounts.list'].resource, reads['settings.list'].resource]);
+// Not kept across loads: private reads, and what is heard while the page is open (qk.taskMade).
+const PRIVATE = new Set<unknown>([reads['accounts.list'].resource, reads['settings.list'].resource, 'task-made']);
 
 const keys = (daemon: string) => ({ caller: `kept:caller:${daemon}`, cache: `kept:cache:${daemon}` });
 

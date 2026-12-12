@@ -2130,7 +2130,7 @@
    },
    "x-role": "member",
    "x-write": false,
-   "x-app-cache": false,
+   "x-app-cache": {"resource": "attachment-files", "id": "id", "feed": null},
    "x-since": 1,
    "errors": [
     {

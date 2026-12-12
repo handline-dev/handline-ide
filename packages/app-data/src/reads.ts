@@ -35,8 +35,6 @@ export const NOT_QUERIES = [
   'node.outranked',
   // A runner's own: the founder at its terminal makes it the master (hl node promote).
   'node.promote',
-  // The sign-in wait: a caller polls it until the person approves the code.
-  'signin.status',
   'subscribe',
   'unsubscribe',
   'events.feed',
@@ -50,8 +48,6 @@ export const NOT_QUERIES = [
   'attachment.get',
   // A file's bytes by path are read in chunks for drawing or saving, as an attachment's are.
   'file.get',
-  // A folder's file list is read when its viewer opens, as its files are.
-  'attachment.files',
   // Logins found on this Mac are read when onboarding's AI step opens (useFoundLogins), not kept.
   'accounts.discover',
   'terminal.attach',
@@ -148,6 +144,8 @@ export const qk = {
   /** Every project's desks list. */
   allDesks: (d: string) => ['d', d, 'desks.list'] as const,
   desks: (d: string, repo: string) => [...qk.allDesks(d), repo] as const,
+  /** The task changes an agent made while this page is open (useTaskMade): heard, not read. */
+  taskMade: (d: string, agent: string) => ['d', d, 'task-made', agent] as const,
   /** Everything of this daemon, for a gap or a reconnect. */
   all: (d: string) => ['d', d] as const,
   resource: resourceKey,

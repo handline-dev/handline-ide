@@ -2,8 +2,12 @@
 // device code, opens its page in the browser (Google or GitHub there), and follows signin.status until the person approves it.
 import { useStore } from '@handline/app-react';
 import type { Methods } from '@handline/client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { why } from '#src/errors.ts';
+import { useData } from '#src/provider.ts';
+import { useRead } from '#src/read.ts';
+import { keyOf } from '#src/reads.ts';
 import { useWrite } from '#src/write.ts';
 
 type Pending = { user_code: string; verify_url: string; expires_at: string };
@@ -14,26 +18,27 @@ export type SignInState = 'checking' | 'out' | 'waiting' | 'in';
 
 const WAIT_S = 60;
 
+const SIGNED_IN: Status = { signed_in: true, email: null, owner: false, pending: null, error: null };
+
 const stateOf = (s: Status | null): SignInState => (!s ? 'checking' : s.signed_in ? 'in' : s.pending ? 'waiting' : 'out');
 
 export function useSignIn() {
   const store = useStore();
   const start = useWrite('signin.start');
-  const [status, setStatus] = useState<Status | null>(null);
+  const qc = useQueryClient();
+  const { daemon } = useData();
+  const read = useRead('signin.status', {});
+  // A daemon that cannot answer (an older one) leaves the link as it was.
+  const status: Status | null = read.data ? statusOf(read.data) : read.isError ? SIGNED_IN : null;
+  const setStatus = (s: Status) => qc.setQueryData(keyOf(daemon, 'signin.status'), s);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
-
   useEffect(() => {
     alive.current = true;
-    store.client.call('signin.status', {}).then(
-      (s) => alive.current && setStatus(statusOf(s)),
-      // A daemon that cannot answer (an older one) leaves the link as it was.
-      () => alive.current && setStatus({ signed_in: true, email: null, owner: false, pending: null, error: null }),
-    );
     return () => {
       alive.current = false;
     };
-  }, [store]);
+  }, []);
 
   const busy = useRef(false);
   const follow = async (until: number) => {

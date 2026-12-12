@@ -1,10 +1,10 @@
 import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
 import { commentLine, type TaskEvent } from '@handline/app-core/chat';
 import { usePreview } from '#src/ui/refs.tsx';
-import { useFeed, useNameOf, useTaskChanges, useTasks } from '@handline/app-data';
+import { useFeed, useNameOf, useTaskMade, useTasks } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
 import { clock } from '#src/format/time.ts';
@@ -174,28 +174,9 @@ function fromRow({
 }
 const assignee = (rows: HistoryRow[]) => rows.find((r) => r.field === 'assignee')?.now;
 
-/** Per agent, the task changes it made while this page is open, kept across chat switches. */
-const made = new Map<string, TaskEvent[]>();
-const heard = new Set<() => void>();
-const NONE: TaskEvent[] = [];
-const listen = (f: () => void) => {
-  heard.add(f);
-  return () => void heard.delete(f);
-};
-
 /** The task changes `agent` makes from now on: each task.changed is matched to its newest history row, and kept when the agent made it. */
 export function useTaskActivity(agent: string): TaskEvent[] {
   useFeed('tasks');
   const nameOf = useNameOf();
-  useTaskChanges((t, now) => {
-    const by = now[0].by;
-    const ev = fromRow({ task: t.id, title: t.title, rows: now, nameOf });
-    if (!ev) return;
-    const list = made.get(by) ?? [];
-    if (list.some((x) => x.key === ev.key)) return;
-    made.set(by, [...list, ev]);
-    for (const f of heard) f();
-  });
-  // Through the store's subscription: React Compiler caches a plain `made.get(agent)` by `agent`.
-  return useSyncExternalStore(listen, () => made.get(agent) ?? NONE);
+  return useTaskMade(agent, (t, now) => fromRow({ task: t.id, title: t.title, rows: now, nameOf }));
 }

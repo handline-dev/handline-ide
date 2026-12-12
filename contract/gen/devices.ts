@@ -464,7 +464,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 /** x-app-cache of each read (x-app in core.json). */
 export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "devices.list": {"resource": "devices", "feed": "devices"},
-  "signin.status": false,
+  "signin.status": {"resource": "signin", "feed": null},
   "app.state": false,
   "node.status": {"resource": "nodes", "feed": "nodes"},
   "node.forward": false,

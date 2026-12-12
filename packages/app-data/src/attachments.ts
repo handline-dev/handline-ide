@@ -1,5 +1,6 @@
 // Images on a message: the upload in chunks (attachment.put) and the read back (attachment.get). The functions take the client's `call`
 // so they run in a test with no React; the hook draws the result as an object URL kept per image.
+import { useRead } from '#src/read.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { RpcError, type Attachment } from '@handline/client';
 import { useStore } from '@handline/app-react';
@@ -360,17 +361,8 @@ export function useReadAttachment(): (id: string) => Promise<Blob> {
 /** A file of a folder attachment, as attachment.files lists it. */
 export type FolderFile = { path: string; name: string; mime: string; size: number };
 
-/** A folder's files, read once while it shows; null until then, empty when the read fails. */
+/** A folder's files; null until read, empty when the read fails. */
 export function useFolderFiles(id: string): FolderFile[] | null {
-  const { client } = useStore();
-  const [files, setFiles] = useState<FolderFile[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    (client.call('attachment.files', { id }) as Promise<{ files: FolderFile[] }>).then(
-      (r) => live && setFiles(r.files),
-      () => live && setFiles([]),
-    );
-    return () => void (live = false);
-  }, [client, id]);
-  return files;
+  const r = useRead('attachment.files', { id });
+  return r.isError ? [] : (r.data?.files ?? null);
 }

@@ -18,7 +18,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `attachment.put` | member | yes | `name`, `mime`, `bytes`, `offset?`, `upload?`, `data`, `folder?`, `rel_path?`, `request_id` | `Accepted & {upload, received, attachment}` | `refused`, `not_found`, `bad_request` | role, limit | decided: attach image |
 | `attachment.folder` | member | yes | `name`, `request_id` | `Accepted & {attachment}` | `refused`, `bad_request` | role, limit | decided: attach folder |
 | `attachment.get` | member |  | `id`, `path?`, `thumb?`, `offset?` | `{mime, bytes, offset, data, done}` | `refused`, `not_found`, `bad_request` | role | not cached |
-| `attachment.files` | member |  | `id` | `{files}` | `refused`, `not_found`, `bad_request` | role | not cached |
+| `attachment.files` | member |  | `id` | `{files}` | `refused`, `not_found`, `bad_request` | role | `attachment-files` by id, snapshot |
 | `attachment.remove` | owner | yes | `id`, `dry_run?`, `request_id` | `Accepted & {removed_from}` | `refused`, `not_found`, `bad_request` | role | decided: delete the photo |
 | `inbox.list` | agent |  | `unread?`, `kind?`, `agent?`, `before?`, `limit?`, `wait_s?` | `{items, more} & ReadCursor` |  |  | `inbox`, fed by inbox |
 | `inbox.queue` | agent |  | `whose?`, `all?`, `since?`, `wait_s?` | `{whose, newest, head, fresh_held, on_hold, history, waiting, lines, dealt}` | `refused`, `bad_request` | listing | not cached |
