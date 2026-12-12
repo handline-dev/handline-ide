@@ -404,6 +404,9 @@ func TestARunnersReadingsHoldItsAccountsToTheirWalls(t *testing.T) {
 	meter.readings = map[string]*usage.Reading{"alpha": at("alpha", now-10, 50), "beta": at("beta", now-10, 99)}
 	spent, limit := 3.5, 50.0
 	meter.readings["beta"].Extra = &usage.Extra{On: true, Cap: &limit, Spent: &spent, Currency: "USD"}
+	if err := r.SendBeat(); err != nil { // its answer names the folders this runner reads, the ones logged in now
+		t.Fatal(err)
+	}
 	for range 3 {
 		r.MeterOne(t.Context())
 	}

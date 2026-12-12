@@ -54,6 +54,8 @@ type Registry struct {
 	AccountFor func(email, name string, add bool) (string, error)
 	// Reading, when set, is told each board account's reading a runner's heartbeat carries: the newest of every machine's stands.
 	Reading func(account string, r runner.BeatReading)
+	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too.
+	Polled func(account string) bool
 	// Self is the master's own node id; Version the master's Handline version, which a runner's must be to take work ("" takes any).
 	Self, Version string
 	// Build, when set, is the master's own build, which a runner of its platform on another version is offered (node.build.read).

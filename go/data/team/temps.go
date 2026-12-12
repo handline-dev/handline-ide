@@ -81,20 +81,7 @@ func nextTempNumber(q db.Q, ws int64, name string) (int, error) {
 }
 
 func agentColumns(q db.Q) ([]string, error) {
-	rows, err := q.Query("SELECT name FROM pragma_table_info('agents')")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var c string
-		if err := rows.Scan(&c); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+	return textColumn(q, "SELECT name FROM pragma_table_info('agents')")
 }
 
 // Temps are the temps on the roster, by key, each with the key of the agent it was hired from.

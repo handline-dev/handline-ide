@@ -17,8 +17,8 @@ func newPoller(ctx context.Context, cfg Config, uenv *usage.Env, q db.Q) *usagep
 	accounts := team.Accounts{Home: cfg.Home}
 	rec := &lifecycle.Recoverer{Home: cfg.Home, Ports: recoverPorts{ctx: ctx, home: cfg.Home, meter: meter, env: uenv, accounts: accounts,
 		q: q, now: nowOf(cfg.Now)}}
-	return &usagepoll.Poller{DB: q, Env: uenv, Home: cfg.Home, Meter: meter, Recover: rec.Recover, LoggedIn: accounts.LoggedIn,
-		Now: func() int64 { return nowOf(cfg.Now)().Unix() }, Log: cfg.Log}
+	board := &usagepoll.Board{DB: q, Env: uenv, Home: cfg.Home, Recoverer: rec.Recover, Login: accounts.LoggedIn, Log: cfg.Log}
+	return &usagepoll.Poller{State: board, Meter: meter, Now: func() int64 { return nowOf(cfg.Now)().Unix() }, Log: cfg.Log}
 }
 
 // recoverPorts is lifecycle.RecoverPorts over the meter, the usage readings and the accounts.
