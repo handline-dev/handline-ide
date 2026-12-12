@@ -154,7 +154,9 @@ func (r *Runner) Beat() map[string]any {
 	for _, n := range rss {
 		b.Load.AgentsRSS += n
 	}
-	b.Load.CPU, b.Load.AgentsCPU, _ = r.procs.Busy()
+	if cpu, agents, ok := r.procs.Busy(); ok {
+		b.Load.CPU, b.Load.AgentsCPU = &cpu, &agents
+	}
 	for a, s := range sessions {
 		b.Sessions = append(b.Sessions, BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)})
 	}

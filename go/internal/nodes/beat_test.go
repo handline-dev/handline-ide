@@ -370,7 +370,7 @@ func TestARunnersBusyShareIsItsHourOfBeats(t *testing.T) {
 	if _, ok := r.BusyHour("n1", t0); ok {
 		t.Fatal("a share before any beat")
 	}
-	beat := func(at time.Time, pct float64) { r.Hear("n1", runner.Beat{Load: runner.Load{CPU: pct}}, at) }
+	beat := func(at time.Time, pct float64) { r.Hear("n1", runner.Beat{Load: runner.Load{CPU: new(pct)}}, at) }
 	beat(t0, 10)
 	beat(t0.Add(10*time.Second), 30) // same minute: 20
 	beat(t0.Add(40*time.Minute), 80) // offline in between
@@ -382,6 +382,27 @@ func TestARunnersBusyShareIsItsHourOfBeats(t *testing.T) {
 	}
 	if _, ok := r.BusyHour("n1", t0.Add(101*time.Minute)); ok {
 		t.Fatal("a share with no beat in the hour")
+	}
+}
+
+// A heartbeat with no CPU reading (a runner that has none yet, or one older than the field) adds nothing to the hour, where it once
+// counted as idle; a node with only such beats has no share at all.
+func TestABeatWithNoCPUReadingLeavesTheHourAsItWas(t *testing.T) {
+	r := registry(t)
+	t0 := time.Unix(1_000_020, 0)
+	r.Hear("n2", runner.Beat{}, t0)
+	if _, ok := r.BusyHour("n2", t0); ok {
+		t.Fatal("a share from beats with no reading")
+	}
+	r.Hear("n1", runner.Beat{Load: runner.Load{CPU: new(80.0)}}, t0)
+	r.Hear("n1", runner.Beat{}, t0.Add(10*time.Second))
+	r.Hear("n1", runner.Beat{}, t0.Add(time.Minute))
+	now := t0.Add(2 * time.Minute)
+	if got, ok := r.BusyHour("n1", now); !ok || got != 80 {
+		t.Fatalf("share = %v %v, want 80", got, ok)
+	}
+	if got := r.MinutesAtOrOver("n1", now, 50); got != 1 {
+		t.Fatalf("minutes at or over 50 = %d, want 1", got)
 	}
 }
 

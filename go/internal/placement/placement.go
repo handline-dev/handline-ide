@@ -317,7 +317,7 @@ func (p *Placer) room(node string) (Room, error) {
 		measured = r.Sessions
 	} else {
 		b, _, _ := p.Reg.Heard(node)
-		r = Room{Cores: b.Load.Cores, CPU: b.Load.CPU, AgentsCPU: b.Load.AgentsCPU, AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree, RAMTotal: b.Load.RAMTotal}
+		r = Room{Cores: b.Load.Cores, CPU: orIdle(b.Load.CPU), AgentsCPU: orIdle(b.Load.AgentsCPU), AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree, RAMTotal: b.Load.RAMTotal}
 		if err := p.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM node_sessions WHERE node = ?", node).Scan(&r.Sessions); err != nil {
 			return r, err
 		}
@@ -395,4 +395,12 @@ func (p *Placer) log(format string, a ...any) {
 	if p.Log != nil {
 		p.Log(format, a...)
 	}
+}
+
+// orIdle is a heartbeat's CPU figure, 0 (idle) when it carries no reading.
+func orIdle(pct *float64) float64 {
+	if pct == nil {
+		return 0
+	}
+	return *pct
 }

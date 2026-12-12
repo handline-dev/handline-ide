@@ -316,7 +316,7 @@ export interface DevicesMethods {
   platform?: string;
   /** The machine's boot: another one means it restarted. */
   boot?: string;
-  /** cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them. */
+  /** cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them. cpu_pct and agents_cpu_pct are absent when the runner has no reading yet. */
   load?: { [key: string]: unknown };
   /** Each session it holds: agent and handle. */
   sessions?: { [key: string]: unknown }[];
