@@ -65,7 +65,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
     turn: merged((d) => d.turn),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
-  // The task view shows beside the list only from 48rem (@3xl); narrower, a chosen row takes the list's place, with a way back.
+  // The task view shows beside the list only from 48rem; narrower, a chosen row takes the list's place, with a way back. This one
+  // measure decides both columns: a CSS container query beside it reads the unrounded width and could hide the detail it makes room for.
   const box = useRef<HTMLDivElement>(null);
   // The list's width beside the task, dragged on the handle between them; kept with the tab.
   const [listWidth, setListWidth] = useTabState('list-width', 416);
@@ -230,7 +231,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
           label="Resize the list"
         />
       )}
-      <div className={`min-w-0 flex-1 flex-col @3xl:flex ${alone ? 'flex' : 'hidden'}`}>
+      <div className={`min-w-0 flex-1 flex-col ${split || alone ? 'flex' : 'hidden'}`}>
         {alone && shown === null && <BackToList onBack={close} />}
         <InCluster id={shownIn}>
           <DetailOpens>
