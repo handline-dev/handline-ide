@@ -363,9 +363,16 @@ func (p *Placer) needOf(agent string) (need, error) {
 	}
 	var ws sql.NullInt64
 	var machine, vendor sql.NullString
-	err = p.DB.QueryRowContext(context.Background(),
-		"SELECT a.workspace, w.machine, a.vendor FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace WHERE a.id = ?", id).
-		Scan(&ws, &machine, &vendor)
+	of, err := paths.KnowsAs(p.DB, key) // a temp runs its agent's vendor
+	if err != nil {
+		return n, err
+	}
+	_, ofID, ok := actor.Parse(of)
+	if !ok {
+		return n, fmt.Errorf("%s is not an agent's key", of)
+	}
+	err = p.DB.QueryRowContext(context.Background(), "SELECT a.workspace, w.machine, s.vendor FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace "+
+		"LEFT JOIN agents s ON s.id = ? WHERE a.id = ?", ofID, id).Scan(&ws, &machine, &vendor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, nil
 	}

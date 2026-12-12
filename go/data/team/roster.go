@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -69,6 +70,24 @@ var settingKinds = map[string]byte{
 	"compact_at_task_end":    'b', "compact_now_stops_turn": 'b', "no_silence_reminder": 'b',
 	"lean_prompt": 'b', ScreenFixLinesKey: 'i', ScreenFixKnownFoldersKey: 'b', "cost_ask_times": 'i',
 	"look": 's', "screen_give_back_s": 'i',
+}
+
+// seatOwn are the settings a temp keeps on its own row: its look, which the daemon matches to its agent's (AssignLooks), and its
+// schedules, which it never has, since its agent's would run twice. Every other setting of a temp is its agent's, read and written on the
+// agent's row, so a change to the agent reaches the temp's next session.
+var seatOwn = []string{"look", "schedules"}
+
+// settingsID is the id of the row that holds the settings of the agent of row id: the agent a temp was hired from, else id itself.
+func settingsID(q db.Q, id int64) (int64, error) {
+	from, err := paths.HiredFrom(q, actor.Key(actor.Agent, id))
+	if err != nil || from == "" {
+		return id, err
+	}
+	_, of, ok := actor.Parse(from)
+	if !ok {
+		return 0, fmt.Errorf("%s is not an agent's key", from)
+	}
+	return of, nil
 }
 
 // settingKeys is settingKinds' keys in order, for the SELECT.
@@ -182,11 +201,21 @@ func (r *Roster) read(name string) (Config, error) {
 	if at.id == 0 {
 		return nil, &NotRegistered{name}
 	}
-	vals := make([]any, len(settingKeys))
-	for i := range settingKeys {
-		vals[i] = new(any)
+	from, err := settingsID(r.DB, at.id)
+	if err != nil {
+		return nil, err
 	}
-	if err := r.DB.QueryRow("SELECT "+strings.Join(settingKeys, ", ")+" FROM agents WHERE id = ?", at.id).Scan(vals...); err != nil {
+	vals := make([]any, len(settingKeys))
+	cols := make([]string, len(settingKeys))
+	for i, k := range settingKeys {
+		vals[i] = new(any)
+		cols[i] = "s." + k
+		if slices.Contains(seatOwn, k) {
+			cols[i] = "a." + k
+		}
+	}
+	if err := r.DB.QueryRow("SELECT "+strings.Join(cols, ", ")+" FROM agents a JOIN agents s ON s.id = ? WHERE a.id = ?", from, at.id).
+		Scan(vals...); err != nil {
 		return nil, err
 	}
 	cfg := Config{"name": name}
@@ -247,8 +276,14 @@ func (r *Roster) set(q db.Q, at row, set []yamlcompat.Pair) error {
 		if err != nil {
 			return err
 		}
+		id := at.id
+		if !slices.Contains(seatOwn, kv.Key) {
+			if id, err = settingsID(q, at.id); err != nil {
+				return err
+			}
+		}
 		// kv.Key is one of settingKinds', never input text.
-		if _, err := q.Exec("UPDATE agents SET "+kv.Key+" = ? WHERE id = ?", v, at.id); err != nil {
+		if _, err := q.Exec("UPDATE agents SET "+kv.Key+" = ? WHERE id = ?", v, id); err != nil {
 			return err
 		}
 	}
