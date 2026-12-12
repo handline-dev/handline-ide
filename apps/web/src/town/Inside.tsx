@@ -89,6 +89,8 @@ type Props = {
   shown?: Density;
   /** The offices to visit from here; `back` in it: this one is being visited, so it only shows. */
   visits?: Visits;
+  /** The room is first drawn. */
+  onShown?: () => void;
 };
 
 export function Inside(props: Props) {
@@ -178,6 +180,7 @@ function InRoom({
   visits,
   t,
   onDone,
+  onShown,
 }: Props & { crowd: Crowd; office: Office; drawn: Drawn; held: KeptOffice | null; editing: Held | null; t: number; onDone: () => void }) {
   const [pane, [pw, ph]] = useSize();
   // Arranged, the people fade and the camera tilts down to the floor's squares at the room's middle (tilt.ts); `seen` is the room as
@@ -346,6 +349,7 @@ function InRoom({
                     off={off}
                     onPoint={t === 0 ? pointAtRoom : undefined}
                     onPress={a && tilt.pitch !== null ? pressOf(a, seen.ground.toFloor) : undefined}
+                    onShown={onShown}
                   >
                     <Layer drawn={seen} scale={scale} shown={shown}>
                       <FloorCursor at={cursor.at} />

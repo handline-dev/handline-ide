@@ -33,6 +33,8 @@ import { TourNote } from '#src/town/TourNote.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 
 const MAX_CARS = 8;
+/** The longest the city stays over an office gone into, waiting for its room to be drawn. */
+const COVER_MS = 2000;
 /** Whose another cluster's building is: its name, as the sidebar says it. */
 const placeOf = (a: Away) => (a.online ? a.name : `${a.name} · offline`);
 const statusOf = (h: House) => (h.working ? `${h.working} of ${h.people.length} at work` : 'Lights off');
@@ -113,6 +115,22 @@ export function TownTab() {
     return look && <Face look={look} />;
   };
   const house = picked === HQ ? hq : picked ? houseOf(picked) : undefined;
+  // Gone into an office from the city, the city stays over it till the room is first drawn, so the pane never shows empty in between.
+  // Only a city on screen covers: one it would be drawn anew for (from the tour, or a building still being read) shows nothing sooner.
+  const onCity = read && !touring && picked === null;
+  const [was, setWas] = useState({ picked, onCity });
+  const [entering, setEntering] = useState<string | null>(null);
+  if (was.picked !== picked || was.onCity !== onCity) {
+    setWas({ picked, onCity });
+    if (was.picked !== picked) setEntering(was.onCity ? picked : null);
+  }
+  const covered = !!house && entering === house.key;
+  // A room that is never drawn (its read or its drawing fails) does not keep the city up.
+  useEffect(() => {
+    if (entering === null) return;
+    const t = setTimeout(() => setEntering(null), COVER_MS);
+    return () => clearTimeout(t);
+  }, [entering]);
   const working = houses.reduce((n, h) => n + h.working, 0);
   // The tour is offered once, by a note over the city while the founder has teams; never forced.
   const [toured, setToured] = usePersisted('town-toured', TOURED_AT_FIRST);
@@ -194,32 +212,46 @@ export function TownTab() {
               <Tour onDone={() => setTouring(false)} />
             ) : !read ? (
               <div className="min-h-0 flex-1" />
-            ) : house ? (
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <InHouse house={house}>
-                  {(own) => (
-                    <Inside key={house.key} house={own} cameIn={left === house.key} onBack={backToTown} visits={visitsFrom(house.key)} />
-                  )}
-                </InHouse>
-              </div>
             ) : (
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <InBar side="left">
-                  <span className="px-1 font-medium">Town</span>
-                </InBar>
-                <div ref={pane} className="relative flex min-h-0 flex-1">
-                  <CityView
-                    city={city}
-                    cars={Math.min(working, MAX_CARS)}
-                    signs={signs}
-                    left={left}
-                    onEnter={enter}
-                    onMade={(name) => setMade({ name })}
-                  />
-                  {!toured && town.houses.length > 0 && (
-                    <TourNote teams={town.houses.length} onLook={lookAround} onClose={() => setToured(true)} />
-                  )}
-                </div>
+              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                {house && (
+                  <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${covered ? 'isolate' : ''}`}>
+                    <InHouse house={house}>
+                      {(own) => (
+                        <Inside
+                          key={house.key}
+                          house={own}
+                          cameIn={left === house.key}
+                          onBack={backToTown}
+                          visits={visitsFrom(house.key)}
+                          onShown={() => setEntering(null)}
+                        />
+                      )}
+                    </InHouse>
+                  </div>
+                )}
+                {(!house || covered) && (
+                  <div inert={covered} className={covered ? 'absolute inset-0 z-10 flex flex-col' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
+                    {!covered && (
+                      <InBar side="left">
+                        <span className="px-1 font-medium">Town</span>
+                      </InBar>
+                    )}
+                    <div ref={pane} className="relative flex min-h-0 flex-1">
+                      <CityView
+                        city={city}
+                        cars={Math.min(working, MAX_CARS)}
+                        signs={signs}
+                        left={left}
+                        onEnter={enter}
+                        onMade={(name) => setMade({ name })}
+                      />
+                      {!covered && !toured && town.houses.length > 0 && (
+                        <TourNote teams={town.houses.length} onLook={lookAround} onClose={() => setToured(true)} />
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </ListOr>

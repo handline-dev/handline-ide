@@ -108,13 +108,22 @@ function paint({
   return drawn;
 }
 
-/** The office on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
-export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
+/** The front wall's see-through, a step further toward `goal` at `now`; true while it is still on its way. */
+function fadeOf(wall: { alpha: number; at: number }, goal: number, now: number) {
+  const step = (now - wall.at) / FADE_MS;
+  wall.at = now;
+  wall.alpha = wall.alpha < goal ? Math.min(goal, wall.alpha + step) : Math.max(goal, wall.alpha - step);
+  return wall.alpha !== goal;
+}
+
+/** The office on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing; `shown`, once, when
+ *  the room is first on it. */
+export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void, shown?: () => void) {
   const renderer = rendererOf(1, 1, canvas);
   // three.js only ever draws the office into pictures, which take it unconverted: its shaders compiled ahead are then the ones it draws with.
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const gl = renderer.getContext() as WebGL2RenderingContext;
-  let [frame, gone] = [0, false];
+  let [frame, gone, first] = [0, false, true];
   /** The wait for a person's next frame, while nothing else moves. */
   let later: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {
@@ -154,14 +163,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   const builds = buildsOf({ renderer, gone: () => gone, shown: schedule });
   const wall = { alpha: 1, at: 0 };
 
-  /** The front wall's see-through, a step further toward where it is going; true while it is still on its way. */
-  const fade = (now: number) => {
-    const goal = look.seeThrough ? SEE_THROUGH : 1;
-    const step = (now - wall.at) / FADE_MS;
-    wall.at = now;
-    wall.alpha = wall.alpha < goal ? Math.min(goal, wall.alpha + step) : Math.max(goal, wall.alpha - step);
-    return wall.alpha !== goal;
-  };
+  const fade = (now: number) => fadeOf(wall, look.seeThrough ? SEE_THROUGH : 1, now);
 
   /** `b`'s room and front wall drawn again by three.js where the camera, the door, the wall's rows or the time of day moved. */
   const drawRoom = (b: Built, eye: number) => {
@@ -209,6 +211,10 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     if (!built || !passes || built.plan !== plan) return;
     drawRoom(built, eye);
     if (drawCanvas(built, now)) schedule();
+    if (first) {
+      first = false;
+      shown?.();
+    }
   }
 
   const drawSoon = soonOf(

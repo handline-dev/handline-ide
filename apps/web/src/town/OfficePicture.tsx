@@ -5,6 +5,7 @@ import {
   createContext,
   use,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -39,6 +40,7 @@ export function OfficePicture({
   off,
   onPoint,
   onPress,
+  onShown,
   children,
 }: {
   drawn: Drawn;
@@ -52,14 +54,17 @@ export function OfficePicture({
   /** Instead, while the office is arranged: the pointer pressed, moved, let go or lost, at that pixel (null off the picture); pressed,
    *  with the kept layout's piece under it (null none). */
   onPress?: (what: 'down' | 'move' | 'up' | 'cancel', at: [number, number] | null, piece: string | null) => void;
+  /** The room is first drawn on the canvas. */
+  onShown?: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [gl, setGl] = useState<OfficeGL | null>(null);
   // A graphics context the page took away is not given back: a new canvas gets a new one.
   const [life, setLife] = useState(0);
+  const shown = useEffectEvent(() => onShown?.());
   useLayoutEffect(() => {
-    const made = ref.current && officeGLOf(ref.current, () => setLife((n) => n + 1));
+    const made = ref.current && officeGLOf(ref.current, () => setLife((n) => n + 1), shown);
     setGl(made);
     return () => made?.dispose();
   }, [life]);
