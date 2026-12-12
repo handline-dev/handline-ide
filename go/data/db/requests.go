@@ -149,7 +149,7 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	case n.Notice:
 		notice = 1
 	}
-	landed := (notice != nil || n.Target == actor.OwnerKey && n.Kind == "say") && state == "queued"
+	landed := (notice != nil || actor.IsPerson(n.Target) && n.Kind == "say") && state == "queued"
 	if landed || state == "done" {
 		state = Landed
 	}
@@ -366,10 +366,10 @@ func IDs(q Q, query string, args ...any) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// MarkRead records that the founder has these in front of him, once.
-func MarkRead(q Q, rids []int64) error {
+// MarkRead records that person has in front of them each of these that is to them, once.
+func MarkRead(q Q, person string, rids []int64) error {
 	for _, id := range rids {
-		if _, err := q.Exec("UPDATE requests SET read_at = COALESCE(read_at, ?) WHERE id = ? AND target = ?", Now(), id, actor.OwnerKey); err != nil {
+		if _, err := q.Exec("UPDATE requests SET read_at = COALESCE(read_at, ?) WHERE id = ? AND target = ?", Now(), id, person); err != nil {
 			return err
 		}
 	}
@@ -393,9 +393,9 @@ type NoticeWaiting struct {
 	Since int64
 }
 
-// AgentsWithNotices is every agent but the founder with a landed notice not yet shown, by agent, with when its oldest landed.
+// AgentsWithNotices is every agent with a landed notice not yet shown, by agent, with when its oldest landed.
 func AgentsWithNotices(q Q) ([]NoticeWaiting, error) {
-	rows, err := q.Query("SELECT target, MIN(landed_at) FROM requests WHERE notice >= 1 AND state = 'landed' AND delivered_at IS NULL AND target != ? GROUP BY target ORDER BY target", actor.OwnerKey)
+	rows, err := q.Query("SELECT target, MIN(landed_at) FROM requests WHERE notice >= 1 AND state = 'landed' AND delivered_at IS NULL AND NOT " + actor.PersonSQL("target") + " GROUP BY target ORDER BY target")
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +505,7 @@ func MarkDelivered(q Q, rid int64) (bool, error) {
 			return false, err
 		}
 	}
-	if target == actor.OwnerKey { // the founder has no transcript to land in: drawn is delivered
+	if actor.IsPerson(target) { // a person has no transcript to land in: drawn is delivered
 		return true, StampTaskDelivered(q, rid)
 	}
 	return true, holdDelivered(q, rid, target)
@@ -550,7 +550,7 @@ func MarkLanded(q Q, rid int64) error {
 	if err := StampTaskDelivered(q, rid); err != nil {
 		return err
 	}
-	res, err := q.Exec("UPDATE requests SET state = 'landed', state_at = ? WHERE id = ? AND state = 'queued' AND target != ?", now, rid, actor.OwnerKey)
+	res, err := q.Exec("UPDATE requests SET state = 'landed', state_at = ? WHERE id = ? AND state = 'queued' AND NOT "+actor.PersonSQL("target"), now, rid)
 	if err != nil {
 		return err
 	}
@@ -628,10 +628,10 @@ func SendNowPending(q Q, target string) ([]*Request, error) {
 		" AND (send_now IS NOT NULL OR kind = 'say') AND delivered_at IS NULL ORDER BY COALESCE(send_now, ts), id", target)
 }
 
-// FounderPending is the founder's requests to target not yet shown to it, oldest first.
+// FounderPending is people's requests to target not yet shown to it, oldest first.
 func FounderPending(q Q, target string) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND requester = ? AND NOT "+leftoverDelivery+
-		" AND state = 'queued' AND delivered_at IS NULL ORDER BY queue_order, id", target, actor.OwnerKey)
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND "+actor.PersonSQL("requester")+" AND NOT "+leftoverDelivery+
+		" AND state = 'queued' AND delivered_at IS NULL ORDER BY queue_order, id", target)
 }
 
 // FollowupsPending is the requests to target that reply in the thread of its open head.
@@ -658,8 +658,8 @@ func closeWhere(q Q, rid int64, state, verdict, and string) (bool, error) {
 	}
 	// State landed carries landed_at: a typed row closed before the sweep confirmed it landed by its typing, so a reply since counts as its answer.
 	res, err := q.Exec("UPDATE requests SET state = ?1, state_at = ?2, queue_order = NULL, "+
-		"landed_at = CASE WHEN ?1 = 'landed' AND target != ?3 THEN COALESCE(landed_at, typed_at) ELSE landed_at END "+
-		"WHERE id = ?4 AND state = 'queued'"+and, stored, Now(), actor.OwnerKey, rid)
+		"landed_at = CASE WHEN ?1 = 'landed' AND NOT "+actor.PersonSQL("target")+" THEN COALESCE(landed_at, typed_at) ELSE landed_at END "+
+		"WHERE id = ?3 AND state = 'queued'"+and, stored, Now(), rid)
 	if err != nil {
 		return false, err
 	}

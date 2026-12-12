@@ -1,7 +1,6 @@
 package tick
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"sort"
@@ -10,7 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // Result is one tick: when it ran and what it did.
@@ -167,8 +166,10 @@ func compactAsked(q db.Q, agent string) string {
 	if h := must(db.LatestHandoff(q, agent)); h != nil && h.Updated > at {
 		return ""
 	}
-	by, _ := payload["by"].(string)
-	return cmp.Or(by, actor.OwnerKey)
+	if by, _ := payload["by"].(string); by != "" {
+		return by
+	}
+	return must(addr.OwnerOf(q, agent))
 }
 
 // handOff performs the handoff trig fired, to dest when it is set, stalls an agent whose recovery keeps failing, and starts the next
@@ -327,13 +328,15 @@ func (t *Tick) Run() (Result, error) {
 	// A handoff past its deadline must fail here, not only at startup.
 	actions = append(actions, t.Reconcile.ExpireHandoffs(q)...)
 
-	// The human is no agent, so no per-agent delivery checks the edges of what agents wrote to them.
-	t.guarded(actor.OwnerKey, func() error {
-		if err := t.Delivery.EnforceEdges(q, actor.OwnerKey); err != nil {
-			return fmt.Errorf("edge check failed: %w", err)
-		}
-		return nil
-	})
+	// A person is no agent, so no per-agent delivery checks the edges of what agents wrote to them.
+	for _, person := range must(db.People(q)) {
+		t.guarded(person, func() error {
+			if err := t.Delivery.EnforceEdges(q, person); err != nil {
+				return fmt.Errorf("edge check failed: %w", err)
+			}
+			return nil
+		})
+	}
 
 	for _, agent := range t.Host.Agents() {
 		var err error

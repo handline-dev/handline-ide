@@ -26,7 +26,9 @@ func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 		}
 		return fmt.Sprint(r["result"].(map[string]any)["said"])
 	}
-	request := func(tid int) int { return count(t, db, fmt.Sprintf("SELECT COALESCE(request, 0) FROM tasks WHERE id = %d", tid)) }
+	request := func(tid int) int {
+		return count(t, db, fmt.Sprintf("SELECT COALESCE(request, 0) FROM tasks WHERE id = %d", tid))
+	}
 	for _, c := range []struct {
 		tid          int
 		params, want string
@@ -39,7 +41,7 @@ func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 		{2, `"request":5,`, "refused: T5 serves no founder request", 0},
 		{2, `"request":9,`, "refused: there is no T9", 0},
 		{2, `"request":1,"no_request":true,`, "bad_request: no_request and request together", 0},
-		{3, `"request":1,`, "only its opener or the founder", 0},
+		{3, `"request":1,`, "only its opener or a person", 0},
 		{4, `"no_request":true,`, "serves its parent T1's request", 1},
 		{6, `"no_request":true,`, "has sub-tasks", 1},
 	} {

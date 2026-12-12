@@ -81,7 +81,7 @@ func (e *Env) requestRead(c *rpc.Conn, params map[string]any) (any, error) {
 	waited, _ := rpc.AsInt(params["wait_s"])
 	shown := waited == 0 || r.str("state") != "queued"
 	if shown && c.Caller.Kind == "person" { // not a paired device: hl read opens a request only at the founder's own shell
-		if err := db.MarkRead(e.DB, []int64{id}); err != nil {
+		if err := db.MarkRead(e.DB, c.Caller.Actor(), []int64{id}); err != nil {
 			return nil, err
 		}
 	}

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 )
 
 // The founder's requests: the tasks they opened (a message made a request, or a task of their own for a lead). A message that is not a task
@@ -49,12 +48,12 @@ const (
 	endedSQL = "(discarded_by IS NOT NULL AND discarded_at >= ? OR discarded_by IS NULL AND done_evidence IS NOT NULL AND done_at >= ?)"
 )
 
-// decidedNew is the tasks the founder decided on that ended in the window and that they have not seen since: ended after the floor and
+// decidedNew is the tasks the person the reads are for decided on that ended in the window and that they have not seen since: ended after the floor and
 // after their mark.
 func (e *Env) decidedNew(clock int64) (map[int64]bool, error) {
 	since := clock - requestWindowS
 	rows, err := query(e.DB, "SELECT id, "+endedAt+" FROM tasks WHERE id IN (SELECT "+eventTask+" FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND "+
-		decisionSQL+") AND "+endedSQL, actor.OwnerKey, since, since)
+		decisionSQL+") AND "+endedSQL, e.person(), since, since)
 	if err != nil {
 		return nil, err
 	}

@@ -10,8 +10,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -151,7 +151,7 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 		return fmt.Sprintf("no task T%d", tid), "", nil
 	}
 	reshape := title != nil || priority != nil || estimate != nil || timeoutS != nil || body != nil || evidence != nil
-	if owner != nil && *owner != t.Owner && *owner != actor.OwnerKey {
+	if owner != nil && *owner != t.Owner && !actor.IsPerson(*owner) {
 		if why, err := undeliverable(tx, t, *owner, home); err != nil || why != "" {
 			return why, "", err
 		}
@@ -188,8 +188,8 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 		if text == "" {
 			return fmt.Sprintf("a done task keeps a result - an empty one would reopen T%d", tid), "", nil
 		}
-		if by != actor.OwnerKey { // merge tooling lands a PR on this text: an agent adds a comment, it does not rewrite the result
-			return fmt.Sprintf("only the founder can change the result of a done task; add a comment to T%d instead", tid), "", nil
+		if !actor.IsPerson(by) { // merge tooling lands a PR on this text: an agent adds a comment, it does not rewrite the result
+			return fmt.Sprintf("only a person can change the result of a done task; add a comment to T%d instead", tid), "", nil
 		}
 		if text != strings.TrimSpace(t.DoneEvidence.String) {
 			newEvidence = &text
@@ -206,8 +206,8 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 	}
 	var newReporter *string
 	if reporter != nil && *reporter != t.reporter() {
-		if *reporter != actor.OwnerKey && !contains(paths.ListAgents(home), *reporter) {
-			return "no agent named " + *reporter, "", nil
+		if ok, err := assignable(tx, home, *reporter); err != nil || !ok {
+			return "no agent named " + *reporter, "", err
 		}
 		newReporter = reporter
 		changes = append(changes, change{key: "reporter", old: t.reporter(), new: *reporter})
@@ -380,7 +380,7 @@ func saidAs(key string) string {
 // editMethod is task.edit: every part in one transaction, so a later refusal undoes the earlier parts.
 func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
-		req, err := editParams(p, home)
+		req, err := editParams(c.Server().DB, p, home)
 		if err != nil {
 			return nil, err
 		}

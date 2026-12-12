@@ -10,6 +10,7 @@ import (
 type Choice struct {
 	Yes, Always      bool
 	Note, Answer, By string
+	Who              string // the key of who answered
 }
 
 // Answer answers the question of block blockID with choice. Only the questions a call waits on are answered here (the hook's, or a Chat

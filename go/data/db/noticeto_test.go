@@ -1,33 +1,29 @@
 package db
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/handline/handline/go/kit/actor"
-)
-
-func TestANoticeGoesToTheAgentThatOpenedTheTaskElseTheFounder(t *testing.T) {
+func TestANoticeGoesToTheAgentThatOpenedTheTaskElseNoOne(t *testing.T) {
 	for _, c := range []struct {
 		name, opener, about, want string
 	}{
 		{"an agent opened it", "amy", "bob", "amy"},
-		{"the agent it is about opened it", "bob", "bob", actor.OwnerKey},
-		{"the founder opened it", actor.OwnerKey, "bob", actor.OwnerKey},
-		{"nobody is on record", "", "bob", actor.OwnerKey},
+		{"the agent it is about opened it", "bob", "bob", ""},
+		{"a person opened it", "p2", "bob", ""},
+		{"nobody is on record", "", "bob", ""},
 	} {
 		if got := NoticeTo(&Task{OpenedBy: c.opener}, c.about); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
-	if got := NoticeTo(nil, "bob"); got != actor.OwnerKey {
+	if got := NoticeTo(nil, "bob"); got != "" {
 		t.Errorf("no task: %q", got)
 	}
 }
 
 func TestANoticeAboutAnAgentGoesToTheOpenerOfTheOldestTaskWaitingForIt(t *testing.T) {
 	q := open(t)
-	if to, tid, err := AgentNoticeTo(q, "bob"); err != nil || to != actor.OwnerKey || tid != 0 {
-		t.Fatalf("nothing waits for bob: the founder, %q %d %v", to, tid, err)
+	if to, tid, err := AgentNoticeTo(q, "bob"); err != nil || to != "" || tid != 0 {
+		t.Fatalf("nothing waits for bob: no one, %q %d %v", to, tid, err)
 	}
 	for _, s := range []string{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'done', 'bob', 'cat', 1), (2, 'old', 'bob', 'amy', 2), (3, 'new', 'bob', 'cat', 3)",

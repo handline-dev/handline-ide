@@ -820,17 +820,10 @@ func (d *Daemon) nodeOfDevice(device string) (string, error) {
 	return node, err
 }
 
-// ensureOwner is the first start's owner, and the check that it is actor.OwnerKey, the key phase 1 writes for the person: a home whose
-// owner is another key would have writes go to no one, so the daemon does not start on it.
+// ensureOwner is the first start's owner.
 func ensureOwner(db *sql.DB, ownerName func() string) error {
-	k, err := actor.EnsureOwner(db, ownerName)
-	if err != nil {
-		return err
-	}
-	if k != actor.OwnerKey {
-		return fmt.Errorf("the owner of this home is %s, not %s: this daemon writes the person as %s, so it does not start here", k, actor.OwnerKey, actor.OwnerKey)
-	}
-	return nil
+	_, err := actor.EnsureOwner(db, ownerName)
+	return err
 }
 
 // keepOwnNode writes this machine's row in nodes at start, under its node id (made the first time).

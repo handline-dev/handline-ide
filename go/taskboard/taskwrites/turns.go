@@ -58,7 +58,7 @@ func pushTurnPassing(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, com
 			t.Acting = base // a draft's opener asks a person on it
 		}
 	}
-	if actor.IsPerson(to) && ask != "" && turnRefusal(t, tid, actor.OwnerKey) == "" && actor.IsPerson(t.Acting) && len(turns) > 0 && by == Below(turns, base) {
+	if actor.IsPerson(to) && ask != "" && turnRefusal(t, tid, to) == "" && actor.IsPerson(t.Acting) && len(turns) > 0 && by == Below(turns, base) {
 		// the founder's turn is their one question slot on the task: asking again rewrites it
 		changed, err := db.ReaskTopTurn(tx, tid, by, ask, comment)
 		if err != nil || !changed {
@@ -136,15 +136,15 @@ func Below(turns []db.Turn, owner string) string {
 	return owner
 }
 
-// turnRefusal is why by may not push or pop on task t now, or "": the task is open and by acts on it or is the founder.
+// turnRefusal is why by may not push or pop on task t now, or "": the task is open and by acts on it or is a person.
 func turnRefusal(t *task, tid int64, by string) string {
 	switch {
 	case t == nil:
 		return fmt.Sprintf("no task T%d", tid)
 	case t.done() || t.DiscardedBy.Valid && t.DiscardedBy.String != "":
 		return fmt.Sprintf("task T%d is already finished", tid)
-	case by != actor.OwnerKey && by != t.Acting:
-		return fmt.Sprintf("T%d is %s's turn: only it, or the founder, moves its turns", tid, addr.Ref(t.Acting))
+	case !actor.IsPerson(by) && by != t.Acting:
+		return fmt.Sprintf("T%d is %s's turn: only it, or a person, moves its turns", tid, addr.Ref(t.Acting))
 	}
 	return ""
 }
@@ -206,14 +206,14 @@ func turnPopMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return nil, badParam(`outcome is "pass" or "send_back"`, "outcome")
 		}
 		me := c.Caller.Actor()
-		if outcome == db.TurnSendBack && note == "" && me != actor.OwnerKey {
+		if outcome == db.TurnSendBack && note == "" && !actor.IsPerson(me) {
 			return nil, badParam("a send-back says why in note", "note")
 		}
 		var popped Popped
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			if ready, err := readyNow(tx, tid); err != nil {
 				return nil, err
-			} else if ready && me == actor.OwnerKey {
+			} else if ready && actor.IsPerson(me) {
 				return nil, refusal(readyRefusal(tid))
 			}
 			var err error
@@ -299,7 +299,7 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 		return Popped{}, refusal(fmt.Sprintf("T%d has no turn on it: %s acts on it as its owner", tid, addr.Ref(t.Owner)))
 	}
 	top := turns[len(turns)-1]
-	if by != actor.OwnerKey && by == top.By && actor.IsPerson(top.Agent) && told == "" {
+	if !actor.IsPerson(by) && by == top.By && actor.IsPerson(top.Agent) && told == "" {
 		told = fmt.Sprintf("T%d is your turn again: you took back the turn you put on %s", tid, addr.Ref(top.Agent))
 	}
 	base, err := stackBase(tx, t)
@@ -363,7 +363,7 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 		return Popped{}, fmt.Errorf("task.turn.pop needs the supervisor to route its ask")
 	}
 	body := fmt.Sprintf("T%d is your turn again: %s %s it: %s", tid, addr.Ref(top.Agent), word, t.Title)
-	answer := by == actor.OwnerKey && actor.IsPerson(top.Agent) // the founder ending their own turn answers the task's open question
+	answer := actor.IsPerson(by) && actor.IsPerson(top.Agent) // a person ending a person's turn answers the task's open question
 	// the receiver asked the question, so it is named by its comment, not repeated
 	question := fmt.Sprintf("your question on T%d", tid)
 	if top.Comment != 0 {

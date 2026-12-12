@@ -130,7 +130,13 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 
 	// requests
 	read := ask(t, q, "a", actor.OwnerKey, "hello", "say")
-	if err := MarkRead(q, []int64{read}); err != nil {
+	if err := MarkRead(q, "p2", []int64{read}); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := GetRequest(q, read); r.ReadAt.Valid {
+		t.Fatal("read by another person")
+	}
+	if err := MarkRead(q, actor.OwnerKey, []int64{read}); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := GetRequest(q, read); !r.ReadAt.Valid {

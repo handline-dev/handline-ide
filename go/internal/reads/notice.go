@@ -126,8 +126,8 @@ func (e *Env) DoneNotice(tid int64) (map[string]any, error) {
 	return e.notice("task:"+strconv.FormatInt(tid, 10), NoticeDone, "Done", where, body), nil
 }
 
-// DoneFor is the person told that task tid is done: its asker when a person asked for it, the owner for a story (a task with sub-tasks)
-// no person asked for; "" for a sub-task, any other task, or none.
+// DoneFor is the person told that task tid is done: its asker when a person asked for it, its TaskPerson for a story (a task with
+// sub-tasks) no person asked for; "" for a sub-task, any other task, or none.
 func (e *Env) DoneFor(tid int64) (string, error) {
 	t, err := queryOne(e.DB, "SELECT parent_task, reporter, opened_by, (SELECT COUNT(*) FROM tasks c WHERE c.parent_task = t.id) AS children "+
 		"FROM tasks t WHERE id = ?", tid)
@@ -142,7 +142,7 @@ func (e *Env) DoneFor(tid int64) (string, error) {
 	case actor.IsPerson(asker):
 		return asker, nil
 	case t.i("children") > 0:
-		return actor.OwnerKey, nil
+		return addr.Decider(e.DB, tid)
 	}
 	return "", nil
 }

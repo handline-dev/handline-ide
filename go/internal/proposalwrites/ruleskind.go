@@ -161,7 +161,11 @@ func (e *Env) doRules(p step) (bool, string, error) {
 		if !isText || textShown(kv[0], raw) != "" || raw != c.set || p.str("was."+kv[0]) != c.was || p.str("then."+kv[0]) != c.then {
 			return false, kv[0] + " is not now as the proposal shows it: raise it again", nil
 		}
-		if err := putRule(p.tx, ws, kv[0], value, actor.OwnerKey); err != nil {
+		approver, err := actor.Owner(p.tx)
+		if err != nil {
+			return false, "", err
+		}
+		if err := putRule(p.tx, ws, kv[0], value, approver); err != nil {
 			return false, "", err
 		}
 		done := " set"

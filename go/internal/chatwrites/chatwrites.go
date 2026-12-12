@@ -4,6 +4,7 @@
 package chatwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -469,7 +470,7 @@ func (w *writes) cancel(c *rpc.Conn, p map[string]any) (any, error) {
 			return ""
 		}
 		var note string
-		cp, ok, msg, err := w.e.CancelWrite(tx, after, rid, func(_ db.Q, m string) error { note = m; return nil }, guard)
+		cp, ok, msg, err := w.e.CancelWrite(tx, c.Caller.Actor(), after, rid, func(_ db.Q, m string) error { note = m; return nil }, guard)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -503,7 +504,7 @@ func (w *writes) seen(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	said := fmt.Sprintf("%s's messages are marked seen", addr.Ref(agent))
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		if err := ForYouSeen(tx, agent, upto); err != nil {
+		if err := ForYouSeen(tx, c.Caller.Actor(), agent, upto); err != nil {
 			return nil, err
 		}
 		return map[string]any{"accepted": true, "said": said}, nil
@@ -517,12 +518,12 @@ func (w *writes) seenAll(c *rpc.Conn, _ map[string]any) (any, error) {
 		if err := tx.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests").Scan(&newest); err != nil {
 			return nil, fmt.Errorf("newest message: %w", err)
 		}
-		agents, err := writersToPerson(tx)
+		agents, err := writersToPerson(tx, c.Caller.Actor())
 		if err != nil {
 			return nil, fmt.Errorf("who wrote to the person: %w", err)
 		}
 		for _, a := range agents {
-			if err := ForYouSeen(tx, a, newest); err != nil {
+			if err := ForYouSeen(tx, c.Caller.Actor(), a, newest); err != nil {
 				return nil, fmt.Errorf("marking %s seen: %w", a, err)
 			}
 		}
@@ -530,8 +531,8 @@ func (w *writes) seenAll(c *rpc.Conn, _ map[string]any) (any, error) {
 	})
 }
 
-func writersToPerson(tx *sql.Tx) ([]string, error) {
-	rows, err := tx.Query("SELECT DISTINCT requester FROM requests WHERE target = ? AND requester != ?", actor.OwnerKey, actor.OwnerKey)
+func writersToPerson(tx *sql.Tx, person string) ([]string, error) {
+	rows, err := tx.QueryContext(context.Background(), "SELECT DISTINCT requester FROM requests WHERE target = ? AND requester != ?", person, person)
 	if err != nil {
 		return nil, err
 	}

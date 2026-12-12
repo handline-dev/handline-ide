@@ -125,7 +125,7 @@ func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages
 }
 
 func claimImages(tx *sql.Tx, home, by, text, was, field string) error {
-	return attachments.New(home).ClaimText(tx, text, was, field, by != actor.OwnerKey)
+	return attachments.New(home).ClaimText(tx, text, was, field, !actor.IsPerson(by))
 }
 
 func badParam(message, field string) *rpc.Error {
@@ -192,12 +192,15 @@ func commentOf(tx *sql.Tx, tid, mid int64) (author, body string, err error) {
 	return author, body, err
 }
 
-// guard: a comment is anyone's to add; only its author or the founder edits or deletes it.
-func guard(by, author string, mid int64) error {
-	if by == actor.OwnerKey || by == author {
+// guard: a comment is anyone's to add; only its author or an owner edits or deletes it.
+func guard(q db.Q, by, author string, mid int64) error {
+	if by == author {
 		return nil
 	}
-	return refusal(fmt.Sprintf("comment %d is %s's: only its author or the founder edits or deletes it", mid, author))
+	if owner, err := addr.IsOwner(q, by); err != nil || owner {
+		return err
+	}
+	return refusal(fmt.Sprintf("comment %d is %s's: only its author or an owner edits or deletes it", mid, author))
 }
 
 // The holder of a doing task is not told of a comment change here: the telling is a typed say, the delivery layer's.
@@ -309,7 +312,7 @@ func commentEdit(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 			if err != nil {
 				return nil, err
 			}
-			if err := guard(c.Caller.Actor(), author, mid); err != nil {
+			if err := guard(tx, c.Caller.Actor(), author, mid); err != nil {
 				return nil, err
 			}
 			if body, err = c.MentionsOn(tid, body); err != nil {
@@ -357,7 +360,7 @@ func commentDelete(tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err := guard(c.Caller.Actor(), author, mid); err != nil {
+			if err := guard(tx, c.Caller.Actor(), author, mid); err != nil {
 				return nil, err
 			}
 			var hung int

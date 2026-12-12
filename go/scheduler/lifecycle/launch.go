@@ -1124,7 +1124,7 @@ func (l *Launcher) where(agent, text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if actor.IsPerson(lead) && l.Ports.Routing != nil {
+	if lead == "" && l.Ports.Routing != nil {
 		if t := l.Ports.Routing(); t != nil {
 			if c := t.ContactOf(t.TeamOf(agent)); c != agent {
 				lead = c
@@ -1652,8 +1652,8 @@ func launchedInstructions(q db.Q, old map[string]json.RawMessage) (int64, error)
 	return db.LastInstructionID(q, int64(since))
 }
 
-// personWords is who as the chat names it: an agent by its handle (paths.AgentHandle), the founder as the founder, anything else as
-// it is.
+// personWords is who as the chat names it: an agent by its handle (paths.AgentHandle), the install's owner as the founder, another
+// person by handle or display name, anything else as it is.
 func (l *Launcher) personWords(who string) string {
 	switch actor.KindOf(who) {
 	case actor.Agent:
@@ -1661,9 +1661,10 @@ func (l *Launcher) personWords(who string) string {
 			return n
 		}
 	case actor.Person:
-		if who == actor.OwnerKey {
-			return "the founder"
+		if n := addr.For(l.Q, "", who); n != "human" {
+			return n
 		}
+		return "the founder"
 	}
 	return who
 }

@@ -179,7 +179,11 @@ func (e *Env) notify(p *Prop, who, text string) {
 		}
 		// The notice names its proposal (chat's `proposal`), so an app that draws the decided proposal can leave this line out.
 		if pid, ok := hexNum(p.id()); ok && isAlnum(p.id()) {
-			if _, err := db.AddEventDeduped(tx, actor.OwnerKey, "proposal_outcome", fmt.Sprintf("proposal_outcome:%d", rid), db.KV{K: "proposal", V: pid}, db.KV{K: "request", V: rid}); err != nil {
+			owner, err := actor.Owner(tx)
+			if err != nil {
+				return err
+			}
+			if _, err := db.AddEventDeduped(tx, owner, "proposal_outcome", fmt.Sprintf("proposal_outcome:%d", rid), db.KV{K: "proposal", V: pid}, db.KV{K: "request", V: rid}); err != nil {
 				return err
 			}
 		}
@@ -326,8 +330,10 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 	if call != "approved" && call != "rejected" {
 		return false, "decide `approved` or `rejected`", nil
 	}
-	if by := who.Actor(); by != actor.OwnerKey {
-		return false, fmt.Sprintf("proposal %s is the founder's to decide, not %s's", pid, addr.Ref(by)), nil
+	if owner, err := addr.IsOwner(e.DB, who.Actor()); err != nil {
+		return false, "", err
+	} else if !owner {
+		return false, fmt.Sprintf("proposal %s is an owner's to decide, not %s's", pid, addr.Ref(who.Actor())), nil
 	}
 	if call == "approved" && subject == "" {
 		return false, "approve what was read: pass the card's `subject`", nil

@@ -118,15 +118,17 @@ func (e *Env) startRun(prop *Prop) (bool, string, error) {
 	return true, fmt.Sprintf("its command runs in window %s; you are told how it ends", handle), nil
 }
 
-// stopMethod is proposal.stop: the founder closes the window of a run proposal's running command. The run ends stopped at the next look,
+// stopMethod is proposal.stop: an owner closes the window of a run proposal's running command. The run ends stopped at the next look,
 // and its agent is told then.
 func (e *Env) stopMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	prop, err := e.proposalNamed(params)
 	if err != nil {
 		return nil, err
 	}
-	if c.Caller.Actor() != actor.OwnerKey {
-		return nil, rpc.Refused("a proposal's command is the founder's to stop", "role", "")
+	if owner, err := addr.IsOwner(e.DB, c.Caller.Actor()); err != nil {
+		return nil, err
+	} else if !owner {
+		return nil, rpc.Refused("a proposal's command is an owner's to stop", "role", "")
 	}
 	if prop.kind() != "run" {
 		return nil, rpc.Refused(fmt.Sprintf("proposal %s is not a run: there is no command to stop", prop.id()), "state", "")

@@ -71,7 +71,10 @@ func (r *newReq) readWho(c *rpc.Conn, p map[string]any, home string) error {
 	if r.secs, err = timeBox(p, "time_box"); err != nil {
 		return err
 	}
-	if r.owner != actor.OwnerKey && r.owner != db.Gate && !contains(paths.ListAgents(home), r.owner) {
+	if ok, err := assignable(c.Server().DB, home, r.owner); err != nil || !ok && r.owner != db.Gate {
+		if err != nil {
+			return err
+		}
 		return agentNotFound(r.owner)
 	}
 	if r.owner, err = paths.TakesTask(c.Server().DB, r.owner, 0); err != nil { // a task given to a seat goes to its agent
@@ -87,7 +90,10 @@ func (r *newReq) readWho(c *rpc.Conn, p map[string]any, home string) error {
 		if r.reporter, err = text(p, "reporter"); err != nil {
 			return err
 		}
-		if r.reporter != actor.OwnerKey && !contains(paths.ListAgents(home), r.reporter) {
+		if ok, err := assignable(c.Server().DB, home, r.reporter); err != nil || !ok {
+			if err != nil {
+				return err
+			}
 			return agentNotFound(r.reporter)
 		}
 	}
@@ -248,7 +254,7 @@ func (n *newRun) servedRequest(tx *sql.Tx) (sql.NullInt64, error) {
 
 func (n *newRun) newIn(req sql.NullInt64) NewIn {
 	expects := "report"
-	if actor.IsPerson(n.owner) && n.me != actor.OwnerKey { // a task given to the founder is a decision
+	if actor.IsPerson(n.owner) && !actor.IsPerson(n.me) { // a task an agent gives a person is a decision
 		expects = "decision"
 	}
 	return NewIn{Owner: n.owner, Title: strings.TrimSpace(textsafe.Oneline(n.title)), Body: n.body, Secs: n.secs, Prio: n.prio, Estimate: n.points,

@@ -77,7 +77,13 @@ func (in *handoffIn) toFounder(tx *sql.Tx, answers []db.LineAnswer) error {
 			autoWhy(in.screen), in.note()), in.agents, notSystem)
 		return err
 	}
-	in.out.h, in.out.asked, err = pushTurn(tx, in.tell, tid, in.me, actor.OwnerKey, body, comment, "", "")
+	person := in.to // a handoff to a person is theirs; a Ready is the task's person's
+	if !actor.IsPerson(person) {
+		if person, err = addr.Decider(tx, tid); err != nil {
+			return err
+		}
+	}
+	in.out.h, in.out.asked, err = pushTurn(tx, in.tell, tid, in.me, person, body, comment, "", "")
 	if err != nil || g.kind != gateReady || !in.out.asked.OK || in.out.asked.Reask && !g.replace {
 		return err
 	}

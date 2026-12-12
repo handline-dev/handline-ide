@@ -181,6 +181,13 @@ func TestOnlyTheFoundersSessionRegisters(t *testing.T) {
 func TestRouteFollowsWorkspaces(t *testing.T) {
 	home := newHome(t)
 	register(t, NewRoster(home), "shop", "shop/ui", "shop/api", "blog", "blog/writer")
+	d, err := store.Shared(paths.DBFile(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Gone', 'member', 0, 1)"); err != nil {
+		t.Fatal(err)
+	}
 	tm, err := LoadTeam(home)
 	if err != nil {
 		t.Fatal(err)
@@ -196,8 +203,11 @@ func TestRouteFollowsWorkspaces(t *testing.T) {
 		{"shop", "shop/ui", 0, true, ""},
 		{"shop/ui", "blog", 0, true, "leads workspace blog"},
 		{"shop/ui", "blog/writer", 0, false, "another workspace"},
-		{"shop/ui", actor.OwnerKey, 0, true, "its owner"},
-		{actor.OwnerKey, "blog/writer", 0, true, "the founder"},
+		{"shop/ui", actor.OwnerKey, 0, true, "may ask a person"},
+		{actor.OwnerKey, "blog/writer", 0, true, "a person reaches anyone"},
+		{"shop/ui", "p2", 0, true, "may ask a person"},
+		{"p2", "blog/writer", 0, true, "a person reaches anyone"},
+		{"shop/ui", "p3", 0, false, "unknown target"},
 		{"shop/ui", "shop/ui", 0, false, "cannot ask itself"},
 		{"shop/ui", "nobody", 0, false, "unknown target"},
 		{"shop/ui", "shop/api", DefaultMaxChainDepth, false, "chain depth"},

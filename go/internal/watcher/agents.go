@@ -30,7 +30,7 @@ func (*Agents) Name() string { return "agents" }
 // its row again. What no counted table holds shows at the next change of another: a role (the app reads the list
 // again after it sets one), and the wall and fire, which follow usage and the clock.
 func (*Agents) Tables() []string {
-	return []string{"agent_state", "agent_view", "agents", "cursors", "events", "meta", "requests", "task_blocks",
+	return []string{"agent_state", "agent_view", "agents", "cursors", "events", "meta", "people", "requests", "task_blocks",
 		"task_requests", "task_turns", "tasks", "workspaces"}
 }
 

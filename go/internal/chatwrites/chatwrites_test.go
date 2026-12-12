@@ -256,7 +256,7 @@ func decideOn(t *testing.T, r *rig, tid int64, words string) string {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	res, err := decide(r.env, r.env, tx, tid, words, nil)
+	res, err := decide(r.env, r.env, tx, tid, "p1", words, nil)
 	if err != nil || !res.OK {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -285,7 +285,7 @@ func TestDecisionOnACardAnswersItsTask(t *testing.T) {
 	if r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND state != 'queued'", card) != 1 {
 		t.Fatal("the card is answered")
 	}
-	if r.count("SELECT COUNT(*) FROM requests WHERE target = ? AND body LIKE ?", r.k("alice"), fmt.Sprintf("T%d done by the founder: the first%%", tid)) != 1 {
+	if r.count("SELECT COUNT(*) FROM requests WHERE target = ? AND body LIKE ?", r.k("alice"), fmt.Sprintf("T%d done by <@p1>: the first%%", tid)) != 1 {
 		t.Fatal("alice is told the answer")
 	}
 }
@@ -321,7 +321,7 @@ func TestDecideCardLeavesATaskTheFounderDoesNotOwnToTaskDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if handled, _, _, err := DecideCard(r.env, r.env)(tx, tid, "looked"); handled || err != nil {
+	if handled, _, _, err := DecideCard(r.env, r.env)(tx, tid, "p1", "looked"); handled || err != nil {
 		t.Fatal(handled, err)
 	}
 }
@@ -342,7 +342,7 @@ func TestDecideAnswersATaskWhenItsCardWasClosedSomeOtherWay(t *testing.T) {
 		t.Fatal(err)
 	}
 	var note string
-	res, err := decide(r.env, r.env, tx, tid, "the second", func(_ dbpkg.Q, n string) error { note = n; return nil })
+	res, err := decide(r.env, r.env, tx, tid, "p1", "the second", func(_ dbpkg.Q, n string) error { note = n; return nil })
 	if err != nil || !res.OK {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -368,7 +368,7 @@ func TestDecideRefusesWhileTheTaskHasAnOpenChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := decide(r.env, r.env, tx, tid, "x", func(dbpkg.Q, string) error { return nil })
+	res, err := decide(r.env, r.env, tx, tid, "p1", "x", func(dbpkg.Q, string) error { return nil })
 	tx.Rollback()
 	if err != nil || res.OK {
 		t.Fatalf("%v %+v", err, res)

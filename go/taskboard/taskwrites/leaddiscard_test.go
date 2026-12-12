@@ -49,7 +49,7 @@ func TestTheFounderDiscardsATaskWithdrawingItsOpenRequest(t *testing.T) {
 	}
 	told := false
 	for _, n := range f.told {
-		told = told || n.To == "w1" && n.Text == "T1 discarded by the founder: PR merged"
+		told = told || n.To == "w1" && n.Text == "T1 discarded by human: PR merged"
 	}
 	if !told {
 		t.Fatalf("the owner is told the task was closed and why: %v", f.told)

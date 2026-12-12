@@ -44,7 +44,7 @@ func TestCancelClosesADeliveredRequestAndTellsItsAgentToStop(t *testing.T) {
 		t.Fatal(got)
 	}
 	after := &After{}
-	plan, ok, msg, err := r.CancelWrite(r.DB, after, rid, nil, nil)
+	plan, ok, msg, err := r.CancelWrite(r.DB, "p1", after, rid, nil, nil)
 	r.must(err)
 	if !ok || plan == nil {
 		t.Fatal(msg)
@@ -64,7 +64,7 @@ func TestCancelClosesADeliveredRequestAndTellsItsAgentToStop(t *testing.T) {
 	if yes, _ := db.ClosedUnder(r.DB, rid); !yes {
 		t.Fatal("no closed_under event")
 	}
-	if _, ok, msg, _ := r.CancelWrite(r.DB, after, rid, nil, nil); ok || !strings.Contains(r.named(msg), "already landed - nothing to cancel") {
+	if _, ok, msg, _ := r.CancelWrite(r.DB, "p1", after, rid, nil, nil); ok || !strings.Contains(r.named(msg), "already landed - nothing to cancel") {
 		t.Fatalf("%s", msg)
 	}
 }
@@ -73,7 +73,7 @@ func TestCancelOfTheFoundersUndeliveredRequestIsAWithdrawal(t *testing.T) {
 	r := newRig(t)
 	rid := r.ask("human", r.k("bob"), "do x", "")
 	after := &After{}
-	plan, ok, msg, err := r.CancelWrite(r.DB, after, rid, nil, nil)
+	plan, ok, msg, err := r.CancelWrite(r.DB, "p1", after, rid, nil, nil)
 	r.must(err)
 	if !ok || plan != nil || r.ids(msg) != "request #1 to bob withdrawn" {
 		t.Fatalf("%v %v %q", ok, plan, msg)
@@ -83,7 +83,7 @@ func TestCancelOfTheFoundersUndeliveredRequestIsAWithdrawal(t *testing.T) {
 func TestCancelOfAnotherPersonsUndeliveredRequestIsTheirWithdrawal(t *testing.T) {
 	r := newRig(t)
 	rid := r.ask("p2", r.k("bob"), "do x", "")
-	plan, ok, msg, err := r.CancelWrite(r.DB, &After{}, rid, nil, nil)
+	plan, ok, msg, err := r.CancelWrite(r.DB, "p1", &After{}, rid, nil, nil)
 	r.must(err)
 	if !ok || plan != nil || r.ids(msg) != "request #1 to bob withdrawn" {
 		t.Fatalf("%v %v %q", ok, plan, msg)
@@ -111,7 +111,7 @@ func TestCancelGuardRefusesInsideTheTransaction(t *testing.T) {
 	r := newRig(t)
 	rid := r.ask("alice", r.k("bob"), "job", "ask")
 	db.MarkDelivered(r.DB, rid)
-	_, ok, msg, _ := r.CancelWrite(r.DB, &After{}, rid, nil, func(db.Q, *db.Request) string { return "it landed meanwhile" })
+	_, ok, msg, _ := r.CancelWrite(r.DB, "p1", &After{}, rid, nil, func(db.Q, *db.Request) string { return "it landed meanwhile" })
 	if ok || r.named(msg) != "it landed meanwhile" {
 		t.Fatalf("%v %q", ok, msg)
 	}

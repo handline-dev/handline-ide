@@ -176,8 +176,8 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 				}
 				w = nil
 			}
-			if decide != nil && by == actor.OwnerKey && words != "" && in.Commit == "" && len(in.Shots) == 0 {
-				handled, said, then, err := decide(tx, tid, words)
+			if decide != nil && actor.IsPerson(by) && words != "" && in.Commit == "" && len(in.Shots) == 0 {
+				handled, said, then, err := decide(tx, tid, by, words)
 				if err != nil {
 					return nil, err
 				}
@@ -219,9 +219,9 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 	}
 }
 
-// CardDecider ends the founder's own decision task through its card while that card is still queued, so the asker is told their words.
+// CardDecider ends a person's own decision task through its card while that card is still queued, so the asker is told their words.
 // handled is false for any other task, which MarkDone then ends; then runs once the call has committed.
-type CardDecider func(tx *sql.Tx, tid int64, words string) (handled bool, said string, then func(), err error)
+type CardDecider func(tx *sql.Tx, tid int64, by, words string) (handled bool, said string, then func(), err error)
 
 // DoneIn is what MarkDone is given: exactly one of Sha (checked against Repo's default branch), Request (already answered) or Words.
 type DoneIn struct {
@@ -333,7 +333,7 @@ func waitsRefusal(tx *sql.Tx, by string, t *task, landsCommit bool) error {
 	if err != nil {
 		return err
 	}
-	if len(blockers) > 0 && by != actor.OwnerKey {
+	if len(blockers) > 0 && !actor.IsPerson(by) {
 		var waits []int64
 		for _, b := range blockers {
 			waits = append(waits, b.ID)
@@ -383,7 +383,7 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 			return nil, err
 		}
 		for _, r := range reqs {
-			if r.State == "queued" && (by == t.Owner || by == t.Acting || by == t.reporter() || by == actor.OwnerKey) {
+			if r.State == "queued" && (by == t.Owner || by == t.Acting || by == t.reporter() || actor.IsPerson(by)) {
 				notes, err := endTask(tx, home, tid, by, t, doneText(tid, by, t.DoneEvidence.String), delivery.Failed(t.DoneEvidence.String), nil)
 				if err != nil {
 					return nil, err
@@ -486,16 +486,12 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 
 // doneText is what a task's end says to whoever it tells: "T<n> done by <by>: <evidence on one line>".
 func doneText(tid int64, by, evidence string) string {
-	who := addr.Ref(by)
-	if by == actor.OwnerKey {
-		who = "the founder"
-	}
-	return strings.TrimRight(fmt.Sprintf("T%d done by %s: %s", tid, who, strings.Join(strings.Fields(evidence), " ")), ": ")
+	return strings.TrimRight(fmt.Sprintf("T%d done by %s: %s", tid, addr.Ref(by), strings.Join(strings.Fields(evidence), " ")), ": ")
 }
 
-// mayClose is whether by may mark t done: its assignee, owner, the founder, or the owner of its parent task.
+// mayClose is whether by may mark t done: its assignee, owner, a person, or the owner of its parent task.
 func mayClose(tx *sql.Tx, by string, t *task) (bool, error) {
-	if by == t.Owner || by == t.Acting || by == t.reporter() || by == actor.OwnerKey {
+	if by == t.Owner || by == t.Acting || by == t.reporter() || actor.IsPerson(by) {
 		return true, nil
 	}
 	if t.Parent.Valid {

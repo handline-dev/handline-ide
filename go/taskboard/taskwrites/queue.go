@@ -335,15 +335,19 @@ func workKept(q *sql.DB, tid int64) (string, error) {
 		textsafe.Oneline(strings.TrimSpace(branch.Stdout)), strings.TrimSpace(head.Stdout), wt, strings.Join(has, ", ")), nil
 }
 
-// AskFounder opens a task for the founder, owned by them, that expects a decision; it answers the task's number. The founder's answer
-// is the task's close (tasks.decide).
+// AskFounder opens a task for the install's owner, owned by them, that expects a decision: what only an owner decides (a setting, a
+// retire). It answers the task's number. The owner's answer is the task's close (tasks.decide).
 func AskFounder(d *sql.DB, tell Teller, title, body string, tags ...string) (int64, error) {
 	tx, err := d.Begin()
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
-	tid, asked, err := OpenTask(tx, tell, actor.OwnerKey, NewIn{Owner: actor.OwnerKey, Title: title, Body: body, Tags: tags, Prio: db.DefaultPriority, Expects: "decision"})
+	owner, err := actor.Owner(tx)
+	if err != nil {
+		return 0, err
+	}
+	tid, asked, err := OpenTask(tx, tell, owner, NewIn{Owner: owner, Title: title, Body: body, Tags: tags, Prio: db.DefaultPriority, Expects: "decision"})
 	if err != nil {
 		return 0, err
 	}

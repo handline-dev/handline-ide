@@ -95,8 +95,8 @@ func taskLines(q db.Q, agent string) ([]string, error) {
 }
 
 func messageLines(q db.Q, agent, lead string) ([]string, error) {
-	rows, err := q.Query("SELECT id, ts, requester, target, body FROM requests WHERE (requester = ? AND target IN (?, ?)) OR (target = ? AND requester IN (?, ?)) "+
-		"ORDER BY id DESC LIMIT ?", agent, actor.OwnerKey, lead, agent, actor.OwnerKey, lead, WhereMessages)
+	rows, err := q.Query("SELECT id, ts, requester, target, body FROM requests WHERE (requester = ? AND (target = ? OR "+actor.PersonSQL("target")+")) "+
+		"OR (target = ? AND (requester = ? OR "+actor.PersonSQL("requester")+")) ORDER BY id DESC LIMIT ?", agent, lead, agent, lead, WhereMessages)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func messageLines(q db.Q, agent, lead string) ([]string, error) {
 		return nil, err
 	}
 	head := "last messages with the founder"
-	if !actor.IsPerson(lead) {
+	if lead != "" && !actor.IsPerson(lead) {
 		head += " and " + addr.Ref(lead)
 	}
 	lines := []string{head + ", newest first:"}
@@ -139,9 +139,6 @@ func messageLines(q db.Q, agent, lead string) ([]string, error) {
 // and, with no record (the handoff it is given), its last progress note. All of it is already in the database, so it is there however
 // the last session ended.
 func WhereText(q db.Q, agent, lead, record string, now time.Time) (string, error) {
-	if lead == "" {
-		lead = actor.OwnerKey
-	}
 	lines := []string{"# Where you were (the daemon's record)"}
 	if age, ok := recordAge(record, now); ok && age > StaleRecordS*time.Second {
 		lines = append(lines, fmt.Sprintf("Your handoff above is %d days old: run `hl team` first, the team may have changed since.", int(age.Hours()/24)))

@@ -1,12 +1,16 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // The board's facts, read in the transaction of the write that needs them.
@@ -62,21 +66,19 @@ func (t *task) reporter() string {
 	return t.OpenedBy
 }
 
-// asker is who the task answers to when it closes: its reporter when one was set; else the founder if any request linked to
-// it came from the founder, else whoever opened it.
+// asker is who the task answers to when it closes: its reporter when one was set; else the person of the first request linked to it that
+// a person sent, else whoever opened it.
 func asker(tx *sql.Tx, t *task) (string, error) {
 	if t.Reporter.String != "" {
 		return t.Reporter.String, nil
 	}
-	var n int
-	err := tx.QueryRow("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.requester = ?", t.ID, actor.OwnerKey).Scan(&n)
-	if err != nil {
-		return "", err
+	var who string
+	err := tx.QueryRowContext(context.Background(), "SELECT r.requester FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND "+
+		actor.PersonSQL("r.requester")+" ORDER BY l.rowid LIMIT 1", t.ID).Scan(&who)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t.OpenedBy, nil
 	}
-	if n > 0 {
-		return actor.OwnerKey, nil
-	}
-	return t.OpenedBy, nil
+	return who, err
 }
 
 const eventTask = "CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END"
@@ -120,4 +122,13 @@ func addEvent(tx *sql.Tx, agent, kind string, payload ...kv) error {
 	}
 	_, err := db.AddEvent(tx, agent, kind, p...)
 	return err
+}
+
+// assignable is whether key may own or answer for a task: an agent of home, or a person on the board who was not removed.
+func assignable(q db.Q, home, key string) (bool, error) {
+	if !actor.IsPerson(key) {
+		return contains(paths.ListAgents(home), key), nil
+	}
+	role, err := addr.PersonRole(q, key)
+	return role != "", err
 }

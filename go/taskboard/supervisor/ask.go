@@ -64,7 +64,7 @@ func firstLineTitle(q db.Q, text string) string {
 	return t
 }
 
-// RaiseDecision puts something only a human can act on in front of them: a decision task of the founder's, opened by agent, with the
+// RaiseDecision puts something only a human can act on in front of them: a decision task of agent's owner's, opened by agent, with the
 // request that shows it as its card. agent is who it is about. Fire and forget, so nothing is typed back at agent when the human reads it.
 // Once per shape: exactly the same text still waiting from the same agent is that decision, not a second one.
 func (e *Env) raiseDecision(q db.Q, agent, text, reason, files string, chainID string, depth int64, parentID int64, extra ...db.KV) int64 {
@@ -73,19 +73,20 @@ func (e *Env) raiseDecision(q db.Q, agent, text, reason, files string, chainID s
 	if same := must(db.OpenDecisionCardIDs(q, agent, "", &body)); len(same) > 0 {
 		return same[0]
 	}
-	rid := must(db.AddRequest(q, db.NewRequest{Requester: agent, Target: actor.OwnerKey, Body: text, Files: files, Kind: "task",
+	owner := must(addr.OwnerOf(q, agent))
+	rid := must(db.AddRequest(q, db.NewRequest{Requester: agent, Target: owner, Body: text, Files: files, Kind: "task",
 		ChainDepth: depth, ParentID: parentID, ChainID: chainID}))
-	tid := must(db.NewTask(q, title, actor.OwnerKey, agent, 0, db.DefaultPriority, "decision", 0, ""))
-	must(db.SetTaskQueued(q, tid, actor.OwnerKey))
+	tid := must(db.NewTask(q, title, owner, agent, 0, db.DefaultPriority, "decision", 0, ""))
+	must(db.SetTaskQueued(q, tid, owner))
 	check(db.LinkRequest(q, tid, rid))
 	payload := append([]db.KV{{K: "request_id", V: rid}, {K: "task_id", V: tid}, {K: "reason", V: reason}}, extra...)
 	must(db.AddEvent(q, agent, "raise_decision", payload...))
 	return rid
 }
 
-// Report tells the human something that asks nothing: a say, so nothing is typed back at agent and nothing waits on the human.
+// Report tells agent's owner something that asks nothing: a say, so nothing is typed back at agent and nothing waits on the human.
 func (e *Env) report(q db.Q, agent, text, reason string) int64 {
-	rid := must(db.AddRequest(q, db.NewRequest{Requester: agent, Target: actor.OwnerKey, Body: text, Kind: "say"}))
+	rid := must(db.AddRequest(q, db.NewRequest{Requester: agent, Target: must(addr.OwnerOf(q, agent)), Body: text, Kind: "say"}))
 	must(db.AddEvent(q, agent, "report", db.KV{K: "request_id", V: rid}, db.KV{K: "reason", V: reason}))
 	return rid
 }
@@ -242,8 +243,8 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	}
 	if !in.NoCard && actor.IsPerson(in.Target) && in.Kind == "" {
 		// What is asked of the founder is a decision task, and this row its card; `task new` opens its own task and says NoCard.
-		tid := must(db.NewTask(q, firstLineTitle(q, in.Body), actor.OwnerKey, requester, 0, db.DefaultPriority, "decision", 0, ""))
-		must(db.SetTaskQueued(q, tid, actor.OwnerKey))
+		tid := must(db.NewTask(q, firstLineTitle(q, in.Body), in.Target, requester, 0, db.DefaultPriority, "decision", 0, ""))
+		must(db.SetTaskQueued(q, tid, in.Target))
 		check(db.LinkRequest(q, tid, rid))
 	}
 	must(db.AddEvent(q, requester, "ask", db.KV{K: "request_id", V: rid}, db.KV{K: "target", V: in.Target}, db.KV{K: "chain_depth", V: depth}))

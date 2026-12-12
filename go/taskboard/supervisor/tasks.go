@@ -193,8 +193,8 @@ func (e *Env) QueueDeliver(q db.Q, tid int64, by string, queued bool, row *db.Ta
 		if !out.OK {
 			return fmt.Sprintf("task T%d is queued (%s) but its card was not raised: %s", tid, addr.Ref(by), text), nil
 		}
-		e.linkDelivery(q, tid, actor.OwnerKey, out.RID)
-		return fmt.Sprintf("task T%d is queued (%s) - its card is on the founder's board", tid, addr.Ref(by)), nil
+		e.linkDelivery(q, tid, row.Acting, out.RID)
+		return fmt.Sprintf("task T%d is queued (%s) - its card is on %s's board", tid, addr.Ref(by), addr.Ref(row.Acting)), nil
 	}
 	word := "draft"
 	if queued {
@@ -702,17 +702,17 @@ func (e *Env) linkCommentTell(q db.Q, mid int64, reader string, rid int64) {
 }
 
 // commentReaders is whom a comment on row concerns, each once: the agents it names (named), and only them; naming no one, who the task answers to (its reporter) and its assignee whatever the task's state. Never the writer, or the
-// founder, who reads the board.
+// people, who read the board.
 func (e *Env) commentReaders(row *db.Task, by string, named []string) []string {
 	list := named
 	if len(named) == 0 {
 		list = []string{row.AnswersTo(), row.Acting}
 	}
-	skip := map[string]bool{"": true, by: true, actor.OwnerKey: true}
+	skip := map[string]bool{"": true, by: true}
 	var out []string
 	for _, a := range list {
 		a = must(paths.Reaches(e.DB, a)) // an idle seat's word goes to the agent it is of
-		if !skip[a] {
+		if !skip[a] && !actor.IsPerson(a) {
 			skip[a] = true
 			out = append(out, a)
 		}

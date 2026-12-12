@@ -42,7 +42,7 @@ type tbPorts struct {
 }
 
 func (p *tbPorts) NoticeTarget(_ db.Q, to, agent string) string {
-	if to != agent && !actor.IsPerson(to) {
+	if to != "" && to != agent && !actor.IsPerson(to) {
 		return to
 	}
 	if p.contact != agent {

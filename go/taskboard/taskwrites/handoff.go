@@ -53,7 +53,7 @@ func handoffRefusal(t *task, to string, agents []string) string {
 	switch {
 	case t.done() || t.DiscardedBy.Valid && t.DiscardedBy.String != "":
 		return fmt.Sprintf("task T%d is already finished - nothing to hand over", t.ID)
-	case to != actor.OwnerKey && !contains(agents, to):
+	case !actor.IsPerson(to) && !contains(agents, to):
 		return "no agent named " + to
 	case to == t.Acting:
 		return fmt.Sprintf("T%d is already %s's", t.ID, addr.Ref(to))
@@ -89,7 +89,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return nil, err
 		}
 		agents := paths.ListAgents(home)
-		if to != actor.OwnerKey && !contains(agents, to) {
+		if ok, err := assignable(c.Server().DB, home, to); err != nil {
+			return nil, err
+		} else if !ok {
 			e := rpc.NotFoundError("no agent named " + to)
 			e.Data = map[string]any{"what": "agent", "name": to}
 			return nil, e
@@ -112,7 +114,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		}
 		me := c.Caller.Actor()
 		said := strings.TrimSpace(textsafe.Text(note))
-		toFounder := actor.IsPerson(to) && me != actor.OwnerKey // an agent's handoff to the founder is the founder's turn, hung on the note as a comment
+		toFounder := actor.IsPerson(to) && !actor.IsPerson(me) // an agent's handoff to a person is that person's turn, hung on the note as a comment
 		if toFounder && said == "" {
 			return nil, badParam("a handoff to the founder says what they decide, and what you recommend", "note")
 		}
@@ -273,10 +275,10 @@ func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, 
 	return h, asked, err
 }
 
-// givesToTop is whether by's handoff of task t to `to` gives it to the agent on its one turn, which t's owner or the founder put there: a
+// givesToTop is whether by's handoff of task t to `to` gives it to the agent on its one turn, which t's owner or a person put there: a
 // turn meant as a handoff. A deeper stack, a person's turn or one whose pass runs something keeps the refusal.
 func givesToTop(tx *sql.Tx, t *task, by, to string) (bool, error) {
-	if to != t.Acting || to == t.Owner || actor.IsPerson(to) || by != t.Owner && by != actor.OwnerKey || t.done() || t.DiscardedBy.String != "" {
+	if to != t.Acting || to == t.Owner || actor.IsPerson(to) || by != t.Owner && !actor.IsPerson(by) || t.done() || t.DiscardedBy.String != "" {
 		return false, nil
 	}
 	turns, err := db.Turns(tx, t.ID)
@@ -284,7 +286,7 @@ func givesToTop(tx *sql.Tx, t *task, by, to string) (bool, error) {
 		return false, err
 	}
 	u := turns[0]
-	return u.OnPass == "" && (u.By == t.Owner || u.By == actor.OwnerKey), nil
+	return u.OnPass == "" && (u.By == t.Owner || actor.IsPerson(u.By)), nil
 }
 
 // giveToTop moves no delivery to the front, and its say is a plain one, not a notice.

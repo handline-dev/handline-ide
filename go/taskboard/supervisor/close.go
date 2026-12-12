@@ -103,11 +103,11 @@ type CancelPlan struct {
 	Row *db.Request
 }
 
-// CancelWrite is the founder taking a request out of an agent's queue. WithdrawWrite is the requester's own and stops at delivery; this clears
+// CancelWrite is person by taking a request out of an agent's queue. WithdrawWrite is the requester's own and stops at delivery; this clears
 // a delivered head its agent never resolved. A founder's own request that was never delivered is simply withdrawn (plan nil, message from
 // the withdrawal). Anything else is closed as rejected with CancelVerdict, never deleted. guard is asked inside the transaction with the row as
 // it stands then and returns a refusal to stop on.
-func (e *Env) CancelWrite(q db.Q, after *After, rid int64, effect func(q db.Q, message string) error, guard func(q db.Q, row *db.Request) string) (plan *CancelPlan, ok bool, msg string, err error) {
+func (e *Env) CancelWrite(q db.Q, by string, after *After, rid int64, effect func(q db.Q, message string) error, guard func(q db.Q, row *db.Request) string) (plan *CancelPlan, ok bool, msg string, err error) {
 	defer Catch(&err)
 	row := must(db.GetRequest(q, rid))
 	if row == nil {
@@ -137,7 +137,7 @@ func (e *Env) CancelWrite(q db.Q, after *After, rid int64, effect func(q db.Q, m
 	if !e.closeWrite(q, rid, row, CancelVerdict) {
 		return nil, false, lostClose(q, rid, "cancelled", "cancel"), nil
 	}
-	must(db.AddEvent(q, actor.OwnerKey, "cancel", db.KV{K: "request_id", V: rid}, db.KV{K: "target", V: row.Target}, db.KV{K: "requester", V: row.Requester},
+	must(db.AddEvent(q, by, "cancel", db.KV{K: "request_id", V: rid}, db.KV{K: "target", V: row.Target}, db.KV{K: "requester", V: row.Requester},
 		db.KV{K: "delivered", V: row.DeliveredAt.Valid && row.DeliveredAt.Int64 != 0}))
 	if effect != nil {
 		if err := effect(q, fmt.Sprintf("%s to %s cancelled", db.MsgName(q, rid), addr.Ref(row.Target))); err != nil {

@@ -147,10 +147,15 @@ func (e *Env) oneAnswer() *Env {
 	return &f
 }
 
-// person is whose the reads are: Person, else the owner.
+// person is whose the reads are: Person, else the install's owner.
 func (e *Env) person() string {
 	if e.Person != "" {
 		return e.Person
+	}
+	if e.DB != nil {
+		if k, err := actor.Owner(e.DB); err == nil {
+			return k
+		}
 	}
 	return actor.OwnerKey
 }

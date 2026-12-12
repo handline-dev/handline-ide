@@ -42,7 +42,7 @@ func (r *editReq) empty() bool {
 		!r.moveParent && !r.setReq && len(r.lines) == 0 && !r.hasCovers
 }
 
-func editParams(p map[string]any, home string) (*editReq, error) {
+func editParams(q db.Q, p map[string]any, home string) (*editReq, error) {
 	if err := unserved(p, "relation", "response", "reply", "waits_on"); err != nil {
 		return nil, err
 	}
@@ -60,7 +60,12 @@ func editParams(p map[string]any, home string) (*editReq, error) {
 		return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request, no_request, lines or covers", "")
 	}
 	for _, who := range []*string{r.owner, r.reporter} {
-		if who != nil && *who != actor.OwnerKey && !contains(paths.ListAgents(home), *who) {
+		if who == nil {
+			continue
+		}
+		if ok, err := assignable(q, home, *who); err != nil {
+			return nil, err
+		} else if !ok {
 			return nil, agentNotFound(*who)
 		}
 	}
@@ -231,14 +236,14 @@ func (e *editRun) moveTurn(tx *sql.Tx) error {
 		}
 		turns = nil
 	}
-	toFounder := actor.IsPerson(*e.owner) && e.me != actor.OwnerKey
+	toFounder := actor.IsPerson(*e.owner) && !actor.IsPerson(e.me)
 	if len(turns) == 0 && !toFounder {
 		return nil
 	}
 	var h Handover
 	var asked *Asked
 	if toFounder {
-		h, asked, err = pushTurn(tx, e.tell, e.tid, e.me, actor.OwnerKey, "", 0, "", "")
+		h, asked, err = pushTurn(tx, e.tell, e.tid, e.me, *e.owner, "", 0, "", "")
 	} else {
 		h, asked, err = handOff(tx, e.tell, e.tid, e.me, *e.owner, "", paths.ListAgents(e.home), notSystem)
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 // Routing reads the workspaces and agents tables (docs/design/people-workspaces.md, Addresses). An agent may reach every agent of
-// its workspace, its owner and any workspace's lead; the founder may reach anyone. Decided here, with no model involved.
+// its workspace, any person and any workspace's lead; a person may reach anyone. Decided here, with no model involved.
 
 const (
 	DefaultMaxChainDepth = 4
@@ -38,6 +38,7 @@ type Team struct {
 	Teams         map[string][]string // workspace name -> its agents, oldest first
 	leads         map[string]string   // workspace name -> its lead
 	order         []string            // every agent, oldest first
+	people        map[string]bool     // the people not removed, by key
 	MaxChainDepth int
 }
 
@@ -77,7 +78,18 @@ func ReadTeam(q db.Q) (*Team, error) {
 		}
 		t.order = append(t.order, n)
 	}
-	return t, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	keys, err := db.People(q)
+	if err != nil {
+		return nil, err
+	}
+	t.people = map[string]bool{}
+	for _, k := range keys {
+		t.people[k] = true
+	}
+	return t, nil
 }
 
 // Members is the agents of a workspace.
@@ -86,10 +98,10 @@ func (t *Team) Members(group string) []string { return append([]string(nil), t.T
 // TeamOf is the workspace an agent is in; "" when it is not an agent.
 func (t *Team) TeamOf(agent string) string { return t.Agents[agent].Workspace }
 
-// Known is whether the target is routable: an agent, or the founder.
+// Known is whether the target is routable: an agent, or a person not removed.
 func (t *Team) Known(agent string) bool {
 	_, ok := t.Agents[agent]
-	return ok || agent == actor.OwnerKey
+	return ok || t.people[agent]
 }
 
 // ContactOf is the contact of workspace ws, its lead: work from another workspace comes to it. "" when ws has none.
@@ -128,10 +140,10 @@ func (t *Team) Route(requester, target string, chainDepth int) Decision {
 	allow := func(why string) Decision { return Decision{Allowed: true, Reason: why, ChainDepth: chainDepth} }
 	to := t.Agents[target]
 	switch {
-	case requester == actor.OwnerKey:
-		return allow("the founder reaches anyone")
-	case target == actor.OwnerKey:
-		return allow(requester + " may ask its owner")
+	case actor.IsPerson(requester):
+		return allow("a person reaches anyone")
+	case actor.IsPerson(target):
+		return allow(requester + " may ask a person")
 	case to.Workspace == t.TeamOf(requester):
 		return allow(requester + " and " + target + " are in workspace " + to.Workspace)
 	case to.Lead:

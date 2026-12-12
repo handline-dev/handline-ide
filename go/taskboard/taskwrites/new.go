@@ -299,7 +299,7 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 				return err
 			}
 		}
-		if !in.Draft && (me == actor.OwnerKey || owner != db.Gate) { // a draft waits for task.queue, and an agent's gate is the daemon's to hold
+		if !in.Draft && (actor.IsPerson(me) || owner != db.Gate) { // a draft waits for task.queue, and an agent's gate is the daemon's to hold
 			if _, err := db.SetTaskQueued(tx, tid, me); err != nil {
 				return err
 			}
@@ -390,15 +390,15 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		}
 		return tid, &Asked{OK: true, Msg: fmt.Sprintf("a draft: %s is not asked until it is queued (`hl task queue T%d`)", addr.Ref(owner), tid)}, nil
 	}
-	if me == actor.OwnerKey && actor.IsPerson(owner) {
-		// Routing has no founder-to-founder edge, so the brief is written as the request any task to the founder carries, without being
-		// routed or told: queued on their screen for a decision the daemon asks them (AskFounder); any other asks them nothing, so its
-		// brief is kept settled, as a draft's is.
+	if actor.IsPerson(me) && actor.IsPerson(owner) {
+		// A task one person gives a person is not routed or told: its brief is written as the request any task to a person carries,
+		// queued on their screen for a decision the daemon asks them (AskFounder); any other asks them nothing, so its brief is kept
+		// settled, as a draft's is.
 		state := ""
 		if expects != "decision" {
 			state = "withdrawn"
 		}
-		rid, err := db.AddRequest(tx, db.NewRequest{Requester: actor.OwnerKey, Target: actor.OwnerKey, Body: body, Kind: "task", State: state})
+		rid, err := db.AddRequest(tx, db.NewRequest{Requester: me, Target: owner, Body: body, Kind: "task", State: state})
 		if err != nil {
 			return 0, nil, err
 		}

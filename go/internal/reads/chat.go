@@ -1030,7 +1030,7 @@ func (e *Env) transcriptItems(agent string, tools []transcript.Tool) ([]map[stri
 		placeholders(len(kinds))+") AND "+eventTask+" IN (SELECT id FROM tasks WHERE "+db.ActingSQL("tasks")+" = ?) UNION ALL SELECT id FROM events WHERE kind = '"+
 		batchKind+"' AND agent = ? UNION ALL SELECT id FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask', 'comment_add') AND agent = ? "+
 		"AND (kind != 'comment_add' OR json_extract(payload, '$.now') LIKE '%<@p%') UNION ALL SELECT id FROM events WHERE kind = 'task_turn_pop' "+
-		"AND agent = '"+actor.OwnerKey+"' AND json_extract(payload, '$.to') = ? UNION ALL SELECT id FROM events WHERE kind IN ("+
+		"AND "+actor.PersonSQL("agent")+" AND json_extract(payload, '$.to') = ? UNION ALL SELECT id FROM events WHERE kind IN ("+
 		placeholders(len(ownKinds))+") AND agent = ?)"+
 		" ORDER BY id DESC LIMIT ?", append(append(append(anySlice(kinds), agent, agent, agent, agent), anySlice(ownKinds)...), agent, perSource)...)
 	if err != nil {

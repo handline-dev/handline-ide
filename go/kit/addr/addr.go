@@ -123,10 +123,10 @@ func Resolve(q Q, c Who, word string) (string, error) {
 // OwnerOf is the person who owns key: an agent's owner, a person themself, else the install's owner.
 func OwnerOf(q Q, key string) (string, error) { return ownerOf(q, Who{Key: key}) }
 
-// ownerOf is the person human names for c: on a task, its person; else an agent's owner, a person themselves.
+// ownerOf is the person human names for c: on a task, its Decider; else an agent's owner, a person themselves, else the install's owner.
 func ownerOf(q Q, c Who) (string, error) {
 	if c.Task != 0 {
-		return TaskPerson(q, c.Task)
+		return Decider(q, c.Task)
 	}
 	if k, id, _ := actor.Parse(c.Key); k == actor.Agent {
 		var owner string
@@ -140,12 +140,7 @@ func ownerOf(q Q, c Who) (string, error) {
 	} else if k == actor.Person {
 		return c.Key, nil
 	}
-	var id int64
-	err := q.QueryRow("SELECT id FROM people WHERE role = 'owner' ORDER BY id LIMIT 1").Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", actor.ErrNoOwner
-	}
-	return actor.Key(actor.Person, id), err
+	return actor.Owner(q)
 }
 
 func exists(q Q, k actor.Kind, id int64) (bool, error) {
@@ -361,19 +356,61 @@ func Lead(text string) string {
 	return t[m[2]:m[3]]
 }
 
-// TaskPerson is the person human names on task tid: the person the task or its nearest parent answers to, else the person whose request
-// it serves, else the owner; a removed person is passed over.
+// TaskPerson is the person task tid answers to: the person the task or its nearest parent answers to, else the person whose request it
+// serves, else the owner of the agent that opened it, else the install's owner. A removed person stays the task's person: their work
+// keeps their name, and Decider says who decides it now.
 func TaskPerson(q Q, tid int64) (string, error) {
 	var who string
-	err := q.QueryRow(`WITH RECURSIVE up(id, parent, d) AS (SELECT id, parent_task, 0 FROM tasks WHERE id = ?
+	err := q.QueryRow(`WITH RECURSIVE up(id, parent, d) AS (SELECT id, parent_task, 0 FROM tasks WHERE id = ?1
 		UNION ALL SELECT t.id, t.parent_task, up.d + 1 FROM tasks t JOIN up ON t.id = up.parent)
 		SELECT who FROM (SELECT up.d, 0 AS o, COALESCE(NULLIF(t.reporter, ''), t.opened_by) AS who FROM up JOIN tasks t ON t.id = up.id
-			UNION ALL SELECT up.d, 1, COALESCE(NULLIF(r.reporter, ''), r.opened_by) FROM up JOIN tasks t ON t.id = up.id JOIN tasks r ON r.id = t.request)
-		WHERE who GLOB 'p[0-9]*' AND EXISTS (SELECT 1 FROM people p WHERE 'p' || p.id = who AND p.removed_at IS NULL) ORDER BY d, o LIMIT 1`, tid).Scan(&who)
+			UNION ALL SELECT up.d, 1, COALESCE(NULLIF(r.reporter, ''), r.opened_by) FROM up JOIN tasks t ON t.id = up.id JOIN tasks r ON r.id = t.request
+			UNION ALL SELECT 1e18, 2, a.owner FROM tasks t JOIN agents a ON 'a' || a.id = t.opened_by WHERE t.id = ?1)
+		WHERE who GLOB 'p[0-9]*' AND EXISTS (SELECT 1 FROM people p WHERE 'p' || p.id = who) ORDER BY d, o LIMIT 1`, tid).Scan(&who)
 	if errors.Is(err, sql.ErrNoRows) {
-		if who, err = ownerOf(q, Who{}); errors.Is(err, actor.ErrNoOwner) {
-			return actor.OwnerKey, nil
-		}
+		return installOwner(q)
+	}
+	return who, err
+}
+
+// Decider is the person a turn on task tid goes to: its TaskPerson, or the install's owner when that person was removed, so their task
+// waits for an owner to decide rather than for no one.
+func Decider(q Q, tid int64) (string, error) {
+	who, err := TaskPerson(q, tid)
+	if err != nil {
+		return "", err
+	}
+	if role, err := PersonRole(q, who); err != nil || role != "" {
+		return who, err
+	}
+	return installOwner(q)
+}
+
+// PersonRole is the role of key, a person on the board who was not removed: "owner" or "member"; "" for anyone else.
+func PersonRole(q Q, key string) (string, error) {
+	k, id, _ := actor.Parse(key)
+	if k != actor.Person {
+		return "", nil
+	}
+	var role string
+	err := q.QueryRow("SELECT role FROM people WHERE id = ? AND removed_at IS NULL", id).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return role, err
+}
+
+// IsOwner is whether key is a person with the owner role who was not removed.
+func IsOwner(q Q, key string) (bool, error) {
+	role, err := PersonRole(q, key)
+	return role == "owner", err
+}
+
+// installOwner is the install's first owner, or OwnerKey on a board whose first start has not run.
+func installOwner(q Q) (string, error) {
+	who, err := actor.Owner(q)
+	if errors.Is(err, actor.ErrNoOwner) {
+		return actor.OwnerKey, nil
 	}
 	return who, err
 }

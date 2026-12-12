@@ -113,8 +113,8 @@ func AddVerdict(q Q, tid int64, by, verdict string, comment int64, more ...KV) e
 // requestWordsMax is how much of the founder's words a Ready keeps.
 const requestWordsMax = 8000
 
-// RequestWords are the founder's own words of the request task tid serves, oldest first: the request's brief when the founder wrote it,
-// the message it began from, and the founder's comments on every task of it, each text once; "" for a task that serves none.
+// RequestWords are the own words of the person whose request task tid serves (its TaskPerson), oldest first: the request's brief when
+// they wrote it, the message it began from, and their comments on every task of it, each text once; "" for a task that serves none.
 func RequestWords(q Q, tid int64) (string, error) {
 	var req sql.NullInt64
 	if err := q.QueryRow("SELECT request FROM tasks WHERE id = ?", tid).Scan(&req); err != nil || !req.Valid {
@@ -123,12 +123,16 @@ func RequestWords(q Q, tid int64) (string, error) {
 		}
 		return "", err
 	}
+	who, err := TaskPerson(q, req.Int64)
+	if err != nil {
+		return "", err
+	}
 	rows, err := q.Query("SELECT body FROM ("+
 		"SELECT 0 AS k, l.rowid AS n, r.body FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ?1 AND r.requester = ?2 "+
 		"AND l.rowid = (SELECT MIN(rowid) FROM task_requests WHERE task_id = ?1) "+
 		"UNION ALL SELECT 1, r.id, r.body FROM tasks t JOIN requests r ON r.id = t.turn_origin WHERE t.id = ?1 AND r.requester = ?2 "+
 		"UNION ALL SELECT 2, c.id, c.body FROM task_comments c JOIN tasks t ON t.id = c.task_id WHERE t.request = ?1 AND c.author = ?2"+
-		") WHERE COALESCE(body, '') != '' ORDER BY k, n", req.Int64, actor.OwnerKey)
+		") WHERE COALESCE(body, '') != '' ORDER BY k, n", req.Int64, who)
 	if err != nil {
 		return "", err
 	}

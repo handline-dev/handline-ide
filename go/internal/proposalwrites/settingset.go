@@ -11,7 +11,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
-	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -115,11 +115,18 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name
 				return err
 			}
 		}
+		var byOwner bool
+		if m != nil {
+			var err error
+			if byOwner, err = addr.IsOwner(e.DB, m.Author); err != nil {
+				return err
+			}
+		}
 		switch {
 		case m == nil:
 			return rpc.NotFoundError(fmt.Sprintf("no comment %d", mid))
-		case m.Author != actor.OwnerKey:
-			return rpc.Refused(fmt.Sprintf("comment %d is not the founder's: only their own comment is their OK", mid), "founder", "")
+		case !byOwner:
+			return rpc.Refused(fmt.Sprintf("comment %d is not an owner's: only an owner's own comment is their OK", mid), "founder", "")
 		case holder != c.Caller.Key || !open:
 			return rpc.Refused(fmt.Sprintf("comment %d is not on an open task you hold: name the founder's comment on your task", mid), "founder", "")
 		}

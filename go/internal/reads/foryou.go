@@ -229,9 +229,6 @@ func withoutLead(text string) string {
 
 // personIsOwner is whether the person the reads are for is an owner: the prompts, proposals and machine needs are theirs.
 func (e *Env) personIsOwner() (bool, error) {
-	if e.person() == actor.OwnerKey {
-		return true, nil
-	}
 	_, id, _ := actor.Parse(e.person())
 	var role string
 	err := e.DB.QueryRow("SELECT role FROM people WHERE id = ? AND removed_at IS NULL", id).Scan(&role)

@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -15,7 +14,7 @@ type taskFacts struct {
 	holds    map[int64]map[string]any // holdRec
 	notices  map[int64]db.Notices     // the clock's overrun notices
 	kids     map[int64]bool           // has an open child: read for a task whose clock runs
-	founders map[int64]bool           // a request from the founder is linked (askerOf)
+	founders map[int64]string         // the sender of the first request a person sent that is linked (askerOf)
 	reqs     map[int64][]row          // the linked requests, with touched
 	names    map[string]string        // each linked request's msg name, by ref
 	turns    map[int64][]db.Turn      // the stack, bottom first
@@ -57,8 +56,7 @@ func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
 	if f.kids, err = idSet(e.DB, "SELECT DISTINCT parent_task AS id FROM tasks WHERE parent_task IN ("+placeholders(len(timed))+") AND "+db.OpenSQL, timed); err != nil { // as db.OpenChildTasks
 		return nil, err
 	}
-	if f.founders, err = idSet(e.DB, "SELECT DISTINCT l.task_id AS id FROM task_requests l JOIN requests r ON r.id = l.request_id "+
-		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND +r.requester = '"+actor.OwnerKey+"'", ids); err != nil { // + as in askerSQL
+	if f.founders, err = e.personsIn(ids); err != nil {
 		return nil, err
 	}
 	if err = f.readRequests(e, ids); err != nil {
@@ -70,7 +68,7 @@ func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
 	if f.turnEvs, err = e.turnEventsIn(f.turns); err != nil {
 		return nil, err
 	}
-	if f.asked, err = e.askedIn(open, actor.OwnerKey); err != nil {
+	if f.asked, err = e.askedIn(open, e.person()); err != nil {
 		return nil, err
 	}
 	if f.tags, err = e.tagsIn(ids); err != nil {
@@ -228,7 +226,7 @@ func (e *Env) askedIn(ids []int64, person string) (map[int64]int64, error) {
 	return out, err
 }
 
-// decidedIn is decidedOf of each task; a task the founder decided nothing on is absent.
+// decidedIn is decidedOf of each task; a task the person the reads are for decided nothing on is absent.
 func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 	out := map[int64]any{}
 	if len(ids) == 0 {
@@ -237,7 +235,7 @@ func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 	pops, err := query(e.DB, "SELECT id, ts, "+eventTask+" AS task, (SELECT body FROM task_comments WHERE id = json_extract(payload, '$.comment')) AS answer "+
 		"FROM events WHERE kind = 'task_turn_pop' AND "+eventTask+" IN ("+placeholders(len(ids))+") AND +agent = ? AND "+decisionSQL+" ORDER BY id", // + keeps the
 		// planner on the task's events, not every event of the founder's
-		append(db.Args(ids), actor.OwnerKey)...)
+		append(db.Args(ids), e.person())...)
 	if err != nil || len(pops) == 0 {
 		return out, err
 	}
@@ -251,7 +249,7 @@ func (e *Env) decidedIn(ids []int64) (map[int64]any, error) {
 	}
 	pushes, err := query(e.DB, "SELECT id, "+eventTask+" AS task, json_extract(payload, '$.ask') AS ask, (SELECT body FROM task_comments WHERE id = "+
 		"json_extract(payload, '$.comment')) AS comment_body FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask') AND "+eventTask+" IN ("+
-		placeholders(len(popped))+") AND ? IN (json_extract(payload, '$.to'), json_extract(payload, '$.agent')) ORDER BY id", append(db.Args(popped), actor.OwnerKey)...)
+		placeholders(len(popped))+") AND ? IN (json_extract(payload, '$.to'), json_extract(payload, '$.agent')) ORDER BY id", append(db.Args(popped), e.person())...)
 	if err != nil {
 		return nil, err
 	}

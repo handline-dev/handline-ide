@@ -31,10 +31,12 @@ const (
 	Schedule = "schedule" // who a scheduled message is from
 )
 
-// OwnerKey is the owner's key where the daemon names the person with no caller in hand: a request to them, their card, an event they
-// cause. Personal mode has one person, whom the first start makes p1 (EnsureOwner); phase 4 replaces each use with the agent's owner or
-// the task's person.
+// OwnerKey is the key the first start gives the first owner (EnsureOwner). Code that means any person tests IsPerson, the owner role
+// addr.IsOwner, and a task's person asks addr.TaskPerson; this names only that first person.
 const OwnerKey = "p1"
+
+// PersonSQL is the SQL test that column col holds a person's key.
+func PersonSQL(col string) string { return col + " GLOB 'p[0-9]*'" }
 
 // Key is the key of row id of kind k.
 func Key(k Kind, id int64) string { return string(rune(k)) + strconv.FormatInt(id, 10) }
@@ -71,16 +73,21 @@ func IsPerson(key string) bool { return KindOf(key) == Person }
 // Q is what a lookup runs on: a *sql.DB or a *sql.Tx.
 type Q interface {
 	Exec(query string, args ...any) (sql.Result, error)
+	Row
+}
+
+// Row is what a read runs on.
+type Row interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
 // ErrNoOwner is Owner on a database whose first start has not run.
 var ErrNoOwner = errors.New("no owner: the daemon has not started on this home yet")
 
-// Owner is the key of the person who owns this install: the first person with role owner.
-func Owner(q Q) (string, error) {
+// Owner is the key of the person who owns this install: the first person with role owner who is not removed.
+func Owner(q Row) (string, error) {
 	var id int64
-	err := q.QueryRow("SELECT id FROM people WHERE role = 'owner' ORDER BY id LIMIT 1").Scan(&id)
+	err := q.QueryRow("SELECT id FROM people WHERE role = 'owner' AND removed_at IS NULL ORDER BY id LIMIT 1").Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNoOwner
 	}

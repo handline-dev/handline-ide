@@ -293,7 +293,10 @@ func (w *WaitFor) Sweep(q db.Q, now int64) error {
 		if err != nil {
 			return err
 		}
-		who := actor.OwnerKey
+		who, err := addr.Decider(q, task.ID)
+		if err != nil {
+			return err
+		}
 		for _, o := range []string{task.Acting, task.OpenedBy} {
 			if !actor.IsPerson(o) {
 				who = o

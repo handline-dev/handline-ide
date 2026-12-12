@@ -33,7 +33,7 @@ func IsCommand(body string) bool { return strings.HasPrefix(body, "!") && !image
 // BangBlock is the block of the founder's `!` message id.
 func BangBlock(id int64) Block { return Block{Message: id, N: bangFrom} }
 
-// commandBy is the founder's key when r ran his `!` message, "" when r is no founder's command.
+// commandBy is the key of the person whose `!` message r ran, "" when r is no person's command.
 func commandBy(q db.Q, r Run) (string, error) {
 	b, ok := ParseBlock(r.Block)
 	if !ok || b != BangBlock(b.Message) || r.Agent == "" {
@@ -44,7 +44,7 @@ func commandBy(q db.Q, r Run) (string, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	if err != nil || requester != actor.OwnerKey || target != r.Agent || !IsCommand(body) {
+	if err != nil || !actor.IsPerson(requester) || target != r.Agent || !IsCommand(body) {
 		return "", err
 	}
 	return requester, nil
