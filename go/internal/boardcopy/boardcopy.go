@@ -14,9 +14,9 @@ import (
 	"log"
 	"log/slog"
 	"os"
-	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,34 +28,72 @@ import (
 // Dir is where a home keeps the board's copy: the master's replica, a runner's mirror of it.
 func Dir(home string) string { return filepath.Join(home, "board-copy") }
 
-// Snapshot and Keep bound the folder: a full snapshot this often, and what is older than Keep dropped, so at most three snapshots of
-// the board are ever kept.
+// Snapshot and Keep bound the folder: a full snapshot this often, and a snapshot older than Keep dropped with the changes before the
+// newest one dropped, so at most two snapshots are kept, and the changes of the last Keep to Keep+Snapshot. The changes go in three
+// levels: each committed transaction (level 0), those compacted each minute (level 1) and each hour (level 2). Measured on a live
+// board of about 1 GB (a 625 MB snapshot) they come to about 290, 75 and 22 MB an hour, so a mirror away for a night of 12 hours
+// catches up by the hourly ones in about 260 MB, where a snapshot is 625 MB.
 const (
-	Snapshot = time.Hour
-	Keep     = 2 * time.Hour
+	Snapshot = 12 * time.Hour
+	Keep     = 12 * time.Hour
 )
 
-// marker holds the id of the board a folder is the copy of (kept in the board itself, so a board made anew has another): a folder
-// made for another board (a runner's mirror, a -db elsewhere, a board set aside) is cleared before Litestream writes into it. It is
-// the master's own and never sent.
+// levels are the change levels the copy keeps, each compacted from the one below at its interval.
+var levels = litestream.CompactionLevels{{Level: 0}, {Level: 1, Interval: time.Minute}, {Level: 2, Interval: time.Hour}}
+
+// TrimEvery is how often the minute files an hourly file spans are dropped, all but the last hour's: the hourly ones carry the same
+// changes in fewer bytes, and Litestream itself keeps every level back to the snapshot before the newest.
+const TrimEvery = 10 * time.Minute
+
+// marker holds the id of the board a folder is the copy of (kept in the board itself, so a board made anew has another) and when the
+// folder was begun: a folder made for another board (a runner's mirror, a -db elsewhere, a board set aside) is cleared before
+// Litestream writes into it, and begun again its transactions start again, so a mirror tells the two apart (Adopt). It is the
+// master's own and never sent as a file.
 const marker = ".board"
 
+// mirrorMarker is the copy a runner's mirror is of, as the master's copy says it (Answer.Board). Not the master's own
+// marker: a mirror made the master's folder on a promotion is cleared before Litestream writes into it.
+const mirrorMarker = ".mirror"
+
+// Adopt makes the mirror in dir one of the copy board: a mirror of another copy, or of none said yet, is cleared first (cleared),
+// since what it holds says nothing of this one. An empty board leaves it as it is.
+func Adopt(dir, board string) (cleared bool, err error) {
+	if board == "" {
+		return false, nil
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, mirrorMarker)); err == nil && string(b) == board {
+		return false, nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return false, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(filepath.Join(dir, mirrorMarker), []byte(board), 0o600)
+}
+
 // Copier is Litestream replicating the board file to Dir on the master.
-type Copier struct{ store *litestream.Store }
+type Copier struct {
+	store *litestream.Store
+	stop  chan struct{}
+	done  chan struct{}
+}
 
 // Start starts replicating board (the database file) to dir; id is the board's own id (BoardID). Stop it after the board's own
 // connections have closed.
 func Start(board, dir, id string) (*Copier, error) {
-	if b, err := os.ReadFile(filepath.Join(dir, marker)); err != nil || string(b) != id {
+	if b, err := os.ReadFile(filepath.Join(dir, marker)); err != nil || string(b) != id && !strings.HasPrefix(string(b), id+" ") {
 		if err := os.RemoveAll(dir); err != nil {
 			return nil, err
 		}
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(filepath.Join(dir, marker), []byte(id), 0o600); err != nil {
-		return nil, err
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		line := id + " " + strconv.FormatInt(time.Now().UnixNano(), 36) // a folder begun anew: its transactions start again
+		if err := os.WriteFile(filepath.Join(dir, marker), []byte(line), 0o600); err != nil {
+			return nil, err
+		}
 	}
 	quiet := slog.New(slog.NewTextHandler(log.Writer(), &slog.HandlerOptions{Level: slog.LevelWarn}))
 	db := litestream.NewDB(board)
@@ -63,12 +101,50 @@ func Start(board, dir, id string) (*Copier, error) {
 	client := file.NewReplicaClient(dir)
 	rep := litestream.NewReplicaWithClient(db, client)
 	db.Replica, client.Replica = rep, rep
-	store := litestream.NewStore([]*litestream.DB{db}, litestream.CompactionLevels{{Level: 0}, {Level: 1, Interval: time.Minute}})
+	store := litestream.NewStore([]*litestream.DB{db}, levels)
 	store.SnapshotInterval, store.SnapshotRetention, store.Logger = Snapshot, Keep, quiet
 	if err := store.Open(context.Background()); err != nil {
 		return nil, fmt.Errorf("board copy: %w", err)
 	}
-	return &Copier{store: store}, nil
+	c := &Copier{store: store, stop: make(chan struct{}), done: make(chan struct{})}
+	go c.trimming(db, client)
+	return c, nil
+}
+
+func (c *Copier) trimming(db *litestream.DB, client *file.ReplicaClient) {
+	defer close(c.done)
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-time.After(TrimEvery):
+		}
+		if err := trim(db, client); err != nil {
+			db.Logger.Warn("board copy: trimming the minute files", "error", err)
+		}
+	}
+}
+
+// trim drops the minute files that end before the hourly file before the newest does.
+func trim(db *litestream.DB, client *file.ReplicaClient) error {
+	ctx := context.Background()
+	const useMetadata = false
+	itr, err := client.LTXFiles(ctx, 2, 0, useMetadata)
+	if err != nil {
+		return err
+	}
+	var hours []uint64
+	for itr.Next() {
+		hours = append(hours, uint64(itr.Item().MaxTXID))
+	}
+	if err := itr.Close(); err != nil {
+		return err
+	}
+	if len(hours) < 2 {
+		return nil
+	}
+	sort.Slice(hours, func(i, j int) bool { return hours[i] < hours[j] })
+	return db.EnforceRetentionByTXID(ctx, 1, ltx.TXID(hours[len(hours)-2]+1))
 }
 
 // Synced writes every change committed to the board so far into the copy's folder, and answers the last transaction the folder then
@@ -88,20 +164,12 @@ func (c *Copier) Synced(ctx context.Context) (uint64, error) {
 	return last, nil
 }
 
-// Upto is the last transaction a copy holding files has: the highest any of its files ends at. A mirror pulls every file and drops
-// one only once what replaces it has come, so the files before it are there too.
-func Upto(files []File) uint64 {
-	var last uint64
-	for _, f := range files {
-		if _, end, err := ltx.ParseFilename(path.Base(f.Path)); err == nil {
-			last = max(last, uint64(end))
-		}
-	}
-	return last
-}
-
 // Stop stops replicating.
-func (c *Copier) Stop() error { return c.store.Close(context.Background()) }
+func (c *Copier) Stop() error {
+	close(c.stop)
+	<-c.done
+	return c.store.Close(context.Background())
+}
 
 // File is one file of a copy by its path under the folder and its size; a name Litestream writes is never written again, so the two
 // say whether a mirror holds it.
@@ -129,7 +197,7 @@ func List(dir string) ([]File, error) {
 			}
 			return err
 		}
-		if !d.Type().IsRegular() || strings.HasSuffix(p, ".tmp") || strings.HasSuffix(p, partSuffix) || d.Name() == marker {
+		if !d.Type().IsRegular() || strings.HasSuffix(p, ".tmp") || strings.HasSuffix(p, partSuffix) || d.Name() == marker || d.Name() == mirrorMarker {
 			return nil
 		}
 		info, err := d.Info()
@@ -150,59 +218,87 @@ func List(dir string) ([]File, error) {
 	return out, err
 }
 
-// Changes is what a mirror holding have (whole files) and parts (files it has the first bytes of) lacks of dir, up to limit bytes in
-// all: the pieces to send, and once nothing is left to send, the paths it holds that dir no longer has. more is what is left for the
-// next pull; gone comes only once every piece has been sent, so a mirror never drops a file before what replaces it has arrived.
-func Changes(dir string, have, parts []File, limit int64) (send []Piece, gone []string, more bool, err error) {
+// Answer is what one pull sends a mirror: the pieces of the files it lacks, and once nothing is left to send, the paths it holds that
+// it no longer needs (Gone). More is what is left for the next pull; Current says the mirror then holds every change the copy has;
+// Board is the copy's marker, which the mirror keeps (Adopt).
+type Answer struct {
+	Send    []Piece  `json:"send"`
+	Gone    []string `json:"gone"`
+	More    bool     `json:"more"`
+	Current bool     `json:"-"`
+	Board   string   `json:"board,omitempty"`
+}
+
+// Changes is what a mirror holding have (whole files) and parts (files it has the first bytes of) lacks of the copy in dir, up to limit
+// bytes in all: the files plan picks, in its order. Gone comes only once every piece has been sent, so a mirror never drops a file
+// before what replaces it has arrived.
+func Changes(dir string, have, parts []File, limit int64) (Answer, error) {
 	files, err := List(dir)
 	if err != nil {
-		return nil, nil, false, err
+		return Answer{}, err
 	}
-	held, part := map[string]int64{}, map[string]int64{}
+	var ans Answer
+	if b, err := os.ReadFile(filepath.Join(dir, marker)); err == nil {
+		ans.Board = string(b)
+	}
+	held, part := map[string]bool{}, map[string]int64{}
 	for _, f := range have {
-		held[f.Path] = f.Size
+		held[f.Path] = true
 	}
 	for _, f := range parts {
 		part[f.Path] = f.Size
 	}
+	from := func(l link) int64 {
+		if off := part[l.Path]; off >= 0 && off <= l.Size {
+			return off
+		}
+		return 0
+	}
+	left := func(l link) int64 {
+		if held[l.Path] {
+			return 0
+		}
+		return l.Size - from(l)
+	}
+	want, end, reach := plan(files, have, left)
+	keep := map[string]bool{}
 	var size int64
-	for _, f := range files {
-		if s, ok := held[f.Path]; ok && s == f.Size {
-			delete(held, f.Path)
+	for _, l := range want {
+		keep[l.Path] = true
+		if held[l.Path] {
 			continue
 		}
-		delete(held, f.Path)
 		if size >= limit {
-			more = true
+			ans.More = true
 			continue
 		}
-		off := part[f.Path]
-		if off < 0 || off > f.Size {
-			off = 0
-		}
-		p, err := piece(dir, f, off, limit-size)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
+		p, err := piece(dir, l.File, from(l), limit-size)
+		if errors.Is(err, fs.ErrNotExist) { // compacted away meanwhile: the next pull plans again, and nothing after it leaves a gap
+			ans.More = true
+			break
 		}
 		if err != nil {
-			return nil, nil, false, err
+			return Answer{}, err
 		}
 		size += int64(len(p.Data)) + entryCost
-		send = append(send, p)
-		if p.Offset+int64(len(p.Data)) < f.Size {
-			more = true
+		ans.Send = append(ans.Send, p)
+		if p.Offset+int64(len(p.Data)) < l.Size {
+			ans.More = true
 		}
 	}
-	if !more {
-		for p := range held {
-			gone = append(gone, p)
+	if !ans.More {
+		for _, f := range have {
+			if !keep[f.Path] {
+				ans.Gone = append(ans.Gone, f.Path)
+			}
 		}
-		sort.Strings(gone)
-		if n := max(int((limit-size)/entryCost), 1); len(gone) > n { // the rest in the next answer: nothing is left to send by then
-			gone, more = gone[:n], true
+		sort.Strings(ans.Gone)
+		if n := max(int((limit-size)/entryCost), 1); len(ans.Gone) > n { // the rest in the next answer: nothing is left to send by then
+			ans.Gone, ans.More = ans.Gone[:n], true
 		}
 	}
-	return send, gone, more, nil
+	ans.Current = len(ans.Send) == 0 && len(ans.Gone) == 0 && end >= reach
+	return ans, nil
 }
 
 // entryCost is what an answer spends on one piece or one gone path beyond its data, counted against the answer's bytes.

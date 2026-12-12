@@ -116,8 +116,9 @@ func TestUnderAWriteLoopTheCopyStaysCloseAndWhole(t *testing.T) {
 	t.Logf("caught up %s after the last write; the WAL peaked at %d KiB", time.Since(wrote).Round(100*time.Millisecond), maxWAL>>10)
 }
 
-// pull brings to what from has that it lacks, chunk bytes an answer, as a runner's pulls do, until nothing is left.
-func pull(t *testing.T, from, to string, chunk int64) {
+// pull brings to what from has that it lacks, chunk bytes an answer, as a runner's pulls do, until nothing is left, and answers the
+// paths of the files sent.
+func pull(t *testing.T, from, to string, chunk int64) (sent []string) {
 	t.Helper()
 	for {
 		have, err := List(to)
@@ -128,18 +129,23 @@ func pull(t *testing.T, from, to string, chunk int64) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		send, gone, more, err := Changes(from, have, parts, chunk)
+		ans, err := Changes(from, have, parts, chunk)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if more && len(gone) > 0 {
+		if ans.More && len(ans.Gone) > 0 {
 			t.Fatal("gone was answered while more was still to come")
 		}
-		if err := Apply(to, send, gone); err != nil {
+		if err := Apply(to, ans.Send, ans.Gone); err != nil {
 			t.Fatal(err)
 		}
-		if !more {
-			return
+		for _, p := range ans.Send {
+			if p.Sum != "" {
+				sent = append(sent, p.Path)
+			}
+		}
+		if !ans.More {
+			return sent
 		}
 	}
 }
@@ -152,22 +158,25 @@ func TestAFileArrivesInPiecesAndWholeOrNotAtAll(t *testing.T) {
 	for i := range big {
 		big[i] = byte(i * 7)
 	}
+	snap := filepath.Join("ltx", "9", "0000000000000001-0000000000000005.ltx")
 	os.MkdirAll(filepath.Join(from, "ltx", "9"), 0o700)
-	os.WriteFile(filepath.Join(from, "ltx", "9", "snap.ltx"), big, 0o600)
-	os.WriteFile(filepath.Join(to, "old.ltx"), []byte("old"), 0o600)
-	have, _ := List(to)
-	send, gone, more, err := Changes(from, have, nil, 1<<20)
-	if err != nil || !more || len(gone) != 0 || len(send) != 1 || len(send[0].Data) != 1<<20 {
-		t.Fatalf("first answer: %d pieces, gone %v, more %v, %v", len(send), gone, more, err)
-	}
-	if err := Apply(to, send, gone); err != nil {
+	if err := os.WriteFile(filepath.Join(from, snap), big, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(to, "ltx", "9", "snap.ltx")); err == nil {
+	os.WriteFile(filepath.Join(to, "old.ltx"), []byte("old"), 0o600)
+	have, _ := List(to)
+	ans, err := Changes(from, have, nil, 1<<20)
+	if err != nil || !ans.More || len(ans.Gone) != 0 || len(ans.Send) != 1 || len(ans.Send[0].Data) != 1<<20 {
+		t.Fatalf("first answer: %d pieces, gone %v, more %v, %v", len(ans.Send), ans.Gone, ans.More, err)
+	}
+	if err := Apply(to, ans.Send, ans.Gone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(to, snap)); err == nil {
 		t.Fatal("a partial file is under its own name")
 	}
 	pull(t, from, to, 1<<20)
-	got, err := os.ReadFile(filepath.Join(to, "ltx", "9", "snap.ltx"))
+	got, err := os.ReadFile(filepath.Join(to, snap))
 	if err != nil || string(got) != string(big) {
 		t.Fatalf("the file arrived otherwise: %d bytes, %v", len(got), err)
 	}
