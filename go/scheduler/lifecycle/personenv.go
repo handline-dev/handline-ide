@@ -16,6 +16,9 @@ func (l *Launcher) personEnv(agent string, from map[string]string) (map[string]s
 	if err != nil || key == "" {
 		return from, err
 	}
+	if key, err = paths.KnowsAs(l.Q, key); err != nil { // a temp stands in for the agent it was hired from, and gets what is kept for it
+		return nil, err
+	}
 	layers, err := team.EnvLayers(l.Q, key)
 	if err != nil {
 		return nil, err

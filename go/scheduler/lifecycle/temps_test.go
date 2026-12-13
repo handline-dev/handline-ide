@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/secrets"
 )
 
 // A seat starts with what the agent it is of knows: its role and its lessons in the prompt, and its memory folder as the
@@ -51,5 +52,30 @@ func TestATempKnowsWhatItsAgentKnows(t *testing.T) {
 	}
 	if dir, err := r.l.MemoryDir(temp); err != nil || dir != mine {
 		t.Fatalf("the temp keeps its memory in %s %v, not %s", dir, err, mine)
+	}
+}
+
+// A seat's session gets the variables and secrets a person kept for the agent it is of, which it stands in for.
+func TestATempGetsItsAgentsVariablesAndSecrets(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	r := newLaunchRig(t)
+	ann := teamtest.Key(t, r.l.Home, "ann")
+	if err := team.SetEnv(r.l.Q, "agent", ann, "PORT", new("2")); err != nil {
+		t.Fatal(err)
+	}
+	if err := secrets.New(r.l.Home).Set(secrets.Agent, ann, "API_TOKEN", "v1"); err != nil {
+		t.Fatal(err)
+	}
+	temp, err := team.NewSeat(r.l.Q, ann, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const force = true
+	_, env, err := r.build(temp, nil, force, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["PORT"] != "2" || env["API_TOKEN"] != "v1" {
+		t.Fatalf("the temp's env: PORT=%q API_TOKEN=%q", env["PORT"], env["API_TOKEN"])
 	}
 }

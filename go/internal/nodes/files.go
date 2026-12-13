@@ -346,9 +346,17 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	memory, err := r.memoryDir(agent)
+	if err != nil {
+		return nil, err
+	}
+	memRel, err := homefiles.Rel(r.Home, memory)
+	if err != nil {
+		return nil, err
+	}
 	// It starts with its memory and handoff note, the MCP servers and the shared items every account sees: read before the launch is
 	// built, which uses up its prompt.
-	own, err := homefiles.Collect(r.Home, filepath.Join(agentDir, "memory"), paths.HandoffNoteFile(r.Home, agent), paths.MCPConfig(r.Home))
+	own, err := homefiles.Collect(r.Home, memory, paths.HandoffNoteFile(r.Home, agent), paths.MCPConfig(r.Home))
 	if err != nil {
 		return nil, err
 	}
@@ -387,37 +395,9 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	out := map[string]any{"argv": homefiles.Swap(got.Argv, r.Home, home), "env": homefiles.Swap(got.Env, r.Home, home),
 		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "trust": got.Trust, "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir,
-		"protected": swap(protected.RootFor(r.Home), r.Home, home)} // its key folders, as the swaps left them: the runner names its own
+		"memory_dir": memRel, "protected": swap(protected.RootFor(r.Home), r.Home, home)} // its key folders, as the swaps left them: the runner names its own
 	if h := got.Hold; h != nil {
 		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": homefiles.Swap(h.Init, r.Home, home), "secret": h.Secret}
 	}
 	return out, nil
-}
-
-// agentFiles is node.agent_files: the agent's memory and handoff note as its session on the runner wrote them.
-func (r *Registry) agentFiles(c *rpc.Conn, p map[string]any) (any, error) {
-	agent, _ := p["agent"].(string)
-	if _, err := r.linkNode(c, agent); err != nil {
-		return nil, err
-	}
-	files, err := homefiles.FromWire(p["files"])
-	if err != nil {
-		return nil, rpc.BadRequestError(err.Error(), "files", rpc.InvalidParams)
-	}
-	deleted := homefiles.Strings(p["deleted"])
-	ok := func(rel string) bool { return rel == "handoff.md" || strings.HasPrefix(rel, "memory/") }
-	for _, f := range files {
-		if !ok(f.Path) {
-			return nil, rpc.Refused(f.Path+" is not the agent's memory or handoff note", "path", "")
-		}
-	}
-	for _, d := range deleted {
-		if !ok(d) {
-			return nil, rpc.Refused(d+" is not the agent's memory or handoff note", "path", "")
-		}
-	}
-	if err := homefiles.Apply(paths.AgentDir(r.Home, agent), files, deleted); err != nil {
-		return nil, rpc.Refused(err.Error(), "path", "")
-	}
-	return map[string]any{"accepted": true}, nil
 }
