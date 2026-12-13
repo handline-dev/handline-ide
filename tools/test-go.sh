@@ -21,8 +21,23 @@ unset HANDLINE_HOME HANDLINE_TEST_ROOT HANDLINE_AGENT HANDLINE_TEST_BIN
 real_protected="$HOME/.config/handline/protected"
 protected_before="$(ls -A "$real_protected" 2>/dev/null)"
 protected_unchanged() {
-    [ "$(ls -A "$real_protected" 2>/dev/null)" = "$protected_before" ] && return 0
-    echo "FAIL  the Go tests wrote to the real $real_protected" >&2
+    local now name run_tmp
+    now="$(ls -A "$real_protected" 2>/dev/null)"
+    [ "$now" = "$protected_before" ] && return 0
+    echo "FAIL  the real $real_protected changed during this run" >&2
+    # The folder is machine-wide, so an entry may be another run's or a hand probe's. An entry's name is its home with every character
+    # but a letter or digit made a dash (go/kit/protected), so the home read back is a guess and this run's TMPDIR is compared encoded.
+    run_tmp="$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P | tr -c 'A-Za-z0-9\n' '-')"
+    comm -13 <(printf '%s\n' "$protected_before" | sort) <(printf '%s\n' "$now" | sort) | while IFS= read -r name; do
+        [ -n "$name" ] || continue
+        echo "      new entry $name (home ~ $(printf '%s' "$name" | tr '-' '/'), each / possibly another non-alphanumeric)" >&2
+        if [ -n "$run_tmp" ] && [ "${name#"$run_tmp"-}" != "$name" ]; then
+            echo "        its home is under this run's TMPDIR: this run wrote it" >&2
+        else
+            echo "        its home is not under this run's TMPDIR: likely another run or a hand probe on this Mac; a rerun shows whether this run wrote it" >&2
+        fi
+    done
+    echo "      a probe that runs a built hl or handlined on a scratch home sets HANDLINE_TEST_ROOT (the tests' stand-in user home) so its protected store stays out of the real one" >&2
     return 1
 }
 # test_bin builds the handlined and hl the cluster tests run into a shared folder named by the binaries' hash, exported as
