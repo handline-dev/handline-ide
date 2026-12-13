@@ -1172,7 +1172,13 @@
     },
     {
      "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
     }
+   ],
+   "x-gates": [
+    "owner"
    ],
    "description": "Oldest first, in pages: `before` reads the page just older than an item id, `since` reads the items from the second that id is in. Items are the agent's replies, its tool calls, the prompts it opened and the events of the tasks it acts on (the agent the top turn is on, else the owner). A tool item's id is the second of the call and its `lines`, `added` and `removed` are what the store held when the page was read: a result that lands in a later second than its call is not sent again by `since`, so a client that needs it reads the page again (without `since`). A tool or thinking item carries only what its folded row shows: no `output`, `diff` or thinking text, and a tool's `text` cut to its first line; `lines`, `added` and `removed` say there is output or a file change, and chat.step reads the item whole. Session items (kind session) are part of the list: each carries session.cause and session.handoff, and sorts among the others by its second. With `task` and a seat as agent, the pages are bounded by the seat's hire for that task: a task's concurrent work, read the same during it and after it ends."
   },
@@ -1316,7 +1322,13 @@
     },
     {
      "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
     }
+   ],
+   "x-gates": [
+    "owner"
    ],
    "description": "The item as chat.transcript gives it, with what that leaves out: a tool item's `output` and `diff` and its whole `text`, a thinking item's `text`. `running` is not said: the transcript's item and its live event say it. An item id that is not one of this agent's tool or thinking items is not_found (what: item)."
   },

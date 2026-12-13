@@ -3,6 +3,7 @@ import { invalidParams, refused, storeFailure } from '#src/errors.ts';
 import type { Attachment, ImagePart, TextPart } from '@handline/contract';
 import { ChatFailure } from '#src/chatstore.ts';
 import type { FakeChat } from '#src/chat.ts';
+import { refuseWatch } from '#src/owners.ts';
 
 /** Runs a chat call and gives its failure as the JSON-RPC error the daemon sends. */
 export function chatCall<T>(fn: () => T): T {
@@ -23,6 +24,7 @@ export function chatMethod({
   method,
   p,
   person,
+  role,
   checkAgent,
   ok,
   attachments = { message: () => ({ attachments: [] }) },
@@ -31,6 +33,7 @@ export function chatMethod({
   method: string;
   p: Record<string, unknown>;
   person: string;
+  role: string;
   checkAgent: () => unknown;
   ok: (said: string, extra?: object) => object;
   attachments?: { message: Images };
@@ -43,6 +46,7 @@ export function chatMethod({
     case 'chat.transcript':
       checkRead(p);
       checkAgent();
+      refuseWatch(role);
       return chat.transcriptOf(p);
     case 'chat.send':
       checkAgent();
@@ -65,9 +69,10 @@ export function chatMethod({
         return ok("every agent's messages are marked seen");
       });
     case 'chat.locate':
-      return chatCall(() => chat.locate(p));
+      return chatCall(() => withoutTranscript(chat.locate(p), role));
     case 'chat.step':
       checkAgent();
+      refuseWatch(role);
       if (!Number.isInteger(p.item) || (p.item as number) < 1) throw invalidParams('item is an integer', 'item');
       return chatCall(() => chat.step(p));
     case 'chat.search':
@@ -75,6 +80,12 @@ export function chatMethod({
     default:
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
   }
+}
+
+/** chat.locate as a person sees it: another person's agent's chat has its messages and no transcript. */
+function withoutTranscript<T extends object>(found: T, role: string): T {
+  if (role !== 'member') return found;
+  return { ...found, transcript: [], transcript_more_older: false, transcript_more_newer: false };
 }
 
 /** The limit of a page: a whole number from 1 to `max`, else bad_request naming `limit`. Absent is fine. */

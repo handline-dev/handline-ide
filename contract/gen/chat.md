@@ -6,9 +6,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
 | `chat.messages` | member |  | `agent`, `before?`, `since?`, `limit?` | `{messages, more} & ReadCursor` | `not_found`, `bad_request` |  | `chat-messages`, fed by chat |
-| `chat.transcript` | member |  | `agent`, `before?`, `since?`, `limit?`, `task?` | `{items, more, working} & ReadCursor` | `not_found`, `bad_request` |  | `chat-transcript` by agent, fed by chat |
+| `chat.transcript` | member |  | `agent`, `before?`, `since?`, `limit?`, `task?` | `{items, more, working} & ReadCursor` | `not_found`, `bad_request`, `refused` | owner | `chat-transcript` by agent, fed by chat |
 | `chat.locate` | member |  | `request`, `agent?`, `limit?` | `{agent, message, messages, more_older, more_newer, transcript, transcript_more_older, transcript_more_newer}` | `not_found`, `bad_request` |  | `chat-locate`, snapshot |
-| `chat.step` | member |  | `agent`, `item` | `TranscriptItem` | `not_found`, `bad_request` |  | `chat-step` by item, snapshot |
+| `chat.step` | member |  | `agent`, `item` | `TranscriptItem` | `not_found`, `bad_request`, `refused` | owner | `chat-step` by item, snapshot |
 | `chat.search` | agent |  | `agent?`, `query`, `with?`, `since?`, `limit?` | `{messages}` | `bad_request`, `not_found`, `refused` | role | `chat-search`, snapshot |
 | `chat.send` | member | yes | `agent`, `body`, `task?`, `parent?`, `quote?`, `attachments?`, `refs?`, `parent_item?`, `delivery?`, `request_id` | `Accepted & {request, receipt, terminal}` | `refused`, `not_found`, `bad_request` | access_needed, owner, role, state | authored: send |
 | `chat.send_now` | member | yes | `request`, `request_id` | `Accepted & {receipt}` | `refused`, `not_found`, `bad_request` |  | decided: send now |

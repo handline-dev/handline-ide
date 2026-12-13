@@ -381,6 +381,7 @@
     }
    ],
    "x-gates": [
+    "owner",
     "unsupported"
    ],
    "description": "A connection has at most one attach per terminal and format: attaching a terminal and format the connection already watches replaces that attach, accepted and never refused (no notice of the old one follows the reply; the reply is a fresh snapshot, and the new attach's counter starts at its seq). An attach in the other format is independent, with its own counter. A client that wants more than one view of one terminal and format shares one attach. With agent, an agent that has no terminal, a structured agent among them, is not_found (terminal). With terminal, a handle no agent has is watched while the host lists it (it has no input holder, so terminal.input and terminal.resize refuse it); one the host does not list is not_found."
@@ -454,6 +455,7 @@
     }
    ],
    "x-gates": [
+    "owner",
     "unsupported"
    ]
   },
