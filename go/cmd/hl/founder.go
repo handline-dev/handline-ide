@@ -21,13 +21,20 @@ func line(v any) string { return textsafe.Oneline(fmt.Sprint(v)) }
 // agent's too. `hl device rename` gives a device a new name. Listing and revoking devices are the app's.
 func device(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) >= 2 && args[0] == "join" {
-		p, ok := parse(args[2:], []string{"--name", "--code"}, nil, nil)
+		p, ok := parse(args[2:], []string{"--name", "--code"}, []string{"--sign-in-only"}, nil)
 		if !ok || len(p.pos) != 0 {
 			return 0, false
 		}
-		if in, err := hlclient.ReadInvite(args[1]); err == nil {
-			name, _ := p.opt("--name")
+		name, _ := p.opt("--name")
+		in, err := hlclient.ReadInvite(args[1])
+		if p.flags["--sign-in-only"] && (err != nil || name != "") { // a sign-in alone is an invite's, and names no one
+			return 0, false
+		}
+		if err == nil {
 			code, _ := p.opt("--code")
+			if p.flags["--sign-in-only"] {
+				return signInInvite(c.Home, in, code), true
+			}
 			return joinInvite(c.Home, in, name, code), true
 		}
 		return join(c.Home, args[1]), true
@@ -100,10 +107,7 @@ func joinInvite(home string, in hlclient.Invite, name, code string) int {
 		kind = "mac"
 	}
 	device := sysres.MachineName()
-	show := func(dc accountsrv.DeviceCode) {
-		fmt.Printf("sign in: open %s and enter %s\n", line(dc.VerifyURI), line(dc.UserCode))
-	}
-	m, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: code, Show: show},
+	m, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{Code: code, Show: showDeviceCode},
 		hlclient.Joining{Name: name, DeviceName: device, Kind: kind, Node: node, Machine: sysres.MachineID()})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "join refused:", err)
@@ -111,6 +115,22 @@ func joinInvite(home string, in hlclient.Invite, name, code string) int {
 	}
 	fmt.Printf("joined %s as @%s (%s, device %s), On: you can switch it Off in Cluster\n", line(orEmpty(in.Cluster)), line(handle), line(device), line(m.Device))
 	fmt.Println("restart the daemon here: its own board is set aside, unchanged, and a new one opens")
+	return 0
+}
+
+// signInInvite is `hl device join <invite link> --sign-in-only`: joinInvite's sign-in alone, which prints the account's email for the
+// name step (`signed in as <email>`); a later `hl device join <invite link> --name <name>` joins with that sign-in.
+func signInInvite(home string, in hlclient.Invite, code string) int {
+	kind := "server"
+	if runtime.GOOS == "darwin" {
+		kind = "mac"
+	}
+	email, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: code, Show: showDeviceCode}, kind)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sign-in refused:", err)
+		return 1
+	}
+	fmt.Printf("signed in as %s\n", line(email))
 	return 0
 }
 
@@ -139,4 +159,8 @@ func orEmpty(v any) any {
 		return ""
 	}
 	return v
+}
+
+func showDeviceCode(dc accountsrv.DeviceCode) {
+	fmt.Printf("sign in: open %s and enter %s\n", line(dc.VerifyURI), line(dc.UserCode))
 }

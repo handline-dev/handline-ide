@@ -54,47 +54,58 @@ type SignIn struct {
 
 // JoinInvite signs home in at the account server with in's ticket, which makes this device the invited person's, and joins their
 // cluster over the relay as them (person.join), naming them on their first device. What it answers is kept in home's protected store as
-// Join keeps a join; the person's handle is answered too.
+// Join keeps a join; the person's handle is answered too. A home signed in with an invite already and not joined joins with that
+// sign-in (the invite is spent).
 func JoinInvite(home string, in Invite, s SignIn, j Joining) (joined.Master, string, error) {
-	if protected.InAgentSession() { // before the invite is spent: its key could not be kept
-		return joined.Master{}, "", protected.ErrNotTheFounder
-	}
-	server := in.AccountServer
-	if server == "" {
-		server = accountsrv.Production
-	}
-	if k, ok := accountsrv.Load(home); ok {
-		return rejoin(home, k, j)
-	}
-	key, err := accountsrv.StaticKey(home)
+	k, err := signInOnce(home, in, s, j.Kind)
 	if err != nil {
-		return joined.Master{}, "", err
-	}
-	g, err := signInInvited(accountsrv.New(server), in.Ticket, kindAt(j.Kind), relay.EncodeKey(key.Public), s)
-	if err != nil {
-		return joined.Master{}, "", err
-	}
-	if g.Device.Person == "" {
-		return joined.Master{}, "", errors.New("the account server joined this device to no invited person")
-	}
-	k := accountsrv.Kept{Server: server, Cluster: g.Cluster, Device: g.Device.ID, Key: g.Device.Key, Email: g.Account.Email}
-	if err := accountsrv.Save(home, k); err != nil {
 		return joined.Master{}, "", err
 	}
 	return joinWith(home, k, j)
 }
 
-// rejoin is a join on a home that is signed in already: one that signed in with an invite and whose join was not answered joins with
-// that sign-in again (the invite is spent); a home signed in to a cluster of its own, or joined already, is refused, so neither loses
-// what it has.
-func rejoin(home string, k accountsrv.Kept, j Joining) (joined.Master, string, error) {
-	if k.Owner {
-		return joined.Master{}, "", errors.New("signed in to a cluster of its own already: open the invite in the Handline app, which joins it beside that one")
+// SignInInvite is JoinInvite's sign-in alone, for a kind of device: the account's email, which the person's name is filled from before
+// they join. A home signed in with an invite already and not joined answers that sign-in's email.
+func SignInInvite(home string, in Invite, s SignIn, kind string) (string, error) {
+	k, err := signInOnce(home, in, s, kind)
+	return k.Email, err
+}
+
+// signInOnce is home's invited sign-in: the one kept when there is one, else a new one with in's ticket, kept. A home signed in to a
+// cluster of its own, or joined already, is refused, so neither loses what it has.
+func signInOnce(home string, in Invite, s SignIn, kind string) (accountsrv.Kept, error) {
+	if protected.InAgentSession() { // before the invite is spent: its key could not be kept
+		return accountsrv.Kept{}, protected.ErrNotTheFounder
 	}
-	if _, ok := joined.Of(home); ok {
-		return joined.Master{}, "", errors.New("joined a cluster already")
+	if k, ok := accountsrv.Load(home); ok {
+		if k.Owner {
+			return accountsrv.Kept{}, errors.New("signed in to a cluster of its own already: open the invite in the Handline app, which joins it beside that one")
+		}
+		if _, ok := joined.Of(home); ok {
+			return accountsrv.Kept{}, errors.New("joined a cluster already")
+		}
+		return k, nil
 	}
-	return joinWith(home, k, j)
+	server := in.AccountServer
+	if server == "" {
+		server = accountsrv.Production
+	}
+	key, err := accountsrv.StaticKey(home)
+	if err != nil {
+		return accountsrv.Kept{}, err
+	}
+	g, err := signInInvited(accountsrv.New(server), in.Ticket, kindAt(kind), relay.EncodeKey(key.Public), s)
+	if err != nil {
+		return accountsrv.Kept{}, err
+	}
+	if g.Device.Person == "" {
+		return accountsrv.Kept{}, errors.New("the account server joined this device to no invited person")
+	}
+	k := accountsrv.Kept{Server: server, Cluster: g.Cluster, Device: g.Device.ID, Key: g.Device.Key, Email: g.Account.Email}
+	if err := accountsrv.Save(home, k); err != nil {
+		return accountsrv.Kept{}, err
+	}
+	return k, nil
 }
 
 // joinWith joins the cluster of k, an invited person's sign-in, through the relay to its owner machines.

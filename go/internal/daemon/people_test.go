@@ -243,3 +243,48 @@ func removeMina(t *testing.T, d *Daemon, as *accounttest.Server, owner, mina *ws
 		return true
 	})
 }
+
+// The Join sheet signs in first, to fill the name from the account's email: a sign-in alone keeps the invited sign-in and joins nothing;
+// asked again it answers the same email without spending the invite twice; the join that follows uses it. A second device of the named
+// person joins with the name it brings ignored.
+func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
+	d, as := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ := d.dev.Pair(time.Minute)
+	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	in, err := hlclient.ReadInvite(inviteLink(t, d, owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	for range 2 { // the second answers the kept sign-in: the invite, spent by the first, would be refused
+		if email, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code"}, "ios"); err != nil || email != "mina.k@example.com" {
+			t.Fatalf("sign-in alone: %q %v", email, err)
+		}
+	}
+	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
+	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil {
+		t.Fatalf("the invited person after a sign-in alone: %v", p)
+	}
+	if _, handle, err := hlclient.JoinInvite(home, in, hlclient.SignIn{}, hlclient.Joining{Name: "김민아", DeviceName: "mina-ipad", Kind: "ios"}); err != nil || handle != "mina-k" {
+		t.Fatalf("the join after the sign-in: %q %v", handle, err)
+	}
+	if _, err := hlclient.SignInInvite(home, in, hlclient.SignIn{Code: "browser-code"}, "ios"); err == nil || !strings.Contains(err.Error(), "joined") {
+		t.Fatalf("a sign-in alone once joined: %v", err)
+	}
+	master, _ := accountsrv.Load(d.cfg.Home)
+	ticket, _, err := accountsrv.New(as.URL).Invite(master.Key, "p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := hlclient.Invite{Ticket: ticket, AccountServer: as.URL}
+	if _, handle, err := hlclient.JoinInvite(t.TempDir(), second, hlclient.SignIn{Code: "browser-code"}, hlclient.Joining{Name: "Someone Else", DeviceName: "mina-phone", Kind: "ios"}); err != nil || handle != "mina-k" {
+		t.Fatalf("a second device of Mina: %q %v", handle, err)
+	}
+	people = rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
+	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" {
+		t.Fatalf("Mina after her second device: %v", p)
+	}
+}
