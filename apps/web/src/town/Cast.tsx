@@ -14,6 +14,7 @@ import { touches } from '#src/town/officeShape.ts';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { shadowAt, type Box, type Cast, type Figure } from '#src/town/people.ts';
 import { PEOPLE } from '#src/town/figures.gen.ts';
+import { visitTag } from '#src/town/visitors.ts';
 import { BUBBLE, hashOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
 import { STANDING, walking } from '#src/town/poses.ts';
 import { worn } from '#src/town/dress.ts';
@@ -161,7 +162,7 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
         x: n.x,
         y: n.up ? n.y - font : n.y,
         up: n.up,
-        text: n.person.visit?.tag ?? n.person.tag ?? n.person.name,
+        text: n.person.visit ? visitTag(n.person.visit) : (n.person.tag ?? n.person.name),
       })),
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),

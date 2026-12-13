@@ -40,8 +40,9 @@ export type Person = {
   helpers?: Person[];
   /** What its name tag says in the HQ, among people of every office: its office's name and its own. */
   tag?: string;
-  /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none. */
-  visit?: { tag: string };
+  /** In another office than its own, come to wait on the founder by the door (visitors.ts): `tag`, what its name tag says, '' for none;
+   *  `more`, how many more wait than stand, said on the first's tag. */
+  visit?: { tag: string; more?: number };
 };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
 export type House = {

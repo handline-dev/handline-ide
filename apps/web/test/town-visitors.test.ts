@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { House, Person } from '#src/town/model.ts';
-import { inLine, withVisitors } from '#src/town/visitors.ts';
+import { inLine, visitTag, withVisitors } from '#src/town/visitors.ts';
 import { planOf } from '#src/town/plan.ts';
 import { onSquares } from '#src/town/ground.ts';
 import { footprints } from '#src/town/scene3d.ts';
-import { SQUARE } from '#src/town/room.ts';
+import { SQUARE, WALL_T } from '#src/town/room.ts';
 import { squaresOf } from '#src/town/walk.ts';
 import { doorOf, seatsOf } from '#src/town/moves.ts';
 import { crowdOf, type Stage } from '#src/town/crowd.ts';
@@ -26,14 +26,14 @@ describe('who comes to an office to wait on the founder', () => {
     { agent: 'c2', at: at(4) },
     { agent: 'a2', at: at(5) },
   ];
-  const visits = (h: House | undefined) => (h?.visitors ?? []).map((v) => [v.key, v.visit?.tag, v.activity, v.team]);
+  const visits = (h: House | undefined) => (h?.visitors ?? []).map((v) => [v.key, v.visit && visitTag(v.visit), v.activity, v.team]);
 
-  it('is everyone of another office who asks, once each, the oldest ask first, three at most, the last saying how many more', () => {
+  it('is everyone of another office who asks, once each, the oldest ask first, three at most, the first saying how many more', () => {
     const [a, b, , hq] = withVisitors(houses, asking);
     expect(visits(b)).toEqual([
-      ['a1', 'A a1', 'you', 'A'],
+      ['a1', 'A a1 +1 more', 'you', 'A'],
       ['c1', '', 'you', 'C'],
-      ['c2', '+1', 'you', 'C'],
+      ['c2', '', 'you', 'C'],
     ]);
     expect(visits(a)).toEqual([
       ['c1', 'C c1', 'you', 'C'],
@@ -87,5 +87,35 @@ describe('the line by the door', () => {
     expect(moving.get('x')?.path.at(-1)).toEqual(doorOf(plan).out);
     expect([moving.get('y')?.leaving, moving.get('z')?.leaving]).toEqual([false, false]);
     crowd.place(null);
+  });
+
+  const T = SQUARE;
+  const asked = visitors.map((v, i) => (i ? v : { ...v, visit: { tag: 'W x' } }));
+  const lineIn = (w: number, door: number, solid: { x0: number; z0: number; x1: number; z1: number }[]) => {
+    const room = { ...plan, w: w * T, d: 5 * T, entry: [(door + 0.5) * T, 4.5 * T] as [number, number], places: [], people: [] };
+    return onSquares(inLine(room, asked), solid, T).room;
+  };
+
+  it("keeps the line on the door's side of a thin wall beside it, never on behind the wall", () => {
+    // The door in a corridor, a wall on the edge two squares to its left, with a way round at the back into the room behind it.
+    const lined = lineIn(7, 3, [{ x0: 2 * T - WALL_T / 2, z0: T, x1: 2 * T + WALL_T / 2, z1: 5 * T }]);
+    expect(lined.places).toHaveLength(3);
+    for (const p of lined.places) expect(p.x).toBeGreaterThan(2 * T);
+  });
+
+  it('keeps it out of the next room where the wall beside the door has an opening', () => {
+    const lined = lineIn(8, 4, [
+      { x0: 2 * T, z0: 0, x1: 3 * T, z1: 3 * T },
+      { x0: 2 * T, z0: 4 * T, x1: 3 * T, z1: 5 * T },
+    ]);
+    expect(lined.places).toHaveLength(3);
+    for (const p of lined.places) expect(p.x).toBeGreaterThan(3 * T);
+  });
+
+  it('stands only as many as the row has room for, clear of a coat stand, the first one telling the rest', () => {
+    const stand = { x0: 3.45 * T, z0: 4.45 * T, x1: 3.55 * T, z1: 4.55 * T };
+    const lined = lineIn(4, 1, [stand]);
+    expect(lined.places.map((p) => Math.floor(p.x / T))).toEqual([0, 2]);
+    expect(lined.people.filter((p) => p.visit).map((p) => p.visit && visitTag(p.visit))).toEqual(['W x +1 more', '']);
   });
 });
