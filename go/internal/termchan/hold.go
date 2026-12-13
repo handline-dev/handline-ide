@@ -109,6 +109,18 @@ func (e *Env) holderOf(c *rpc.Conn, agent, what string) error {
 	return nil
 }
 
+// typeRefusal is why the caller of c may not type into or resize terminal handle of agent ("" for none), nil when it may: an agent's
+// terminal is its owner's (watchRefusal), and a shell, which only the owner opens, is the owner's.
+func (e *Env) typeRefusal(c *rpc.Conn, handle, agent string) error {
+	if agent != "" {
+		return e.watchRefusal(c, agent)
+	}
+	if e.shellOf(handle) != "" && !c.Caller.Allows("owner") {
+		return rpc.Refused("terminal "+handle+" is a shell, which only the owner types into", "role", "")
+	}
+	return nil
+}
+
 func callerName(c *rpc.Conn) string {
 	n, _ := c.Caller.Info["name"].(string)
 	return n
@@ -125,6 +137,9 @@ func (e *Env) input(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	handle, agent, err := e.handleOf(map[string]any{"terminal": params["terminal"]})
 	if err != nil {
+		return nil, err
+	}
+	if err := e.typeRefusal(c, handle, agent); err != nil {
 		return nil, err
 	}
 	if agent == "" && e.shellOf(handle) != "" {
@@ -178,6 +193,9 @@ func (e *Env) resize(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	handle, agent, err := e.handleOf(map[string]any{"terminal": params["terminal"]})
 	if err != nil {
+		return nil, err
+	}
+	if err := e.typeRefusal(c, handle, agent); err != nil {
 		return nil, err
 	}
 	if agent == "" && e.shellOf(handle) != "" {

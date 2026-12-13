@@ -68,6 +68,9 @@ func (e *Env) create(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := e.hireInto(c, workspace); err != nil {
+		return nil, err
+	}
 	folder, err := createText(params, "folder", false)
 	if err != nil {
 		return nil, err
