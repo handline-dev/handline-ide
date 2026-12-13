@@ -238,6 +238,53 @@ func TestTheAgentThatAskedTheFounderTakesTheTurnBack(t *testing.T) {
 	}
 }
 
+// While the founder's turn its agent put on stands and it may take it back, that agent writes on the task only by asking again, to agents,
+// or as a later step; a plain comment or news to the founder is refused with both exits, and another agent's comment is not.
+func TestTheAgentThatAskedTheFounderWritesThereOnlyByAskingAgainOrTakingItBack(t *testing.T) {
+	t.Parallel()
+	sdb, run := laterEnv(t)
+	asked := run("worker", "a", "task.comment.add", `,"text":"approve again?","turn":"human"`)
+	okSaid(t, asked)
+	first := int64(asked["result"].(map[string]any)["comment"].(float64))
+	for i, text := range []string{"it started", "@human it started", "@worker it started"} {
+		got := errText(run("worker", fmt.Sprint("x", i), "task.comment.add", fmt.Sprintf(`,"text":%q`, text)))
+		if !strings.Contains(got, fmt.Sprintf("answer to your comment %d", first)) || !strings.Contains(got, "--turn human") || !strings.Contains(got, "hl task pass T1") {
+			t.Fatalf("%q: %q", text, got)
+		}
+	}
+	okSaid(t, run("worker", "m", "task.comment.add", `,"text":"@other look at the logs"`))
+	okSaid(t, run("worker", "l", "task.comment.add", `,"text":"try it on the phone","later":"human"`))
+	okSaid(t, run("other", "o", "task.comment.add", `,"text":"logs read"`))
+	okSaid(t, run("worker", "r", "task.comment.add", fmt.Sprintf(`,"text":"approve this version?","turn":"human","revises":%d`, first)))
+	turns, _ := db.Turns(sdb, 1)
+	if len(turns) != 1 || turns[0].Ask != "approve this version?" {
+		t.Fatalf("the re-ask with a revision left %+v", turns)
+	}
+}
+
+// A founder's turn that runs a step on its pass is theirs to end, so its agent's comment is not held to asking again.
+func TestAnAgentWritesFreelyUnderATurnThatRunsAStepOnItsPass(t *testing.T) {
+	t.Parallel()
+	_, run := laterEnv(t, "look at it")
+	okSaid(t, run("worker", "d", "task.done", `,"evidence":"shipped"`))
+	okSaid(t, run("worker", "c", "task.comment.add", `,"text":"it started"`))
+}
+
+// A take-back note that opens with the founder's mention is the founder's news on the task, and the turn is off.
+func TestATakeBackNoteToTheFounderIsTheirNews(t *testing.T) {
+	t.Parallel()
+	sdb, run := laterEnv(t)
+	okSaid(t, run("worker", "a", "task.comment.add", `,"text":"approve again?","turn":"human"`))
+	okSaid(t, run("worker", "p", "task.turn.pop", `,"outcome":"pass","note":"@human settled on the parent task"`))
+	var body string
+	if err := sdb.QueryRow("SELECT body FROM task_comments ORDER BY id DESC LIMIT 1").Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	if !db.ToPerson(body) || count(t, sdb, "SELECT COUNT(*) FROM task_turns") != 0 {
+		t.Fatalf("the note %q is not to the founder, or the turn stayed on", body)
+	}
+}
+
 // A Ready's turn is the founder's verdict to give: the agent that made it cannot take it back.
 func TestAReadyIsNotTakenBack(t *testing.T) {
 	e := newScreenEnv(t)
@@ -249,5 +296,8 @@ func TestAReadyIsNotTakenBack(t *testing.T) {
 	}
 	if got := errText(e.as(e.worker, "task.turn.pop", `"task":1,"outcome":"pass","note":"never mind",`)); !strings.Contains(got, "is Ready for") {
 		t.Fatalf("the take-back of a Ready: %q", got)
+	}
+	if got := errText(e.as(e.worker, "task.comment.add", `"task":1,"text":"one more note",`)); got != "" {
+		t.Fatalf("a comment under a Ready: %q", got)
 	}
 }

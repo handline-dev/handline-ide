@@ -200,6 +200,12 @@ func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
 			t.Fatalf("T%d %v: %v", tid, p, err)
 		}
 	}
+	add(hers, map[string]any{"text": "@human which one?", "request_id": "ask-hers"})
+	var body string
+	if err := d.db.QueryRow("SELECT body FROM task_comments WHERE task_id = ? ORDER BY id DESC LIMIT 1", hers).Scan(&body); err != nil ||
+		!strings.HasPrefix(body, "<@p2>") {
+		t.Fatalf("@human on Kim's task was kept as %q (%v)", body, err)
+	}
 	add(hers, map[string]any{"text": "for the founder", "turn": "ron", "request_id": "to-ron"})
 	if acting, _ := db.Acting(d.db, hers); acting != "p1" {
 		t.Fatalf("a turn to ron on Kim's task went to %s", acting)
@@ -207,12 +213,6 @@ func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
 	add(mine, map[string]any{"text": "for Kim", "turn": "kim", "request_id": "to-kim"})
 	if acting, _ := db.Acting(d.db, mine); acting != "p2" {
 		t.Fatalf("a turn to kim on the founder's task went to %s", acting)
-	}
-	add(hers, map[string]any{"text": "@human which one?", "request_id": "ask-hers"})
-	var body string
-	if err := d.db.QueryRow("SELECT body FROM task_comments WHERE task_id = ? ORDER BY id DESC LIMIT 1", hers).Scan(&body); err != nil ||
-		!strings.HasPrefix(body, "<@p2>") {
-		t.Fatalf("@human on Kim's task was kept as %q (%v)", body, err)
 	}
 	if _, err := d.local.Dispatch(d.local.AgentCaller(bob), "hl", "", "task.edit", map[string]any{"task": json.Number(strconv.FormatInt(hers, 10)),
 		"reporter": "human", "request_id": "rep"}); err != nil {
