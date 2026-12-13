@@ -8,6 +8,7 @@ import { useContext, useEffect, useRef } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
 import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
+import { PromptView } from '#src/requests/PromptView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
 import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } from '@handline/app-core/requests';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
@@ -30,6 +31,8 @@ import { YOUR_TURN } from '#src/requests/words.ts';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
+/** An agent's permission ask or question with no task: the split view shows its card, answered there. */
+const isPrompt = (p: PendingRequest) => p.source === 'prompt' && p.task === null && !!p.agent;
 
 /** `chosen`: the row key in the tab's address, or null. */
 export function RequestsTab({ chosen }: { chosen: string | null }) {
@@ -83,7 +86,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p));
+  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || isPrompt(x.p));
   const { chosen: held, choose: chooseRow, showFirst, open, close } = useChosen(routed);
   const alone = !split && open;
   const { key: chosenKey = null, at: lastAt = 0, task: chosenTask = null, proposal: chosenProposal } = held ?? {};
@@ -154,7 +157,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                   click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
                     choose(x, showable.indexOf(x)),
                   )
-              : isProposal(x.p)
+              : isProposal(x.p) || isPrompt(x.p)
                 ? () => choose(x, showable.indexOf(x))
                 : undefined
           }
@@ -239,6 +242,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
               <ProposalView key={chosenProposal} id={chosenProposal} />
             ) : chosen && isProposal(chosen.p) ? (
               <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
+            ) : chosen && isPrompt(chosen.p) ? (
+              <PromptView key={keyOf(chosen)} agent={chosen.p.agent!} at={chosen.p.last_at} />
             ) : shown !== null ? (
               <TaskTab
                 key={`${shownIn}/${shown}`}

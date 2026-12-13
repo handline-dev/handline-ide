@@ -15,7 +15,8 @@ import { Refs } from '#src/ui/refs.tsx';
 import { PermissionChoices } from '#src/chat/PermissionChoices.tsx';
 
 /** At the end of a chat whose agent waits on a prompt: answer it here, Allow or Deny, or a question's choices. */
-export function PromptCard({ agent }: { agent: string }) {
+/** `commandWhole`: the command shows whole, not cut to three lines (Requests' detail, which has the room). */
+export function PromptCard({ agent, commandWhole = false }: { agent: string; commandWhole?: boolean }) {
   const prompt = useAgentDetail(agent).data?.prompt;
   // Answered, the card folds away by its height rather than vanishing.
   return (
@@ -29,7 +30,7 @@ export function PromptCard({ agent }: { agent: string }) {
           transition={spring}
           className="overflow-hidden"
         >
-          <Card agent={agent} p={prompt} />
+          <Card agent={agent} p={prompt} commandWhole={commandWhole} />
         </motion.div>
       )}
     </AnimatePresence>
@@ -42,7 +43,7 @@ export const questionText = (p: Prompt) => {
   return p.lines.map((l) => l.trim()).find((l) => l && !labels.has(l) && !/^\d+\.\s/.test(l)) ?? null;
 };
 
-function Card({ agent, p }: { agent: string; p: Prompt }) {
+function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWhole: boolean }) {
   const a = usePromptAnswer(agent, p);
   const permission = p.kind === 'permission';
   let title: string;
@@ -52,7 +53,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
   } else if (a.question) title = questionText(p) ?? 'Question';
   else title = 'The agent asks';
   const nameOf = useNameOf();
-  const [whole, setWhole] = useState(false);
+  const [whole, setWhole] = useState(commandWhole);
   const keep = useKeepPlace(whole);
   const long = !!p.command && (p.command.split('\n').length > 3 || p.command.length > 240);
   const { send, sending } = a;
