@@ -11,14 +11,13 @@ import { removeAccount, renameAccount } from '#src/usage/AccountParts.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import type { Account } from '@handline/client';
 import { loginRunning } from '@handline/app-core/usage';
-import { olderCall, useAccounts, useAccountUsage, useSettings, useWrite, why } from '@handline/app-data';
+import { olderCall, useAccounts, useAccountUsage, useSettings, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { Check, ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
-import { Field, Input } from '#src/ui/Field.tsx';
-import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
+import { openLoginCode } from '#src/usage/LoginCode.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -266,11 +265,7 @@ export function Login({
   const started = login.data;
   useEffect(() => {
     if (!started?.url) return;
-    const { url, login_id } = started;
-    window.open(url, '_blank', 'noopener,noreferrer');
-    void openModal((close) => <CodeModal name={a.name} loginId={login_id} url={url} close={close} />, {
-      dismissible: false,
-    });
+    openLoginCode(a.name, started);
   }, [started, a.name]);
   const run = loginRunning(a);
   const id = started?.login_id ?? a.login?.login_id ?? '';
@@ -296,57 +291,5 @@ export function Login({
         </span>
       )}
     </div>
-  );
-}
-
-/** The code step of a login: Submit sends the code the login page shows, Cancel ends the login. It closes on its own once the login ends. */
-function CodeModal({ name, loginId, url, close }: { name: string; loginId: string; url: string; close: Close<void> }) {
-  const sendCode = useWrite('account.login_code', name);
-  const cancel = useWrite('account.login_cancel', name);
-  const [code, setCode] = useState('');
-  const a = useAccounts().data?.accounts.find((x) => x.name === name);
-  const ended = a?.login?.login_id === loginId && !loginRunning(a);
-  useEffect(() => {
-    if (ended) close();
-  }, [ended, close]);
-  const stop = () => cancel.mutate({ login_id: loginId }, { onSettled: () => close() });
-  const submit = () => {
-    if (!code.trim()) return;
-    sendCode.mutate({ login_id: loginId, code: code.trim() }, { onSuccess: () => close() });
-  };
-  return (
-    <ModalFrame
-      title={`Log in to ${a?.label ?? name}`}
-      description={
-        <>
-          Finish in the opened browser tab{a?.email ? ` as ${a.email}` : ''}, then paste its code{' '}
-          <a className="text-accent" href={url} target="_blank" rel="noreferrer">
-            Open the login page again
-          </a>
-        </>
-      }
-      size="sm"
-      footer={
-        <>
-          <Button busy={cancel.isPending} onClick={stop}>
-            Cancel
-          </Button>
-          <Button variant="primary" icon={<Check />} disabled={!code.trim()} busy={sendCode.isPending} onClick={submit}>
-            Submit
-          </Button>
-        </>
-      }
-    >
-      <Field label="Code" error={why(sendCode.error)}>
-        <Input
-          autoFocus
-          autoComplete="off"
-          value={code}
-          disabled={sendCode.isPending}
-          onChange={(e) => setCode(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-        />
-      </Field>
-    </ModalFrame>
   );
 }
