@@ -15,7 +15,7 @@ export interface Ctx {
 }
 
 /** The stream position a read answered at: the `cursor` of the result, or of the newest page of a paged one. */
-function readAt(data: unknown): number | undefined {
+export function readAt(data: unknown): number | undefined {
   const one = (x: unknown) => (typeof x === 'object' && x !== null ? (x as { cursor?: unknown }).cursor : undefined);
   const pages = (data as { pages?: unknown[] } | null)?.pages;
   const at = Array.isArray(pages) ? one(pages[0]) : one(data);

@@ -23,7 +23,7 @@ export const makeQueryClient = () =>
   });
 
 /** Gives the tree React Query, inside a `DaemonProvider`; `daemonId` starts every key so two daemons never share an entry. A gap in
- *  the event stream or a reconnect makes every active query read again (nothing is replayed); events in between are cache edits. */
+ *  the event stream makes every active query read again; a reconnect replays what was missed (resume); events are cache edits. */
 export function DataProvider(props: { daemonId: string; client?: QueryClient; children?: ReactNode }) {
   const { daemonId } = props;
   const store = useStore();
@@ -33,7 +33,7 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
     const offs = [
       store.client.onEvent((e) => bridge.push(e)),
       store.client.onGap(() => resync(queries, daemonId)),
-      store.client.onResume(() => resume(queries, daemonId, placesHeld(queries))),
+      store.client.onResume((r) => resume(queries, daemonId, { held: placesHeld(queries), replayed: r.replayed })),
     ];
     return () => {
       for (const off of offs) off();

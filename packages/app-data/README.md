@@ -28,7 +28,8 @@ last data.
 ## Events
 
 The event bridge (`src/bridge.ts`) turns each pushed event into a cache edit, batched in a microtask. An event is the daemon's
-truth and wins over an optimistic value. A `gap` or a reconnect reads every active query again.
+truth and wins over an optimistic value. A `gap` reads every active query again. A reconnect asks the daemon for the events
+missed since the last cursor; only the reads that carry no cursor (no stream event keeps them current) read again.
 
 ## Writes
 

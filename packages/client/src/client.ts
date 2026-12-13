@@ -183,14 +183,17 @@ export class DaemonClient extends SessionControl {
   }
 
   private async resubscribe(): Promise<void> {
-    // A reconnect resumes at the newest event, not the last seen: the screens read again, and what follows is the changes since.
+    // A reconnect resumes from the last event seen: the daemon replays what was missed, or sends a gap when it keeps no longer that far
+    // back. With no event seen yet it resumes at the newest, and the screens read again.
     const back = this.wasOpen;
-    const r =
-      this.topics.size &&
-      (await this.callNow('subscribe', { topics: [...this.topics], ...(back ? { resume: 'latest' as const } : { since: this.cursor }) }));
     const from = this.cursor;
-    if (back && r) this.cursor = r.cursor;
-    if (back) this.resumeHandlers.emit({ from });
+    const since = back && from === undefined ? { resume: 'latest' as const } : { since: from };
+    const r = this.topics.size && (await this.callNow('subscribe', { topics: [...this.topics], ...since }));
+    // A newest cursor below the last one seen is another log (a master restored from a copy that lost its tail): nothing is replayed, its
+    // new events reuse the ids, and the screens read again.
+    const behind = Boolean(r) && from !== undefined && r !== 0 && r.cursor < from;
+    if (r && (this.cursor === undefined || behind)) this.cursor = r.cursor;
+    if (back) this.resumeHandlers.emit({ from, replayed: Boolean(r) && from !== undefined && !behind });
   }
 
   /** Each held view attaches again on its own once the connection is open: one slow or refused (its agent's session is not up yet
@@ -324,7 +327,7 @@ export class DaemonClient extends SessionControl {
 
   // ---- event stream ----
 
-  /** Streams events for these topics, replacing none already asked for. A reconnect resumes at the newest event. */
+  /** Streams events for these topics, replacing none already asked for. A reconnect resumes from the last event seen. */
   async subscribe(topics: Topic[]): Promise<void> {
     const added = topics.filter((t) => !this.topics.has(t));
     for (const t of added) this.topics.add(t);
@@ -341,7 +344,7 @@ export class DaemonClient extends SessionControl {
   onEvent(fn: Handler<WireEvent>): () => void {
     return this.eventHandlers.add(fn);
   }
-  /** The connection is back and the stream restarts at the newest event: read again what is shown. */
+  /** The connection is back: what was missed is replayed (`replayed`), else read again what is shown. */
   onResume(fn: Handler<Resumed>): () => void {
     return this.resumeHandlers.add(fn);
   }

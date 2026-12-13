@@ -314,11 +314,28 @@ describe('resume', () => {
   it('drops a chat to its first page unless the person is reading up in it, and reads every query again', () => {
     qc.setQueryData(key('a'), pages(3));
     qc.setQueryData(key('b'), pages(3));
-    resume(qc, D, new Set(['b']));
+    resume(qc, D, { held: new Set(['b']), replayed: false });
     expect(qc.getQueryData<{ pages: unknown[]; pageParams: unknown[] }>(key('a'))!.pages).toHaveLength(1);
     expect(qc.getQueryData<{ pageParams: unknown[] }>(key('a'))!.pageParams).toHaveLength(1);
     expect(qc.getQueryData<{ pages: unknown[] }>(key('b'))!.pages).toHaveLength(3);
     expect(stale(key('a'))).toBe(true);
+  });
+  it('after a replay reads again only what says no cursor: the events missed keep the rest current', () => {
+    qc.setQueryData(key('a'), {
+      pages: [
+        { messages: [], more: true, cursor: 5 },
+        { messages: [], more: false },
+      ],
+      pageParams: [undefined, 1],
+    });
+    qc.setQueryData(qk.agents(D), { agents: [], cursor: 5 });
+    qc.setQueryData(keyOf(D, 'devices.list'), { devices: [] });
+    qc.setQueryData(keyOf(D, 'settings.get'), { values: {} });
+    qc.setQueryData(qk.status(D), { alive: true, cursor: 5 });
+    resume(qc, D, { held: new Set(), replayed: true });
+    expect(stale(qk.status(D))).toBe(true);
+    expect(qc.getQueryData<{ pages: unknown[] }>(key('a'))!.pages).toHaveLength(1);
+    expect([key('a'), qk.agents(D), keyOf(D, 'devices.list'), keyOf(D, 'settings.get')].map(stale)).toEqual([false, false, true, true]);
   });
 });
 
@@ -326,7 +343,7 @@ describe('what a list or a conversation kept beside another kind holds', () => {
   it("a reconnect reads everything again with a task's own conversation cached", () => {
     qc.setQueryData(qk.work(D, 'seat', 7), { items: [], more: false });
     qc.setQueryData(qk.agents(D), { agents: [] });
-    resume(qc, D, new Set());
+    resume(qc, D, { held: new Set(), replayed: false });
     expect([qk.work(D, 'seat', 7), qk.agents(D)].map(stale)).toEqual([true, true]);
   });
   it('an item goes into the unfiltered list only', () => {
