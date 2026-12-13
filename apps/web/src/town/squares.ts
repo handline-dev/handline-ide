@@ -38,6 +38,14 @@ export function squaresFrom(f: Floor, at: Spot): number[] {
   return order;
 }
 
+/** How many steps each square one gets to from `at`'s takes, by square: each is reached from one already counted. */
+export function stepsFrom(f: Floor, at: Spot): Map<number, number> {
+  const order = squaresFrom(f, at);
+  const steps = new Map(order.slice(0, 1).map((j) => [j, 0]));
+  for (const i of order) for (const j of stepsOff(f, i)) if (!steps.has(j)) steps.set(j, steps.get(i)! + 1);
+  return steps;
+}
+
 /** The free square fewest steps from `at`'s, its middle: `at`'s own when free, else one beside it on the same side of any wall; null
  *  when it is shut in. */
 export function standOf(f: Floor, at: Spot): Spot | null {

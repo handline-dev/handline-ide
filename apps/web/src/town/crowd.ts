@@ -4,6 +4,7 @@
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { AgentLook } from '@handline/client';
 import type { Person } from '#src/town/model.ts';
+import { visitTag } from '#src/town/visitors.ts';
 import { type Facing } from '#src/town/poses.ts';
 import { lookOf, looksOf } from '#src/town/sheet.ts';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
@@ -54,7 +55,7 @@ export type Crowd = {
 export const SPEED = 2;
 
 /** What a walker's name tag says: its tag as a visitor or in the HQ, else its own name. */
-const nameOf = (p: Person | undefined) => p?.visit?.tag || p?.tag || p?.name;
+const nameOf = (p: Person | undefined) => (p?.visit && visitTag(p.visit)) || p?.tag || p?.name;
 
 const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
   if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';

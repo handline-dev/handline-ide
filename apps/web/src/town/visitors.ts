@@ -1,9 +1,10 @@
 // Who waits on the founder from another office comes to the office the founder is in and stands in line by its door: the longest waiting
-// first, up to STANDING at once, packed shoulder to shoulder along the front wall. Answered, it walks out and the line steps up.
+// first, up to STANDING at once, packed shoulder to shoulder along the front wall, the first's name tag saying how many more wait.
+// Answered, it walks out and the line steps up.
 import type { House, Person } from '#src/town/model.ts';
 import { SQUARE, type Room } from '#src/town/room.ts';
 
-/** How many stand in line at once; the last of them carries how many more wait. */
+/** How many stand in line at once. */
 export const STANDING = 3;
 
 /** One asking the founder: its agent's key and when it last asked. */
@@ -23,17 +24,20 @@ export function withVisitors(houses: House[], asking: readonly Asking[]): House[
     const shown = from.slice(0, STANDING);
     const more = from.length - shown.length;
     const visitors = shown.map(({ person, house }, i): Person => {
-      const last = i === shown.length - 1 && more > 0;
-      const tag = i === 0 ? `${house.name} ${person.name}` : last ? `+${more}` : '';
-      return { ...person, activity: 'you', team: house.name, visit: { tag } };
+      // One tag for the line, under its first: a tag under one standing behind would fall on the face of one before it.
+      const visit = i === 0 ? { tag: `${house.name} ${person.name}`, more } : { tag: '' };
+      return { ...person, activity: 'you', team: house.name, visit };
     });
     return { ...h, visitors };
   });
 }
 
+/** What a visitor's name tag says: its own, and how many more wait than stand. */
+export const visitTag = ({ tag, more = 0 }: NonNullable<Person['visit']>) => (more > 0 ? `${tag} +${more} more` : tag);
+
 /** `room` with `visitors` standing in line inside its door, the first nearest it, each on the square beside the one before; the floor's
- *  squares settle where each can stand (ground.ts onSquares). One square is left free beside the door, so the founder coming in is not
- *  beside anyone yet. */
+ *  squares settle where each can stand (ground.ts onSquares). The first is aimed two squares from the door, so the founder coming in is
+ *  not beside anyone where the row has room. */
 export function inLine(room: Room, visitors: readonly Person[]): Room {
   if (!visitors.length) return room;
   const [x, z] = room.entry;
