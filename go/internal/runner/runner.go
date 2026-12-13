@@ -20,6 +20,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -167,6 +168,8 @@ type session struct {
 	Handle string `json:"handle"`
 	Pid    int    `json:"pid"`
 	Agent  string `json:"agent,omitempty"`
+	// Memory is the memory folder under the home its launch named: the agent's own, or a temp's agent's; "" for Agent's own.
+	Memory string `json:"memory,omitempty"`
 	Folder string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits are pushed
 	// Rescued is that what its worktree held was put on a rescue branch: the master no longer places it here.
 	Rescued bool `json:"rescued,omitempty"`
@@ -891,7 +894,7 @@ func (r *Runner) respawn(handle string) (any, error) {
 		delete(r.sessions, agent)
 		return nil, errors.Join(fmt.Errorf("the new shell of %s could not be recorded, so its terminal is closed", agent), r.save())
 	}
-	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Folder: s.Folder}
+	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder}
 	return map[string]any{"accepted": true}, r.save()
 }
 
@@ -910,8 +913,20 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	if !homefiles.Inside(dir) {
 		return nil, fmt.Errorf("the master named %q as the agent's folder", dir)
 	}
+	memory, _ := got["memory_dir"].(string) // a master of an older build names none: the agent's own
+	if memory == "" {
+		memory = filepath.Join(dir, "memory")
+	}
+	if ok, _ := filepath.Match(filepath.Join("agents", "*", "memory"), memory); !ok || !homefiles.Inside(memory) {
+		return nil, fmt.Errorf("the master named %q as the agent's memory folder", memory)
+	}
 	// Its memory is the master's, in the answer or sent as runner.files ahead of it when too big: a file left here by a session before,
-	// which the master no longer has, goes.
+	// which the master no longer has, goes. A folder another session here works in (an agent and its temp) is newer here than there
+	// until that session sends it up, so it stays as it is.
+	shared := r.memoryInUse(agent, memory)
+	if shared {
+		files = slices.DeleteFunc(files, func(f homefiles.File) bool { return strings.HasPrefix(f.Path, memory+string(filepath.Separator)) })
+	}
 	shipped := map[string]bool{}
 	for _, f := range files {
 		shipped[f.Path] = true
@@ -920,8 +935,8 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		shipped[p] = true
 	}
 	var stale []string
-	for p := range homefiles.Stamps(r.cfg.Home, filepath.Join(r.cfg.Home, dir, "memory")) {
-		if !shipped[p] {
+	for p := range homefiles.Stamps(r.cfg.Home, filepath.Join(r.cfg.Home, memory)) {
+		if !shared && !shipped[p] {
 			stale = append(stale, p)
 		}
 	}
@@ -931,7 +946,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	if ok {
-		s.Agent = dir
+		s.Agent, s.Memory = dir, memory
 		r.sessions[agent] = s
 		err = r.save()
 	}
@@ -943,7 +958,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		return nil, err
 	}
 	r.sendMu.Lock()
-	r.sent[agent] = homefiles.Stamps(r.cfg.Home, r.agentFiles(dir)...) // what came down is what the master has
+	r.sent[agent] = homefiles.Stamps(r.cfg.Home, r.agentFiles(s)...) // what came down is what the master has
 	r.sendMu.Unlock()
 	// The key folders the session is kept from are this machine's store's, which another user name or home path puts elsewhere.
 	keys := sessiontoken.New(r.cfg.Home)
@@ -1017,9 +1032,37 @@ func (r *Runner) sendUp() {
 	}
 }
 
-// agentFiles are the files of an agent's folder that go up: its memory and its handoff note.
-func (r *Runner) agentFiles(dir string) []string {
-	return []string{filepath.Join(r.cfg.Home, dir, "memory"), filepath.Join(r.cfg.Home, dir, "handoff.md")}
+// memoryInUse is whether a session here other than agent's works in the memory folder memory.
+func (r *Runner) memoryInUse(agent, memory string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for a, s := range r.sessions {
+		if a != agent && s.Agent != "" && s.memory() == memory {
+			return true
+		}
+	}
+	return false
+}
+
+// agentFiles are the files of a session's agent that go up: its memory and its handoff note.
+func (r *Runner) agentFiles(s session) []string {
+	return []string{filepath.Join(r.cfg.Home, s.memory()), filepath.Join(r.cfg.Home, s.Agent, "handoff.md")}
+}
+
+// memory is the session's memory folder under the home.
+func (s session) memory() string {
+	if s.Memory != "" {
+		return s.Memory
+	}
+	return filepath.Join(s.Agent, "memory")
+}
+
+// upPath is path (under the home) as node.agent_files names it: memory/<file> for its memory, else under its agent's folder.
+func (s session) upPath(path string) (string, error) {
+	if rel, err := filepath.Rel(s.memory(), path); err == nil && homefiles.Inside(rel) {
+		return filepath.Join("memory", rel), nil
+	}
+	return filepath.Rel(s.Agent, path)
 }
 
 // sendAgent sends the agent's files that changed since they were last sent: node.agent_files, by path under its folder.
@@ -1036,7 +1079,7 @@ func (r *Runner) sendAgent(agent string) error {
 	if l == nil {
 		return errors.New("the master cannot be reached now")
 	}
-	now := homefiles.Stamps(r.cfg.Home, r.agentFiles(s.Agent)...)
+	now := homefiles.Stamps(r.cfg.Home, r.agentFiles(s)...)
 	changed, gone := homefiles.Changed(r.sent[agent], now)
 	if len(changed) == 0 && len(gone) == 0 {
 		return nil
@@ -1050,13 +1093,13 @@ func (r *Runner) sendAgent(agent string) error {
 		return err
 	}
 	for i := range files {
-		if files[i].Path, err = filepath.Rel(s.Agent, files[i].Path); err != nil {
+		if files[i].Path, err = s.upPath(files[i].Path); err != nil {
 			return err
 		}
 	}
 	deleted := make([]string, 0, len(gone))
 	for _, p := range gone {
-		rel, err := filepath.Rel(s.Agent, p)
+		rel, err := s.upPath(p)
 		if err != nil {
 			return err
 		}

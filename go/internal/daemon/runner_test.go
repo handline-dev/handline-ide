@@ -295,6 +295,53 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 	came(strings.Replace(skill, mhome, rhome, 1), "skill-v2")
 }
 
+// A temp on a runner works with the memory of the agent it was hired from, as its launch names it: that memory reaches the runner,
+// and what the temp writes there comes back to the agent's folder on the master; its handoff note stays its own.
+func TestATempOnARunnerHasItsAgentsMemoryAndItsWritesComeBack(t *testing.T) {
+	master, node, rhome, hl := masterAndRunner(t)
+	mhome := master.cfg.Home
+	bob := teamtest.Key(t, mhome, "bob")
+	temp, err := team.NewSeat(teamtest.DB(t, mhome), bob, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mem := filepath.Join(paths.AgentDir(mhome, bob), "memory")
+	if os.MkdirAll(mem, 0o755) != nil || os.WriteFile(filepath.Join(mem, "MEMORY.md"), []byte("remember-42"), 0o644) != nil {
+		t.Fatal("could not write bob's memory")
+	}
+	master.nodes.Launch = func(_, agent string, _ map[string]any) (*nodes.Launched, error) {
+		note := paths.HandoffNoteFile(mhome, agent)
+		script := "cat $MEM/MEMORY.md; echo; echo up-9 > $MEM/new.md; mkdir -p " + filepath.Dir(note) + "; echo note-5 > " + note +
+			"; echo launched-$((2+3)); sleep 60"
+		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", script}, Env: []string{"MEM=" + mem}}, nil
+	}
+	rn, _ := master.nodes.Runner(node)
+	handle, err := rn.Open(temp, rhome, hl+" launch "+temp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const styled = false
+	var screen string
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		rows, _ := rn.Screen(handle, 40, styled)
+		if screen = strings.Join(rows, "\n"); strings.Contains(screen, "launched-5") {
+			break
+		}
+	}
+	if !strings.Contains(screen, "remember-42") {
+		t.Fatalf("the temp did not have bob's memory on the runner: %q", screen)
+	}
+	if err := master.nodes.Flush(temp); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(mem, "new.md")); strings.TrimSpace(string(b)) != "up-9" {
+		t.Fatalf("bob's memory on the master after the temp wrote it on the runner: %q", b)
+	}
+	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, temp)); strings.TrimSpace(string(b)) != "note-5" {
+		t.Fatalf("the temp's handoff note on the master: %q", b)
+	}
+}
+
 // spawnHost is the lifecycle's host over a Term, as compose's termHost is.
 type spawnHost struct{ t *term.Term }
 
