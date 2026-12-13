@@ -2794,6 +2794,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "terminal_lock",
     "input_holder",
     "wall",
@@ -2859,6 +2860,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "terminal_lock",
     "input_holder",
     "unsupported"
@@ -3115,6 +3117,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "terminal_lock",
     "input_holder"
    ],
@@ -3315,7 +3318,7 @@
   },
   {
    "name": "prompt.list",
-   "summary": "The open permission prompts and dialogs.",
+   "summary": "The open permission prompts and dialogs. A person reads only the prompts of an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3362,6 +3365,9 @@
     {
      "$ref": "#/components/errors/not_found"
     }
+   ],
+   "x-gates": [
+    "owner"
    ]
   },
   {
@@ -3452,6 +3458,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "terminal_lock",
     "input_holder",
     "prompt_settled"
@@ -3614,6 +3621,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "input_holder",
     "unsupported"
    ],
@@ -3621,7 +3629,7 @@
   },
   {
    "name": "input.release",
-   "summary": "Hand the terminal back to the daemon.",
+   "summary": "Hand the terminal back to the daemon. A person releases only an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3662,6 +3670,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "unsupported"
    ],
    "description": "A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript."

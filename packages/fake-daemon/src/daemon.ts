@@ -337,14 +337,14 @@ export class FakeDaemon {
     if (!c.helloed && method !== 'device.redeem') throw badRequest('say hello first'); // an unpaired caller redeems with no hello
     if (!spec) throw new Failure('not_found', `unknown method ${method}`);
     if (!mayCall(c.role, spec.role)) throw refused({ gate: 'role', reason: `the ${c.role} role may not call ${method}` });
-    refuseMember(c.role, method);
+    refuseMember(c.role, method, p);
     if (spec.write && typeof p.request_id !== 'string') throw badRequest(`${method} needs a request_id`, 'request_id');
     if (!this.served.every((m) => m.lists(method)))
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     const actor = this.actor(c);
     const agent = () => this.session(p.agent);
     const ok = (said: string, extra = {}) => ({ ...this.script.accepted(said), ...extra });
-    // The founder's ! message runs its command beside the agent and wakes nobody; a member's is words, and one with a task is its brief.
+    // The founder's ! message runs its command beside the agent and wakes nobody; one with a task is its brief.
     if (method === 'chat.send' && c.role === 'owner' && (p.task === undefined || p.task === null) && isCommand(p.body)) {
       const s = agent();
       const run = sendCommand({
