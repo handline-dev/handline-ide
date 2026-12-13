@@ -213,9 +213,9 @@ func (d *Daemon) wireNodes() error {
 // wireNodeReports takes in what a runner reports: its accounts, their usage, the tokens spent and the transcript rows.
 func (d *Daemon) wireNodeReports() {
 	cfg, db := d.cfg, d.db
-	d.nodes.AccountFor = func(email, name string, add bool) (string, error) {
-		a := team.Accounts{Home: cfg.Home}
-		if !add { // another person's runner: their emails make no account of the owner's
+	d.nodes.AccountFor = func(email, name, person string) (string, error) {
+		a := team.Accounts{Home: cfg.Home, Owner: person}
+		if person == "" {
 			return a.OfEmail(email), nil
 		}
 		return a.ByEmail(email, name)

@@ -372,6 +372,8 @@ type RegisterOpts struct {
 	SessionMode *string
 	// Machine is the node a new workspace is made on, "" for this one; Repo on another is resolved there already.
 	Machine string
+	// Owner is the person a new agent is kept for, "" for the install's owner: it runs only on accounts they added.
+	Owner string
 }
 
 func strp(s string) *string { return &s }
@@ -428,9 +430,11 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 		return 0, err
 	}
 	now := time.Now().Unix()
-	owner, err := actor.Owner(q)
-	if err != nil {
-		return 0, err
+	owner := o.Owner
+	if owner == "" {
+		if owner, err = actor.Owner(q); err != nil {
+			return 0, err
+		}
 	}
 	repo := expandUser(o.Repo)
 	if at.id == 0 && at.name == "" {

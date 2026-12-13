@@ -1,0 +1,34 @@
+package team
+
+import (
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
+)
+
+// OthersAccounts is the accounts agent may not run on: those another person added, and all of them once its owner was removed. An
+// account is its holder's alone, so an agent runs only on accounts its owner added, and a removed person's agents run nowhere.
+func OthersAccounts(q db.Q, agent string) (map[string]bool, error) {
+	k, id, ok := actor.Parse(agent)
+	if !ok || k != actor.Agent {
+		return nil, nil
+	}
+	return accountNames(q, `SELECT name FROM accounts WHERE owner != (SELECT owner FROM agents WHERE id = ?1)
+		OR EXISTS(SELECT 1 FROM agents a JOIN people p ON 'p' || p.id = a.owner WHERE a.id = ?1 AND p.removed_at IS NOT NULL)`, id)
+}
+
+func accountNames(q db.Q, query string, args ...any) (map[string]bool, error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out[name] = true
+	}
+	return out, rows.Err()
+}

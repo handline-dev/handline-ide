@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -95,8 +96,8 @@ func (r *Registry) MinutesAtOrOver(node string, now time.Time, pct float64) int 
 }
 
 // boardAccounts is, by account folder, the board's account for each one b names (AccountFor): an email is one account on every machine.
-// A folder logged in as an email the board has no account for gets one on the owner's runner; on another person's, and where one cannot
-// be found or made, it is left out. A folder named as in node's heartbeat before keeps its account.
+// A folder logged in as an email the board has no account for gets one, kept for the person whose machine node is; where that person or
+// an account cannot be found or made, it is left out. A folder named as in node's heartbeat before keeps its account.
 func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 	r.mu.Lock()
 	before := r.beats[node]
@@ -105,9 +106,11 @@ func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 	for _, a := range before.beat.Accounts {
 		was[a.Name] = a.Email
 	}
-	var role string
-	if err := r.DB.QueryRow("SELECT p.role FROM nodes n JOIN people p ON p.id = n.person WHERE n.id = ?", node).Scan(&role); err != nil &&
-		!errors.Is(err, sql.ErrNoRows) {
+	var person string
+	var id int64
+	if err := r.DB.QueryRowContext(context.Background(), "SELECT p.id FROM nodes n JOIN people p ON p.id = n.person WHERE n.id = ? AND p.removed_at IS NULL", node).Scan(&id); err == nil {
+		person = actor.Key(actor.Person, id)
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		r.log("nodes: %s: whose machine it is cannot be read, so its new emails make no account: %v", node, err)
 	}
 	out := make(map[string]string, len(b.Accounts))
@@ -119,7 +122,7 @@ func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 		board := a.Name
 		var err error
 		if r.AccountFor != nil {
-			board, err = r.AccountFor(a.Email, a.Name, role == "owner")
+			board, err = r.AccountFor(a.Email, a.Name, person)
 		}
 		if err != nil {
 			r.log("nodes: %s: no account for its folder %s: %v", node, a.Name, err)

@@ -59,9 +59,11 @@ func (a Accounts) Add(acct, vendor string, extra ...Link) (string, error) {
 	if d == nil {
 		return "", fmt.Errorf("no database in %s: start the daemon once", a.Home)
 	}
-	owner, err := actor.Owner(d)
-	if err != nil {
-		return "", fmt.Errorf("account %s: %w", acct, err)
+	owner := a.Owner
+	if owner == "" {
+		if owner, err = actor.Owner(d); err != nil {
+			return "", fmt.Errorf("account %s: %w", acct, err)
+		}
 	}
 	folder, err := newAccountFolder(d, a.Home)
 	if err != nil {

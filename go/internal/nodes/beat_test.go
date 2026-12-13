@@ -128,16 +128,16 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 	r := registry(t)
 	r.Self = "n0"
-	board := map[string]string{"a@x": "main"}
-	r.AccountFor = func(email, name string, add bool) (string, error) {
-		if b := board[email]; b != "" || !add {
+	board, owner := map[string]string{"a@x": "main"}, map[string]string{"main": "p1"}
+	r.AccountFor = func(email, name, person string) (string, error) {
+		if b := board[email]; b != "" || person == "" {
 			return b, nil
 		}
 		b := name
 		for n := 2; slices.Contains(slices.Collect(maps.Values(board)), b); n++ {
 			b = fmt.Sprintf("%s-%d", name, n)
 		}
-		board[email] = b
+		board[email], owner[b] = b, person
 		return b, nil
 	}
 	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ron', 'owner', 0), (2, 'Kim', 'member', 0)",
@@ -158,19 +158,28 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 	if got := r.Accounts("n2"); !maps.Equal(got, map[string]string{"alpha-2": filepath.Join(r.Home, "accounts/k1/.claude")}) {
 		t.Fatalf("n2, a folder outside its home left out: %v", got)
 	}
-	// Another person's runner makes no account of the owner's: only an email the board has is one there.
+	// Another person's runner makes their new emails accounts of their own; an email the board has is that account there.
 	r.Hear("n3", runner.Beat{Accounts: []runner.BeatAccount{{Name: "x", Email: "a@x", Dir: "accounts/k1/.claude"}, {Name: "y", Email: "k@x", Dir: "accounts/k2/.claude"}}}, now)
-	if got := r.Accounts("n3"); !maps.Equal(got, map[string]string{"main": filepath.Join(r.Home, "accounts/k1/.claude")}) || board["k@x"] != "" {
-		t.Fatalf("n3: %v", got)
+	want3 := map[string]string{"main": filepath.Join(r.Home, "accounts/k1/.claude"), "y": filepath.Join(r.Home, "accounts/k2/.claude")}
+	if got := r.Accounts("n3"); !maps.Equal(got, want3) || owner["y"] != "p2" || owner["alpha"] != "p1" {
+		t.Fatalf("n3: %v, owners %v", got, owner)
+	}
+	// A machine whose person cannot be found makes no account.
+	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at, working) VALUES('n4', 1, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	r.Hear("n4", runner.Beat{Accounts: []runner.BeatAccount{{Name: "z", Email: "z@x", Dir: "accounts/k1/.claude"}}}, now)
+	if got := r.Accounts("n4"); len(got) != 0 || board["z@x"] != "" {
+		t.Fatalf("n4: %v", got)
 	}
 	// A folder heard again with its email keeps its account, asked no more.
-	r.AccountFor = func(string, string, bool) (string, error) { t.Fatal("asked again"); return "", nil }
+	r.AccountFor = func(string, string, string) (string, error) { t.Fatal("asked again"); return "", nil }
 	r.Hear("n2", runner.Beat{Accounts: []runner.BeatAccount{{Name: "alpha", Email: "c@x", Dir: "accounts/k1/.claude"}}}, now)
 	here := func(node, folder string) string {
 		board, named := r.accountHere(node, folder)
 		return fmt.Sprintf("%s %v", board, named)
 	}
-	if here("n2", "alpha") != "alpha-2 true" || here("n1", "mine") != "main true" || here("n9", "z") != " false" || here("n3", "y") != " true" {
+	if here("n2", "alpha") != "alpha-2 true" || here("n1", "mine") != "main true" || here("n9", "z") != " false" || here("n3", "y") != "y true" {
 		t.Fatal("a runner's usage counts under its folder's board account")
 	}
 	r.Placer = nextOn{"bob": "n2", "cat": "n2", "dan": "n0"}

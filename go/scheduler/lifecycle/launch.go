@@ -237,13 +237,14 @@ func (l *Launcher) StartsOn(agent, node string) bool {
 func (l *Launcher) mayStartOn(m machine, agent string) []string {
 	allowed, _ := l.accountsRule(agent)
 	refused, _ := l.modelRefused(agent)
+	others := l.othersAccounts(agent)
 	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
 		loggedIn := m.dirs[a] != ""
 		if m.node == "" {
 			loggedIn = l.Ports.Accounts.MayStart(a)
 		}
-		if loggedIn && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] {
+		if loggedIn && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] && !others[a] {
 			out = append(out, a)
 		}
 	}
@@ -268,10 +269,28 @@ func (l *Launcher) modelRefused(agent string) (map[string]bool, string) {
 	return accts, why
 }
 
-// leftOut is how agent's workspace's accounts rule leaves acct out, or that acct cannot run its model; "" when neither or acct is "".
+// othersAccounts is the accounts another person added, which agent never runs on. When whose they are cannot be read, every account
+// counts as another's: an account is never spent for someone it is not known to belong to.
+func (l *Launcher) othersAccounts(agent string) map[string]bool {
+	accts, err := team.OthersAccounts(l.Q, agent)
+	if err != nil {
+		l.warn("account owners: not read for %s, so it starts on none: %v", agent, err)
+		accts = map[string]bool{}
+		for _, a := range paths.ListAccounts(l.Home) {
+			accts[a] = true
+		}
+	}
+	return accts
+}
+
+// leftOut is how acct is another person's, how agent's workspace's accounts rule leaves it out, or that it cannot run agent's model; ""
+// when none or acct is "".
 func (l *Launcher) leftOut(agent, acct string) string {
 	if acct == "" {
 		return ""
+	}
+	if l.othersAccounts(agent)[acct] {
+		return "is another person's account"
 	}
 	if refused, why := l.modelRefused(agent); refused[acct] {
 		return why

@@ -124,6 +124,10 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	by := c.Caller.Actor()     // read here: the operation runs beside the connection, which a later hello changes
+	owner := ""
+	if actor.IsPerson(by) {
+		owner = by
+	}
 	var registered atomic.Bool // set beside this call, which a timed-out wait leaves running
 	res, err := e.operate(c, workspaceCreateKind, name, top, "", func() error {
 		if retake != "" { // again under the operation: another retry may have started it since
@@ -132,7 +136,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			} else if kept == "" {
 				return errors.New("workspace " + name + " exists already")
 			}
-		} else if _, err := e.Roster.CreateOn(name, top, machine); err != nil {
+		} else if _, err := e.Roster.CreateOn(name, top, machine, owner); err != nil {
 			return err
 		}
 		registered.Store(true)
