@@ -34,6 +34,7 @@ const KINDS: Record<Key, { valid: (v: unknown) => boolean; kind: string; on: (v:
   land_check: { valid: (v) => typeof v === 'string', kind: 'a shell command', on: (v) => v !== '' },
   office_arrange: { valid: (v) => v === '' || v === 'lead' || v === 'team', kind: 'empty, lead or team', on: (v) => v !== '' },
   office_hang: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
+  hold_others_tasks: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
 };
 const isKey = (k: unknown): k is Key => typeof k === 'string' && Object.hasOwn(KINDS, k);
 /** The most bytes a workspace's rules text should hold (team.RulesTextLimit). */

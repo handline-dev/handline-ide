@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/handline/handline/go/kit/addr"
-
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
@@ -282,6 +280,11 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 			return 0, nil, refusal(why)
 		}
 	}
+	heldFor, err := heldForOwner(tx, me, owner)
+	if err != nil {
+		return 0, nil, err
+	}
+	in.Draft = in.Draft || heldFor != ""
 	unsent := false // queued for a temp: not the owner's current task
 	open := func(rid int64) error {
 		var err error
@@ -391,7 +394,7 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		if err := open(rid); err != nil {
 			return 0, nil, err
 		}
-		return tid, &Asked{OK: true, Msg: fmt.Sprintf("a draft: %s is not asked until it is queued (`hl task queue T%d`)", addr.Ref(owner), tid)}, nil
+		return tid, openedAsDraft(tid, owner, heldFor), nil
 	}
 	if actor.IsPerson(me) && actor.IsPerson(owner) {
 		// A task one person gives a person is not routed or told: its brief is written as the request any task to a person carries,

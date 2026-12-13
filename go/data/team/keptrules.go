@@ -31,6 +31,8 @@ const (
 	RuleLandCheck     = "land_check"
 	RuleOfficeArrange = "office_arrange"
 	RuleOfficeHang    = "office_hang"
+	// RuleHoldOthersTasks holds a task one person gives another person's agent as a draft until the agent's owner runs it.
+	RuleHoldOthersTasks = "hold_others_tasks"
 )
 
 // OfficeArrangers is who office_arrange lets arrange the office besides the founder, fewest first.
@@ -48,7 +50,7 @@ var ModeOrder = []string{"plan", "default", "acceptEdits", "auto"}
 
 // ruleOrder is the order rules are listed and rendered in.
 var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax, RuleReviewRequired, RuleSummaryRequired, RuleFoldRequired, RuleLandBy,
-	RuleLandCheck, RuleOfficeArrange, RuleOfficeHang}
+	RuleLandCheck, RuleOfficeArrange, RuleOfficeHang, RuleHoldOthersTasks}
 
 // atNextStart are the rules a running session keeps until its next start.
 var atNextStart = []string{RuleToolsDeny, RuleModeMax}
@@ -141,7 +143,7 @@ func RuleFromText(key, text string) any {
 		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
 			return n
 		}
-	case RuleReviewRequired, RuleSummaryRequired, RuleFoldRequired, RuleOfficeHang:
+	case RuleReviewRequired, RuleSummaryRequired, RuleFoldRequired, RuleOfficeHang, RuleHoldOthersTasks:
 		switch text {
 		case "true":
 			return true
