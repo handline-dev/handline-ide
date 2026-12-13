@@ -158,6 +158,9 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 		if why, err := undeliverable(tx, t, *owner, home); err != nil || why != "" {
 			return why, "", err
 		}
+		if why, err := reassignRefusal(tx, t, by, *owner); err != nil || why != "" {
+			return why, "", err
+		}
 	}
 	if owner == nil && reporter == nil && !reshape {
 		return "edit needs a new assignee, a new owner, a new title, a new priority, an estimate, --timeout, a new body, a new result, or any of them", "", nil
