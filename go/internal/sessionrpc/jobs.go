@@ -31,9 +31,9 @@ const OutputLines, OutputWidth = 5, 200
 const stopAllKeys = "\x18\x0b"
 
 func registerJobs(s *rpc.Server, e *Env) {
-	s.Register("agent.jobs", rpc.Method{Handler: e.agentJobs, Read: true})
-	s.Register("agent.job.stop", rpc.Method{Handler: e.stopJob})
-	s.Register("agent.jobs.stop", rpc.Method{Handler: e.stopJobs})
+	s.Register("agent.jobs", rpc.Method{Session: true, Handler: e.agentJobs, Read: true})
+	s.Register("agent.job.stop", rpc.Method{Session: true, Handler: e.stopJob})
+	s.Register("agent.jobs.stop", rpc.Method{Session: true, Handler: e.stopJobs})
 }
 
 // shellJob is a listed job with what agent.jobs and agent.job.stop read of it: its start, and a shell's output file.

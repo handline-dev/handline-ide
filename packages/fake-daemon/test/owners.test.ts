@@ -14,6 +14,11 @@ test("a member is refused another person's agent's session (gate owner), and a m
   await assert.rejects(member.call('chat.send', { agent: AGENT, body: 'hi', request_id: 'm1' }), owner);
   await assert.rejects(member.call('terminal.open', { agent: AGENT }), owner);
   await assert.rejects(member.call('prompt.list', { agent: AGENT }), owner);
+  await assert.rejects(member.call('session.stop', { agent: AGENT, mode: 'close', request_id: 'm3' }), owner);
+  await assert.rejects(member.call('agent.open_terminal', { agent: AGENT, request_id: 'm4' }), owner);
+  await assert.rejects(member.call('agent.jobs', { agent: AGENT }), owner);
+  await assert.rejects(member.call('screen.attach', { agent: AGENT, source: 'browser' }), owner);
+  await assert.rejects(member.call('screen.take', { agent: AGENT, source: 'browser', request_id: 'm5' }), owner);
   const brief = await member.call('chat.send', { agent: AGENT, body: 'build it', task: { title: 'a task' }, request_id: 'm2' });
   assert.equal(brief.accepted, true);
   member.close();

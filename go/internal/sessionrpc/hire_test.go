@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 // A member hires only on a machine of their own and once they added an account of their own; the owner hires anywhere. The agent a
@@ -72,11 +73,13 @@ func (n memberNet) Login(token, _ string, _ func()) (string, string, string, fun
 }
 func (memberNet) Live(string) bool { return true }
 
-// dialMember is a connection from a paired device of person.
+// dialMember is a connection from a paired device of person, gated on its agents' sessions as the daemon gates it.
 func (r *rig) dialMember(person string) *conn {
 	srv := rpc.NewServer(auth{}, "sha", 1, "local", func(string, ...any) {})
 	srv.DB, srv.Names, srv.Net = r.e.DB, teamtest.DB(r.t, r.e.Home), memberNet{person}
+	srv.SessionGate = func(caller, agent string) error { return requestref.SessionRefusal(r.e.DB, caller, agent) }
 	Register(srv, r.e)
+	RegisterTyping(srv, r.e)
 	cl, sv := net.Pipe()
 	go func() { srv.Serve(rpc.NewLineTransport(sv), 0); sv.Close() }()
 	r.t.Cleanup(func() { cl.Close() })

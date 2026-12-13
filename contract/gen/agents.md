@@ -18,18 +18,18 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.retire` | owner | yes | `agent`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found` | state, dirty, worktree | decided: retire |
 | `agent.rename` | owner | yes | `agent`, `to`, `request_id` | `Accepted` | `not_found`, `refused`, `bad_request` | state | decided: rename an agent |
 | `agent.create` | member | yes | `name?`, `role?`, `workspace`, `folder?`, `base?`, `model?`, `effort?`, `account?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create |
-| `session.start` | agent | yes | `agent`, `account?`, `repo?`, `base?`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: start |
-| `session.wake` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | not from the app |
-| `session.stop` | agent | yes | `agent`, `mode`, `fresh?`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, state | decided: stop |
-| `session.restart` | agent | yes | `agent`, `fresh?`, `force?`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: restart |
-| `session.compact` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | state | decided: compact |
-| `session.park` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: park |
+| `session.start` | agent | yes | `agent`, `account?`, `repo?`, `base?`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | decided: start |
+| `session.wake` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | not from the app |
+| `session.stop` | agent | yes | `agent`, `mode`, `fresh?`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, state | decided: stop |
+| `session.restart` | agent | yes | `agent`, `fresh?`, `force?`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | decided: restart |
+| `session.compact` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner, state | decided: compact |
+| `session.park` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | decided: park |
 | `session.input` | member | yes | `agent`, `text`, `enter?`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, input_holder, wall, screen_blocker, unsupported | uncached: type |
 | `session.keys` | member | yes | `agent`, `keys`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, terminal_lock, input_holder, unsupported | uncached: key |
-| `agent.jobs` | owner |  | `agent` | `{jobs, stop_all}` | `not_found` |  | `agent_jobs`, fed by agents |
-| `agent.job.stop` | owner | yes | `agent`, `job`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, type, state, terminal_lock, input_holder | uncached: stop job |
-| `agent.jobs.stop` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, screen_blocker, wall, terminal_lock, input_holder | uncached: stop all jobs |
-| `agent.open_terminal` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: open terminal |
+| `agent.jobs` | member |  | `agent` | `{jobs, stop_all}` | `not_found` | owner | `agent_jobs`, fed by agents |
+| `agent.job.stop` | member | yes | `agent`, `job`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, type, state, terminal_lock, input_holder | uncached: stop job |
+| `agent.jobs.stop` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, state, screen_blocker, wall, terminal_lock, input_holder | uncached: stop all jobs |
+| `agent.open_terminal` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner | decided: open terminal |
 | `session.interrupt` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, input_holder | decided: interrupt |
 | `session.launch_prepare` | anonymous |  | `agent`, `cwd`, `extra?`, `force?`, `prompt_file?`, `account?`, `why?`, `by?`, `env?`, `binary?`, `hl_exe?`, `handle?`, `worktree_id?` | `{argv, env, warnings, hold}` | `refused`, `not_found` | role, state | not cached |
 | `prompt.list` | member |  | `agent` | `{prompts} & ReadCursor` | `not_found`, `refused` | owner | `prompts` by agent, fed by for_you |
@@ -104,27 +104,27 @@ Register a new agent in a workspace, give it a worktree on a branch of one of it
 
 ### `session.start`
 
-Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal.
+Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person does this only on an agent they own (gate owner).
 
 ### `session.wake`
 
-Resume a closed session.
+Resume a closed session. A person does this only on an agent they own (gate owner).
 
 ### `session.stop`
 
-exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.
+exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person does this only on an agent they own (gate owner). An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.
 
 ### `session.restart`
 
-Restart a session.
+Restart a session. A person does this only on an agent they own (gate owner).
 
 ### `session.compact`
 
-Hand the session off and start a fresh one, as a full context does. The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).
+Hand the session off and start a fresh one, as a full context does. A person does this only on an agent they own (gate owner). The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).
 
 ### `session.park`
 
-Park an agent.
+Park an agent. A person does this only on an agent they own (gate owner).
 
 ### `session.input`
 
@@ -136,19 +136,19 @@ Named keys for menus and dialogs. A person acts only in the session of an agent 
 
 ### `agent.jobs`
 
-The work behind the agent's prompt that its view lists, with a shell's last output lines. Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).
+The work behind the agent's prompt that its view lists, with a shell's last output lines. A person does this only on an agent they own (gate owner). Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).
 
 ### `agent.job.stop`
 
-Stop one background shell of the agent's, during a turn too. Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.input.
+Stop one background shell of the agent's, during a turn too. A person does this only on an agent they own (gate owner). Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.input.
 
 ### `agent.jobs.stop`
 
-Stop all of the agent's background work. Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.input.
+Stop all of the agent's background work. A person does this only on an agent they own (gate owner). Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.input.
 
 ### `agent.open_terminal`
 
-Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only.
+Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only. A person does this only on an agent they own (gate owner).
 
 ### `session.interrupt`
 

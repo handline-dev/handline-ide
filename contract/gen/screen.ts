@@ -127,10 +127,10 @@ export interface ScreenMethods {
 export const SCREEN_METHODS: { [K in keyof ScreenMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "screen.attach": { role: "member", callers: null, write: false, since: 1 },
   "screen.detach": { role: "member", callers: null, write: false, since: 1 },
-  "screen.take": { role: "owner", callers: null, write: true, since: 1 },
-  "screen.give_back": { role: "owner", callers: null, write: true, since: 1 },
-  "screen.close": { role: "owner", callers: null, write: true, since: 1 },
-  "screen.input": { role: "owner", callers: null, write: true, since: 1 },
+  "screen.take": { role: "member", callers: null, write: true, since: 1 },
+  "screen.give_back": { role: "member", callers: null, write: true, since: 1 },
+  "screen.close": { role: "member", callers: null, write: true, since: 1 },
+  "screen.input": { role: "member", callers: null, write: true, since: 1 },
   "screen.act": { role: "agent", callers: null, write: false, since: 1 },
   "screen.status": { role: "agent", callers: null, write: false, since: 1 },
 };
