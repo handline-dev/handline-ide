@@ -3,11 +3,11 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
 import { knownUpTo, lastSaidBy, screenToOpen } from '@handline/app-core/chat';
-import { turnMinutes } from '@handline/app-core/shared';
+import { isPersonKey, turnMinutes } from '@handline/app-core/shared';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
 import { restartingLine } from '@handline/app-core/shared';
-import { useNearEnd } from '@handline/app-react';
+import { useMe, useNearEnd } from '@handline/app-react';
 import { LAST_CHAT } from '#src/chat/toChat.ts';
 import { write } from '#src/persist/kv.ts';
 import {
@@ -110,6 +110,10 @@ export function Chat({ agent }: { agent: string }) {
   // The message the next one replies to, picked by Reference or Quote.
   const [reply, setReply] = useTabState<Reply | null>('reply', null);
   const alongside = useAlongside(agent);
+  // Another person's agent: its chat is its owner's, so they reach it by tasks and comments, with no box here.
+  const me = useMe();
+  const theirs = useAgents().data?.agents.find((a) => a.key === agent)?.owner;
+  const others = isPersonKey(me) && !!theirs && theirs !== me;
   // The stream's scroll hears of a send through this, once the stream is drawn.
   const stream = useRef<{ sent: () => void }>(null);
   const loading = (
@@ -152,41 +156,43 @@ export function Chat({ agent }: { agent: string }) {
         {/* Outside the stream's loading and failure, so its button is there whatever the chat shows. */}
         <HoldCard agent={agent} />
         <SwitchWait agent={agent} />
-        <Composer
-          agent={agent}
-          draft={draft}
-          setDraft={setDraft}
-          attach={attach}
-          leading={
-            <>
-              <ModelChip agent={agent} />
-              <AgentSettingsButton agent={agent} />
-            </>
-          }
-          trailing={<ContextRing agent={agent} />}
-          running={running}
-          locked={!!compacting || !!switchLock}
-          onStop={stop}
-          commands={commands}
-          focusOn={reply}
-          above={
-            alongside.length || reply ? (
+        {!others && (
+          <Composer
+            agent={agent}
+            draft={draft}
+            setDraft={setDraft}
+            attach={attach}
+            leading={
               <>
-                {alongside.length > 0 && <AlongsideStrip running={alongside} />}
-                {reply && (
-                  <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                    <CornerDownRight size={14} className="ml-1 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
-                    <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
-                      <X size={14} />
-                    </IconButton>
-                  </div>
-                )}
+                <ModelChip agent={agent} />
+                <AgentSettingsButton agent={agent} />
               </>
-            ) : null
-          }
-          onSend={sendMessage}
-        />
+            }
+            trailing={<ContextRing agent={agent} />}
+            running={running}
+            locked={!!compacting || !!switchLock}
+            onStop={stop}
+            commands={commands}
+            focusOn={reply}
+            above={
+              alongside.length || reply ? (
+                <>
+                  {alongside.length > 0 && <AlongsideStrip running={alongside} />}
+                  {reply && (
+                    <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                      <CornerDownRight size={14} className="ml-1 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
+                      <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
+                        <X size={14} />
+                      </IconButton>
+                    </div>
+                  )}
+                </>
+              ) : null
+            }
+            onSend={sendMessage}
+          />
+        )}
         <StatusLine agent={agent} />
       </Page>
     </FileDropArea>

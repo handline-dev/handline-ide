@@ -140,7 +140,8 @@ function Rows({ rows, coversOf }: { rows: PlanRow[]; coversOf: CoversOf }) {
 
 function Row({ t, word, tone, covers }: { t: Task; word: Word; tone: string; covers?: number[] }) {
   const narrow = useNarrow();
-  const s = look(t);
+  const me = useMe();
+  const s = look(t, me);
   const mark = t.state === 'done' ? <Check size={14} /> : <s.icon size={14} />;
   const state = (
     <span className={`flex shrink-0 items-center gap-1.5 text-sm ${tone} ${narrow ? 'text-xs' : 'w-52'}`}>

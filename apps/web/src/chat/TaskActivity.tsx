@@ -1,3 +1,4 @@
+import { useMe } from '@handline/app-react';
 import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createContext, useContext } from 'react';
@@ -48,7 +49,8 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
 }
 
 function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
-  const s = task ? look(task) : null;
+  const me = useMe();
+  const s = task ? look(task, me) : null;
   const last = t.events.at(-1)!;
   // Where it stands now: its last change ("Opened and assigned to lander", then the agent's word on it, then "Done"), each replacing the one
   // before in place. The agent's own words read in the chat's text color with a speech mark, not the change line's gray.
