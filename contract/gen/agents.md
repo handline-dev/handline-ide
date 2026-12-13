@@ -104,27 +104,27 @@ Register a new agent in a workspace, give it a worktree on a branch of one of it
 
 ### `session.start`
 
-Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person does this only on an agent they own (gate owner).
+Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
 
 ### `session.wake`
 
-Resume a closed session. A person does this only on an agent they own (gate owner).
+Resume a closed session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
 
 ### `session.stop`
 
-exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person does this only on an agent they own (gate owner). An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.
+exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person, or an agent of theirs, does this only on an agent that person owns (gate owner). An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.
 
 ### `session.restart`
 
-Restart a session. A person does this only on an agent they own (gate owner).
+Restart a session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
 
 ### `session.compact`
 
-Hand the session off and start a fresh one, as a full context does. A person does this only on an agent they own (gate owner). The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).
+Hand the session off and start a fresh one, as a full context does. A person, or an agent of theirs, does this only on an agent that person owns (gate owner). The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).
 
 ### `session.park`
 
-Park an agent. A person does this only on an agent they own (gate owner).
+Park an agent. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
 
 ### `session.input`
 

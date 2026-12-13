@@ -60,13 +60,18 @@ func OthersChat(q db.Q, viewer string, id int64) bool {
 
 // SessionRefusal is why viewer may not watch or act in agent's session (its chat, transcript, terminal and prompts), nil when it may: a
 // person works with an agent's session only when they own the agent, since the session holds its owner's typed words and the agent's
-// replies to them and runs on its owner's account. Another person reaches the agent by tasks and comments.
+// replies to them and runs on its owner's account. Another person reaches the agent by tasks and comments. An agent acts for its owner
+// (addr.OwnerOf), so it is judged as that person; any other caller (the daemon's own) passes.
 func SessionRefusal(q db.Q, viewer, agent string) error {
-	if !actor.IsPerson(viewer) {
+	if k := actor.KindOf(viewer); k != actor.Person && k != actor.Agent {
 		return nil
 	}
+	person, err := addr.OwnerOf(q, viewer)
+	if err != nil {
+		return err
+	}
 	owner, err := addr.OwnerOf(q, agent)
-	if err != nil || owner == viewer {
+	if err != nil || owner == person {
 		return err
 	}
 	return rpc.Refused("an agent's session (its chat, transcript and terminal) is its owner's only; reach it by a task or a comment", "owner", "")

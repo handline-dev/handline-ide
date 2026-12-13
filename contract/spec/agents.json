@@ -2406,7 +2406,7 @@
   },
   {
    "name": "session.start",
-   "summary": "Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person does this only on an agent they own (gate owner).",
+   "summary": "Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2476,7 +2476,7 @@
   },
   {
    "name": "session.wake",
-   "summary": "Resume a closed session. A person does this only on an agent they own (gate owner).",
+   "summary": "Resume a closed session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2520,7 +2520,7 @@
   },
   {
    "name": "session.stop",
-   "summary": "exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person does this only on an agent they own (gate owner).",
+   "summary": "exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
    "description": "An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.",
    "paramStructure": "by-name",
    "params": [
@@ -2589,7 +2589,7 @@
   },
   {
    "name": "session.restart",
-   "summary": "Restart a session. A person does this only on an agent they own (gate owner).",
+   "summary": "Restart a session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2650,7 +2650,7 @@
   },
   {
    "name": "session.compact",
-   "summary": "Hand the session off and start a fresh one, as a full context does. A person does this only on an agent they own (gate owner).",
+   "summary": "Hand the session off and start a fresh one, as a full context does. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
    "description": "The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).",
    "paramStructure": "by-name",
    "params": [
@@ -2697,7 +2697,7 @@
   },
   {
    "name": "session.park",
-   "summary": "Park an agent. A person does this only on an agent they own (gate owner).",
+   "summary": "Park an agent. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {

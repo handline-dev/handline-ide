@@ -2,6 +2,7 @@ package requestref
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -96,6 +97,49 @@ func TestAPersonsChatWithAnAgentIsTheirsToRead(t *testing.T) {
 		}
 		if got := MayRead(q, c.viewer, c.id, requester, target); got != c.may {
 			t.Errorf("%s reads %d: %v, want %v", c.viewer, c.id, got, c.may)
+		}
+	}
+}
+
+// An agent is judged as its owner, the install owner when it has none; a caller that is neither a person nor an agent passes.
+func TestAnAgentReachesASessionOnlyAsItsOwnerWould(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	if _, err := q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("INSERT INTO workspaces(id, name, folder, session_mode, created_at) VALUES(1, 'w', '', 'chat', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("INSERT INTO agents(id, workspace, name, owner, model, effort, created_at) VALUES" +
+		"(1, 1, 'mine', 'p1', 'sonnet', 'medium', 0), (2, 1, 'kims', 'p2', 'sonnet', 'medium', 0), (3, 1, 'kimhelper', 'p2', 'sonnet', 'medium', 0), " +
+		"(4, 1, 'nobody', '', 'sonnet', 'medium', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	gate := func(err error) string {
+		var e *rpc.Error
+		if errors.As(err, &e) {
+			g, _ := e.Data["gate"].(string)
+			return g
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ""
+	}
+	for _, c := range []struct {
+		viewer, agent, gate string
+	}{
+		{"a3", "a1", "owner"}, {"a3", "a2", ""}, {"a3", "a3", ""},
+		{"a4", "a1", ""}, {"a4", "a2", "owner"},
+		{"a1", "a1", ""}, {"p2", "a1", "owner"}, {"p1", "a4", ""},
+		{"", "a2", ""}, {"w1", "a2", ""},
+	} {
+		if got := gate(SessionRefusal(q, c.viewer, c.agent)); got != c.gate {
+			t.Errorf("%q on %s: gate %q, want %q", c.viewer, c.agent, got, c.gate)
 		}
 	}
 }
