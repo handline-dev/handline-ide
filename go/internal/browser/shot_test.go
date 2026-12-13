@@ -28,6 +28,14 @@ func TestShotIsOnePixelPerCSSPixelUnlessFull(t *testing.T) {
 		{Shot{WholePage: true}, 400, 1000},
 		{Shot{WholePage: true, DevicePixels: true}, 800, 2000},
 	} {
+		if c.o.WholePage {
+			// The page is the window less a classic scrollbar, which macOS draws when a mouse is attached.
+			var pageW int
+			if err := p.eval("document.documentElement.scrollWidth", &pageW); err != nil {
+				t.Fatal(err)
+			}
+			c.w = c.w * pageW / 400
+		}
 		file := filepath.Join(t.TempDir(), "s.png")
 		if err := p.Shot(file, c.o); err != nil {
 			t.Fatal(err)
