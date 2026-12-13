@@ -33,19 +33,19 @@ func TestACommentRevisesItsAuthorsOwnCommentAndAQuotingAnswerSaysSo(t *testing.T
 	}
 	refused := func(task, revises int64, want string) {
 		n++
-		r.refusedCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"v","revises":%d,"request_id":"x%d"}`, task, revises, n), want)
+		r.refusedCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"v","turn":"human","revises":%d,"request_id":"x%d"}`, task, revises, n), want)
 	}
 	refused(other, asked, fmt.Sprintf("T%d has no comment %d", other, asked))
 	refused(held, answer, "you revise only a comment of your own")
 	revised := add("bob", fmt.Sprintf(`"text":"after the fix, then","turn":"human","revises":%d`, asked))
 	refused(held, asked, fmt.Sprintf("revise its newest version, comment %d", revised))
-	gone := add("bob", `"text":"a slip"`)
+	gone := add("bob", `"text":"@alice a slip"`)
 	r.turnCall(r.k("bob"), "task.comment.delete", fmt.Sprintf(`{"task":%d,"comment":%d,"request_id":"d1"}`, held, gone))
 	refused(held, gone, fmt.Sprintf("no comment %d", gone))
 	// a deleted middle version leaves one chain: the next revises what it revised
-	v1 := add("bob", `"text":"v1"`)
-	v2 := add("bob", fmt.Sprintf(`"text":"v2","revises":%d`, v1))
-	v3 := add("bob", fmt.Sprintf(`"text":"v3","revises":%d`, v2))
+	v1 := add("bob", `"text":"v1","turn":"human"`)
+	v2 := add("bob", fmt.Sprintf(`"text":"v2","turn":"human","revises":%d`, v1))
+	v3 := add("bob", fmt.Sprintf(`"text":"v3","turn":"human","revises":%d`, v2))
 	r.turnCall(r.k("bob"), "task.comment.delete", fmt.Sprintf(`{"task":%d,"comment":%d,"request_id":"d2"}`, held, v2))
 	refused(held, v1, fmt.Sprintf("revise its newest version, comment %d", v3))
 	var count int

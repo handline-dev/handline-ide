@@ -23,6 +23,7 @@ Waiting on the founder or on a reviewer therefore frees the owner's slot, and a 
   The one below gets the task at the front of its queue, with the note as a comment. A pass of an `on_pass: "done"` turn closes the task
   through the usual done gates; if a gate refuses, the turn still comes off and the refusal is added to the note. The agent that put a
   person's turn on takes it back while it is unanswered: a pass with a note saying why, of a turn that runs nothing on its pass.
+  While it may, its comment on that task must ask again (`--turn human`), name only agents, or be a later step; anything else is refused.
 - **The founder's turn** ends when the founder comments on the task (a pass, the comment its note). Reading it ends nothing. A founder
   comment while an agent is on top is a comment only.
 - The founder's turn is the task's one question slot: a new `--turn human` comment while it is on top moves the turn to that comment

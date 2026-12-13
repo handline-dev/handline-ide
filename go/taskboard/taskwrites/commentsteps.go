@@ -110,6 +110,14 @@ func (e *commentRun) write(tx *sql.Tx) (map[string]any, error) {
 	} else if origin != "" { // a seat at work speaks on its task only through its agent
 		return e.toAgent(tx, origin)
 	}
+	if !actor.IsPerson(e.me) {
+		if why, err := e.askerRefusal(tx); err != nil || why != "" {
+			if err != nil {
+				return nil, err
+			}
+			return nil, refusal(why)
+		}
+	}
 	if err := e.add(tx); err != nil {
 		return nil, err
 	}
@@ -174,6 +182,49 @@ func (e *commentRun) check(tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// askerRefusal is why the agent that put the person's turn on top of the task, and may still take it back, may not add this comment, or
+// "": only it knows whether an answer it got elsewhere settles its question, so it asks again (a person's turn), takes it back, writes to
+// agents only, or adds a later step.
+func (e *commentRun) askerRefusal(tx *sql.Tx) (string, error) {
+	if actor.IsPerson(e.to) || e.later != "" || namesOnlyOtherAgents(e.body, e.me) {
+		return "", nil
+	}
+	turns, err := db.Turns(tx, e.tid)
+	if err != nil || len(turns) == 0 {
+		return "", err
+	}
+	top := turns[len(turns)-1]
+	if !actor.IsPerson(top.Agent) || top.By != e.me {
+		return "", nil
+	}
+	t, err := getTask(tx, e.tid)
+	if err != nil {
+		return "", err
+	}
+	if cannot, err := takeBackRefusal(tx, t, e.tid, e.me, db.TurnPass, "settled", turns); err != nil || cannot != "" {
+		return "", err
+	}
+	question := "your question"
+	if top.Comment != 0 {
+		question = fmt.Sprintf("your comment %d", top.Comment)
+	}
+	return fmt.Sprintf("T%d still waits on %s's answer to %s. Still open: ask again with --turn human. Settled (here or on another task): "+
+		`hl task pass T%d "<where it was answered>" takes it back; start the note with @human to tell them.`,
+		e.tid, addr.Ref(top.Agent), question, e.tid), nil
+}
+
+// namesOnlyOtherAgents is whether a comment mentions an agent other than its writer me and no one but agents: a memo to others.
+func namesOnlyOtherAgents(body, me string) bool {
+	others := false
+	for _, k := range addr.Refs(body) {
+		if actor.KindOf(k) != actor.Agent {
+			return false
+		}
+		others = others || k != me
+	}
+	return others
 }
 
 // toAgent sends a seat's comment to the agent it stands in for (origin) instead of the task.
