@@ -34,11 +34,11 @@ func RegisterTyping(s *rpc.Server, e *Env) {
 	if e.Holds == nil {
 		return
 	}
-	s.Register("input.take", rpc.Method{Handler: e.take})
-	s.Register("input.release", rpc.Method{Handler: e.release})
+	s.Register("input.take", rpc.Method{Session: true, Handler: e.take})
+	s.Register("input.release", rpc.Method{Session: true, Handler: e.release})
 	if e.Term != nil {
-		s.Register("session.input", rpc.Method{Handler: e.sessionInput})
-		s.Register("session.keys", rpc.Method{Handler: e.sessionKeys})
+		s.Register("session.input", rpc.Method{Session: true, Handler: e.sessionInput})
+		s.Register("session.keys", rpc.Method{Session: true, Handler: e.sessionKeys})
 		registerJobs(s, e)
 	}
 }

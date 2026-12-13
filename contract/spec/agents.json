@@ -2294,7 +2294,7 @@
   },
   {
    "name": "agent.create",
-   "summary": "Register a new agent in a workspace, give it a worktree on a branch of one of its folders (or the plain folder itself), and start it there, as hl spawn does. The call answers only once the operation ended: done, with the operation id and the start's words in said, or refused (gate state) with the reason, the operation id and whether the agent was registered. The operations topic sends operation.progress along the way, and other calls on the connection are answered meanwhile. A create still running after 10 minutes cannot be undone half way: the call is refused naming the step it reached and the operation id, and the operation goes on to done or failed. Founder only. Parameters are checked before anything is looked up, in this order: request_id, name, role, effort, account, workspace; then the workspace is looked up, the folder, and whether the name is used.",
+   "summary": "Register a new agent in a workspace, give it a worktree on a branch of one of its folders (or the plain folder itself), and start it there, as hl spawn does. The call answers only once the operation ended: done, with the operation id and the start's words in said, or refused (gate state) with the reason, the operation id and whether the agent was registered. The operations topic sends operation.progress along the way, and other calls on the connection are answered meanwhile. A create still running after 10 minutes cannot be undone half way: the call is refused naming the step it reached and the operation id, and the operation goes on to done or failed. Founder only. Parameters are checked before anything is looked up, in this order: request_id, name, role, effort, account, workspace; then the workspace is looked up, the folder, and whether the name is used. The agent is kept for the person who calls (agents.owner) and runs only on accounts they added; a member hires only into a workspace on a machine of their own, once they added an account of their own (gate role, state).",
    "description": "The operation has kind agent.create and its agent is the new name from the first event. steps_total may be null while it is unknown; a client shows step as the daemon sent it and invents none. When it is done, result is {agent, registered: true}. When it failed, result is {agent, registered}: registered says whether the agent was added to the team before the failure, so a failed operation can leave a registered agent that is not started; nothing is cleaned up. A name already used by an agent is refused (gate state) and no operation starts. base omitted means the daemon's default branch name, which is main today; a client that knows the repo's default_branch sends it.",
    "paramStructure": "by-name",
    "params": [
@@ -2381,7 +2381,7 @@
      "$ref": "#/components/schemas/OperationStarted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -2400,6 +2400,7 @@
     }
    ],
    "x-gates": [
+    "role",
     "state"
    ]
   },
@@ -2737,7 +2738,7 @@
   },
   {
    "name": "session.input",
-   "summary": "Type text at the prompt; Enter optional.",
+   "summary": "Type text at the prompt; Enter optional. A person acts only in the session of an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2776,7 +2777,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "uncached",
@@ -2803,7 +2804,7 @@
   },
   {
    "name": "session.keys",
-   "summary": "Named keys for menus and dialogs.",
+   "summary": "Named keys for menus and dialogs. A person acts only in the session of an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2838,7 +2839,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "uncached",
@@ -3073,7 +3074,7 @@
   },
   {
    "name": "session.interrupt",
-   "summary": "Stop the turn in progress (Esc for a terminal agent; a control request to the CLI for a structured one).",
+   "summary": "Stop the turn in progress (Esc for a terminal agent; a control request to the CLI for a structured one). A person acts only in the session of an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3097,7 +3098,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -3365,7 +3366,7 @@
   },
   {
    "name": "prompt.answer",
-   "summary": "Answer the prompt the caller saw; if it changed nothing is sent.",
+   "summary": "Answer the prompt the caller saw; if it changed nothing is sent. A person answers only an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3434,7 +3435,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -3549,7 +3550,7 @@
   },
   {
    "name": "input.take",
-   "summary": "Become the one who types at this terminal.",
+   "summary": "Become the one who types at this terminal. A person types only at an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3596,7 +3597,7 @@
      ]
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -3644,7 +3645,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",

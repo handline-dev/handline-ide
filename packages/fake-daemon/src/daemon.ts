@@ -26,6 +26,7 @@ import { HANDLERS } from '#src/handlers.ts';
 import { Script } from '#src/script.ts';
 import { scriptHost } from '#src/scripthost.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
+import { refuseMember } from '#src/owners.ts';
 import { Knobs } from '#src/knobs.ts';
 import { Later, UNKEPT, failBody, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
@@ -336,6 +337,7 @@ export class FakeDaemon {
     if (!c.helloed && method !== 'device.redeem') throw badRequest('say hello first'); // an unpaired caller redeems with no hello
     if (!spec) throw new Failure('not_found', `unknown method ${method}`);
     if (!mayCall(c.role, spec.role)) throw refused({ gate: 'role', reason: `the ${c.role} role may not call ${method}` });
+    refuseMember(c.role, method);
     if (spec.write && typeof p.request_id !== 'string') throw badRequest(`${method} needs a request_id`, 'request_id');
     if (!this.served.every((m) => m.lists(method)))
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });

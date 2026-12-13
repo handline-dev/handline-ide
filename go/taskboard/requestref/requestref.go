@@ -58,9 +58,9 @@ func OthersChat(q db.Q, viewer string, id int64) bool {
 	return err != nil || other
 }
 
-// SessionRefusal is why viewer may not watch agent's session (its transcript and its terminal), nil when it may: a person watches only an
-// agent they own, since the session holds its owner's typed words and the agent's replies to them. Another person reaches the agent by tasks
-// and comments.
+// SessionRefusal is why viewer may not watch or act in agent's session (its chat, transcript, terminal and prompts), nil when it may: a
+// person works with an agent's session only when they own the agent, since the session holds its owner's typed words and the agent's
+// replies to them and runs on its owner's account. Another person reaches the agent by tasks and comments.
 func SessionRefusal(q db.Q, viewer, agent string) error {
 	if !actor.IsPerson(viewer) {
 		return nil
@@ -69,7 +69,7 @@ func SessionRefusal(q db.Q, viewer, agent string) error {
 	if err != nil || owner == viewer {
 		return err
 	}
-	return rpc.Refused("an agent's transcript and terminal are its owner's only; reach it by a task or a comment", "owner", "")
+	return rpc.Refused("an agent's session (its chat, transcript and terminal) is its owner's only; reach it by a task or a comment", "owner", "")
 }
 
 // Resolve is the id of the request value names in field: a JSON integer is an id; a string is msg_<hash> or the bare hash, a prefix of its

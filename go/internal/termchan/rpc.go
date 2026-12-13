@@ -86,7 +86,7 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("terminal.attach", rpc.Method{Verbatim: true, Handler: e.attach})
 	s.Register("terminal.detach", rpc.Method{Handler: e.detach})
 	s.Register("terminal.history", rpc.Method{Verbatim: true, Handler: e.history})
-	s.Register("terminal.open", rpc.Method{Handler: e.open})
+	s.Register("terminal.open", rpc.Method{Session: true, Handler: e.open})
 	s.Register("shell.open", rpc.Method{Handler: e.shellOpen})
 	s.Register("shell.close", rpc.Method{Handler: e.shellClose})
 	if e.Missing != nil {

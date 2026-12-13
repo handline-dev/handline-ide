@@ -149,16 +149,20 @@ func TestAShellTakesKeystrokesAndResizesWithNoHolderButTheAgentsTerminalStillDoe
 	got, _ := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann})
 	sh := got.(map[string]any)["terminal"].(string)
 	data := base64.StdEncoding.EncodeToString([]byte("ls\r"))
-	if _, err := r.e.input(person("casey"), map[string]any{"terminal": sh, "data": data}); err != nil {
+	var re *rpc.Error
+	if _, err := r.e.input(person("casey"), map[string]any{"terminal": sh, "data": data}); !errors.As(err, &re) || re.Data["gate"] != "role" {
+		t.Fatalf("a member typed into a shell: %v", err)
+	}
+	owner := &rpc.Conn{Caller: rpc.Caller{Role: "owner", Kind: "person", Info: map[string]any{"kind": "person", "name": "casey"}}}
+	if _, err := r.e.input(owner, map[string]any{"terminal": sh, "data": data}); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.sent) != 1 || string(h.sent[0]) != "ls\r" {
 		t.Fatalf("sent %q", h.sent)
 	}
-	if _, err := r.e.resize(person("casey"), map[string]any{"terminal": sh, "cols": json.Number("40"), "rows": json.Number("10")}); err != nil {
+	if _, err := r.e.resize(owner, map[string]any{"terminal": sh, "cols": json.Number("40"), "rows": json.Number("10")}); err != nil {
 		t.Fatalf("a shell has no size floor: %v", err)
 	}
-	var re *rpc.Error
 	if _, err := r.e.input(person("casey"), map[string]any{"terminal": "%1", "data": data}); !errors.As(err, &re) || re.Data["gate"] != "input_holder" {
 		t.Fatalf("the agent's own terminal still wants the input held: %v", err)
 	}

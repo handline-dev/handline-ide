@@ -52,6 +52,9 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	if machine == joined.NodeIDOf(e.Home) {
 		machine = ""
 	}
+	if err := e.hireRefusal(c, machine); err != nil {
+		return nil, err
+	}
 	if machine != "" {
 		if e.Machine == nil {
 			return nil, bad("machine "+machine+" is not one this daemon reaches", "machine")
@@ -123,7 +126,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, why
 		}
 	}
-	by := c.Caller.Actor()     // read here: the operation runs beside the connection, which a later hello changes
+	by := c.Caller.Actor() // read here: the operation runs beside the connection, which a later hello changes
 	owner := ""
 	if actor.IsPerson(by) {
 		owner = by

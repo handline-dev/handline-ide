@@ -16,7 +16,7 @@ import (
 // Register adds prompt.answer and permission.ask. An answer may wait for its row's call (takeBack), so neither holds up the
 // connection's other calls.
 func Register(s *rpc.Server, e *Env) {
-	s.Register("prompt.answer", rpc.Method{Waits: true, Handler: e.answer})
+	s.Register("prompt.answer", rpc.Method{Waits: true, Session: true, Handler: e.answer})
 	s.Register("permission.ask", rpc.Method{Waits: true, Handler: e.permissionAsk})
 }
 

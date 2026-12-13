@@ -385,7 +385,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "person.set_role": { role: "owner", callers: null, write: true, since: 1 },
   "person.remove": { role: "owner", callers: null, write: true, since: 1 },
   "workspaces.list": { role: "agent", callers: null, write: false, since: 1 },
-  "workspace.create": { role: "owner", callers: null, write: true, since: 1 },
+  "workspace.create": { role: "member", callers: null, write: true, since: 1 },
   "workspace.set": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.delete": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move": { role: "owner", callers: null, write: true, since: 1 },

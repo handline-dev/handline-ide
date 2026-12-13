@@ -301,6 +301,9 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 		w.said(c, agent, err)
 		return out, err
 	}
+	if err := requestref.SessionRefusal(w.e.DB, requestref.Viewer(c), agent); err != nil {
+		return nil, err
+	}
 	body = strings.TrimSpace(textsafe.Text(body))
 	if cmdruns.IsCommand(body) && c.Caller.Role == "owner" { // a command runs on the daemon's machine: the founder's, as shell.open
 		return w.sendCommand(c, p, agent, body)

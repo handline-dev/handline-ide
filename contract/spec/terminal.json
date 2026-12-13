@@ -459,7 +459,7 @@
   },
   {
    "name": "terminal.resize",
-   "summary": "Resize, never under 80 by 24: the input holder's while there is one, any attached connection's while there is none.",
+   "summary": "Resize, never under 80 by 24: the input holder's while there is one, any attached connection's while there is none. A person resizes only the terminal of an agent they own, and one no agent has only as the owner (gate owner, role).",
    "description": "While a person holds the input, only they resize, and the size from before their first resize is restored when they leave; anyone else is refused, gate `input_holder`, and scales its own view. While nobody holds it (the daemon's own hold included), any connection that has the terminal attached, in any format, may resize it to at least 80 columns by 24 rows, and the last resize wins; when the last attach goes and nobody holds the input, the size from before the first of these resizes is restored. From a connection that has not attached it, the resize is refused, gate `input_holder`. Under 80 by 24 any resize is refused, the holder's included, gate `input_holder`, and the caller keeps its grid and scales its own view: the daemon reads the screen line by line, and narrower, Claude Code wraps a dialog's footer and options so the daemon no longer recognises the dialog. Every attach is told of the change: a `resize` notice for text and styled, a `snapshot` notice, reason `resize`, for bytes. A handle no agent has is never resized.",
    "paramStructure": "by-name",
    "params": [
@@ -498,7 +498,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "uncached",
@@ -520,7 +520,7 @@
   },
   {
    "name": "terminal.input",
-   "summary": "Raw keystrokes or pasted bytes into the terminal, from the input holder only.",
+   "summary": "Raw keystrokes or pasted bytes into the terminal, from the input holder only. A person types only into the terminal of an agent they own, and into one no agent has only as the owner (gate owner, role).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -552,7 +552,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "uncached",

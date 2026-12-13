@@ -152,7 +152,7 @@ func Register(s *rpc.Server, e *Env) {
 		s.Register("session.launch_prepare", rpc.Method{Verbatim: true, Handler: e.launchPrepare})
 	}
 	if e.InterruptTerminal != nil {
-		s.Register("session.interrupt", rpc.Method{Handler: e.interrupt})
+		s.Register("session.interrupt", rpc.Method{Session: true, Handler: e.interrupt})
 	}
 	if e.DB != nil && e.Term != nil && e.Controls != nil {
 		s.Register("agent.open_terminal", rpc.Method{Waits: true, Handler: e.openTerminal})

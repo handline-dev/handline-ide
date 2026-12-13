@@ -7,7 +7,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// An agent's terminal is its owner's to watch: another person is refused its attach and its history.
+// An agent's terminal is its owner's to watch and type into: another person is refused its attach, its history, its keys and its size.
 func TestAnAgentsTerminalIsWatchedByItsOwnerOnly(t *testing.T) {
 	r := newRig(t)
 	if _, err := r.e.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
@@ -24,5 +24,11 @@ func TestAnAgentsTerminalIsWatchedByItsOwnerOnly(t *testing.T) {
 	}
 	if _, err := r.e.history(owner, page); err != nil {
 		t.Errorf("the owner reads ann's terminal history: %v", err)
+	}
+	if _, err := r.e.input(kim, map[string]any{"terminal": "%1", "data": "aGk="}); gate(t, err) != "owner" {
+		t.Errorf("Kim typed into ann's terminal: %v", err)
+	}
+	if _, err := r.e.resize(kim, map[string]any{"terminal": "%1", "cols": json.Number("100"), "rows": json.Number("30")}); gate(t, err) != "owner" {
+		t.Errorf("Kim resized ann's terminal: %v", err)
 	}
 }
