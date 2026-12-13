@@ -25,6 +25,7 @@ import {
   MASTER,
   markSetAsideSeen,
   updateSaid,
+  useClusterUpdateStep,
   useDevices,
   useSetAside,
   useUpdateFailures,
@@ -113,7 +114,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const keep = useKeepPlace(showOld);
   const all = useWrite('devices.update_all');
   useUpdateFailures(q.clusterUpdate);
-  const step = useUpdateStep(q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.started : '', q.rows);
+  const step = useClusterUpdateStep();
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name || 'this cluster';
@@ -164,7 +165,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
             variant="primary"
             icon={<Download />}
             busy={all.isPending || !!moving}
-            progress={step ? 0 : undefined}
+            progress={step ? step.done / step.total : undefined}
             onClick={updateAll}
           >
             {step ? (
@@ -210,16 +211,6 @@ export function DevicesTab({ open: start }: { open?: string }) {
       {q.rows.filter((r) => r.runner).length > 1 && <AllDevices q={q} />}
     </SettingsPage>
   );
-}
-
-/** How far the cluster update that started at `started` is: the machines it has waited for at most, and how many of them it no longer waits
- * for. undefined with none under way. */
-function useUpdateStep(started: string, rows: DeviceRow[]): { done: number; total: number } | undefined {
-  const waiting = rows.filter((r) => r.node?.updating).length;
-  const [most, setMost] = useState({ started: '', total: 0 });
-  const total = most.started === started ? Math.max(most.total, waiting) : waiting;
-  if (started && (most.started !== started || most.total !== total)) setMost({ started, total });
-  return started && total > 0 ? { done: total - waiting, total } : undefined;
 }
 
 /** The cluster's name, renamed by its owner (setting cluster_name). */

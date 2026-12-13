@@ -493,6 +493,13 @@ body[data-layer='still'] .layer-drag {
     linear-gradient(#000 0 0);
   animation: spring-fill var(--spring-hold) linear forwards;
 }
+/* On an accent button the accent outline would not show: it fills just inside the edge, in the button's own text colour. */
+.bg-accent[data-progress]::after {
+  inset: 2px;
+  padding: 1.5px;
+  border-radius: 4px;
+  background: conic-gradient(var(--color-accent-fg) var(--spring), transparent 0);
+}
 /* A button whose work has a share done (Button progress): the same outline, filled to that share. */
 [data-progress]::after {
   --spring: var(--progress);

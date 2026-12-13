@@ -10,6 +10,7 @@ import { UpdateMark } from '#src/ui/UpdateMark.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useMasterName } from '#src/connection/master.tsx';
 import { useShellUpdateValue } from '#src/shell-values.ts';
+import { useClusterUpdateStep } from '#src/settings/data/devices.ts';
 
 /** The version a restart's toast was shown for, once per page. */
 let toldUpdated = '';
@@ -65,11 +66,14 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
   const master = useMasterName().name || 'the master';
   const { busy: acting, act } = useUpdateAct();
   const ready = updateReady(u);
+  const cluster = useClusterUpdateStep();
   if (!u.version) return <BuildRow u={u} act={act} acting={acting} ready={ready} />;
   const busy = u.phase === 'preparing';
   const failed = u.phase === 'failed';
-  const label =
-    busy && u.step === 'Downloading'
+  const step = busy ? (cluster ?? chainStep(u.chain)) : undefined;
+  const label = step
+    ? `Updating ${step.done}/${step.total}`
+    : busy && u.step === 'Downloading'
       ? `Downloading ${Math.round(u.fraction * 100)}%`
       : busy && u.chain === 'master'
         ? `Updating ${master}`
@@ -125,6 +129,7 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
           variant="primary"
           className="flex-1"
           busy={busy || acting === 'restart' || acting === 'retry'}
+          progress={step ? step.done / step.total : undefined}
           icon={<RefreshCw />}
           onClick={() => act(failed ? 'retry' : 'restart')}
         >
@@ -133,6 +138,11 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
       </div>
     </div>
   );
+}
+
+/** An update through the master counts its two machines: the master, then this Mac. */
+function chainStep(at: ShellUpdate['chain']): { done: number; total: number } | undefined {
+  return at ? { done: at === 'mac' ? 1 : 0, total: 2 } : undefined;
 }
 
 /** The two steps of an update through the master, in order, the finished one checked. */

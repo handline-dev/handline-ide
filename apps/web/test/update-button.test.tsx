@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ShellUpdate } from '@handline/app-core/shared';
 import { afterEach, expect, test, vi } from 'vitest';
+vi.mock('#src/settings/data/devices.ts', () => ({ useClusterUpdateStep: () => undefined }));
 import { UpdateRow, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
 const view = (phase: ShellUpdate['phase'], over: Partial<ShellUpdate> = {}): ShellUpdate => ({

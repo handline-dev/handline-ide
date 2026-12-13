@@ -10,7 +10,7 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 export const STALE_DAYS = 30;
 export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.now()): boolean =>
@@ -332,4 +332,16 @@ export function useUpdateFailures(u: { started: string; ended: boolean; failed: 
     write(FAILED_SEEN, u.started);
     for (const f of u.failed) toast(`${f.name} was not updated: ${f.reason}`, { tone: 'warning' });
   }, [u]);
+}
+
+/** How far the cluster update under way is: the machines it has waited for at most, and how many of them it no longer waits for. undefined
+ * with none under way. The Cluster page's Update all and the status bar's update read it, so both count alike. */
+export function useClusterUpdateStep(): { done: number; total: number } | undefined {
+  const q = useDevices();
+  const started = q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.started : '';
+  const waiting = q.rows.filter((r) => r.node?.updating).length;
+  const [most, setMost] = useState({ started: '', total: 0 });
+  const total = most.started === started ? Math.max(most.total, waiting) : waiting;
+  if (started && (most.started !== started || most.total !== total)) setMost({ started, total });
+  return started && total > 0 ? { done: total - waiting, total } : undefined;
 }
