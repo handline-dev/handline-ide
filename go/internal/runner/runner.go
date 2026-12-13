@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/claudetrust"
 	"github.com/handline/handline/go/internal/fileon"
@@ -130,6 +131,7 @@ type Runner struct {
 	sendMu      sync.Mutex                            // one send up at a time, so two never cross
 	stopped     bool                                  // Close ran: no link is kept from here
 	sessions    map[string]session
+	loginMgr    *weblogin.Manager    // the logins the master started here, made at the first (logins)
 	pushers     map[string]*pusher   // a worktree's push running now
 	sessionless map[string]time.Time // by agent with a device booted here, when a sweep first saw it with no session here
 	pushFail    map[string]string    // by repo: git's reason its last push failed; none once a push to it goes through
@@ -292,10 +294,13 @@ func (r *Runner) Close() {
 		if r.link != nil {
 			r.link.Close()
 		}
-		tabs := r.tabs
+		tabs, logins := r.tabs, r.loginMgr
 		r.mu.Unlock()
 		if tabs != nil {
 			tabs.Close()
+		}
+		if logins != nil {
+			logins.Close()
 		}
 	})
 	r.wg.Wait()
@@ -616,6 +621,9 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 	}
 	if windowCalls[method] {
 		return r.windows(method, p)
+	}
+	if loginCalls[method] {
+		return r.login(method, p)
 	}
 	switch method {
 	case "runner.terminal.open":

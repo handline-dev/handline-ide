@@ -276,14 +276,19 @@ func currentLabel(cfg *accountRow, acct string) string {
 	return ""
 }
 
-// account.login starts the vendor's login as a child with no terminal and answers the URL it printed. The code comes later, by
-// account.login_code; the end of the login is the accounts topic's. Nothing the child prints is kept but that URL, which is not logged.
+// account.login starts the vendor's login as a child with no terminal, on the machine given (this one when none), and answers the URL
+// it printed. The code comes later, by account.login_code; the end of the login is the accounts topic's. Nothing the child prints is
+// kept but that URL, which is not logged.
 func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
 	if err != nil {
 		return nil, err
 	}
-	l, err := e.Logins.Start(acct)
+	node, ok := p["machine"].(string)
+	if v, given := p["machine"]; given && v != nil && (!ok || node == "") {
+		return nil, badParam("machine is a node id", "machine")
+	}
+	l, err := e.Logins.StartOn(acct, node)
 	var no *weblogin.Refusal
 	if errors.As(err, &no) {
 		return nil, refused(no.Reason, "state")

@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
+// The accounts view's login names the machine it runs on, and never carries the authorize URL.
 func TestTheAccountsViewNeverCarriesTheAuthorizeURL(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -26,14 +27,14 @@ func TestTheAccountsViewNeverCarriesTheAuthorizeURL(t *testing.T) {
 	}
 	for _, st := range []string{weblogin.Waiting, "code_sent", weblogin.Done, weblogin.Failed, weblogin.Cancelled} {
 		e.Login = func(string) *weblogin.Login {
-			return &weblogin.Login{ID: "login_1", State: st, URL: "https://claude.example/authorize?s=secret"}
+			return &weblogin.Login{ID: "login_1", State: st, Machine: "n2", URL: "https://claude.example/authorize?s=secret"}
 		}
 		acct, ok := e.Account("main")
 		if !ok {
 			t.Fatal("no account")
 		}
 		l, _ := acct["login"].(map[string]any)
-		if l["state"] != st || l["login_id"] != "login_1" {
+		if l["state"] != st || l["login_id"] != "login_1" || l["machine"] != "n2" {
 			t.Fatalf("%s: %v", st, l)
 		}
 		list, err := e.accountsList(nil, nil)

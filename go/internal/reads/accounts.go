@@ -391,6 +391,9 @@ func (e *Env) loginOf(acct string) map[string]any {
 		return nil
 	}
 	out := map[string]any{"login_id": l.ID, "state": l.State}
+	if l.Machine != "" {
+		out["machine"] = l.Machine
+	}
 	if l.Reason != "" {
 		out["reason"] = l.Reason
 	}
