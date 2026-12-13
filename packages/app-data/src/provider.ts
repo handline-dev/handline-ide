@@ -29,7 +29,10 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
   const store = useStore();
   const [queries] = useState(() => props.client ?? makeQueryClient());
   useEffect(() => {
-    const bridge = createBridge(queries, daemonId, () => store.me);
+    const bridge = createBridge(queries, daemonId, {
+      me: () => store.me,
+      patches: () => store.client.hello?.capabilities.patches === true,
+    });
     const offs = [
       store.client.onEvent((e) => bridge.push(e)),
       store.client.onGap(() => resync(queries, daemonId)),

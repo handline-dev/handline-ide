@@ -67,6 +67,7 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
       chat: d.serveChat,
       transcript: d.replyItems,
       review: false,
+      patches: true,
       ...(d.serveBytes ? TERMINAL_CAPS : TEXT_CAPS),
       // Its cluster's name, as the Go daemon's hello gives it (a runner, which the fake never is, gives none).
       ...(d.master ? { master: d.master } : {}),

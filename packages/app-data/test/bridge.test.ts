@@ -68,6 +68,16 @@ describe('agents', () => {
     apply('agent.detail', { key: 'b', terminal: 'w2' });
     expect(qc.getQueryData(qk.agent(D, 'b'))).toBeUndefined();
   });
+  it('agent.changed reads an open detail again only from a daemon whose hello lacks patches, which sends no agent.detail', async () => {
+    for (const patches of [true, false]) {
+      qc.setQueryData(qk.agent(D, 'a'), agent('a'));
+      const bridge = createBridge(qc, D, { me: () => 'me', patches: () => patches });
+      const working = agent('a', 'working');
+      bridge.push(ev('agent.changed', working));
+      await Promise.resolve();
+      expect(stale(qk.agent(D, 'a'))).toBe(!patches);
+    }
+  });
   it('agent.changed adds an agent the list did not have, and leaves an uncached detail uncached', () => {
     apply('agent.changed', agent('c'));
     expect(qc.getQueryData<{ agents: unknown[] }>(qk.agents(D))!.agents).toHaveLength(3);
@@ -249,6 +259,24 @@ describe('accounts, status, operations, devices, prompts', () => {
     apply('for_you.closed', { kind: 'prompt', id: 'p1', count: 0 }, { topic: 'for_you', agent: 'founder' });
     expect(stale(qk.prompts(D, 'b'))).toBe(true);
   });
+  it("a prompt opening reads that agent's detail again from a daemon that sends no agent.detail", () => {
+    qc.setQueryData(qk.agent(D, 'a'), agent('a'));
+    const opened = ev('for_you.opened', { item: { kind: 'prompt', id: 'p1', agent: 'a' }, count: 1 }, { topic: 'for_you' });
+    applyEvent({ ...c, rereads: true }, opened);
+    expect(stale(qk.agent(D, 'a'))).toBe(true);
+  });
+  it('a for_you event without requests reads Requests again only from a daemon that does not carry them', () => {
+    const view = keyOf(D, 'requests.view', { decided_limit: 10 });
+    const pending = qk.resource(D, 'requests.pending');
+    for (const rereads of [false, true]) {
+      for (const type of ['for_you.opened', 'for_you.closed', 'for_you.changed']) {
+        qc.setQueryData(view, { turn: [], cursor: 0 });
+        qc.setQueryData(pending, { answer: [], cursor: 0 });
+        applyEvent({ ...c, rereads }, ev(type, { item: { kind: 'task', id: '7', agent: 'a' }, count: 1 }, { topic: 'for_you' }));
+        expect([stale(view), stale(pending)]).toEqual([rereads, rereads]);
+      }
+    }
+  });
   it('a for_you item that is not a prompt leaves the prompts alone', () => {
     qc.setQueryData(qk.prompts(D, 'a'), { prompts: [] });
     apply('for_you.opened', { item: { kind: 'task', id: '7', agent: 'a' }, count: 1 }, { topic: 'for_you' });
@@ -364,7 +392,7 @@ describe('an event while an entry it may concern is first read', () => {
 describe('the bridge', () => {
   it('applies events together in a microtask, in the order they came', async () => {
     qc.setQueryData(qk.agents(D), { agents: [agent('a')] });
-    const bridge = createBridge(qc, D, () => 'me');
+    const bridge = createBridge(qc, D, { me: () => 'me', patches: () => true });
     const one = agent('a', 'one');
     const two = agent('a', 'two');
     bridge.push(ev('agent.changed', one));

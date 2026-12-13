@@ -24,12 +24,15 @@ import { reread } from '#src/reread.ts';
 import { applyRequestsChange } from '#src/requests-change.ts';
 import { placeTask } from '#src/task-lists.ts';
 
-type Rule = (c: Ctx, e: WireEvent) => void;
+/** `rereads`: the daemon is an older build that sends no agent.detail and no requests on for_you (hello lacks capabilities.patches), so
+ *  what those would patch is read again. */
+export type BridgeCtx = Ctx & { rereads?: boolean };
+type Rule = (c: BridgeCtx, e: WireEvent) => void;
 type Data<T> = T & Record<string, unknown>;
 const data = <T>(e: WireEvent) => e.data as unknown as Data<T>;
 
 const rules: Record<string, Rule> = {
-  'agent.changed': ({ qc, d }, e) => {
+  'agent.changed': ({ qc, d, rereads }, e) => {
     const a = data<AgentView>(e);
     edit<{ agents: AgentView[] }>({
       qc,
@@ -39,6 +42,7 @@ const rules: Record<string, Rule> = {
     });
     // What the detail adds to the row (terminal, who may type, the open prompt) comes as agent.detail.
     edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: (old) => ({ ...old, ...a }), cursor: e.cursor });
+    if (rereads) reread(qc, { queryKey: qk.agent(d, a.key) });
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
     reread(qc, { queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });
   },
@@ -149,13 +153,16 @@ const rules: Record<string, Rule> = {
 
 /** A for_you event: the last of a change carries what changed in requests.view and requests.pending (a row, its new mark, a note), which
  * patches both; a prompt that opened or closed reads the prompts again (its agent's state and detail come as agents events). */
-function forYou({ qc, d }: Ctx, e: WireEvent) {
+function forYou({ qc, d, rereads }: BridgeCtx, e: WireEvent) {
   const x = (e.data ?? {}) as { kind?: unknown; item?: { kind?: unknown; agent?: unknown }; requests?: RequestsChange };
   if (x.requests) applyRequestsChange({ qc, d }, x.requests, e.cursor);
+  else if (rereads) for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
   if (x.item?.kind !== 'prompt' && x.kind !== 'prompt') return;
   // The event's own agent is the person it is for; the item names the agent that asks. A closing carries no item: every agent's are read.
   const agent = typeof x.item?.agent === 'string' ? x.item.agent : null;
   reread(qc, { queryKey: agent ? qk.prompts(d, agent) : qk.prompts(d, '').slice(0, -1) });
+  // An older daemon sends no agent.detail, whose prompt this is.
+  if (rereads && agent) reread(qc, { queryKey: qk.agent(d, agent) });
 }
 
 /** Reads again each entry under `key` whose data `holds` what the event at `cursor` changed. Of one being read, the answer is asked. */
@@ -214,7 +221,7 @@ function inbox({ qc, d }: Ctx, e: WireEvent) {
 }
 
 /** Applies a daemon event to the cache; one no rule names (a notifications stall) changes nothing. */
-export function applyEvent(c: Ctx, e: WireEvent): void {
+export function applyEvent(c: BridgeCtx, e: WireEvent): void {
   // An event that lacks a field the contract requires is not trusted: the daemon is asked again instead.
   const data = (e.data ?? {}) as Record<string, unknown>;
   if (EVENT_REQUIRED[e.type]?.some((f) => data[f] === undefined)) return void resync(c.qc, c.d);
@@ -242,13 +249,16 @@ export function resume(qc: QueryClient, d: string, held: ReadonlySet<string>): v
   }
 }
 
-/** Collects events and applies them together in a microtask, as the store batches detail reloads. */
-export function createBridge(qc: QueryClient, d: string, me: () => string) {
+/** Collects events and applies them together in a microtask, as the store batches detail reloads. `patches`: whether the daemon's hello
+ *  says capabilities.patches. */
+export function createBridge(qc: QueryClient, d: string, of: { me: () => string; patches: () => boolean }) {
+  const { me, patches } = of;
   let queue: WireEvent[] = [];
   const flush = () => {
     const batch = queue;
     queue = [];
-    for (const e of batch) applyEvent({ qc, d, me: me(), author: me(), now: e.at }, e);
+    const rereads = !patches();
+    for (const e of batch) applyEvent({ qc, d, me: me(), author: me(), now: e.at, rereads }, e);
   };
   return {
     push(e: WireEvent) {

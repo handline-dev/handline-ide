@@ -359,6 +359,8 @@ export type Capabilities = {
   transcript?: boolean;
   /** The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false. */
   founder_typed?: boolean;
+  /** agent.detail comes on the agents topic and the last for_you event of a change carries requests, so a client patches an open agent detail and requests.view and requests.pending from the stream. Absent means false: a client reads agent.get again on agent.changed, and requests.view and requests.pending on each for_you event. */
+  patches?: boolean;
   /** This daemon is master: its node id and master number, raised by one each time the master moves (node.promote). Runners and apps obey only the highest number they have seen. Absent on a runner. */
   master?: {
     node?: string;

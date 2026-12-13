@@ -582,6 +582,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 		s.DeclareCapabilities(func() map[string]any { return map[string]any{"transcript": true} })
 	}
 	s.DeclareCapabilities(func() map[string]any { return map[string]any{"founder_typed": d.env().FounderTyped != nil} })
+	s.DeclareCapabilities(func() map[string]any { return map[string]any{"patches": true} })
 	reads.Register(s, d.readsEnv())
 	leases.Register(s, d.leases)
 	runs.Register(s, d.runs, d.leases.View)
