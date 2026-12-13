@@ -1,5 +1,5 @@
 // The methods that act on a session, its input and its terminal, one function each.
-import type { Actor, Caller, Notifications, Timestamp } from '@handline/contract';
+import type { Actor, Caller, Notifications, Role, Timestamp } from '@handline/contract';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
@@ -11,6 +11,7 @@ import { PROPOSAL_HANDLERS, teamOf } from '#src/proposals.ts';
 import { STRIP_HANDLERS } from '#src/strip.ts';
 import { DAEMON_HOLDER, newSession, row, scrolledOff, styledRow, tid, visible, type Attach, type Session } from '#src/session.ts';
 import type { AgentFixture } from '#src/fixtures.ts';
+import { refuseTyping, refuseWatch } from '#src/owners.ts';
 
 /** The fixture a shell opened beside no agent stands on: it has no session, only its window. */
 const HOME_SHELL: AgentFixture = {
@@ -28,6 +29,7 @@ const HOME_SHELL: AgentFixture = {
 
 export interface Who {
   caller: Caller;
+  role: Role;
   attached: Map<string, Attach>;
 }
 export interface Call {
@@ -278,6 +280,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (p.terminal !== undefined && p.agent !== undefined) throw badRequest('give agent or terminal, not both', 'terminal');
     if (!s.hasTerminal) throw refused({ gate: 'state', reason: 'the agent has no terminal' });
     const format = formatOf(p);
+    refuseWatch(c.role, s);
     const want = typeof p.history === 'number' ? p.history : 100;
     const off = scrolledOff(s),
       first = Math.max(0, off - want);
@@ -344,18 +347,20 @@ const BASE: Record<string, (h: Call) => unknown> = {
     return {};
   },
   'terminal.history': (h) => {
-    const { p, byTerminal } = h;
+    const { c, p, byTerminal } = h;
+    const format = formatOf(p);
     const s = byTerminal(p.terminal);
+    refuseWatch(c.role, s);
     const end = Math.min(Number(p.before), scrolledOff(s)),
       first = Math.max(0, end - Number(p.limit));
     const lines = s.lines.slice(first, end);
-    const format = formatOf(p);
     const rowOf = format === 'styled' ? (l: string) => styledRow(l, s.cols) : row;
     return { first, lines: format === 'bytes' ? lines.map((l) => coded(l, s.cols)) : lines.map(rowOf), more: first > 0 };
   },
   'terminal.resize': (h) => {
     const { c, p, script, byTerminal } = h;
     const s = byTerminal(p.terminal);
+    refuseTyping(c.role, s);
     // With nobody holding the input, any connection watching the terminal resizes it; otherwise the holder alone. Never under 80 by 24.
     const free = s.holder.kind === 'daemon';
     if (free ? !c.attached.has(tid(s)) : s.holder.name !== c.caller.name)

@@ -26,7 +26,7 @@ import { HANDLERS } from '#src/handlers.ts';
 import { Script } from '#src/script.ts';
 import { scriptHost } from '#src/scripthost.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
-import { refuseMember } from '#src/owners.ts';
+import { hidden, refuseMember } from '#src/owners.ts';
 import { Knobs } from '#src/knobs.ts';
 import { Later, UNKEPT, failBody, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
@@ -249,7 +249,7 @@ export class FakeDaemon {
     };
     // devices is live only, as the daemon's: cursor 0 and never in the log
     const e = topic === 'devices' ? { cursor: 0, ...fields } : this.log.append(fields);
-    for (const c of this.conns) if (c.topics?.has(topic)) this.notify(c, 'event', e);
+    for (const c of this.conns) if (c.topics?.has(topic) && !hidden(c, e)) this.notify(c, 'event', e);
     if (type === 'agent.removed' && f.agent) this.admin.prefs.forget(f.agent);
     const extra = this.seeded && type === 'agent.changed' && f.agent ? detailCarried(this, f.agent) : null;
     if (extra) this.emit('agents', 'agent.detail', { agent: f.agent, data: extra });
@@ -324,7 +324,7 @@ export class FakeDaemon {
     if (since === undefined) return;
     const missed = this.log.after(since);
     if (!missed) this.notify(c, 'gap', { reason: 'retention', cursor: this.log.head } satisfies Notifications['gap']);
-    else for (const e of missed) if (c.topics?.has(e.topic)) this.notify(c, 'event', e);
+    else for (const e of missed) if (c.topics?.has(e.topic) && !hidden(c, e)) this.notify(c, 'event', e);
   }
 
   actor(c: Conn): Actor {
@@ -365,7 +365,16 @@ export class FakeDaemon {
     }
     if (method === 'search') return search([...this.tasks.all()], this.chat.drawn(), p);
     if (method.startsWith('chat.'))
-      return chatMethod({ chat: this.chat, method, p, person: c.caller.key, checkAgent: agent, ok, attachments: this.uploads });
+      return chatMethod({
+        chat: this.chat,
+        method,
+        p,
+        person: c.caller.key,
+        role: c.role,
+        checkAgent: agent,
+        ok,
+        attachments: this.uploads,
+      });
     const owned = moduleCall({ d: this, c, method, p, ok });
     if (owned) return owned.value;
     const handler = HANDLERS[method];

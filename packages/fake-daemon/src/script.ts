@@ -1,9 +1,10 @@
 // What the scripted sessions do with typing: text, raw bytes and keys; the rest is in ScriptCore.
-import type { Actor, Caller } from '@handline/contract';
+import type { Actor, Caller, Role } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import { typedParts } from '#src/bytes.ts';
 import { ScriptCore, type Host } from '#src/scriptcore.ts';
 import type { Session } from '#src/session.ts';
+import { refuseTyping } from '#src/owners.ts';
 
 export type { Host };
 type Who = { caller: Caller };
@@ -29,9 +30,10 @@ export class Script extends ScriptCore {
   }
 
   /** Raw bytes from a terminal client: text is typed, CR is Enter, 0x03 and a lone ESC are the interrupt keys. */
-  rawInput({ s, p, c, actor }: { s: Session; p: Record<string, unknown>; c: Who; actor: Actor }) {
+  rawInput({ s, p, c, actor }: { s: Session; p: Record<string, unknown>; c: Who & { role: Role }; actor: Actor }) {
     const bytes = typeof p.data === 'string' ? Buffer.from(p.data, 'base64') : Buffer.alloc(0);
     if (!bytes.length || bytes.length > 16384) throw badRequest('data is 1 to 16384 bytes of base64', 'data');
+    refuseTyping(c.role, s);
     if (s.handle) return this.shellInput(s, bytes.toString('utf8'));
     if (s.holder.kind === 'daemon') throw refused({ gate: 'input_holder', reason: 'take the input first: the daemon holds it' });
     this.gate(s, c);
