@@ -2406,7 +2406,7 @@
   },
   {
    "name": "session.start",
-   "summary": "Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal.",
+   "summary": "Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2469,13 +2469,14 @@
     }
    ],
    "x-gates": [
+    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.wake",
-   "summary": "Resume a closed session.",
+   "summary": "Resume a closed session. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2512,13 +2513,14 @@
     }
    ],
    "x-gates": [
+    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.stop",
-   "summary": "exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process.",
+   "summary": "exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person does this only on an agent they own (gate owner).",
    "description": "An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.",
    "paramStructure": "by-name",
    "params": [
@@ -2580,13 +2582,14 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.restart",
-   "summary": "Restart a session.",
+   "summary": "Restart a session. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2640,13 +2643,14 @@
     }
    ],
    "x-gates": [
+    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.compact",
-   "summary": "Hand the session off and start a fresh one, as a full context does.",
+   "summary": "Hand the session off and start a fresh one, as a full context does. A person does this only on an agent they own (gate owner).",
    "description": "The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).",
    "paramStructure": "by-name",
    "params": [
@@ -2687,12 +2691,13 @@
     }
    ],
    "x-gates": [
+    "owner",
     "state"
    ]
   },
   {
    "name": "session.park",
-   "summary": "Park an agent.",
+   "summary": "Park an agent. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2732,6 +2737,7 @@
     }
    ],
    "x-gates": [
+    "owner",
     "terminal_lock",
     "state"
    ]
@@ -2869,7 +2875,7 @@
   },
   {
    "name": "agent.jobs",
-   "summary": "The work behind the agent's prompt that its view lists, with a shell's last output lines.",
+   "summary": "The work behind the agent's prompt that its view lists, with a shell's last output lines. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2903,7 +2909,7 @@
      "additionalProperties": false
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": false,
    "x-app-cache": {
     "resource": "agent_jobs",
@@ -2915,11 +2921,14 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since)."
+   "description": "Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).",
+   "x-gates": [
+    "owner"
+   ]
   },
   {
    "name": "agent.job.stop",
-   "summary": "Stop one background shell of the agent's, during a turn too.",
+   "summary": "Stop one background shell of the agent's, during a turn too. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2951,7 +2960,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "uncached",
@@ -2971,6 +2980,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "type",
     "state",
     "terminal_lock",
@@ -2980,7 +2990,7 @@
   },
   {
    "name": "agent.jobs.stop",
-   "summary": "Stop all of the agent's background work.",
+   "summary": "Stop all of the agent's background work. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3004,7 +3014,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "uncached",
@@ -3024,6 +3034,7 @@
    ],
    "x-gates": [
     "role",
+    "owner",
     "state",
     "screen_blocker",
     "wall",
@@ -3034,7 +3045,7 @@
   },
   {
    "name": "agent.open_terminal",
-   "summary": "Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only.",
+   "summary": "Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only. A person does this only on an agent they own (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3058,7 +3069,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -3072,6 +3083,9 @@
     {
      "$ref": "#/components/errors/not_found"
     }
+   ],
+   "x-gates": [
+    "owner"
    ]
   },
   {

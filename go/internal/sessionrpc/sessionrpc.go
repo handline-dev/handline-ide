@@ -112,12 +112,12 @@ type Env struct {
 // session.interrupt does not, so a message sent right after a Stop is handled after it.
 func Register(s *rpc.Server, e *Env) {
 	if e.Controls != nil {
-		s.Register("session.start", rpc.Method{Waits: true, Handler: e.start})
-		s.Register("session.wake", rpc.Method{Waits: true, Handler: e.wake})
-		s.Register("session.restart", rpc.Method{Waits: true, Handler: e.restart})
-		s.Register("session.compact", rpc.Method{Waits: true, Handler: e.compact})
-		s.Register("session.park", rpc.Method{Handler: e.verb("session.park", e.Controls.Park)})
-		s.Register("session.stop", rpc.Method{Waits: true, Handler: e.stop})
+		s.Register("session.start", rpc.Method{Session: true, Waits: true, Handler: e.start})
+		s.Register("session.wake", rpc.Method{Session: true, Waits: true, Handler: e.wake})
+		s.Register("session.restart", rpc.Method{Session: true, Waits: true, Handler: e.restart})
+		s.Register("session.compact", rpc.Method{Session: true, Waits: true, Handler: e.compact})
+		s.Register("session.park", rpc.Method{Session: true, Handler: e.verb("session.park", e.Controls.Park)})
+		s.Register("session.stop", rpc.Method{Session: true, Waits: true, Handler: e.stop})
 	}
 	if e.Controls != nil && e.Roster != nil {
 		s.Register("agent.create", rpc.Method{Waits: true, Handler: e.create, Refresh: func(_ *rpc.Conn, reply map[string]any) error {
@@ -155,7 +155,7 @@ func Register(s *rpc.Server, e *Env) {
 		s.Register("session.interrupt", rpc.Method{Session: true, Handler: e.interrupt})
 	}
 	if e.DB != nil && e.Term != nil && e.Controls != nil {
-		s.Register("agent.open_terminal", rpc.Method{Waits: true, Handler: e.openTerminal})
+		s.Register("agent.open_terminal", rpc.Method{Session: true, Waits: true, Handler: e.openTerminal})
 	}
 }
 

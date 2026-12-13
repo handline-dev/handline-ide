@@ -151,6 +151,12 @@ type client struct {
 
 func dial(t *testing.T, s *rpc.Server, key string) *client {
 	t.Helper()
+	return dialHello(t, s, `"client":"t","protocol":1,"key":"`+key+`"`)
+}
+
+// dialHello is dial with its own hello params.
+func dialHello(t *testing.T, s *rpc.Server, hello string) *client {
+	t.Helper()
 	cl, sv := net.Pipe()
 	go func() { s.Serve(rpc.NewLineTransport(sv), 0); sv.Close() }()
 	c := &client{t: t, cl: cl, next: 1, replies: map[int]map[string]any{}, got: make(chan struct{}, 1000)}
@@ -174,7 +180,7 @@ func dial(t *testing.T, s *rpc.Server, key string) *client {
 			c.got <- struct{}{}
 		}
 	}()
-	c.call("hello", `"client":"t","protocol":1,"key":"`+key+`"`)
+	c.call("hello", hello)
 	return c
 }
 

@@ -14,6 +14,21 @@ const IN_SESSION = new Set([
   'input.take',
   'input.release',
   'terminal.open',
+  'session.start',
+  'session.wake',
+  'session.restart',
+  'session.compact',
+  'session.park',
+  'session.stop',
+  'agent.open_terminal',
+  'agent.jobs',
+  'agent.job.stop',
+  'agent.jobs.stop',
+  'screen.attach',
+  'screen.take',
+  'screen.input',
+  'screen.give_back',
+  'screen.close',
 ]);
 
 const notOwner = () =>
