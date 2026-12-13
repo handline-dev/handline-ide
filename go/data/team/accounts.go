@@ -20,6 +20,8 @@ import (
 // adding or removing an account are in accountsadmin.go.
 type Accounts struct {
 	Home string
+	// Owner is the person an account Add makes is kept for, "" for the install's owner.
+	Owner string
 	// Login replaces LoginState where GoneSince asks it: the daemon's own login check, which a test stands in for.
 	Login func(acct string) (loggedIn, known bool)
 }

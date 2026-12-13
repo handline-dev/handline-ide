@@ -89,6 +89,9 @@ func (e *Env) create(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 
 	opts := team.RegisterOpts{Role: role, Repo: repo}
+	if actor.IsPerson(c.Caller.Key) {
+		opts.Owner = c.Caller.Key
+	}
 	if model != "" {
 		opts.Model = &model
 	}

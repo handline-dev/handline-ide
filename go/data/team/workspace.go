@@ -313,10 +313,10 @@ func within(path, dir string) bool {
 
 // Create makes workspace name on folder (as Folder keeps it) with its lead, the workspace's contact, and seeds its rules as
 // a launch would. Returns the workspace's key. Should the folders fail after the rows are in, Register(name/lead) makes them.
-func (r *Roster) Create(name, folder string) (string, error) { return r.CreateOn(name, folder, "") }
+func (r *Roster) Create(name, folder string) (string, error) { return r.CreateOn(name, folder, "", "") }
 
-// CreateOn is Create on machine (a node id, "" for this one), folder there resolved by it already.
-func (r *Roster) CreateOn(name, folder, machine string) (string, error) {
+// CreateOn is Create on machine (a node id, "" for this one), folder there resolved by it already, its lead kept for owner (RegisterOpts.Owner).
+func (r *Roster) CreateOn(name, folder, machine, owner string) (string, error) {
 	if err := requireFounder(); err != nil {
 		return "", err
 	}
@@ -334,7 +334,7 @@ func (r *Roster) CreateOn(name, folder, machine string) (string, error) {
 			return refuse("workspace %s exists already", name)
 		}
 		var err error
-		ws, err = r.register(q, name+"/"+names.Lead, RegisterOpts{Repo: folder, Machine: machine}, "")
+		ws, err = r.register(q, name+"/"+names.Lead, RegisterOpts{Repo: folder, Machine: machine, Owner: owner}, "")
 		return err
 	})
 	if err != nil {

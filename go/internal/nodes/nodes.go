@@ -48,10 +48,10 @@ type Registry struct {
 	Tokens func(node, account string, calls json.RawMessage) error
 	// Copy, when set, is the board's copy the owner's runners mirror (node.copy.files).
 	Copy *Copy
-	// AccountFor, when set, is the board's account for email, "" for none; with add, one is made, named after name (a runner's folder),
-	// when none is. A runner's account folder is that account, its usage counted and its sessions chosen as it. Unset, a folder is the
-	// account of its name.
-	AccountFor func(email, name string, add bool) (string, error)
+	// AccountFor, when set, is the board's account for email, "" for none; with a person, one kept for them is made, named after name (a
+	// runner's folder), when none is. A runner's account folder is that account, its usage counted and its sessions chosen as it. Unset,
+	// a folder is the account of its name.
+	AccountFor func(email, name, person string) (string, error)
 	// Reading, when set, is told each board account's reading a runner's heartbeat carries: the newest of every machine's stands.
 	Reading func(account string, r runner.BeatReading)
 	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too.
