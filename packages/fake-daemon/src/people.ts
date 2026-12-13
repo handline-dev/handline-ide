@@ -1,0 +1,81 @@
+// The fake's people: the owner first, people an owner invites by a link (listed with no name until they join), their roles, a person's own
+// name and handle, and removing one, as the daemon answers people.list and person.*.
+import type { Person } from '@handline/contract';
+import { badRequest, refused } from '#src/errors.ts';
+import { OWNER, PEOPLE } from '#src/names.ts';
+
+const INVITE_DAYS = 7;
+
+/** The handle a name makes: its ASCII letters and digits, else person; a number on a clash. */
+function handleOf(name: string, taken: Set<string>): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]/g, '') || 'person';
+  let h = base;
+  for (let n = 2; taken.has(h); n++) h = `${base}${n}`;
+  return h;
+}
+
+export class FakePeople {
+  private people: Person[] = PEOPLE.map((p) => ({ ...p }));
+  private next = 2;
+
+  private readonly signedIn: () => boolean;
+  private readonly now: () => Date;
+
+  constructor(signedIn: () => boolean, now: () => Date) {
+    this.signedIn = signedIn;
+    this.now = now;
+  }
+
+  list = (): { people: Person[] } => ({ people: this.people.filter((p) => !p.removed || p.display_name !== '') });
+
+  /** A seed's person who joined. */
+  add(p: { display_name: string; role: Person['role'] }): string {
+    const key = `p${this.next++}`;
+    this.people.push({ key, ...p, handle: handleOf(p.display_name, this.handles()), removed: false, invited_until: null });
+    return key;
+  }
+
+  call(method: string, p: Record<string, unknown>, caller: string): unknown {
+    switch (method) {
+      case 'person.invite': {
+        if (this.find(caller)?.handle == null) throw refused({ gate: 'own_name', reason: 'name yourself first (person.rename)' });
+        if (!this.signedIn()) throw refused({ gate: 'signin', reason: 'this master is not signed in at the account server' });
+        const key = `p${this.next++}`;
+        const until = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
+        const role = p.role === 'owner' ? 'owner' : 'member';
+        this.people.push({ key, display_name: '', handle: null, role, removed: false, invited_until: until });
+        const ticket = key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
+        return { accepted: true, person: key, link: `https://handline.dev/join/${ticket}`, expires_at: until };
+      }
+      case 'person.rename': {
+        const name = String(p.name ?? '').trim();
+        if (!name || name.length > 64 || name.includes('\n')) throw badRequest('a name is one line of 1 to 64 characters', 'name');
+        const me = this.find(caller);
+        if (!me) throw refused({ gate: 'person', reason: 'no such person' });
+        const handles = this.handles();
+        handles.delete(me.handle ?? '');
+        me.display_name = name;
+        me.handle = handleOf(name, handles);
+        return { accepted: true, handle: me.handle };
+      }
+      case 'person.set_role': {
+        const who = this.find(String(p.person));
+        if (!who) throw refused({ gate: 'person', reason: 'no such person' });
+        who.role = p.role === 'owner' ? 'owner' : 'member';
+        return { accepted: true, said: 'Saved.' };
+      }
+      case 'person.remove': {
+        const who = this.find(String(p.person));
+        if (!who) throw refused({ gate: 'person', reason: 'no such person' });
+        if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the cluster stays' });
+        who.removed = true;
+        who.invited_until = null;
+        return { accepted: true, said: 'Removed.' };
+      }
+    }
+    return undefined;
+  }
+
+  private find = (key: string) => this.people.find((p) => p.key === key && !p.removed);
+  private handles = () => new Set(this.people.flatMap((p) => (p.handle ? [p.handle] : [])));
+}

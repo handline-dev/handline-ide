@@ -6,6 +6,7 @@ import { AGENTS } from '#src/fixtures.ts';
 import { holdPlaced } from '#src/heldon.ts';
 import { newSession } from '#src/session.ts';
 import { RUNNER_NODE } from '#src/usage.ts';
+import { OWNER } from '#src/names.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -79,6 +80,25 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: { blockers: [{ kind: 'login', text: 'No Claude login' }] },
     });
     d.spaces.putOn('handline', 'n-d-pro');
+  },
+  /** People (HANDLINE_FAKE_SEEDS=all,people): the owner named, a member with a Mac, and an invite link still open. */
+  people: (d) => {
+    d.people.call('person.rename', { name: 'Alex Park' }, OWNER);
+    const mina = d.people.add({ display_name: 'Mina Lee', role: 'member' });
+    const at = ago(30);
+    d.admin.join({
+      id: 'd-mina',
+      name: 'Mina MacBook',
+      role: 'member',
+      created: at,
+      last_seen: at,
+      connected: true,
+      push: false,
+      kind: 'mac',
+      person: mina,
+    });
+    d.pairing.signin.signedIn = true;
+    d.people.call('person.invite', { role: 'member' }, OWNER);
   },
   /** A move off a machine that is offline, and the Move offer (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
    *  a while ago, site on a Mac mini On that runs full, which the offer marks. */

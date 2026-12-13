@@ -1,0 +1,112 @@
+// Add person: the sign-in when this master is not signed in yet and the owner's own name, each the first time only; then the role, then
+// the invite link to send.
+import { useSignIn } from '@handline/app-data';
+import type { Person } from '@handline/client';
+import { ArrowRight, Check, Copy, Link2 } from 'lucide-react';
+import { useEffect, useState, type SubmitEvent } from 'react';
+import { Button, useAction } from '#src/ui/Button.tsx';
+import { ChoiceList } from '#src/ui/ChoiceList.tsx';
+import { Field, Input } from '#src/ui/Field.tsx';
+import { ModalFrame, openModal } from '#src/ui/modal.tsx';
+import { toast } from '#src/ui/toast.tsx';
+import { useCopy } from '#src/ui/copy.ts';
+import { SignInButtons } from '#src/settings/SignInButtons.tsx';
+import { PersonPreview } from '#src/settings/PersonFace.tsx';
+import { handlePreview, usePeopleWrites } from '#src/settings/data/people.ts';
+
+const ROLES = [
+  { value: 'member' as const, label: 'Member', detail: 'Tasks and comments' },
+  { value: 'owner' as const, label: 'Owner', detail: 'Also settings and people' },
+];
+
+function NameStep({ next }: { next: () => void }) {
+  const [name, setName] = useState('');
+  const w = usePeopleWrites();
+  const call = useAction();
+  const typed = name.trim();
+  const save = () => void call.go(() => w.rename(typed)).then((ok) => ok && next());
+  const submit = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (typed) save();
+  };
+  return (
+    <form className="flex flex-col gap-3" onSubmit={submit}>
+      <Field label="Your name">
+        <Input autoFocus value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      {typed && <PersonPreview name={typed} handle={handlePreview(typed)} />}
+      <div className="flex justify-end pt-1">
+        <Button type="submit" variant="primary" icon={<ArrowRight />} iconEnd busy={call.busy} disabled={!typed}>
+          Next
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function RoleStep({ made }: { made: (link: string) => void }) {
+  const [role, setRole] = useState<Person['role']>('member');
+  const w = usePeopleWrites();
+  const call = useAction();
+  return (
+    <div className="flex flex-col gap-3">
+      <ChoiceList label="Role" rows={ROLES} value={role} onPick={setRole} />
+      <div className="flex justify-end pt-1">
+        <Button
+          variant="primary"
+          icon={<Link2 />}
+          busy={call.busy}
+          onClick={() => void call.go(() => w.invite(role).then((r) => made(r.link)))}
+        >
+          Create link
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function LinkStep({ link, close }: { link: string; close: () => void }) {
+  const { copied, copy } = useCopy();
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex gap-2">
+        <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+        <Button icon={copied ? <Check /> : <Copy />} onClick={() => copy(link, 'Invite link')}>
+          Copy
+        </Button>
+      </div>
+      <span className="text-xs text-muted">Expires in 7 days · one person</span>
+      <div className="flex justify-end pt-1">
+        <Button variant="primary" icon={<Check />} onClick={close}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Sheet({ named, close }: { named: boolean; close: () => void }) {
+  const signin = useSignIn();
+  const [hasName, setHasName] = useState(named);
+  const [link, setLink] = useState<string | null>(null);
+  useEffect(() => {
+    if (signin.error) toast(signin.error, { tone: 'warning' });
+  }, [signin.error]);
+  const body =
+    signin.state === 'checking' ? null : signin.state !== 'in' ? (
+      <SignInButtons code={signin.code} url={signin.url} signIn={() => void signin.signIn()} />
+    ) : !hasName ? (
+      <NameStep next={() => setHasName(true)} />
+    ) : link ? (
+      <LinkStep link={link} close={close} />
+    ) : (
+      <RoleStep made={setLink} />
+    );
+  return (
+    <ModalFrame title="Add person" onClose={close}>
+      <div className="pb-4">{body}</div>
+    </ModalFrame>
+  );
+}
+
+export const openAddPerson = ({ named }: { named: boolean }) => openModal<void>((close) => <Sheet named={named} close={() => close()} />);

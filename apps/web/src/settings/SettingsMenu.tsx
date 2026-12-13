@@ -1,7 +1,8 @@
 // Settings' menu by scope: This app; Cluster (the picker, which applies to it and to Workspaces); Workspaces, one row per workspace
 // with its agent count, its agents under the one open.
 import { useAgents, useNameOf, useRead } from '@handline/app-data';
-import { ArrowLeft, Bell, Bot, Box, FolderGit2, ListChecks, Monitor, Server, UserRound } from 'lucide-react';
+import { useHello } from '@handline/app-react';
+import { ArrowLeft, Bell, Bot, Box, FolderGit2, KeyRound, ListChecks, Monitor, Server, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
@@ -14,7 +15,8 @@ const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   notifications: { word: 'Notifications', icon: <Bell size={14} /> },
   onboarding: { word: 'Onboarding', icon: <ListChecks size={14} /> },
   devices: { word: 'Cluster', icon: <Server size={14} /> },
-  accounts: { word: 'Accounts', icon: <UserRound size={14} /> },
+  people: { word: 'People', icon: <UsersRound size={14} /> },
+  accounts: { word: 'Accounts', icon: <KeyRound size={14} /> },
   projects: { word: 'Folders', icon: <FolderGit2 size={14} /> },
   agents: { word: 'Agent defaults', icon: <Bot size={14} /> },
 };
@@ -37,6 +39,8 @@ export interface MenuProps {
 
 export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: MenuProps) {
   const onboarding = useOnboarding();
+  // A member gives work and lends machines; folders and agent defaults are an owner's.
+  const owner = useHello()?.role !== 'member';
   const item = (s: Section) => (
     <button
       key={s}
@@ -72,9 +76,10 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: Me
       <div className={HEAD}>Cluster</div>
       <ClusterPicker value={cluster} onChange={setCluster} />
       {item('devices')}
+      {item('people')}
       {item('accounts')}
-      {item('projects')}
-      {item('agents')}
+      {owner && item('projects')}
+      {owner && item('agents')}
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Workspaces</div>
       <InCluster id={cluster}>

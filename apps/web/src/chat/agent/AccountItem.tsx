@@ -3,7 +3,7 @@ import type { Window } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { ago } from '#src/format/time.ts';
 import { useAccounts, usePending, useServes, useWrite } from '@handline/app-data';
-import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, UserRound } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, KeyRound } from 'lucide-react';
 import { useAccountPin } from '#src/chat/agent/accountPin.ts';
 import { useState } from 'react';
 import { CardAction, chip, MenuFact, MenuHeading, MenuRule } from '#src/chat/agent/menuParts.tsx';
@@ -35,7 +35,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
       pin
       trigger={
         <button type="button" className={chip}>
-          <UserRound size={13} className="shrink-0" />
+          <KeyRound size={13} className="shrink-0" />
           <span className="truncate">{mine?.label ?? account}</span>
           {login ? (
             <TriangleAlert size={12} className="shrink-0 text-danger" aria-label="needs login" />
@@ -72,7 +72,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
       <CardAction icon={<Gauge size={14} />} {...usage}>
         Open usage
       </CardAction>
-      <CardAction icon={<UserRound size={14} />} onClick={() => openSettings({ section: 'accounts', account })}>
+      <CardAction icon={<KeyRound size={14} />} onClick={() => openSettings({ section: 'accounts', account })}>
         Account details
       </CardAction>
     </HoverCard>

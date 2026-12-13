@@ -134,18 +134,8 @@ function Sheet({ close }: { close: () => void }) {
       </div>
     );
   return (
-    <ModalFrame
-      title="Connect a device"
-      size="lg"
-      footer={
-        asking ? (
-          <PairSignInFooter waiting={signin.state === 'waiting'} signIn={() => void signin.signIn()} skip={() => setLocal(true)} />
-        ) : (
-          footer
-        )
-      }
-    >
-      {asking ? <PairSignIn code={signin.code} url={signin.url} /> : shown}
+    <ModalFrame title="Connect a device" size="lg" footer={asking ? <PairSignInFooter skip={() => setLocal(true)} /> : footer}>
+      {asking ? <PairSignIn code={signin.code} url={signin.url} signIn={() => void signin.signIn()} /> : shown}
     </ModalFrame>
   );
 }

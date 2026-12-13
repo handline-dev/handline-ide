@@ -1,5 +1,6 @@
 // Settings: over the whole app so the founder can focus on it, its sections in a menu by scope on the left (SettingsMenu); Back to app at
 // the menu's top, or Escape, leaves.
+import { useHello } from '@handline/app-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNameOf, useRead } from '@handline/app-data';
 import { InCluster, useJoined } from '#src/connection/clusters.tsx';
@@ -8,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
 import { AccountsTab } from '#src/usage/AccountsTab.tsx';
+import { PeopleTab } from '#src/settings/PeopleTab.tsx';
 import { NotificationsTab } from '#src/settings/NotificationsTab.tsx';
 import { OnboardingTab } from '#src/settings/OnboardingTab.tsx';
 import { ProjectsTab } from '#src/settings/ProjectsTab.tsx';
@@ -58,6 +60,8 @@ function Frame() {
   const [pickedAgent, pickAgent] = useState(to.agent);
   const kept = picked ?? saved;
   const section = isSection(kept) ? kept : 'general';
+  // Folders and agent defaults are an owner's; a member who reaches them by a kept section sees nothing there.
+  const owner = useHello()?.role !== 'member';
   const ws = pickedWs ?? savedWs;
   const agent = pickedAgent ?? savedAgent;
   const go = (s: Section, w?: string, a?: string) => {
@@ -97,13 +101,14 @@ function Frame() {
               {section === 'general' && <GeneralTab />}
               {section === 'onboarding' && <OnboardingTab go={(s) => go(s)} />}
               {section === 'accounts' && <AccountsTab focus={to.account} />}
-              {section === 'agents' && <AgentDefaults lit={to.setting} showCaptures={() => go('captures')} />}
+              {section === 'agents' && owner && <AgentDefaults lit={to.setting} showCaptures={() => go('captures')} />}
               {section === 'schedules' && <SchedulesTab />}
               {section === 'tools' && <ToolsTab />}
               {section === 'captures' && <CapturesTab />}
               {section === 'notifications' && <NotificationsTab />}
-              {section === 'projects' && <ProjectsTab />}
+              {section === 'projects' && owner && <ProjectsTab />}
               {section === 'devices' && <DevicesTab open={to.device} />}
+              {section === 'people' && <PeopleTab />}
               {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
               {section === 'agent' && !!agent && <AgentInSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
             </InCluster>
