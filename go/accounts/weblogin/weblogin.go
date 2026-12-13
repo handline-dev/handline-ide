@@ -50,7 +50,9 @@ func (r *Refusal) Error() string { return r.Reason }
 type Login struct {
 	ID    string
 	State string
-	URL   string // while waiting
+	// Machine is the node the login runs on, "" for this one.
+	Machine string
+	URL     string // while waiting
 	// DeviceCode is a device login's one-time code, for the person to type at URL: given by Start and ByID only while waiting, never by Of,
 	// Changed or a log.
 	DeviceCode string
@@ -63,6 +65,12 @@ type Login struct {
 // Manager starts, ends and remembers logins.
 type Manager struct {
 	Home string
+	// Self is this machine's node id: a login asked for on it is this machine's.
+	Self string
+	// Remote runs the logins asked for on another machine; nil refuses them.
+	Remote Remote
+	// Every is how often a login on another machine is asked how it is; zero is Every.
+	Every time.Duration
 	// Wait is a timer channel; nil is time.After. Tests give one they fire.
 	Wait func(time.Duration) <-chan time.Time
 	// Lookup finds the login command; nil is exec.LookPath.
@@ -85,6 +93,8 @@ type Manager struct {
 
 type run struct {
 	id, account string
+	node        string // the machine the login runs on, "" for this one
+	remoteID    string // its id there
 	state, url  string
 	givesCode   bool     // a device login: it prints a code to type at its URL and takes none back
 	deviceCode  string   // that code while waiting
@@ -113,19 +123,34 @@ func childEnv(vendor, configDir string) []string {
 	return env
 }
 
-// Start begins a login on the account and answers it once the child has printed its URL.
-func (m *Manager) Start(account string) (Login, error) {
+// Start begins a login on the account on this machine and answers it once the child has printed its URL.
+func (m *Manager) Start(account string) (Login, error) { return m.StartOn(account, "") }
+
+// StartOn is Start on machine node ("" or Self is this one).
+func (m *Manager) StartOn(account, node string) (Login, error) {
 	if paths.AccountKey(m.Home, account) == "" { // its folder is its row's: a login cannot make one
 		return Login{}, &Refusal{"no account " + account + ": add it first"}
 	}
 	vendor := team.AccountVendor(m.Home, account)
-	argv, ok := team.WebLoginArgv(vendor)
-	if !ok {
+	if _, ok := team.WebLoginArgv(vendor); !ok {
 		return Login{}, &Refusal{fmt.Sprintf("a web login is not available for the %s vendor", vendor)}
+	}
+	if node != "" && node != m.Self {
+		return m.startRemote(account, node, vendor)
 	}
 	dir, err := team.AccountConfigDir(m.Home, account)
 	if err != nil {
 		return Login{}, &Refusal{err.Error()}
+	}
+	return m.StartIn(account, vendor, dir)
+}
+
+// StartIn begins a login on account in its config folder dir, as Start does on this machine; a runner, which keeps no account rows,
+// starts the logins its master asks for this way.
+func (m *Manager) StartIn(account, vendor, dir string) (Login, error) {
+	argv, ok := team.WebLoginArgv(vendor)
+	if !ok {
+		return Login{}, &Refusal{fmt.Sprintf("a web login is not available for the %s vendor", vendor)}
 	}
 	lookup := m.Lookup
 	if lookup == nil {
@@ -139,25 +164,14 @@ func (m *Manager) Start(account string) (Login, error) {
 		return Login{}, &Refusal{"the account's config directory cannot be made"}
 	}
 
-	m.mu.Lock()
-	if m.closing {
-		m.mu.Unlock()
-		return Login{}, &Refusal{"the daemon is stopping"}
-	}
-	if cur := m.byAcct[account]; cur != nil && cur.active() {
-		m.mu.Unlock()
-		return Login{}, &Refusal{account + " is already logging in"}
-	}
 	r := &run{id: newID(), account: account, state: Waiting, givesCode: team.WebLoginGivesCode(vendor), ended: make(chan struct{})}
 	r.cmd = exec.Command(bin, argv[1:]...)
 	r.cmd.Env = childEnv(vendor, dir)
 	r.cmd.Dir = dir
 	r.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if m.byID == nil {
-		m.byID, m.byAcct = map[string]*run{}, map[string]*run{}
+	if err := m.register(r); err != nil {
+		return Login{}, err
 	}
-	m.byID[r.id], m.byAcct[account] = r, r
-	m.mu.Unlock()
 
 	said, err := m.launch(r)
 	if err != nil {
@@ -193,6 +207,23 @@ func (m *Manager) Start(account string) (Login, error) {
 		m.kill(r)
 		return Login{}, &Refusal{"the login gave no URL within 20 seconds"}
 	}
+}
+
+// register keeps r as its account's login, refused while the daemon stops or the account is logging in already.
+func (m *Manager) register(r *run) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closing {
+		return &Refusal{"the daemon is stopping"}
+	}
+	if cur := m.byAcct[r.account]; cur != nil && cur.active() {
+		return &Refusal{r.account + " is already logging in"}
+	}
+	if m.byID == nil {
+		m.byID, m.byAcct = map[string]*run{}, map[string]*run{}
+	}
+	m.byID[r.id], m.byAcct[r.account] = r, r
+	return nil
 }
 
 // launch starts the child and the goroutines that read it. said gets what the login printed to answer with (printed), and is closed
@@ -405,7 +436,7 @@ func (r *run) active() bool { return r.state == Waiting || r.state == CodeSent }
 // moved is the login as the move just made left it, numbered after every move before it. The caller holds m.mu.
 func (m *Manager) moved(r *run) Login {
 	m.seq++
-	return Login{ID: r.id, State: r.state, Reason: r.reason, Seq: m.seq}
+	return Login{ID: r.id, State: r.state, Machine: r.node, Reason: r.reason, Seq: m.seq}
 }
 
 func (m *Manager) changed(account string, l Login) {
@@ -442,6 +473,7 @@ func (m *Manager) Cancel(id string) error {
 	}
 	m.end(r, Cancelled, "")
 	m.kill(r)
+	m.cancelThere(r)
 	return nil
 }
 
@@ -467,7 +499,8 @@ func (m *Manager) SendCode(id, code string) error {
 		m.mu.Unlock()
 		return &Refusal{"this login takes no code: type the one it gave at its page"}
 	}
-	if r.state != Waiting || r.url == "" || r.stdin == nil || r.reaped { // no URL handed out yet: the person has nothing to take a code from
+	here := r.node == ""
+	if r.state != Waiting || r.url == "" || here && (r.stdin == nil || r.reaped) { // no URL handed out yet: the person has nothing to take a code from
 		m.mu.Unlock()
 		return &Refusal{"the login is not waiting for a code"}
 	}
@@ -475,6 +508,9 @@ func (m *Manager) SendCode(id, code string) error {
 	stdin, moved := r.stdin, m.moved(r)
 	m.mu.Unlock()
 	m.changed(r.account, moved)
+	if !here {
+		return m.codeThere(r, code)
+	}
 	if _, err := io.WriteString(stdin, code+"\n"); err != nil {
 		m.end(r, Failed, "the code could not be handed to the login")
 		m.kill(r)
@@ -491,7 +527,7 @@ func (m *Manager) Of(account string) *Login {
 	if r == nil {
 		return nil
 	}
-	return &Login{ID: r.id, State: r.state, URL: r.url, Reason: r.reason}
+	return &Login{ID: r.id, State: r.state, Machine: r.node, URL: r.url, Reason: r.reason}
 }
 
 // ByID is the login with that id, a device login's code with it, for a retried start.
@@ -502,7 +538,7 @@ func (m *Manager) ByID(id string) (Login, bool) {
 	if r == nil {
 		return Login{}, false
 	}
-	return Login{ID: r.id, State: r.state, URL: r.url, DeviceCode: r.deviceCode, Reason: r.reason}, true
+	return Login{ID: r.id, State: r.state, Machine: r.node, URL: r.url, DeviceCode: r.deviceCode, Reason: r.reason}, true
 }
 
 // Close kills every login still running: a daemon restart ends the children it started.
@@ -522,6 +558,7 @@ func (m *Manager) Close() {
 	for _, r := range live {
 		m.end(r, Cancelled, "")
 		m.kill(r)
+		m.cancelThere(r)
 	}
 	for _, r := range started { // a killed login's exit handler still reads the account's files: wait it out
 		select {

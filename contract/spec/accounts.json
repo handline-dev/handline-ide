@@ -217,6 +217,10 @@
            "cancelled"
           ]
          },
+         "machine": {
+          "type": "string",
+          "description": "The machine the login runs on, as a node id (node.status `id`); absent for this daemon's own."
+         },
          "reason": {
           "type": "string",
           "description": "Why the login ended failed, one plain line (e.g. logged in to an Anthropic account other than the one recorded for this account); absent unless it failed."
@@ -1972,6 +1976,14 @@
      }
     },
     {
+     "name": "machine",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The machine to log in on, as a node id (node.status `id`); this daemon's own when absent. Another machine runs the same login there, in the account's folder on it (its named folder for a login again, else a new one it counts in its heartbeat), and its URL, code and end come back through this daemon."
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -2031,7 +2043,7 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "No terminal is opened: the CLI runs without one, its URL is read from its stdout and its code is fed to its stdin by account.login_code. Refused with gate `state` while the account is already logging in; not_found for an unknown account. The end of a login is not a method: the accounts topic reports it in the account's `login`, state waiting, then code_sent after account.login_code, then done, or failed with a `reason`, or cancelled by account.login_cancel. A login that is done leaves login_state ok. A codex login (codex login --device-auth) goes from waiting straight to done or failed when the CLI exits, with no code_sent: account.login_code on it is refused, gate `state`.",
+   "description": "No terminal is opened: the CLI runs without one, its URL is read from its stdout and its code is fed to its stdin by account.login_code. Refused with gate `state` while the account is already logging in; not_found for an unknown account. The end of a login is not a method: the accounts topic reports it in the account's `login`, state waiting, then code_sent after account.login_code, then done, or failed with a `reason`, or cancelled by account.login_cancel. A login that is done leaves login_state ok. A codex login (codex login --device-auth) goes from waiting straight to done or failed when the CLI exits, with no code_sent: account.login_code on it is refused, gate `state`. With `machine`, refused (gate `state`) with a plain reason when that machine is offline, is another person's (the login would spend their plan) or runs a Handline too old for it; once the login ends there the machine sends a heartbeat at once, so accounts.list `machines` shows it without waiting.",
    "x-gates": [
     "role",
     "state"
@@ -2136,7 +2148,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there.",
+   "description": "The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way.",
    "x-gates": [
     "role",
     "state"

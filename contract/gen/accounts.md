@@ -9,7 +9,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.wake` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: wake |
 | `account.read_usage` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: read usage |
 | `account.add` | owner | yes | `account?`, `vendor?`, `request_id` | `Accepted & {account}` | `refused`, `bad_request` | role, state | decided: add account |
-| `account.login` | owner | yes | `account`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused`, `not_found` | role, state | decided: log in |
+| `account.login` | owner | yes | `account`, `machine?`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused`, `not_found` | role, state | decided: log in |
 | `account.login_cancel` | owner | yes | `login_id`, `request_id` | `Accepted` | `refused`, `not_found` | role | decided: cancel login |
 | `account.login_code` | owner | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: send code |
 | `accounts.discover` | owner |  | none | `{found}` | `refused` |  | not cached |
@@ -40,7 +40,7 @@ Register an account on this machine; it is not logged in until account.login run
 
 ### `account.login`
 
-Start a login on the account; answers the login id, the URL to open and, for codex, the code to type there. No terminal is opened: the CLI runs without one, its URL is read from its stdout and its code is fed to its stdin by account.login_code. Refused with gate `state` while the account is already logging in; not_found for an unknown account. The end of a login is not a method: the accounts topic reports it in the account's `login`, state waiting, then code_sent after account.login_code, then done, or failed with a `reason`, or cancelled by account.login_cancel. A login that is done leaves login_state ok. A codex login (codex login --device-auth) goes from waiting straight to done or failed when the CLI exits, with no code_sent: account.login_code on it is refused, gate `state`.
+Start a login on the account; answers the login id, the URL to open and, for codex, the code to type there. No terminal is opened: the CLI runs without one, its URL is read from its stdout and its code is fed to its stdin by account.login_code. Refused with gate `state` while the account is already logging in; not_found for an unknown account. The end of a login is not a method: the accounts topic reports it in the account's `login`, state waiting, then code_sent after account.login_code, then done, or failed with a `reason`, or cancelled by account.login_cancel. A login that is done leaves login_state ok. A codex login (codex login --device-auth) goes from waiting straight to done or failed when the CLI exits, with no code_sent: account.login_code on it is refused, gate `state`. With `machine`, refused (gate `state`) with a plain reason when that machine is offline, is another person's (the login would spend their plan) or runs a Handline too old for it; once the login ends there the machine sends a heartbeat at once, so accounts.list `machines` shows it without waiting.
 
 ### `account.login_cancel`
 
@@ -48,7 +48,7 @@ Stop a login in progress. Idempotent: a login already ended answers accepted. An
 
 ### `account.login_code`
 
-Hand the one-time code from the authorize page to a login waiting for it. The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there.
+Hand the one-time code from the authorize page to a login waiting for it. The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way.
 
 ### `accounts.discover`
 

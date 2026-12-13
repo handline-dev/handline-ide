@@ -269,9 +269,12 @@ export class FakeAccounts {
     const r = this.find(p.account);
     if (r.login && (r.login.state === 'waiting' || r.login.state === 'code_sent'))
       throw new Failure('refused', `${r.name} is already logging in`, { reason: 'logging_in', gate: 'state' });
+    const machine = typeof p.machine === 'string' && p.machine !== SELF_NODE ? p.machine : undefined;
+    if (machine !== undefined && machine !== RUNNER_NODE)
+      throw new Failure('refused', `${machine} is offline: log in there once it is back`, { reason: 'offline', gate: 'state' });
     const login_id = `login-${++this.loginSeq}`;
     this.logins.set(login_id, r);
-    this.setLogin({ r, login_id, state: 'waiting' });
+    this.setLogin({ r, login_id, state: 'waiting', machine });
     if (r.vendor === 'codex') {
       // The device flow: the person types the code at the page, and the CLI exits logged in; nothing comes back through the app.
       const end = () =>
@@ -290,14 +293,17 @@ export class FakeAccounts {
     login_id,
     state,
     reason,
+    machine = r.login?.login_id === login_id ? r.login.machine : undefined,
   }: {
     r: Account;
     login_id: string;
     state: NonNullable<Account['login']>['state'];
     reason?: string;
+    machine?: string;
   }): void {
-    r.login = reason ? { login_id, state, reason } : { login_id, state };
-    if (state === 'done') r.login_state = 'ok';
+    r.login = { login_id, state, ...(machine ? { machine } : {}), ...(reason ? { reason } : {}) };
+    if (state === 'done' && !machine) r.login_state = 'ok';
+    if (state === 'done' && machine && !r.machines.includes(machine)) r.machines.push(machine);
     this.emit(this.view(r));
   }
   private login(id: unknown): Account {

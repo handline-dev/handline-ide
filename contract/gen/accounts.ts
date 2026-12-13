@@ -56,6 +56,8 @@ export type Account = {
   login?: {
     login_id: string;
     state: "waiting" | "code_sent" | "done" | "failed" | "cancelled";
+    /** The machine the login runs on, as a node id (node.status `id`); absent for this daemon's own. */
+    machine?: string;
     /** Why the login ended failed, one plain line (e.g. logged in to an Anthropic account other than the one recorded for this account); absent unless it failed. */
     reason?: string;
   } | null;
@@ -455,6 +457,7 @@ export interface AccountsMethods {
   } };
   "account.login": { params: {
   account: string;
+  machine?: string;
   request_id: RequestId;
 }; result: Accepted & {
     login_id: string;

@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/internal/chatrelay"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/internal/reads"
@@ -88,6 +89,7 @@ func (d *Daemon) wireTerminals() {
 		return &term.Machines{Local: local, Remote: runners, Machine: d.nodes.MachineOf}
 	})
 	d.tchan.Relay = d.nodes
+	d.logins.Self, d.logins.Remote = d.nodes.Self, nodes.Logins{R: d.nodes}
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
 	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged, IdleS: func() int64 {
 		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)

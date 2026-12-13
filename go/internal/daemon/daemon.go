@@ -732,6 +732,9 @@ func (d *Daemon) Close() { d.closeOnce.Do(d.close) }
 
 func (d *Daemon) close() {
 	d.stopPause()
+	if d.logins != nil { // first, while the links its logins on other machines are cancelled over are still up
+		d.logins.Close()
+	}
 	d.mu.Lock()
 	if !d.closing && d.stop != nil {
 		close(d.stop)
@@ -747,9 +750,6 @@ func (d *Daemon) close() {
 	}
 	if d.net != nil {
 		d.net.close()
-	}
-	if d.logins != nil {
-		d.logins.Close()
 	}
 	d.pages.stopAll()
 	d.wg.Wait()

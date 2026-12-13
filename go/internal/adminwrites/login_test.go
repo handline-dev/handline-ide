@@ -53,6 +53,20 @@ func TestAccountLoginAnswersTheURLAndKeepsItOutOfTheRecord(t *testing.T) {
 	}
 }
 
+// A machine that is not a node id is a bad param; a login on another machine goes to it, refused here when there is no way to it.
+func TestAccountLoginOnAMachine(t *testing.T) {
+	r := loginRig(t)
+	if r.code(r.one("account.login", `{"account":"main","machine":5,"request_id":"m1"}`)) != "bad_request" {
+		t.Fatal("a machine that is not a string")
+	}
+	if r.code(r.one("account.login", `{"account":"main","machine":"n2","request_id":"m2"}`)) != "refused" {
+		t.Fatal("a login on another machine with no way to it")
+	}
+	if res := r.result(r.one("account.login", `{"account":"main","machine":null,"request_id":"m3"}`)); res["url"] != loginURL {
+		t.Fatalf("no machine is this one: %v", res)
+	}
+}
+
 func TestACodexLoginAnswersItsDeviceCodeOnlyToItsStarterAndTakesNoCode(t *testing.T) {
 	r := newRig(t)
 	if err := os.WriteFile(filepath.Join(teamtest.AccountDir(t, r.home, "main"), "vendor"), []byte("codex\n"), 0o644); err != nil {

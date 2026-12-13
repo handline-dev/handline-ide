@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { type Event, type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
 import { DEVICE_CODE, GOOD_LOGIN_CODE } from '#src/accounts.ts';
+import { RUNNER_NODE } from '#src/usage.ts';
 
 type Login = { login_id: string; state: string; url: string };
 
@@ -46,6 +47,20 @@ test('a wrong code ends the login failed with a reason; a second login is refuse
   await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm6' });
   await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm7' });
   assert.equal(row().login?.state, 'cancelled');
+  client.close();
+});
+
+test('a login on a runner names it and a done there adds it to the machines; an unknown machine is refused as offline', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const r = (await client.call('account.login', { account: 'gamma', machine: RUNNER_NODE, request_id: 'r1' })) as unknown as Login;
+  const row = () => daemon.accounts.list().accounts.find((a) => a.name === 'gamma')!;
+  assert.equal(row().login?.machine, RUNNER_NODE);
+  await client.call('account.login_code', { login_id: r.login_id, code: GOOD_LOGIN_CODE, request_id: 'r2' });
+  assert.deepEqual([row().login?.state, row().login?.machine, row().login_state], ['done', RUNNER_NODE, 'needs_login']);
+  assert.ok(row().machines.includes(RUNNER_NODE));
+  const gone = await client.call('account.login', { account: 'gamma', machine: 'n-gone', request_id: 'r3' }).catch((e: RpcError) => e);
+  assert.equal((gone as RpcError).data?.gate, 'state');
   client.close();
 });
 
