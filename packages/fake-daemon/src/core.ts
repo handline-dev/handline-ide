@@ -11,9 +11,10 @@ import type { Script } from '#src/script.ts';
 import type { EventLog } from '#src/eventlog.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
+import type { FakePeople } from '#src/people.ts';
 import { assignLooks } from '#src/looks.ts';
 import { newestOf } from '#src/deviceload.ts';
-import { OWNER, PEOPLE } from '#src/names.ts';
+import { OWNER } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
 import { detail, loadReply, newSession, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
 
@@ -28,6 +29,7 @@ export interface CoreHost {
   readonly spaces: { folderFor(key: string): string | null; modeOf(key: string): 'terminal' | 'chat'; machineOf(key: string): string };
   readonly replyItems: boolean;
   readonly pairing: FakePairing;
+  readonly people: FakePeople;
   readonly log: EventLog;
   readonly unservedTopics: Set<Topic>;
   readonly serveChat: boolean;
@@ -164,7 +166,15 @@ export function coreCall({
           })),
       };
     case 'people.list':
-      return { people: PEOPLE };
+      return d.people.list();
+    case 'person.invite':
+    case 'person.rename':
+    case 'person.set_role':
+    case 'person.remove': {
+      const r = d.people.call(method, p, c.caller.key);
+      d.emit('people', 'people.changed', {});
+      return r;
+    }
     case 'node.status':
       return nodeStatus(d);
     case 'agent.get': {

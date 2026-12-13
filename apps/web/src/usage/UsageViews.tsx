@@ -11,7 +11,7 @@ import { costByAgent, planUsd, spentText, weekBudgets } from '@handline/app-core
 import type { Stats } from '@handline/client';
 import { useDirectory, useOutlook, useRead, useStats } from '@handline/app-data';
 import { AccountName } from '#src/usage/AccountName.tsx';
-import { Bot, ChartColumn, ChevronRight, Cpu, Info, UserRound } from 'lucide-react';
+import { Bot, ChartColumn, ChevronRight, Cpu, Info, KeyRound } from 'lucide-react';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useState, type ReactNode } from 'react';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -23,7 +23,7 @@ export const VIEWS = ['accounts', 'agents', 'models', 'cost'] as const;
 export type View = (typeof VIEWS)[number];
 /** Each view's icon in the switch. */
 export const VIEW_ICON: Record<View, ReactNode> = {
-  accounts: <UserRound size={12} />,
+  accounts: <KeyRound size={12} />,
   agents: <Bot size={12} />,
   models: <Cpu size={12} />,
   cost: <ChartColumn size={12} />,

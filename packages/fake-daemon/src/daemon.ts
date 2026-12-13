@@ -1,6 +1,7 @@
 // A fake daemon that answers the generated contract (contract/protocol.ts) from fixtures, with one
 // scripted fake session per agent. The UI cannot tell it from the real socket; the real daemon is a swap.
 // It serves the methods the UI's session screen needs; every other method is refused as `unsupported`.
+import { FakePeople } from '#src/people.ts';
 import { OWNER } from '#src/names.ts';
 import { METHODS, type Actor, type MethodName, type Notifications, type Role, type Timestamp, type Topic } from '@handline/contract';
 import type { Transport } from '@handline/client';
@@ -106,6 +107,10 @@ export class FakeDaemon {
   private timer: ReturnType<typeof setInterval> | null = null;
   readonly now: () => Date;
   readonly pairing = new FakePairing(() => this.now());
+  readonly people = new FakePeople(
+    () => this.pairing.signin.signedIn,
+    () => this.now(),
+  );
   readonly script: Script = new Script(scriptHost(this));
 
   constructor(opts: FakeDaemonOptions = {}) {
