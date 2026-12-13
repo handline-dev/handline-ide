@@ -1,5 +1,6 @@
 import { Check, CircleDot, Hand, Hourglass, Layers, LoaderCircle, X, type LucideProps } from 'lucide-react';
 import { isPersonKey } from '@handline/app-core/shared';
+import { useMe } from '@handline/app-react';
 import { taskOutcome } from '@handline/app-core/tasks';
 import type { ReactNode } from 'react';
 
@@ -37,12 +38,14 @@ export type Lookable = {
   evidence?: string | null;
   title?: string;
 };
-/** The task's look, the same everywhere: a draft is a Draft whatever turn it carries; the hand only when a person is needed (a person's
- *  turn on top); other waits read as queued or blocked. */
-export const look = (t: Lookable) => {
+/** The task's look, the same everywhere: a draft is a Draft whatever turn it carries; the hand only when the viewer is needed (their
+ *  turn on top; any person's when no viewer is given); another person's turn reads as Waiting on, other waits as queued or blocked. */
+export const look = (t: Lookable, viewer?: string | null) => {
   const open = !['done', 'discarded'].includes(t.state);
-  const onFounder = open && (t.waiting?.on === 'founder' || (!!t.turns?.length && isPersonKey(t.acting)));
-  const blocked = open && t.state !== 'queued' && !!(t.waiting || t.block_reason);
+  const persons = !!t.turns?.length && isPersonKey(t.acting);
+  const others = persons && !!viewer && t.acting !== viewer;
+  const onFounder = open && !others && (t.waiting?.on === 'founder' || persons);
+  const blocked = open && (others || (t.state !== 'queued' && !!(t.waiting || t.block_reason)));
   const failed = t.state === 'done' && failedLine(t.evidence, t.title) !== null;
   const key = t.state === 'draft' ? 'draft' : onFounder ? 'waiting' : blocked ? 'blocked' : failed ? 'failed' : t.state;
   return STATE[key] ?? { icon: CircleDot, tone: QUIET, word: t.state };
@@ -50,7 +53,8 @@ export const look = (t: Lookable) => {
 
 /** Another task's state pill, from the TaskLook its row carries. */
 export function TaskState({ t }: { t: Lookable }) {
-  const s = look(t);
+  const me = useMe();
+  const s = look(t, me);
   return (
     <span
       className={`mr-1.5 inline-flex h-4 items-center gap-1 rounded-sm px-1.5 align-text-bottom text-xs leading-none font-medium ${s.tone}`}

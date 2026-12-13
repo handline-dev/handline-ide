@@ -85,7 +85,7 @@ export function TaskTab({
   const lease = leases.get(t.id) ?? null;
   const blockers = outsideBlockers(t).filter((b) => !(lease && b.owner === 'gate'));
   const open = !CLOSED.includes(t.state);
-  const s = look(t);
+  const s = look(t, me);
   // Blockers have their own rows: "blocked by T<n>" over them would name each twice.
   const why = lease ? null : t.blockers.length ? null : (t.waiting?.text ?? t.block_reason ?? t.hold_reason ?? seat?.waits);
   const mine = open && foundersTurn(t, me);

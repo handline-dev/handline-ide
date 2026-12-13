@@ -2,7 +2,7 @@
 import { lineCommentsText, redoLabel, verdictOf } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { isRefused, useData, usePendingVerdicts, useVerdict } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
+import { useHello, useMe } from '@handline/app-react';
 import { Check, Undo2 } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { clock } from '#src/format/time.ts';
@@ -65,13 +65,15 @@ export function Verdict({
   approveLook?: 'primary' | 'secondary';
 }) {
   const me = useMe();
+  const owner = useHello()?.role !== 'member';
   const { key, sendBack, approve } = useVerdictPress(t);
   const drafts = useLineDrafts(taskPlace(t.id));
   const pending = usePendingVerdicts().get(t.id);
   const n = drafts.list.length;
   const given = pending ?? verdictOf(t, me);
   if (given) return <Given ok={given.ok} at={given.at} />;
-  if (!t.review?.ready) return null;
+  // The OK is the asker's, or any owner's.
+  if (!t.review?.ready || !(owner || !t.asker || t.asker === me)) return null;
   const redo = () =>
     void note({
       title: redoLabel(n),

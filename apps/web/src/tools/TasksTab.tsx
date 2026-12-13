@@ -246,7 +246,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
   const nameOf = useNameOf();
   const me = useMe();
   const back = useGiveBack();
-  const s = look(t);
+  const s = look(t, me);
   const lease = useLeaseWaits().get(t.id);
   const refs = useRefs();
   const words = waitWords(t, kids);
