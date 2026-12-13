@@ -344,27 +344,24 @@ func (p *Page) Shot(file string, o Shot) error {
 	}
 	var m struct {
 		View struct {
-			PageX        float64 `json:"pageX"`
-			PageY        float64 `json:"pageY"`
-			ClientWidth  float64 `json:"clientWidth"`
-			ClientHeight float64 `json:"clientHeight"`
+			PageX float64 `json:"pageX"`
+			PageY float64 `json:"pageY"`
 		} `json:"cssVisualViewport"`
 		Size struct{ Width, Height float64 } `json:"cssContentSize"`
 	}
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return err
 	}
-	scale := 1.0
-	if !o.DevicePixels {
-		var dpr float64
-		if err := p.eval("devicePixelRatio", &dpr); err != nil {
-			return err
-		}
-		if dpr > 0 {
-			scale = 1 / dpr
-		}
+	// The layout metrics' viewport leaves out a classic scrollbar (macOS draws one when a mouse is attached); the window's inner size keeps it.
+	var win struct{ W, H, DPR float64 }
+	if err := p.eval("({W: innerWidth, H: innerHeight, DPR: devicePixelRatio})", &win); err != nil {
+		return err
 	}
-	clip := map[string]any{"x": m.View.PageX, "y": m.View.PageY, "width": m.View.ClientWidth, "height": m.View.ClientHeight, "scale": scale}
+	scale := 1.0
+	if !o.DevicePixels && win.DPR > 0 {
+		scale = 1 / win.DPR
+	}
+	clip := map[string]any{"x": m.View.PageX, "y": m.View.PageY, "width": win.W, "height": win.H, "scale": scale}
 	params := map[string]any{"format": "png", "clip": clip}
 	if o.WholePage {
 		params["captureBeyondViewport"] = true
