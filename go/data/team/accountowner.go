@@ -16,6 +16,11 @@ func OthersAccounts(q db.Q, agent string) (map[string]bool, error) {
 		OR EXISTS(SELECT 1 FROM agents a JOIN people p ON 'p' || p.id = a.owner WHERE a.id = ?1 AND p.removed_at IS NOT NULL)`, id)
 }
 
+// AccountsOf is the accounts person added.
+func AccountsOf(q db.Q, person string) (map[string]bool, error) {
+	return accountNames(q, "SELECT name FROM accounts WHERE owner = ?", person)
+}
+
 func accountNames(q db.Q, query string, args ...any) (map[string]bool, error) {
 	rows, err := q.Query(query, args...)
 	if err != nil {

@@ -13,16 +13,21 @@ import (
 // rulesFoldKey is the setting that turns the rules fold off ("off"); it runs by default.
 const rulesFoldKey = "rules_fold"
 
-// rulesFold is the daily fold of each person's comments into their rules, on the claude account with the most headroom; none when no
-// account has any left, so it never takes what the agents need.
+// rulesFold is the daily fold of each person's comments into their rules, on that person's claude account logged in here with the most
+// headroom; none when no such account has any left, so it never takes what the agents need nor spends another person's account.
 func rulesFold(cfg Config, q *sql.DB, uenv *usage.Env) *rulesfold.Daily {
 	home := cfg.Home
 	return &rulesfold.Daily{DB: q, Log: cfg.Log, Now: nowOf(cfg.Now),
 		On: func() bool { return usage.LoadConfig(home)[rulesFoldKey] != "off" },
-		Model: func() (rulesfold.Model, bool) {
+		Model: func(person string) (rulesfold.Model, bool) {
+			theirs, err := team.AccountsOf(q, person)
+			if err != nil {
+				cfg.Log("rules fold %s: whose accounts are whose was not read: %v", person, err)
+				return nil, false
+			}
 			best, most := "", math.Inf(-1)
 			for _, a := range paths.ListAccounts(home) {
-				if team.AccountVendor(home, a) != team.DefaultVendor {
+				if !theirs[a] || team.AccountVendor(home, a) != team.DefaultVendor || !(team.Accounts{Home: home}).LoggedIn(a) {
 					continue
 				}
 				if h, ok := uenv.Headroom(a); ok && h > 0 && h > most {

@@ -40,6 +40,9 @@ func TestAnAgentAndAnAccountAreKeptForWhoAddedThem(t *testing.T) {
 			t.Errorf("%s: %v", agent, got)
 		}
 	}
+	if got, err := AccountsOf(d, "p2"); err != nil || !maps.Equal(got, map[string]bool{"kims": true}) {
+		t.Errorf("Kim's accounts: %v %v", got, err)
+	}
 	_, err = d.Exec("UPDATE people SET removed_at = 1 WHERE id = 2")
 	must(t, err)
 	if got, err := OthersAccounts(d, key("kims")); err != nil || !maps.Equal(got, map[string]bool{"ours": true, "kims": true}) {
