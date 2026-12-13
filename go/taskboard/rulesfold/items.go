@@ -10,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -157,12 +158,22 @@ func ReadBatch(q db.Q, person string, c Cursors, budget int) (Batch, error) {
 	return b, nil
 }
 
-// withAgents fills each item's Agents.
-func withAgents(q db.Q, items []Item) error {
+// withAgents fills each item's Agents with those person owns: a person's words teach their own agents, on their own account.
+func withAgents(q db.Q, person string, items []Item) error {
 	for i := range items {
-		var err error
-		if items[i].Agents, err = agentsOf(q, items[i]); err != nil {
+		agents, err := agentsOf(q, items[i])
+		if err != nil {
 			return err
+		}
+		items[i].Agents = nil
+		for _, a := range agents {
+			owner, err := addr.OwnerOf(q, a)
+			if err != nil {
+				return err
+			}
+			if owner == person {
+				items[i].Agents = append(items[i].Agents, a)
+			}
 		}
 	}
 	return nil

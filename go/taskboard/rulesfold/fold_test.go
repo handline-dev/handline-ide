@@ -243,7 +243,7 @@ func TestTheDailyRunnerReadsABacklogThenWaitsADay(t *testing.T) {
 	}
 	now := time.Unix(2_000_000, 0)
 	on := false
-	daily := &Daily{DB: d, Model: func() (Model, bool) { return model, true }, On: func() bool { return on },
+	daily := &Daily{DB: d, Model: func(string) (Model, bool) { return model, true }, On: func() bool { return on },
 		Log: func(string, ...any) {}, Now: func() time.Time { return now }}
 	daily.Check(context.Background())
 	if asked != 0 {
@@ -320,7 +320,7 @@ func TestAFailedFoldWaitsADay(t *testing.T) {
 	now := time.Unix(2_000_000, 0)
 	asked := 0
 	daily := &Daily{DB: d, On: func() bool { return true }, Log: func(string, ...any) {}, Now: func() time.Time { return now },
-		Model: func() (Model, bool) {
+		Model: func(string) (Model, bool) {
 			return func(context.Context, string, string) ([]byte, error) { asked++; return nil, errors.New("no answer") }, true
 		}}
 	daily.run(context.Background(), person)

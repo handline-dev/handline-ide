@@ -79,7 +79,7 @@ func Step(ctx context.Context, d *sql.DB, person string, model Model, write bool
 	if err != nil {
 		return Result{}, err
 	}
-	if err := withAgents(d, b.Items); err != nil {
+	if err := withAgents(d, person, b.Items); err != nil {
 		return Result{}, err
 	}
 	have, err := agentLessons(d, b.Items)

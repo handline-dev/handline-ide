@@ -21,8 +21,8 @@ const (
 // daemon left) a batch after another until it is read. It is a level trigger: it looks at the cursors, never at what happened since.
 type Daily struct {
 	DB *sql.DB
-	// Model is the model to ask now, false when no account may be spent.
-	Model func() (Model, bool)
+	// Model is the model to ask now for person's fold, on an account of theirs; false when none of theirs may be spent.
+	Model func(person string) (Model, bool)
 	// On is whether the fold runs (the rules_fold setting).
 	On  func() bool
 	Log func(format string, args ...any)
@@ -63,7 +63,7 @@ func (d *Daily) run(ctx context.Context, person string) {
 		return
 	}
 	for ctx.Err() == nil {
-		model, ok := d.Model()
+		model, ok := d.Model(person)
 		if !ok {
 			return
 		}
