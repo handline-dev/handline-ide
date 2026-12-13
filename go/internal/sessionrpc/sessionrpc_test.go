@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 type auth struct{ agent string }
@@ -254,6 +255,63 @@ func TestStopTakesAModeAndKillIsForAMemberAndAbove(t *testing.T) {
 	}
 	if g := refused(c.call("session.stop", map[string]any{"agent": "ann", "mode": "kill", "request_id": rid("5")})); g != "state" {
 		t.Fatalf("a kill ended a structured session's process group, and no agent has one: %q", g)
+	}
+}
+
+// An agent acts for its owner: on another person's agent the six agent-callable session verbs are refused at the owner gate, as they are
+// to that person, and on an agent of its own owner they go through.
+func TestAnAgentIsGatedAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.e.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"ann/kims", "ann/kimhelper", "ann/annhelper"} {
+		owner := map[bool]string{true: "p2", false: "p1"}[strings.HasPrefix(n, "ann/kim")]
+		teamtest.Set(t, r.e.Home, n, "owner", owner)
+		if _, err := r.e.DB.Exec("INSERT INTO agent_state(agent, state, updated, terminal, worktree) VALUES(?, 'IDLE', 0, '', '/w')",
+			teamtest.Key(t, r.e.Home, n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	as := func(name string) *conn {
+		srv := rpc.NewServer(auth{agent: teamtest.Key(t, r.e.Home, name)}, "sha", 1, "local", func(string, ...any) {})
+		srv.DB, srv.Names = r.e.DB, teamtest.DB(t, r.e.Home)
+		srv.SessionGate = func(caller, agent string) error { return requestref.SessionRefusal(r.e.DB, caller, agent) }
+		Register(srv, r.e)
+		cl, sv := net.Pipe()
+		go func() { srv.Serve(rpc.NewLineTransport(sv), 0); sv.Close() }()
+		t.Cleanup(func() { cl.Close() })
+		c := &conn{c: cl, r: bufio.NewReader(cl), t: t}
+		result(t, c.call("hello", map[string]any{"client": "t/1", "protocol": 1, "key": "key"}))
+		return c
+	}
+	verbs := []struct {
+		method string
+		params map[string]any
+	}{
+		{"session.start", map[string]any{"repo": "/r"}}, {"session.wake", nil}, {"session.restart", nil},
+		{"session.compact", nil}, {"session.park", nil}, {"session.stop", map[string]any{"mode": "close"}},
+	}
+	n := 0
+	call := func(c *conn, method string, extra map[string]any, agent string) map[string]any {
+		n++
+		p := map[string]any{"agent": agent, "request_id": rid(fmt.Sprint(n))}
+		for k, v := range extra {
+			p[k] = v
+		}
+		return c.call(method, p)
+	}
+	kimhelper, annhelper := as("ann/kimhelper"), as("ann/annhelper")
+	for _, v := range verbs {
+		if g := refused(call(kimhelper, v.method, v.params, "ann")); g != "owner" {
+			t.Errorf("%s by kim's agent on ann: gate %q, want owner", v.method, g)
+		}
+		if m := call(kimhelper, v.method, v.params, "ann/kims"); m["error"] != nil {
+			t.Errorf("%s by kim's agent on kim's: %v", v.method, m["error"])
+		}
+		if m := call(annhelper, v.method, v.params, "ann"); m["error"] != nil {
+			t.Errorf("%s by the founder's agent on ann: %v", v.method, m["error"])
+		}
 	}
 }
 
