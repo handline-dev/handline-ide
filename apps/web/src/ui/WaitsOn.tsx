@@ -1,39 +1,22 @@
 // An agent that waits on another's task: an hourglass for its mark, and under its name the task it waits on, who acts on it, and how many more.
 import { useNameOf } from '@handline/app-data';
-import type { KeyboardEvent, MouseEvent } from 'react';
-import { taskOf } from '#src/layout/kinds.tsx';
-import { useOpenable } from '#src/layout/openable.tsx';
+import { Linked } from '#src/ui/Markdown.tsx';
 import { TaskTitle } from '#src/ui/TaskCard.tsx';
 
 export type Waits = { task: number; holder: string | null; more: number };
 
-/** "Waiting on T12 (holder) and 3 more tasks"; `short` (a sidebar row) drops the holder into the chip's tooltip. */
+/** "Waiting on <task> (holder) and 3 more tasks"; `short` (a sidebar row) drops the holder, which the number's hover card shows.
+ * The number is the same task link as in chat text: it selects with the line, drags out as a tab and opens on click. */
 export function WaitsLine({ w, short = false }: { w: Waits; short?: boolean }) {
   const nameOf = useNameOf();
-  const open = useOpenable(taskOf(w.task));
   const holder = w.holder ? nameOf(w.holder) : null;
-  // Inside a row that opens on click: the chip's own click is the task's alone.
-  const stop =
-    <E extends MouseEvent | KeyboardEvent>(f: (e: E) => void) =>
-    (e: E) => {
-      e.stopPropagation();
-      f(e);
-    };
   const more = w.more > 0 && (short ? ` +${w.more} more` : ` and ${w.more} more ${w.more === 1 ? 'task' : 'tasks'}`);
   return (
     <span className="flex min-w-0 items-center gap-1 text-xs text-muted">
       <span className="shrink-0">Waiting on</span>
-      <button
-        type="button"
-        title={holder ? `T${w.task} \u00b7 ${holder} is on it` : `T${w.task}`}
-        onClick={stop(open.onClick)}
-        onAuxClick={stop(open.onAuxClick)}
-        onKeyDown={stop(open.onKeyDown)}
-        onContextMenu={(e) => e.stopPropagation()}
-        className="shrink-0 rounded-sm bg-accent/15 px-1 text-accent tabular-nums hover:bg-accent/25"
-      >
-        T{w.task}
-      </button>
+      <span className="shrink-0 tabular-nums">
+        <Linked text={`T${w.task}`} />
+      </span>
       <TaskTitle id={w.task} />
       <span className="shrink-0">
         {!short && holder && `(${holder})`}
