@@ -301,11 +301,17 @@ export function useAgentDevice(agent: string): { name: string; online: boolean; 
 }
 
 /** A machine whose own board was set aside when a newer master outranked it, and the master now; null when none was. */
-export function useSetAside(): { name: string; since: string; master: string; key: string } | null {
+export function useSetAside(): { name: string; device: string; since: string; master: string; key: string } | null {
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const n = nodes.find((x) => x.set_aside);
   if (!n?.set_aside) return null;
-  return { name: n.name, since: n.set_aside.since, master: nodes.find((x) => x.master)?.name ?? '', key: `${n.id}@${n.set_aside.since}` };
+  return {
+    name: n.name,
+    device: n.device ?? n.id,
+    since: n.set_aside.since,
+    master: nodes.find((x) => x.master)?.name ?? '',
+    key: `${n.id}@${n.set_aside.since}`,
+  };
 }
 
 // The set-aside board is told once: the status row shows it until Settings > Devices has shown its note.

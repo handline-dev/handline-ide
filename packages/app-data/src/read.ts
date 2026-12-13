@@ -160,6 +160,18 @@ export function useAgentMemory(agent: string) {
     enabled: served && open,
   });
 }
+/** What a machine's set-aside board holds that this board lacks. No feed: read when it opens and after a put-back. */
+export function useSetAsideBoard(device: string) {
+  const store = useStore();
+  const { daemon } = useData();
+  const { served, open } = useServes('device.set_aside');
+  return useQuery({
+    queryKey: qk.setAside(daemon, device),
+    queryFn: () => store.client.call('device.set_aside', { device }),
+    enabled: served && open,
+    gcTime: 0,
+  });
+}
 /** A project's desks; no feed, so read each minute while open and again after desk.pin. */
 export function useDesks(repo: string) {
   const store = useStore();

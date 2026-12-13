@@ -14,6 +14,7 @@ import { blocksTurnOn } from '@handline/app-core/devices';
 import { ArchiveX, Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
+import { SetAsideBoard } from '#src/settings/SetAsideBoard.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
@@ -105,6 +106,9 @@ function AllDevices({ q }: { q: Devices }) {
   );
 }
 
+/** The set-aside board's page, as `open`. */
+const ASIDE = ':set-aside';
+
 /** The list, or one device's page: `open` is the device Settings was opened on, by its id or its node id. */
 export function DevicesTab({ open: start }: { open?: string }) {
   const q = useDevices();
@@ -117,8 +121,10 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name || 'this cluster';
+  const aside = useSetAside();
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
+  if (aside && open === ASIDE) return <SetAsideBoard device={aside.device} name={aside.name} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
   const joinedId = cluster || (ownJoined ? '' : null);
@@ -156,7 +162,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
         </div>
       }
     >
-      <SetAsideNote />
+      <SetAsideNote open={() => setOpen(ASIDE)} />
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
         {q.newest || behind || moving ? (
@@ -246,7 +252,7 @@ function ClusterName() {
 }
 
 /** A board set aside: which machine was the master until when, and where the board is now. */
-function SetAsideNote() {
+function SetAsideNote({ open }: { open: () => void }) {
   const a = useSetAside();
   const key = a?.key;
   useEffect(() => {
@@ -255,11 +261,16 @@ function SetAsideNote() {
   if (!a) return null;
   const until = clockOrDay(a.since);
   return (
-    <p role="note" className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-fg">
+    <button
+      type="button"
+      onClick={open}
+      className="flex w-full items-start gap-2 rounded-md border border-border px-3 py-2 text-left text-sm text-fg hover:bg-hover/30"
+    >
       <ArchiveX size={16} className="mt-0.5 shrink-0 text-warning" />
-      <span>
+      <span className="flex-1">
         {a.name} was the master until {until}. Its board was set aside{a.master ? `; the board is now on ${a.master}` : ''}.
       </span>
-    </p>
+      <ChevronRight size={16} className="mt-0.5 shrink-0 text-muted" />
+    </button>
   );
 }

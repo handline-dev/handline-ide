@@ -11,6 +11,17 @@ type Seed = (d: FakeDaemon) => void;
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
+const BULK = [
+  'Login page keeps the email',
+  'Usage chart by week',
+  'Faster task search',
+  'Dark mode for the board',
+  'Retry a failed push',
+  'Trim the onboarding',
+  'Device list sorts by load',
+  'Export a task as Markdown',
+];
+
 export const DEVICE_SEEDS: Record<string, Seed> = {
   /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
   'machine-hold': (d) => {
@@ -79,6 +90,63 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: { blockers: [{ kind: 'login', text: 'No Claude login' }] },
     });
     d.spaces.putOn('handline', 'n-d-pro');
+  },
+  /** A MacBook Pro back as a runner holding the board it set aside as master (HANDLINE_FAKE_SEEDS=all,set-aside). */
+  'set-aside': (d) => {
+    d.admin.lend({ id: 'd-pro', name: 'MacBook Pro', kind: 'mac', on: true, lent: { set_aside: { since: ago(90), master: 2 } } });
+    const t = 'Shorten the release notes';
+    d.admin.asides.keep('d-pro', {
+      board: 'db.set-aside-1.sqlite',
+      split: { at: ago(180), tasks: 120, comments: 900, requests: 4000 },
+      items: [
+        {
+          kind: 'task',
+          id: 121,
+          at: ago(170),
+          who: 'lead',
+          to: 'docs',
+          task: 121,
+          task_title: t,
+          task_here: null,
+          text: 'Cut each entry to one line.',
+        },
+        {
+          kind: 'comment',
+          id: 901,
+          at: ago(160),
+          who: 'docs',
+          task: 121,
+          task_title: t,
+          task_here: null,
+          text: 'Down to 12 lines; two entries merged.',
+        },
+        { kind: 'done', id: 121, at: ago(140), who: 'docs', task: 121, task_title: t, task_here: null, text: 'a1b2c3d pushed' },
+        {
+          kind: 'comment',
+          id: 902,
+          at: ago(150),
+          who: 'web',
+          task: 88,
+          task_title: 'Settings search finds agents',
+          task_here: 88,
+          text: 'Search now matches agent roles too.',
+        },
+        { kind: 'say', id: 4001, at: ago(130), who: 'human', to: 'lead', task_here: null, text: 'Ship the notes after the build passes.' },
+        // A long split: many tasks, each with a run of comments.
+        ...BULK.flatMap((title, i) =>
+          Array.from({ length: 3 + (i % 5) }, (_, j) => ({
+            kind: 'comment' as const,
+            id: 1000 + i * 10 + j,
+            at: ago(120 - i * 5 - j),
+            who: ['web', 'api', 'docs'][j % 3] ?? 'web',
+            task: 200 + i,
+            task_title: title,
+            task_here: 200 + i,
+            text: `Step ${j + 1} of ${title.toLowerCase()} is in.`,
+          })),
+        ),
+      ],
+    });
   },
   /** A move off a machine that is offline, and the Move offer (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
    *  a while ago, site on a Mac mini On that runs full, which the offer marks. */

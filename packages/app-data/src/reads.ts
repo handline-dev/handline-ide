@@ -143,6 +143,8 @@ export const qk = {
   /** Every agent's memory notes, and one agent's. */
   allMemory: (d: string) => ['d', d, 'agent.memory'] as const,
   memory: (d: string, agent: string) => [...qk.allMemory(d), agent] as const,
+  /** A machine's set-aside board, by its device. */
+  setAside: (d: string, device: string) => ['d', d, 'device.set_aside', device] as const,
   /** Every project's desks list. */
   allDesks: (d: string) => ['d', d, 'desks.list'] as const,
   desks: (d: string, repo: string) => [...qk.allDesks(d), repo] as const,
