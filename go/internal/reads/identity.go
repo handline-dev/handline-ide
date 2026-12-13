@@ -10,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -95,8 +96,14 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		if invited.Valid {
 			until = time.Unix(invited.Int64, 0).UTC().Format("2006-01-02T15:04:05Z")
 		}
-		people = append(people, map[string]any{"key": actor.Key(actor.Person, id), "display_name": name, "handle": h, "role": role, "removed": removed,
-			"invited_until": until})
+		key := actor.Key(actor.Person, id)
+		person := map[string]any{"key": key, "display_name": name, "handle": h, "role": role, "removed": removed, "invited_until": until}
+		if until != nil && c.Caller.Allows("owner") {
+			if link := accountsrv.InviteLink(e.Home, key); link != "" {
+				person["invite_link"] = link
+			}
+		}
+		people = append(people, person)
 	}
 	return map[string]any{"people": people}, rs.Err()
 }

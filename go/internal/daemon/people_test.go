@@ -134,7 +134,8 @@ func TestAnInviteAsksTheInvitersNameAndASignIn(t *testing.T) {
 }
 
 // inviteLink is the link of an invite the owner makes, checked: it names the inviter, a retry is the same person with a new link, the
-// person is listed with no name until they join, and the link, which carries its ticket, is never kept in the database.
+// person is listed with no name until they join, the owner reads the newest link from the list, and the link, which carries its
+// ticket, is never kept in the database.
 func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 	t.Helper()
 	rpcAs(owner, "person.rename", `{"name":"Sam Lee","request_id":"me"}`)
@@ -146,7 +147,7 @@ func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 		t.Fatalf("invite %v, its retry %v", inv, again)
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
-	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil || p["handle"] != nil {
+	if p := people[1].(map[string]any); p["display_name"] != "" || p["invited_until"] == nil || p["handle"] != nil || p["invite_link"] != again["link"] {
 		t.Fatalf("the invited person before they joined: %v", p)
 	}
 	var kept, links int
@@ -155,6 +156,26 @@ func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 		t.Fatalf("the invite's reply kept %d times, %d with its link, which carries its ticket (%v)", kept, links, err)
 	}
 	return link
+}
+
+// A member sees a pending invite in the list without its link, which only an owner reads; removing the invited person drops it.
+func TestOnlyAnOwnerReadsAPendingInviteLink(t *testing.T) {
+	d, _ := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ := d.dev.Pair(time.Minute)
+	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	inviteLink(t, d, owner)
+	_, code = member(t, d, "Kim")
+	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	people := rpcAs(kim, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
+	if p := people[1].(map[string]any); p["invited_until"] == nil || p["invite_link"] != nil {
+		t.Fatalf("the pending invite a member sees: %v", p)
+	}
+	if r := rpcAs(owner, "person.remove", `{"person":"p2","request_id":"rm"}`); r["result"] == nil || accountsrv.InviteLink(d.cfg.Home, "p2") != "" {
+		t.Fatalf("remove %v left the invite link kept", r)
+	}
 }
 
 // joinRefusals are the joins refused once Mina joined from home with in: the same device again, a machine signed in to a cluster of
@@ -204,7 +225,8 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 		t.Fatalf("Mina's devices: %v", list)
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
-	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" || p["invited_until"] != nil {
+	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" || p["invited_until"] != nil || p["invite_link"] != nil ||
+		accountsrv.InviteLink(d.cfg.Home, "p2") != "" {
 		t.Fatalf("Mina once joined: %v", p)
 	}
 	if r := rpcAs(mina, "person.rename", `{"name":"Sam Lee","request_id":"rn"}`)["result"].(map[string]any); r["handle"] != "sam-lee-2" {

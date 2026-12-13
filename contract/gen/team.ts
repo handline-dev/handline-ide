@@ -147,6 +147,8 @@ export type Person = {
   removed: boolean;
   /** Set while they are invited and have not joined: until when their invite link works (person.invite). null once they joined, and for a person added before. */
   invited_until: Timestamp | null;
+  /** The invite link person.invite gave last, while they are invited and have not joined; to an owner only. */
+  invite_link?: string;
 };
 
 export type Workspace = {

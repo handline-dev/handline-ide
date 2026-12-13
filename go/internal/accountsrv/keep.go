@@ -116,3 +116,22 @@ func (t *Tokens) Fresh(expired bool) (string, error) {
 	t.tok, t.exp = tok, exp
 	return tok, nil
 }
+
+// KeepInviteLink keeps person's invite link, which carries its ticket, beside the grant, where no session reads it, so an owner reads it
+// again from any window (people.list).
+func KeepInviteLink(home, person, link string) error {
+	return protected.New(home).Put(NS, inviteName(person), link)
+}
+
+// InviteLink is person's kept invite link; "" when none is kept.
+func InviteLink(home, person string) string {
+	link, _ := protected.New(home).Get(NS, inviteName(person))
+	return link
+}
+
+// ForgetInviteLink drops person's invite link once it is spent or the person is gone.
+func ForgetInviteLink(home, person string) error {
+	return protected.New(home).Delete(NS, inviteName(person))
+}
+
+func inviteName(person string) string { return "invite-" + person }

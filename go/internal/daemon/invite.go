@@ -41,12 +41,19 @@ func (d *Daemon) invitePerson(person, inviter string) (string, time.Time, error)
 	}
 	u.RawFragment = q.Encode()
 	u.Fragment, _ = url.PathUnescape(u.RawFragment)
+	if err := accountsrv.KeepInviteLink(d.cfg.Home, person, u.String()); err != nil {
+		d.cfg.Log("people: the invite link of %s was not kept: %v", person, err)
+		return "", time.Time{}, rpc.Refused("the invite link could not be kept: try again", "invite", "")
+	}
 	return u.String(), time.Unix(exp, 0), nil
 }
 
 // personLeaves takes person out of the cluster at the account server, asked again until it is done, the daemon stops or this master
 // leaves the cluster.
 func (d *Daemon) personLeaves(person string) {
+	if err := accountsrv.ForgetInviteLink(d.cfg.Home, person); err != nil {
+		d.cfg.Log("people: the invite link of %s was not dropped: %v", person, err)
+	}
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
 		return
@@ -140,6 +147,9 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 		handle, err := d.joinName(person, name, p)
 		if err != nil {
 			return nil, err
+		}
+		if err := accountsrv.ForgetInviteLink(d.cfg.Home, person); err != nil {
+			d.cfg.Log("people: the spent invite link of %s was not dropped: %v", person, err)
 		}
 		if replaced {
 			d.hub.Emit("device.revoked", map[string]any{"device": was}, nil, "device "+was+" replaced by "+dv.ID)
