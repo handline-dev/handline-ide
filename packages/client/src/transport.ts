@@ -86,4 +86,6 @@ export function webSocketTransport(url: string): Promise<Transport> {
 /** A reconnect: `from` is the last event seen before the connection was lost, if any. */
 export interface Resumed {
   from: number | undefined;
+  /** Whether the daemon was asked for what was missed after `from`: it replays it, or sends a gap. */
+  replayed: boolean;
 }

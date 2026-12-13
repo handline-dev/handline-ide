@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RpcError } from '@handline/client';
-import { type Event, type ScreenNotice } from '@handline/client';
+import { DaemonClient, memoryPair, type Event, type ScreenNotice } from '@handline/client';
+import { FakeDaemon } from '#src/daemon.ts';
 import { refused } from '#src/errors.ts';
-import { flush, second, setup, until } from '#src/helpers.ts';
+import { second, setup, until } from '#src/helpers.ts';
 
 const A = 'handline.term-build';
 const W = 'handline.auditor'; // its account is at the wall
@@ -338,7 +339,7 @@ test('a restart appends to the screen an attached client already shows', async (
   client.close();
 });
 
-test('reconnect resumes at the newest event, replays nothing, and takes a fresh terminal frame', async () => {
+test('reconnect replays what the outage missed, each event once and in order, and takes a fresh terminal frame', async () => {
   const { client, daemon, net } = setup();
   await client.start();
   await client.subscribe(['agents', 'for_you']);
@@ -367,11 +368,15 @@ test('reconnect resumes at the newest event, replays nothing, and takes a fresh 
 
   await until(() => client.state === 'open' && states.includes('reconnecting'), 'reconnect');
   await until(() => view.text().includes('● Understood, I will not push.'), 'terminal resync');
-  await flush();
-  assert.equal(seen.length, first, 'nothing from the outage is replayed');
+  await until(() => seen.at(-1) === daemon.log.head, 'the outage replayed');
+  assert.ok(seen.length > first, 'the events of the outage are replayed');
+  assert.deepEqual(
+    seen,
+    [...new Set(seen)].sort((a, b) => a - b),
+    'each once, in cursor order',
+  );
   daemon.emit('agents', 'agent.control', { agent: A });
-  await until(() => seen.length === first + 1, 'the stream continues');
-  assert.equal(seen.at(-1), daemon.log.head, 'the first event after the outage is the newest one');
+  await until(() => seen.at(-1) === daemon.log.head, 'the stream continues');
   assert.deepEqual(view.text(), daemon.sessions.get(A)!.lines.slice(-view.text().length));
   client.close();
   other.close();
@@ -388,7 +393,7 @@ test('a write in flight when the connection drops is resent and done once', asyn
   client.close();
 });
 
-test('a reconnect after more events than retention keeps gives no gap and replays nothing', async () => {
+test('a reconnect after more events than retention keeps gets a gap instead of a replay', async () => {
   const { client, daemon, net } = setup({ daemon: { retention: 3 } });
   await client.start();
   await client.subscribe(['agents']);
@@ -401,11 +406,41 @@ test('a reconnect after more events than retention keeps gives no gap and replay
   await until(() => client.state === 'reconnecting', 'drop');
   for (let i = 0; i < 6; i++) daemon.emit('agents', 'agent.changed', { agent: A });
   net.down = false;
-  await until(() => client.state === 'open', 'reconnect');
+  await until(() => client.state === 'open' && gaps.length === 1, 'reconnect');
   assert.deepEqual(got, [], 'nothing replayed');
+  assert.deepEqual(gaps, [{ reason: 'retention', cursor: daemon.log.head }]);
   daemon.emit('agents', 'agent.control', { agent: A });
   await until(() => got.length === 1, 'the stream continues');
-  assert.deepEqual(gaps, []);
+  client.close();
+});
+
+test('a reconnect to a log behind the last cursor seen replays nothing, reads again and takes its events', async () => {
+  let daemon = new FakeDaemon();
+  const client = new DaemonClient({
+    client: 'web-test',
+    reconnect: { minMs: 5, maxMs: 20 },
+    connect: async () => {
+      const [a, b] = memoryPair();
+      daemon.accept(b, {});
+      return a;
+    },
+  });
+  await client.start();
+  await client.subscribe(['agents']);
+  for (let i = 0; i < 5; i++) daemon.emit('agents', 'agent.control', { agent: A });
+  const resumed: { replayed: boolean }[] = [];
+  const got: number[] = [];
+  client.onResume((r) => resumed.push(r));
+  client.onEvent((e) => got.push(e.cursor));
+  await until(() => client.state === 'open');
+  const old = daemon;
+  daemon = new FakeDaemon(); // a master restored from a copy that lost the tail
+  old.dropConnections();
+  await until(() => resumed.length === 1 && client.state === 'open', 'reconnect');
+  assert.equal(resumed[0].replayed, false);
+  assert.ok(daemon.log.head < old.log.head);
+  daemon.emit('agents', 'agent.control', { agent: A });
+  await until(() => got.at(-1) === daemon.log.head, 'the new log is followed');
   client.close();
 });
 

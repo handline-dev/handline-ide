@@ -15,7 +15,7 @@ import type {
   RequestsChange,
   Task,
 } from '@handline/client';
-import { edit, editEntry, inRead, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
+import { edit, editEntry, inRead, put, readAt, upsert, type Ctx, type Pages } from '#src/cache.ts';
 import { markRemoved } from '#src/attachments.ts';
 import { chatEvent, type MsgPage } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
@@ -231,10 +231,10 @@ export function applyEvent(c: BridgeCtx, e: WireEvent): void {
 /** A gap in the stream: everything the daemon described since the last cursor may have changed, so every active query reads again. */
 export const resync = (qc: QueryClient, d: string) => reread(qc, { queryKey: qk.all(d) });
 
-/** The connection came back and the stream restarts at the newest event, so only what is open reads again (a query nobody watches is marked
- * stale and read when it opens). A chat holds its older pages only for a person who is reading up there (`held`); otherwise it drops to its
- * first page. */
-export function resume(qc: QueryClient, d: string, held: ReadonlySet<string>): void {
+/** The connection came back. After a replay of what was missed the events keep every read that says its cursor, so only the others read
+ * again (no event patches them, the live-only devices, no answer yet); without one everything open reads again. A chat keeps its older
+ * pages only for a person reading up there (`held`), else drops to its first page. */
+export function resume(qc: QueryClient, d: string, { held, replayed }: { held: ReadonlySet<string>; replayed: boolean }): void {
   try {
     for (const method of ['chat.messages', 'chat.transcript'] as const) {
       for (const [key, data] of qc.getQueriesData({ queryKey: qk.resource(d, method) })) {
@@ -245,7 +245,10 @@ export function resume(qc: QueryClient, d: string, held: ReadonlySet<string>): v
       }
     }
   } finally {
-    resync(qc, d);
+    if (replayed) {
+      reread(qc, { queryKey: qk.all(d), predicate: (q) => readAt(q.state.data) === undefined });
+      reread(qc, { queryKey: qk.status(d), exact: true }); // a restart changes it (version, start time, tools) and no event says so
+    } else resync(qc, d);
   }
 }
 
