@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handline</title>
+<meta name="description" content="Run AI agents as a company: they do the work, remember how you want it done, and only your decisions reach you.">
+<style>
+  :root { --fg: #1a1a1a; --muted: #5f5f5f; --line: #e4e4e4; --bg: #fff; --accent: #2563eb; --on-accent: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #ececec; --muted: #a0a0a0; --line: #2e2e2e; --bg: #161616; --accent: #3b82f6; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 72px 24px 96px; }
+  header { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; margin-bottom: 64px; }
+  h1 { font-size: 40px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 24px; }
+  h2 { font-size: 20px; margin: 0 0 12px; }
+  p { margin: 0 0 16px; }
+  .lead { font-size: 19px; color: var(--muted); }
+  .download { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 32px 0 0; }
+  .button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 8px; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
+  .note { color: var(--muted); font-size: 14px; }
+  .note a { color: inherit; }
+  section { border-top: 1px solid var(--line); margin-top: 56px; padding-top: 40px; }
+  ul { margin: 0; padding-left: 20px; }
+  li { margin-bottom: 10px; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 14px; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>Handline</header>
+
+  <h1>Many agents. Only your decisions reach you.</h1>
+  <p class="lead">A founder hires people to get time back. With AI agents it goes the other way: every agent asks you something, every result waits for your look, and by evening you have made dozens of small decisions and none of the large ones.</p>
+  <p class="lead">Handline runs your agents as a company: they do the work and remember how you want it done.</p>
+
+  <div class="download">
+    <a class="button" id="download" href="https://github.com/handline-dev/handline-ide/releases">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4 7l4 4 4-4M3 14h10"/></svg>
+      Download for Mac
+    </a>
+    <span class="note"><span id="version">Apple silicon</span> · <a id="intel" href="https://github.com/handline-dev/handline-ide/releases">Intel Mac</a></span>
+  </div>
+
+  <section>
+    <h2>Does this sound familiar?</h2>
+    <ul>
+      <li>You cannot tell which agent is working and which has waited hours for your answer.</li>
+      <li>You corrected an agent yesterday. Today another one makes the same mistake.</li>
+      <li>You spend ten minutes describing a wrong button in words. Circling it would take five seconds.</li>
+      <li>A one-hour job took all day, and nobody can say whether the agent worked or waited.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>What Handline does</h2>
+    <ul>
+      <li>Each agent has a role and its own work, and you talk to the one whose work it is.</li>
+      <li>What needs you arrives as a decision: a before and after picture and one question.</li>
+      <li>What you approve or send back is kept, so a correction is given once.</li>
+    </ul>
+  </section>
+
+  <footer>Early, and used every day to build Handline itself. <a href="https://github.com/handline-dev/handline-ide">Source</a></footer>
+</main>
+<script>
+  // The release file itself is the download link: its download count is the install count.
+  fetch('https://api.github.com/repos/handline-dev/handline-ide/releases?per_page=5')
+    .then((r) => r.json())
+    .then((releases) => {
+      for (const release of releases) {
+        const dmg = (arch) => release.assets.find((a) => a.name.endsWith(`-${arch}.dmg`));
+        if (!dmg('arm64') || !dmg('x64')) continue;
+        document.getElementById('download').href = dmg('arm64').browser_download_url;
+        document.getElementById('intel').href = dmg('x64').browser_download_url;
+        document.getElementById('version').textContent = `Apple silicon ${release.tag_name}`;
+        return;
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>
