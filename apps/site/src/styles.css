@@ -1,0 +1,162 @@
+/* Every colour, space and radius is a variable from @handline/tokens (injected in main.tsx). Lines and space separate; nothing floats. */
+:root {
+  --page: 680px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg-0);
+  color: var(--ink);
+  font: 17px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: inherit;
+}
+main {
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 72px var(--sp-5) 96px;
+}
+.brand {
+  font: var(--t-lg);
+  margin-bottom: 64px;
+}
+h1 {
+  font-size: 40px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  margin: 0 0 var(--sp-5);
+}
+.lead {
+  font-size: 19px;
+  color: var(--ink-2);
+  margin: 0 0 var(--sp-4);
+}
+
+.download {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  margin-top: var(--sp-6);
+}
+.split {
+  position: relative;
+  display: inline-flex;
+}
+.split-main,
+.split-more {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  background: var(--acc);
+  color: var(--on-acc);
+  border: 0;
+  font: 600 var(--fs-lg) var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+.split-main {
+  gap: var(--sp-2);
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-s) 0 0 var(--r-s);
+}
+.split-more {
+  justify-content: center;
+  width: 36px;
+  border-left: 1px solid var(--on-acc);
+  border-left-color: color-mix(in srgb, var(--on-acc) 35%, transparent);
+  border-radius: 0 var(--r-s) var(--r-s) 0;
+}
+.split-more svg {
+  transition: transform var(--dur-fast) var(--ease);
+}
+.split-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.split-main:focus-visible,
+.split-more:focus-visible,
+.menu a:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + var(--sp-2));
+  left: 0;
+  min-width: 100%;
+  background: var(--bg-0);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  padding: var(--sp-1) 0;
+  z-index: 1;
+}
+.menu a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-5);
+  padding: var(--sp-2) var(--sp-4);
+  text-decoration: none;
+  font-size: var(--fs-lg);
+}
+.menu a + a {
+  border-top: 1px solid var(--line);
+}
+.menu a:focus-visible {
+  outline-offset: -2px;
+}
+.menu-hint,
+.note {
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+}
+
+.list {
+  border-top: 1px solid var(--line);
+  margin-top: 56px;
+  padding-top: 40px;
+}
+h2 {
+  font: var(--t-xl);
+  margin: 0 0 var(--sp-3);
+}
+ul {
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+li {
+  margin-bottom: var(--sp-3);
+}
+li::marker {
+  color: var(--ink-3);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  border-top: 1px solid var(--line);
+  margin-top: 56px;
+  padding-top: var(--sp-5);
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+}
+
+@media (max-width: 640px) {
+  main {
+    padding: 40px var(--sp-4) 64px;
+  }
+  .brand {
+    margin-bottom: 40px;
+  }
+  h1 {
+    font-size: 32px;
+  }
+  .lead {
+    font-size: 17px;
+  }
+}
