@@ -53,7 +53,7 @@ type Key struct {
 	ID   int64
 }
 
-// PutBackOf is what was put back from board: each item's row here.
+// PutBackOf is what was put back from board: each item's row here, 0 for one refused.
 func PutBackOf(q db.Q, board string) (map[Key]int64, error) {
 	rs, err := q.Query("SELECT kind, aside_id, new_id FROM put_back WHERE board = ?", board)
 	if err != nil {
@@ -72,7 +72,7 @@ func PutBackOf(q db.Q, board string) (map[Key]int64, error) {
 	return out, rs.Err()
 }
 
-// KeepPutBack records item k of board as put back as row id; false when it was put back before.
+// KeepPutBack records item k of board as put back as row id, or refused with id 0; false when it was kept before.
 func KeepPutBack(q db.Q, board string, k Key, id int64) (bool, error) {
 	res, err := q.Exec("INSERT OR IGNORE INTO put_back(board, kind, aside_id, new_id, at) VALUES(?, ?, ?, ?, ?)", board, k.Kind, k.ID, id, time.Now().Unix())
 	if err != nil {
@@ -80,4 +80,53 @@ func KeepPutBack(q db.Q, board string, k Key, id int64) (bool, error) {
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// Record is what went back from a machine's newest board put back: when its newest item went in, the count of each kind, and the tasks
+// they became here.
+type Record struct {
+	At       int64
+	Tasks    int
+	Comments int
+	Dones    int
+	Says     int
+	TaskIDs  []int64
+}
+
+// RecordOf is node's Record; false when nothing went back from a board of node's.
+func RecordOf(q db.Q, node string) (Record, bool, error) {
+	var r Record
+	var board string
+	err := q.QueryRow("SELECT board FROM put_back WHERE board >= ? || ':' AND board < ? || ';' AND new_id > 0 ORDER BY at DESC, board DESC LIMIT 1",
+		node, node).Scan(&board)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, false, nil
+	} else if err != nil {
+		return r, false, err
+	}
+	rs, err := q.Query("SELECT kind, new_id, at FROM put_back WHERE board = ? AND new_id > 0 ORDER BY new_id", board)
+	if err != nil {
+		return r, false, err
+	}
+	defer rs.Close()
+	for rs.Next() {
+		var kind string
+		var id, at int64
+		if err := rs.Scan(&kind, &id, &at); err != nil {
+			return r, false, err
+		}
+		r.At = max(r.At, at)
+		switch kind {
+		case "task":
+			r.Tasks++
+			r.TaskIDs = append(r.TaskIDs, id)
+		case "comment":
+			r.Comments++
+		case "done":
+			r.Dones++
+		case "say":
+			r.Says++
+		}
+	}
+	return r, true, rs.Err()
 }

@@ -478,6 +478,49 @@
       ],
       "description": "It was master, and a newer master outranked it: since when its own board is set aside, unchanged, and the master number that outranked it. null otherwise."
      },
+     "put_back": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "at": {
+          "$ref": "#/components/schemas/Timestamp"
+         },
+         "tasks": {
+          "type": "integer"
+         },
+         "comments": {
+          "type": "integer"
+         },
+         "dones": {
+          "type": "integer"
+         },
+         "messages": {
+          "type": "integer"
+         },
+         "task_ids": {
+          "type": "array",
+          "items": {
+           "type": "integer"
+          }
+         }
+        },
+        "required": [
+         "at",
+         "tasks",
+         "comments",
+         "dones",
+         "messages",
+         "task_ids"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the master put back by itself from the newest board this machine set aside: when its newest item went in, how many tasks, comments, dones and the person's messages, and the ids of the tasks they became (drafts). A done comes back as a comment on its task, a message as one delivered and read; an item whose task is not on the board is left out. null when nothing went back."
+     },
      "app": {
       "oneOf": [
        {
@@ -1396,281 +1439,6 @@
     "board"
    ],
    "description": "A device's page's Make master, on the master. Only the owner, for a machine of theirs that joined, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; one not linked to this master now, gate `node`. This master checks it can hand over to it as node.handover does (gates `copy`, `device`, `door`), and that machine checks it can take over as node.promote does (gates `state`, `board`, `door`, `copy`) and answers; then it does what node.promote does there: this master hands over (node.handover) and joins it as a runner. The answer comes before the move, which the page sees as the master going and the new one answering."
-  },
-  {
-   "name": "device.set_aside",
-   "summary": "What the board a machine set aside as master, when a newer master outranked it, holds that this board lacks.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "device",
-     "required": true,
-     "schema": {
-      "type": "string"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "type": "object",
-     "properties": {
-      "board": {
-       "type": "string",
-       "description": "The set-aside board's file on that machine."
-      },
-      "split": {
-       "type": "object",
-       "properties": {
-        "at": {
-         "type": "string",
-         "format": "date-time",
-         "description": "The newest time a row both boards hold was written: when this board's copy stopped taking that master's writes."
-        },
-        "tasks": {
-         "type": "integer"
-        },
-        "comments": {
-         "type": "integer"
-        },
-        "requests": {
-         "type": "integer"
-        }
-       },
-       "required": [
-        "at",
-        "tasks",
-        "comments",
-        "requests"
-       ],
-       "description": "Where the boards part: for tasks, comments and requests, the id of the newest row of the set-aside board that this board holds too (same id, same time, same writer; 0 for none). Each row above it was written there after the split."
-      },
-      "items": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "properties": {
-         "kind": {
-          "type": "string",
-          "enum": [
-           "task",
-           "comment",
-           "done",
-           "say"
-          ],
-          "description": "A task made there, a comment, a done (its task's id), or a person's message."
-         },
-         "id": {
-          "type": "integer",
-          "description": "Its id on the set-aside board; a done's is its task's."
-         },
-         "at": {
-          "type": "string",
-          "format": "date-time"
-         },
-         "who": {
-          "type": "string",
-          "description": "Who wrote it there: a task's opener, a comment's author, a done's task owner, a message's sender."
-         },
-         "to": {
-          "type": "string",
-          "description": "A task's owner, a message's receiver; absent for a comment or a done."
-         },
-         "task": {
-          "type": "integer",
-          "description": "Its task on the set-aside board; absent for a message."
-         },
-         "task_title": {
-          "type": "string",
-          "description": "That task's title there; absent for a message."
-         },
-         "task_here": {
-          "oneOf": [
-           {
-            "type": "integer"
-           },
-           {
-            "type": "null"
-           }
-          ],
-          "description": "That task on this board: the same task when it is from before the split, or the one it was put back as; null while it is not on this board, when a comment or a done of it is not put back until it is."
-         },
-         "text": {
-          "type": "string",
-          "description": "A task's brief, a comment's text, a done's evidence, a message's text."
-         }
-        },
-        "required": [
-         "kind",
-         "id",
-         "at",
-         "who",
-         "task_here",
-         "text"
-        ]
-       },
-       "description": "Oldest first: tasks made, then comments, dones and the person's messages, written there after the split; less what was put back before (device.put_back)."
-      }
-     },
-     "required": [
-      "board",
-      "split",
-      "items"
-     ]
-    }
-   },
-   "x-role": "owner",
-   "x-write": false,
-   "x-app-cache": false,
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    }
-   ],
-   "x-gates": [
-    "kind",
-    "node",
-    "board"
-   ],
-   "description": "On the master, for one of the owner's machines that was master and set its board aside unchanged when a newer master outranked it (Node.set_aside). That machine reads the board and this master compares it with its own: both are one board up to the point this board was restored from its copy, and from it each wrote its own rows from the same next ids, so nothing is merged by itself. Gate `kind`: the device is no Mac or server that joined; `node`: it is not linked to this master now; `board`: it keeps no board set aside, or that board shares no row with this one in its newest 20000 of a table."
-  },
-  {
-   "name": "device.put_back",
-   "summary": "Enter the items the owner picked from a set-aside board on this board, as new rows.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "device",
-     "required": true,
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "items",
-     "required": true,
-     "schema": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "properties": {
-        "kind": {
-         "type": "string",
-         "enum": [
-          "task",
-          "comment",
-          "done",
-          "say"
-         ]
-        },
-        "id": {
-         "type": "integer"
-        }
-       },
-       "required": [
-        "kind",
-        "id"
-       ]
-      },
-      "minItems": 1
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "type": "object",
-     "properties": {
-      "put": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "properties": {
-         "kind": {
-          "type": "string"
-         },
-         "id": {
-          "type": "integer"
-         },
-         "new_id": {
-          "type": "integer",
-          "description": "The row it is on this board: a task's id, a comment's id (a done comes back as a comment on its task), a message's id."
-         },
-         "why": {
-          "type": "string",
-          "description": "Why it was not put back."
-         }
-        },
-        "required": [
-         "kind",
-         "id"
-        ]
-       },
-       "description": "The items that went in, with the row each is now."
-      },
-      "refused": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "properties": {
-         "kind": {
-          "type": "string"
-         },
-         "id": {
-          "type": "integer"
-         },
-         "new_id": {
-          "type": "integer",
-          "description": "The row it is on this board: a task's id, a comment's id (a done comes back as a comment on its task), a message's id."
-         },
-         "why": {
-          "type": "string",
-          "description": "Why it was not put back."
-         }
-        },
-        "required": [
-         "kind",
-         "id"
-        ]
-       },
-       "description": "The items that did not, with why: one no longer listed (put back already), a comment or a done whose task is not on this board."
-      }
-     },
-     "required": [
-      "put",
-      "refused"
-     ]
-    }
-   },
-   "x-role": "owner",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "decided",
-    "label": "put back"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "x-gates": [
-    "kind",
-    "node",
-    "board"
-   ],
-   "description": "Each picked item of device.set_aside's list goes in as written there by its writer at its time, with a new id: a task as a draft for its owner (nobody is asked until it is queued), with its brief; a comment under its task; a done as a comment on its task that leads `Done on the set-aside board: ` and its evidence, the task's own state left as this board has it; a person's message as a message delivered and read. Tasks go first, so a comment picked with its task goes under the task it became. Each is kept as put back, and device.set_aside lists it no more."
   },
   {
    "name": "device.rename",

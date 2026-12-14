@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/handline/handline/go/data/asideboard"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -80,6 +81,8 @@ func newFork(t *testing.T) fork {
 
 const board = "n1:db.set-aside-1.sqlite"
 
+type Key = asideboard.Key
+
 func scan(t *testing.T, r *sql.Row, dest ...any) {
 	t.Helper()
 	if err := r.Scan(dest...); err != nil {
@@ -120,48 +123,80 @@ func TestASetAsideBoardListsWhatItWroteAfterTheSplit(t *testing.T) {
 	}
 }
 
-// A picked comment goes back under its task: the shared one by its own id, and one made after the split under the task it was put back
-// as; a row put back is not taken for a shared one though it keeps its writer and time.
-func TestPickedItemsGoBackUnderTheRightTask(t *testing.T) {
+// Everything the set-aside board wrote after the split goes back with no pick: the tasks as drafts, a comment under the task it was put
+// back as, a done as a comment on its task, a person's message delivered; a second run puts nothing back twice.
+func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 	f := newFork(t)
 	src := Local{DB: f.aside}
-	put, refused, err := PutBack(f.cur, src, board, []Pick{{KindComment, f.onLater}, {KindComment, f.sharedNote}})
+	put, refused, err := PutBack(f.cur, src, board)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(put) != 1 || put[0].ID != f.sharedNote || len(refused) != 1 || refused[0].ID != f.onLater {
-		t.Fatalf("put %+v, refused %+v: want only the comment on the shared task in", put, refused)
+	if len(put) != 6 || len(refused) != 0 || put[0].Kind != KindTask || put[1].Kind != KindTask {
+		t.Fatalf("put %+v, refused %+v: want both tasks first, then two comments, the done and the message", put, refused)
 	}
-	var task int64
-	var author, body string
-	var at float64
-	scan(t, f.cur.QueryRow("SELECT task_id, author, body, created_at FROM task_comments WHERE id = ?", put[0].NewID), &task, &author, &body, &at)
-	if task != f.shared || author != "a2" || body != "written on the old master" || at == 0 {
-		t.Fatalf("the comment put back is under T%d by %s: %q at %v", task, author, body, at)
-	}
-
-	put, refused, err = PutBack(f.cur, src, board, []Pick{{KindComment, f.onLater}, {KindTask, f.later}, {KindComment, f.sharedNote}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(put) != 2 || put[0].Kind != KindTask || len(refused) != 1 || refused[0].ID != f.sharedNote {
-		t.Fatalf("put %+v, refused %+v: want the task and its comment in, the comment put back before refused", put, refused)
+	newID := map[Key]int64{}
+	for _, r := range put {
+		newID[Key{Kind: r.Kind, ID: r.ID}] = r.NewID
 	}
 	var title, owner, opener string
-	scan(t, f.cur.QueryRow("SELECT title, owner, opened_by FROM tasks WHERE id = ? AND queued_at IS NULL", put[0].NewID), &title, &owner, &opener)
+	scan(t, f.cur.QueryRow("SELECT title, owner, opened_by FROM tasks WHERE id = ? AND queued_at IS NULL", newID[Key{Kind: KindTask, ID: f.later}]), &title, &owner, &opener)
 	if title != "made on the old master" || owner != "a3" || opener != "a2" {
 		t.Fatalf("the task put back is %q for %s by %s, want a draft as it was", title, owner, opener)
 	}
-	scan(t, f.cur.QueryRow("SELECT task_id FROM task_comments WHERE id = ?", put[1].NewID), &task)
-	if task != put[0].NewID {
-		t.Fatalf("the new task's comment went under T%d, want the task it was put back as, T%d", task, put[0].NewID)
+	var task int64
+	scan(t, f.cur.QueryRow("SELECT task_id FROM task_comments WHERE id = ?", newID[Key{Kind: KindComment, ID: f.onLater}]), &task)
+	if task != newID[Key{Kind: KindTask, ID: f.later}] {
+		t.Fatalf("the new task's comment went under T%d, want the task it was put back as", task)
 	}
-	l, err := List(f.cur, src, board)
+	scan(t, f.cur.QueryRow("SELECT task_id FROM task_comments WHERE id = ?", newID[Key{Kind: KindComment, ID: f.sharedNote}]), &task)
+	if task != f.shared {
+		t.Fatalf("the shared task's comment went under T%d, want T%d", task, f.shared)
+	}
+	var body string
+	scan(t, f.cur.QueryRow("SELECT task_id, body FROM task_comments WHERE id = ?", newID[Key{Kind: KindDone, ID: f.shared}]), &task, &body)
+	if task != f.shared || body != DoneText+"abc123" {
+		t.Fatalf("the done went back as %q on T%d", body, task)
+	}
+	var state string
+	scan(t, f.cur.QueryRow("SELECT body, state FROM requests WHERE id = ?", newID[Key{Kind: KindSay, ID: f.say}]), &body, &state)
+	if body != "said after" || state != db.Landed {
+		t.Fatalf("the message went back as %q, %s", body, state)
+	}
+
+	count := func() (n int) {
+		scan(t, f.cur.QueryRow("SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM task_comments) + (SELECT COUNT(*) FROM requests)"), &n)
+		return n
+	}
+	before := count()
+	if put, refused, err = PutBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 || count() != before {
+		t.Fatalf("a second run put %+v, refused %+v (%v): want nothing", put, refused, err)
+	}
+	r, ok, err := asideboard.RecordOf(f.cur, "n1")
+	if err != nil || !ok || r.Tasks != 2 || r.Comments != 2 || r.Dones != 1 || r.Says != 1 ||
+		fmt.Sprint(r.TaskIDs) != fmt.Sprint([]int64{newID[Key{Kind: KindTask, ID: f.later}], newID[Key{Kind: KindTask, ID: f.later + 1}]}) || r.At == 0 {
+		t.Fatalf("the record is %+v (%v, %v)", r, ok, err)
+	}
+}
+
+// A comment whose task is not on this board (here its task was refused before) is refused once, and kept so: the next run asks nothing.
+func TestACommentWithNoTaskIsRefusedOnce(t *testing.T) {
+	f := newFork(t)
+	src := Local{DB: f.aside}
+	if _, err := asideboard.KeepPutBack(f.cur, board, Key{Kind: KindTask, ID: f.later}, 0); err != nil {
+		t.Fatal(err)
+	}
+	put, refused, err := PutBack(f.cur, src, board)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The task put back took the id the next one has on the set-aside board, with the same writer and time: it is no shared row.
-	if put[0].NewID != f.later+1 || len(l.Items) != 3 || l.Items[0].ID != f.later+1 || l.Items[1].Kind != KindDone || l.Items[2].Kind != KindSay {
-		t.Fatalf("after the put-backs (task as T%d) the listing is %+v, want the next task, the done and the message left", put[0].NewID, l.Items)
+	if len(refused) != 1 || refused[0].Kind != KindComment || refused[0].ID != f.onLater || len(put) != 4 {
+		t.Fatalf("put %+v, refused %+v: want the comment on the refused task refused alone", put, refused)
+	}
+	if put, refused, err = PutBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 {
+		t.Fatalf("a second run put %+v, refused %+v (%v): want the refused comment not asked again", put, refused, err)
+	}
+	if r, _, _ := asideboard.RecordOf(f.cur, "n1"); r.Tasks != 1 || r.Comments != 1 {
+		t.Fatalf("a refused item is not counted: %+v", r)
 	}
 }

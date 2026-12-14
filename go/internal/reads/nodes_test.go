@@ -31,9 +31,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"set_aside":null,"version":null,"app":null,"updating":false,"move_offer":false`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"set_aside":null,"put_back":null,"version":null,"app":null,"updating":false,"move_offer":false`
 	}
-	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null,"updating":false,"move_offer":false`
+	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"set_aside":null,"put_back":null,"version":"` + version.Sha + `","app":null,"updating":false,"move_offer":false`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","update":null,"master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
@@ -78,6 +78,28 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	b, _ = json.Marshal(v)
 	if strings.Count(string(b), `"mem_pct":93`) != 1 || strings.Count(string(b), `"mem_pct":null`) != 3 {
 		t.Fatalf("a machine's memory in use is its own row's: %s", b)
+	}
+}
+
+// A machine's row carries what went back from its newest board put back: when, the count of each kind and the tasks it became; a refused
+// item and an older board's items are not counted.
+func TestNodeStatusSaysWhatWentBackFromAMachinesBoard(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 0), ('bbbbb', 1, 60, 0)")
+	run(t, e, "INSERT INTO put_back(board, kind, aside_id, new_id, at) VALUES"+
+		"('bbbb:db.set-aside-1.sqlite', 'task', 1, 11, 100), ('bbbb:db.set-aside-1.sqlite', 'comment', 2, 30, 100),"+
+		"('bbbb:db.set-aside-2.sqlite', 'task', 5, 14, 200), ('bbbb:db.set-aside-2.sqlite', 'task', 4, 13, 200),"+
+		"('bbbb:db.set-aside-2.sqlite', 'comment', 6, 31, 200), ('bbbb:db.set-aside-2.sqlite', 'comment', 7, 0, 200),"+
+		"('bbbb:db.set-aside-2.sqlite', 'done', 3, 32, 210), ('bbbb:db.set-aside-2.sqlite', 'say', 9, 40, 210)")
+	v, err := e.nodeStatus(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(v)
+	want := `"put_back":{"at":"1970-01-01T00:03:30Z","comments":1,"dones":1,"messages":1,"task_ids":[13,14],"tasks":2}`
+	if strings.Count(string(b), want) != 1 || strings.Count(string(b), `"put_back":null`) != 1 {
+		t.Fatalf("want bbbb's newest board put back on its row alone: %s", b)
 	}
 }
 

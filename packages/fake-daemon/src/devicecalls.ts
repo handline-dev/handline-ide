@@ -1,10 +1,9 @@
 // The fake daemon's device writes: update, make master, rename and revoke, on the devices and lent machines the admin surface keeps.
 import type { Device } from '@handline/contract';
-import { Failure, badRequest, invalidParams, refused } from '#src/errors.ts';
+import { Failure, badRequest, refused } from '#src/errors.ts';
 import type { Lent } from '#src/nodelacks.ts';
 import { OWNER } from '#src/names.ts';
 import type { FakePairing } from '#src/pairing.ts';
-import type { FakeSetAside } from '#src/setaside.ts';
 
 type Accepted = (said: string) => unknown;
 
@@ -14,13 +13,12 @@ export type DeviceHost = {
   devices: Device[];
   lent: Map<string, { node: string; row: Lent }>;
   pairing: FakePairing;
-  asides: FakeSetAside;
   accepted: Accepted;
   /** device.update's cluster update of the lent machine. */
   update: (n: { node: string; row: Lent }) => void;
 };
 
-/** device.update, device.make_master, device.set_aside, device.put_back, device.rename and device.revoke. */
+/** device.update, device.make_master, device.rename and device.revoke. */
 export function deviceCall(host: DeviceHost, method: string, p: Record<string, unknown>): unknown {
   const { accepted } = host;
   switch (method) {
@@ -40,15 +38,6 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this master now' });
       // The fake keeps its master: a move is the daemon's, tested in clustertest.
       return accepted('Taking over.');
-    }
-    case 'device.set_aside':
-    case 'device.put_back': {
-      if (method === 'device.put_back' && (!Array.isArray(p.items) || p.items.length === 0))
-        throw invalidParams('items is a list of {kind, id}', 'items');
-      const n = host.lent.get(String(p.device));
-      if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined keeps a board set aside' });
-      if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this master now' });
-      return method === 'device.set_aside' ? host.asides.list(String(p.device)) : host.asides.putBack(String(p.device), p.items);
     }
     case 'device.rename': {
       const name = String(p.name ?? '').trim();

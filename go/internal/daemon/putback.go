@@ -1,15 +1,18 @@
 package daemon
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/handline/handline/go/data/asideboard"
 	"github.com/handline/handline/go/internal/setaside"
 	"github.com/handline/handline/go/protocol/rpc"
 )
+
+// putBackEvery is how often the master looks for a linked machine whose heartbeat says it keeps a board set aside.
+const putBackEvery = 30 * time.Second
 
 // linkSource is the board a runner set aside, read over its link (runner.set_aside).
 type linkSource struct {
@@ -42,58 +45,61 @@ func (l *linkSource) Dones(since, after int64, limit int) ([]setaside.Row, error
 	return l.ask(map[string]any{"table": asideboard.Dones, "since": since, "after": after, "limit": limit})
 }
 
-// asideOf is the set-aside board of device's machine, over its link, and the name put_back keeps it by: its node and file.
-func (d *Daemon) asideOf(p map[string]any) (*linkSource, string, error) {
-	device, ok := p["device"].(string)
-	if !ok {
-		return nil, "", rpc.BadRequestError("device is a string", "device", rpc.InvalidParams)
+// putBackLoop puts back, on this board, what a linked machine's set-aside board holds that this board lacks, while its heartbeat says
+// it keeps one. A board is read again only after this daemon restarts or the machine sets another aside: it does not change.
+func (d *Daemon) putBackLoop() {
+	defer d.wg.Done()
+	t := time.NewTicker(putBackEvery)
+	defer t.Stop()
+	settled := map[string]bool{} // node@since
+	for {
+		select {
+		case <-d.stop:
+			return
+		case <-t.C:
+		}
+		for _, node := range d.nodes.Linked() {
+			b, _, ok := d.nodes.Heard(node)
+			if !ok || b.SetAside == nil {
+				continue
+			}
+			key := fmt.Sprintf("%s@%d", node, b.SetAside.Since)
+			if settled[key] {
+				continue
+			}
+			settled[key] = d.putBackFrom(node, func(method string, p map[string]any) (map[string]any, error) {
+				return d.nodes.Call(node, method, p)
+			})
+		}
 	}
-	node, err := d.nodeOfDevice(device)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", rpc.Refused("only a Mac or a server that joined keeps a board set aside", "kind", "")
-	} else if err != nil {
-		return nil, "", fmt.Errorf("the node of device %s: %w", device, err)
-	}
-	if _, err := d.nodes.Runner(node); err != nil {
-		return nil, "", rpc.Refused("it is not linked to this master now", "node", "")
-	}
-	src := &linkSource{call: func(method string, p map[string]any) (map[string]any, error) { return d.nodes.Call(node, method, p) }}
-	if _, err := src.Rows(setaside.Tasks, 0, 1); err != nil { // names the board, or refuses when there is none
-		return nil, "", err
-	}
-	return src, node + ":" + src.board, nil
 }
 
-// setAsideList is device.set_aside: what the board that device's machine set aside holds that this board lacks.
-func (d *Daemon) setAsideList(_ *rpc.Conn, p map[string]any) (any, error) {
-	src, board, err := d.asideOf(p)
-	if err != nil {
-		return nil, err
-	}
-	l, err := setaside.List(d.db, src, board)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"board": src.board, "split": l.Split, "items": l.Items}, nil
-}
-
-// putBack is device.put_back: the picked items of that board entered on this one.
-func (d *Daemon) putBack(_ *rpc.Conn, p map[string]any) (any, error) {
-	var picks []setaside.Pick
-	b, err := json.Marshal(p["items"])
+// putBackFrom puts back every item of node's set-aside board, read over call, and tells nodes.changed when one went in; true once
+// nothing is left to try there. The board is read before this board's writes are entered, so a slow link holds no handover.
+func (d *Daemon) putBackFrom(node string, call func(method string, p map[string]any) (map[string]any, error)) bool {
+	src := &linkSource{call: call}
+	var l setaside.Listing
+	var put, refused []setaside.Result
+	_, err := src.Rows(setaside.Tasks, 0, 1) // names the board
+	board := node + ":" + src.board
 	if err == nil {
-		err = json.Unmarshal(b, &picks)
+		l, err = setaside.List(d.db, src, board)
 	}
-	if err != nil || len(picks) == 0 {
-		return nil, rpc.BadRequestError("items is a list of {kind, id}", "items", rpc.InvalidParams)
+	if err == nil && len(l.Items) > 0 {
+		if d.master.writes.Enter() != nil {
+			return false
+		}
+		put, refused, err = setaside.PutBackListed(d.db, board, l)
+		d.master.writes.Leave()
 	}
-	src, board, err := d.asideOf(p)
+	if len(put) > 0 {
+		d.cfg.Log("  put back from %s's set-aside board %s: %d items, %d refused", node, src.board, len(put), len(refused))
+		d.nodesChanged()
+	}
 	if err != nil {
-		return nil, err
+		d.cfg.Log("  put back from %s: %v", node, err)
+		var re *rpc.Error // a refusal (no board there, or not a copy of this one) is its answer
+		return errors.As(err, &re) && re.Code == "refused"
 	}
-	put, refused, err := setaside.PutBack(d.db, src, board, picks)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"put": put, "refused": refused}, nil
+	return true
 }

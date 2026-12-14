@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"sort"
 
 	"github.com/handline/handline/go/data/asideboard"
 	"github.com/handline/handline/go/data/db"
@@ -12,13 +11,7 @@ import (
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
-// Pick is an item the owner picked to put back: its kind and its id on the set-aside board.
-type Pick struct {
-	Kind string `json:"kind"`
-	ID   int64  `json:"id"`
-}
-
-// Result is what became of a pick: the row it is on this board, or why it was not put back.
+// Result is what became of an item: the row it is on this board, or why it was not put back.
 type Result struct {
 	Kind  string `json:"kind"`
 	ID    int64  `json:"id"`
@@ -29,47 +22,41 @@ type Result struct {
 // DoneText leads a done put back, which comes back as a comment on its task: the task's state stays the current board's own.
 const DoneText = "Done on the set-aside board: "
 
-// PutBack enters the picks on cur as new rows, each as written there by its writer at its time: a task as a draft for its owner (nobody
-// is asked until it is queued), a comment under its task, a done as a comment on its task, a person's message as a message delivered
-// and read. Tasks go first, so a comment picked with its task goes under the task it became; a comment or a done whose task is not on
-// this board is not put back. Each pick is its own write, kept in put_back.
-func PutBack(cur *sql.DB, src Source, board string, picks []Pick) (put, refused []Result, err error) {
+// PutBack enters every item List finds on cur as new rows, each as written there by its writer at its time: a task as a draft for its
+// owner (nobody is asked until it is queued), a comment under its task, a done as a comment on its task, a person's message as a message
+// delivered and read. Tasks go first, so a comment goes under the task it became; a comment or a done whose task is not on this board is
+// refused. Each item is its own write, kept in put_back; a refused one is kept there with no row, so it is not tried again.
+func PutBack(cur *sql.DB, src Source, board string) (put, refused []Result, err error) {
 	l, err := List(cur, src, board)
 	if err != nil {
 		return nil, nil, err
 	}
-	items := map[asideboard.Key]Item{}
-	for _, it := range l.Items {
-		items[asideboard.Key{Kind: it.Kind, ID: it.ID}] = it
-	}
-	picks = append([]Pick(nil), picks...)
-	sort.SliceStable(picks, func(i, j int) bool { return picks[i].Kind == KindTask && picks[j].Kind != KindTask })
+	return PutBackListed(cur, board, l)
+}
+
+// PutBackListed is PutBack of l, what List found on board: it writes only cur, so a caller can hold its writes for it alone.
+func PutBackListed(cur *sql.DB, board string, l Listing) (put, refused []Result, err error) {
 	became := map[int64]int64{} // a task put back by this call: its new id
 	put, refused = []Result{}, []Result{}
-	for _, p := range picks {
-		r := Result{Kind: p.Kind, ID: p.ID}
-		it, ok := items[asideboard.Key{Kind: p.Kind, ID: p.ID}]
-		if !ok {
-			r.Why = "not on that board after the split, or put back already"
-			refused = append(refused, r)
-			continue
-		}
-		delete(items, asideboard.Key{Kind: p.Kind, ID: p.ID})
+	for _, it := range l.Items {
+		r := Result{Kind: it.Kind, ID: it.ID}
 		task := it.TaskHere
 		if id, ok := became[it.Task]; ok && task == nil {
 			task = &id
 		}
 		if it.Kind != KindTask && it.Kind != KindSay && task == nil {
-			r.Why = "its task is not on this board: put the task back first"
-			refused = append(refused, r)
-			continue
-		}
-		if r.NewID, err = enter(cur, board, it, task); errors.As(err, new(*rpc.Error)) {
+			r.Why = "its task is not on this board"
+		} else if r.NewID, err = enter(cur, board, it, task); errors.As(err, new(*rpc.Error)) {
 			r.Why = err.Error()
-			refused = append(refused, r)
-			continue
 		} else if err != nil {
 			return put, refused, err
+		}
+		if r.Why != "" {
+			if _, err := asideboard.KeepPutBack(cur, board, asideboard.Key{Kind: it.Kind, ID: it.ID}, 0); err != nil {
+				return put, refused, err
+			}
+			refused = append(refused, r)
+			continue
 		}
 		if it.Kind == KindTask {
 			became[it.ID] = r.NewID
