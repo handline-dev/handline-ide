@@ -78,7 +78,11 @@ func (e *Env) addAccount(c *rpc.Conn, p map[string]any, vendor string, links []t
 			return nil, badParam("account is the new account's name", "account")
 		}
 	}
-	accts := team.Accounts{Home: e.Home}
+	me := member(c)
+	if me == none {
+		return nil, refused("an account is kept for a person, and this caller is none", "role")
+	}
+	accts := team.Accounts{Home: e.Home, Owner: me}
 	var err error
 	if named {
 		_, err = accts.Add(acct, vendor, links...)

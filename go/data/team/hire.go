@@ -8,3 +8,10 @@ func MayHireOn(q db.Q, person, machine string) (mine, hasAccount bool, err error
 		EXISTS(SELECT 1 FROM accounts WHERE owner = ?)`, machine, person, person).Scan(&mine, &hasAccount)
 	return mine, hasAccount, err
 }
+
+// KeptFor is whether account acct is kept for person: only their agents use it, and only they log it in.
+func KeptFor(q db.Q, acct, person string) (bool, error) {
+	var kept bool
+	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM accounts WHERE name = ? AND owner = ?)", acct, person).Scan(&kept)
+	return kept, err
+}

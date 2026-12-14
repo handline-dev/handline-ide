@@ -50,6 +50,8 @@ func (r *Refusal) Error() string { return r.Reason }
 type Login struct {
 	ID    string
 	State string
+	// Account is the account the login is for, given by ByID.
+	Account string
 	// Machine is the node the login runs on, "" for this one.
 	Machine string
 	URL     string // while waiting
@@ -538,7 +540,7 @@ func (m *Manager) ByID(id string) (Login, bool) {
 	if r == nil {
 		return Login{}, false
 	}
-	return Login{ID: r.id, State: r.state, Machine: r.node, URL: r.url, DeviceCode: r.deviceCode, Reason: r.reason}, true
+	return Login{ID: r.id, State: r.state, Account: r.account, Machine: r.node, URL: r.url, DeviceCode: r.deviceCode, Reason: r.reason}, true
 }
 
 // Close kills every login still running: a daemon restart ends the children it started.
