@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -143,7 +144,7 @@ func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 	again := rpcAs(owner, "person.invite", `{"request_id":"inv"}`)["result"].(map[string]any)
 	link, _ := inv["link"].(string)
 	if inv["person"] != "p2" || again["person"] != "p2" || again["link"] == link || !strings.HasPrefix(link, JoinPage) ||
-		!strings.Contains(link, "#") || !strings.Contains(link, "from=Sam+Lee") || inv["expires_at"] == nil {
+		!strings.Contains(link, "#") || !strings.Contains(link, "from=Sam+Lee") || !strings.Contains(link, "role=member") || inv["expires_at"] == nil {
 		t.Fatalf("invite %v, its retry %v", inv, again)
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
@@ -175,6 +176,11 @@ func TestOnlyAnOwnerReadsAPendingInviteLink(t *testing.T) {
 	}
 	if r := rpcAs(owner, "person.remove", `{"person":"p2","request_id":"rm"}`); r["result"] == nil || accountsrv.InviteLink(d.cfg.Home, "p2") != "" {
 		t.Fatalf("remove %v left the invite link kept", r)
+	}
+	inv := rpcAs(owner, "person.invite", `{"role":"owner","request_id":"inv-owner"}`)["result"].(map[string]any)
+	u, _ := url.Parse(inv["link"].(string))
+	if q, err := url.ParseQuery(u.Fragment); err != nil || q.Get("role") != "owner" {
+		t.Fatalf("an owner invite %v does not name its role", inv)
 	}
 }
 
