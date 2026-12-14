@@ -491,8 +491,6 @@ export type SettingsValues = {
   compact_now_stops_turn?: boolean;
   /** Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one. */
   no_silence_reminder?: boolean;
-  /** Before an agent's next task, when it is unrelated to the task the agent just closed (not the same task, not the same parent, neither the other's parent, not begun in this session), the agent writes its handoff note and starts a new session, and the task is delivered there. Off: one session runs on across tasks. Per agent with `agent`: that agent's own switch, over the global one. */
-  fresh_after_task?: boolean;
   /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. */
   lean_prompt?: boolean;
   /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. */
@@ -601,8 +599,6 @@ export type SettingsChanges = {
   compact_now_stops_turn?: boolean | null;
   /** Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   no_silence_reminder?: boolean | null;
-  /** Before an agent's next task, when it is unrelated to the task the agent just closed (not the same task, not the same parent, neither the other's parent, not begun in this session), the agent writes its handoff note and starts a new session, and the task is delivered there. Off: one session runs on across tasks. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
-  fresh_after_task?: boolean | null;
   /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   lean_prompt?: boolean | null;
   /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. null removes the key (back to the default). */

@@ -6,12 +6,12 @@ import (
 
 // Why a closed agent's wake starts a new session though one was recorded.
 const (
-	freshRestart  = "restart_fresh"    // a restart that asked for a new conversation
-	freshHandoff  = "handoff_owed"     // a close while its handoff's note wait counted
-	freshContext  = "context_full"     // the closed session is at the agent's context limit
-	freshNextTask = "fresh_after_task" // woken for a task unrelated to the one it closed
-	freshTooBig   = "too_big_to_read"  // its cache cannot serve the resume and its context is past ResumeMaxContext
-	freshTool     = "tool_changed"     // its tool changed since: a session is never resumed across tools
+	freshRestart  = "restart_fresh"   // a restart that asked for a new conversation
+	freshHandoff  = "handoff_owed"    // a close while its handoff's note wait counted
+	freshContext  = "context_full"    // the closed session is at the agent's context limit
+	freshNextTask = "next_task"       // woken for a task its session does not go on into
+	freshTooBig   = "too_big_to_read" // its cache cannot serve the resume and its context is past ResumeMaxContext
+	freshTool     = "tool_changed"    // its tool changed since: a session is never resumed across tools
 )
 
 // start is how a closed agent's wake begins: Session is the session it closed with, resumed when Why is "", else the one its handoff
@@ -68,7 +68,7 @@ func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, re
 	case s.Session == "":
 	case m.Handoff.ContextFull(m.Q, agent, s.Session):
 		s.Why, s.Cause = freshContext, "context_full"
-	case !warm && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent)):
+	case !warm && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent, m.cacheExpiredAt(agent, s.Session, m.now()))):
 		s.Why = freshNextTask
 	case !warm && m.cacheExpiredAt(agent, s.Session, m.now()) && m.carried(agent, s.Session) == "":
 		s.Why = freshTooBig
@@ -88,7 +88,7 @@ func (m *Manager) takeFresh(agent string, row *db.AgentState, s start) (*db.Agen
 	case s.Session == "":
 		return row, ""
 	case s.Why == freshNextTask:
-		m.Log("  %s: starts a fresh session for its next task, unrelated to the one it closed", agent)
+		m.Log("  %s: starts a fresh session for its next task, which its session did not work", agent)
 	}
 	m.freshFrom(agent, s.Session)
 	return must(db.GetAgentState(m.Q, agent)), ""

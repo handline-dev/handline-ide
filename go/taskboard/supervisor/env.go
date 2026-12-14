@@ -28,7 +28,7 @@ type Env struct {
 	Sleep func(time.Duration)
 	// LoadHeld is why the machine's load holds new work for an agent, "" when it does not (loadgate); nil holds nothing.
 	LoadHeld func(agent string) string
-	// FreshHeld is whether request rid, a task for agent, waits for the new session agent starts before it (fresh_after_task). Nil
+	// FreshHeld is whether request rid, a task for agent, waits for the new session agent starts before it. Nil
 	// is never.
 	FreshHeld func(q db.Q, agent string, rid int64) (bool, error)
 	// Paused is why new work starts nowhere (package pause: the hold, or no device On), "" when it can; nil is never. It holds a message

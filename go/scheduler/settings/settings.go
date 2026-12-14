@@ -74,10 +74,6 @@ const CompactNowStopsKey = "compact_now_stops_turn"
 // next start. Global and per agent; off by default.
 const NoSilenceReminderKey = "no_silence_reminder"
 
-// FreshAfterTaskKey: before an agent's next task, when it is unrelated to the task the agent just closed, the agent writes its note and
-// starts a new session, which the task goes to. Global and per agent; off by default.
-const FreshAfterTaskKey = states.FreshAfterTaskKey
-
 // LeanPromptKey: an agent's CLI leaves out of its fixed prompt the tools and skills no agent uses (the vendor names them); a session
 // takes it at its next start, a resume included. Global and per agent; off by default.
 const LeanPromptKey = "lean_prompt"

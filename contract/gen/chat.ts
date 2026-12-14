@@ -515,7 +515,7 @@ export interface ChatMethods {
       /** What the agent does to close it: the reply that answers it, or for a task the hand-on and done commands. */
       how_to_close: string;
     } | null;
-    /** The task at the head of an agent's queue when it waits for a new session the agent starts before it (fresh_after_task): not shown as the head, so it is taken up in that session; absent otherwise. */
+    /** The task at the head of an agent's queue when it waits for a new session the agent starts before it: not shown as the head, so it is taken up in that session; absent otherwise. */
     fresh_held?: {
       id: number;
       name: string;

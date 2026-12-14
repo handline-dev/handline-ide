@@ -64,7 +64,7 @@ var settingKinds = map[string]byte{
 	"handoff_note": 'b', "park_timeout_s": 'i', "sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
 	"mcp_config": 's', "schedules": 's', "account": 's', "ignore_cache_expiry": 'b',
 	"bg_grace_s": 'i', "notice_digest_s": 'i', "handoff_prompt": 's',
-	"fresh_after_task": 'b', "account_split": 's', "block_screen_capture": 'b',
+	"account_split": 's', "block_screen_capture": 'b',
 	"session_mode":           's',
 	"move_background_wait_s": 'i',
 	"compact_at_task_end":    'b', "compact_now_stops_turn": 'b', "no_silence_reminder": 'b',
