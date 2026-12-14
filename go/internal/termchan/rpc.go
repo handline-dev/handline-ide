@@ -219,6 +219,28 @@ func (e *Env) watchRefusal(c *rpc.Conn, agent string) error {
 	return requestref.SessionRefusal(e.DB, requestref.Viewer(c), agent)
 }
 
+// viewSeat is params with its agent turned into the seat of it the caller of c watches (requestref.ViewSeat): a person's own seat of
+// another person's agent, which has no terminal while they have no seat of it yet.
+func (e *Env) viewSeat(c *rpc.Conn, params map[string]any) (map[string]any, error) {
+	agent, _ := params["agent"].(string)
+	if agent == "" || params["terminal"] != nil { // handleOf refuses both
+		return params, nil
+	}
+	seat, err := requestref.ViewSeat(e.DB, requestref.Viewer(c), agent)
+	if err != nil {
+		return nil, err
+	}
+	if seat == "" {
+		return nil, notFound(agent+" has no terminal", "terminal", agent)
+	}
+	out := make(map[string]any, len(params))
+	for k, v := range params {
+		out[k] = v
+	}
+	out["agent"] = seat
+	return out, nil
+}
+
 func has(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -313,6 +335,10 @@ func (e *Env) attach(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	format, err := formatParam(params)
+	if err != nil {
+		return nil, err
+	}
+	params, err = e.viewSeat(c, params)
 	if err != nil {
 		return nil, err
 	}

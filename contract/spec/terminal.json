@@ -384,7 +384,7 @@
     "owner",
     "unsupported"
    ],
-   "description": "A connection has at most one attach per terminal and format: attaching a terminal and format the connection already watches replaces that attach, accepted and never refused (no notice of the old one follows the reply; the reply is a fresh snapshot, and the new attach's counter starts at its seq). An attach in the other format is independent, with its own counter. A client that wants more than one view of one terminal and format shares one attach. With agent, an agent that has no terminal, a structured agent among them, is not_found (terminal). With terminal, a handle no agent has is watched while the host lists it (it has no input holder, so terminal.input and terminal.resize refuse it); one the host does not list is not_found."
+   "description": "A connection has at most one attach per terminal and format: attaching a terminal and format the connection already watches replaces that attach, accepted and never refused (no notice of the old one follows the reply; the reply is a fresh snapshot, and the new attach's counter starts at its seq). An attach in the other format is independent, with its own counter. A client that wants more than one view of one terminal and format shares one attach. With agent, a person attaches the terminal of their own seat of another person's agent, not_found (terminal) while they have no seat of it; an agent that has no terminal, a structured agent among them, is not_found (terminal). With terminal, the terminal of another person's agent or seat is refused (gate owner), and a handle no agent has is watched while the host lists it (it has no input holder, so terminal.input and terminal.resize refuse it); one the host does not list is not_found."
   },
   {
    "name": "terminal.history",
@@ -461,7 +461,7 @@
   },
   {
    "name": "terminal.resize",
-   "summary": "Resize, never under 80 by 24: the input holder's while there is one, any attached connection's while there is none. A person resizes only the terminal of an agent they own, and one no agent has only as the owner (gate owner, role).",
+   "summary": "Resize, never under 80 by 24: the input holder's while there is one, any attached connection's while there is none. A person resizes only the terminal of their own seat of an agent (an agent they own is its own seat), and one no agent has only as the owner (gate owner, role).",
    "description": "While a person holds the input, only they resize, and the size from before their first resize is restored when they leave; anyone else is refused, gate `input_holder`, and scales its own view. While nobody holds it (the daemon's own hold included), any connection that has the terminal attached, in any format, may resize it to at least 80 columns by 24 rows, and the last resize wins; when the last attach goes and nobody holds the input, the size from before the first of these resizes is restored. From a connection that has not attached it, the resize is refused, gate `input_holder`. Under 80 by 24 any resize is refused, the holder's included, gate `input_holder`, and the caller keeps its grid and scales its own view: the daemon reads the screen line by line, and narrower, Claude Code wraps a dialog's footer and options so the daemon no longer recognises the dialog. Every attach is told of the change: a `resize` notice for text and styled, a `snapshot` notice, reason `resize`, for bytes. A handle no agent has is never resized.",
    "paramStructure": "by-name",
    "params": [
@@ -523,7 +523,7 @@
   },
   {
    "name": "terminal.input",
-   "summary": "Raw keystrokes or pasted bytes into the terminal, from the input holder only. A person types only into the terminal of an agent they own, and into one no agent has only as the owner (gate owner, role).",
+   "summary": "Raw keystrokes or pasted bytes into the terminal, from the input holder only. A person types only into the terminal of their own seat of an agent (an agent they own is its own seat), and into one no agent has only as the owner (gate owner, role).",
    "paramStructure": "by-name",
    "params": [
     {
