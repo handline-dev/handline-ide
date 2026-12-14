@@ -1,0 +1,14 @@
+// The master's sign-in for Connect a device and Add person: in the desktop app, through the system browser and the shell's loopback
+// listener, so no code shows; in a browser or on a phone, a device code.
+import { useSignIn, type Provider } from '@handline/app-data';
+import { shell } from '#src/shell.ts';
+
+const browserCode = async (p: Provider): Promise<string> => {
+  const r = await shell()!.browserSignIn!(p);
+  if (!r.ok) throw new Error(r.message);
+  return r.code;
+};
+
+export function useMasterSignIn() {
+  return useSignIn(shell()?.browserSignIn ? { browserCode } : {});
+}

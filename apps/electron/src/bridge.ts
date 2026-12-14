@@ -30,6 +30,7 @@ export const CHANNELS = {
   joinCluster: 'handline:joinCluster',
   inviteSignIn: 'handline:inviteSignIn',
   inviteDecline: 'handline:inviteDecline',
+  browserSignIn: 'handline:browserSignIn',
   leaveCluster: 'handline:leaveCluster',
   promoteCluster: 'handline:promoteCluster',
   update: 'handline:update',
@@ -140,6 +141,8 @@ export interface ClusterDeps {
   join(i: OfferInput): Promise<ShellCluster>;
   /** An invite link's sign-in: the email kept for it, else with a provider a new browser sign-in; '' with neither. */
   signIn(link: string, provider?: 'google' | 'github'): Promise<string>;
+  /** A browser sign-in at the own master's account server with `provider`: the one-time code it comes back with. */
+  browserCode(provider: 'google' | 'github'): Promise<string>;
   /** Drops an invite this Mac signed in for but did not join: the sign-in kept for it goes. */
   decline(link: string): Promise<void>;
   /** Leaves that cluster; rejects with a sentence when it cannot. */
@@ -188,6 +191,15 @@ export class ClusterCalls {
       return bad("inviteSignIn takes { link, provider?: 'google' | 'github' }");
     try {
       return { ok: true, email: await this.d.signIn(link, provider) };
+    } catch (err) {
+      return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  async browserCode(e: Sender, arg: unknown): Promise<{ ok: true; code: string } | Fail<'bad_request' | 'cannot_sign_in'>> {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    if (arg !== 'google' && arg !== 'github') return bad("browserSignIn takes 'google' or 'github'");
+    try {
+      return { ok: true, code: await this.d.browserCode(arg) };
     } catch (err) {
       return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
     }

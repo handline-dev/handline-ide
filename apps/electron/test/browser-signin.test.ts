@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { browserSignIn } from '#src/browser-signin.ts';
-import { inviteId, inviteOf, signedInAs } from '#src/invite.ts';
+import { inviteId, inviteOf, ownServer, signedInAs } from '#src/invite.ts';
 
 /** Opens the browser as the account server would send it back: to redirect_uri with `back`'s query and the state (or `state`). */
 const comeBack = (back: Record<string, string>, state?: string) => async (url: string) => {
@@ -50,4 +50,11 @@ test('an invite link reads its ticket and account server; anything else is no in
   assert.match(inviteId({ ticket: 'tk1', server: '' }), /^[0-9a-f]{8}$/);
   assert.equal(signedInAs('signed in as mina.k@example.com\n'), 'mina.k@example.com');
   assert.equal(signedInAs('something else\n'), '');
+});
+
+test("the own master signs in at $HANDLINE_ACCOUNT_SERVER when it is safe to send a browser to, else at Handline's own", () => {
+  assert.equal(ownServer(undefined), 'https://api.handline.dev');
+  assert.equal(ownServer('https://staging.example'), 'https://staging.example');
+  assert.equal(ownServer('http://127.0.0.1:9'), 'http://127.0.0.1:9');
+  assert.equal(ownServer('http://evil.example'), 'https://api.handline.dev');
 });

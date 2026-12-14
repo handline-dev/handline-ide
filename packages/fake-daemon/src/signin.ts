@@ -1,5 +1,5 @@
 // The fake master's sign-in at the account server: signin.start answers a device code, which the fake approves by itself after a few
-// seconds, as a person would on the account server's page; signin.status with wait_s answers once that moves. Signed in, pairing links
+// seconds, as a person would on the account server's page, and a browser sign-in's code at once; signin.status with wait_s answers once that moves. Signed in, pairing links
 // carry the relay (pairing.ts).
 import { Later } from '#src/conn.ts';
 import { invalidParams } from '#src/errors.ts';
@@ -31,7 +31,7 @@ export class FakeSignIn {
       case 'signin.status':
         return this.wait(p.wait_s);
       case 'signin.start':
-        return this.start();
+        return this.start(p.code);
       case 'signin.out':
         this.set(false);
         return accepted();
@@ -54,7 +54,8 @@ export class FakeSignIn {
     );
   }
 
-  private start(): unknown {
+  private start(code: unknown): unknown {
+    if (typeof code === 'string' && code) this.set(true);
     if (this.signedIn || this.pending) return this.status();
     this.pending = {
       user_code: 'FECQ-UKDE',

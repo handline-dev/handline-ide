@@ -1,5 +1,6 @@
 // The master's sign-in at the account server, which a device on another network needs: Connect a device asks for it once. Sign in starts a
-// device code, opens its page in the browser (Google or GitHub there), and follows signin.status until the person approves it.
+// device code, opens its page in the browser (Google or GitHub there), and follows signin.status until the person approves it. Where the
+// page has a shell that signs in through the browser itself (`browserCode`), the code it comes back with goes to signin.start instead.
 import { useStore } from '@handline/app-react';
 import type { Methods } from '@handline/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -22,7 +23,10 @@ const SIGNED_IN: Status = { signed_in: true, email: null, owner: false, pending:
 
 const stateOf = (s: Status | null): SignInState => (!s ? 'checking' : s.signed_in ? 'in' : s.pending ? 'waiting' : 'out');
 
-export function useSignIn() {
+export type Provider = 'google' | 'github';
+
+/** `browserCode` signs in with a provider in the system browser and resolves its one-time code; without it, a device code. */
+export function useSignIn(o: { browserCode?: (p: Provider) => Promise<string> } = {}) {
   const store = useStore();
   const start = useWrite('signin.start');
   const qc = useQueryClient();
@@ -41,6 +45,7 @@ export function useSignIn() {
   }, []);
 
   const busy = useRef(false);
+  const [waiting, setWaiting] = useState<Provider | null>(null);
   const follow = async (until: number) => {
     while (Date.now() < until) {
       const s = statusOf(await store.client.call('signin.status', { wait_s: WAIT_S }));
@@ -54,11 +59,21 @@ export function useSignIn() {
     if (alive.current) setError('The sign-in code expired');
   };
 
-  const signIn = async () => {
+  const withCode = async (p: Provider, browserCode: (p: Provider) => Promise<string>) => {
+    setWaiting(p);
+    const code = await browserCode(p);
+    const s = statusOf(await start.mutateAsync({ code }));
+    if (!alive.current) return;
+    setStatus(s);
+    if (!s.signed_in) setError(s.error ?? 'Not signed in');
+  };
+
+  const signIn = async (p: Provider = 'google') => {
     if (busy.current) return;
     busy.current = true;
     setError(null);
     try {
+      if (o.browserCode) return await withCode(p, o.browserCode);
       const s = statusOf(await start.mutateAsync({}));
       if (!alive.current) return;
       setStatus(s);
@@ -70,8 +85,16 @@ export function useSignIn() {
       if (alive.current) setError(why(e));
     } finally {
       busy.current = false;
+      if (alive.current) setWaiting(null);
     }
   };
 
-  return { state: stateOf(status), code: status?.pending?.user_code ?? null, url: status?.pending?.verify_url ?? null, error, signIn };
+  return {
+    state: stateOf(status),
+    code: status?.pending?.user_code ?? null,
+    url: status?.pending?.verify_url ?? null,
+    error,
+    waiting,
+    signIn,
+  };
 }

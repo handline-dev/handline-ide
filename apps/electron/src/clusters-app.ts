@@ -22,7 +22,7 @@ import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { keepMachines } from '#src/preview.ts';
 import { browserSignIn } from '#src/browser-signin.ts';
-import { signedInAs } from '#src/invite.ts';
+import { ownServer, signedInAs } from '#src/invite.ts';
 
 /** `hl device join <link> [args]` on an engine's home, the one way a machine joins a master: what it printed; rejects with what hl said. */
 const hlDeviceJoin = (hl: string, at: { link: string; home: string }, args: string[]): Promise<string> =>
@@ -148,6 +148,10 @@ export function serveClusters(o: {
             await new Promise((r) => setTimeout(r, 600));
             return 'mina.k@example.com';
           },
+          browserCode: async () => {
+            await new Promise((r) => setTimeout(r, 600));
+            return 'fake-code';
+          },
           decline: async () => {},
           leave: async (id) => {
             fakes = fakes.filter((c) => c.id !== id);
@@ -159,6 +163,8 @@ export function serveClusters(o: {
           list: listed,
           join: (i) => clusters.join(i),
           signIn: (link, provider) => clusters.signInInvite(link, provider),
+          browserCode: (provider) =>
+            browserSignIn({ server: ownServer(process.env.HANDLINE_ACCOUNT_SERVER), provider, open: (url) => shell.openExternal(url) }),
           decline: (link) => clusters.declineInvite(link),
           leave: (id) => clusters.leave(id),
           promote: (id) => clusters.promote(id),
@@ -167,6 +173,7 @@ export function serveClusters(o: {
   ipcMain.handle(CHANNELS.clusters, (e) => calls.list(e));
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
   ipcMain.handle(CHANNELS.inviteSignIn, (e, arg) => calls.signIn(e, arg));
+  ipcMain.handle(CHANNELS.browserSignIn, (e, arg) => calls.browserCode(e, arg));
   ipcMain.handle(CHANNELS.inviteDecline, (e, arg) => calls.decline(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));
   ipcMain.handle(CHANNELS.promoteCluster, (e, arg) => calls.promote(e, arg));

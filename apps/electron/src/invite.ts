@@ -30,6 +30,9 @@ export function inviteOf(link: string): Invite | null {
   return { ticket, server: as || PRODUCTION };
 }
 
+/** Where the own master signs in, as the daemon reads it (signin.go accountServer): $HANDLINE_ACCOUNT_SERVER, else Handline's own. */
+export const ownServer = (env: string | undefined): string => (env && secure(env) ? env : PRODUCTION);
+
 /** The cluster id an invite's engine home and kept entry take. */
 export const inviteId = (i: Invite): string => crypto.createHash('sha256').update(i.ticket).digest('hex').slice(0, 8);
 
