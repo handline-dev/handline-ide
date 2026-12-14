@@ -25,8 +25,8 @@ const step = (n: number) => {
 const key = (type: 'keydown' | 'keyup', code: string) => dispatchEvent(new KeyboardEvent(type, { code }));
 
 const api = {} as { f: Founder };
-function Probe({ walk }: { walk: Walk }) {
-  const f = useWalker(walk, 'room', (at, dir, me) => {
+function Probe({ walk, where = 'room' }: { walk: Walk; where?: string }) {
+  const f = useWalker(walk, where, (at, dir, me) => {
     if (pushesInto({ tile: T, at, dir, seat })) me.sit(seat, at);
   });
   Object.assign(api, { f });
@@ -63,6 +63,43 @@ describe('the founder pushed into its chair by a key', () => {
     key('keyup', 'ArrowDown');
     expect(api.f.get()?.seated).toBeFalsy();
     expect(api.f.get()?.at).not.toEqual(seat);
+    act(() => root.unmount());
+  });
+
+  it('gets up the way the key says: in from the right and out to the left, in from the left and out behind it', () => {
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={ground} where="sides" />));
+    const press = (code: string) => {
+      key('keydown', code);
+      step(2);
+      key('keyup', code);
+      step(60);
+    };
+    press('ArrowLeft');
+    expect(api.f.get()).toMatchObject({ at: seat, seated: true });
+    press('ArrowLeft');
+    expect(api.f.get()).toMatchObject({ at: mid(0, 2), facing: 'left' });
+    press('ArrowRight');
+    expect(api.f.get()).toMatchObject({ at: seat, seated: true });
+    press('ArrowDown');
+    expect([mid(1, 3), mid(2, 3)]).toContainEqual(api.f.get()?.at);
+    act(() => root.unmount());
+  });
+
+  it('gets up the side it came in by when the square the key points to is taken', () => {
+    const taken = squaresOf({ w: 6 * T, d: 6 * T, solid: [{ x0: 0, z0: 2 * T, x1: 3 * T, z1: 3 * T }], tile: T });
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={{ ...ground, floor: taken }} where="taken" />));
+    key('keydown', 'ArrowLeft');
+    step(2);
+    key('keyup', 'ArrowLeft');
+    step(60);
+    expect(api.f.get()).toMatchObject({ at: seat, seated: true });
+    key('keydown', 'ArrowLeft');
+    step(2);
+    key('keyup', 'ArrowLeft');
+    step(60);
+    expect(api.f.get()?.at).toEqual(mid(3, 2));
     act(() => root.unmount());
   });
 });

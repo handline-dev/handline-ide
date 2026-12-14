@@ -47,7 +47,7 @@ export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean
 const RUSH_S = 0.8;
 
 /** The founder's walk in one place: `go` walks to a spot and then does `then`; `turn` turns it where it stands; `sit` walks it beside a desk chair (to `left`, or as far on its right when that side is nearer and
- * free) and sideways into the chair at `seat`, getting up that side again when it walks on; `get` and `subscribe` follow where it is. */
+ * free) and sideways into the chair at `seat`, getting up that side again when it walks on, or the way a key points; `get` and `subscribe` follow where it is. */
 export type Founder = {
   /** On squares (an office), it stops on the free square nearest `to`. */
   go: (to: Spot, then?: () => void) => void;
@@ -127,9 +127,16 @@ function walkerOf() {
     s.last = now;
     const dirs = [...s.held].map((k) => KEYS[k]);
     const dir: Spot = [dirs.reduce((n, d) => n + d[0], 0), dirs.reduce((n, d) => n + d[1], 0)];
-    // Pushed by a key in or by a chair, off free floor, the founder first gets out beside it.
+    // Pushed by a key in or by a chair, off free floor, the founder first gets out beside it: out of its chair onto the free square right
+    // there one square the way the key points, else (toward the desk, or hemmed in) back out the side it came in by.
     const off = !freeAt(g.floor, m.at);
-    if (off && (dir[0] || dir[1]) && !s.plan) s.plan = { path: [outOf(g.floor, m.at)] };
+    if (off && (dir[0] || dir[1]) && !s.plan) {
+      const t = m.seated && dir[1] >= 0 ? (g.tile ?? 0) : 0;
+      const p: Spot = [m.at[0] + Math.sign(dir[0]) * t, m.at[1] + Math.sign(dir[1]) * t];
+      const near = t ? nearestTile(g.floor, t, p) : null;
+      const out = near && Math.hypot(near[0] - p[0], near[1] - p[1]) < t ? near : null;
+      s.plan = { path: [out ?? outOf(g.floor, m.at)] };
+    }
     let next: Walker;
     // Square by square, a held key plans the next square whenever the founder stands on one.
     const walking = !!s.plan?.path.length || !!s.plan?.through;
