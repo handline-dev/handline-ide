@@ -33,6 +33,20 @@ export async function tokenAgain({
   return joined === refused ? { token: null, failure: null, removed: true } : { token: joined, failure: null };
 }
 
+/** The token of the app on a master's own Mac: that Mac's own device's (`own`), so the app is part of the Mac's row and not a device
+ * of its own, unless that one is the token just refused; else a pairing of its own. */
+export async function ownOrPair({
+  own,
+  refused,
+  pair,
+}: {
+  own: string | null;
+  refused: string | null;
+  pair: () => Promise<TokenAgain>;
+}): Promise<TokenAgain> {
+  return own && own !== refused ? { token: own, failure: null } : pair();
+}
+
 export function grant({
   token,
   ownHost,

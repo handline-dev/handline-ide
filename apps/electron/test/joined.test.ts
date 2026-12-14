@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Transport } from '@handline/client';
-import { findMaster, joinedOf, ownConnection } from '#src/joined.ts';
+import { findMaster, joinedOf, ownConnection, ownOf } from '#src/joined.ts';
 import { protectedDir } from '#src/pair.ts';
 
 const FP = 'ab'.repeat(32);
@@ -27,6 +27,15 @@ function runnerHome(credential: object | null, doors: object[] = []) {
 test('a home that joined no master is not a runner Mac', () => {
   const { user, home } = runnerHome(null);
   assert.equal(joinedOf(user, home), null);
+});
+
+test("a master's Mac knows its own device's token, which the daemon keeps beside a join's credential; a runner keeps none", () => {
+  const { user, home } = runnerHome(null);
+  assert.equal(ownOf(user, home), null);
+  const dir = path.join(protectedDir(user, home), 'master');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'own'), JSON.stringify({ token: 'hld_own', device: 'dev_mac' }));
+  assert.deepEqual(ownOf(user, home), { token: 'hld_own', device: 'dev_mac' });
 });
 
 test('a runner Mac knows the master it obeys, its number, and the owner’s other machines, less itself and doors it may not trust', () => {
