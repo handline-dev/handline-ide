@@ -128,9 +128,12 @@ func TestAnAgentWorksOnAnAccountWhileItsTurnOrItsCallsAreRecent(t *testing.T) {
 	if got := working(); strings.Join(got, ",") != "ended,begun" && strings.Join(got, ",") != "begun,ended" {
 		t.Fatalf("%v", got)
 	}
-	writeConfig(t, home, map[string]any{RecentTurnKey: 3600})
+	writeConfig(t, home, map[string]any{RecentTurnKey: StaleAfterS})
 	if got := working(); len(got) != 4 {
 		t.Fatalf("a longer window counts all four: %v", got)
+	}
+	if got := RecentTurnOf(Config{RecentTurnKey: StaleAfterS + 1}); got != RecentTurnDefault {
+		t.Fatalf("a window past the stale age reads %d, not the default", got)
 	}
 }
 
@@ -202,7 +205,7 @@ func TestAnAgentWithAHighPaceOfItsOwnSubagentsIncludedIsRefusedWhereATypicalOneF
 		_, reasons, _ := e.Pick(q, PickOpts{Candidates: []string{"a"}, Load: loads, Agent: agent})
 		return reasons[0].Why
 	}
-	// 50 points to the line: a typical opus agent at 0.67 a minute lasts 74 minutes, hot at its own 2 (the ceiling) 25.
+	// 50 points to the line: a typical opus agent at 0.67 a minute lasts 74 minutes, hot at its own 2.6 about 19.
 	if got := why("new"); strings.Contains(got, "start is worth") {
 		t.Fatalf("a typical agent fits: %q", got)
 	}

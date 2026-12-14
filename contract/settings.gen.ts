@@ -58,7 +58,7 @@ export const SETTINGS = {
   "repo": { label: "Repository", group: "Sessions", scopes: ["agent"], kind: "text", default: null, widens: "any" },
   "account_split": { label: "Account split", group: "Accounts", scopes: ["cluster","agent"], kind: "choice", choices: ["auto","manual"], default: "auto" },
   "usage_move_before_pct": { label: "Move before", group: "Accounts", scopes: ["cluster"], kind: "int", min: 0, max: 100, default: 90 },
-  "usage_recent_turn_s": { label: "Counts as working for", group: "Accounts", scopes: ["cluster"], kind: "int", min: 60, max: 86400, default: 600 },
+  "usage_recent_turn_s": { label: "Counts as working for", group: "Accounts", scopes: ["cluster"], kind: "int", min: 60, max: 900, default: 600 },
   "pace_target_pct": { label: "Pace target", group: "Accounts", scopes: ["cluster"], kind: "int", min: 50, max: 100, default: 98 },
   "pace_burst_pct": { label: "Pace burst", group: "Accounts", scopes: ["cluster"], kind: "int", min: 0, max: 50, default: 10 },
   "subagent_pace_guard": { label: "Subagent pace guard", group: "Accounts", scopes: ["cluster"], kind: "bool", default: false },

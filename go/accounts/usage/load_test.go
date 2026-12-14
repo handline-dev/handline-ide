@@ -254,3 +254,49 @@ func TestAClosedRunningAgentHoldingAReservationCountsOnTheReservedAccountOnly(t 
 		t.Fatalf("a closed session is not running on the account it last had: %v", by)
 	}
 }
+
+// An agent set to an alias is priced by the samples of its model's family, which record ids; its own pace counts only stretches on
+// that family, so a switch to another model prices it at that model's pace until MinSamples stretches on it stand.
+func TestAnAgentIsPricedByItsModelsFamilyAndItsOwnPaceOnThatFamilyOnly(t *testing.T) {
+	model := map[string]string{"f": "fable[1m]", "x": "Sonnet"}
+	c := &Costs{pace: &DollarPace{}, now: clock, kindOf: func(agent string) (string, string, bool) { return model[agent], "", true }}
+	add := func(agent, m string, r float64, n int) {
+		for range n {
+			c.pace.Samples = append(c.pace.Samples, DollarSample{T: clock - 100, R: r, Agent: agent, M: m})
+		}
+	}
+	add("a", "claude-fable-5-2", 0.25, 5)
+	add("b", "claude-opus-5-5", 0.12, 5)
+	add("c", "claude-sonnet-5-5", 0.013, 5)
+	add("x", "claude-opus-5-5", 1.0, 5)
+	add("x", "", 9, 5)
+	if r, src, n := c.USDPerMin("f"); r != 0.25 || src != "fable[1m]" || n != 5 {
+		t.Fatalf("a fable agent with no pace of its own: %v %q %d", r, src, n)
+	}
+	if r, src, _ := c.USDPerMin("x"); r != 0.013 || src != "Sonnet" {
+		t.Fatalf("an agent switched from opus to sonnet: %v %q", r, src)
+	}
+	add("x", "claude-sonnet-5-5", 0.05, MinSamples)
+	if r, src, n := c.USDPerMin("x"); r != 0.05 || src != "own pace" || n != MinSamples {
+		t.Fatalf("after its own sonnet stretches: %v %q %d", r, src, n)
+	}
+}
+
+// An agent's cost is its measured pace over the account's factor, unbounded: 3.8 points a minute on a Pro stays 3.8, and a sonnet-like
+// pace on a large factor stays well below a tenth of a point.
+func TestAnAgentsCostIsItsPaceOverTheFactorWithNoBounds(t *testing.T) {
+	c := &Costs{pace: &DollarPace{}, now: clock, factors: map[string]AccountFactors{
+		"pro":   {Short: Factor{USDPerPct: 0.2, Source: FactorOwn}},
+		"ultra": {Short: Factor{USDPerPct: 1.96, Source: FactorOwn}},
+	}}
+	for range MinSamples {
+		c.pace.Samples = append(c.pace.Samples, DollarSample{T: clock - 100, R: 0.76, Agent: "hot", M: "claude-opus-5-5"},
+			DollarSample{T: clock - 100, R: 0.013, Agent: "calm", M: "claude-sonnet-5-5"})
+	}
+	if p, _, _ := c.Describe("pro", "hot"); math.Abs(p*60-3.8) > 1e-9 {
+		t.Fatalf("hot on a Pro: %v points a minute", p*60)
+	}
+	if p, _, _ := c.Describe("ultra", "calm"); p*60 >= 0.1 || p <= 0 {
+		t.Fatalf("calm on a large factor: %v points a minute", p*60)
+	}
+}

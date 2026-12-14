@@ -45,6 +45,14 @@ func Family(model string) string {
 	return name
 }
 
+// SameFamily is whether models a and b are one family whatever their spelling: an alias (opus, Opus, opus[1m]) and an id
+// (claude-opus-5-5) are; an empty model is of no family.
+func SameFamily(a, b string) bool {
+	fa, _, _ := strings.Cut(Family(a), "[")
+	fb, _, _ := strings.Cut(Family(b), "[")
+	return fa != "" && strings.EqualFold(fa, fb)
+}
+
 // Week is the spend of the calls made after since.
 func (e *Env) Week(q db.Q, since int64) (*WeekSpend, error) {
 	table := e.prices()

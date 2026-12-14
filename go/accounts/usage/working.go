@@ -14,14 +14,16 @@ const (
 	FreshStartTokens = 40000
 
 	// RecentTurnKey is how long after its last turn start or its last token call an agent still counts as working on its account
-	// (WorkingByAccount), seconds; RecentTurnDefault when unset.
+	// (WorkingByAccount), seconds; RecentTurnDefault when unset. At most StaleAfterS: an agent counted as working on an account whose
+	// reading is stale has spent since that reading, so its floor is refused rather than refreshed, which holds only while the window
+	// is no longer than the stale age.
 	RecentTurnKey     = "usage_recent_turn_s"
 	RecentTurnDefault = 600
 )
 
 // RecentTurnOf is usage_recent_turn_s from config, RecentTurnDefault when unset or out of range.
 func RecentTurnOf(cfg Config) int64 {
-	if n, ok := wholeIn(cfg[RecentTurnKey], 60, 86400); ok {
+	if n, ok := wholeIn(cfg[RecentTurnKey], 60, StaleAfterS); ok {
 		return int64(n)
 	}
 	return RecentTurnDefault
