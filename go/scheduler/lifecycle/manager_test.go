@@ -126,6 +126,7 @@ func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {
 	return "", "no account can take one more agent"
 }
 func (fakeLaunch) WorthRepick(string, string) bool { return true }
+func (fakeLaunch) HeldByVendor(string) bool        { return false }
 func (fakeLaunch) Placing() func()                 { return func() {} }
 func (fakeLaunch) AccountFor(_ db.Q, _ string, resuming bool) string {
 	if resuming {
