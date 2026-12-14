@@ -141,10 +141,10 @@ func (e *Env) heldOn(x int64, b *board) ([]int64, int64, error) {
 }
 
 // holdsOf is PendingRequest.holds of a row on task tid: what waits on it.
-func (e *Env) holdsOf(tid int64, b *board) ([]int64, int64, error) {
-	held, since, err := e.heldOn(tid, b)
+func (e *Env) holdsOf(tid int64, b *board) ([]int64, error) {
+	held, _, err := e.heldOn(tid, b)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	out := []int64{}
 	have := map[int64]bool{tid: true}
@@ -155,7 +155,7 @@ func (e *Env) holdsOf(tid int64, b *board) ([]int64, int64, error) {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out, since, nil
+	return out, nil
 }
 
 func taskList(ids []int64) string {

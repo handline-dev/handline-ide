@@ -2262,7 +2262,8 @@
       "description": "Task.first_unread."
      },
      "last_at": {
-      "$ref": "#/components/schemas/Timestamp"
+      "$ref": "#/components/schemas/Timestamp",
+      "description": "When the row's newest item began to wait on the founder (for a comment row, its newest unread comment): the row's age and its place, newest first."
      },
      "source": {
       "type": "string",
@@ -2306,7 +2307,7 @@
       "items": {
        "type": "integer"
       },
-      "description": "The open tasks, not drafts, that wait on this row's task, through blocks, a parent waiting on its child, and chains of those, sorted; empty when none or for a row with no task. Rows that hold work up come first, the longest wait first."
+      "description": "The open tasks, not drafts, that wait on this row's task, through blocks, a parent waiting on its child, and chains of those, sorted; empty when none or for a row with no task."
      },
      "warning": {
       "oneOf": [
@@ -2778,7 +2779,7 @@
       "items": {
        "$ref": "#/components/schemas/RequestsViewRow"
       },
-      "description": "What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first."
+      "description": "What waits on the founder, in display order: requests.pending answer without its notes and its alerts, newest first by last_at."
      },
      "alerts": {
       "type": "array",

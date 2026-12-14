@@ -289,7 +289,8 @@ func TestATaskHoldingSeveralItemsIsOneRowTheStrongestNames(t *testing.T) {
 		}
 		r := rows[0]
 		w, _ := r["warning"].(map[string]any)
-		if r["kind"] != c.kind || r["source"] != c.source || r["id"] != c.id || r["agent"] != c.agent || r["ask"] != "which one <@p1>?" || w["kind"] != "undelivered" {
+		if r["kind"] != c.kind || r["source"] != c.source || r["id"] != c.id || r["agent"] != c.agent || r["ask"] != "which one <@p1>?" || w["kind"] != "undelivered" ||
+			r["last_at"] != "1970-01-01T00:01:40Z" { // worded by its oldest item, dated by its newest (the warning)
 			t.Fatalf("%s: %v", name, r)
 		}
 	}

@@ -575,6 +575,7 @@ export type PendingRequest = {
   unread: number;
   /** Task.first_unread. */
   first_unread: number | null;
+  /** When the row's newest item began to wait on the founder (for a comment row, its newest unread comment): the row's age and its place, newest first. */
   last_at: Timestamp;
   /** What the row was made from, as ForYouItem.kind: with id it names the item for NavPrefs.later. A row of a task that holds several takes the one kind says. Absent from a daemon that does not send it. */
   source?: "task" | "comment" | "prompt" | "proposal" | "machine";
@@ -584,7 +585,7 @@ export type PendingRequest = {
   agent?: Who | null;
   /** What is asked, one line: the turn's ask or the first line of the comment asking them; null when there is nothing beyond the title. Absent from a daemon that does not send it. */
   ask?: string | null;
-  /** The open tasks, not drafts, that wait on this row's task, through blocks, a parent waiting on its child, and chains of those, sorted; empty when none or for a row with no task. Rows that hold work up come first, the longest wait first. */
+  /** The open tasks, not drafts, that wait on this row's task, through blocks, a parent waiting on its child, and chains of those, sorted; empty when none or for a row with no task. */
   holds?: number[];
   /** The daemon's warning on the row: set on a warning row, and on a task row where a stronger item (an ask, a decision, a permission) outranks a warning the task also has; null otherwise. Absent from a daemon that does not send it. */
   warning?: PendingWarning | null;
@@ -720,7 +721,7 @@ export type WarningAnswer = {
 
 /** What requests.view answers at decided_limit 10. */
 export type RequestsView = {
-  /** What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first. */
+  /** What waits on the founder, in display order: requests.pending answer without its notes and its alerts, newest first by last_at. */
   turn: RequestsViewRow[];
   /** The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
   alerts: RequestsViewRow[];

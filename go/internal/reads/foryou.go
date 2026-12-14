@@ -22,7 +22,7 @@ func forYouItem(kind, id string, task int64, agent any, title, need string, sinc
 	return map[string]any{"kind": kind, "id": id, "task": on, "agent": agent, "title": title, "need": need, "since": since}
 }
 
-// ForYou is the open items waiting on the founder, oldest first, whatever each is made of, so a badge, a push and Later share one set;
+// ForYou is the open items waiting on the founder, newest first, whatever each is made of, so a badge, a push and Later share one set;
 // and the count of the rows they make (TurnCount), the number every badge shows. An item of a draft is left out: its turn shows on the
 // draft, and in here once it is queued.
 func (e *Env) ForYou() ([]map[string]any, int, error) {
@@ -185,12 +185,12 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
 		if as, bs := fmt.Sprint(a["since"]), fmt.Sprint(b["since"]); as != bs {
-			return as < bs
+			return as > bs
 		}
 		if a["kind"] != b["kind"] {
-			return a["kind"].(string) < b["kind"].(string)
+			return a["kind"].(string) > b["kind"].(string)
 		}
-		return a["id"].(string) < b["id"].(string)
+		return a["id"].(string) > b["id"].(string)
 	})
 	return items, TurnCount(items), nil
 }

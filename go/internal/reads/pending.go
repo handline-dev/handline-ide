@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 
@@ -160,10 +161,11 @@ func pendingRow(task any, title, kind string, items []int64, u unread, at any) m
 }
 
 // turnRows makes the rows of for_you items: one per task with something only the founder can act on, named by its strongest item
-// (needRank) and that item's need, and an item with no task as its own row. A row put off carries the item's later.
+// (needRank) and that item's need, dated by its newest item, and an item with no task as its own row. A row put off carries the item's later.
 func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf map[string]founderWarning) ([]map[string]any, map[int64]map[string]any, error) {
 	answer, byTask := []map[string]any{}, map[int64]map[string]any{}
-	for _, it := range items {
+	for i := len(items) - 1; i >= 0; i-- { // oldest first, so a row's words come from its first ask
+		it := items[i]
 		kind, id, need := it["kind"].(string), it["id"].(string), it["need"].(string)
 		ask := needKind[need]
 		tid, _ := it["task"].(int64)
@@ -208,6 +210,7 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 				}
 			}
 			if prev := byTask[tid]; prev != nil {
+				prev["last_at"] = it["since"] // the newest item's start: the row's place and age
 				if needRank[need] > needRank[prev["need"].(string)] {
 					prev["kind"], prev["need"], prev["source"], prev["id"], prev["agent"] = ask, need, kind, id, agent
 				}
@@ -250,6 +253,7 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 		}
 		answer = append(answer, out)
 	}
+	slices.Reverse(answer) // newest first by each row's oldest item, which breaks a tie in orderRows
 	return answer, byTask, nil
 }
 
@@ -265,34 +269,20 @@ func (e *Env) readyLed(tid int64, ask string) (string, error) {
 	return r.Summary + "\n\n" + ask, nil
 }
 
-// orderRows sets each row's holds and sorts them: what holds other work up first, the longest wait first; then the rest, newest first.
+// orderRows sets each row's holds and sorts the rows newest first, by when each row's turn began (last_at).
 func (e *Env) orderRows(rows []map[string]any, b *board) error {
-	heldSince := map[int64]int64{} // by row task: when the first task behind it began to wait
 	for _, r := range rows {
 		tid, ok := r["task"].(int64)
 		if !ok {
 			continue
 		}
-		holds, since, err := e.holdsOf(tid, b)
+		holds, err := e.holdsOf(tid, b)
 		if err != nil {
 			return err
 		}
 		r["holds"] = holds
-		if len(holds) > 0 {
-			heldSince[tid] = since
-		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
-		ti, _ := rows[i]["task"].(int64)
-		tj, _ := rows[j]["task"].(int64)
-		si, hi := heldSince[ti]
-		sj, hj := heldSince[tj]
-		if hi != hj {
-			return hi
-		}
-		if hi && si != sj {
-			return si < sj
-		}
 		return rows[i]["last_at"].(string) > rows[j]["last_at"].(string)
 	})
 	return nil

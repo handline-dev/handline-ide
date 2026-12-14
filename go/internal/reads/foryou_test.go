@@ -74,8 +74,8 @@ func TestForYouListsEveryKindOfItemAndCountsThem(t *testing.T) {
 	}
 	items, _, _ := e.ForYou()
 	for i := 1; i < len(items); i++ {
-		if a, b := items[i-1]["since"].(string), items[i]["since"].(string); a > b {
-			t.Errorf("oldest first: %s after %s", a, b)
+		if a, b := items[i-1]["since"].(string), items[i]["since"].(string); a < b {
+			t.Errorf("newest first: %s after %s", a, b)
 		}
 	}
 }

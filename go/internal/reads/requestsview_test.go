@@ -68,10 +68,10 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 
 	v := requestsViewOf(t, e, nil)
 	turn := v["turn"].([]map[string]any)
-	if got := rowsOf(turn); got != "[T1:queued:true T4:queued:true T3:queued:true P10:retire]" {
-		t.Fatalf("what holds work first, then newest first: %s", got)
+	if got := rowsOf(turn); got != "[T4:queued:true T3:queued:true P10:retire T1:queued:true]" {
+		t.Fatalf("newest first, what holds work too: %s", got)
 	}
-	if fmt.Sprint(turn[0]["holds"]) != "[2]" || turn[3]["task"] != nil {
+	if fmt.Sprint(turn[3]["holds"]) != "[2]" || turn[2]["task"] != nil {
 		t.Fatalf("a row keeps what requests.pending says of it: %v", turn[0])
 	}
 	if got := decidedOf(v); got != "[P11:approved T5]" || v["decided_more"] != false || len(v["later"].([]map[string]any)) != 0 {
@@ -84,7 +84,7 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 	deferNav(t, e, `{"task:4":{"until":"`+stamp(now+3600)+`"}}`)
 	v = requestsViewOf(t, e, nil)
 	later := v["later"].([]map[string]any)
-	if got := rowsOf(v["turn"].([]map[string]any)); got != "[T1:queued:true T3:queued:true P10:retire]" || rowsOf(later) != "[T4:queued:true]" ||
+	if got := rowsOf(v["turn"].([]map[string]any)); got != "[T3:queued:true P10:retire T1:queued:true]" || rowsOf(later) != "[T4:queued:true]" ||
 		fmt.Sprint(later[0]["later"]) != "map[until:"+stamp(now+3600)+"]" || v["counts"].(map[string]any)["turn"] != 3 {
 		t.Fatalf("a row put off is in later with when it comes back: %s / %s %v", got, rowsOf(later), later)
 	}
@@ -102,7 +102,7 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(12, 3, 'p1', 'looks fine', 120)")
 	ev(now, "task_turn_pop", "p1", `{"task_id": 3, "agent": "p1", "to": "bob", "comment": 12}`)
 	v = requestsViewOf(t, e, nil)
-	if got := rowsOf(v["turn"].([]map[string]any)); got != "[T1:queued:true T4:queued:true P10:retire]" || decidedOf(v) != "[T3 P11:approved T5]" {
+	if got := rowsOf(v["turn"].([]map[string]any)); got != "[T4:queued:true P10:retire T1:queued:true]" || decidedOf(v) != "[T3 P11:approved T5]" {
 		t.Fatalf("an answered task leaves the turn for decided: %s / %s", got, decidedOf(v))
 	}
 	if v = requestsViewOf(t, e, map[string]any{"decided_limit": json.Number("1")}); decidedOf(v) != "[T3]" || v["decided_more"] != true {
@@ -145,10 +145,10 @@ func TestRequestsViewSaysWhichRowsAreNew(t *testing.T) {
 		}
 		return fmt.Sprintf("%v %v", out, v["counts"].(map[string]any)["new"])
 	}
-	if got := newOf(requestsViewOf(t, e, nil)); got != "[T1:true T2:false D3:true D5:false D4:true] 3" {
+	if got := newOf(requestsViewOf(t, e, nil)); got != "[T2:false T1:true D3:true D5:false D4:true] 3" {
 		t.Fatalf("an unread comment, an ended decision: %s", got)
 	}
-	if got := newOf(requestsViewOf(t, e, map[string]any{"decided_limit": json.Number("1")})); got != "[T1:true T2:false D3:true] 3" {
+	if got := newOf(requestsViewOf(t, e, map[string]any{"decided_limit": json.Number("1")})); got != "[T2:false T1:true D3:true] 3" {
 		t.Fatalf("counts.new counts decisions past the page: %s", got)
 	}
 	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 4), now); err != nil {
@@ -157,7 +157,7 @@ func TestRequestsViewSaysWhichRowsAreNew(t *testing.T) {
 	if err := db.SetCursor(e.DB, db.SeenKey("p1", 1), 10); err != nil {
 		t.Fatal(err)
 	}
-	if got := newOf(requestsViewOf(t, e, nil)); got != "[T1:false T2:false D3:true D5:false D4:false] 1" {
+	if got := newOf(requestsViewOf(t, e, nil)); got != "[T2:false T1:false D3:true D5:false D4:false] 1" {
 		t.Fatalf("opened since: %s", got)
 	}
 }

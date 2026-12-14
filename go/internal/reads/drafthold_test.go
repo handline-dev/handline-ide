@@ -133,7 +133,7 @@ func TestADraftsStatusSaysWhatWaitsOnIt(t *testing.T) {
 	}
 }
 
-// A founder's turn on a task queued work waits on says what waits, and comes before a row that holds nothing up.
+// A founder's turn on a task queued work waits on says what waits, and keeps its place by age: a newer row that holds nothing comes first.
 func TestAFounderTurnCarriesWhatWaitsBehindIt(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -142,8 +142,8 @@ func TestAFounderTurnCarriesWhatWaitsBehindIt(t *testing.T) {
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'pick one', 'bob', 30), (3, 1, 'p1', 'look', 'bob', 90)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 25)")
 	rows := pending(t, e)["answer"].([]map[string]any)
-	if len(rows) != 2 || rows[0]["task"] != int64(1) || fmt.Sprint(rows[0]["holds"]) != "[2]" || fmt.Sprint(rows[1]["holds"]) != "[]" {
-		t.Fatalf("the turn that holds T2 up comes first and says so: %v", rows)
+	if len(rows) != 2 || rows[1]["task"] != int64(1) || fmt.Sprint(rows[1]["holds"]) != "[2]" || fmt.Sprint(rows[0]["holds"]) != "[]" {
+		t.Fatalf("the newer turn first, the one that holds T2 up says so: %v", rows)
 	}
 }
 
