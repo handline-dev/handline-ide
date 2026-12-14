@@ -22,9 +22,11 @@ type Recorder struct {
 	Background func(agent string, raw map[string]any)
 	// Subagent is asked before an Agent call of agent's session: why it may not start, or "" once its start is recorded.
 	Subagent func(agent, session string, call SubagentCall) (string, error)
-	// Limits reads the turns a CLI ends on a usage limit without a hook; nil reads none.
+	// Limits reads the turns a CLI ends on a usage limit without a hook; nil reads none. On a runner the account it is asked about is
+	// "": the transcript's path names it.
 	Limits    LimitReader
 	limitRead read
+	hosted    hosted
 	// TurnEnded is told each Stop, StopFailure and SessionEnd once it is applied.
 	TurnEnded func(agent, kind string)
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):
@@ -124,6 +126,7 @@ func (h *Recorder) record(c *rpc.Conn, params map[string]any) (any, error) {
 		if h.Turns != nil {
 			h.Turns.Hook(agent, kind, data, at)
 		}
+		h.hosted.note(agent, kind, data, at)
 		if spoolWaiting(h.Home) { // after what waits there, in order
 			return map[string]any{}, AppendSpool(h.Home, agent, kind, data, rid, at)
 		}
@@ -150,6 +153,7 @@ func (h *Recorder) apply(agent, kind string, data map[string]any, requestID stri
 		if h.Turns != nil {
 			h.Turns.Hook(agent, kind, data, at)
 		}
+		h.hosted.note(agent, kind, data, at)
 		_, err := h.Forward(agent, kind, data, requestID, at)
 		if err != nil && !errors.Is(err, ErrUnreached) { // the master refused it: sending it again changes nothing
 			h.Log("  spool: the master refused %s's %s: %v", agent, kind, err)
