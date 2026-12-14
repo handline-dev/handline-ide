@@ -27,8 +27,9 @@ const KEYS: Record<string, Spot> = {
 };
 
 /** Where the founder walks: the grid, where it comes in, how fast it walks and how far between its two feet frames, in the ground's own
- *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. */
-export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number };
+ *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. `outOfDoor`: it comes in out of
+ *  a door at `entry`, never where it last stood. */
+export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number; outOfDoor?: boolean };
 /** An office's ground: its walk, and where a floor spot or a point lands in the picture. */
 export type Ground = Walk & {
   toPixel: (x: number, y: number, z: number) => [number, number];
@@ -277,8 +278,8 @@ function walkerOf() {
       return () => void all.delete(l);
     },
   };
-  /** Puts the founder on `ground` in `where`: it stays where it stood when the place is only laid out again or the entry is the same, else
-   *  starts at the entry; a click's walk goes on only over the same floor. Returns what keeps its place when it leaves. */
+  /** Puts the founder on `ground` in `where`: it stays where it stood when the place is only laid out again or the entry is the same (and it
+   *  does not come out of a door there), else starts at the entry; a click's walk goes on only over the same floor. Returns what keeps its place when it leaves. */
   const place = (ground: Walk | null, where: string) => {
     const was = s.ground && s.where === where ? s.ground : null;
     s.ground = ground;
@@ -295,7 +296,7 @@ function walkerOf() {
     if (!was || (!sameFloor(was.floor, ground.floor) && !through)) s.plan = null;
     const entry = ground.entry.join(',');
     const k = kept.get(where);
-    let me = was && s.me ? s.me : k?.entry === entry ? k.me : standing(ground.entry);
+    let me = was && s.me ? s.me : k?.entry === entry && !ground.outOfDoor ? k.me : standing(ground.entry);
     // The room laid out again (another team size) may have put furniture where the founder stood; on the same floor it stays, seated or
     // on its way into or out of a chair.
     const same = through || (was && sameFloor(was.floor, ground.floor));
