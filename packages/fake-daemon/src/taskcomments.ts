@@ -215,16 +215,9 @@ export class TaskComments extends TaskStore {
         });
     }
     const newest = (a: Pending, b: Pending) => b.last_at.localeCompare(a.last_at);
-    // What holds work up comes first, the longest wait first, as the daemon orders it.
-    const holdsFirst = (a: Pending, b: Pending) => {
-      const ha = (a.holds ?? []).length > 0;
-      const hb = (b.holds ?? []).length > 0;
-      if (ha !== hb) return ha ? -1 : 1;
-      return ha ? a.last_at.localeCompare(b.last_at) : newest(a, b);
-    };
     const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
     return {
-      answer: [...answer.values(), ...shown, ...notes].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(holdsFirst),
+      answer: [...answer.values(), ...shown, ...notes].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest),
       comments: comments.sort(newest),
     };
   }

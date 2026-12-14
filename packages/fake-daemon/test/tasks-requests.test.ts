@@ -62,15 +62,16 @@ test('tasks.list serves open and draft whole, and closed by cursor with done and
   s.client.close();
 });
 
-test('requests.pending puts the rows that hold work up first and lists no draft, not even one queued work waits on', async () => {
+test('requests.pending lists the newest first, a row that holds work up too, and lists no draft, not even one queued work waits on', async () => {
   const s = setup({ client: 'boss' });
   REQUEST_SEEDS['held-turn'](s.daemon);
   await s.client.start();
   const pending = await s.client.call('requests.pending', {});
-  assert.deepEqual(
-    pending.answer.slice(0, 1).map((r) => [r.task, r.kind, r.holds]),
-    [[3954, 'decide', [3955]]],
-  );
+  const at = pending.answer.map((r) => r.last_at);
+  assert.deepEqual(at, [...at].sort().reverse());
+  const held = pending.answer.findIndex((r) => r.task === 3954);
+  assert.deepEqual([pending.answer[held]?.kind, pending.answer[held]?.holds], ['decide', [3955]]);
+  assert.ok(held > 0, 'a newer row sits above the one that holds work up');
   assert.equal(
     pending.answer.find((r) => r.task === 3950),
     undefined,
