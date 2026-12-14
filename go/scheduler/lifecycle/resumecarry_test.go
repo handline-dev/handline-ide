@@ -3,12 +3,22 @@ package lifecycle
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/testfiles"
 )
+
+func claudeFile(config, sid string) string {
+	m, _ := filepath.Glob(filepath.Join(config, "projects", "*", sid+".jsonl"))
+	if len(m) == 0 {
+		return ""
+	}
+	return m[0]
+}
 
 // A resume on an account that does not hold the session gets the conversation copied over from the one that does, its subagent
 // transcripts with it; one already there, or saved nowhere, is left alone.
@@ -30,7 +40,7 @@ func TestAResumeOnAnotherAccountCarriesTheSessionOver(t *testing.T) {
 			t.Fatalf("%v: %q", extra, got)
 		}
 	}
-	if err := carrySession(home, "beta", []string{"--resume", "s1"}); err != nil {
+	if err := carrySession(home, "beta", "s1", claudeFile); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(beta, "projects", "-wt-x", "s1.jsonl")); string(b) != "{\"turn\":1}\n" {
@@ -44,18 +54,60 @@ func TestAResumeOnAnotherAccountCarriesTheSessionOver(t *testing.T) {
 	onBeta := filepath.Join(beta, "projects", "-wt-x", "s1.jsonl")
 	os.WriteFile(onBeta, []byte("{\"turn\":1}\n{\"turn\":2}\n"), 0o600)
 	os.Chtimes(onBeta, later, later)
-	if err := carrySession(home, "gamma", []string{"--resume", "s1"}); err != nil {
+	if err := carrySession(home, "gamma", "s1", claudeFile); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(project, "s1.jsonl")); string(b) != "{\"turn\":1}\n{\"turn\":2}\n" {
 		t.Fatalf("back on gamma, the turns said on beta are lost: %q", b)
 	}
-	if err := carrySession(home, "beta", []string{"--resume", "nowhere"}); err != nil || sessionIn(beta, "nowhere") != "" {
-		t.Fatalf("a session saved nowhere is left to claude: %v", err)
+	if err := carrySession(home, "beta", "nowhere", claudeFile); err != nil || claudeFile(beta, "nowhere") != "" {
+		t.Fatalf("a session saved nowhere is left to the CLI: %v", err)
 	}
 	os.MkdirAll(teamtest.AccountDir(t, home, "delta"), 0o755)
 	delta, _ := team.AccountConfigDir(home, teamtest.Account(t, home, "delta"))
-	if err := carrySession(home, "delta", []string{"--resume", "s*"}); err != nil || isDir(filepath.Join(delta, "projects")) {
+	if err := carrySession(home, "delta", "s*", claudeFile); err != nil || isDir(filepath.Join(delta, "projects")) {
 		t.Fatalf("an id that is a pattern is not looked for: %v", err)
+	}
+}
+
+// A codex rollout is carried to the same dated place under the other account; codex finds it there by its id (probed on codex 0.177:
+// a rollout copied alone into a fresh CODEX_HOME resumes, its first turn in the next request).
+func TestACodexResumeOnAnotherAccountCarriesTheRollout(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HANDLINE_TEST_ROOT", "")
+	for _, a := range []string{"gamma", "beta"} {
+		if err := os.MkdirAll(teamtest.AccountDir(t, home, a), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gamma, _ := team.AccountConfigDir(home, teamtest.Account(t, home, "gamma"))
+	beta, _ := team.AccountConfigDir(home, teamtest.Account(t, home, "beta"))
+	rollout := filepath.Join("sessions", "2026", "12", "14", "rollout-2026-12-14T09-43-32-0a-1b.jsonl")
+	testfiles.Write(t, gamma, map[string]string{rollout: "{\"type\":\"session_meta\"}\n"})
+	codexFile := func(config, sid string) string {
+		m, _ := filepath.Glob(filepath.Join(config, "sessions", "*", "*", "*", "rollout-*-"+sid+".jsonl"))
+		if len(m) == 0 {
+			return ""
+		}
+		return m[0]
+	}
+	if err := carrySession(home, "beta", "0a-1b", codexFile); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(beta, rollout)); string(b) != "{\"type\":\"session_meta\"}\n" {
+		t.Fatalf("the rollout is not carried: %q", b)
+	}
+}
+
+// The resume a launch is asked for goes on the line the vendor's way, ahead of the caller's other arguments.
+func TestTheResumeIsSpelledTheVendorsWay(t *testing.T) {
+	codex := fakeDriver{vendor: "codex", resume: "resume"}
+	for _, extra := range [][]string{{"--resume", "s1"}, {"--resume=s1"}, {"-r", "s1"}} {
+		if got := vendorResume(codex, append(extra, "--x")); !slices.Equal(got, []string{"resume", "s1", "--x"}) {
+			t.Fatalf("%v: %q", extra, got)
+		}
+	}
+	if got := vendorResume(codex, []string{"--x"}); !slices.Equal(got, []string{"--x"}) {
+		t.Fatalf("no resume: %q", got)
 	}
 }

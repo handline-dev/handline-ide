@@ -25,6 +25,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/testfiles"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/access"
@@ -33,11 +34,21 @@ import (
 // fakeDriver has no account facts of its own: the launch tests never ask.
 type fakeDriver struct {
 	vendor string
+	resume string // the resume's spelling, --resume when ""
 	cli.Account
 }
 
-func (d fakeDriver) Name() string                       { return d.vendor }
-func (fakeDriver) IsResume(extra []string) bool         { return len(extra) > 0 && extra[0] == "--resume" }
+func (d fakeDriver) Name() string { return d.vendor }
+func (d fakeDriver) IsResume(extra []string) bool {
+	return len(extra) > 0 && extra[0] == d.ResumeArgv("")[0]
+}
+func (d fakeDriver) ResumeArgv(s string) []string {
+	if d.resume == "" {
+		return []string{"--resume", s}
+	}
+	return []string{d.resume, s}
+}
+func (fakeDriver) ResumeFile(config, s string) string   { return claudeFile(config, s) }
 func (fakeDriver) Screen() term.Driver                  { return term.Blind{} }
 func (fakeDriver) Binary() string                       { return "/bin/vendor" }
 func (fakeDriver) Hooks() cli.Hooks                     { return nil }
@@ -808,7 +819,28 @@ func TestAResumeBuildCarriesTheSessionToItsAccount(t *testing.T) {
 	if _, _, err := r.build("ann", []string{"--resume", "s1"}, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if sessionIn(main, "s1") == "" {
+	if claudeFile(main, "s1") == "" {
+		t.Fatal("the session was not carried to the account the resume runs on")
+	}
+}
+
+// A vendor that spells the resume its own way gets it on the line so, and its session is carried all the same.
+func TestAResumeBuildSpellsTheResumeTheVendorsWay(t *testing.T) {
+	r := newLaunchRig(t)
+	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "main" }
+	r.l.Ports.Vendors = argsVendors{fakeVendors{"claude"}, fakeDriver{vendor: "claude", resume: "resume"}}
+	main, _ := team.AccountConfigDir(r.l.Home, teamtest.Account(t, r.l.Home, "main"))
+	old, _ := team.AccountConfigDir(r.l.Home, teamtest.Account(t, r.l.Home, "old"))
+	testfiles.Write(t, old, map[string]string{"projects/-wt/s1.jsonl": "{}\n"})
+	const force = false
+	argv, _, err := r.build("ann", []string{"--resume", "s1"}, force, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.Index(argv, "resume"); i < 0 || i+1 >= len(argv) || argv[i+1] != "s1" || slices.Contains(argv, "--resume") {
+		t.Fatalf("%q", argv)
+	}
+	if claudeFile(main, "s1") == "" {
 		t.Fatal("the session was not carried to the account the resume runs on")
 	}
 }
