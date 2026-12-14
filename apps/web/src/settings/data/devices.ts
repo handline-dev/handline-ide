@@ -2,7 +2,6 @@
 // with its node (node.status: On or Off, online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
-import { createStore } from '#src/persist/store.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
 import { useAgents, usePending, useRead, useWrite, why } from '@handline/app-data';
 import { useHello, useThisDevice } from '@handline/app-react';
@@ -10,7 +9,9 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { useEffect, useState } from 'react';
+import { openSettings } from '#src/settings/open.ts';
+import { ListTodo } from 'lucide-react';
+import { createElement, useEffect, useState } from 'react';
 
 export const STALE_DAYS = 30;
 export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.now()): boolean =>
@@ -300,27 +301,41 @@ export function useAgentDevice(agent: string): { name: string; online: boolean; 
   return n ? { name: n.name, online: n.online, since: n.last_seen, push: n.blockers.find((b) => b.kind === 'push')?.text ?? null } : null;
 }
 
-/** A machine whose own board was set aside when a newer master outranked it, and the master now; null when none was. */
-export function useSetAside(): { name: string; since: string; master: string; key: string } | null {
-  const nodes = useRead('node.status', {}).data?.nodes ?? [];
-  const n = nodes.find((x) => x.set_aside);
-  if (!n?.set_aside) return null;
-  return { name: n.name, since: n.set_aside.since, master: nodes.find((x) => x.master)?.name ?? '', key: `${n.id}@${n.set_aside.since}` };
+type PutBack = { name: string; line: string; ids: number[]; key: string };
+
+const KINDS = [
+  ['tasks', 'task'],
+  ['comments', 'comment'],
+  ['dones', 'done'],
+  ['messages', 'message'],
+] as const;
+
+/** "3 tasks and 37 comments": each kind put back, none left out but those at zero. */
+function counted(r: Record<(typeof KINDS)[number][0], number>): string {
+  const parts = KINDS.filter(([k]) => r[k] > 0).map(([k, one]) => `${r[k]} ${r[k] === 1 ? one : k}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
 }
 
-// The set-aside board is told once: the status row shows it until Settings > Devices has shown its note.
-const SEEN = 'set-aside-seen';
-const seen = createStore(read(SEEN, ''));
-export function markSetAsideSeen(key: string): void {
-  if (seen.get() === key) return;
-  write(SEEN, key);
-  seen.set(key);
+/** The newest board the master put back from a machine that had been master: one line of what went back, and the tasks it became. */
+export function usePutBack(): PutBack | null {
+  const nodes = useRead('node.status', {}).data?.nodes ?? [];
+  const n = nodes.filter((x) => x.put_back).sort((x, y) => (y.put_back?.at ?? '').localeCompare(x.put_back?.at ?? ''))[0];
+  const r = n?.put_back;
+  const what = r ? counted(r) : '';
+  if (!n || !r || !what) return null;
+  return { name: n.name, line: `Put back ${what} from ${n.name}`, ids: r.task_ids, key: `${n.id}@${r.at}` };
 }
-/** The set-aside board, while the person has not seen its note. */
-export function useSetAsideUnseen() {
-  const a = useSetAside();
-  const was = seen.useValue();
-  return a && a.key !== was ? a : null;
+
+// Each put-back is told once as a toast, the first time this app sees it.
+const SEEN = 'put-back-seen';
+/** Says a new put-back once, as a toast. */
+export function usePutBackToast(): void {
+  const p = usePutBack();
+  useEffect(() => {
+    if (!p || read(SEEN, '') === p.key) return;
+    write(SEEN, p.key);
+    toast(p.line, { action: { label: 'Show', icon: createElement(ListTodo), run: () => openSettings({ section: 'devices' }) } });
+  }, [p]);
 }
 
 const FAILED_SEEN = 'update-failed-seen';

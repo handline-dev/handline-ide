@@ -22,6 +22,8 @@ export type Lent = Partial<{
   app: { version: string; ready: string } | null;
   /** The Move offer marks it: it runs full while another machine has room. */
   move_offer: boolean;
+  /** The last time the master put back the board it kept aside: when, the count of each kind, and the tasks they became. */
+  put_back: { at: Timestamp; tasks: number; comments: number; dones: number; messages: number; task_ids: number[] } | null;
 }>;
 
 /** The machine's own reason first (offline, another build, Off), else the seed's for that agent. */

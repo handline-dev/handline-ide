@@ -47,7 +47,16 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       kind: 'server',
       on: false,
     });
-    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4', mem_pct: 94 } });
+    const back = [
+      'Retry the nightly export when the disk is full',
+      'Name the backup folder after the machine',
+      'Show the last sync time on the status bar',
+    ].map((title, i) => {
+      d.tasks.seed({ id: 1801 + i, from: OWNER, to: 'site', title, state: 'draft', created: ago(1) });
+      return 1801 + i;
+    });
+    const put_back = { at: ago(1), tasks: 3, comments: 37, dones: 0, messages: 0, task_ids: back };
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4', mem_pct: 94, put_back } });
     d.admin.lend({
       id: 'd-mini',
       name: 'old-mini',
