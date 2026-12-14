@@ -2,7 +2,7 @@
 // with its agent count, its agents under the one open.
 import { useAgents, useNameOf, useRead } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
-import { ArrowLeft, Bell, Bot, Box, FolderGit2, KeyRound, ListChecks, Monitor, Server, UsersRound } from 'lucide-react';
+import { ArrowLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, Server, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
@@ -17,7 +17,6 @@ const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   devices: { word: 'Cluster', icon: <Server size={14} /> },
   people: { word: 'People', icon: <UsersRound size={14} /> },
   accounts: { word: 'Accounts', icon: <KeyRound size={14} /> },
-  projects: { word: 'Folders', icon: <FolderGit2 size={14} /> },
   agents: { word: 'Agent defaults', icon: <Bot size={14} /> },
 };
 
@@ -78,7 +77,6 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster }: Me
       {item('devices')}
       {item('people')}
       {item('accounts')}
-      {owner && item('projects')}
       {owner && item('agents')}
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Workspaces</div>

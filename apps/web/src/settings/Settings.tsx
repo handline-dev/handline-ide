@@ -12,7 +12,6 @@ import { AccountsTab } from '#src/usage/AccountsTab.tsx';
 import { PeopleTab } from '#src/settings/PeopleTab.tsx';
 import { NotificationsTab } from '#src/settings/NotificationsTab.tsx';
 import { OnboardingTab } from '#src/settings/OnboardingTab.tsx';
-import { ProjectsTab } from '#src/settings/ProjectsTab.tsx';
 import { SchedulesTab } from '#src/settings/Schedules.tsx';
 import { CapturesTab } from '#src/settings/CapturesTab.tsx';
 import { ToolsTab } from '#src/settings/ToolsTab.tsx';
@@ -106,7 +105,6 @@ function Frame() {
               {section === 'tools' && <ToolsTab />}
               {section === 'captures' && <CapturesTab />}
               {section === 'notifications' && <NotificationsTab />}
-              {section === 'projects' && owner && <ProjectsTab />}
               {section === 'devices' && <DevicesTab open={to.device} />}
               {section === 'people' && <PeopleTab />}
               {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}

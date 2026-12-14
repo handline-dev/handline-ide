@@ -1,5 +1,7 @@
 import { baseName } from '#src/format/path.ts';
-import { ArrowRight, FolderOpen, GitBranch, Plus } from 'lucide-react';
+import { useRead, useRepos } from '@handline/app-data';
+import { ArrowRight, FolderGit2, FolderOpen, GitBranch, Plus } from 'lucide-react';
+import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -78,6 +80,33 @@ function Way({ icon, word, onClick }: { icon: ReactNode; word: string; onClick: 
   );
 }
 
+/** Git folders found on this Mac that no workspace holds yet, one press each. */
+function Found({ pick }: { pick: (folder: string) => void }) {
+  const held = useRepos().data?.repos ?? [];
+  const found = (useRead('repos.recent', {}).data?.folders ?? []).filter((f) => !held.some((r) => r.path === f.path));
+  const mac = useMasterWord();
+  if (!found.length) return null;
+  return (
+    <section className="flex flex-col">
+      <h3 className="pb-1 text-xs font-medium text-muted">Found on {mac.inline}</h3>
+      {found.map((f) => (
+        <button
+          key={f.path}
+          type="button"
+          data-found={f.path}
+          onClick={() => pick(f.path)}
+          className="flex min-h-9 items-center gap-2 border-b border-border text-left text-sm hover:text-fg"
+        >
+          <FolderGit2 size={14} className="shrink-0 text-muted" />
+          <span className="font-medium text-fg">{f.name}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted">{f.path}</span>
+          <ArrowRight size={14} className="shrink-0 text-muted" />
+        </button>
+      ))}
+    </section>
+  );
+}
+
 type Step = 'choose' | 'type' | 'clone';
 
 /** A new team: a folder, a repository or an empty start, then its name is asked, offered from that. */
@@ -104,6 +133,7 @@ function Start({ close }: { close: Close<Made> }) {
       : setStep('type');
   return (
     <div className="flex flex-col gap-3">
+      <Found pick={(folder) => fromFolder(folder, { here: true })} />
       <Way icon={<FolderOpen size={16} />} word="Open a folder" onClick={open} />
       <Way icon={<GitBranch size={16} />} word="Get from a link" onClick={() => setStep('clone')} />
       <Way icon={<Plus size={16} />} word="Start empty" onClick={() => name({ icon: <Plus />, base: 'project' })} />

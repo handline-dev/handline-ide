@@ -18,7 +18,6 @@ const TITLE: Record<StepId, string> = {
 };
 const PAGE: Partial<Record<StepId, { section: Section; word: string }>> = {
   ai: { section: 'accounts', word: 'Accounts' },
-  project: { section: 'projects', word: 'Folders' },
 };
 
 export function OnboardingTab({ go }: { go: (s: Section) => void }) {

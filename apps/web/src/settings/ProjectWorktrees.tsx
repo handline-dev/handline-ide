@@ -1,6 +1,6 @@
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { count } from '#src/format/count.ts';
-// A project's worktree folders: each folder, its agent, its size and its pin; and the switch that deletes an agent's folder when it sleeps.
+// A folder's worktrees: each worktree, its agent, its size and its pin; and the switch that deletes an agent's worktree when it sleeps.
 import { bytesText } from '@handline/app-core/devices';
 import { useDesks, useNameOf, useSettings, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -47,11 +47,11 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
         <h3 className="text-sm font-medium text-fg">Worktrees</h3>
       </div>
       {read.isError && <LoadFailed what="Worktrees" error={read.error} busy={read.isFetching} retry={read.refetch} />}
-      {read.data && !desks.length && <p className="text-xs text-muted">No folders yet</p>}
+      {read.data && !desks.length && <p className="text-xs text-muted">No worktrees yet</p>}
       {desks.length > 0 && (
         <div className="max-h-96 overflow-auto rounded-md border border-border">
           <div className="sticky top-0 border-b border-border bg-surface px-3 py-1.5 text-xs font-medium tracking-wide text-muted uppercase">
-            {count(desks.length, 'folder')} · {bytesText(total)}
+            {count(desks.length, 'worktree')} · {bytesText(total)}
           </div>
           <ul>
             {desks.map((d) => {
@@ -87,16 +87,16 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
   );
 }
 
-/** On, an agent's worktree folder is deleted when its session closes, and made again at its next wake. */
+/** On, an agent's worktree is deleted when its session closes, and made again at its next wake. */
 export function WorktreeSleep() {
   const values = useSettings().data?.values;
   const save = useSetOne();
   if (!values) return null;
   return (
-    <Block title="Every folder">
-      <Setting title="Delete folder when agent sleeps">
+    <Block title="Worktrees">
+      <Setting title="Delete worktree when agent sleeps">
         <Toggle
-          label="Delete folder when agent sleeps"
+          label="Delete worktree when agent sleeps"
           on={values.worktree_remove_on_sleep === true}
           disabled={save.isPending}
           onChange={(on) => save.set('worktree_remove_on_sleep', on)}

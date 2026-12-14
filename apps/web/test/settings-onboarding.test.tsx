@@ -58,8 +58,8 @@ describe('Settings > Onboarding', () => {
   it('leads each item to its own page', async () => {
     const go = vi.fn();
     await mount(<OnboardingTab go={go} />);
-    await act(async () => (el.querySelector('[data-step=project] button') as HTMLElement).click());
-    expect(go).toHaveBeenCalledWith('projects');
+    await act(async () => (el.querySelector('[data-step=ai] button') as HTMLElement).click());
+    expect(go).toHaveBeenCalledWith('accounts');
   });
 });
 
