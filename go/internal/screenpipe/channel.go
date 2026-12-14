@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -36,13 +37,15 @@ type channel struct {
 
 type watcher struct {
 	name string // the caller's name, for the hold that ends when its holder no longer watches
+	as   string // the agent the caller named, which its notices call the agent: another person's agent for a watch of a seat of it
 	live bool   // the attach's reply was sent
 	busy bool   // a frame is being written to it
 	sent int64  // the newest frame it was given
 }
 
-// join adds c to k's watchers, making the channel and starting its source when there is none; it answers once the source has started.
-func (h *Hub) join(c *rpc.Conn, k key) (*channel, error) {
+// join adds c to k's watchers, told of it as agent as, making the channel and starting its source when there is none; it answers once
+// the source has started.
+func (h *Hub) join(c *rpc.Conn, k key, as string) (*channel, error) {
 	h.mu.Lock()
 	h.init()
 	ch := h.chans[k]
@@ -53,7 +56,7 @@ func (h *Hub) join(c *rpc.Conn, k key) (*channel, error) {
 		h.chans[k] = ch
 	}
 	ch.mu.Lock()
-	ch.watchers[c] = &watcher{name: HolderName(c)} // a second attach on one connection is the same watcher, answered afresh
+	ch.watchers[c] = &watcher{name: HolderName(c), as: as} // a second attach on one connection is the same watcher, answered afresh
 	ch.mu.Unlock()
 	keys := h.conns[c]
 	if keys == nil {
@@ -153,10 +156,6 @@ func (ch *channel) wake() {
 // send gives each live watcher the newest frame it lacks, each as a write of its own: a watcher still writing the last one is skipped
 // and caught up when it is done, so no watcher waits on another.
 func (h *Hub) send(k key, ch *channel) {
-	type out struct {
-		c *rpc.Conn
-		w *watcher
-	}
 	for {
 		select {
 		case <-ch.done:
@@ -169,22 +168,31 @@ func (h *Hub) send(k key, ch *channel) {
 			continue
 		}
 		seq, last := ch.seq, *ch.last
-		var to []out
+		var to []teller
 		for c, w := range ch.watchers {
 			if w.live && !w.busy && w.sent < seq {
 				w.busy, w.sent = true, seq
-				to = append(to, out{c, w})
+				to = append(to, teller{c, w})
 			}
 		}
 		ch.mu.Unlock()
 		if len(to) == 0 {
 			continue
 		}
-		b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "screen_frame", "params": frameParams(k, seq, last)})
-		if err != nil {
-			continue
+		lines := map[string][]byte{}
+		for _, o := range to {
+			if _, ok := lines[o.w.as]; !ok {
+				lines[o.w.as], _ = json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "screen_frame", "params": frameParams(k, o.w.as, seq, last)})
+			}
 		}
 		for _, o := range to {
+			b := lines[o.w.as]
+			if b == nil {
+				ch.mu.Lock()
+				o.w.busy = false
+				ch.mu.Unlock()
+				continue
+			}
 			go func() {
 				o.c.SendRaw(b)
 				ch.mu.Lock()
@@ -199,33 +207,43 @@ func (h *Hub) send(k key, ch *channel) {
 	}
 }
 
+// teller is a watcher with its connection, to tell it something.
+type teller struct {
+	c *rpc.Conn
+	w *watcher
+}
+
 // live is the watchers whose attach was answered; under ch.mu.
-func (ch *channel) live() []*rpc.Conn {
-	var to []*rpc.Conn
+func (ch *channel) live() []teller {
+	var to []teller
 	for c, w := range ch.watchers {
 		if w.live {
-			to = append(to, c)
+			to = append(to, teller{c, w})
 		}
 	}
 	return to
 }
 
-func frameParams(k key, seq int64, f Frame) map[string]any {
+func frameParams(k key, as string, seq int64, f Frame) map[string]any {
 	p := frameWire(f)
-	p["agent"], p["source"], p["seq"] = k.agent, k.source, seq
+	p["agent"], p["source"], p["seq"] = as, k.source, seq
 	return p
 }
 
-func notify(to []*rpc.Conn, method string, params map[string]any) {
-	if len(to) == 0 {
-		return
-	}
-	b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
-	if err != nil {
-		return
-	}
-	for _, c := range to {
-		c.SendRaw(b)
+// notify sends method to each of to, its params' agent the one that watcher named.
+func notify(to []teller, method string, params map[string]any) {
+	lines := map[string][]byte{}
+	for _, o := range to {
+		b, ok := lines[o.w.as]
+		if !ok {
+			p := maps.Clone(params)
+			p["agent"] = o.w.as
+			b, _ = json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": p})
+			lines[o.w.as] = b
+		}
+		if b != nil {
+			o.c.SendRaw(b)
+		}
 	}
 }
 
@@ -250,7 +268,7 @@ func (ch *channel) stop() {
 }
 
 // drop takes ch out of the hub with all its watchers, and says who they were; nil when ch was no longer k's.
-func (h *Hub) drop(k key, ch *channel) []*rpc.Conn {
+func (h *Hub) drop(k key, ch *channel) []teller {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.chans[k] != ch {
@@ -258,9 +276,9 @@ func (h *Hub) drop(k key, ch *channel) []*rpc.Conn {
 	}
 	delete(h.chans, k)
 	ch.mu.Lock()
-	to := make([]*rpc.Conn, 0, len(ch.watchers))
-	for c := range ch.watchers {
-		to = append(to, c)
+	to := make([]teller, 0, len(ch.watchers))
+	for c, w := range ch.watchers {
+		to = append(to, teller{c, w})
 		delete(h.conns[c], k)
 	}
 	ch.mu.Unlock()
@@ -304,7 +322,7 @@ func (h *Hub) ended(k key, ch *channel, gone bool) {
 }
 
 // watchers is who watches k now.
-func (h *Hub) watchers(k key) []*rpc.Conn {
+func (h *Hub) watchers(k key) []teller {
 	h.mu.Lock()
 	ch := h.chans[k]
 	h.mu.Unlock()

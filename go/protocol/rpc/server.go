@@ -70,6 +70,19 @@ type Method struct {
 	Session bool
 }
 
+// askedAgent keeps a Session method's agent param as the caller sent it, before it became the seat.
+const askedAgent = "\x00asked_agent"
+
+// AskedAgent is the agent a Session method's caller named: what its replies and notices call the seat it acts on, so a caller who knows
+// the agent by its own key finds them under that key.
+func AskedAgent(params map[string]any) string {
+	if a, ok := params[askedAgent].(string); ok {
+		return a
+	}
+	a, _ := params["agent"].(string)
+	return a
+}
+
 // Server holds what every connection shares.
 type Server struct {
 	Auth      authority.Authority
@@ -613,12 +626,13 @@ func (c *Conn) route(msg any) (routed, error) {
 	if err := c.resolveWho(name, params); err != nil {
 		return routed{}, err
 	}
+	delete(params, askedAgent)
 	if agent, _ := params["agent"].(string); m.Session && c.srv.SessionGate != nil && agent != "" {
 		seat, err := c.srv.SessionGate(c.Caller.Actor(), agent)
 		if err != nil {
 			return routed{}, err
 		}
-		params["agent"] = seat
+		params["agent"], params[askedAgent] = seat, agent
 	}
 	// A call that waits runs on its own goroutine while a later hello may replace c.Caller: it gets the caller as
 	// it was when routed, on a Conn of its own that shares only what stays fixed.

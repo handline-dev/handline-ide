@@ -70,3 +70,51 @@ func TestAMemberUsesOnlyTheScreensOfTheirOwnSeats(t *testing.T) {
 		}
 	}
 }
+
+// A member watching another person's agent watches their seat of it, and is told of it under the agent's key they named: its frames,
+// holder and end; their detach by that key ends the seat's watch.
+func TestAMemberWatchingASeatIsToldUnderTheAgentTheyNamed(t *testing.T) {
+	w := newWorld(t)
+	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '/w', 0)", "INSERT INTO agents(id, name, workspace, owner, created_at) VALUES(1, 'ann', 1, 'p1', 0)"} {
+		if _, err := w.founder.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.hub.Open = func(string, string) (Source, error) { return w.src, nil }
+	s := rpc.NewServer(auth{}, "x", w.founder.Schema, "local", func(string, ...any) {})
+	s.DB, s.Net = w.founder.DB, memberNet{}
+	s.SessionGate = func(caller, agent string) (string, error) { return requestref.SessionSeat(s.DB, caller, agent) }
+	w.hub.Register(s)
+	kim := dialHello(t, s, `"client":"t","protocol":1,"token":"t"`)
+	if r := kim.call("screen.attach", `"agent":"a1","source":"browser"`); r["error"] != nil || r["result"].(map[string]any)["agent"] != "a1" {
+		t.Fatalf("attach: %v", r)
+	}
+	var seat string
+	if err := s.DB.QueryRow("SELECT 'a' || id FROM agents WHERE hired_from = 'a1' AND owner = 'p2'").Scan(&seat); err != nil {
+		t.Fatal(err)
+	}
+	w.hub.mu.Lock()
+	_, onSeat := w.hub.chans[key{seat, "browser"}]
+	w.hub.mu.Unlock()
+	if !onSeat {
+		t.Fatalf("Kim does not watch her seat %s", seat)
+	}
+	w.src.send("next")
+	if f := kim.notice("screen_frame", 0); f["agent"] != "a1" {
+		t.Errorf("frame told as %v", f["agent"])
+	}
+	kim.call("screen.take", `"agent":"a1","source":"browser","request_id":"k1"`)
+	if n := kim.notice("screen_holder", 0); n["agent"] != "a1" {
+		t.Errorf("holder told as %v", n["agent"])
+	}
+	if r := kim.call("screen.detach", `"agent":"a1","source":"browser"`); r["error"] != nil {
+		t.Fatalf("detach: %v", r)
+	}
+	w.hub.mu.Lock()
+	_, onSeat = w.hub.chans[key{seat, "browser"}]
+	w.hub.mu.Unlock()
+	if _, stopped, _ := w.src.counts(); onSeat || stopped != 1 {
+		t.Errorf("after detach: still watched %v, source stopped %d times", onSeat, stopped)
+	}
+}

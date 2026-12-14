@@ -553,7 +553,7 @@ func TestALeaveWhileTheSourceStartsStopsItOnceItHasStarted(t *testing.T) {
 	w.src.gate = make(chan struct{})
 	conn, k := &rpc.Conn{}, key{"a1", "browser"}
 	joined := make(chan error, 1)
-	go func() { _, err := w.hub.join(conn, k); joined <- err }()
+	go func() { _, err := w.hub.join(conn, k, k.agent); joined <- err }()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		w.hub.mu.Lock()

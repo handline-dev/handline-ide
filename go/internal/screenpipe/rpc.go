@@ -12,7 +12,7 @@ import (
 // Register adds screen.attach, detach, input, take, give_back, close, act and status.
 func (h *Hub) Register(s *rpc.Server) {
 	s.Register("screen.attach", rpc.Method{Session: true, Verbatim: true, Handler: h.attach})
-	s.Register("screen.detach", rpc.Method{Handler: h.detach})
+	s.Register("screen.detach", rpc.Method{Session: true, Handler: h.detach})
 	s.Register("screen.input", rpc.Method{Session: true, Unkept: true, Handler: h.input})
 	s.Register("screen.take", rpc.Method{Session: true, Handler: h.take})
 	s.Register("screen.give_back", rpc.Method{Session: true, Handler: h.giveBackCall})
@@ -66,7 +66,8 @@ func (h *Hub) attach(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ch, err := h.join(c, k)
+	as := rpc.AskedAgent(params)
+	ch, err := h.join(c, k, as)
 	if errors.Is(err, ErrNotOpen) {
 		return nil, noSource(k)
 	}
@@ -101,7 +102,7 @@ func (h *Hub) attach(c *rpc.Conn, params map[string]any) (any, error) {
 	h.mu.Lock()
 	inUse := h.inUseLocked(k)
 	h.mu.Unlock()
-	return map[string]any{"agent": k.agent, "source": k.source, "seq": seq, "frame": frame, "holder": h.holder(k), "in_use": inUse}, nil
+	return map[string]any{"agent": as, "source": k.source, "seq": seq, "frame": frame, "holder": h.holder(k), "in_use": inUse}, nil
 }
 
 func (h *Hub) hangUp(c *rpc.Conn) {
