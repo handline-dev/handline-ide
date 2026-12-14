@@ -128,14 +128,17 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	}
 	// What this restart is for, kept: a launch that still disagrees with the flags after it (it has happened with things a launch cannot
 	// reproduce) is not restarted again for the same change. The flags alone: a prompt part edited since is no new reason to restart.
-	parts := must(a.Ports.FingerprintParts(agent))
-	obj := map[string]any{}
-	for _, p := range parts {
-		if isFlag(p.Name) {
-			obj[p.Name] = p.Value
+	flagsText := func() string {
+		obj := map[string]any{}
+		for _, p := range must(a.Ports.FingerprintParts(agent)) {
+			if isFlag(p.Name) {
+				obj[p.Name] = p.Value
+			}
 		}
+		const sortKeys, ensureASCII = true, true
+		return jsontext.Spaced(obj, sortKeys, ensureASCII)
 	}
-	text := jsontext.Spaced(obj, true, true)
+	text := flagsText()
 	if applied, _ := must2(db.Meta(t.Q, SettingsApplied+agent)); applied == text {
 		check(db.SetSettingsOwed(t.Q, agent, names, now, false)) // a launch cannot give it: the next fresh start tries again
 		return
@@ -166,7 +169,11 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	if ok {
 		check(db.SetMeta(t.Q, SettingsApplied+agent, text))
 		check(db.SetSettingsOwed(t.Q, agent, nil, 0, false))
-		check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
+		// A change written while the restart was starting is not what it applied: who made it stays, so the next tick restarts for it.
+		// The flags tell it, not who: the same person changing the model twice writes the same name.
+		if flagsText() == text {
+			check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
+		}
 		t.logf("  %s: restarted to apply changed settings (%s), as a new conversation", agent, strings.Join(names, ", "))
 	} else {
 		waits()
