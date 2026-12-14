@@ -12,6 +12,7 @@ var usages = map[string][2]string{
 	"desk":     {`hl desk list [<repo>]   |   hl desk pin <desk> <agent|founder>   |   hl desk unpin <desk>`, `hl desk pin lead-3f9a2c founder`},
 	"lesson":   {`hl lesson add "<what to do differently>" --task T<n> [--about founder --said <comment|msg>]   |   hl lesson merge <id> <id>... "<one lesson for them>" [--about founder --said <comment|msg>]   |   hl lesson list [<agent>|founder]`, `hl lesson add "show the screen in both themes" --task T12`}, // local-ref-ok: the usage example
 	"prefs":    {`hl prefs [agent]`, `hl prefs ui`},
+	"github":   {`hl github [list]   |   hl github connect [--machine <node id>]: connect your own GitHub account, on this machine or another of the cluster`, `hl github connect`},
 	"secrets":  {`hl secrets [--agent <name> | --workspace <name>]: the founder's secrets by name (never a value) and where each is kept; with --agent, those its sessions get`, `hl secrets --agent ui`},
 	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value> [--comment <id>]   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name>, --device <node id>, --account <name> (none: the cluster)`, `hl settings set effort high --agent ui`},
 	"team":     {`hl team [--agent <name>]`, `hl team`},

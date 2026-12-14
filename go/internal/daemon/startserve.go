@@ -41,7 +41,7 @@ import (
 func (d *Daemon) wirePrompts() {
 	cfg, db := d.cfg, d.db
 	d.logins = newLogins(cfg)
-	d.ghLogins = &ghlogin.Manager{Home: cfg.Home, Log: cfg.Log}
+	d.ghLogins = &ghlogin.Manager{Home: cfg.Home, Log: cfg.Log, Changed: func(string) { d.githubChanged() }}
 	d.prompts = prompts.New(db, cfg.Home)
 	d.prompts.Changed = cfg.PromptChanged
 	d.prompts.Started, d.prompts.Stopping = d.started, d.stop
@@ -92,6 +92,8 @@ func (d *Daemon) wireTerminals() {
 	})
 	d.tchan.Relay = d.nodes
 	d.logins.Self, d.logins.Remote = d.nodes.Self, nodes.Logins{R: d.nodes}
+	d.ghLogins.Self, d.ghLogins.Remote = d.nodes.Self, nodes.GitHubLogins{R: d.nodes}
+	d.nodes.GitHubChanged = d.githubChanged
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
 	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged, IdleS: func() int64 {
 		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)

@@ -291,6 +291,8 @@ export interface TeamMethods {
       login: string;
       /** The account's name on GitHub, empty when it has none. */
       name: string;
+      /** The node id of the machine it is connected on: a runner's as its heartbeat names it. */
+      machine: string;
     }[];
     /** The caller's latest GitHub login since the daemon started; absent when there is none. */
     login?: {
@@ -298,9 +300,14 @@ export interface TeamMethods {
       state: "waiting" | "done" | "failed" | "cancelled";
       /** Why it failed, one plain line. */
       reason?: string;
+      /** The GitHub login connected, once done. */
+      account?: string;
+      /** The node id of the machine it runs on. */
+      machine: string;
     };
   } };
   "github.connect": { params: {
+  machine?: string;
   request_id: RequestId;
 }; result: Accepted & {
     login_id: string;

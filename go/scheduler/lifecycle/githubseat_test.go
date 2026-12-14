@@ -127,3 +127,58 @@ func TestTheSeatsGitSettingsComeAfterThoseCarried(t *testing.T) {
 		t.Fatalf("the caller's own gh folder went: %v", own)
 	}
 }
+
+// githubDevices is the runners with the GitHub connections each heartbeat names, by node and person.
+type githubDevices struct {
+	fakeDevices
+	gh map[string]map[string]github.Who
+}
+
+func (d githubDevices) GitHub(node string) map[string]github.Who { return d.gh[node] }
+
+// A member's agent on a runner of another person's runs as the member's GitHub connected there, as its heartbeat names it, in the
+// folder named under this home (which the launch swaps for the runner's); not connected there, it pushes as no one; on the member's
+// own runner nothing is set. Its commands may not write another person's GitHub folder, nor the not-connected one.
+func TestASeatOnARunnerRunsGitAsItsPersonsGitHubThere(t *testing.T) {
+	const force = true
+	r := newLaunchRig(t)
+	owns(t, r, "p2", "ann")
+	if _, err := r.l.Q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.l.Q.Exec("INSERT INTO nodes(id, joined_at, working, person) VALUES('box', 1, 1, 1), ('kims', 1, 1, 2)"); err != nil {
+		t.Fatal(err)
+	}
+	devices := githubDevices{fakeDevices{"box": {"main": "/r/main"}, "kims": {"main": "/r/main"}}, map[string]map[string]github.Who{}}
+	r.l.Ports.Devices = devices
+	build := func(node string) map[string]string {
+		t.Helper()
+		site := r.site()
+		site.Node = node
+		_, env, err := r.l.Build(site, "ann", nil, force, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env
+	}
+	if env := build("box"); env["GH_CONFIG_DIR"] != filepath.Join(github.Root(r.l.Home), "not-connected") || env["GIT_AUTHOR_EMAIL"] != "" ||
+		!strings.Contains(helpers(env)[1], github.NotConnectedLine) {
+		t.Fatalf("not connected on the owner's runner: %v", env)
+	}
+	devices.gh["box"] = map[string]github.Who{"p2": {ID: 42, Login: "kim-gh", Name: "Kim"}}
+	if env := build("box"); env["GH_CONFIG_DIR"] != github.Dir(r.l.Home, "p2") || env["GIT_AUTHOR_EMAIL"] != "42+kim-gh@users.noreply.github.com" ||
+		env["GIT_AUTHOR_NAME"] != "Kim" || !slices.Equal(helpers(env), []string{"", "!gh auth git-credential"}) {
+		t.Fatalf("connected on the owner's runner: %v", env)
+	}
+	if env := build("kims"); env["GH_CONFIG_DIR"] != "" || len(helpers(env)) != 0 {
+		t.Fatalf("on the member's own runner: %v", env)
+	}
+	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(c.DenyWrite, github.Dir(r.l.Home, "p3")) || !slices.Contains(c.DenyWrite, github.NotConnected(r.l.Home)) ||
+		slices.Contains(c.DenyWrite, github.Dir(r.l.Home, "p2")) {
+		t.Fatalf("may not write: %v", c.DenyWrite)
+	}
+}
