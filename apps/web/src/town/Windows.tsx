@@ -42,6 +42,8 @@ import {
 } from '#src/town/windows.ts';
 
 const SCENE = 'scene';
+/** What has the keys while the nearby window holds them: no pane of a window. */
+const NEAR_KEYS = 'near';
 /** The least width of town in view, in px, that toasts centre over; with less they centre over the whole window. */
 const TOAST_ROOM = 400;
 
@@ -58,6 +60,9 @@ type Shown = {
   nearBox: { side: Side; width: number };
   /** The nearby window says whether it floats over the town now, so what sits at the bottom right stays clear of it. */
   nearUp: (up: boolean) => void;
+  /** Whether the nearby window has the keys, as a window last pressed or brought up has them; `nearHold` gives them to it or takes them. */
+  nearKeys: boolean;
+  nearHold: (holds: boolean) => void;
   /** How much of the town's right the right window takes, in px: what sits at the bottom right stays left of it. */
   rightCover: number;
   /** And of its left, the left window. */
@@ -71,6 +76,8 @@ const TownShown = createContext<Shown>({
   narrow: false,
   nearBox: { side: 'right', width: WIN_W },
   nearUp: () => {},
+  nearKeys: false,
+  nearHold: () => {},
   rightCover: 0,
   leftCover: 0,
 });
@@ -106,10 +113,19 @@ export function TownWindows({
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
   const [chosen, setChosen] = useState('');
   const [want, setWant] = useState<string | null>(null);
-  const focus = (want && paneShowing(w, want)?.id) || focusIn(w, chosen);
+  const panesFocus = (want && paneShowing(w, want)?.id) || focusIn(w, chosen);
+  // The nearby window takes the keys as it comes up or is pressed, and gives them back as a window is pressed or brought up.
+  const [nearKeys, nearHold] = useState(false);
+  const focus = nearKeys ? NEAR_KEYS : panesFocus;
   const setFocus = (pane: string) => {
     setChosen(pane);
     setWant(null);
+    nearHold(false);
+  };
+  /** The keys go to the window `opens` comes up in, from the nearby window too. */
+  const keysTo = (opens: string) => {
+    setWant(opens);
+    nearHold(false);
   };
   const area = useRef<HTMLDivElement>(null);
   // On a phone's width nothing floats: the left window joins the sheet under the picture.
@@ -126,7 +142,7 @@ export function TownWindows({
     if (gone) setClosed((c) => [...c, gone].slice(-CLOSED_KEPT));
     setW((v) => reduceWindows(v, a));
     // The keys follow what is brought up, and a tab picked by key keeps them in its pane.
-    if (asked.type === 'show' || asked.type === 'open') setWant(asked.opens);
+    if (asked.type === 'show' || asked.type === 'open') keysTo(asked.opens);
     if (asked.type === 'select') setFocus(asked.pane);
   };
   useEscape(() => act({ type: 'max', side: null }), { on: !!w.max && !narrow });
@@ -136,9 +152,9 @@ export function TownWindows({
     setClosed((c) => c.slice(0, -1));
     act({ type: 'reopen', closed: last });
     const first = last.closed.tabs[0]?.tab.opens;
-    if (first) setWant(first);
+    if (first) keysTo(first);
   };
-  useLooseKeys({ reopen, on: !focus });
+  useLooseKeys({ reopen, on: !panesFocus || nearKeys });
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
   const wides = widthsIn(width, w);
   /** The most a window's edge is dragged to: WIN_MOST of the town, and never onto the other window. */
@@ -153,9 +169,10 @@ export function TownWindows({
     const wide = w[side] ? wides[side] : Math.min(WIN_W, mostOf(side));
     return { left: side === 'left' ? r.left + GAP : r.right - GAP - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
   };
-  /** Opens a tab: in the tab bar with the keys, else in a new window at `side`, or in the place away from the press. */
+  /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place away
+   *  from the press. */
   const open = (opens: string, title: string, side?: Side) =>
-    act({ type: 'show', opens, title, pane: focus, side: narrow ? 'right' : (side ?? other(pressed.current)) });
+    act({ type: 'show', opens, title, pane: nearKeys ? undefined : panesFocus, side: narrow ? 'right' : (side ?? other(pressed.current)) });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
   useOpensOver((opens) => open(opens, labelOf(opens)));
   // Gone to the IDE, the windows' tabs open there as its own.
@@ -175,7 +192,7 @@ export function TownWindows({
       // A thing dragged in is brought up as a click brings it up: a step Back returns from, with the keys.
       stepTown();
       place({ opens: d.open.opens, title: labelOf(d.open.opens) }, side);
-      setWant(d.open.opens);
+      keysTo(d.open.opens);
     },
   });
   const pin = (opens: string, title: string, side: Side = 'right') => {
@@ -196,6 +213,9 @@ export function TownWindows({
     narrow,
     nearBox: { side: nearSide, width: nearWidth },
     nearUp: setNearUp,
+    // With no window left to hold them, the keys are the nearby window's.
+    nearKeys: nearKeys || !panesFocus,
+    nearHold,
     rightCover,
     leftCover,
   };
