@@ -97,8 +97,8 @@ func (r *Registry) MinutesAtOrOver(node string, now time.Time, pct float64) int 
 }
 
 // boardAccounts is, by account folder, the board's account for each one b names (AccountFor): an email is one account on every machine.
-// A folder logged in as an email the board has no account for gets one, kept for the person whose machine node is; where that person or
-// an account cannot be found or made, it is left out. A folder named as in node's heartbeat before keeps its account.
+// A folder a login the master started made keeps the account it was made for, and its owner (loginOf); one logged in as an email the
+// board has no account for gets one, kept for the person whose machine node is; where that person or an account cannot be found or made, it is left out. A folder named as in node's heartbeat before keeps its account.
 func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 	r.mu.Lock()
 	before := r.beats[node]
@@ -123,7 +123,7 @@ func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 		board := a.Name
 		var err error
 		if r.AccountFor != nil {
-			board, err = r.AccountFor(a.Email, a.Name, person)
+			board, err = r.AccountFor(team.MachineFolder{Email: a.Email, Folder: a.Name, Person: person, LoginOf: r.loginOf(node, person, a)})
 		}
 		if err != nil {
 			r.log("nodes: %s: no account for its folder %s: %v", node, a.Name, err)
@@ -133,6 +133,32 @@ func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 		}
 	}
 	return out
+}
+
+// loginOf is the board account a login the master started on node made folder a for, "" for none. The runner marks such a folder
+// (BeatAccount.MasterLogin), and the master knows the login when it began it since it started, or the account is kept for the machine's
+// person: a folder of the right name alone, which any machine can make, claims no one's account.
+func (r *Registry) loginOf(node, person string, a runner.BeatAccount) string {
+	if !a.MasterLogin {
+		return ""
+	}
+	r.mu.Lock()
+	began := r.logins[node+"/"+a.Name]
+	r.mu.Unlock()
+	if began {
+		return a.Name
+	}
+	if person == "" {
+		return ""
+	}
+	kept, err := team.KeptFor(r.DB, a.Name, person)
+	if err != nil {
+		r.log("nodes: %s: whose account %s is cannot be read: %v", node, a.Name, err)
+	}
+	if !kept {
+		return ""
+	}
+	return a.Name
 }
 
 // Accounts is, by board account, the config dir of each account logged in on node (its login not refused), in the master's home's terms (a launch built here

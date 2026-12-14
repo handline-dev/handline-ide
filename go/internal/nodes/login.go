@@ -2,8 +2,11 @@ package nodes
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -11,20 +14,32 @@ import (
 // device login's code come back through here to the app as a login on this machine gives them; nothing here keeps or logs them.
 type Logins struct{ R *Registry }
 
-// Start is refused, with a plain reason, for a machine that is offline (or was never heard), is another person's (a login there spends
-// that person's subscription) or runs a Handline from before the call.
+// Start is refused, with a plain reason, for a machine that is offline (or was never heard) or runs a Handline from before the call. A
+// login on another person's machine spends no one's plan but the account's (account.login says who may log in where), but it must not
+// take a folder of that machine's own: the runner is told the account is not its person's (foreign), and refuses a folder its master's
+// login did not make. A runner on another version than this master's may not know that, so it is refused one.
 func (l Logins) Start(node, account, vendor string) (weblogin.Login, error) {
 	name := l.R.nodeName(node)
 	if !l.R.State(node).Up {
 		return weblogin.Login{}, &weblogin.Refusal{Reason: name + " is offline: log in there once it is back"}
 	}
-	if owner, err := l.R.ownerNode(node); err != nil {
-		return weblogin.Login{}, err
-	} else if !owner {
-		return weblogin.Login{}, &weblogin.Refusal{Reason: name + " is another person's machine: a login there would spend their subscription"}
-	}
-	got, err := l.R.Call(node, "runner.login.start", map[string]any{"account": account, "vendor": vendor})
+	kept, err := team.KeptForMachine(l.R.DB, account, node)
 	if err != nil {
+		return weblogin.Login{}, err
+	}
+	b, _, _ := l.R.Heard(node)
+	if !kept && l.R.Version != "" && b.Version != l.R.Version {
+		return weblogin.Login{}, &weblogin.Refusal{Reason: name + " runs another Handline than this one, so it cannot log in another person's account: update it first"}
+	}
+	key := node + "/" + account
+	l.R.mu.Lock()
+	l.R.logins[key] = true // before the call: the login's end sends a heartbeat at once
+	l.R.mu.Unlock()
+	got, err := l.R.Call(node, "runner.login.start", map[string]any{"account": account, "vendor": vendor, "foreign": !kept})
+	if err != nil {
+		l.R.mu.Lock()
+		delete(l.R.logins, key)
+		l.R.mu.Unlock()
 		return weblogin.Login{}, loginErr(name, err)
 	}
 	id, _ := got["login_id"].(string)
@@ -55,6 +70,60 @@ func (l Logins) State(node, id string) (weblogin.Login, error) {
 	state, _ := got["state"].(string)
 	reason, _ := got["reason"].(string)
 	return weblogin.Login{ID: id, State: state, Reason: reason}, nil
+}
+
+// LogOut logs board account acct out of every runner of the cluster whose heartbeat named a folder of it, or where this master began a
+// login of it, with the vendor's own logout
+// there (runner.login.logout), which deletes the folder. A machine of the cluster not heard from since this master started may hold
+// one, and one offline does: either, or one that does not log it out, is in the error, as the account may still be logged in there. A
+// machine of a removed person left the cluster with them, and is not asked.
+func (l Logins) LogOut(acct string) error {
+	there, errs := l.R.logOutPlan(acct)
+	for node, folders := range there {
+		name := l.R.nodeName(node)
+		for _, folder := range folders {
+			if _, err := l.R.Call(node, "runner.login.logout", map[string]any{"account": folder}); err != nil {
+				errs = append(errs, fmt.Errorf("%s did not log %s out: %w", name, acct, loginErr(name, err)))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// logOutPlan is, by runner up now, the folders of acct LogOut asks it to log out, and why it cannot be sure of the others.
+func (r *Registry) logOutPlan(acct string) (map[string][]string, []error) {
+	cluster, err := team.MachinesInCluster(r.DB, r.Self)
+	if err != nil {
+		return nil, []error{err}
+	}
+	there := map[string][]string{}
+	var errs []error
+	for _, node := range cluster {
+		r.mu.Lock()
+		h := r.beats[node]
+		heard := h.accounts != nil // a hello alone, before its first heartbeat, names none
+		var folders []string
+		for folder, board := range h.accounts {
+			if board == acct {
+				folders = append(folders, folder)
+			}
+		}
+		if r.logins[node+"/"+acct] && !slices.Contains(folders, acct) { // a login begun there holds a folder no heartbeat names (codex, or not ended)
+			folders = append(folders, acct)
+		}
+		r.mu.Unlock()
+		switch name := r.nodeName(node); {
+		case !heard:
+			errs = append(errs, fmt.Errorf("%s has not been heard from since Handline started here, so %s may be logged in there", name, acct))
+		case len(folders) == 0:
+		case !r.State(node).Up:
+			errs = append(errs, fmt.Errorf("%s is offline, so %s is still logged in there", name, acct))
+		default:
+			slices.Sort(folders)
+			there[node] = folders
+		}
+	}
+	return there, errs
 }
 
 // loginErr is a runner's answer to a login call as weblogin takes it: its refusal as a plain reason, a login it does not know as

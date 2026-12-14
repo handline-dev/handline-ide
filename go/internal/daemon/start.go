@@ -215,13 +215,7 @@ func (d *Daemon) wireNodes() error {
 // wireNodeReports takes in what a runner reports: its accounts, their usage, the tokens spent and the transcript rows.
 func (d *Daemon) wireNodeReports() {
 	cfg, db := d.cfg, d.db
-	d.nodes.AccountFor = func(email, name, person string) (string, error) {
-		a := team.Accounts{Home: cfg.Home, Owner: person}
-		if person == "" {
-			return a.OfEmail(email), nil
-		}
-		return a.ByEmail(email, name)
-	}
+	d.nodes.AccountFor = team.Accounts{Home: cfg.Home}.OfMachine
 	d.nodes.Reading = func(acct string, b runner.BeatReading) {
 		if (&usage.Env{Home: cfg.Home}).Read(acct).Unmetered {
 			return

@@ -172,6 +172,7 @@ export function coreCall({
     case 'person.set_role':
     case 'person.remove': {
       const r = d.people.call(method, p, c.caller.key);
+      if (method === 'person.remove') d.accounts.removeOf(String(p.person));
       d.emit('people', 'people.changed', {});
       return r;
     }

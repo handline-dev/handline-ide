@@ -4,8 +4,6 @@ import { refused } from '#src/errors.ts';
 import type { Session } from '#src/session.ts';
 
 const HIRES = new Set(['agent.create', 'workspace.create']);
-/** A member logs in only an account of their own on a machine of their own, and no fake machine is a member's. */
-const LOGINS = new Set(['account.login']);
 /** The methods the daemon refuses before their handler runs to a person whose session the named agent's is not. */
 const IN_SESSION = new Set([
   'session.input',
@@ -44,7 +42,6 @@ const notOwner = () =>
 export function refuseMember(role: string, method: string, p: Record<string, unknown>): void {
   if (role !== 'member') return;
   if (HIRES.has(method)) throw refused({ gate: 'role', reason: 'a member hires agents only on a machine of their own' });
-  if (LOGINS.has(method)) throw refused({ gate: 'role', reason: 'you can log in an account only on a machine of your own' });
   const words = method === 'chat.send' && (p.task === undefined || p.task === null);
   if ((IN_SESSION.has(method) && typeof p.agent === 'string' && p.agent !== '') || words) throw notOwner();
 }

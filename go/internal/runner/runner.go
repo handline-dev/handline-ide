@@ -131,12 +131,13 @@ type Runner struct {
 	sendMu      sync.Mutex                            // one send up at a time, so two never cross
 	stopped     bool                                  // Close ran: no link is kept from here
 	sessions    map[string]session
-	loginMgr    *weblogin.Manager    // the logins the master started here, made at the first (logins)
-	pushers     map[string]*pusher   // a worktree's push running now
-	sessionless map[string]time.Time // by agent with a device booted here, when a sweep first saw it with no session here
-	pushFail    map[string]string    // by repo: git's reason its last push failed; none once a push to it goes through
-	folders     []string             // the folders of the workspaces on this machine, as the master's last heartbeat answer listed them
-	originsRead struct {             // origins of folders as last read (originsNow): the list read, what it said, when
+	loginMgr    *weblogin.Manager                              // the logins the master started here, made at the first (logins)
+	runLogout   func(argv []string, env map[string]string) int // a test's stand-in for the vendor's logout (team.RunLogout)
+	pushers     map[string]*pusher                             // a worktree's push running now
+	sessionless map[string]time.Time                           // by agent with a device booted here, when a sweep first saw it with no session here
+	pushFail    map[string]string                              // by repo: git's reason its last push failed; none once a push to it goes through
+	folders     []string                                       // the folders of the workspaces on this machine, as the master's last heartbeat answer listed them
+	originsRead struct {                                       // origins of folders as last read (originsNow): the list read, what it said, when
 		of  []string
 		got map[string]string
 		at  time.Time

@@ -25,7 +25,7 @@ test("a member is refused another person's agent's session (gate owner), and a m
   s.client.close();
 });
 
-test('a member adds an account and is refused a login, as no fake machine is theirs', async () => {
+test("a member adds an account and logs it in, and is refused another person's account", async () => {
   const s = setup();
   await s.client.start();
   const member = second(s.daemon, s.net, { role: 'member' });
@@ -33,7 +33,9 @@ test('a member adds an account and is refused a login, as no fake machine is the
   const role = (e: RpcError) => e.gate === 'role';
   const added = await member.call('account.add', { account: 'mine', request_id: 'a1' });
   assert.equal(added.accepted, true);
-  await assert.rejects(member.call('account.login', { account: 'mine', request_id: 'l1' }), role);
+  const login = await member.call('account.login', { account: 'mine', request_id: 'l1' });
+  assert.equal(login.state, 'waiting');
+  await assert.rejects(member.call('account.login', { account: 'alpha', request_id: 'l2' }), role);
   member.close();
   s.client.close();
 });

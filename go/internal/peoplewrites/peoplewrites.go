@@ -36,6 +36,8 @@ type Env struct {
 	// Leave takes person out of the cluster at the account server, with their devices and open invites there, asked again until it
 	// is done; nothing while this master is not signed in.
 	Leave func(person string)
+	// LogOut logs the AI accounts kept for person out of every machine and removes them; nil logs out none.
+	LogOut func(person string)
 }
 
 // Register adds the people methods.
@@ -229,7 +231,7 @@ func (e *Env) remove(c *rpc.Conn, p map[string]any) (any, error) {
 	return res, err
 }
 
-// removed ends what a removed person still holds: their devices here, and their membership at the account server.
+// removed ends what a removed person still holds: their devices here, their membership at the account server, and their AI accounts.
 func (e *Env) removed(key string) error {
 	if actor.KindOf(key) != actor.Person {
 		return nil
@@ -241,6 +243,9 @@ func (e *Env) removed(key string) error {
 	}
 	if e.Leave != nil {
 		e.Leave(key)
+	}
+	if e.LogOut != nil {
+		e.LogOut(key)
 	}
 	return nil
 }

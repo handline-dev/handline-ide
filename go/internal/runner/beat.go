@@ -382,7 +382,7 @@ func loggedInAccounts(home string) []BeatAccount {
 			continue
 		}
 		if rel, err := filepath.Rel(home, dir); err == nil && filepath.IsLocal(rel) {
-			out = append(out, BeatAccount{Name: name, Email: email, Dir: rel})
+			out = append(out, BeatAccount{Name: name, Email: email, Dir: rel, MasterLogin: (team.Accounts{Home: home}).MadeByMasterLogin(name)})
 		}
 	}
 	return out
