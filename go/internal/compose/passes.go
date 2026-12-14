@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/cronspec"
 	"github.com/handline/handline/go/scheduler/keepawake"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/schedules"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/costask"
@@ -60,6 +61,14 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		Close: func(a string) (bool, string) {
 			acct, _ := team.CurrentAccount(lc.Env.DB, a)
 			return tk.Lifecycle.CloseAgent(lc.Env.DB, a, tk.Usage.ReadForAgent(a, acct))
+		},
+		Stop: func(a string) (bool, string) {
+			ok, why, err := lc.Manager.CloseAgent(a, lc.Manager.Status.ReadForAgent(a, lc.Manager.Agents.CurrentAccount(lc.Env.DB, a)),
+				lifecycle.CloseOpts{Force: true})
+			if err != nil {
+				return false, err.Error()
+			}
+			return ok, why
 		}}
 	hired.HandOff = func(tid int64, agent, note string) error {
 		return taskwrites.HandOffAsDaemon(lc.Env.DB, cfg.Home, lc.Env, tid, agent, note)

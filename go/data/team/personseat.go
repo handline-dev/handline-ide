@@ -144,6 +144,12 @@ func tempServes(q db.Q, temp, person string) (bool, error) {
 	return owner == person, err
 }
 
+// RemovedPeoplesSeats is the keys of the person's seats whose person was removed.
+func RemovedPeoplesSeats(q db.Q) ([]string, error) {
+	return agentKeys(q, "SELECT a.id FROM agents a JOIN people p ON 'p' || p.id = a.owner WHERE p.removed_at IS NOT NULL AND "+PersonSeatSQL("a")+
+		" ORDER BY a.id")
+}
+
 func exists(q db.Q, id int64) bool {
 	var n int
 	return q.QueryRow("SELECT COUNT(*) FROM agents WHERE id = ?", id).Scan(&n) == nil && n > 0
