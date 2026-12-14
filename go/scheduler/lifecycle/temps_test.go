@@ -55,8 +55,8 @@ func TestATempKnowsWhatItsAgentKnows(t *testing.T) {
 	}
 }
 
-// A seat's session gets the variables and secrets a person kept for the agent it is of, which it stands in for.
-func TestATempGetsItsAgentsVariablesAndSecrets(t *testing.T) {
+// A seat's session, a temp's or a person's, gets the variables and secrets a person kept for the agent it is of.
+func TestASeatGetsItsAgentsVariablesAndSecrets(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	r := newLaunchRig(t)
 	ann := teamtest.Key(t, r.l.Home, "ann")
@@ -77,5 +77,21 @@ func TestATempGetsItsAgentsVariablesAndSecrets(t *testing.T) {
 	}
 	if env["PORT"] != "2" || env["API_TOKEN"] != "v1" {
 		t.Fatalf("the temp's env: PORT=%q API_TOKEN=%q", env["PORT"], env["API_TOKEN"])
+	}
+	// a person's seat of it, on that person's accounts, gets them too: the company's, not the person's
+	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)", "UPDATE accounts SET owner = 'p2'"} {
+		if _, err := r.l.Q.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kims, err := team.SeatFor(r.l.Q, ann, "p2", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, env, err = r.build(kims, nil, force, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if env["PORT"] != "2" || env["API_TOKEN"] != "v1" {
+		t.Fatalf("Kim's seat's env: PORT=%q API_TOKEN=%q", env["PORT"], env["API_TOKEN"])
 	}
 }

@@ -234,7 +234,33 @@ func (r *Roster) read(name string) (Config, error) {
 		}
 		cfg[k] = v
 	}
+	if from != at.id {
+		if err := dropOthersPin(r.DB, at.id, cfg); err != nil {
+			return nil, err
+		}
+	}
 	return cfg, nil
+}
+
+// dropOthersPin leaves out of the settings cfg of a person's seat (row id) its agent's pin when it names an account its person did not add:
+// a seat runs on its own person's accounts only, so it is placed among them.
+func dropOthersPin(q db.Q, id int64, cfg Config) error {
+	pin, _ := cfg["account"].(string)
+	if pin == "" {
+		return nil
+	}
+	_, person, err := paths.PersonSeat(q, actor.Key(actor.Agent, id))
+	if err != nil || person == "" {
+		return err
+	}
+	mine, err := AccountsOf(q, person)
+	if err != nil {
+		return err
+	}
+	if !mine[strings.TrimSpace(pin)] {
+		delete(cfg, "account")
+	}
+	return nil
 }
 
 // SetKeys sets settings of the agent (a nil value goes back to the default). repo is the folder it works in (setFolder). The founder's
