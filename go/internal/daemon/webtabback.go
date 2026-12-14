@@ -29,9 +29,11 @@ func (n *netDoors) backWebTab(l *networkListener, up *websocket.Upgrader, w http
 	back, found := n.d.webtabs.Claim(r.URL.Query().Get("back"), dev.ID)
 	switch {
 	case !found:
+		n.cfg.Log("webtab: a back-dial from device %s was refused: no page waits for it (it came too late, or its page was closed)", dev.ID)
 		http.Error(w, "refused: no page waits for this back-dial", http.StatusNotFound)
 		return
 	case back == nil:
+		n.cfg.Log("webtab: a back-dial from device %s was refused: its page asked another device's app", dev.ID)
 		http.Error(w, "refused: the token is not the device's this page asked", http.StatusForbidden)
 		return
 	}

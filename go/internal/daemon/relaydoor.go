@@ -51,6 +51,7 @@ func (n *netDoors) startRelay() {
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, rpc.RelayDoor))
 	for _, path := range []string{"/port", "/webtab"} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			n.cfg.Log("relay: a dial of %s was refused: the relay carries no web page or port", path)
 			http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
 		})
 	}

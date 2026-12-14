@@ -31,6 +31,8 @@ type Hooks struct {
 	Owner func() string
 	// Meter is told the size of each message a page's socket carries from (in) and to (out) the app on device, on another machine.
 	Meter func(device string) (in, out func(n int))
+	// Log writes one line to the daemon's log: why a page's socket was not joined to its app on another machine. nil writes none.
+	Log func(format string, args ...any)
 }
 
 // DefaultWait is how long webtab.open and webtab.use wait for the app, for each of a new tab and its page served under a new token.
