@@ -1086,7 +1086,7 @@ func TestAStartKeepsWhatItsSettingsChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.setPart(t, db.PartBase, "a new line")
-	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", []string{"--resume", "s1"}, "", "settings_applied", "the daemon"); err != nil {
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", []string{"--resume", "s1"}, "", "settings_applied", "the daemon", rec); err != nil {
 		t.Fatal(err)
 	}
 	var changed, lines string
@@ -1097,6 +1097,44 @@ func TestAStartKeepsWhatItsSettingsChanged(t *testing.T) {
 	if changed != "model changed on disk (m1 -> m2), standing context changed by the founder" || resumed != 1 ||
 		lines != `[{"part":"standing context","added":["a new line"],"removed":[],"text":"a new line"}]` {
 		t.Fatalf("%q %q %d", changed, lines, resumed)
+	}
+}
+
+// A settings change written after a launch read its flags, before the launch keeps its start, keeps who made it, and the launch
+// record is what the launch was built with, so the tick still sees the change and restarts for it.
+func TestAChangeWrittenWhileALaunchIsBuiltKeepsItsRestart(t *testing.T) {
+	r := newLaunchRig(t)
+	const fresh = false
+	rec, err := r.l.startRecord("ann", fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "model", Val: "m2"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetMeta(r.l.Q, db.SettingsByMeta("ann"), actor.OwnerKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", nil, "", "launch", "the daemon", rec); err != nil {
+		t.Fatal(err)
+	}
+	if by, _, _ := db.Meta(r.l.Q, db.SettingsByMeta("ann")); by != actor.OwnerKey {
+		t.Fatalf("who made the change was cleared by a launch built without it: %q", by)
+	}
+	r.l.recordTerminal(&Site{Handle: "h1"}, "ann", "", rec, nil)
+	row, err := db.GetAgentState(r.l.Q, "ann")
+	if err != nil || row == nil || row.LaunchParts.String != rec {
+		t.Fatalf("the launch record is not what the launch was built with: %+v %v", row, err)
+	}
+	now, err := r.l.startRecord("ann", fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", nil, "", "settings_applied", "the daemon", now); err != nil {
+		t.Fatal(err)
+	}
+	if by, _, _ := db.Meta(r.l.Q, db.SettingsByMeta("ann")); by != "" {
+		t.Fatalf("who made the change outlived the launch that applied it: %q", by)
 	}
 }
 
@@ -1291,7 +1329,7 @@ func TestAStartKeepsTheHandoffAndTheDaemonsRecord(t *testing.T) {
 	if err := db.SetHandoff(r.l.Q, "ann", "# handoff · ann\nbranch: x"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", nil, "", "move", "the daemon"); err != nil {
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", nil, "", "move", "the daemon", ""); err != nil {
 		t.Fatal(err)
 	}
 	var text string
@@ -1471,7 +1509,7 @@ func TestAStartNamesWhoChangedEachPart(t *testing.T) {
 	if _, err := db.SetInstruction(r.l.Q, ann, db.PartRole, "builds\nreviews", bob, actor.OwnerKey, time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", []string{"--resume", "s1"}, "", "settings_applied", "the daemon"); err != nil {
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", []string{"--resume", "s1"}, "", "settings_applied", "the daemon", rec); err != nil {
 		t.Fatal(err)
 	}
 	var changed, lines string
