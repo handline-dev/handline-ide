@@ -19,8 +19,7 @@ type Env struct {
 	Now func() float64
 	// Config is config.yaml as the readers see it; nil reads it from Home each time.
 	Config func() Config
-	// Metered is false for an account whose vendor reports no usage. nil: only the claude vendor is metered; another vendor's meter is
-	// not ported, so its accounts refuse (fail-closed) rather than read as quiet.
+	// Metered is false for an account whose vendor reports no usage. nil: Metered.
 	Metered func(acct string) bool
 	// LoginState is whether the account has credentials; known false is a process that cannot tell. nil: team.Accounts{Home}.
 	LoginState func(acct string) (loggedIn, known bool)
@@ -57,10 +56,11 @@ func (e *Env) metered(acct string) bool {
 	return Metered(e.Home, acct)
 }
 
-// Metered is whether the account's vendor has limits the daemon reads.
+// Metered is whether the account's vendor has limits the daemon reads: claude's, asked of its CLI, and a vendor whose CLI writes them
+// into its own files. A vendor with neither refuses (fail-closed) rather than reads as quiet.
 func Metered(home, acct string) bool {
 	v := team.AccountVendor(home, acct)
-	return v == team.DefaultVendor || team.CheckVendor(v) != nil // no driver is left to the login check, which refuses it
+	return v == team.DefaultVendor || team.CheckVendor(v) != nil || team.LocalLimits(v) // no driver is left to the login check, which refuses it
 }
 
 func (e *Env) loginState(acct string) (bool, bool) {
