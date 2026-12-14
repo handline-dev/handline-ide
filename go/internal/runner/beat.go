@@ -65,6 +65,7 @@ func (r *Runner) SendBeat() error {
 	}
 	r.keepFolders(got["folders"])
 	r.keepMeter(got["meter"])
+	r.forgetJobs(got["forget_jobs"])
 	stop, _ := got["stop"].([]any)
 	for _, v := range stop {
 		if agent, _ := v.(string); agent != "" {
@@ -90,6 +91,16 @@ func (r *Runner) keepCluster(raw any) {
 		m.Cluster = name
 		if err := joined.Keep(r.cfg.Home, m); err != nil {
 			r.cfg.Log("runner: the cluster's name was not kept: %v", err)
+		}
+	}
+}
+
+// forgetJobs drops the jobs recorded here for each agent a heartbeat's answer named as gone, so they stop proving to be it.
+func (r *Runner) forgetJobs(raw any) {
+	list, _ := raw.([]any)
+	for _, v := range list {
+		if agent, _ := v.(string); agent != "" && !r.cfg.Jobs.ForgetJobs(agent) {
+			r.cfg.Log("runner: the jobs of %s, no longer an agent, were not forgotten", agent)
 		}
 	}
 }
@@ -155,6 +166,7 @@ func (r *Runner) Beat() map[string]any {
 		b.SetAside = &s
 	}
 	b.App = appOf(r.cfg.Home)
+	b.Jobs = r.cfg.Jobs.JobAgents()
 	if m, err := sysres.Read(); err == nil {
 		b.Load = Load{Cores: m.Cores, RAMTotal: m.RAMTotal, RAMFree: m.RAMFree}
 	}

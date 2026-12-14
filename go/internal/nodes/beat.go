@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -419,6 +420,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if name, _, err := db.Meta(r.DB, settings.ClusterNameKey); err == nil && name != "" {
 		reply["cluster"] = name
 	}
+	if gone := r.goneAgents(b.Jobs); len(gone) > 0 {
+		reply["forget_jobs"] = gone
+	}
 	if b.Origins != nil {
 		if err := team.KeepOrigins(r.DB, node, team.Lent, b.Origins); err != nil {
 			r.log("nodes: %s: its folders' origins not kept: %v", node, err)
@@ -453,6 +457,22 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		r.handOver(node)
 	}
 	return reply, nil
+}
+
+// goneAgents is each of keys that is no longer an agent on the board; one that cannot be read now is left for a later beat.
+func (r *Registry) goneAgents(keys []string) []string {
+	var gone []string
+	for _, k := range keys {
+		ws, _, err := paths.AgentNamed(r.DB, k)
+		if err != nil {
+			r.log("nodes: whether %s is still an agent not read: %v", k, err)
+			continue
+		}
+		if ws == "" {
+			gone = append(gone, k)
+		}
+	}
+	return gone
 }
 
 // meterFolders is the account folders of node's beat b whose usage its runner reads, so each board account is read by one machine: the

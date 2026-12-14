@@ -127,6 +127,18 @@ func (t *Tokens) ForgetJobs(agent string) bool {
 	return t.locked(func() bool { return t.Store.Delete(JobsNS, agent) == nil })
 }
 
+// JobAgents is each agent with jobs recorded, by name.
+func (t *Tokens) JobAgents() []string {
+	entries, _ := os.ReadDir(filepath.Join(t.Store.Root, JobsNS))
+	var out []string
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), ".") { // a write in flight
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
 type session struct {
 	pid     int
 	start   string
