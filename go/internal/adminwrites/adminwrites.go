@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/paths"
@@ -21,6 +22,8 @@ type Env struct {
 	Home string
 	// Logins runs the web logins; nil serves neither account.login nor account.login_cancel.
 	Logins *weblogin.Manager
+	// GitHub runs the people's GitHub logins; nil serves no github methods.
+	GitHub *ghlogin.Manager
 	// Run runs the vendor's logout for account.remove and a removed person's accounts, and answers its exit code (-1 when it could not
 	// run); nil runs the command.
 	Run func(argv []string, env map[string]string) int
@@ -58,6 +61,9 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("account.adopt", rpc.Method{Handler: e.accountAdopt})
 	// Unkept and OwnEvent: a dry run writes and records nothing, and a removal that happened is judged again by a retry (no such account).
 	s.Register("account.remove", rpc.Method{Unkept: true, OwnEvent: true, Handler: e.accountRemove})
+	if e.GitHub != nil {
+		e.registerGitHub(s)
+	}
 	if e.Logins != nil {
 		s.Register("account.login", rpc.Method{Handler: e.accountLogin, Refresh: e.refreshLogin})
 		s.Register("account.login_cancel", rpc.Method{Handler: e.accountLoginCancel})

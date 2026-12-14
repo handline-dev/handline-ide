@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -355,6 +354,13 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 	if site.Node == "" && len(confined.NoWrite) > 0 {
 		leaveOriginHead(env) // only where origin/HEAD is among the files the session may not write (MainRefFiles)
 	}
+	if site.Node == "" {
+		seat, err := l.githubSeat(agent)
+		if err != nil {
+			return nil, err
+		}
+		withGitHubSeat(l.Home, env, seat)
+	}
 	return env, nil
 }
 
@@ -364,20 +370,16 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 // those the environment already carries (GIT_CONFIG_COUNT), once; a count git itself would refuse is left as it is.
 func leaveOriginHead(env map[string]string) {
 	const key, value = "remote.origin.followRemoteHEAD", "never"
-	n := 0
-	if v, ok := env["GIT_CONFIG_COUNT"]; ok && v != "" {
-		var err error
-		if n, err = strconv.Atoi(v); err != nil || n < 0 {
-			return
-		}
+	n, ok := gitConfigs(env)
+	if !ok {
+		return
 	}
 	for i := range n {
 		if env[fmt.Sprintf("GIT_CONFIG_KEY_%d", i)] == key && env[fmt.Sprintf("GIT_CONFIG_VALUE_%d", i)] == value {
 			return // inherited from a session launched the same way
 		}
 	}
-	env[fmt.Sprintf("GIT_CONFIG_KEY_%d", n)], env[fmt.Sprintf("GIT_CONFIG_VALUE_%d", n)] = key, value
-	env["GIT_CONFIG_COUNT"] = strconv.Itoa(n + 1)
+	appendGitConfig(env, key, value)
 }
 
 // keepWhatItStartsWith keeps every session a launch starts: why, whether it resumes the old conversation (then its

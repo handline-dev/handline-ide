@@ -1,0 +1,15 @@
+#!/bin/sh
+# A stand-in for gh: auth login prints a device page and code as gh does with no terminal, waits for $HOME/authorized, then keeps a
+# fake token in its config folder and exits with the code in $HOME/exit (0 when missing); api user answers a fixed account.
+case "$1 $2" in
+"auth login")
+	echo "! First copy your one-time code: ABCD-1234" >&2
+	echo "Open this URL to continue in your web browser: https://github.com/login/device" >&2
+	while [ ! -e "$HOME/authorized" ]; do sleep 0.05; done
+	printf 'github.com:\n    oauth_token: fake\n' > "$GH_CONFIG_DIR/hosts.yml"
+	exit "$(cat "$HOME/exit" 2>/dev/null || echo 0)"
+	;;
+"api user")
+	echo '{"id":42,"login":"kim-gh","name":"Kim"}'
+	;;
+esac

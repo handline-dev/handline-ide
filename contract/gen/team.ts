@@ -274,6 +274,37 @@ export interface TeamMethods {
   person: string;
   request_id: RequestId;
 }; result: Accepted };
+  "github.list": { params: { [key: string]: unknown }; result: {
+    connections: {
+      /** The person's key (p2). */
+      person: string;
+      /** The GitHub login connected. */
+      login: string;
+      /** The account's name on GitHub, empty when it has none. */
+      name: string;
+    }[];
+    /** The caller's latest GitHub login since the daemon started; absent when there is none. */
+    login?: {
+      login_id: string;
+      state: "waiting" | "done" | "failed" | "cancelled";
+      /** Why it failed, one plain line. */
+      reason?: string;
+    };
+  } };
+  "github.connect": { params: {
+  request_id: RequestId;
+}; result: Accepted & {
+    login_id: string;
+    state: "waiting";
+    /** GitHub's device page, which the person opens and types device_code at. */
+    url: string;
+    /** The one-time code gh printed. Kept in memory for the login only: never in an event, a log or the kept reply a retry gets. */
+    device_code: string;
+  } };
+  "github.connect_cancel": { params: {
+  login_id: string;
+  request_id: RequestId;
+}; result: Accepted };
   "workspaces.list": { params: { [key: string]: unknown }; result: {
     workspaces: Workspace[];
   } };
@@ -386,6 +417,9 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "person.join": { role: "anonymous", callers: null, write: true, since: 1 },
   "person.set_role": { role: "owner", callers: null, write: true, since: 1 },
   "person.remove": { role: "owner", callers: null, write: true, since: 1 },
+  "github.list": { role: "member", callers: null, write: false, since: 1 },
+  "github.connect": { role: "member", callers: null, write: true, since: 1 },
+  "github.connect_cancel": { role: "member", callers: null, write: true, since: 1 },
   "workspaces.list": { role: "agent", callers: null, write: false, since: 1 },
   "workspace.create": { role: "member", callers: null, write: true, since: 1 },
   "workspace.set": { role: "owner", callers: null, write: true, since: 1 },
@@ -401,8 +435,9 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TEAM_APP_CACHE: { [K in "people.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "people.list": {"resource": "people", "feed": "people"},
+  "github.list": false,
   "workspaces.list": {"resource": "workspaces", "feed": "workspaces"},
   "workspace.rules": false,
   "team.get": {"resource": "team", "feed": null},
@@ -410,7 +445,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "workspaces.list" | "worksp
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.join" | "person.set_role" | "person.remove" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.join" | "person.set_role" | "person.remove" | "github.connect" | "github.connect_cancel" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "person.invite": {"kind": "decided", "label": "invite"},
@@ -418,6 +453,8 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "person.join": false,
   "person.set_role": {"kind": "decided", "label": "change role"},
   "person.remove": {"kind": "decided", "label": "remove"},
+  "github.connect": {"kind": "decided", "label": "connect GitHub"},
+  "github.connect_cancel": {"kind": "decided", "label": "cancel GitHub login"},
   "workspace.create": {"kind": "decided", "label": "create workspace"},
   "workspace.set": {"kind": "authored", "label": "rename workspace"},
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},

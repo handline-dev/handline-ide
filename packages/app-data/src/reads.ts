@@ -37,6 +37,8 @@ export const NOT_QUERIES = [
   'node.promote',
   // A set-aside board's listing, read when the owner opens it and again after a put-back.
   'device.set_aside',
+  // The people's GitHub connections, which no screen reads yet.
+  'github.list',
   'subscribe',
   'unsubscribe',
   'events.feed',
