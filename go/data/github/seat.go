@@ -49,10 +49,24 @@ const notConnectedHosts = `github.com:
 // asks credentials for, stops there; and gh gets a folder with no token. On their own machine, or on one whose person is not known,
 // the machine's own git and gh are theirs: nothing is set.
 func SeatOf(home, person, machine string) (Seat, error) {
-	if Dir(home, person) == "" {
-		return Seat{}, nil
+	w, ok := Connected(home, person)
+	seat := SeatAs(home, person, machine, w, ok)
+	if seat.Env["GH_CONFIG_DIR"] == notConnected(home) {
+		if err := EnsureNotConnected(home); err != nil {
+			return Seat{}, err
+		}
 	}
-	if w, ok := Connected(home, person); ok {
+	return seat, nil
+}
+
+// SeatAs is SeatOf on a machine where person is connected as w (connected) or not, as its heartbeat tells: a runner's, its folders
+// named under home as the master names them for its swap to the runner's own, and its not-connected folder written there
+// (EnsureNotConnected).
+func SeatAs(home, person, machine string, w Who, connected bool) Seat {
+	if Dir(home, person) == "" {
+		return Seat{}
+	}
+	if connected && w.valid() {
 		return Seat{
 			Env: map[string]string{
 				"GH_CONFIG_DIR":   Dir(home, person),
@@ -62,20 +76,16 @@ func SeatOf(home, person, machine string) (Seat, error) {
 			},
 			Unset: overrides,
 			Git:   overGitHub("!gh auth git-credential"),
-		}, nil
+		}
 	}
 	if machine == "" || machine == person {
-		return Seat{}, nil
-	}
-	dir, err := ensureNotConnected(home)
-	if err != nil {
-		return Seat{}, err
+		return Seat{}
 	}
 	return Seat{
-		Env:   map[string]string{"GH_CONFIG_DIR": dir, "GIT_SSH_COMMAND": noSSH},
+		Env:   map[string]string{"GH_CONFIG_DIR": notConnected(home), "GIT_SSH_COMMAND": noSSH},
 		Unset: append(slices.Clone(overrides), Authors...),
 		Git:   overGitHub(`!f() { echo "` + NotConnectedLine + `" >&2; echo quit=1; }; f`),
-	}, nil
+	}
 }
 
 // noSSH is the ssh a seat's git runs: GitHub refused, with the line that says why, so the machine's ssh key never reaches it whatever
@@ -96,15 +106,19 @@ func overGitHub(helper string) []GitConfig {
 	}
 }
 
-// ensureNotConnected is the not-connected folder, written when missing or changed.
-func ensureNotConnected(home string) (string, error) {
-	dir := filepath.Join(Root(home), notConnectedDir)
-	f := filepath.Join(dir, hostsFile)
+func notConnected(home string) string { return filepath.Join(Root(home), notConnectedDir) }
+
+// NotConnected is the folder every seat whose person has not connected GitHub shares: read by their gh, written by no session.
+func NotConnected(home string) string { return notConnected(home) }
+
+// EnsureNotConnected writes the not-connected folder of home, when missing or changed.
+func EnsureNotConnected(home string) error {
+	f := filepath.Join(notConnected(home), hostsFile)
 	if b, err := os.ReadFile(f); err == nil && string(b) == notConnectedHosts {
-		return dir, nil
+		return nil
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+	if err := os.MkdirAll(notConnected(home), 0o700); err != nil {
+		return err
 	}
-	return dir, os.WriteFile(f, []byte(notConnectedHosts), 0o600)
+	return os.WriteFile(f, []byte(notConnectedHosts), 0o600)
 }

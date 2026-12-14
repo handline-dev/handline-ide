@@ -301,7 +301,7 @@ func (l *Launcher) launchArgs(site *Site, drv cli.Agent, agent string, extra []s
 		Cwd: cwd, Model: modelOf(b.cfg), Effort: b.effort, Disallowed: l.disallowed(agent),
 		MCPArgs:  append(append([]string{}, b.mcpArg...), team.MCPConfigArgs(b.cfg)...),
 		Preamble: b.preamble, Hide: confined.Hide, AskRead: confined.AskRead,
-		NoWrite:   confined.NoWrite,
+		NoWrite: confined.NoWrite, DenyWrite: confined.DenyWrite,
 		MemoryDir: b.memoryDir, Trusted: trusted, Chrome: team.Chrome(b.cfg),
 		SandboxOff:  !sandboxed,
 		ReadAllow:   append([]string{filepath.Join(l.Home, "attachments")}, granted...),
@@ -354,13 +354,11 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 	if site.Node == "" && len(confined.NoWrite) > 0 {
 		leaveOriginHead(env) // only where origin/HEAD is among the files the session may not write (MainRefFiles)
 	}
-	if site.Node == "" {
-		seat, err := l.githubSeat(agent)
-		if err != nil {
-			return nil, err
-		}
-		withGitHubSeat(l.Home, env, seat)
+	seat, err := l.githubSeat(agent, site.Node)
+	if err != nil {
+		return nil, err
 	}
+	withGitHubSeat(l.Home, env, seat)
 	return env, nil
 }
 

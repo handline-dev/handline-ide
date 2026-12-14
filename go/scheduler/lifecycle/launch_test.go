@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -1226,6 +1227,8 @@ func (d fakeDevices) DeviceOf(agent string) string {
 	return ""
 }
 func (d fakeDevices) Accounts(node string) map[string]string { return d[node] }
+
+func (d fakeDevices) GitHub(string) map[string]github.Who { return nil }
 
 // An agent on a runner starts on an account logged in there, chosen by the same pick, and waits as on one machine when none is: one
 // logged in only elsewhere is never its choice.

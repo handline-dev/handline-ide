@@ -56,6 +56,9 @@ type Registry struct {
 	Reading func(account string, r runner.BeatReading)
 	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too.
 	Polled func(account string) bool
+	dropping map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
+	// GitHubChanged, when set, is told a runner's heartbeat named other GitHub connections than its last.
+	GitHubChanged func()
 	// Self is the master's own node id; Version the master's Handline version, which a runner's must be to take work ("" takes any).
 	Self, Version string
 	// Build, when set, is the master's own build, which a runner of its platform on another version is offered (node.build.read).

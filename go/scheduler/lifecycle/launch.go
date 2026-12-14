@@ -21,6 +21,7 @@ import (
 	cli "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
@@ -138,6 +139,8 @@ type DevicesPort interface {
 	DeviceOf(agent string) string
 	// Accounts is, by board account, the config dir of each logged in on node, in this machine's home's terms.
 	Accounts(node string) map[string]string
+	// GitHub is each person connected to GitHub on node, as its heartbeat names them.
+	GitHub(node string) map[string]github.Who
 }
 
 // Refusal is a launch that must not go ahead, in words for the person at the terminal.
@@ -980,6 +983,8 @@ type Confined struct {
 	Hide, AskRead []string
 	// NoWrite is the files that move the main branch.
 	NoWrite []string
+	// DenyWrite is the folders its commands may not write either: other people's GitHub folders, and the not-connected one.
+	DenyWrite []string
 	// Lifted is the founder's grants that took a transcript or memory folder out of Hide.
 	Lifted []string
 }
@@ -1008,7 +1013,7 @@ func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted [
 		return c, err
 	}
 	c.Hide = append(append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...), others...)
-	c.NoWrite = l.MainRefFiles(worktree)
+	c.NoWrite, c.DenyWrite = l.MainRefFiles(worktree), append(others, github.NotConnected(l.Home))
 	return c, nil
 }
 

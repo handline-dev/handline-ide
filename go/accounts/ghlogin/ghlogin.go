@@ -50,6 +50,8 @@ type Login struct {
 	Reason string
 	// Account is the GitHub login connected, once done.
 	Account string
+	// Machine is the node the login runs on, "" for this machine.
+	Machine string
 }
 
 // Refusal is why a login was not started.
@@ -69,6 +71,11 @@ type Manager struct {
 	Changed func(person string)
 	// Log is told each login's end in one line, never its page or code; nil logs nothing.
 	Log func(format string, args ...any)
+	// Self is this machine's node id; Remote runs the logins asked for on another machine (nil refuses them), asked how each is
+	// every Every (0 for Every).
+	Self   string
+	Remote Remote
+	Every  time.Duration
 
 	mu       sync.Mutex
 	byID     map[string]*run
@@ -78,9 +85,10 @@ type Manager struct {
 
 type run struct {
 	Login
-	ctx    context.Context
-	cancel context.CancelFunc
-	ended  chan struct{}
+	remoteID string // its id on its machine, for a login on another
+	ctx      context.Context
+	cancel   context.CancelFunc
+	ended    chan struct{}
 }
 
 // Start begins a login of person's GitHub and answers it once gh printed its page and code.

@@ -1,12 +1,14 @@
 package adminwrites
 
 import (
+	"cmp"
 	"errors"
 	"maps"
 	"slices"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -24,13 +26,21 @@ func (e *Env) registerGitHub(s *rpc.Server) {
 	}
 }
 
-// githubConnect starts a GitHub device login of the caller's own: a connection is a person's, so no one connects another's.
-func (e *Env) githubConnect(c *rpc.Conn, _ map[string]any) (any, error) {
+// githubConnect starts a GitHub device login of the caller's own, on the machine given (this one when none): a connection is a person's,
+// so no one connects another's.
+func (e *Env) githubConnect(c *rpc.Conn, p map[string]any) (any, error) {
 	me := devices.PersonOf(c)
 	if me == "" {
 		return nil, refused("a GitHub connection is a person's: this caller is no person", "role")
 	}
-	l, err := e.GitHub.Start(me)
+	node, ok := p["machine"].(string)
+	if v, given := p["machine"]; given && v != nil && (!ok || node == "") {
+		return nil, badParam("machine is a node id", "machine")
+	}
+	if err := e.mayLogInOn(c, node); err != nil {
+		return nil, err
+	}
+	l, err := e.GitHub.StartOn(me, node)
 	if no, ok := errors.AsType[*ghlogin.Refusal](err); ok {
 		return nil, refused(no.Reason, "state")
 	}
@@ -76,19 +86,34 @@ func (e *Env) githubConnectCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	return wrote(c, "GitHub login cancelled", nil)
 }
 
-// githubList is each person's GitHub connection on this machine, and the caller's own login since the daemon started.
+// githubList is each person's GitHub connection on each machine of the cluster (a runner's as its heartbeat names them), and the
+// caller's own login since the daemon started.
 func (e *Env) githubList(c *rpc.Conn, _ map[string]any) (any, error) {
-	conns := github.Connections(e.Home)
 	out := []map[string]any{}
-	for _, person := range slices.Sorted(maps.Keys(conns)) {
-		w := conns[person]
-		out = append(out, map[string]any{"person": person, "login": w.Login, "name": w.Name})
+	add := func(node string, conns map[string]github.Who) {
+		for _, person := range slices.Sorted(maps.Keys(conns)) {
+			w := conns[person]
+			out = append(out, map[string]any{"person": person, "login": w.Login, "name": w.Name, "machine": node})
+		}
+	}
+	add(e.GitHub.Self, github.Connections(e.Home))
+	if e.GitHubOn != nil {
+		nodes, err := team.MachinesInCluster(e.DB, e.GitHub.Self)
+		if err != nil {
+			return nil, err
+		}
+		for _, node := range nodes {
+			add(node, e.GitHubOn(node))
+		}
 	}
 	res := map[string]any{"connections": out}
 	if l := e.GitHub.Of(devices.PersonOf(c)); l != nil {
-		login := map[string]any{"login_id": l.ID, "state": l.State}
+		login := map[string]any{"login_id": l.ID, "state": l.State, "machine": cmp.Or(l.Machine, e.GitHub.Self)}
 		if l.Reason != "" {
 			login["reason"] = l.Reason
+		}
+		if l.Account != "" {
+			login["account"] = l.Account
 		}
 		res["login"] = login
 	}

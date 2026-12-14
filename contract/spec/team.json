@@ -1125,7 +1125,7 @@
   },
   {
    "name": "github.list",
-   "summary": "Each person's GitHub connection on this machine, and the caller's own latest login.",
+   "summary": "Each person's GitHub connection on each machine of the cluster, and the caller's own latest login.",
    "paramStructure": "by-name",
    "params": [],
    "result": {
@@ -1149,12 +1149,17 @@
          "name": {
           "type": "string",
           "description": "The account's name on GitHub, empty when it has none."
+         },
+         "machine": {
+          "type": "string",
+          "description": "The node id of the machine it is connected on: a runner's as its heartbeat names it."
          }
         },
         "required": [
          "person",
          "login",
-         "name"
+         "name",
+         "machine"
         ]
        }
       },
@@ -1177,11 +1182,20 @@
         "reason": {
          "type": "string",
          "description": "Why it failed, one plain line."
+        },
+        "account": {
+         "type": "string",
+         "description": "The GitHub login connected, once done."
+        },
+        "machine": {
+         "type": "string",
+         "description": "The node id of the machine it runs on."
         }
        },
        "required": [
         "login_id",
-        "state"
+        "state",
+        "machine"
        ]
       }
      },
@@ -1202,9 +1216,17 @@
   },
   {
    "name": "github.connect",
-   "summary": "Connect your own GitHub account on this machine: answers the device page and the one-time code to type there.",
+   "summary": "Connect your own GitHub account on this machine or another of the cluster: answers the device page and the one-time code to type there.",
    "paramStructure": "by-name",
    "params": [
+    {
+     "name": "machine",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The node id of the machine to connect on; this one when absent. Refused (gate `role`) on a machine neither the caller's nor one a workspace runs on."
+    },
     {
      "name": "request_id",
      "required": true,
@@ -1263,7 +1285,7 @@
      "$ref": "#/components/errors/refused"
     }
    ],
-   "description": "Runs gh's device login with no terminal in a GitHub folder of the caller's own on this machine; gh keeps the token in that folder, never in the Mac's keychain, and the daemon never reads it. Once the person authorizes at url the connection is theirs, replacing one they had: their agents' sessions on this machine then commit as the account (its name and GitHub noreply address) and push and run gh as it. A person who has not connected one commits as before, but on a machine that is not theirs their agents reach GitHub as no one: a push or a fetch GitHub asks credentials for fails with a line that says they have not connected GitHub, and gh, logged in as github-not-connected with no token, is refused by GitHub. The login's end is told by github.list: state waiting, then done, failed with a `reason`, or cancelled. Refused (gate `role`) for a caller who is no person, and (gate `state`) while a login of theirs waits or when gh is not installed.",
+   "description": "Runs gh's device login with no terminal in a GitHub folder of the caller's own on this machine; gh keeps the token in that folder, never in the Mac's keychain, and the daemon never reads it. Once the person authorizes at url the connection is theirs, replacing one they had: their agents' sessions on this machine then commit as the account (its name and GitHub noreply address) and push and run gh as it. A person who has not connected one commits as before, but on a machine that is not theirs their agents reach GitHub as no one: a push or a fetch GitHub asks credentials for fails with a line that says they have not connected GitHub, and gh, logged in as github-not-connected with no token, is refused by GitHub. On another machine (`machine`), gh's login runs there and keeps the token in that machine's folder of the person, and their agents' sessions there run as it. The login's end is told by github.list: state waiting, then done, failed with a `reason`, or cancelled; each move of a login, and a connection that comes or goes on any machine, sends people.changed. Refused (gate `role`) for a caller who is no person, and (gate `state`) while a login of theirs waits or when gh is not installed.",
    "x-gates": [
     "role",
     "state"

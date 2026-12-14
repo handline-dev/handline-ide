@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/claudetrust"
 	"github.com/handline/handline/go/internal/fileon"
@@ -133,6 +135,7 @@ type Runner struct {
 	sendMu      sync.Mutex                            // one send up at a time, so two never cross
 	stopped     bool                                  // Close ran: no link is kept from here
 	sessions    map[string]session
+	ghLogins    *ghlogin.Manager                               // the GitHub logins the master started here, made at the first (githubLogins)
 	loginMgr    *weblogin.Manager                              // the logins the master started here, made at the first (logins)
 	runLogout   func(argv []string, env map[string]string) int // a test's stand-in for the vendor's logout (team.RunLogout)
 	pushers     map[string]*pusher                             // a worktree's push running now
@@ -299,13 +302,16 @@ func (r *Runner) Close() {
 		if r.link != nil {
 			r.link.Close()
 		}
-		tabs, logins := r.tabs, r.loginMgr
+		tabs, logins, ghLogins := r.tabs, r.loginMgr, r.ghLogins
 		r.mu.Unlock()
 		if tabs != nil {
 			tabs.Close()
 		}
 		if logins != nil {
 			logins.Close()
+		}
+		if ghLogins != nil {
+			ghLogins.Close()
 		}
 	})
 	r.wg.Wait()
@@ -629,6 +635,9 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 	}
 	if loginCalls[method] {
 		return r.login(method, p)
+	}
+	if githubCalls[method] {
+		return r.github(method, p)
 	}
 	switch method {
 	case "runner.terminal.open":
@@ -976,6 +985,10 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	// The key folders the session is kept from are this machine's store's, which another user name or home path puts elsewhere.
 	keys := sessiontoken.New(r.cfg.Home)
 	keys.EnsureKeyFolders()
+	// A seat whose person has not connected GitHub here is sent to this folder, whose placeholder keeps its gh off this Mac's keychain.
+	if err := github.EnsureNotConnected(r.cfg.Home); err != nil {
+		return nil, fmt.Errorf("the GitHub folder of %s's launch: %w", agent, err)
+	}
 	store, _ := got["protected"].(string)
 	if !filepath.IsAbs(store) || filepath.Base(filepath.Dir(store)) != "protected" {
 		store = ""

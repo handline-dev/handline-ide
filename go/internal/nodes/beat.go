@@ -389,6 +389,10 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			r.Reading(board, *a.Reading)
 		}
 	}
+	r.dropRemoved(node, b)
+	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
+		r.GitHubChanged()
+	}
 	if !had || before.beat.Battery != b.Battery {
 		if err := r.battery(node, b.Battery); err != nil {
 			return nil, err

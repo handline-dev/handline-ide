@@ -33,6 +33,8 @@ type Beat struct {
 	// Origins is what each folder of the workspaces on this machine is cloned from, by folder ("" for none another machine can
 	// reach), nil when the master named no folders.
 	Origins map[string]string `json:"origins,omitempty"`
+	// GitHub is each person connected to GitHub on this machine, whose seats here commit and push as it.
+	GitHub []BeatGitHub `json:"github,omitempty"`
 }
 
 // PushFailure is a repo a push to failed: its name and git's one-line reason.
