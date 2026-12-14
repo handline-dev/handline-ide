@@ -9,6 +9,10 @@ import "github.com/handline/handline/go/agentctl/term"
 type Agent interface {
 	Account
 	IsResume(extra []string) bool
+	// ResumeID is the session the extra arguments resume, in this CLI's spelling; "" when they name none.
+	ResumeID(extra []string) string
+	// ResumeArgv is the extra arguments that resume session.
+	ResumeArgv(session string) []string
 	Binary() string
 	// Screen is how this agent CLI's screen is read and answered: its wording, for the terminal code that knows how to read and press.
 	Screen() term.Driver

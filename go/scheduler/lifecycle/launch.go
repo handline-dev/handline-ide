@@ -1797,6 +1797,14 @@ func (p LaunchPort) AccountLabel(acct string) string { return p.L.Ports.Usage.La
 
 func (p LaunchPort) WorthRepick(own, to string) bool { return p.L.WorthRepick(own, to) }
 
+func (p LaunchPort) ResumeArgv(agent, session string) ([]string, error) {
+	drv, err := p.L.Ports.Vendors.ForAgent(agent)
+	if err != nil {
+		return nil, err
+	}
+	return drv.ResumeArgv(session), nil
+}
+
 func (p LaunchPort) CanTake(agent, acct string, by Asker) Verdict {
 	return p.L.CanTake(agent, acct, by)
 }

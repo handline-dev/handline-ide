@@ -13,27 +13,13 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// resumeID is the session a claude resume names: --resume <id>, --resume=<id> or -r <id>; "" when there is none.
-func resumeID(extra []string) string {
-	for i, x := range extra {
-		if v, ok := strings.CutPrefix(x, "--resume="); ok {
-			return v
-		}
-		if (x == "--resume" || x == "-r") && i+1 < len(extra) {
-			return extra[i+1]
-		}
-	}
-	return ""
-}
-
 var sessionName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// carrySession brings the conversation a resume names into acct's config when another account holds a newer copy. A move or a restart
+// carrySession brings the conversation sid, the one a resume names, into acct's config when another account holds a newer copy. A move or a restart
 // can put an agent on another account, and claude finds a session only in the config it runs with: without the copy the resume fails
 // with "No conversation found", and after a move back it would resume the copy left there, without what was said since. Saved nowhere,
 // it is left to claude to refuse.
-func carrySession(home, acct string, extra []string) error {
-	sid := resumeID(extra)
+func carrySession(home, acct, sid string) error {
 	to, err := team.AccountConfigDir(home, acct)
 	if !sessionName.MatchString(sid) || err != nil {
 		return nil

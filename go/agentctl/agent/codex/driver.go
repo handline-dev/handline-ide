@@ -27,8 +27,20 @@ var _ agent.Agent = Driver{}
 
 func init() { agent.RegisterAgent(Vendor, func(h agent.Host) agent.Agent { return Driver{Host: h} }) }
 
-// IsResume: a codex resume is its `resume` subcommand, which no launch passes yet.
+// IsResume: a codex resume is its `resume` subcommand.
 func (Driver) IsResume(extra []string) bool { return len(extra) > 0 && extra[0] == "resume" }
+
+// ResumeID is the session `resume <id>` names; resume with no id is codex's own picker, which names none.
+func (Driver) ResumeID(extra []string) string {
+	if len(extra) > 1 && extra[0] == "resume" && !strings.HasPrefix(extra[1], "-") {
+		return extra[1]
+	}
+	return ""
+}
+
+// ResumeArgv is the resume subcommand: the launch line's options before it are the ones resume takes, and a prompt after it (PromptArgv)
+// is the session's next message.
+func (Driver) ResumeArgv(session string) []string { return []string{"resume", session} }
 
 // Binary is the codex on PATH, "" when there is none.
 func (Driver) Binary() string {
