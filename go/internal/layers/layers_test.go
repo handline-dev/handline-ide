@@ -127,6 +127,7 @@ var layer = map[string]int{
 	// L3 model
 	"data/states":             3,
 	"data/asideboard":         3,
+	"data/workrows":           3,
 	"runner":                  3,
 	"data/stream":             3,
 	"data/team":               3,

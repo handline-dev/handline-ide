@@ -447,6 +447,8 @@ export type SettingsValues = {
   screen_fix_known_folders?: boolean;
   /** How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. */
   screen_fix_lines?: number;
+  /** Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default. */
+  usage_recent_turn_s?: number;
   /** When an idle agent's account reaches this percent of its 5-hour window, or 98% of its week, and work is waiting for it, the agent moves to an account under both that has room, before the work starts a turn; 90 by default; 0 is off, and an agent moves only at the wall. */
   usage_move_before_pct?: number;
   /** Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit. */
@@ -563,6 +565,8 @@ export type SettingsChanges = {
   screen_fix_known_folders?: boolean | null;
   /** How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default). */
   screen_fix_lines?: number | null;
+  /** Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default. null removes the key (back to the default). */
+  usage_recent_turn_s?: number | null;
   /** When an idle agent's account reaches this percent of its 5-hour window, or 98% of its week, and work is waiting for it, the agent moves to an account under both that has room, before the work starts a turn; 90 by default; 0 is off, and an agent moves only at the wall. null removes the key (back to the default). */
   usage_move_before_pct?: number | null;
   /** Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit. */

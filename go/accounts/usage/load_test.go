@@ -189,6 +189,7 @@ func TestReadAllGivesEveryAccountTheBurnOfItsAgents(t *testing.T) {
 	}
 	seedCosts(t, q, 0.6, 5, map[string]AccountFactors{"b": {Short: Factor{USDPerPct: 0.4, Source: FactorOwn}}})
 	setAgent(t, q, "run", "RUNNING", "b")
+	event(t, q, clock-60, "run", "UserPromptSubmit", "")
 	loads, err := e.ReadAll(q, "")
 	if err != nil {
 		t.Fatal(err)

@@ -2620,6 +2620,13 @@
       "default": 150,
       "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent."
      },
+     "usage_recent_turn_s": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 86400,
+      "default": 600,
+      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default."
+     },
      "usage_move_before_pct": {
       "type": "integer",
       "minimum": 0,
@@ -3143,6 +3150,19 @@
        }
       ],
       "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default)."
+     },
+     "usage_recent_turn_s": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 60,
+        "maximum": 86400
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default. null removes the key (back to the default)."
      },
      "usage_move_before_pct": {
       "oneOf": [

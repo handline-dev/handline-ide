@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -45,6 +46,10 @@ type Costs struct {
 	pace    *DollarPace
 	factors map[string]AccountFactors
 	kindOf  func(agent string) (model, effort string, ok bool)
+	now     int64
+	prices  []priceEntry
+	resume  map[string]int64 // the context of the session each closed agent resumes, tokens
+	fresh   int64            // what a fresh session's first call reads, tokens
 }
 
 // LongPerShort is the points of the week one point of the 5-hour window costs on acct: its 5-hour factor over its week factor; ok false
@@ -57,9 +62,15 @@ func (c *Costs) LongPerShort(acct string) (float64, bool) {
 	return f.Short.USDPerPct / f.Long.USDPerPct, true
 }
 
-// USDPerMin is what one agent of agent's kind spends per minute of work (DollarPace.Rate of its model), where it came from, and the
-// samples behind it.
+// USDPerMin is what agent spends per minute of work, where it came from, and the samples behind it: the median of its own latest
+// stretches that ended within OwnPaceWindowS, its subagents' calls included, once MinSamples stand; else its model's (DollarPace.Rate).
 func (c *Costs) USDPerMin(agent string) (float64, string, int) {
+	if agent != "" {
+		own := func(s DollarSample) bool { return s.Agent == agent && s.T > c.now-OwnPaceWindowS }
+		if m, n, ok := latestMedian(c.pace.Samples, own, func(s DollarSample) float64 { return s.R }); ok {
+			return m, "own pace", n
+		}
+	}
 	model := ""
 	if agent != "" && c.kindOf != nil {
 		model, _, _ = c.kindOf(agent)
@@ -104,7 +115,7 @@ func (c *Costs) Burn(acct string, agents []string) (float64, bool) {
 	return sum, true
 }
 
-// LoadCosts reads the dollar pace and the account factors.
+// LoadCosts reads the dollar pace, the account factors and what a start reads again.
 func (e *Env) LoadCosts(q db.Q) (*Costs, error) {
 	pace, err := LoadDollarPace(q)
 	if err != nil {
@@ -114,7 +125,16 @@ func (e *Env) LoadCosts(q db.Q) (*Costs, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Costs{pace: pace, factors: factors, kindOf: e.kindOf}, nil
+	now := int64(e.now())
+	resume, err := workrows.ResumeContexts(q)
+	if err != nil {
+		return nil, err
+	}
+	fresh, err := freshFirstCall(q, now-PaceWindowS)
+	if err != nil {
+		return nil, err
+	}
+	return &Costs{pace: pace, factors: factors, kindOf: e.kindOf, now: now, prices: e.prices(), resume: resume, fresh: fresh}, nil
 }
 
 func without(names []string, exclude string) []string {
@@ -178,19 +198,17 @@ func (e *Env) kindOf(agent string) (string, string, bool) {
 // Load is how full an account is with agents, as opposed to with usage.
 type Load struct {
 	Account string
-	Active  int      // agents mid-turn on it
+	Active  int      // agents working on it (WorkingByAccount)
 	Burn    *float64 // percent of the shortest window per second (Costs.Burn); nil unknown
-	Costs   *Costs
+	// Starts is what the starts placed on it since its reading cost, points of its 5-hour window: the reading cannot show them yet.
+	Starts float64
+	Costs  *Costs
 }
 
-// HoldDroppedKind lets go a slot held for a start that will not happen. It is not wake_dropped, which a start's waiter reads as the
-// wake's own answer: a resume refused before a fresh retry starts the agent must not read as not started.
-const HoldDroppedKind = "hold_dropped"
+// HoldDroppedKind lets go a slot held for a start that will not happen (workrows.HoldDroppedKind).
+const HoldDroppedKind = workrows.HoldDroppedKind
 
-const activeSQL = "SELECT agent, state, closed_at, (SELECT w.account FROM events w WHERE w.agent = agent_state.agent " +
-	"AND w.kind = 'wake_reserved' AND w.ts > ? AND w.id > COALESCE((SELECT MAX(s.id) FROM events s " +
-	"WHERE s.agent = agent_state.agent AND s.kind IN ('Stop', 'wake_failed', 'wake_dropped', '" + HoldDroppedKind + "')), 0) " +
-	"ORDER BY w.id DESC LIMIT 1) AS reserved FROM agent_state WHERE reserved IS NOT NULL OR " +
+const activeSQL = "SELECT agent, state, closed_at, " + workrows.ReservedSQL + " AS reserved FROM agent_state WHERE reserved IS NOT NULL OR " +
 	"(closed_at IS NULL AND (state = 'RUNNING' OR " +
 	"EXISTS (SELECT 1 FROM events m WHERE m.agent = agent_state.agent " +
 	"AND m.kind = 'moved_account' AND m.id > COALESCE((SELECT MAX(s.id) FROM events s " +
@@ -262,9 +280,10 @@ func (e *Env) ActiveAgents(q db.Q, exclude string) (map[string]int, error) {
 	return out, nil
 }
 
-// ReadAll is every account's load; exclude leaves one agent out of the counts and the burn, the one being placed.
+// ReadAll is every account's load: the agents working on it (WorkingByAccount) at their costs, and what the starts placed on it after
+// its reading cost; exclude leaves one agent out of the counts, the burn and the starts, the one being placed.
 func (e *Env) ReadAll(q db.Q, exclude string) (map[string]*Load, error) {
-	by, err := e.ActiveByAccount(q)
+	by, err := e.WorkingByAccount(q)
 	if err != nil {
 		return nil, err
 	}
@@ -274,8 +293,23 @@ func (e *Env) ReadAll(q db.Q, exclude string) (map[string]*Load, error) {
 	}
 	out := map[string]*Load{}
 	for _, a := range paths.ListAccounts(e.Home) {
-		on := without(by[a], exclude)
-		l := &Load{Account: a, Active: len(on), Costs: costs}
+		var on []string
+		var starts float64
+		read := e.Read(a).CollectedAt
+		for _, w := range by[a] {
+			if w.Agent == exclude {
+				continue
+			}
+			on = append(on, w.Agent)
+			if read != nil && w.Started > *read {
+				pts, err := placedStartPts(q, costs, a, w.Agent, w.Started)
+				if err != nil {
+					return nil, err
+				}
+				starts += pts
+			}
+		}
+		l := &Load{Account: a, Active: len(on), Starts: starts, Costs: costs}
 		if b, ok := costs.Burn(a, on); ok {
 			l.Burn = &b
 		}

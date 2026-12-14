@@ -235,6 +235,7 @@ var Defs = []Def{
 	// Accounts
 	choice(cfg(usage.SplitKey, "Account split", "Accounts", both, Choice, usage.SplitAuto), usage.SplitAuto, usage.SplitManual),
 	ranged(cfg(usage.MoveBeforeKey, "Move before", "Accounts", only, Int, int64(usage.MoveBeforeDefault)), 0, 100),
+	ranged(cfg(usage.RecentTurnKey, "Counts as working for", "Accounts", only, Int, int64(usage.RecentTurnDefault)), 60, 86400),
 	ranged(cfg(usage.PaceTargetKey, "Pace target", "Accounts", only, Int, int64(usage.DefaultPaceTarget)), 50, 100),
 	ranged(cfg(usage.PaceBurstKey, "Pace burst", "Accounts", only, Int, int64(usage.DefaultPaceBurst)), 0, 50),
 	cfg(usage.SubagentGuardKey, "Subagent pace guard", "Accounts", only, Bool, false),

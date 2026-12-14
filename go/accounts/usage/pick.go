@@ -198,19 +198,20 @@ func AgentBurn(ld *Load, agent string) float64 {
 	return TypicalAgentBurnPerS
 }
 
-// measuredBurn is what one more agent costs when samples say so (Costs.Measured); ok false for the starting value or no costs.
-func measuredBurn(ld *Load, agent string) (float64, bool) {
-	if ld == nil || ld.Costs == nil {
-		return TypicalAgentBurnPerS, false
-	}
-	return ld.Costs.Measured(ld.Account, agent)
-}
-
 func loadBurn(ld *Load) float64 {
 	if ld != nil && ld.Burn != nil {
 		return *ld.Burn
 	}
 	return 0
+}
+
+// startCost is what the starts the account's reading cannot show yet cost it, the newcomer's own (Costs.StartPts) and those placed since
+// the reading (Load.Starts), points of its 5-hour window.
+func startCost(ld *Load, agent string) float64 {
+	if ld == nil || ld.Costs == nil {
+		return 0
+	}
+	return ld.Starts + ld.Costs.StartPts(ld.Account, agent)
 }
 
 // LongStretchS is how long the week's headroom lasts with one more agent on this account: the shortest window's arithmetic on the
@@ -285,31 +286,45 @@ func NoLongRoom(st *AccountStatus, ld *Load, agent string) string {
 func perMin(rate float64, places int) string { return fmt.Sprintf("%.*f%%/min", places, rate*60) }
 
 func stretchReason(st *AccountStatus, ld *Load, lasts float64, pct int, agent string) string {
-	agents := ""
+	agents, starts := "", ""
 	if ld != nil {
 		agents = fmt.Sprintf(", %d agents", ld.Active)
 	}
-	return fmt.Sprintf("%s %d%%, fill %s%s, one more agent (%s) lasts ~%s", st.Short.Label(), pct, perMin(loadBurn(ld), 1), agents,
+	if c := startCost(ld, agent); c >= 0.05 {
+		starts = fmt.Sprintf(" +%.1f%% for starts", c)
+	}
+	return fmt.Sprintf("%s %d%%%s, fill %s%s, one more agent (%s) lasts ~%s", st.Short.Label(), pct, starts, perMin(loadBurn(ld), 1), agents,
 		perMin(AgentBurn(ld, agent), 2), spanF(lasts))
 }
 
-// ShortFit is (why the shortest window would not last to its reset with one more agent, how long it would last), "" when it would or
-// the fill pct is unknown: with the reset known and the newcomer's cost measured, FiveHourShare; without, a stretch of MinStretchS. A
-// start is never held on it: the pick puts an account that fits first. agent prices the newcomer by its own kind.
-func ShortFit(st *AccountStatus, ld *Load, pct *int, agent string) (string, *float64) {
+// LastsS is how long the 5-hour window takes from used to line percent at rate percent per second, its reset resetIn seconds away (0 or
+// less unknown): a reset before the line starts it again from 0.
+func LastsS(used, line, rate, resetIn float64) float64 {
+	if rate <= 0 {
+		return posInf
+	}
+	lasts := max(0, line-used) / rate
+	if resetIn > 0 && lasts > resetIn {
+		return resetIn + line/rate
+	}
+	return lasts
+}
+
+// ShortFit is (why the 5-hour window would not carry one more agent, how long it would last), "" when it would or the fill pct is
+// unknown. From pct plus the starts its reading cannot show (startCost), at the agents working on it plus the newcomer, each at its
+// cost, the window must last MinStretchS before line, the percent agents move off at. A start is never held on it: the pick puts an
+// account that fits first. agent prices the newcomer by its own pace and start.
+func ShortFit(st *AccountStatus, ld *Load, pct *int, agent string, line int) (string, *float64) {
 	if pct == nil {
 		return "", nil
 	}
-	lasts := StretchS(float64(ShortBlock-*pct), loadBurn(ld), AgentBurn(ld, agent))
-	// With the reset known and the newcomer's cost measured, a start is worth it when the account lasts to the reset with it; without,
-	// when it lasts a while.
-	per, measured := measuredBurn(ld, agent)
-	if share, ok := FiveHourShare(st, loadBurn(ld), per, st.NowS()); ok && measured {
-		if share < 1 {
-			return stretchReason(st, ld, lasts, *pct, agent) + " - short of its reset", &lasts
-		}
-	} else if lasts < MinStretchS {
-		return stretchReason(st, ld, lasts, *pct, agent) + fmt.Sprintf(" - under the %s a start is worth", spanF(MinStretchS)), &lasts
+	resetIn := 0.0
+	if st.Short.Reset != 0 {
+		resetIn = float64(st.Short.Reset) - st.NowS()
+	}
+	lasts := LastsS(float64(*pct)+startCost(ld, agent), float64(line), loadBurn(ld)+AgentBurn(ld, agent), resetIn)
+	if lasts < MinStretchS {
+		return stretchReason(st, ld, lasts, *pct, agent) + fmt.Sprintf(" to %d%% - under the %s a start is worth", line, spanF(MinStretchS)), &lasts
 	}
 	return "", &lasts
 }
@@ -508,6 +523,11 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 				refreshLeft--
 				if e.Refresh(n) {
 					st = read(n)
+					if ld != nil { // the fresh reading shows the starts placed before it
+						fresh := *ld
+						fresh.Starts = 0
+						ld = &fresh
+					}
 				}
 			}
 		}
@@ -634,10 +654,14 @@ func sortedByCandidate(reasons []Reason, names []string) []Reason {
 }
 
 // startUnfit is why an account that may take work is not a first choice for a new start, "" when it is: at or past the lines an agent
-// moves off early (moveBefore of the 5-hour window, 0 off; MoveBeforeWeekPct of the week), or its 5-hour window would not last to its
-// reset with one more agent (ShortFit). Also how long that window would last.
+// moves off early (moveBefore of the 5-hour window, 0 off; MoveBeforeWeekPct of the week), or its 5-hour window would not last MinStretchS
+// before its line with one more agent (ShortFit), the line being moveBefore or, when that is off, the wall. Also how long that window would last.
 func startUnfit(st *AccountStatus, ld *Load, pct *int, agent string, moveBefore int) (string, *float64) {
-	why, lasts := ShortFit(st, ld, pct, agent)
+	line := moveBefore
+	if line <= 0 {
+		line = ShortBlock
+	}
+	why, lasts := ShortFit(st, ld, pct, agent, line)
 	if pct != nil && moveBefore > 0 && *pct >= moveBefore {
 		why = fmt.Sprintf("%s %d%%, at or past %d%%, where agents move off", st.Short.Label(), *pct, moveBefore)
 	} else if week := st.LongTrusted(); week != nil && *week >= states.MoveBeforeWeekPct {

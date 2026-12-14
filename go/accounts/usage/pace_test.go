@@ -151,8 +151,9 @@ func TestAWeekPastItsResetOrItsSubscriptionsEndIsPacedAsSuch(t *testing.T) {
 	}
 }
 
-// The 5-hour test prices the newcomer at its measured cost: 0.159 %/min, never the starting value.
-func TestAStartFailsTheFiveHourTestOnlyWhenTheMeasuredCostWouldRunItOut(t *testing.T) {
+// The 5-hour test: from its fill, at the agents on it plus the newcomer (0.159 %/min), the window lasts MinStretchS before the line; a
+// reset before the line starts it again from 0.
+func TestAStartFailsTheFiveHourTestWhenTheWindowWouldNotLastAStretchBeforeItsLine(t *testing.T) {
 	home := t.TempDir()
 	e := testEnv(home, clock)
 	var rows []float64
@@ -164,22 +165,31 @@ func TestAStartFailsTheFiveHourTestOnlyWhenTheMeasuredCostWouldRunItOut(t *testi
 		name         string
 		used, resets int // percent used, minutes to the reset
 		fillPerMin   float64
+		line         int
 		costs        *Costs
 		unfit        bool
 	}{
-		{"an empty account early in its window", 0, 280, 0, measured, false},
-		{"30% used with 93 minutes left and nothing running", 30, 93, 0, measured, false},
-		{"70% used, 2 hours left, 0.2%/min already running", 70, 120, 0.2, measured, true},
-		{"a fresh window that three agents are filling fast", 0, 280, 0.45, measured, true},
-		{"only the starting value is known: it fits on a guess", 0, 280, 0.45, costsAt(nil, nil, "a"), false},
+		{"an empty account far from its reset", 0, 280, 0, 90, measured, false},
+		{"70% used, 0.2%/min running: 20 points last 56 minutes", 70, 120, 0.2, 90, measured, false},
+		{"80% used, 0.2%/min running: 10 points last 28 minutes", 80, 120, 0.2, 90, measured, true},
+		{"the same with the line at the wall", 80, 120, 0.2, 100, measured, false},
+		{"85% used and the line comes before a reset 10 minutes away", 85, 10, 0.5, 90, measured, true},
+		{"80% used and the reset comes first: the window starts again", 80, 10, 0.3, 90, measured, false},
+		{"only the starting value is known: 0.75%/min", 60, 280, 0, 90, costsAt(nil, nil, "a"), false},
+		{"only the starting value is known and it runs out", 80, 280, 0.2, 90, costsAt(nil, nil, "a"), true},
 	} {
 		accountAt(t, home, c.used, int64(c.resets), 5, WeekS/2)
 		burn := c.fillPerMin / 60
 		ld := &Load{Account: "a", Burn: &burn, Costs: c.costs}
 		pct := c.used
-		if why, _ := ShortFit(e.Read("a"), ld, &pct, ""); (why != "") != c.unfit {
+		if why, _ := ShortFit(e.Read("a"), ld, &pct, "", c.line); (why != "") != c.unfit {
 			t.Errorf("%s: %q, unfit want %v", c.name, why, c.unfit)
 		}
+	}
+	accountAt(t, home, 80, 120, 5, WeekS/2)
+	burn, pct := 0.2/60, 80
+	if why, _ := ShortFit(e.Read("a"), &Load{Account: "a", Burn: &burn, Starts: 10, Costs: measured}, &pct, "", 100); why == "" {
+		t.Error("the starts since the reading leave 10 points for 28 minutes")
 	}
 }
 
