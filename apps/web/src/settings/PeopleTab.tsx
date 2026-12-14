@@ -11,6 +11,7 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openAddPerson } from '#src/settings/AddPerson.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
 import { usePeople, usePeopleWrites, useLinkOf, type PersonRow } from '#src/settings/data/people.ts';
+import { useRead } from '@handline/app-data';
 import type { Person } from '@handline/client';
 
 const ROW = 'flex items-center gap-3 border-b border-border py-2.5 text-sm';
@@ -27,6 +28,12 @@ const expires = (iso: string) => {
 };
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`);
 
+/** The Handline account this Mac is signed in with; nothing when it is not. */
+function SignedInEmail() {
+  const s = useRead('signin.status', {}).data;
+  return s?.signed_in && typeof s.email === 'string' ? <span className="w-0 flex-1 truncate text-muted">{s.email}</span> : null;
+}
+
 function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
   const rename = () => void prompt({ title: 'Your name', initial: p.display_name, submitText: 'Save', icon: <Check />, run: w.rename });
   const other: Person['role'] = p.role === 'owner' ? 'member' : 'owner';
@@ -39,6 +46,7 @@ function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnTy
         <span className="truncate font-medium">{p.display_name}</span>
         {p.handle && <span className="truncate text-muted">@{p.handle}</span>}
         {p.you && <span className="rounded border border-border px-1.5 text-xs text-muted">You</span>}
+        {p.you && <SignedInEmail />}
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
       <span className={INFO_COL}>{devicesWord(p.devices)}</span>

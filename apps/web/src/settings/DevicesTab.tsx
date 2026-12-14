@@ -117,7 +117,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const step = useClusterUpdateStep();
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
-  const clusterName = useClusterName()?.name || 'this cluster';
+  const clusterName = useClusterName()?.name ?? '';
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
@@ -215,7 +215,8 @@ export function DevicesTab({ open: start }: { open?: string }) {
 
 /** The cluster's name, renamed by its owner (setting cluster_name). */
 function ClusterName() {
-  const name = useSettings().data?.values.cluster_name ?? '';
+  const said = useClusterName()?.name ?? '';
+  const name = useSettings().data?.values.cluster_name || said;
   const setOne = useSetOne();
   const owner = useHello()?.role === 'owner';
   const renaming = usePending('setting.set').some((p) => p.key === 'cluster_name');
@@ -226,7 +227,7 @@ function ClusterName() {
   };
   return (
     <span className="flex items-center gap-2">
-      {name || 'Cluster'}
+      {name}
       {owner && (
         <IconButton label="Rename the cluster" busy={renaming} onClick={() => void rename()}>
           <Pencil size={14} />
