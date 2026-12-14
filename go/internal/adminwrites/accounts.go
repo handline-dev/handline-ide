@@ -288,6 +288,12 @@ func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 	if v, given := p["machine"]; given && v != nil && (!ok || node == "") {
 		return nil, badParam("machine is a node id", "machine")
 	}
+	if err := e.mayUseAccount(c, acct); err != nil {
+		return nil, err
+	}
+	if err := e.mayLogInOn(c, node); err != nil {
+		return nil, err
+	}
 	l, err := e.Logins.StartOn(acct, node)
 	var no *weblogin.Refusal
 	if errors.As(err, &no) {
@@ -328,6 +334,9 @@ func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	if !ok || id == "" {
 		return nil, badParam("login_id is a login's id", "login_id")
 	}
+	if err := e.mayUseLogin(c, id); err != nil {
+		return nil, err
+	}
 	if err := e.Logins.Cancel(id); err != nil {
 		return nil, notFound("login", id, "no such login: "+id)
 	}
@@ -336,7 +345,7 @@ func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 
 // account.login_code hands the one-time code to the login's stdin. The code is write-only: the method is Unkept, so no reply or params are
 // stored for a retry, and the answer, the event and every error leave it out.
-func (e *Env) accountLoginCode(_ *rpc.Conn, p map[string]any) (any, error) {
+func (e *Env) accountLoginCode(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)
 	if !ok || id == "" {
 		return nil, badParam("login_id is a login's id", "login_id")
@@ -344,6 +353,9 @@ func (e *Env) accountLoginCode(_ *rpc.Conn, p map[string]any) (any, error) {
 	code, ok := p["code"].(string)
 	if !ok {
 		return nil, badParam("code is a string", "code")
+	}
+	if err := e.mayUseLogin(c, id); err != nil {
+		return nil, err
 	}
 	err := e.Logins.SendCode(id, code)
 	var no *weblogin.Refusal

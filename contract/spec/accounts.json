@@ -1942,7 +1942,7 @@
      ]
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -1957,7 +1957,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "As `hl account add <name> --no-login`: the account's directory is made and linked to the shared files, and nothing is logged in, so accounts.list shows it with login_state needs_login and the accounts topic sends account.changed. A name already used is refused (gate `state`). A name that is empty, holds a slash, starts with a dot or would not be read back as text is bad_request, field `account`; a vendor the daemon has no driver for is bad_request, field `vendor`. Nothing is changed on a refusal. The app then calls account.login. Offering to trust the agents' worktrees on the new account is not part of it (settings.trust).",
+   "description": "As `hl account add <name> --no-login`: the account's directory is made and linked to the shared files, and nothing is logged in, so accounts.list shows it with login_state needs_login and the accounts topic sends account.changed. A name already used is refused (gate `state`). A name that is empty, holds a slash, starts with a dot or would not be read back as text is bad_request, field `account`; a vendor the daemon has no driver for is bad_request, field `vendor`. Nothing is changed on a refusal. A member's account is kept for them (accounts `owner`), so only their agents use it; an owner's is the install owner's as before. The app then calls account.login. Offering to trust the agents' worktrees on the new account is not part of it (settings.trust).",
    "x-gates": [
     "role",
     "state"
@@ -2028,7 +2028,7 @@
      ]
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -2043,7 +2043,7 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "No terminal is opened: the CLI runs without one, its URL is read from its stdout and its code is fed to its stdin by account.login_code. Refused with gate `state` while the account is already logging in; not_found for an unknown account. The end of a login is not a method: the accounts topic reports it in the account's `login`, state waiting, then code_sent after account.login_code, then done, or failed with a `reason`, or cancelled by account.login_cancel. A login that is done leaves login_state ok. A codex login (codex login --device-auth) goes from waiting straight to done or failed when the CLI exits, with no code_sent: account.login_code on it is refused, gate `state`. With `machine`, refused (gate `state`) with a plain reason when that machine is offline, is another person's (the login would spend their plan) or runs a Handline too old for it; once the login ends there the machine sends a heartbeat at once, so accounts.list `machines` shows it without waiting.",
+   "description": "No terminal is opened: the CLI runs without one, its URL is read from its stdout and its code is fed to its stdin by account.login_code. Refused with gate `state` while the account is already logging in; not_found for an unknown account. The end of a login is not a method: the accounts topic reports it in the account's `login`, state waiting, then code_sent after account.login_code, then done, or failed with a `reason`, or cancelled by account.login_cancel. A login that is done leaves login_state ok. A codex login (codex login --device-auth) goes from waiting straight to done or failed when the CLI exits, with no code_sent: account.login_code on it is refused, gate `state`. With `machine`, refused (gate `state`) with a plain reason when that machine is offline, is another person's (the login would spend their plan) or runs a Handline too old for it; once the login ends there the machine sends a heartbeat at once, so accounts.list `machines` shows it without waiting. A member may log in only an account kept for them, on a machine of their own (the master too only when it is theirs): anything else is refused, gate `role`.",
    "x-gates": [
     "role",
     "state"
@@ -2075,7 +2075,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -2090,7 +2090,7 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second.",
+   "description": "Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`).",
    "x-gates": [
     "role"
    ]
@@ -2130,7 +2130,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -2148,7 +2148,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way.",
+   "description": "The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way. A member may send a code only to a login of an account kept for them (gate `role`).",
    "x-gates": [
     "role",
     "state"
