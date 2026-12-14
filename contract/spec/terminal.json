@@ -584,7 +584,7 @@
   },
   {
    "name": "terminal.open",
-   "summary": "Where an agent's terminal is and how to attach to it, for the one button that opens it when the agent needs you. A person opens only the terminal of an agent they own (gate owner).",
+   "summary": "Where an agent's terminal is and how to attach to it, for the one button that opens it when the agent needs you. With agent, a person opens the terminal of their own seat of another person's agent; another person's seat's terminal is refused (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {

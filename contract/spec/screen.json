@@ -233,7 +233,7 @@
  "methods": [
   {
    "name": "screen.attach",
-   "summary": "Watch one of an agent's screen sources: replies with its current frame, then pushes screen_frame, screen_action, screen_holder and screen_ended notices. A person does this only on an agent they own (gate owner).",
+   "summary": "Watch one of an agent's screen sources: replies with its current frame, then pushes screen_frame, screen_action, screen_holder and screen_ended notices. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -273,7 +273,6 @@
     }
    ],
    "x-gates": [
-    "owner",
     "state"
    ],
    "description": "A source runs on the agent's own machine (a runner's agent's through the master, as its terminal is) and sends only while at least one connection watches it: the first attach starts it, the last detach or hang-up stops it. The reply waits up to 3 s for the source's first frame; `frame` is null when none came. A source sends a frame only when what it shows changes, and the next only once the daemon has passed the last one on, so a slow watcher slows the source and nothing queues. A connection has one attach per agent and source: attaching again answers afresh. An agent with no such source open is not_found (what: source). A source that could not be started is refused, gate state. An agent's browser that is the app's web tab (AgentView.screens' web_tab) is pictured by the desktop app (webtab_watch), only while watched and only when the page changed."
@@ -318,7 +317,7 @@
   },
   {
    "name": "screen.take",
-   "summary": "Become the one who drives the source; while you hold it the agent's own use of it is refused. A person does this only on an agent they own (gate owner).",
+   "summary": "Become the one who drives the source; while you hold it the agent's own use of it is refused. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -389,7 +388,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "input_holder",
     "state"
    ],
@@ -397,7 +395,7 @@
   },
   {
    "name": "screen.give_back",
-   "summary": "Return the source to the agent. A person does this only on an agent they own (gate owner).",
+   "summary": "Return the source to the agent. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -460,14 +458,13 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "input_holder"
    ],
    "description": "From the holder only; with no holder it is accepted and changes nothing. Before the agent may use the source again the daemon empties each password field the holder typed into and did not submit, since the agent can read the page. An agent whose use was refused while it was held is told one line: `<holder> gave the page back`."
   },
   {
    "name": "screen.close",
-   "summary": "Close one of an agent's screens: its browser, its devices or the window it captured. A person does this only on an agent they own (gate owner).",
+   "summary": "Close one of an agent's screens: its browser, its devices or the window it captured. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -515,7 +512,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "input_holder",
     "state"
    ],
@@ -523,7 +519,7 @@
   },
   {
    "name": "screen.input",
-   "summary": "A mouse, wheel, key, text or nav event into the source, from its holder only. A person does this only on an agent they own (gate owner).",
+   "summary": "A mouse, wheel, key, text or nav event into the source, from its holder only. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -578,7 +574,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "input_holder",
     "state",
     "unsupported"

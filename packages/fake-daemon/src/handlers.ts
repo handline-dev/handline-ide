@@ -11,7 +11,7 @@ import { PROPOSAL_HANDLERS, teamOf } from '#src/proposals.ts';
 import { STRIP_HANDLERS } from '#src/strip.ts';
 import { DAEMON_HOLDER, newSession, row, scrolledOff, styledRow, tid, visible, type Attach, type Session } from '#src/session.ts';
 import type { AgentFixture } from '#src/fixtures.ts';
-import { refuseTyping, refuseWatch } from '#src/owners.ts';
+import { refuseTyping } from '#src/owners.ts';
 
 /** The fixture a shell opened beside no agent stands on: it has no session, only its window. */
 const HOME_SHELL: AgentFixture = {
@@ -280,7 +280,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (p.terminal !== undefined && p.agent !== undefined) throw badRequest('give agent or terminal, not both', 'terminal');
     if (!s.hasTerminal) throw refused({ gate: 'state', reason: 'the agent has no terminal' });
     const format = formatOf(p);
-    refuseWatch(c.role, s);
     const want = typeof p.history === 'number' ? p.history : 100;
     const off = scrolledOff(s),
       first = Math.max(0, off - want);
@@ -347,10 +346,9 @@ const BASE: Record<string, (h: Call) => unknown> = {
     return {};
   },
   'terminal.history': (h) => {
-    const { c, p, byTerminal } = h;
+    const { p, byTerminal } = h;
     const format = formatOf(p);
     const s = byTerminal(p.terminal);
-    refuseWatch(c.role, s);
     const end = Math.min(Number(p.before), scrolledOff(s)),
       first = Math.max(0, end - Number(p.limit));
     const lines = s.lines.slice(first, end);

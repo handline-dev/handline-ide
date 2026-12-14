@@ -2422,7 +2422,7 @@
   },
   {
    "name": "session.start",
-   "summary": "Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
+   "summary": "Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2485,14 +2485,13 @@
     }
    ],
    "x-gates": [
-    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.wake",
-   "summary": "Resume a closed session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
+   "summary": "Resume a closed session. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2529,14 +2528,13 @@
     }
    ],
    "x-gates": [
-    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.stop",
-   "summary": "exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
+   "summary": "exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "description": "An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.",
    "paramStructure": "by-name",
    "params": [
@@ -2598,14 +2596,13 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.restart",
-   "summary": "Restart a session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
+   "summary": "Restart a session. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2659,14 +2656,13 @@
     }
    ],
    "x-gates": [
-    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.compact",
-   "summary": "Hand the session off and start a fresh one, as a full context does. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
+   "summary": "Hand the session off and start a fresh one, as a full context does. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "description": "The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).",
    "paramStructure": "by-name",
    "params": [
@@ -2707,13 +2703,12 @@
     }
    ],
    "x-gates": [
-    "owner",
     "state"
    ]
   },
   {
    "name": "session.park",
-   "summary": "Park an agent. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).",
+   "summary": "Park an agent. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2753,14 +2748,13 @@
     }
    ],
    "x-gates": [
-    "owner",
     "terminal_lock",
     "state"
    ]
   },
   {
    "name": "session.input",
-   "summary": "Type text at the prompt; Enter optional. A person acts only in the session of an agent they own (gate owner).",
+   "summary": "Type text at the prompt; Enter optional. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2816,7 +2810,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "terminal_lock",
     "input_holder",
     "wall",
@@ -2827,7 +2820,7 @@
   },
   {
    "name": "session.keys",
-   "summary": "Named keys for menus and dialogs. A person acts only in the session of an agent they own (gate owner).",
+   "summary": "Named keys for menus and dialogs. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2882,7 +2875,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "terminal_lock",
     "input_holder",
     "unsupported"
@@ -2891,7 +2883,7 @@
   },
   {
    "name": "agent.jobs",
-   "summary": "The work behind the agent's prompt that its view lists, with a shell's last output lines. A person does this only on an agent they own (gate owner).",
+   "summary": "The work behind the agent's prompt that its view lists, with a shell's last output lines. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2938,13 +2930,11 @@
     }
    ],
    "description": "Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).",
-   "x-gates": [
-    "owner"
-   ]
+   "x-gates": []
   },
   {
    "name": "agent.job.stop",
-   "summary": "Stop one background shell of the agent's, during a turn too. A person does this only on an agent they own (gate owner).",
+   "summary": "Stop one background shell of the agent's, during a turn too. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2996,7 +2986,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "type",
     "state",
     "terminal_lock",
@@ -3006,7 +2995,7 @@
   },
   {
    "name": "agent.jobs.stop",
-   "summary": "Stop all of the agent's background work. A person does this only on an agent they own (gate owner).",
+   "summary": "Stop all of the agent's background work. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3050,7 +3039,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "state",
     "screen_blocker",
     "wall",
@@ -3061,7 +3049,7 @@
   },
   {
    "name": "agent.open_terminal",
-   "summary": "Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only. A person does this only on an agent they own (gate owner).",
+   "summary": "Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3100,13 +3088,11 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "x-gates": [
-    "owner"
-   ]
+   "x-gates": []
   },
   {
    "name": "session.interrupt",
-   "summary": "Stop the turn in progress (Esc for a terminal agent; a control request to the CLI for a structured one). A person acts only in the session of an agent they own (gate owner).",
+   "summary": "Stop the turn in progress (Esc for a terminal agent; a control request to the CLI for a structured one). On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3147,7 +3133,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "terminal_lock",
     "input_holder"
    ],
@@ -3400,7 +3385,7 @@
   },
   {
    "name": "prompt.list",
-   "summary": "The open permission prompts and dialogs. A person reads only the prompts of an agent they own (gate owner).",
+   "summary": "The open permission prompts and dialogs. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3451,13 +3436,11 @@
      "$ref": "#/components/errors/refused"
     }
    ],
-   "x-gates": [
-    "owner"
-   ]
+   "x-gates": []
   },
   {
    "name": "prompt.answer",
-   "summary": "Answer the prompt the caller saw; if it changed nothing is sent. A person answers only an agent they own (gate owner).",
+   "summary": "Answer the prompt the caller saw; if it changed nothing is sent. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3543,7 +3526,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "terminal_lock",
     "input_holder",
     "prompt_settled"
@@ -3642,7 +3624,7 @@
   },
   {
    "name": "input.take",
-   "summary": "Become the one who types at this terminal. A person types only at an agent they own (gate owner).",
+   "summary": "Become the one who types at this terminal. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3706,7 +3688,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "input_holder",
     "unsupported"
    ],
@@ -3714,7 +3695,7 @@
   },
   {
    "name": "input.release",
-   "summary": "Hand the terminal back to the daemon. A person releases only an agent they own (gate owner).",
+   "summary": "Hand the terminal back to the daemon. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3755,7 +3736,6 @@
    ],
    "x-gates": [
     "role",
-    "owner",
     "unsupported"
    ],
    "description": "A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript."
