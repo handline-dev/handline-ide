@@ -30,8 +30,10 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -245,6 +247,7 @@ func Start(cfg Config) (*Runner, error) {
 	r.turns.OnEnd(r.sessionPid, nil)
 	r.turns.OnChange(r.tellTurn)
 	r.hooks = &hooks.Recorder{Home: cfg.Home, Log: cfg.Log, Turns: r.turns, Forward: r.sendHook}
+	r.hooks.Limits = runnerLimits{team.HooklessLimits{Home: cfg.AccountsHome}}
 	if cfg.AccountsHome != cfg.Home {
 		lendLogins(cfg.AccountsHome)
 	}
@@ -1236,7 +1239,28 @@ func (r *Runner) drainSpool() {
 		if _, err := r.hooks.Ingest(); err != nil && !errors.Is(err, hooks.ErrUnreached) {
 			r.cfg.Log("runner: the hook spool: %v", err)
 		}
+		if err := r.hooks.NoteLimitStops(); err != nil {
+			r.cfg.Log("runner: limit stops: %v", err)
+		}
 	}
+}
+
+// runnerLimits is hooks.Recorder's Limits for the sessions of Home's accounts: the account is the one whose folder holds the transcript.
+type runnerLimits struct{ team.HooklessLimits }
+
+func (l runnerLimits) LimitStop(_, transcript string) (agent.LimitStop, bool) {
+	return l.HooklessLimits.LimitStop(accountOf(l.Home, transcript), transcript)
+}
+
+// accountOf is the account whose folder under home holds path, "" when none does. A home with no accounts table (a lent machine)
+// names an account by its folder.
+func accountOf(home, path string) string {
+	rel, err := filepath.Rel(paths.AccountsDir(home), path)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return ""
+	}
+	folder := strings.Split(rel, string(filepath.Separator))[0]
+	return cmp.Or(paths.AccountOfFolder(home, folder), folder)
 }
 
 // transcriptWait bounds a transcript line's send: the tracker's watcher waits on it, and its Esc and doing reads with it.
