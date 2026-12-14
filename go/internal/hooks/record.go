@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -22,6 +23,10 @@ type Recorder struct {
 	Background func(agent string, raw map[string]any)
 	// Subagent is asked before an Agent call of agent's session: why it may not start, or "" once its start is recorded.
 	Subagent func(agent, session string, call SubagentCall) (string, error)
+	// LimitStop is the turn a session on account ended on a usage limit without a hook, read from its transcript (team.LimitStop); nil
+	// reads none.
+	LimitStop func(account, transcript string) (agent.LimitStop, bool)
+	limitRead read
 	// TurnEnded is told each Stop, StopFailure and SessionEnd once it is applied.
 	TurnEnded func(agent, kind string)
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):

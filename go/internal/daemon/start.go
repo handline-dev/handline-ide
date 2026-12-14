@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/handline/handline/go/agentctl/agent"
 	"net"
 	"os"
 	"time"
@@ -301,6 +302,9 @@ func (d *Daemon) wireHooks() {
 	d.hooks = &hooks.Recorder{DB: db, Home: cfg.Home, Log: cfg.Log, Turns: cfg.Turns, Elsewhere: d.nodes.Elsewhere}
 	hookEnv := &session.Env{DB: db, Home: cfg.Home}
 	d.hooks.Nudge = hookEnv.FounderNudge
+	d.hooks.LimitStop = func(acct, transcript string) (agent.LimitStop, bool) {
+		return team.LimitStop(team.AccountVendor(cfg.Home, acct), transcript)
+	}
 	files := attachments.New(cfg.Home)
 	d.files = &filerw.Env{DB: db, Log: cfg.Log, Home: cfg.Home, Folders: func() ([]string, error) { return team.OpenFolders(db) },
 		Attachments: &filerw.Attachments{Dir: files.Dir, Chunk: files.Chunk}}
