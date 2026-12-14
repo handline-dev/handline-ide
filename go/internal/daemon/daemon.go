@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
@@ -21,6 +22,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
@@ -183,6 +185,7 @@ type Daemon struct {
 	views    reads.ViewCache   // the agents' view fields, shared by every read of them
 	early    reads.EarlyResets // the weeks that reset early, shared by every read of them
 	logins   *weblogin.Manager // the web logins
+	ghLogins *ghlogin.Manager  // the people's GitHub logins
 
 	acctMu    sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
 	acctSeq   map[string]uint64 // the number of the last move published for each account
@@ -282,7 +285,7 @@ func (d *Daemon) teller() taskwrites.Teller {
 
 // adminEnv is what the founder's configuration writes run on.
 func (d *Daemon) adminEnv() *adminwrites.Env {
-	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, Changed: d.accountAdded,
+	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
 		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
 	if d.nodes != nil {
 		env.Machine = d.nodes.Project
@@ -291,9 +294,16 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 	return env
 }
 
-// personLogsOut logs a removed person's AI accounts out of every machine and removes them, in the background, as a logout on another
-// machine can take a minute; one a machine did not log out (offline, say) is tried again, less often each time, while the daemon runs.
+// personLogsOut drops a removed person's GitHub connection here, and logs their AI accounts out of every machine and removes them, in
+// the background, as a logout on another machine can take a minute; one a machine did not log out (offline, say) is tried again, less
+// often each time, while the daemon runs.
 func (d *Daemon) personLogsOut(person string) {
+	if d.ghLogins != nil {
+		d.ghLogins.CancelOf(person) // before the drop: a login that ended after it would connect them again
+	}
+	if err := github.Drop(d.cfg.Home, person); err != nil {
+		d.cfg.Log("people: the GitHub connection of %s was not dropped: %v", person, err)
+	}
 	go func() {
 		for wait := time.Minute; ; wait = min(2*wait, time.Hour) {
 			err := d.adminEnv().LogOutAccountsOf(person)
@@ -767,6 +777,9 @@ func (d *Daemon) close() {
 	d.stopPause()
 	if d.logins != nil { // first, while the links its logins on other machines are cancelled over are still up
 		d.logins.Close()
+	}
+	if d.ghLogins != nil {
+		d.ghLogins.Close()
 	}
 	d.mu.Lock()
 	if !d.closing && d.stop != nil {
