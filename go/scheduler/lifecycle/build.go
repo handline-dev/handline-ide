@@ -382,7 +382,7 @@ func leaveOriginHead(env map[string]string) {
 
 // keepWhatItStartsWith keeps every session a launch starts: why, whether it resumes the old conversation (then its
 // id is the one after --resume), and what it is given. Bookkeeping never blocks a launch.
-func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string, prompt, why, by string) error {
+func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string, prompt, why, by, launched string) error {
 	sid := resumeID(extra)
 	resumed := sid != ""
 	text, err := db.GetHandoff(l.Q, agent)
@@ -402,9 +402,12 @@ func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string
 	if err != nil {
 		site.warn("hl launch: could not read what changed for %s: %v", agent, err)
 	}
-	// who made the settings change is said once, by this start: a later change made on disk is not theirs
-	if err := db.SetMeta(l.Q, db.SettingsByMeta(agent), ""); err != nil {
-		site.warn("hl launch: could not clear who changed %s's settings: %v", agent, err)
+	// who made the settings change is said once, by this start: a later change made on disk is not theirs. A change written after the
+	// launch read its flags is not one it starts with: who made it stays, so the tick restarts for it.
+	if l.flagsAsLaunched(agent, launched) {
+		if err := db.SetMeta(l.Q, db.SettingsByMeta(agent), ""); err != nil {
+			site.warn("hl launch: could not clear who changed %s's settings: %v", agent, err)
+		}
 	}
 	changedLines := ""
 	if len(lines) > 0 {
@@ -475,6 +478,9 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	if err := l.refuseOthersPane(site, agent); err != nil {
 		return nil, err
 	}
+	// The record is read before Build reads the same settings into the command line: a change written in between is then one the record
+	// lacks, which the tick applies, never one the record shows and the session lacks.
+	rec, recErr := l.startRecord(agent, resumeID(extra) != "")
 	argv, env, err := l.Build(site, agent, append([]string(nil), extra...), force, account)
 	if err != nil {
 		return nil, l.refused(agent, err) // Build let its own hold go
@@ -498,7 +504,7 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 			return nil, err
 		}
 	}
-	if err := l.keepWhatItStartsWith(site, agent, extra, prompt, why, by); err != nil {
+	if err := l.keepWhatItStartsWith(site, agent, extra, prompt, why, by, rec); err != nil {
 		return nil, err // only the waiting handoff's read fails a launch; the rest of the bookkeeping warns
 	}
 	hold, err := l.chatHold(site, agent, prompt)
@@ -527,7 +533,7 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 			return nil, err
 		}
 	}
-	l.recordTerminal(site, agent, env["HANDLINE_ACCOUNT"], resumeID(extra) != "")
+	l.recordTerminal(site, agent, env["HANDLINE_ACCOUNT"], rec, recErr)
 	if site.Node == "" {
 		// The session names the branch its work merges into from origin/HEAD, so one that names no branch is given the repository's
 		// default; one that names a branch is the repository's own word and stays. A runner's worktree is made with it.
@@ -577,10 +583,45 @@ func (l *Launcher) handLaunchPrompt(agent string) (string, error) {
 	return fmt.Sprintf("This is a fresh session and your context is empty. You hold T%d: read it with `hl task show T%d` and carry on with it.", tid, tid), nil
 }
 
-// recordTerminal remembers where we are about to become the agent: the terminal, the account, and what Build produced this launch with.
-// The host puts the handle in the environment of every terminal it launches, and this is the only moment it can be seen. A handle or
-// worktree carrying a control byte is refused, not rewritten.
-func (l *Launcher) recordTerminal(site *Site, agent, acct string, resumed bool) {
+// startRecord is the launch record (launch_parts) of a launch about to be built.
+func (l *Launcher) startRecord(agent string, resumed bool) (string, error) {
+	rec, err := l.LaunchRecord(agent)
+	if resumed { // the resumed conversation keeps the prompt it began with: its record keeps those parts
+		var row *db.AgentState
+		if row, err = db.GetAgentState(l.Q, agent); err == nil && row != nil {
+			rec, err = l.resumeRecord(agent, row.LaunchParts.String)
+		}
+	}
+	return rec, err
+}
+
+// flagsAsLaunched says the agent's flags (every part but the prompt parts and the team rules) are still those of the launch record rec;
+// false when either cannot be read.
+func (l *Launcher) flagsAsLaunched(agent, rec string) bool {
+	old := db.LaunchPartsOf(rec)
+	if old == nil {
+		return false
+	}
+	now, err := l.FingerprintParts(agent)
+	if err != nil {
+		return false
+	}
+	for k, v := range now {
+		if slices.Contains(PromptParts, k) || k == rulesPart {
+			continue
+		}
+		var was string
+		if json.Unmarshal(old[k], &was) != nil || was != v {
+			return false
+		}
+	}
+	return true
+}
+
+// recordTerminal remembers where we are about to become the agent: the terminal, the account, and rec, the launch record startRecord
+// read before Build. The host puts the handle in the environment of every terminal it launches, and this is the only moment it can be
+// seen. A handle or worktree carrying a control byte is refused, not rewritten.
+func (l *Launcher) recordTerminal(site *Site, agent, acct, rec string, recErr error) {
 	handle, wt := site.Handle, site.WorktreeID
 	if handle != "" && textsafe.HasUnsafe(handle) {
 		handle = ""
@@ -602,15 +643,8 @@ func (l *Launcher) recordTerminal(site *Site, agent, acct string, resumed bool) 
 					return err
 				}
 			}
-			rec, err := l.LaunchRecord(agent)
-			if resumed { // the resumed conversation keeps the prompt it began with: its record keeps those parts
-				var row *db.AgentState
-				if row, err = db.GetAgentState(l.Q, agent); err == nil && row != nil {
-					rec, err = l.resumeRecord(agent, row.LaunchParts.String)
-				}
-			}
-			if err != nil {
-				return err
+			if recErr != nil {
+				return recErr
 			}
 			if err := db.SetLaunchParts(l.Q, agent, rec); err != nil {
 				return err
