@@ -69,7 +69,8 @@ export function CityView({
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   const walk = useMemo(() => {
     const door = drawn.doors.find((d) => d.key === left);
-    return door ? { ...drawn.ground, entry: door.inside } : drawn.ground;
+    // Out of a building, the founder steps out of its door, wherever it stood in the city before it went in.
+    return door ? { ...drawn.ground, entry: door.inside, outOfDoor: true } : drawn.ground;
   }, [drawn, left]);
   // The door swinging, if any: one the founder came out of starts open. `live` is the latest, for walks that end after a render.
   const [swing, setSwing] = useState<Swinging | null>(() => (left ? { key: left, way: 'held' } : null));

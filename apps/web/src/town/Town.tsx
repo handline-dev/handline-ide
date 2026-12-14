@@ -120,9 +120,13 @@ export function TownTab() {
   const onCity = read && !touring && picked === null;
   const [was, setWas] = useState({ picked, onCity });
   const [entering, setEntering] = useState<string | null>(null);
+  // The founder comes back out of a house at its own door; the city first shown starts at the HQ.
+  const [left, setLeft] = useState<string | null>(null);
   if (was.picked !== picked || was.onCity !== onCity) {
     setWas({ picked, onCity });
     if (was.picked !== picked) setEntering(was.onCity ? picked : null);
+    // However it goes back to the city (its door, Back, the bar), the founder steps out of the house it was in.
+    if (was.picked && !picked) setLeft(was.picked);
   }
   const covered = !!house && entering === house.key;
   // A room that is never drawn (its read or its drawing fails) does not keep the city up.
@@ -134,8 +138,6 @@ export function TownTab() {
   const working = houses.reduce((n, h) => n + h.working, 0);
   // The tour is offered once, by a note over the city while the founder has teams; never forced.
   const [toured, setToured] = usePersisted('town-toured', TOURED_AT_FIRST);
-  // The founder comes back out of a house at its own door; the city first shown starts at the HQ.
-  const [left, setLeft] = useState<string | null>(null);
   const enter = (key: string) => {
     stepTown();
     setTouring(false);
