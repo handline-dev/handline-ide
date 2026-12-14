@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -328,5 +329,64 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	people = rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
 	if p := people[1].(map[string]any); p["display_name"] != "김민아" || p["handle"] != "mina-k" {
 		t.Fatalf("Mina after her second device: %v", p)
+	}
+}
+
+// Kim picks her own look: the founder's device that follows people hears of it and reads it in people.list; a look that is none is
+// refused with what a look is, a person param picks no one else's, and an empty look clears hers.
+func TestAPersonPicksTheirOwnLook(t *testing.T) {
+	cfg := tlsConfig(t, t.TempDir())
+	cfg.Auth, cfg.Watch = fakeAuth{key: "k", agent: "a"}, true
+	d, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	code, _, _ := d.dev.Pair(time.Minute)
+	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	kimKey, code := member(t, d, "Kim")
+	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+	if r := owner.ask(`{"jsonrpc":"2.0","id":20,"method":"subscribe","params":{"topics":["people"]}}`); r["result"] == nil {
+		t.Fatalf("subscribe: %v", r)
+	}
+	looks := func() map[string]any {
+		out := map[string]any{}
+		for _, p := range rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any) {
+			out[p.(map[string]any)["key"].(string)] = p.(map[string]any)["look"]
+		}
+		return out
+	}
+
+	if r := rpcAs(kim, "person.set_look", `{"look":"hood/teal/navy/jacket","person":"p1","request_id":"l1"}`); r["result"] == nil {
+		t.Fatalf("set_look: %v", r)
+	}
+	for end := time.Now().Add(hangWait); ; {
+		m, ok := owner.next(time.Until(end))
+		if !ok {
+			t.Fatal("no people.changed after a look was picked")
+		}
+		if m["method"] == "event" && m["params"].(map[string]any)["type"] == "people.changed" {
+			break
+		}
+	}
+	want := map[string]any{"head": "hood", "top": "teal", "bottom": "navy", "kind": "jacket"}
+	if got := looks(); !reflect.DeepEqual(got[kimKey], want) || got["p1"] != nil {
+		t.Fatalf("Kim's look, and the founder's untouched: %v", got)
+	}
+
+	if r := rpcAs(kim, "person.set_look", `{"look":"hood/neon/navy","request_id":"l2"}`); !strings.Contains(errText(r), "look must be") {
+		t.Fatalf("a look that is none: %v", r)
+	}
+	if r := rpcAs(kim, "person.set_look", `{"request_id":"l2b"}`); !strings.Contains(errText(r), "look must be") {
+		t.Fatalf("no look: %v", r)
+	}
+	if got := looks(); !reflect.DeepEqual(got[kimKey], want) {
+		t.Fatalf("a refused look kept: %v", got)
+	}
+	if r := rpcAs(kim, "person.set_look", `{"look":"","request_id":"l3"}`); r["result"] == nil {
+		t.Fatalf("clear: %v", r)
+	}
+	if got := looks(); got[kimKey] != nil {
+		t.Fatalf("a cleared look: %v", got)
 	}
 }

@@ -89,6 +89,12 @@ func SetRole(q PeopleQ, id int64, role string) error {
 	return err
 }
 
+// SetPersonLook keeps look as person id's (Look.Text); "" clears it.
+func SetPersonLook(q PeopleQ, id int64, look string) error {
+	_, err := q.ExecContext(bg, "UPDATE people SET look = NULLIF(?, '') WHERE id = ?", look, id)
+	return err
+}
+
 // RemovePerson marks person id removed at now, which ends their invite; the row stays, so their past words still name them.
 func RemovePerson(q PeopleQ, id, now int64) error {
 	_, err := q.ExecContext(bg, "UPDATE people SET removed_at = ?, invite_expires_at = NULL WHERE id = ?", now, id)
