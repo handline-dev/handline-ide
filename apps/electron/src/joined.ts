@@ -59,14 +59,27 @@ export function nodeIdOf(home: string): string {
   }
 }
 
-/** The mark a runner leaves in its home once its master no longer knows its device (joined.go Removed): the worktrees whose work it
- * could not push; null for none. */
-export function removedOf(userHome: string, home: string): { kept: string[] } | null {
-  const dir = protectedDir(userHome, home);
-  const r = readJson(path.join(dir, 'master', 'removed')) as { kept?: unknown } | null;
-  if (!r) return null;
-  return { kept: Array.isArray(r.kept) ? r.kept.filter((k): k is string => typeof k === 'string') : [] };
+export interface Removed {
+  /** The worktrees whose work it could not push. */
+  kept: string[];
+  /** The cluster's name as its master last said it; '' when it never heard one. */
+  cluster: string;
 }
+
+const removedPath = (userHome: string, home: string) => path.join(protectedDir(userHome, home), 'master', 'removed');
+
+/** The mark a runner leaves in its home once its master no longer knows its device (joined.go Removed); null for none. */
+export function removedOf(userHome: string, home: string): Removed | null {
+  const r = readJson(removedPath(userHome, home)) as { kept?: unknown; cluster?: unknown } | null;
+  if (!r) return null;
+  return {
+    kept: Array.isArray(r.kept) ? r.kept.filter((k): k is string => typeof k === 'string') : [],
+    cluster: typeof r.cluster === 'string' ? r.cluster : '',
+  };
+}
+
+/** Clears the mark once the app has said it: a home back on its own board keeps it until then. */
+export const clearRemoved = (userHome: string, home: string): void => fs.rmSync(removedPath(userHome, home), { force: true });
 
 /** The owner's other machines as the home's last heartbeat's answer listed them (master-doors.json), without itself. */
 function othersOf(home: string): Door[] {

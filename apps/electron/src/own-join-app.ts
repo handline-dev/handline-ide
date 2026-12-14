@@ -6,7 +6,8 @@ import path from 'node:path';
 import { app } from 'electron';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { DaemonClient, masterOf } from '@handline/client';
-import { joinedOf, masterTransport } from '#src/joined.ts';
+import { clearRemoved, joinedOf, masterTransport, removedOf } from '#src/joined.ts';
+import type { ShellNotes } from '#src/notes.ts';
 import { relayOf } from '#src/clusters.ts';
 import { masterUrl } from '#src/mode.ts';
 import type { Own } from '#src/own.ts';
@@ -18,7 +19,8 @@ import { protectedDir } from '#src/pair.ts';
 export interface OwnAround {
   client(): Pick<DaemonClient, 'call' | 'hello'>;
   daemon(): Pick<Own, 'restartDaemon' | 'note'>;
-  follow(): void;
+  /** Whether the page loads again on the new board. */
+  follow(): boolean;
   /** Its relay door (joined.ts masterTransport); null while it does not run. */
   relay(): string | null;
 }
@@ -32,7 +34,12 @@ function inTime<T>(p: Promise<T>, what: string): Promise<T> {
   return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
-export function ownJoinApp(o: { home: string; join: (link: string, home: string) => Promise<void>; own: OwnAround }) {
+export function ownJoinApp(o: {
+  home: string;
+  join: (link: string, home: string) => Promise<void>;
+  own: OwnAround;
+  notes: Pick<ShellNotes, 'keep' | 'tell'>;
+}) {
   const joined = () => joinedOf(os.homedir(), o.home);
   const ask = (method: string, params: Record<string, unknown>) =>
     o.own.client().call(method as never, params as never) as Promise<unknown>;
@@ -68,6 +75,11 @@ export function ownJoinApp(o: { home: string; join: (link: string, home: string)
       fs.rmSync(path.join(store, 'master', 'credential'), { force: true });
     },
     changed: () => o.own.follow(),
+    clusterName: () => o.own.client().hello?.capabilities.cluster?.name ?? '',
+    note: (text) => o.notes.keep(text),
+    tell: () => o.notes.tell(),
+    removed: () => removedOf(os.homedir(), o.home),
+    clearRemoved: () => clearRemoved(os.homedir(), o.home),
     log: (line) => o.own.daemon().note(line),
   });
   return {

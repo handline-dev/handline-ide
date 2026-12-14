@@ -274,6 +274,10 @@ export interface ShellApi {
   /** Leaves a joined cluster: Off there first (its agents here hand over), this Mac's device revoked, its engine stopped and removed.
    * Refused while this Mac is that cluster's master. */
   leaveCluster?(id: string): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_leave'>>;
+  /** The shell's notes not shown yet, each once (a Leave, a join, a removal), kept across the page loading again for a new board. */
+  takeNotes?(): Promise<{ ok: true; notes: string[] } | Fail<'bad_request'>>;
+  /** The shell has notes for the page shown now. Returns the way to stop listening. */
+  onNotes?(cb: () => void): () => void;
   /** Makes this Mac a joined cluster's master: its engine takes the board, handed over by the master or, when it is gone, from its copy
    * (node.promote); this Mac's own board is untouched. `cannot_promote` carries the engine's reason. */
   promoteCluster?(id: string): Promise<({ ok: true } & { number: number; handed_over: boolean }) | Fail<'bad_request' | 'cannot_promote'>>;

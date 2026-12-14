@@ -14,9 +14,11 @@ export function pageBoard(o: { home: string; own: string; url: (daemon: string) 
   };
   return {
     load: (w: BrowserWindow) => w.loadURL(o.url((on = now()))),
-    /** The own home joined or left a cluster, or the master it obeys moved: an open page loads again on its board. */
-    follow: (w: BrowserWindow | null) => {
-      if (w && !w.isDestroyed() && now() !== on) void w.loadURL(o.url((on = now())));
+    /** The own home joined or left a cluster, or the master it obeys moved: an open page loads again on its board; whether it did. */
+    follow: (w: BrowserWindow | null): boolean => {
+      if (!w || w.isDestroyed() || now() === on) return false;
+      void w.loadURL(o.url((on = now())));
+      return true;
     },
   };
 }

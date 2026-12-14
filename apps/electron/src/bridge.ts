@@ -32,6 +32,8 @@ export const CHANNELS = {
   inviteDecline: 'handline:inviteDecline',
   browserSignIn: 'handline:browserSignIn',
   leaveCluster: 'handline:leaveCluster',
+  takeNotes: 'handline:takeNotes',
+  notes: 'handline:notes',
   promoteCluster: 'handline:promoteCluster',
   update: 'handline:update',
   updateChannel: 'handline:updateChannel',

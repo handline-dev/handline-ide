@@ -8,9 +8,10 @@ import path from 'node:path';
 import { app, ipcMain, shell } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
-import { ClusterCalls, CHANNELS } from '#src/bridge.ts';
+import { ClusterCalls, CHANNELS, fromWindow } from '#src/bridge.ts';
 import type { ShellCluster, UpdateLooked } from '@handline/app-core/shared';
-import { Clusters, engineEnv } from '#src/clusters.ts';
+import { Clusters } from '#src/clusters.ts';
+import { engineEnv } from '#src/engine-cmd.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { Follow } from '#src/pkg-follow.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
@@ -20,6 +21,7 @@ import { freePort } from '#src/free-port.ts';
 import { protectedDir } from '#src/pair.ts';
 import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/joined.ts';
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
+import { ShellNotes } from '#src/notes.ts';
 import { keepMachines } from '#src/preview.ts';
 import { browserSignIn } from '#src/browser-signin.ts';
 import { ownServer, signedInAs } from '#src/invite.ts';
@@ -89,9 +91,19 @@ export function serveClusters(o: {
   app: AppAround;
   /** This Mac's own daemon, for a join that takes its home. */
   own: OwnAround;
+  /** Asks the page shown now to take the shell's notes. */
+  tellNotes: () => void;
 }): { clusters: Clusters; follow: Follow } {
+  const notes = new ShellNotes(o.tellNotes);
+  ipcMain.handle(CHANNELS.takeNotes, (e) =>
+    fromWindow(e, o.origin) ? { ok: true, notes: notes.take() } : { ok: false, code: 'bad_request', message: 'not from the app window' },
+  );
   const hl = hlJoins(o.hl);
-  const own = ownJoinApp({ home: o.home, join: (link, home) => hl.join(link, home), own: o.own });
+  const own = ownJoinApp({ home: o.home, join: (link, home) => hl.join(link, home), own: o.own, notes });
+  const note = (text: string) => {
+    notes.keep(text);
+    notes.tell();
+  };
   const listed = () => [...own.listed(), ...clusters.list()]; // the page's own cluster first, '' when its home joined one
   const clusters: Clusters = new Clusters({
     own,
@@ -107,6 +119,7 @@ export function serveClusters(o: {
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),
     removed: (home) => removedOf(os.homedir(), home),
+    note,
     engine: (home, port) =>
       engineDaemon({
         env: o.env,
@@ -154,6 +167,8 @@ export function serveClusters(o: {
           },
           decline: async () => {},
           leave: async (id) => {
+            const gone = fakes.find((c) => c.id === id);
+            if (gone) note(`Left ${gone.name}`);
             fakes = fakes.filter((c) => c.id !== id);
             o.send(fakes);
           },

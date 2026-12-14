@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { RpcError } from '@handline/client';
-import type { Joined } from '#src/joined.ts';
+import type { Joined, Removed } from '#src/joined.ts';
 import { OwnJoin, type OwnJoinDeps } from '#src/own-join.ts';
 
 const roots: string[] = [];
@@ -13,7 +13,7 @@ after(() => roots.forEach((d) => fs.rmSync(d, { recursive: true, force: true }))
 const MASTER: Joined = { master: { host: 'mac.local:7443', fingerprint: null, token: 'tok', device: 'dev1' }, floor: null, doors: [] };
 
 /** This Mac's own home with two workspaces, and a master that keeps what it is asked to make. */
-function world(o: { refuse?: string } = {}) {
+function world(o: { refuse?: string; stays?: boolean } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-join-'));
   roots.push(home);
   fs.writeFileSync(path.join(home, 'node_id'), 'n-mac\n');
@@ -21,6 +21,8 @@ function world(o: { refuse?: string } = {}) {
   const there: { name: string; machine: string; folders: string[] }[] = [];
   const calls: [string, Record<string, unknown>][] = [];
   const said: string[] = [];
+  const notes: string[] = [];
+  let mark: Removed | null = null;
   let down = false;
   const pending = path.join(home, 'app', 'join-workspaces.json');
   fs.mkdirSync(path.dirname(pending));
@@ -57,10 +59,29 @@ function world(o: { refuse?: string } = {}) {
       joined = null;
       said.push('forget');
     },
-    changed: () => void said.push('changed'),
+    changed: () => {
+      said.push('changed');
+      return o.stays !== true;
+    },
+    clusterName: () => 'Blue Harbor',
+    note: (text) => void notes.push(text),
+    tell: () => void said.push('tell'),
+    removed: () => mark,
+    clearRemoved: () => (mark = null),
     log: (line) => void said.push(line),
   };
-  return { d, home, pending, there, calls, said, down: (v: boolean) => (down = v) };
+  return {
+    d,
+    home,
+    pending,
+    there,
+    calls,
+    said,
+    notes,
+    down: (v: boolean) => (down = v),
+    remove: (m: Removed) => (mark = m),
+    mark: () => mark,
+  };
 }
 
 const creates = (w: ReturnType<typeof world>) => w.calls.filter(([m]) => m === 'workspace.create').map(([, p]) => p);
@@ -133,6 +154,7 @@ test('leaving: Off and the device revoked at the master, then only the credentia
   );
   assert.deepEqual(w.calls[1]?.[1].device, 'dev1');
   assert.deepEqual(w.said, ['forget', 'restart', 'changed']);
+  assert.deepEqual(w.notes, ['Joined mac.local:7443', 'Left Blue Harbor']);
   await assert.rejects(j.leave(), /has not joined/);
 });
 
@@ -145,4 +167,26 @@ test('a master that does not answer does not keep this Mac: Leave goes on withou
   w.said.length = 0;
   await j.leave();
   assert.deepEqual(w.said, ['forget', 'restart', 'changed']);
+});
+
+test('a removal of the own home is said once on the board it lands on, with the worktrees kept, and its mark cleared', async () => {
+  const w = world();
+  const j = new OwnJoin(w.d);
+  j.connected();
+  assert.deepEqual(w.notes, []);
+  w.remove({ cluster: 'Blue Harbor', kept: ['/w/a', '/w/b'] });
+  j.connected();
+  assert.deepEqual(w.notes, ['Removed from Blue Harbor · 2 unpushed worktrees kept']);
+  assert.equal(w.mark(), null);
+  assert.deepEqual(w.said, ['changed', 'changed']);
+  j.connected();
+  assert.equal(w.notes.length, 1);
+});
+
+test('a note whose board does not load again is given to the page shown now', async () => {
+  const w = world({ stays: true });
+  w.remove({ cluster: '', kept: [] });
+  new OwnJoin(w.d).connected();
+  assert.deepEqual(w.notes, ['Removed from the cluster']);
+  assert.deepEqual(w.said, ['changed', 'tell']);
 });

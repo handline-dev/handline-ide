@@ -369,6 +369,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
       own: { client: () => client, daemon: () => own, follow: () => board.follow(live()), relay: ownDoor.relay },
+      tellNotes: () => live()?.webContents.send(CHANNELS.notes),
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start();

@@ -38,6 +38,7 @@ import '#src/theme.ts';
 import { trackShellInsets } from '#src/shellInsets.ts';
 import { MainSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { installDragSlop } from '#src/ui/dragSlop.ts';
+import { ShellNotes } from '#src/connection/ShellNotes.tsx';
 import { useDirectory, useDirectoryReady } from '@handline/app-data';
 
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
@@ -213,6 +214,7 @@ createRoot(document.getElementById('root')!).render(
         <ToastNames />
         <OlderBuild />
       </Connect>
+      <ShellNotes />
       <ToastHost />
     </>
   ),

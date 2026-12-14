@@ -3,7 +3,8 @@
 // cluster as projects on this Mac. Leaving removes the credential only, and its daemon starts again on the board it set aside.
 import fs from 'node:fs';
 import { RpcError } from '@handline/client';
-import { nodeIdOf, type Joined } from '#src/joined.ts';
+import { nodeIdOf, type Joined, type Removed } from '#src/joined.ts';
+import { removedNote } from '#src/notes.ts';
 
 export interface OwnJoinDeps {
   home: string;
@@ -26,8 +27,16 @@ export interface OwnJoinDeps {
   once(j: Joined, calls: (call: (method: string, params: Record<string, unknown>) => Promise<unknown>) => Promise<void>): Promise<void>;
   /** Removes the master credential from the own home's protected store, and nothing else there. */
   forget(): void;
-  /** The own home joined or left: the page goes to its new board. */
-  changed(): void;
+  /** The own home joined or left: the page goes to its new board; whether it loads again for it. */
+  changed(): boolean;
+  /** The name the master the own home obeys gives its cluster; '' when it said none. */
+  clusterName(): string;
+  /** Keeps a note the page shows once, the page that loads next unless `tell` gives it to this one. */
+  note(text: string): void;
+  tell(): void;
+  /** The mark the own home's runner left when its cluster removed it; null for none. */
+  removed(): Removed | null;
+  clearRemoved(): void;
   log(line: string): void;
 }
 
@@ -61,7 +70,7 @@ export class OwnJoin {
       fs.rmSync(this.d.pending, { force: true });
       throw e;
     }
-    this.d.changed();
+    this.moved(`Joined ${j.master.host}`);
     void this.d
       .restart()
       .then(() => this.copy())
@@ -75,6 +84,7 @@ export class OwnJoin {
     const j = this.d.joined();
     if (!j) throw new Error('this Mac has not joined a cluster');
     const node = nodeIdOf(this.d.home);
+    const name = this.d.clusterName() || j.master.host;
     this.d.forget(); // first: the revoke ends the shell's connection at the master, which must not dial it again with that token
     fs.rmSync(this.d.pending, { force: true });
     await this.d
@@ -87,13 +97,24 @@ export class OwnJoin {
     try {
       await this.d.restart();
     } finally {
-      this.d.changed();
+      this.d.clearRemoved(); // its runner may mark the revoke as a removal before the restart: a Leave is said as one
+      this.moved(`Left ${name}`);
     }
+  }
+
+  /** The page goes to the own home's new board and shows `note` there, or here when it stays. */
+  private moved(note: string): void {
+    this.d.note(note);
+    if (!this.d.changed()) this.d.tell();
   }
 
   /** The shell's connection came up or changed: the page follows the board, and workspaces a quit left are added. */
   connected(): void {
-    this.d.changed();
+    const removed = this.d.joined() ? null : this.d.removed();
+    if (removed) {
+      this.d.clearRemoved();
+      this.moved(removedNote(removed, 'the cluster'));
+    } else this.d.changed();
     void this.copy();
   }
 

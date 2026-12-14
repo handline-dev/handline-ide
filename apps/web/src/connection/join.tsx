@@ -45,7 +45,7 @@ const titleOf = (link: string, step: number, cluster: string | null) =>
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
     close();
-    toast(`Joined ${c.name}`);
+    if (c.id) toast(`Joined ${c.name}`); // the own home's join loads the page again, and the shell says it on the new one
     openSettings({ section: 'devices', cluster: c.id });
     lightDevice(HERE);
   };
@@ -170,6 +170,5 @@ export const leaveCluster = (id: string, name: string) =>
     run: async () => {
       const r = await shell()?.leaveCluster?.(id);
       if (r && !r.ok) throw new Error(r.message);
-      toast(`Left ${name}`);
     },
   });
