@@ -161,7 +161,8 @@ func (r *Runner) beatSoon() {
 
 // Beat is this runner's heartbeat now, as node.heartbeat's params.
 func (r *Runner) Beat() map[string]any {
-	b := Beat{Version: r.cfg.Sha, Platform: Platform(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door()}
+	b := Beat{Version: r.cfg.Sha, Platform: Platform(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door(),
+		GitHub: r.githubConnections()}
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
 		b.SetAside = &s
 	}

@@ -4,8 +4,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -73,5 +75,52 @@ func TestGitHubConnectKeepsNoCodeInItsRecord(t *testing.T) {
 	again := r.result(r.one("github.connect", `{"request_id":"g1"}`))
 	if again["replayed"] != true || again["device_code"] != "ABCD-1234" {
 		t.Fatalf("a retry while the login waits: %v", again)
+	}
+}
+
+// boxRemote is a runner whose GitHub logins wait.
+type boxRemote struct{}
+
+func (boxRemote) Start(node, person string) (ghlogin.Login, error) {
+	return ghlogin.Login{ID: node + "-" + person, URL: "https://github.com/login/device", Code: "WXYZ-9876"}, nil
+}
+func (boxRemote) State(_, id string) (ghlogin.Login, error) {
+	return ghlogin.Login{ID: id, State: ghlogin.Waiting}, nil
+}
+func (boxRemote) Cancel(string, string) error { return nil }
+
+// A person connects GitHub on a runner a workspace runs on, not on another person's machine nothing runs on, and the list names each
+// connection with the machine it is on, a runner's as its heartbeat names it.
+func TestAPersonConnectsGitHubOnARunner(t *testing.T) {
+	r := loginRig(t)
+	r.e.GitHub = &ghlogin.Manager{Home: r.e.Home, Self: "n-here", Remote: boxRemote{}, Every: time.Hour}
+	t.Cleanup(r.e.GitHub.Close)
+	r.e.GitHubOn = func(node string) map[string]github.Who {
+		return map[string]map[string]github.Who{"n-box": {"p2": {ID: 42, Login: "kim-gh"}}}[node]
+	}
+	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
+		"INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)",
+		"INSERT INTO nodes(id, joined_at, working, person) VALUES('n-box', 1, 1, 1), ('n-lees', 1, 1, 3)",
+		"UPDATE workspaces SET machine = 'n-box'"} {
+		if _, err := r.e.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
+	if _, err := r.e.githubConnect(kim, map[string]any{"request_id": "g0", "machine": "n-lees"}); refusalGate(err) != "role" {
+		t.Fatalf("Kim connected on Lee's machine: %v", err)
+	}
+	_, _ = r.e.githubConnect(kim, map[string]any{"request_id": "g1", "machine": "n-box"})
+	if l := r.e.GitHub.Of("p2"); l == nil || l.Machine != "n-box" || l.State != ghlogin.Waiting {
+		t.Fatalf("Kim's login: %+v", l)
+	}
+	res, err := r.e.githubList(kim, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.(map[string]any)
+	conns := got["connections"].([]map[string]any)
+	if len(conns) != 1 || conns[0]["machine"] != "n-box" || conns[0]["login"] != "kim-gh" || got["login"].(map[string]any)["machine"] != "n-box" {
+		t.Fatalf("Kim's list: %v", got)
 	}
 }

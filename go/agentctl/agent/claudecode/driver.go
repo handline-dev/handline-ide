@@ -149,13 +149,14 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if o.CacheDir != "" {
 		writable = append(writable, o.CacheDir)
 	}
-	if len(o.Hide) > 0 || len(o.NoWrite) > 0 || len(writable) > 0 || len(o.AllowDomains) > 0 {
+	denyWrite := append(append([]string{}, o.NoWrite...), o.DenyWrite...)
+	if len(o.Hide) > 0 || len(denyWrite) > 0 || len(writable) > 0 || len(o.AllowDomains) > 0 {
 		fs := NewObject()
 		if len(o.Hide) > 0 {
 			fs.Set("denyRead", o.Hide)
 		}
-		if len(o.NoWrite) > 0 {
-			fs.Set("denyWrite", o.NoWrite)
+		if len(denyWrite) > 0 {
+			fs.Set("denyWrite", denyWrite)
 		}
 		if len(writable) > 0 {
 			fs.Set("allowWrite", writable) // a working directory is readable; Bash may write it only when it is named here

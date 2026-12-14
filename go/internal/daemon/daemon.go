@@ -291,7 +291,7 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
 		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
 	if d.nodes != nil {
-		env.Machine = d.nodes.Project
+		env.Machine, env.GitHubOn = d.nodes.Project, d.nodes.GitHub
 		env.LogOutElsewhere = nodes.Logins{R: d.nodes}.LogOut
 	}
 	return env
@@ -392,6 +392,13 @@ func (d *Daemon) accountAdded(name string) {
 	}
 	if err := d.hub.AccountChanged(acct); err != nil {
 		d.cfg.Log("  stream: account.changed %s: %v", name, err)
+	}
+}
+
+// githubChanged sends people.changed: a person's GitHub login moved, or a connection came or went, so github.list reads anew.
+func (d *Daemon) githubChanged() {
+	if _, err := d.hub.Append(stream.Entry{Topic: "people", Type: "people.changed", Data: map[string]any{}}); err != nil {
+		d.cfg.Log("  stream: people.changed: %v", err)
 	}
 }
 

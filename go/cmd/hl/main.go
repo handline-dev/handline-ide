@@ -22,6 +22,7 @@ var commands = map[string]command{
 	"hook":      hook,
 	"propose":   propose,
 	"init":      initCmd,
+	"github":    githubCmd,
 	"inbox":     inbox,
 	"land":      landCmd,
 	"launch":    launch,

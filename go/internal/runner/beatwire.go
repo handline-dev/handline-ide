@@ -35,6 +35,8 @@ type Beat struct {
 	Origins map[string]string `json:"origins,omitempty"`
 	// Jobs is each agent with detached jobs recorded here: the answer names those that are no longer agents, whose jobs are forgotten.
 	Jobs []string `json:"jobs,omitempty"`
+	// GitHub is each person connected to GitHub on this machine, whose seats here commit and push as it.
+	GitHub []BeatGitHub `json:"github,omitempty"`
 }
 
 // PushFailure is a repo a push to failed: its name and git's one-line reason.

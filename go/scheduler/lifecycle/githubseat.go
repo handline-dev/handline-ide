@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -13,18 +14,30 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// githubSeat is what agent's session on this machine runs git and gh as (github.SeatOf): its owner's GitHub account, or no push as
-// anyone when its owner has not connected one and this machine is another person's.
-func (l *Launcher) githubSeat(agent string) (github.Seat, error) {
+// githubSeat is what agent's session on node ("" for this machine) runs git and gh as (github.SeatOf): its owner's GitHub account
+// connected there, or no push as anyone when its owner has not connected one there and the machine is another person's. A runner's
+// connections are those its heartbeat names, and its folders are named here as the launch names every path, under this home.
+func (l *Launcher) githubSeat(agent, node string) (github.Seat, error) {
 	person, err := l.ownerOf(agent)
 	if err != nil || person == "" {
 		return github.Seat{}, err
 	}
-	machine, err := team.MachinePerson(l.Q, joined.NodeIDOf(l.Home))
+	if node == "" {
+		machine, err := team.MachinePerson(l.Q, joined.NodeIDOf(l.Home))
+		if err != nil {
+			return github.Seat{}, err
+		}
+		return github.SeatOf(l.Home, person, machine)
+	}
+	if l.Ports.Devices == nil {
+		return github.Seat{}, errors.New("no runner is known to launch on")
+	}
+	machine, err := team.MachinePerson(l.Q, node)
 	if err != nil {
 		return github.Seat{}, err
 	}
-	return github.SeatOf(l.Home, person, machine)
+	w, ok := l.Ports.Devices.GitHub(node)[person]
+	return github.SeatAs(l.Home, person, machine, w, ok), nil
 }
 
 // ownerOf is the person agent works for, a temp's being the agent's it was hired from; "" for no agent.
