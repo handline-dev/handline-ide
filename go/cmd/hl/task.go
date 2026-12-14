@@ -344,7 +344,7 @@ func taskBegin(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--fresh-eyes", "--summary", "--before", "--now", "--answer"}, nil, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--fresh-eyes", "--summary", "--before", "--why", "--now", "--answer"}, nil, nil)
 	if !ok || len(p.pos) < 2 || len(p.pos) > 3 {
 		return 0, false
 	}
@@ -389,7 +389,7 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 	if len(answers) > 0 {
 		params["answers"] = answers
 	}
-	for _, k := range []string{"summary", "before", "now"} { // what changes for the founder
+	for _, k := range []string{"summary", "before", "why", "now"} { // what changes for the founder
 		if v, given := p.opt("--" + k); given {
 			params[k] = v
 		}

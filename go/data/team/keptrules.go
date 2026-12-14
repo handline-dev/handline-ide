@@ -23,7 +23,7 @@ const (
 	RuleToolsDeny      = "tools_deny"
 	RuleModeMax        = "mode_max"
 	RuleReviewRequired = "review_required"
-	// RuleSummaryRequired refuses a finish handed to land_by that does not say what changes for the founder (summary, before, now).
+	// RuleSummaryRequired refuses a finish handed to land_by that does not say what changes for the founder (summary, before, why, now).
 	RuleSummaryRequired = "summary_required"
 	// RuleFoldRequired refuses a handoff to land_by, and a push, in which a later commit of a task rewrites lines an earlier one added.
 	RuleFoldRequired  = "fold_required"

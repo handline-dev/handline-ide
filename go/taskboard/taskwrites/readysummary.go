@@ -12,18 +12,19 @@ import (
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
-// readySummary is what changes for the founder, as a finish handed to the land_by agent tells it: a line, how it was and how it is now.
+// readySummary is what changes for the founder, as a finish handed to the land_by agent tells it: a line, how it was, why (the cause a fix
+// found, else when the founder meets it and what it is for) and how it is now.
 type readySummary struct {
-	line, before, now string
+	line, before, why, now string
 }
 
-// summaryOf is task.handoff's summary, before and now: one line each, all three or none.
+// summaryOf is task.handoff's summary, before, why and now: one line each, all four or none.
 func summaryOf(p map[string]any) (readySummary, error) {
 	var s readySummary
 	for _, f := range []struct {
 		key string
 		to  *string
-	}{{"summary", &s.line}, {"before", &s.before}, {"now", &s.now}} {
+	}{{"summary", &s.line}, {"before", &s.before}, {"why", &s.why}, {"now", &s.now}} {
 		v, err := optText(p, f.key)
 		if err != nil {
 			return s, err
@@ -34,15 +35,15 @@ func summaryOf(p map[string]any) (readySummary, error) {
 		}
 		*f.to = v
 	}
-	if n := s.count(); n != 0 && n != 3 {
-		return s, badParam("summary, before and now go together", "summary")
+	if n := s.count(); n != 0 && n != 4 {
+		return s, badParam("summary, before, why and now go together", "summary")
 	}
 	return s, nil
 }
 
 func (s readySummary) count() int {
 	n := 0
-	for _, v := range []string{s.line, s.before, s.now} {
+	for _, v := range []string{s.line, s.before, s.why, s.now} {
 		if v != "" {
 			n++
 		}
@@ -57,7 +58,7 @@ func (s readySummary) fields() []db.KV {
 	if !s.given() {
 		return nil
 	}
-	return []db.KV{{K: db.ReadySummary, V: s.line}, {K: db.ReadyBefore, V: s.before}, {K: db.ReadyNow, V: s.now}}
+	return db.ReadySummaryFields(s.line, s.before, s.why, s.now)
 }
 
 // leads is told with the summary's line first, when there is one.
@@ -83,5 +84,6 @@ func summaryRefusal(tx *sql.Tx, tid int64, by string, readies bool, s readySumma
 		return "", nil
 	}
 	return fmt.Sprintf("T%d's workspace keeps %s: hand it off with --summary \"<what changes for the founder, one line>\" "+
-		"--before \"<how it was>\" --now \"<how it is now>\", written for the founder, in their language", tid, rules[i].Words()), nil
+		"--before \"<how it was>\" --why \"<for a fix the cause found, else when the founder meets it and what it is for>\" "+
+		"--now \"<how it is now>\", written for the founder, in their language", tid, rules[i].Words()), nil
 }

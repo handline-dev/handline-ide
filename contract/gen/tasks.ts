@@ -220,12 +220,14 @@ export type TaskDetail = Task & {
       request?: string;
       /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
       fresh_eyes?: string;
-      /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before and now) on the newest Ready; absent when that Ready had none. */
+      /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none. */
       summary?: {
         /** What changes for the founder, in a line, in their language. */
         line: string;
         /** How it was, in a line. */
         before: string;
+        /** For a fix the cause found, else when the founder meets it and what it is for, in a line; empty on a Ready made before finishes told it. */
+        why?: string;
         /** How it is now, in a line. */
         now: string;
       };
@@ -314,12 +316,14 @@ export type TaskDetail = Task & {
     request?: string;
     /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
     fresh_eyes?: string;
-    /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before and now) on the newest Ready; absent when that Ready had none. */
+    /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none. */
     summary?: {
       /** What changes for the founder, in a line, in their language. */
       line: string;
       /** How it was, in a line. */
       before: string;
+      /** For a fix the cause found, else when the founder meets it and what it is for, in a line; empty on a Ready made before finishes told it. */
+      why?: string;
       /** How it is now, in a line. */
       now: string;
     };
@@ -960,10 +964,12 @@ export interface TasksMethods {
   files?: string[];
   /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
   fresh_eyes?: string;
-  /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before and now, all three or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
+  /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before, why and now, all four or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
   summary?: string;
   /** With summary: how it was, one line. */
   before?: string;
+  /** With summary: for a fix the cause found, else when the founder meets it and what it is for, one line. */
+  why?: string;
   /** With summary: how it is now, one line. */
   now?: string;
   /** The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (gitrun.TaskChange) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event. */

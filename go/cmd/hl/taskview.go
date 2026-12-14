@@ -645,7 +645,7 @@ func reviewLines(t obj) []string {
 		if line != "" {
 			out = append(out, "")
 			if s, ok := r["summary"].(obj); ok {
-				out = append(out, str(s, "line"), "  Before: "+str(s, "before"), "  Now: "+str(s, "now"))
+				out = append(out, str(s, "line"), "  Before: "+str(s, "before"), "  Why: "+str(s, "why"), "  Now: "+str(s, "now"))
 			}
 			out = append(out, line)
 		}

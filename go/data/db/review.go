@@ -46,16 +46,23 @@ type Review struct {
 	Request, FreshEyes string
 	// Delivery is what the land_by agent is told of the change the newest Ready was made for, after its result.
 	Delivery string
-	// Summary, Before and Now are what changes for the founder as the newest Ready's finish told it, "" when it told none.
-	Summary, Before, Now string
+	// Summary, Before, Why and Now are what changes for the founder as the newest Ready's finish told it, "" when it told none; Why is
+	// also "" on a Ready made before finishes told it.
+	Summary, Before, Why, Now string
 }
 
 // The Ready event's keys of what changes for the founder.
 const (
-	ReadySummary = "summary"
-	ReadyBefore  = "summary_before"
-	ReadyNow     = "summary_now"
+	readySummary = "summary"
+	readyBefore  = "summary_before"
+	readyWhy     = "summary_why"
+	readyNow     = "summary_now"
 )
+
+// ReadySummaryFields are what changes for the founder as a Ready keeps it (AddReady's more): a line, how it was, why and how it is now.
+func ReadySummaryFields(line, before, why, now string) []KV {
+	return []KV{{readySummary, line}, {readyBefore, before}, {readyWhy, why}, {readyNow, now}}
+}
 
 // TaskReview is how the task stands with the founder, nil when it was never Ready.
 func TaskReview(q Q, tid int64) (*Review, error) {
@@ -67,8 +74,8 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 	r := &Review{LandBy: payloadStr(last.payload, "land_by"), Comment: payloadNum(last.payload, "comment"), At: last.at, By: last.agent,
 		Content: payloadStr(last.payload, "content"), Tip: payloadStr(last.payload, "tip"),
 		Request: payloadStr(last.payload, "request"), FreshEyes: payloadStr(last.payload, "fresh_eyes"),
-		Delivery: payloadStr(last.payload, "delivery"), Summary: payloadStr(last.payload, ReadySummary),
-		Before: payloadStr(last.payload, ReadyBefore), Now: payloadStr(last.payload, ReadyNow)}
+		Delivery: payloadStr(last.payload, "delivery"), Summary: payloadStr(last.payload, readySummary),
+		Before: payloadStr(last.payload, readyBefore), Why: payloadStr(last.payload, readyWhy), Now: payloadStr(last.payload, readyNow)}
 	verdicts, err := taskEvents(q, VerdictKind, tid)
 	if err != nil {
 		return nil, err

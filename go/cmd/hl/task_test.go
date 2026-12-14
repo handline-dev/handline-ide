@@ -339,8 +339,8 @@ func TestTaskShowSaysWhoApprovedIt(t *testing.T) {
 		{obj{"ok": true, "auto": true, "land_by": "m"}, "Approved without the founder (a fix to a screen): it goes to m to merge"},
 		{obj{"ok": true, "ok_from": float64(12), "land_by": "m"}, "Approved from the founder's comment 12: it goes to m to merge"},
 		{obj{"ok": true, "land_by": "m", "redo": float64(1)}, "Approved by the founder: it goes to m to merge; sent back 1×"},
-		{obj{"ready": true, "at": float64(0), "comment": float64(4), "land_by": "m", "summary": obj{"line": "Cards say what changed", "before": "a note", "now": "a line"}},
-			"Cards say what changed\n  Before: a note\n  Now: a line\nReady for the founder since "},
+		{obj{"ready": true, "at": float64(0), "comment": float64(4), "land_by": "m", "summary": obj{"line": "Cards say what changed", "before": "a note", "why": "a cause", "now": "a line"}},
+			"Cards say what changed\n  Before: a note\n  Why: a cause\n  Now: a line\nReady for the founder since "},
 	} {
 		got := strings.Join(reviewLines(obj{"review": c.review}), "\n")
 		if c.review["ready"] == true { // its time is the local zone's

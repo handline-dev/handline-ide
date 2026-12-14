@@ -144,6 +144,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       summary: {
         line: 'Each chat shows how many messages are unread',
         before: 'No count on a chat',
+        why: 'You see which chats need you without opening each one',
         now: 'A count at the right of each unread chat',
       },
     };
@@ -201,6 +202,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       summary: {
         line: 'Opening a chat marks it read.',
         before: 'A chat stayed unread until you scrolled to its end.',
+        why: 'It was marked read only when its last message came into view.',
         now: 'It is read as soon as it opens.',
       },
     };

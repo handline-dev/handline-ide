@@ -40,10 +40,9 @@ func TestATaskGetCarriesItsReview(t *testing.T) {
 	if r := get(2)["review"].(map[string]any); r["ready"] != false || r["redo"] != 1 {
 		t.Fatalf("%v", r)
 	}
-	must(db.AddReady(e.DB, 2, "bob", "lander", 7, db.KV{K: db.ReadySummary, V: "Cards say what changed"},
-		db.KV{K: db.ReadyBefore, V: "an English note"}, db.KV{K: db.ReadyNow, V: "a line for you"}))
+	must(db.AddReady(e.DB, 2, "bob", "lander", 7, db.ReadySummaryFields("Cards say what changed", "an English note", "you read the cards first", "a line for you")...))
 	must(db.PushTurn(e.DB, 2, db.Turn{Agent: "p1", By: "bob", Since: 1, Comment: 7}))
-	want := map[string]any{"line": "Cards say what changed", "before": "an English note", "now": "a line for you"}
+	want := map[string]any{"line": "Cards say what changed", "before": "an English note", "why": "you read the cards first", "now": "a line for you"}
 	sub := get(1)["subtasks"].([]any)[0].(map[string]any)["review"].(map[string]any)
 	if r := get(2)["review"].(map[string]any); fmt.Sprint(r["summary"]) != fmt.Sprint(want) || fmt.Sprint(sub["summary"]) != fmt.Sprint(want) {
 		t.Fatalf("the newest Ready's summary: %v, the sub-task's %v", r["summary"], sub["summary"])
@@ -51,5 +50,9 @@ func TestATaskGetCarriesItsReview(t *testing.T) {
 	must(db.AddVerdict(e.DB, 2, "p1", db.VerdictOK, 0))
 	if r := get(2)["review"].(map[string]any); r["ready"] != false || r["ok"] != true || r["redo"] != 1 || r["comment"] != int64(7) {
 		t.Fatalf("an OK ends the Ready even before its turn comes off: %v", r)
+	}
+	must(db.AddReady(e.DB, 2, "bob", "lander", 8, db.KV{K: "summary", V: "a line"}, db.KV{K: "summary_now", V: "is"}))
+	if s := get(2)["review"].(map[string]any)["summary"].(map[string]any); s["why"] != "" || s["now"] != "is" {
+		t.Fatalf("a Ready made before finishes told why reads why \"\": %v", s)
 	}
 }

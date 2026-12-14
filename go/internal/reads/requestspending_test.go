@@ -192,15 +192,14 @@ func TestARequestsRowOfAReadyLeadsWithItsSummaryLine(t *testing.T) {
 		"(3, 'stale', 'bob', 'p1', 1, 'p1')")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(5, 1, 'bob', 'Done: the note', 10), (6, 2, 'bob', 'Done: other', 10), (7, 3, 'bob', 'Done: again', 10)")
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, comment) VALUES(1, 1, 'p1', '', 'bob', 30, 5), (2, 1, 'p1', '', 'bob', 30, 6), (3, 1, 'p1', '', 'bob', 30, 7)")
-	if err := db.AddReady(e.DB, 1, "bob", "lander", 5, db.KV{K: db.ReadySummary, V: "Cards say what changed"},
-		db.KV{K: db.ReadyBefore, V: "a note"}, db.KV{K: db.ReadyNow, V: "a line"}); err != nil {
+	if err := db.AddReady(e.DB, 1, "bob", "lander", 5, db.ReadySummaryFields("Cards say what changed", "a note", "a cause", "a line")...); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.AddReady(e.DB, 2, "bob", "lander", 6); err != nil {
 		t.Fatal(err)
 	}
 	// a Ready on another comment than the turn's is not the one the founder is asked about
-	if err := db.AddReady(e.DB, 3, "bob", "lander", 99, db.KV{K: db.ReadySummary, V: "Old line"}); err != nil {
+	if err := db.AddReady(e.DB, 3, "bob", "lander", 99, db.KV{K: "summary", V: "Old line"}); err != nil {
 		t.Fatal(err)
 	}
 	asks := map[int64]any{}

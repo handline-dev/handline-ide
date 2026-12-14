@@ -149,7 +149,7 @@ later change is judged as a fix over the change OK'd. A task with the founder's 
 agent at all.
 
 A finish handed to the land_by agent that comes before the founder (a Ready) may say what changes for the founder, one line each in their language:
-`hl task handoff ... --summary "<what changes>" --before "<how it was>" --now "<how it is now>"`. The Ready keeps it and
+`hl task handoff ... --summary "<what changes>" --before "<how it was>" --why "<for a fix the cause found, else when the founder meets it and what it is for>" --now "<how it is now>"`. The Ready keeps it and
 leads with it where the daemon words the Ready for the founder. A workspace's kept rule `summary_required` (Summary needed)
 refuses such a finish without it; it is off unless set. A handoff that makes no Ready keeps a summary it is given on its record.
 

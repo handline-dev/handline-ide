@@ -15,7 +15,7 @@ import (
 // summaryOn is the rule summary_required set on.
 const summaryOn = true
 
-const changed = `"summary":"Cards say what changed","before":"an English note","now":"a line for you",`
+const changed = `"summary":"Cards say what changed","before":"an English note","why":"you read the cards first","now":"a line for you",`
 
 // handoff is the worker's handoff of task id to `to` with the note "built it" and extra params: what the daemon said, or its refusal.
 func (e *screenEnv) handoff(id int, to, extra string) string {
@@ -38,8 +38,8 @@ func (e *screenEnv) draft(id int) {
 // that replaces it (one without a summary leaves none), and an automatic approval of a screen fix.
 func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	e := newScreenEnv(t)
-	summary := func(id int) [3]string { r := e.review(id); return [3]string{r.Summary, r.Before, r.Now} }
-	want := [3]string{"Cards say what changed", "an English note", "a line for you"}
+	summary := func(id int) [4]string { r := e.review(id); return [4]string{r.Summary, r.Before, r.Why, r.Now} }
+	want := [4]string{"Cards say what changed", "an English note", "you read the cards first", "a line for you"}
 
 	e.draft(2)
 	e.edit("go/a.go", 0, 1, "daemon")
@@ -55,15 +55,15 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	}
 	e.edit("go/a.go", 1, 2, "more")
 	e.commit(2)
-	if got := e.handoff(2, e.lander, `"summary":"Cards lead with a line","before":"a note","now":"a line",`); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.handoff(2, e.lander, `"summary":"Cards lead with a line","before":"a note","why":"a cause","now":"a line",`); !strings.Contains(got, "is Ready for the founder") {
 		t.Fatal(got)
 	}
-	if got := summary(2); got != [3]string{"Cards lead with a line", "a note", "a line"} {
+	if got := summary(2); got != [4]string{"Cards lead with a line", "a note", "a cause", "a line"} {
 		t.Fatalf("the replacing Ready: %v", got)
 	}
 	e.edit("go/a.go", 2, 3, "again")
 	e.commit(2)
-	if got := e.handoff(2, e.lander, ""); !strings.Contains(got, "is Ready for the founder") || summary(2) != [3]string{} {
+	if got := e.handoff(2, e.lander, ""); !strings.Contains(got, "is Ready for the founder") || summary(2) != [4]string{} {
 		t.Fatalf("a replace with no summary keeps the old one: %q %v", got, summary(2))
 	}
 
@@ -82,7 +82,7 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	}
 }
 
-// A summary is one line each, all three together; a handoff that adds no Ready keeps it on its event; where the task's workspace keeps
+// A summary is one line each, all four together; a handoff that adds no Ready keeps it on its event; where the task's workspace keeps
 // summary_required, such a finish without one is refused before anything is written; with the rule off it goes as before.
 func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 	e := newScreenEnv(t)
@@ -91,8 +91,9 @@ func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 	e.commit(2)
 	for _, c := range [][2]string{
 		{`"summary":"Cards say what changed",`, "go together"},
-		{`"summary":"two\nlines","before":"a","now":"b",`, "summary is one line"},
-		{`"summary":"a","before":"b","now":"c\r",`, ""},
+		{`"summary":"a","before":"b","now":"c",`, "summary, before, why and now go together"},
+		{`"summary":"two\nlines","before":"a","why":"w","now":"b",`, "summary is one line"},
+		{`"summary":"a","before":"b","why":"w","now":"c\r",`, ""},
 	} {
 		if got := e.handoff(2, e.lander, c[0]); c[1] != "" && !strings.Contains(got, c[1]) {
 			t.Errorf("%s: %q", c[0], got)
@@ -135,7 +136,7 @@ func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 	e.edit("go/a.go", 2, 3, "draft")
 	e.commit(4)
 	got := e.handoff(4, e.lander, "")
-	for _, w := range []string{"summary_required", "--summary", "--before", "--now", "the founder, in their language"} {
+	for _, w := range []string{"summary_required", "--summary", "--before", "--why", "for a fix the cause found", "--now", "the founder, in their language"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("a finish with no summary under the rule: %q", got)
 		}
