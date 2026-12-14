@@ -1,6 +1,5 @@
 // Add person: the sign-in when this master is not signed in yet and the owner's own name, each the first time only; then the role, then
 // the invite link to send.
-import { useSignIn } from '@handline/app-data';
 import type { Person } from '@handline/client';
 import { ArrowRight, Check, Copy, Link2 } from 'lucide-react';
 import { useEffect, useState, type SubmitEvent } from 'react';
@@ -10,6 +9,7 @@ import { Field, Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useCopy } from '#src/ui/copy.ts';
+import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { SignInButtons } from '#src/settings/SignInButtons.tsx';
 import { PersonPreview } from '#src/settings/PersonFace.tsx';
 import { handlePreview, usePeopleWrites } from '#src/settings/data/people.ts';
@@ -86,7 +86,7 @@ function LinkStep({ link, close }: { link: string; close: () => void }) {
 }
 
 function Sheet({ named, close }: { named: boolean; close: () => void }) {
-  const signin = useSignIn();
+  const signin = useMasterSignIn();
   const [hasName, setHasName] = useState(named);
   const [link, setLink] = useState<string | null>(null);
   useEffect(() => {
@@ -94,7 +94,7 @@ function Sheet({ named, close }: { named: boolean; close: () => void }) {
   }, [signin.error]);
   const body =
     signin.state === 'checking' ? null : signin.state !== 'in' ? (
-      <SignInButtons code={signin.code} url={signin.url} signIn={() => void signin.signIn()} />
+      <SignInButtons code={signin.code} url={signin.url} signIn={(p) => void signin.signIn(p)} waiting={signin.waiting} />
     ) : !hasName ? (
       <NameStep next={() => setHasName(true)} />
     ) : link ? (

@@ -105,6 +105,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     joinCluster: (a) => call(CHANNELS.joinCluster, a),
     inviteSignIn: (a) => call(CHANNELS.inviteSignIn, a),
     inviteDecline: (link) => call(CHANNELS.inviteDecline, link),
+    browserSignIn: (provider) => call(CHANNELS.browserSignIn, provider),
     leaveCluster: (id) => call(CHANNELS.leaveCluster, id),
     promoteCluster: (id) => call(CHANNELS.promoteCluster, id),
     onClusters: clusters.on,

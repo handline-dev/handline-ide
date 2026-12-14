@@ -267,6 +267,8 @@ export interface ShellApi {
     link: string;
     provider?: 'google' | 'github';
   }): Promise<{ ok: true; email: string } | Fail<'bad_request' | 'cannot_sign_in'>>;
+  /** A sign-in in the system browser at the account server the own master signs in at: the one-time code for signin.start. */
+  browserSignIn?(provider: 'google' | 'github'): Promise<{ ok: true; code: string } | Fail<'bad_request' | 'cannot_sign_in'>>;
   /** Drops an invite signed in for but not joined: the sign-in this Mac kept for it goes. */
   inviteDecline?(link: string): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_decline'>>;
   /** Leaves a joined cluster: Off there first (its agents here hand over), this Mac's device revoked, its engine stopped and removed.

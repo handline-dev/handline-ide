@@ -4,7 +4,7 @@ import { countdown } from '#src/format/time.ts';
 import qrcode from 'qrcode-generator';
 import { Check, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useSignIn } from '@handline/app-data';
+import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { usePair, type Pairing } from '#src/settings/data/pair.ts';
 import { PairSignIn, PairSignInFooter } from '#src/settings/PairSignIn.tsx';
@@ -82,7 +82,7 @@ function Sheet({ close }: { close: () => void }) {
       },
       () => undefined,
     );
-  const signin = useSignIn();
+  const signin = useMasterSignIn();
   const [local, setLocal] = useState(false);
   const asking = !local && (signin.state === 'out' || signin.state === 'waiting');
   const ready = signin.state === 'in' || local;
@@ -135,7 +135,7 @@ function Sheet({ close }: { close: () => void }) {
     );
   return (
     <ModalFrame title="Connect a device" size="lg" footer={asking ? <PairSignInFooter skip={() => setLocal(true)} /> : footer}>
-      {asking ? <PairSignIn code={signin.code} url={signin.url} signIn={() => void signin.signIn()} /> : shown}
+      {asking ? <PairSignIn code={signin.code} url={signin.url} signIn={(p) => void signin.signIn(p)} waiting={signin.waiting} /> : shown}
     </ModalFrame>
   );
 }

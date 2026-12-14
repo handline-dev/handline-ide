@@ -2,16 +2,26 @@
 // it; Same network only goes on to the link as it was.
 import { Globe, Wifi } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';
-import { SignInButtons } from '#src/settings/SignInButtons.tsx';
+import { SignInButtons, type Provider } from '#src/settings/SignInButtons.tsx';
 
-export function PairSignIn({ code, url, signIn }: { code: string | null; url: string | null; signIn: () => void }) {
+export function PairSignIn({
+  code,
+  url,
+  signIn,
+  waiting,
+}: {
+  code: string | null;
+  url: string | null;
+  signIn: (p: Provider) => void;
+  waiting: Provider | null;
+}) {
   return (
     <div className="flex flex-col gap-3">
       <span className="flex items-center gap-2 text-sm font-medium">
         <Globe className="size-4" />
         Connect from anywhere
       </span>
-      <SignInButtons code={code} url={url} signIn={signIn} />
+      <SignInButtons code={code} url={url} signIn={signIn} waiting={waiting} />
     </div>
   );
 }
