@@ -98,7 +98,16 @@ export function toBottom(id: number) {
   unfollow();
   const el = document.querySelector(`[data-task-scroll="${id}"]`);
   if (!el) return;
-  const grown = new ResizeObserver(() => el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }));
+  // One glide to the end, then pinned there: each later growth (the entry drawn, the daemon's answer, its readers) a smooth scroll of
+  // its own read as the page moving in two or three steps.
+  const end = () => el.scrollHeight - el.clientHeight;
+  let at = end();
+  el.scrollTo({ top: at, behavior: 'smooth' });
+  const grown = new ResizeObserver(() => {
+    if (end() === at) return;
+    at = end();
+    el.scrollTo({ top: at, behavior: 'instant' });
+  });
   grown.observe(el);
   for (const c of el.children) grown.observe(c);
   // The jump button floats over the scroller, beside it: a press on it counts.
