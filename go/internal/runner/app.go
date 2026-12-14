@@ -17,6 +17,8 @@ type App struct {
 	// Channel is the update channel it uses, Own its build's own; both "" for a build that reads no updates or an app that quit.
 	Channel string `json:"channel,omitempty"`
 	Own     string `json:"own,omitempty"`
+	// Progress is how much of its update download is done, 0 to 100, while it downloads or holds a downloaded update; nil otherwise.
+	Progress *int `json:"progress,omitempty"`
 }
 
 // AppUpdate is the master's release, which the app runs when it runs an older one, never one of its own channel's: Install says when

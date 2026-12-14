@@ -124,6 +124,7 @@ export class Ahead {
     const got = await job.done;
     if (this.job === job) {
       this.job = null; // taken: its files are the install's now
+      if (got) say('Checking', 1); // still downloaded while it is let go, so the progress told stays 100
       this.d.downloaded('');
     }
     return got;

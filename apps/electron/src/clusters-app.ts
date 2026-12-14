@@ -11,7 +11,7 @@ import { unixSocketTransport } from '@handline/client-node';
 import { ClusterCalls, CHANNELS } from '#src/bridge.ts';
 import type { ShellCluster, UpdateLooked } from '@handline/app-core/shared';
 import { Clusters, engineEnv } from '#src/clusters.ts';
-import type { UpdateFlow } from '#src/update-flow.ts';
+import { downloadPct, pctToTell, type UpdateFlow } from '#src/update-flow.ts';
 import { Follow } from '#src/pkg-follow.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
 import type { SettingsFile } from '#src/mode.ts';
@@ -198,8 +198,12 @@ const keptFile = (file: string) => ({
 /** Each runner home tells its master what this app runs, has ready and reads, again at each heartbeat for a home that became a runner
  * meanwhile; while a master asks (node.heartbeat's app_update), this app follows it. Quitting says nothing is ready and no channel. */
 function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
-  const tell = () =>
-    clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' });
+  let progress: number | undefined;
+  const tell = () => {
+    progress = pctToTell(progress, downloadPct(a.flow.view));
+    const own = a.channel.own ?? '';
+    clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own, progress });
+  };
   a.flow.onChange(tell);
   a.channel.onChange(tell);
   tell();

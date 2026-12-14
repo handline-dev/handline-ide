@@ -126,6 +126,23 @@ test('the app says its version and the newer one its channel has, offered or not
   missing.client.close();
 });
 
+test("the update download's progress is told while it downloads, again only on a move of 5 points or at 100, and stays 100 once downloaded", async () => {
+  const d = fakeDaemon();
+  const flow = new UpdateFlow();
+  serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel, ...releaseOf().ports });
+  await d.client.start();
+  await settle();
+  for (const f of [0, 0.02, 0.049, 0.05, 0.08, 0.11, 0.97, 1]) flow.preparing('Downloading', f);
+  flow.preparing('Checking', 1);
+  flow.downloaded('0.43.0');
+  flow.ready({ restart: () => undefined, version: '0.43.0' });
+  flow.idle();
+  await settle();
+  const told = d.states.map((s) => (s as { progress?: number }).progress);
+  assert.deepEqual(told, [undefined, 0, 5, 11, 97, 100, 100, undefined]);
+  d.client.close();
+});
+
 test("a channel the daemon sets (setting.set's app.set_channel) is kept, is what the update reads, and is told back", async () => {
   const d = fakeDaemon();
   const { file, channel } = pickIn();

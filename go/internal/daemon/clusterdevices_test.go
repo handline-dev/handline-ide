@@ -356,6 +356,27 @@ func TestAClusterUpdateIsKeptUntilEveryMachineRunsItsVersion(t *testing.T) {
 	if u == nil || u["to"] != "0.43.0" || u["ended"] != false || !updating()[d.nodes.Self] || !updating()["n-box"] {
 		t.Fatalf("pressed: %v, updating %v", u, updating())
 	}
+	pcts := func() map[string]any {
+		out := map[string]any{}
+		for _, n := range status()["nodes"].([]any) {
+			row := n.(map[string]any)
+			out[row["id"].(string)] = row["update_pct"]
+		}
+		return out
+	}
+	if got := pcts(); got[d.nodes.Self] != nil || got["n-box"] != nil {
+		t.Fatalf("no download told yet: %v", got)
+	}
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable","progress":140}}`); r["result"] == nil {
+		t.Fatalf("app.state: %v", r)
+	}
+	box.App.Progress = new(int)
+	*box.App.Progress = 65
+	d.nodes.Hear("n-box", box, time.Now())
+	if got := pcts(); got[d.nodes.Self] != float64(100) || got["n-box"] != float64(65) {
+		t.Fatalf("the master's download from app.state (kept within 100), the box's from its heartbeat: %v", got)
+	}
+	box.App.Progress = nil
 	var kept string
 	if err := d.db.QueryRow("SELECT value FROM meta WHERE name = ?", clusterUpdateKey).Scan(&kept); err != nil || !strings.Contains(kept, `"to":"0.43.0"`) {
 		t.Fatalf("kept for the master's restart: %q %v", kept, err)
@@ -364,6 +385,9 @@ func TestAClusterUpdateIsKeptUntilEveryMachineRunsItsVersion(t *testing.T) {
 	d.stepUpdate(time.Now())
 	if up := updating(); up[d.nodes.Self] || !up["n-box"] || status()["update"] == nil {
 		t.Fatalf("the master on it, the box not: %v", up)
+	}
+	if got := pcts(); got[d.nodes.Self] != nil {
+		t.Fatalf("a machine no longer updating says no download: %v", got)
 	}
 	box.App.Version = "0.43.0"
 	d.nodes.Hear("n-box", box, time.Now())

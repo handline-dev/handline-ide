@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -24,6 +25,7 @@ type appShell struct {
 	ready        string
 	channel      string
 	own          string
+	progress     *int          // how much of its update download is done, 0 to 100; nil while it downloads none
 	wait         time.Duration // how long app.update may take to answer; 0 is appUpdateWait
 	machine      func() string // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
 	readyChanged func()        // called when the version it has ready changes, as the master's Update offer reads it; nil for none
@@ -55,10 +57,16 @@ func (a *appShell) register(s *rpc.Server) {
 		ready, _ := p["ready"].(string)
 		channel, _ := p["channel"].(string)
 		own, _ := p["own"].(string)
+		var progress *int
+		if n, ok := p["progress"].(json.Number); ok {
+			if f, err := n.Float64(); err == nil {
+				progress = pctOf(f)
+			}
+		}
 		root := c.Root()
 		a.mu.Lock()
 		first, moved, notify := a.conn != root, a.ready != ready, a.readyChanged
-		a.conn, a.version, a.ready, a.channel, a.own = root, version, ready, channel, own
+		a.conn, a.version, a.ready, a.channel, a.own, a.progress = root, version, ready, channel, own, progress
 		a.mu.Unlock()
 		if moved && notify != nil {
 			notify()
@@ -69,7 +77,7 @@ func (a *appShell) register(s *rpc.Server) {
 				gone := a.conn == root
 				moved, notify := gone && a.ready != "", a.readyChanged
 				if gone {
-					a.conn, a.ready, a.channel, a.own = nil, "", "", ""
+					a.conn, a.ready, a.channel, a.own, a.progress = nil, "", "", "", nil
 				}
 				a.mu.Unlock()
 				if moved && notify != nil {
@@ -86,6 +94,31 @@ func (a *appShell) readyVersion() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.ready
+}
+
+// downloadPct is how much of the app's update download is done, 0 to 100; nil while it downloads none or no app is open.
+func (a *appShell) downloadPct() *int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.progress
+}
+
+// pctOf is a percent an app told, kept within 0 to 100.
+func pctOf(f float64) *int {
+	p := int(min(max(f, 0), 100))
+	return &p
+}
+
+// updatePct is node.status's update_pct of node: how much of its update download is done, as its Mac app tells it, the master's own
+// through app.state, a lent one's through its newest heartbeat; nil when its app told none.
+func (d *Daemon) updatePct(node string) *int {
+	if node == d.nodes.Self {
+		return d.app.downloadPct()
+	}
+	if b, _, ok := d.nodes.Heard(node); ok && b.App != nil && b.App.Progress != nil {
+		return pctOf(float64(*b.App.Progress))
+	}
+	return nil
 }
 
 // macApp is the channel the app uses and its build's own; false when no app is open.
