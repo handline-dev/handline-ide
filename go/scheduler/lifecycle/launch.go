@@ -329,14 +329,24 @@ func (l *Launcher) PinOf(agent string) string {
 	return strings.TrimSpace(pin)
 }
 
-// ManualSplit is whether account_split is manual for agent: its own value in its row, else the config's.
+// ManualSplit is whether account_split is manual for agent: always for a CLI whose vendor's terms keep a session on its account at a limit,
+// else its own value in its row, else the config's.
 func (l *Launcher) ManualSplit(agent string) bool {
+	if l.HeldByVendor(agent) {
+		return true
+	}
 	if cfg, err := l.Roster.Read(agent); err == nil {
 		if v, ok := cfg[usage.SplitKey].(string); ok && (v == usage.SplitManual || v == usage.SplitAuto) {
 			return v == usage.SplitManual
 		}
 	}
 	return l.Ports.Usage.ManualSplit()
+}
+
+// HeldByVendor is whether agent's vendor's terms keep its session on the account it is on at a limit (OpenAI's forbid rotating accounts
+// to get past one): the daemon holds it there as account_split manual does.
+func (l *Launcher) HeldByVendor(agent string) bool {
+	return team.OneAccountPerSeat(l.Ports.Vendors.AgentVendor(agent))
 }
 
 // Asker is who a placement is for: a person's own choice passes account_split manual's hold, never a pin.
@@ -407,8 +417,11 @@ func (l *Launcher) canTake(m machine, agent, acct string, adm admission, by Aske
 
 // heldWord is how the account an agent is held to holds it: its pin, or account_split manual.
 func (l *Launcher) heldWord(agent string) string {
-	if l.PinOf(agent) != "" {
+	switch {
+	case l.PinOf(agent) != "":
 		return "pinned to"
+	case l.HeldByVendor(agent):
+		return "kept on by its vendor's terms"
 	}
 	return "kept on by account_split manual"
 }
@@ -474,7 +487,11 @@ func (l *Launcher) heldWhy(agent, held, why string) string {
 		return fmt.Sprintf("it is pinned to %s, which %s", l.Ports.Usage.Label(held), why)
 	}
 	label := l.Ports.Usage.Label(held)
-	return fmt.Sprintf("it is kept on %s by account_split manual, and %s %s", label, label, why)
+	by := "account_split manual"
+	if l.HeldByVendor(agent) {
+		by = "its vendor's terms"
+	}
+	return fmt.Sprintf("it is kept on %s by %s, and %s %s", label, by, label, why)
 }
 
 // PlaceFit is Place held to an account a new start fits on: none when the pick would only go where the most is left under a wall.
@@ -1790,6 +1807,8 @@ func (p LaunchPort) AccountFor(q db.Q, agent string, resuming bool) string {
 func (p LaunchPort) Placing() func() { return p.L.Placing() }
 
 func (p LaunchPort) ManualSplit(agent string) bool { return p.L.ManualSplit(agent) }
+
+func (p LaunchPort) HeldByVendor(agent string) bool { return p.L.HeldByVendor(agent) }
 
 func (p LaunchPort) AccountUsage(acct string) AccountStatus { return p.L.Ports.Usage.Read(acct) }
 

@@ -129,6 +129,7 @@ func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {
 	return "", "no account can take one more agent"
 }
 func (fakeLaunch) WorthRepick(string, string) bool { return true }
+func (fakeLaunch) HeldByVendor(string) bool        { return false }
 func (l fakeLaunch) ResumeArgv(agent, s string) ([]string, error) {
 	if l.codex[agent] {
 		return []string{"resume", s}, nil
