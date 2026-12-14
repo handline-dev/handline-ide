@@ -85,11 +85,16 @@ func TestTheMastersCallsReachTheTerminalAndOnlyOverTheLink(t *testing.T) {
 	if got, _ := r.serve("runner.terminals", nil); len(got.(map[string]any)["handles"].([]string)) != 1 {
 		t.Fatalf("terminals: %v", got)
 	}
-	// A respawn ends the session's shell: the new one is the agent's session in its place.
+	// A respawn ends the session's shell: the new one is the agent's session in its place, with the GitHub its launch named.
+	r.mu.Lock()
+	s := r.sessions["bob"]
+	s.GitHub = "/gh"
+	r.sessions["bob"] = s
+	r.mu.Unlock()
 	if _, err := r.serve("runner.respawn", map[string]any{"handle": "%1"}); err != nil || tok.kept["bob"] != 4243 {
 		t.Fatalf("respawn: %v %v", err, tok.kept)
 	}
-	if b, _ := os.ReadFile(StateFile(home)); !strings.Contains(string(b), `"pid":4243`) {
+	if b, _ := os.ReadFile(StateFile(home)); !strings.Contains(string(b), `"pid":4243`) || !strings.Contains(string(b), `"github":"/gh"`) {
 		t.Fatalf("runner.json after respawn: %s", b)
 	}
 	if _, err := r.serve("runner.respawn", map[string]any{"handle": "%9"}); err == nil {

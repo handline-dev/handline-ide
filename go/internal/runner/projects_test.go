@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -285,7 +287,7 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 		t.Fatal("a push was tried in a project with no remote")
 	}
 
-	if where, err := r.rescueBranch("bob", wt); where != "" || err != nil {
+	if where, err := r.rescueBranch("bob", wt, ""); where != "" || err != nil {
 		t.Fatalf("a worktree with nothing uncommitted was rescued: %q %v", where, err)
 	}
 	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("not committed\n"), 0o644); err != nil {
@@ -317,7 +319,7 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 	gitT(t, "-C", wt, "checkout", "-q", "--detach")
 	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "on no branch")
 	detached := gitT(t, "-C", wt, "rev-parse", "HEAD")
-	where, err := r.rescueBranch("bob", wt)
+	where, err := r.rescueBranch("bob", wt, "")
 	if err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
 		t.Fatalf("a detached HEAD's commit was not rescued: %q %v", where, err)
 	}
@@ -348,5 +350,160 @@ func TestABeatSaysWhereTheListedFoldersAreClonedFrom(t *testing.T) {
 	r.keepFolders([]any{})
 	if got := origins(r.folders); got == nil || len(got) != 0 {
 		t.Fatalf("an empty list asks for none: %v", got)
+	}
+}
+
+// A member's session pushes its worktree as the GitHub folder its launch named here, and not at all while that person has not
+// connected GitHub here; the machine owner's own session, whose launch named none, pushes as this machine's git.
+func TestASeatsWorktreeIsPushedAsItsPersonsGitHub(t *testing.T) {
+	t.Setenv("GH_CONFIG_DIR", "/the-machines-own-gh")
+	r, wt, bare, _, saw := hookedWorktree(t)
+	seen := filepath.Join(t.TempDir(), "seen")
+	hook := "#!/bin/sh\necho \"$GH_CONFIG_DIR|$GIT_SSH_COMMAND\" > " + seen + "\n"
+	if err := os.WriteFile(filepath.Join(bare, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pushAs := func(gh string) {
+		t.Helper()
+		r.mu.Lock()
+		s := r.sessions["bob"]
+		s.GitHub = gh
+		r.sessions["bob"] = s
+		r.mu.Unlock()
+		gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "as "+gh)
+		if _, err := r.Local().Dispatch(r.Local().AgentCaller("bob"), "hl", wt, "runner.committed", map[string]any{"folder": wt}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	carried := func() string { b, _ := os.ReadFile(seen); return strings.TrimSpace(string(b)) }
+
+	pushAs("")
+	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
+	if got := carried(); !strings.HasPrefix(got, "/the-machines-own-gh|") {
+		t.Fatalf("the owner's own push did not run as this machine's git: %q", got)
+	}
+
+	home := r.cfg.Home
+	mine := github.Dir(home, "p2")
+	who, _ := json.Marshal(github.Who{ID: 7, Login: "member"})
+	if err := os.MkdirAll(mine, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for f, b := range map[string][]byte{"hosts.yml": []byte("github.com:\n    oauth_token: x\n"), "who.json": who} {
+		if err := os.WriteFile(filepath.Join(mine, f), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pushAs(mine)
+	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
+	if got := carried(); !strings.HasPrefix(got, mine+"|") || !strings.Contains(got, github.SSHLine) {
+		t.Fatalf("the member's push did not carry their GitHub folder and the ssh refusal: %q", got)
+	}
+
+	for _, gh := range []string{github.NotConnected(home), github.Dir(home, "p3")} {
+		was := remoteSha(t, bare, "bob")
+		r.mu.Lock()
+		clear(r.pushFail)
+		r.mu.Unlock()
+		pushAs(gh)
+		for end := time.Now().Add(15 * time.Second); r.pushFailed()[repoName(bare)] != github.NotConnectedLine || r.pushing(wt); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: a push of a person not connected here was not refused: %v", gh, r.pushFailed())
+			}
+		}
+		if remoteSha(t, bare, "bob") != was || !saw("is not pushed") {
+			t.Fatalf("%s: the branch went up for a person not connected here", gh)
+		}
+	}
+
+	// What a session leaves is rescued the same way: up as its person, and kept here while they are not connected.
+	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("left\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if where, err := r.rescueBranch("bob", wt, github.NotConnected(home)); err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
+		t.Fatalf("a not-connected person's work was not kept here: %q %v", where, err)
+	}
+	if up := gitT(t, "-C", bare, "for-each-ref", "refs/heads/rescue/"); up != "" {
+		t.Fatalf("a not-connected person's rescue went up: %s", up)
+	}
+	time.Sleep(time.Second) // a rescue within the same second would take the local one's name
+	if where, err := r.rescueBranch("bob", wt, mine); err != nil || !strings.HasSuffix(where, " on origin") {
+		t.Fatalf("the member's rescue: %q %v", where, err)
+	}
+	if got := carried(); !strings.HasPrefix(got, mine+"|") {
+		t.Fatalf("the member's rescue did not carry their GitHub folder: %q", got)
+	}
+}
+
+func TestALaunchsGitHubFolderIsOneOfTheHomes(t *testing.T) {
+	home := t.TempDir()
+	mine := github.Dir(home, "p2")
+	for env, want := range map[string]string{
+		"A=1|GH_CONFIG_DIR=" + mine:                  mine,
+		"GH_CONFIG_DIR=" + github.NotConnected(home): github.NotConnected(home),
+		"GH_CONFIG_DIR=/elsewhere/gh":                "",
+		"GH_CONFIG_DIR=" + github.Root(home):         "",
+		"A=1":                                        "",
+	} {
+		var list []any
+		for _, kv := range strings.Split(env, "|") {
+			list = append(list, kv)
+		}
+		if got := githubDir(home, list); got != want {
+			t.Errorf("%s: %q", env, got)
+		}
+	}
+}
+
+// launchMaster is a master's end of a link that answers node.launch with launch.
+type launchMaster struct {
+	launch  map[string]any
+	answers chan []byte
+}
+
+func (m *launchMaster) ReadMessage(time.Duration) ([]byte, error) {
+	if b, ok := <-m.answers; ok {
+		return b, nil
+	}
+	return nil, os.ErrClosed
+}
+
+func (m *launchMaster) WriteMessage(b []byte) error {
+	var call struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(b, &call); err != nil {
+		return err
+	}
+	answer, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": call.ID, "result": m.launch})
+	m.answers <- answer
+	return err
+}
+
+func (m *launchMaster) Pending() bool { return false }
+
+// A launch keeps the GitHub folder the master named for the session's gh, which its pushes then run as.
+func TestALaunchKeepsItsGitHubFolderForThePush(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	home := t.TempDir()
+	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	mine := github.Dir(home, "p2")
+	m := &launchMaster{answers: make(chan []byte, 1), launch: map[string]any{
+		"files": []any{}, "agent_dir": filepath.Join("agents", "a1"), "argv": []any{"claude"}, "env": []any{"A=1", "GH_CONFIG_DIR=" + mine}}}
+	l := rpc.NewLink(m, nil)
+	go func() { _ = l.Run(time.Minute) }()
+	defer close(m.answers)
+	if _, err := r.launch(l, "bob", map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.githubOf(home); got != mine {
+		t.Fatalf("the session's GitHub: %q", got)
 	}
 }
