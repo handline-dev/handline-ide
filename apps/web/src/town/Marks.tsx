@@ -1,9 +1,8 @@
 // What an office shows over its people (marks.ts, pops.ts decide): an hourglass on hold, a red warning on a fault, a task's steps as a
 // bar, and a speech bubble while one speaks. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
-import { useTasks } from '@handline/app-data';
 import { useRef } from 'react';
 import { useWalking, type Crowd } from '#src/town/crowd.ts';
-import { markOf, papersTip, queueOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
+import { markOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { NAME_HALO, NAME_INK, NAME_MUTED, STEP_DONE, STEP_LEFT } from '#src/town/palette.ts';
@@ -171,10 +170,4 @@ export function Marks({
       })}
     </g>
   );
-}
-
-/** What the papers on a person's desk say on hover: its tasks by title, from the open tasks the app already keeps. */
-export function usePapersTip(): (p: Pick<Person, 'key' | 'name'>) => string {
-  const open = useTasks({ state: 'open' }).data?.items;
-  return (p) => papersTip(p.name, queueOf(open ?? [], p.key));
 }

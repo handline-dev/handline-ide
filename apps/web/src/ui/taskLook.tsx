@@ -3,6 +3,7 @@ import { isPersonKey } from '@handline/app-core/shared';
 import { useMe } from '@handline/app-react';
 import { taskOutcome } from '@handline/app-core/tasks';
 import type { ReactNode } from 'react';
+import type { Task } from '@handline/client';
 
 /** Doing: a circle turning slowly, the sidebar's working agent; still when motion is reduced. */
 const Turning = (p: LucideProps) => <LoaderCircle {...p} className={`spin-slow ${p.className ?? ''}`} />;
@@ -64,3 +65,21 @@ export function TaskState({ t }: { t: Lookable }) {
     </span>
   );
 }
+
+/** A person's turn is on top: the task waits on them, whatever its owner's state. */
+const personsTurn = (t: Task) => !!t.turns?.length && isPersonKey(t.acting);
+
+/** Open work by what it is doing: doing, then held, then queued; a task goes in the first group that has it. */
+const waits = (t: Task) => !!(t.waiting || t.block_reason || t.hold_reason) || personsTurn(t);
+const GROUPS: { title: string; has: (t: Task) => boolean }[] = [
+  { title: 'Doing', has: (t) => t.state === 'doing' && !waits(t) },
+  { title: 'Waiting', has: waits },
+  { title: 'Up next', has: () => true },
+];
+/** `items` in those groups, in their order, empty ones too. */
+export const grouped = <T extends Task>(items: readonly T[]): { title: string; items: T[] }[] =>
+  GROUPS.reduce<{ title: string; items: T[] }[]>((out, g) => {
+    const taken = new Set(out.flatMap((o) => o.items));
+    out.push({ title: g.title, items: items.filter((t) => !taken.has(t) && g.has(t)) });
+    return out;
+  }, []);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
-import { cutTo, kindOf, loadOf, markOf, papersTip, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
+import { cutTo, kindOf, loadOf, markOf, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
 import { POP_LETTERS, POP_MS, popsOf, saidOf, spoken } from '#src/town/pops.ts';
 
@@ -116,7 +116,7 @@ describe('the papers on a desk', () => {
     title,
   });
 
-  it('are the open tasks their agent owns: the one being done first, then the oldest', () => {
+  it("are the open tasks their agent owns, in the list's order", () => {
     const tasks = [
       task({ id: 9, to: 'a', state: 'queued' }),
       task({ id: 7, to: 'a', state: 'doing' }),
@@ -124,17 +124,8 @@ describe('the papers on a desk', () => {
       task({ id: 5, to: 'b', state: 'doing' }),
       task({ id: 2, to: 'a', state: 'draft' }),
     ];
-    expect(queueOf(tasks, 'a')).toEqual(['Task 7', 'Task 3', 'Task 9']);
+    expect(queueOf(tasks, 'a').map((t) => t.id)).toEqual([9, 7, 3]);
     expect(queueOf(tasks, 'c')).toEqual([]);
-  });
-
-  it('name up to five titles on hover and count the rest', () => {
-    const titles = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
-    expect(papersTip('lead', titles.slice(0, 2))).toBe("lead's tasks\n· One\n· Two");
-    expect(papersTip('lead', titles.slice(0, 5))).toBe("lead's tasks\n· One\n· Two\n· Three\n· Four\n· Five");
-    expect(papersTip('lead', titles)).toBe("lead's tasks\n· One\n· Two\n· Three\n· Four\n· Five\n+2 more");
-    // Not read yet, or none: as it was before the titles were known.
-    expect(papersTip('lead', [])).toBe("lead's tasks");
   });
 });
 

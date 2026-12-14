@@ -1,5 +1,5 @@
 // What an office says about its people beyond where they sit (Marks.tsx draws it): the mark over one on hold or stopped, the
-// steps done of a task, and what the papers on a desk say on hover. Plain sums over what the town already holds, with no drawing in them.
+// steps done of a task, and which tasks the papers on a desk are. Plain sums over what the town already holds, with no drawing in them.
 import { effortWord } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { type Person } from '#src/town/model.ts';
@@ -63,17 +63,6 @@ export function stepsOf(todo: { done: number; total: number } | null | undefined
   return { text: `${done}/${todo.total}`, part: done / todo.total };
 }
 
-/** The titles of the tasks `key` owns that are not done: the one being done first, then the oldest first. */
-export function queueOf(tasks: readonly Pick<Task, 'id' | 'to' | 'state' | 'title'>[], key: string): string[] {
-  const rank = (t: Pick<Task, 'state'>) => (t.state === 'doing' ? 0 : 1);
-  return tasks
-    .filter((t) => t.to === key && (t.state === 'doing' || t.state === 'queued'))
-    .sort((a, b) => rank(a) - rank(b) || a.id - b.id)
-    .map((t) => t.title);
-}
-
-/** What the papers on a desk say on hover: whose tasks they are, the first `most` by title, and how many more there are. */
-export function papersTip(name: string, titles: readonly string[], most = 5): string {
-  const more = titles.length - most;
-  return [`${name}'s tasks`, ...titles.slice(0, most).map((t) => `· ${cutTo(t, 60)}`), ...(more > 0 ? [`+${more} more`] : [])].join('\n');
-}
+/** The tasks `key` owns that are not done, the papers on its desk, in the list's own order (the Tasks panel's). */
+export const queueOf = <T extends Pick<Task, 'to' | 'state'>>(tasks: readonly T[], key: string): T[] =>
+  tasks.filter((t) => t.to === key && (t.state === 'doing' || t.state === 'queued'));

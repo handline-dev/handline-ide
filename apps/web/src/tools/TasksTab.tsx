@@ -8,7 +8,6 @@ import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { Task } from '@handline/client';
-import { isPersonKey } from '@handline/app-core/shared';
 import { foundersTurn, turnChain } from '@handline/app-core/tasks';
 import { useGiveBack, useNameOf, useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -21,7 +20,7 @@ import { Page } from '#src/ui/Page.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
-import { failedLine, look } from '#src/ui/taskLook.tsx';
+import { failedLine, grouped, look } from '#src/ui/taskLook.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { DayReport } from '#src/tools/DayReport.tsx';
 import { CostAbove, usd } from '#src/tools/taskCost.tsx';
@@ -41,17 +40,6 @@ const NAMED: typeof SHOWS = [{ key: 'holds', label: 'Open' }, ...SHOWS.slice(2)]
 /** A request nothing has moved for this long is on hold: folded under the ones in progress. */
 const HOLD_MS = 14 * 24 * 60 * 60 * 1000;
 const onHold = (t: Task, now: number) => t.state !== 'doing' && !t.turns?.length && now - Date.parse(t.delivered ?? t.created) > HOLD_MS;
-
-/** A person's turn is on top: the task waits on them, whatever its owner's state. */
-const personsTurn = (t: Task) => !!t.turns?.length && isPersonKey(t.acting);
-
-/** Open work first by what it is doing: doing, then held, then queued; each group newest first. */
-const waits = (t: Task) => !!(t.waiting || t.block_reason || t.hold_reason) || personsTurn(t);
-const GROUPS: { title: string; has: (t: Task) => boolean }[] = [
-  { title: 'Doing', has: (t) => t.state === 'doing' && !waits(t) },
-  { title: 'Waiting', has: waits },
-  { title: 'Up next', has: () => true },
-];
 
 // What a new tab starts with.
 const ONLY_ITS_OWN = true;
@@ -132,11 +120,7 @@ function Tasks({
     show === 'mine'
       ? [{ title: 'Doing', items: items.filter((t) => !onHold(t, now)) }]
       : show === 'own' || show === 'holds'
-        ? GROUPS.reduce<{ title: string; items: At[] }[]>((out, g) => {
-            const taken = new Set(out.flatMap((o) => o.items));
-            out.push({ title: g.title, items: items.filter((t) => !taken.has(t) && g.has(t)) });
-            return out;
-          }, [])
+        ? grouped(items)
         : [{ title: '', items }];
   const hold = show === 'mine' ? items.filter((t) => onHold(t, now)) : [];
   return (
