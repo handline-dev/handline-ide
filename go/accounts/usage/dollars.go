@@ -121,14 +121,15 @@ type DollarPace struct {
 	Samples []DollarSample `json:"samples"`
 }
 
-// Rate is what one agent of model spends per minute of work: the median of its model's latest Keep samples, else of all agents', else
-// the starting value; with where it came from and how many samples stand behind it. Effort is no tier: it rides on each sample only.
+// Rate is what one agent of model spends per minute of work: the median of the latest Keep samples of its model's family (an alias such
+// as opus and an id such as claude-opus-5-5 are one family), else of all agents', else the starting value; with where it came from and
+// how many samples stand behind it. Effort is no tier: it rides on each sample only.
 func (p *DollarPace) Rate(model string) (float64, string, int) {
 	pick := func(match func(DollarSample) bool) (float64, int, bool) {
 		return latestMedian(p.Samples, match, func(s DollarSample) float64 { return s.R })
 	}
 	if model != "" {
-		if m, n, ok := pick(func(s DollarSample) bool { return s.M == model }); ok {
+		if m, n, ok := pick(func(s DollarSample) bool { return SameFamily(s.M, model) }); ok {
 			return m, model, n
 		}
 	}

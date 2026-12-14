@@ -23,9 +23,6 @@ const (
 
 	Keep       = 15
 	MinSamples = 5
-	// FloorPerS and CeilingPerS keep an estimate inside what an agent mid-turn can cost.
-	FloorPerS   = 0.1 / 60
-	CeilingPerS = 2.0 / 60
 
 	// WakeReserveS: a reservation no launch answered in this long is let go.
 	WakeReserveS = 300
@@ -63,17 +60,21 @@ func (c *Costs) LongPerShort(acct string) (float64, bool) {
 }
 
 // USDPerMin is what agent spends per minute of work, where it came from, and the samples behind it: the median of its own latest
-// stretches that ended within OwnPaceWindowS, its subagents' calls included, once MinSamples stand; else its model's (DollarPace.Rate).
+// stretches that ended within OwnPaceWindowS on its configured model's family, its subagents' calls included, once MinSamples stand;
+// else its model's (DollarPace.Rate). A stretch with no call of its own has no model and is left out, and a model change prices the
+// agent at the new model's pace until MinSamples stretches on it stand.
 func (c *Costs) USDPerMin(agent string) (float64, string, int) {
-	if agent != "" {
-		own := func(s DollarSample) bool { return s.Agent == agent && s.T > c.now-OwnPaceWindowS }
-		if m, n, ok := latestMedian(c.pace.Samples, own, func(s DollarSample) float64 { return s.R }); ok {
-			return m, "own pace", n
-		}
-	}
 	model := ""
 	if agent != "" && c.kindOf != nil {
 		model, _, _ = c.kindOf(agent)
+	}
+	if agent != "" {
+		own := func(s DollarSample) bool {
+			return s.Agent == agent && s.T > c.now-OwnPaceWindowS && s.M != "" && (model == "" || SameFamily(s.M, model))
+		}
+		if m, n, ok := latestMedian(c.pace.Samples, own, func(s DollarSample) float64 { return s.R }); ok {
+			return m, "own pace", n
+		}
 	}
 	return c.pace.Rate(model)
 }
@@ -86,7 +87,7 @@ func (c *Costs) Describe(acct, agent string) (float64, string, int) {
 	if f <= 0 || n == 0 {
 		return TypicalAgentBurnPerS, "starting value", 0
 	}
-	return min(CeilingPerS, max(FloorPerS, usd/60/f)), source, n
+	return usd / 60 / f, source, n
 }
 
 // PerS is what one agent of agent's kind costs acct, percent of its 5-hour window per second.

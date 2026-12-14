@@ -2623,9 +2623,9 @@
      "usage_recent_turn_s": {
       "type": "integer",
       "minimum": 60,
-      "maximum": 86400,
+      "maximum": 900,
       "default": 600,
-      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default."
+      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default, 900 at most: an account whose reading is older than that is read again before it is used, and a longer window would refuse it instead for an agent that worked long ago."
      },
      "usage_move_before_pct": {
       "type": "integer",
@@ -3156,13 +3156,13 @@
        {
         "type": "integer",
         "minimum": 60,
-        "maximum": 86400
+        "maximum": 900
        },
        {
         "type": "null"
        }
       ],
-      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default. null removes the key (back to the default)."
+      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default, 900 at most: an account whose reading is older than that is read again before it is used, and a longer window would refuse it instead for an agent that worked long ago. null removes the key (back to the default)."
      },
      "usage_move_before_pct": {
       "oneOf": [
