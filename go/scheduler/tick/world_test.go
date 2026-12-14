@@ -43,6 +43,7 @@ type world struct {
 	performOK   bool
 	compactWait bool
 	onHandoff   func() // runs as a handoff is performed
+	onRestart   func() // runs as a restart is under way
 	bgWork      bool
 	delivered   bool
 	cfg         map[string]any
@@ -153,6 +154,9 @@ func (l wLifecycle) RestartAgent(_ db.Q, a string, _ Status, by string, applying
 		how = " fresh"
 	}
 	l.w.call("restart%s %s by %s for %s (%s)", how, a, by, strings.Join(applying, ","), cause)
+	if l.w.onRestart != nil {
+		l.w.onRestart()
+	}
 	return l.w.restartOK, l.w.restartSaid
 }
 func (l wLifecycle) TriggersApply(*db.AgentState) bool { return l.w.triggers }

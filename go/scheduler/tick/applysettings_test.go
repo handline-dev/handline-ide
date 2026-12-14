@@ -114,6 +114,34 @@ func TestAPromptPartChangeIsOwedEvenWhenAPersonMadeIt(t *testing.T) {
 	}
 }
 
+// A second change the same person makes while the restart for the first is starting keeps its restart: the first restart's end does
+// not take it for nobody's.
+func TestAChangeWrittenDuringTheRestartKeepsItsOwnRestart(t *testing.T) {
+	tk, w, a := settled(t)
+	byPerson(t, tk)
+	w.onRestart = func() {
+		a.Ports = settingsPorts{parts: []Part{{"model", "haiku"}, {"effort", float64(3)}}, account: "acct"}
+		byPerson(t, tk)
+	}
+	if err := a.Sweep(tk, 10_000); err != nil {
+		t.Fatal(err)
+	}
+	w.onRestart = nil
+	if v, _, _ := db.Meta(tk.Q, db.SettingsByMeta("a")); v != actor.OwnerKey {
+		t.Fatalf("who made the second change was cleared: %q", v)
+	}
+	w.calls = nil
+	if err := a.Sweep(tk, 10_030); err != nil {
+		t.Fatal(err)
+	}
+	if !w.did("restart fresh a by " + actor.OwnerKey + " for model (settings_applied)") {
+		t.Fatalf("the second change was not restarted for: %v", w.calls)
+	}
+	if v, _, _ := db.Meta(tk.Q, db.SettingsByMeta("a")); v != "" {
+		t.Fatalf("who asked outlived the restart that applied it: %q", v)
+	}
+}
+
 // A person's flag change is applied at an idle moment as a handoff note and a new conversation, in their name, once; what it was for
 // is kept, so a launch that still disagrees is not restarted again for the same change.
 func TestAPersonsFlagChangeStartsFreshFromTheHandoffNoteOnce(t *testing.T) {
