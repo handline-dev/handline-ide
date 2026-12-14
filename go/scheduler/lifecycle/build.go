@@ -147,8 +147,8 @@ func (l *Launcher) checkAccount(drv cli.Agent, agent, acct string) error {
 // prepareSite readies this machine for the session: the resumed session copied under its account, and Handline's hooks installed.
 func (l *Launcher) prepareSite(site *Site, drv cli.Agent, acct string, extra []string, resuming bool) {
 	if resuming && drv.Name() == "claude" && site.Node == "" {
-		if err := carrySession(l.Home, acct, extra); err != nil {
-			site.warn("warning: the session %s resumes is under another account and could not be copied to %s: %v", resumeID(extra), acct, err)
+		if err := carrySession(l.Home, acct, drv.ResumeID(extra)); err != nil {
+			site.warn("warning: the session %s resumes is under another account and could not be copied to %s: %v", drv.ResumeID(extra), acct, err)
 		}
 	}
 
@@ -378,10 +378,9 @@ func leaveOriginHead(env map[string]string) {
 	env["GIT_CONFIG_COUNT"] = strconv.Itoa(n + 1)
 }
 
-// keepWhatItStartsWith keeps every session a launch starts: why, whether it resumes the old conversation (then its
-// id is the one after --resume), and what it is given. Bookkeeping never blocks a launch.
-func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string, prompt, why, by string) error {
-	sid := resumeID(extra)
+// keepWhatItStartsWith keeps every session a launch starts: why, whether it resumes the old conversation (sid, the one its resume
+// names), and what it is given. Bookkeeping never blocks a launch.
+func (l *Launcher) keepWhatItStartsWith(site *Site, agent, sid, prompt, why, by string) error {
 	resumed := sid != ""
 	text, err := db.GetHandoff(l.Q, agent)
 	if err != nil {
@@ -490,13 +489,18 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	if site.Node == "" && !l.Tokens.Record(agent, site.PID) { // the proof this session is the agent's; before anything is used up
 		return nil, l.refused(agent, refuse("the session of %s could not be recorded, so it is not started", agent))
 	}
+	drv, err := l.Ports.Vendors.ForAgent(agent)
+	if err != nil {
+		return nil, err
+	}
+	sid := drv.ResumeID(extra)
 	prompt := TakePrompt(promptFile)
-	if promptFile == "" && resumeID(extra) == "" {
+	if promptFile == "" && sid == "" {
 		if prompt, err = l.handLaunchPrompt(agent); err != nil {
 			return nil, err
 		}
 	}
-	if err := l.keepWhatItStartsWith(site, agent, extra, prompt, why, by); err != nil {
+	if err := l.keepWhatItStartsWith(site, agent, sid, prompt, why, by); err != nil {
 		return nil, err // only the waiting handoff's read fails a launch; the rest of the bookkeeping warns
 	}
 	hold, err := l.chatHold(site, agent, prompt)
@@ -507,10 +511,6 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 		argv = l.chatArgv(agent, argv)
 		l.chatEnv(agent, env)
 	} else if prompt != "" {
-		drv, err := l.Ports.Vendors.ForAgent(agent)
-		if err != nil {
-			return nil, err
-		}
 		argv = append(argv, drv.PromptArgv(prompt)...)
 	}
 	if promptFile == "" {
@@ -525,7 +525,7 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 			return nil, err
 		}
 	}
-	l.recordTerminal(site, agent, env["HANDLINE_ACCOUNT"], resumeID(extra) != "")
+	l.recordTerminal(site, agent, env["HANDLINE_ACCOUNT"], sid != "")
 	if site.Node == "" {
 		// The session names the branch its work merges into from origin/HEAD, so one that names no branch is given the repository's
 		// default; one that names a branch is the repository's own word and stays. A runner's worktree is made with it.

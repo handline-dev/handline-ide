@@ -117,4 +117,7 @@ func TestRegistersALaunchableAgent(t *testing.T) {
 	if !slices.Equal(ag.PromptArgv("-x"), []string{"--", "-x"}) || ag.IsResume([]string{"--resume", "s"}) || !ag.IsResume([]string{"resume", "s"}) {
 		t.Fatal("prompt or resume")
 	}
+	if got := ag.ResumeID(ag.ResumeArgv("s1")); got != "s1" || ag.ResumeID([]string{"--resume", "s1"}) != "" || ag.ResumeID([]string{"resume", "--last"}) != "" {
+		t.Fatalf("resume id %q", got)
+	}
 }

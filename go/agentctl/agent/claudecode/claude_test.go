@@ -99,6 +99,11 @@ func TestTheSmallMethodsMatchTheFixture(t *testing.T) {
 			t.Errorf("IsResume(%q) = %v", line, got)
 		}
 	}
+	for _, extra := range [][]string{{"--resume", "s1"}, {"--resume=s1"}, {"-r", "s1"}, (Driver{}).ResumeArgv("s1")} {
+		if got := (Driver{}).ResumeID(extra); got != "s1" {
+			t.Errorf("ResumeID(%v) = %q", extra, got)
+		}
+	}
 	if got, _ := (Driver{}).TranscriptDir("/c", "/Users/user/my repo.v2"); got != f.TranscriptDir {
 		t.Errorf("TranscriptDir %q, want %q", got, f.TranscriptDir)
 	}

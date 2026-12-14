@@ -112,7 +112,10 @@ func (f *fakeTerm) Relaunch(_, cmd string, started func() bool) (bool, string) {
 	return false, "nothing started"
 }
 
-type fakeLaunch struct{ Launch }
+type fakeLaunch struct {
+	Launch
+	codex map[string]bool // agents that run codex
+}
 
 func (fakeLaunch) ManualSplit(string) bool                         { return false }
 func (fakeLaunch) AccountUsage(string) AccountStatus               { return AccountStatus{} }
@@ -126,7 +129,13 @@ func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {
 	return "", "no account can take one more agent"
 }
 func (fakeLaunch) WorthRepick(string, string) bool { return true }
-func (fakeLaunch) Placing() func()                 { return func() {} }
+func (l fakeLaunch) ResumeArgv(agent, s string) ([]string, error) {
+	if l.codex[agent] {
+		return []string{"resume", s}, nil
+	}
+	return []string{"--resume", s}, nil
+}
+func (fakeLaunch) Placing() func() { return func() {} }
 func (fakeLaunch) AccountFor(_ db.Q, _ string, resuming bool) string {
 	if resuming {
 		return "resume-acct"
@@ -209,6 +218,30 @@ func newManager(t *testing.T) (*Manager, *fakeDelivery, *fakeTerm) {
 		Now: func() int64 { return int64(time.Now().Unix()) }, Sleep: func(time.Duration) {},
 	}
 	return m, d, tm
+}
+
+// A wake resumes in the spelling of the CLI the agent runs: codex takes its resume subcommand, never claude's flag.
+func TestAWakeResumesACodexSessionWithItsOwnSubcommand(t *testing.T) {
+	m, d, tm := newManager(t)
+	m.Launch = fakeLaunch{codex: map[string]bool{"a": true}}
+	d.waitingMsg = "Here is your request."
+	d.tookPrompt = true
+	tm.launchOK = true
+	if err := db.SetTerminal(m.Q, "a", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetClosed(m.Q, "a", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddEvent(m.Q, "a", "Stop"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if len(tm.relaunched) != 1 || !strings.HasSuffix(tm.relaunched[0], "-- resume sess-1") {
+		t.Fatalf("%v", tm.relaunched)
+	}
 }
 
 func TestShouldCloseNeedsIdleLongEnoughAndASessionToResume(t *testing.T) {

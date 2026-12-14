@@ -806,7 +806,12 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		check(err)
 		cmd := base + " --prompt-file " + shlexQuote(pf)
 		if resume {
-			cmd += " -- --resume " + session
+			args, err := m.Launch.ResumeArgv(agent, session)
+			check(err)
+			cmd += " --"
+			for _, a := range args {
+				cmd += " " + shlexQuote(a)
+			}
 		}
 		var launched bool
 		launched, why = m.launchInPane(agent, handle, wt, cmd, func() bool { return m.tookPrompt(agent, pf) })

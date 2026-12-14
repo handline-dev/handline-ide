@@ -36,8 +36,20 @@ type fakeDriver struct {
 	cli.Account
 }
 
-func (d fakeDriver) Name() string                       { return d.vendor }
-func (fakeDriver) IsResume(extra []string) bool         { return len(extra) > 0 && extra[0] == "--resume" }
+func (d fakeDriver) Name() string               { return d.vendor }
+func (fakeDriver) IsResume(extra []string) bool { return len(extra) > 0 && extra[0] == "--resume" }
+func (fakeDriver) ResumeID(extra []string) string {
+	for i, x := range extra {
+		if v, ok := strings.CutPrefix(x, "--resume="); ok {
+			return v
+		}
+		if (x == "--resume" || x == "-r") && i+1 < len(extra) {
+			return extra[i+1]
+		}
+	}
+	return ""
+}
+func (fakeDriver) ResumeArgv(s string) []string         { return []string{"--resume", s} }
 func (fakeDriver) Screen() term.Driver                  { return term.Blind{} }
 func (fakeDriver) Binary() string                       { return "/bin/vendor" }
 func (fakeDriver) Hooks() cli.Hooks                     { return nil }
@@ -1051,7 +1063,7 @@ func TestAStartKeepsWhatItsSettingsChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.setPart(t, db.PartBase, "a new line")
-	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", []string{"--resume", "s1"}, "", "settings_applied", "the daemon"); err != nil {
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", "s1", "", "settings_applied", "the daemon"); err != nil {
 		t.Fatal(err)
 	}
 	var changed, lines string
@@ -1256,7 +1268,7 @@ func TestAStartKeepsTheHandoffAndTheDaemonsRecord(t *testing.T) {
 	if err := db.SetHandoff(r.l.Q, "ann", "# handoff · ann\nbranch: x"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", nil, "", "move", "the daemon"); err != nil {
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", "", "", "move", "the daemon"); err != nil {
 		t.Fatal(err)
 	}
 	var text string
@@ -1436,7 +1448,7 @@ func TestAStartNamesWhoChangedEachPart(t *testing.T) {
 	if _, err := db.SetInstruction(r.l.Q, ann, db.PartRole, "builds\nreviews", bob, actor.OwnerKey, time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", []string{"--resume", "s1"}, "", "settings_applied", "the daemon"); err != nil {
+	if err := r.l.keepWhatItStartsWith(&Site{}, "ann", "s1", "", "settings_applied", "the daemon"); err != nil {
 		t.Fatal(err)
 	}
 	var changed, lines string
