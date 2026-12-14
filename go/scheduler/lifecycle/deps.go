@@ -110,6 +110,8 @@ type Launch interface {
 	DescribeWakeWait(w *WakeWait) string
 	// CommandFor is the launch command for a wake; account "" for the agent's own.
 	CommandFor(agent, account, why, by string) (string, error)
+	// ResumeArgv is the arguments that resume session in the CLI agent runs; an error is a vendor with no driver.
+	ResumeArgv(agent, session string) ([]string, error)
 	ChooseAccount(q db.Q, agent string) bool
 	// AccountFor is the account this launch would run on, "" for none; resuming goes back to the recorded one.
 	AccountFor(q db.Q, agent string, resuming bool) string

@@ -48,6 +48,8 @@ func (Agent) WebLoginArgv() ([]string, bool)                  { return nil, fals
 func (Agent) CredentialPresent(string) (bool, bool)           { return true, true }
 func (Agent) CredentialModified(string) *float64              { return nil }
 func (Agent) IsResume([]string) bool                          { return false }
+func (Agent) ResumeID([]string) string                        { return "" }
+func (Agent) ResumeArgv(string) []string                      { return nil }
 func (Agent) Binary() string                                  { return "/bin/sh" }
 func (Agent) Screen() term.Driver                             { return Screen{} }
 func (Agent) Hooks() agent.Hooks                              { return nil }

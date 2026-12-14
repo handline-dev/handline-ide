@@ -30,6 +30,21 @@ func (Driver) IsResume(extra []string) bool {
 	return false
 }
 
+// ResumeID is the session a resume names: --resume <id>, --resume=<id> or -r <id>.
+func (Driver) ResumeID(extra []string) string {
+	for i, x := range extra {
+		if v, ok := strings.CutPrefix(x, "--resume="); ok {
+			return v
+		}
+		if (x == "--resume" || x == "-r") && i+1 < len(extra) {
+			return extra[i+1]
+		}
+	}
+	return ""
+}
+
+func (Driver) ResumeArgv(session string) []string { return []string{"--resume", session} }
+
 // Binary is the claude on PATH, "" when there is none.
 // Screen is Claude Code's wording of its screen.
 func (Driver) Screen() term.Driver { return Screen{} }
