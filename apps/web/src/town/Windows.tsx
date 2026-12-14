@@ -45,10 +45,11 @@ const SCENE = 'scene';
 /** The least width of town in view, in px, that toasts centre over; with less they centre over the whole window. */
 const TOAST_ROOM = 400;
 
-/** `pin` keeps something in a window, at the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether
- *  one holds it at all; `narrow`: the town is as narrow as a phone. */
+/** `show` opens something, a new window going to `side` when given, else away from the press; `pin` keeps something in a window, at
+ *  the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at all; `narrow`: the town
+ *  is as narrow as a phone. */
 type Shown = {
-  show: (opens: string, title: string) => void;
+  show: (opens: string, title: string, side?: Side) => void;
   pin: (opens: string, title: string, side?: Side) => void;
   shows: (opens: string) => boolean;
   keeps: (opens: string) => boolean;
@@ -82,7 +83,7 @@ export function ShownIn({ cluster, children }: { cluster: string; children: Reac
   const at = (opens: string) => opensIn(cluster, opens);
   const shown: Shown = {
     ...up,
-    show: (opens, title) => up.show(at(opens), title),
+    show: (opens, title, side) => up.show(at(opens), title, side),
     pin: (opens, title, side) => up.pin(at(opens), title, side),
     shows: (opens) => up.shows(at(opens)),
     keeps: (opens) => up.keeps(at(opens)),
@@ -152,9 +153,9 @@ export function TownWindows({
     const wide = w[side] ? wides[side] : Math.min(WIN_W, mostOf(side));
     return { left: side === 'left' ? r.left + GAP : r.right - GAP - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
   };
-  /** Opens a tab: in the tab bar with the keys, else in a new window in the place away from the press. */
-  const open = (opens: string, title: string) =>
-    act({ type: 'show', opens, title, pane: focus, side: narrow ? 'right' : other(pressed.current) });
+  /** Opens a tab: in the tab bar with the keys, else in a new window at `side`, or in the place away from the press. */
+  const open = (opens: string, title: string, side?: Side) =>
+    act({ type: 'show', opens, title, pane: focus, side: narrow ? 'right' : (side ?? other(pressed.current)) });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
   useOpensOver((opens) => open(opens, labelOf(opens)));
   // Gone to the IDE, the windows' tabs open there as its own.
