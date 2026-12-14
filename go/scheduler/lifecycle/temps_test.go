@@ -95,3 +95,53 @@ func TestASeatGetsItsAgentsVariablesAndSecrets(t *testing.T) {
 		t.Fatalf("Kim's seat's env: PORT=%q API_TOKEN=%q", env["PORT"], env["API_TOKEN"])
 	}
 }
+
+// A person's seat reads its agent's role, but learns for its person alone: its own lessons and memory folder, empty at first, and the
+// agent's (its owner's) are not in its prompt or open to it, nor is the agent's record.
+func TestAPersonsSeatLearnsForItsPersonAlone(t *testing.T) {
+	r := newLaunchRig(t)
+	ann := teamtest.Key(t, r.l.Home, "ann")
+	if _, err := db.SetInstruction(r.l.Q, ann, db.PartRole, "# ann\n\nBuilds the settings screens.", "p1", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddLesson(r.l.Q, ann, "show the screen in both themes", 0, ann); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetHandoff(r.l.Q, ann, "ann was half way through the dark theme"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.l.Q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	kims, err := team.SeatFor(r.l.Q, ann, "p2", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddLesson(r.l.Q, kims, "name the file in each reply", 0, kims); err != nil {
+		t.Fatal(err)
+	}
+	text, err := r.l.ContextFor(kims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "Builds the settings screens.") || !strings.Contains(text, "- name the file in each reply") {
+		t.Fatalf("Kim's seat's prompt lacks ann's role or its own lessons:\n%s", text)
+	}
+	if strings.Contains(text, "both themes") || strings.Contains(text, "half way through") {
+		t.Fatalf("Kim's seat's prompt has what ann learned from its owner:\n%s", text)
+	}
+	own, anns := filepath.Join(paths.AgentDir(r.l.Home, kims), "memory"), filepath.Join(paths.AgentDir(r.l.Home, ann), "memory")
+	if dir, err := r.l.MemoryDir(kims); err != nil || dir != own {
+		t.Fatalf("Kim's seat keeps its memory in %s %v, not %s", dir, err, own)
+	}
+	hidden, err := r.l.HiddenMemories(kims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(hidden, anns) || slices.Contains(hidden, own) {
+		t.Fatalf("hidden from Kim's seat: %v", hidden)
+	}
+	if dir, err := r.l.MemoryDir(ann); err != nil || dir != anns {
+		t.Fatalf("ann keeps its memory in %s %v, not %s", dir, err, anns)
+	}
+}

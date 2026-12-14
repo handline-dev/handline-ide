@@ -71,9 +71,10 @@ func (r *Registry) agentFiles(c *rpc.Conn, p map[string]any) (any, error) {
 	return map[string]any{"accepted": true}, nil
 }
 
-// memoryDir is the memory folder agent's sessions work with: its own, or for a temp the agent's it was hired from (lifecycle.MemoryDir).
+// memoryDir is the memory folder agent's sessions work with: its own (a person's seat's too), or for a temp the agent's it was hired from
+// (lifecycle.MemoryDir).
 func (r *Registry) memoryDir(agent string) (string, error) {
-	knows, err := paths.KnowsAs(r.DB, paths.AgentKey(r.Home, agent))
+	knows, err := paths.LearnsAs(r.DB, paths.AgentKey(r.Home, agent))
 	if err != nil {
 		return "", err
 	}

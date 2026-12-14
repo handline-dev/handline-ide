@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/data/db"
 )
 
 // Items come from both sources in the order they were said, a picture's marks as their words, pasted text and acks left out but read
@@ -46,5 +48,41 @@ func TestABatchMergesBothSourcesInOrderUpToItsBudget(t *testing.T) {
 	small, _ := ReadBatch(d, person, Cursors{}, 10)
 	if len(small.Items) != 1 || !small.Full || small.Next != (Cursors{Comments: c1, Chat: m1}) {
 		t.Fatalf("a batch past its budget: %+v", small)
+	}
+}
+
+// A member's words to their seat of another person's agent teach that seat, and the agent's owner's words on the seat's work teach it
+// nothing: what a seat learns is its person's.
+func TestAPersonsWordsTeachTheirSeat(t *testing.T) {
+	d := board(t)
+	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(9, 'Kim', 'member', 0)",
+		"INSERT OR IGNORE INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0)",
+		"INSERT OR REPLACE INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'ann', 'p1', 0)",
+		"INSERT OR REPLACE INTO agents(id, workspace, name, owner, hired_from, created_at) VALUES(3, 1, 'ann-2', 'p9', 'a1', 0)"} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tid, err := db.NewTask(d, "Kim's page", "a3", "p9", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	comment(t, d, tid, "p9", "put the totals at the top", 100)
+	chat(t, d, "p9", "a3", "answer me in short lines", 110)
+	comment(t, d, tid, person, "the owner's word on Kim's work", 120)
+	kims, err := ReadBatch(d, "p9", Cursors{}, Budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := withAgents(d, "p9", kims.Items); err != nil || len(kims.Items) != 2 || !slices.Equal(kims.Items[0].Agents, []string{"a3"}) ||
+		!slices.Equal(kims.Items[1].Agents, []string{"a3"}) {
+		t.Fatalf("Kim's words: %+v %v", kims.Items, err)
+	}
+	owners, err := ReadBatch(d, person, Cursors{}, Budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := withAgents(d, person, owners.Items); err != nil || len(owners.Items) != 1 || len(owners.Items[0].Agents) != 0 {
+		t.Fatalf("the owner's words on Kim's seat's work: %+v %v", owners.Items, err)
 	}
 }

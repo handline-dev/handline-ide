@@ -894,10 +894,10 @@ func (l *Launcher) MainRefFiles(worktree string) []string {
 	return []string{ref, ref + ".lock", packed, packed + ".lock", head, head + ".lock"}
 }
 
-// knowsAs is the agent a seat (a temp or a person's seat) is of, whose lessons and memory folder it works with; agent itself for an agent
-// of its own.
-func (l *Launcher) knowsAs(agent string) (string, error) {
-	from, err := paths.SeatOf(l.Q, paths.AgentKey(l.Home, agent))
+// learnsAs is the agent a temp was hired from, whose lessons, memory folder and record it works with; agent itself for an agent of its own
+// or a person's seat (paths.LearnsAs).
+func (l *Launcher) learnsAs(agent string) (string, error) {
+	from, err := paths.HiredFrom(l.Q, paths.AgentKey(l.Home, agent))
 	if from == "" || err != nil {
 		return agent, err
 	}
@@ -906,24 +906,24 @@ func (l *Launcher) knowsAs(agent string) (string, error) {
 
 // MemoryDir is the folder agent's sessions keep their memory in: its own, or for a temp the agent's it was hired from, to read and write.
 func (l *Launcher) MemoryDir(agent string) (string, error) {
-	knows, err := l.knowsAs(agent)
-	return filepath.Join(paths.AgentDir(l.Home, knows), "memory"), err
+	learns, err := l.learnsAs(agent)
+	return filepath.Join(paths.AgentDir(l.Home, learns), "memory"), err
 }
 
-// HiddenMemories are the memory folders agent may not read: every other agent's.
+// HiddenMemories are the memory folders agent may not read: every other agent's, a person's seat's agent's included.
 func (l *Launcher) HiddenMemories(agent string) ([]string, error) {
 	keys, err := paths.ReadAgents(l.Home)
 	if err != nil {
 		return nil, err
 	}
 	own := paths.AgentKey(l.Home, agent)
-	knows, err := paths.KnowsAs(l.Q, own)
+	learns, err := paths.LearnsAs(l.Q, own)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, k := range keys {
-		if k != own && k != knows { // a temp's memory folder is the agent's it was hired from
+		if k != own && k != learns { // a temp's memory folder is the agent's it was hired from
 			out = append(out, filepath.Join(paths.AgentsDir(l.Home), k, "memory"))
 		}
 	}
@@ -1090,11 +1090,11 @@ func (l *Launcher) ContextFor(agent string) (string, error) {
 	if err != nil && !errors.Is(err, actor.ErrNoOwner) {
 		return "", err
 	}
-	knows, err := l.knowsAs(agent)
+	learns, err := l.learnsAs(agent)
 	if err != nil {
 		return "", err
 	}
-	for _, whose := range []string{owner, knows} {
+	for _, whose := range []string{owner, learns} {
 		if whose == "" { // no owner yet
 			continue
 		}
@@ -1116,7 +1116,7 @@ func (l *Launcher) ContextFor(agent string) (string, error) {
 		return "", err
 	}
 	parts = append(parts, where)
-	if self, k := paths.AgentKey(l.Home, agent), paths.AgentKey(l.Home, knows); k != self {
+	if self, k := paths.AgentKey(l.Home, agent), paths.AgentKey(l.Home, learns); k != self {
 		record, err := l.recordOf(self, k)
 		if err != nil {
 			return "", err

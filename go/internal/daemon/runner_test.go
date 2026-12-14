@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -306,9 +308,61 @@ func TestATempOnARunnerHasItsAgentsMemoryAndItsWritesComeBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	mem := filepath.Join(paths.AgentDir(mhome, bob), "memory")
-	if os.MkdirAll(mem, 0o755) != nil || os.WriteFile(filepath.Join(mem, "MEMORY.md"), []byte("remember-42"), 0o644) != nil {
-		t.Fatal("could not write bob's memory")
+	writeMemory(t, mem, "remember-42")
+	if screen := launchWritingMemory(t, master, node, rhome, hl, temp, mem); !strings.Contains(screen, "remember-42") {
+		t.Fatalf("the temp did not have bob's memory on the runner: %q", screen)
 	}
+	if b, _ := os.ReadFile(filepath.Join(mem, "new.md")); strings.TrimSpace(string(b)) != "up-9" {
+		t.Fatalf("bob's memory on the master after the temp wrote it on the runner: %q", b)
+	}
+	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, temp)); strings.TrimSpace(string(b)) != "note-5" {
+		t.Fatalf("the temp's handoff note on the master: %q", b)
+	}
+}
+
+// A person's seat on a runner works with its own memory folder, not its agent's: only its own reaches the runner, and what it writes
+// there comes back to its own folder on the master.
+func TestAPersonsSeatOnARunnerKeepsItsOwnMemory(t *testing.T) {
+	master, node, rhome, hl := masterAndRunner(t)
+	mhome := master.cfg.Home
+	bob := teamtest.Key(t, mhome, "bob")
+	q := teamtest.DB(t, mhome)
+	if _, err := q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	kims, err := team.SeatFor(q, bob, "p2", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobs, own := filepath.Join(paths.AgentDir(mhome, bob), "memory"), filepath.Join(paths.AgentDir(mhome, kims), "memory")
+	writeMemory(t, bobs, "remember-42")
+	writeMemory(t, own, "kims-7")
+	if screen := launchWritingMemory(t, master, node, rhome, hl, kims, own); !strings.Contains(screen, "kims-7") || strings.Contains(screen, "remember-42") {
+		t.Fatalf("Kim's seat on the runner read: %q", screen)
+	}
+	if _, err := os.Stat(filepath.Join(paths.AgentDir(rhome, bob), "memory", "MEMORY.md")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("bob's memory reached the runner with Kim's seat: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(own, "new.md")); strings.TrimSpace(string(b)) != "up-9" {
+		t.Fatalf("Kim's seat's memory on the master after it wrote it on the runner: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(bobs, "new.md")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Kim's seat's write reached bob's memory: %v", err)
+	}
+}
+
+func writeMemory(t *testing.T, dir, text string) {
+	t.Helper()
+	if os.MkdirAll(dir, 0o755) != nil || os.WriteFile(filepath.Join(dir, "MEMORY.md"), []byte(text), 0o644) != nil {
+		t.Fatalf("could not write the memory in %s", dir)
+	}
+}
+
+// launchWritingMemory launches key on the runner with a session that prints the MEMORY.md of mem (the master's path, swapped to the
+// runner's), writes new.md there and a handoff note, and flushes what it wrote back to the master: its screen.
+func launchWritingMemory(t *testing.T, master *Daemon, node, rhome, hl, key, mem string) string {
+	t.Helper()
+	mhome := master.cfg.Home
 	master.nodes.Launch = func(_, agent string, _ map[string]any) (*nodes.Launched, error) {
 		note := paths.HandoffNoteFile(mhome, agent)
 		script := "cat $MEM/MEMORY.md; echo; echo up-9 > $MEM/new.md; mkdir -p " + filepath.Dir(note) + "; echo note-5 > " + note +
@@ -316,7 +370,7 @@ func TestATempOnARunnerHasItsAgentsMemoryAndItsWritesComeBack(t *testing.T) {
 		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", script}, Env: []string{"MEM=" + mem}}, nil
 	}
 	rn, _ := master.nodes.Runner(node)
-	handle, err := rn.Open(temp, rhome, hl+" launch "+temp)
+	handle, err := rn.Open(key, rhome, hl+" launch "+key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,18 +382,10 @@ func TestATempOnARunnerHasItsAgentsMemoryAndItsWritesComeBack(t *testing.T) {
 			break
 		}
 	}
-	if !strings.Contains(screen, "remember-42") {
-		t.Fatalf("the temp did not have bob's memory on the runner: %q", screen)
-	}
-	if err := master.nodes.Flush(temp); err != nil {
+	if err := master.nodes.Flush(key); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(mem, "new.md")); strings.TrimSpace(string(b)) != "up-9" {
-		t.Fatalf("bob's memory on the master after the temp wrote it on the runner: %q", b)
-	}
-	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, temp)); strings.TrimSpace(string(b)) != "note-5" {
-		t.Fatalf("the temp's handoff note on the master: %q", b)
-	}
+	return screen
 }
 
 // spawnHost is the lifecycle's host over a Term, as compose's termHost is.

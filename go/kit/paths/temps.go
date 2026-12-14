@@ -10,7 +10,7 @@ import (
 // A row with agents.hired_from is a seat of that agent, of one of two kinds. A temp is a seat whose owner is its agent's owner: it takes a
 // task that came to the agent while busy and reports to the agent alone. A person's seat is a seat whose owner is another person: it
 // serves that person on their own accounts and answers them directly, so the temp helpers below treat it as an agent of its own. Both
-// read the agent's role, lessons, memory and settings (KnowsAs).
+// read the agent's role and settings (KnowsAs); a temp also its lessons and memory, while a person's seat keeps its own (LearnsAs).
 
 // HiredFrom is the key of the agent the temp key was hired from (agents.hired_from), "" for an agent of its own, a person's seat or no
 // agent.
@@ -34,10 +34,20 @@ func PersonSeat(q rowQ, key string) (agent, person string, err error) {
 	return r.from, r.owner, nil
 }
 
-// KnowsAs is whose knowledge agent key works with: the agent a seat (a temp or a person's seat) is of, whose role, lessons and memory
-// folder it shares; key itself for an agent of its own.
+// KnowsAs is whose role and settings agent key works with: the agent a seat (a temp or a person's seat) is of; key itself for an agent of
+// its own.
 func KnowsAs(q rowQ, key string) (string, error) {
 	from, err := SeatOf(q, key)
+	if from == "" || err != nil {
+		return key, err
+	}
+	return from, nil
+}
+
+// LearnsAs is whose lessons and memory folder agent key works with: the agent a temp was hired from; key itself for an agent of its own
+// or a person's seat, since what a seat learns from its person is that person's alone.
+func LearnsAs(q rowQ, key string) (string, error) {
+	from, err := HiredFrom(q, key)
 	if from == "" || err != nil {
 		return key, err
 	}
