@@ -11,8 +11,8 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { ArchiveX, Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
@@ -21,22 +21,12 @@ import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { toast } from '#src/ui/toast.tsx';
-import {
-  MASTER,
-  markSetAsideSeen,
-  updateSaid,
-  useClusterUpdateStep,
-  useDevices,
-  useSetAside,
-  useUpdateFailures,
-  type DeviceRow,
-} from '#src/settings/data/devices.ts';
+import { MASTER, updateSaid, useClusterUpdateStep, useDevices, useUpdateFailures, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
-import { clockOrDay } from '#src/format/time.ts';
 
 type Devices = ReturnType<typeof useDevices>;
 
@@ -157,7 +147,6 @@ export function DevicesTab({ open: start }: { open?: string }) {
         </div>
       }
     >
-      <SetAsideNote />
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
         {q.newest || behind || moving ? (
@@ -234,24 +223,5 @@ function ClusterName() {
         </IconButton>
       )}
     </span>
-  );
-}
-
-/** A board set aside: which machine was the master until when, and where the board is now. */
-function SetAsideNote() {
-  const a = useSetAside();
-  const key = a?.key;
-  useEffect(() => {
-    if (key) markSetAsideSeen(key);
-  }, [key]);
-  if (!a) return null;
-  const until = clockOrDay(a.since);
-  return (
-    <p role="note" className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-fg">
-      <ArchiveX size={16} className="mt-0.5 shrink-0 text-warning" />
-      <span>
-        {a.name} was the master until {until}. Its board was set aside{a.master ? `; the board is now on ${a.master}` : ''}.
-      </span>
-    </p>
   );
 }
