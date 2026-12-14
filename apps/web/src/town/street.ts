@@ -1,7 +1,7 @@
 // The city in metres, built from boxes and cylinders as the office is (scene3d.ts draws it): city.ts's layout, a tile to U metres, with
 // each workspace a building as wide as its team, a window per seat lit while that agent works and red while it is stopped on a fault, the
 // town's own places (landmarks.ts), the building site where a new team is added (site.ts), and the street things between them.
-import { BOARD, CITY_PITCH, HALL, HELP, HQ, MAIL, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
+import { BOARD, CITY_PITCH, HALL, HELP, HQ, isHq, MAIL, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
 import { helpPost, mailbox, noticeBoard, townHall } from '#src/town/landmarks.ts';
 import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, SQUARE, type Kind, type Put, type Room } from '#src/town/room.ts';
@@ -38,7 +38,7 @@ export type Live = { mail: boolean };
 
 /** A building on a lot, its front at z = `front`, named `name` on the sign over its door; `lit[k]` lights window k. */
 function building({ put, lot, front }: { put: Put; lot: Lot; front: number }) {
-  const hq = lot.key === HQ;
+  const hq = isHq(lot.key);
   const place = lot.key === HALL;
   const look = LOOKS[lot.look % LOOKS.length];
   const [x0, x1] = [lot.x * U + 0.06, (lot.x + lot.w) * U - 0.06];
@@ -108,7 +108,8 @@ function building({ put, lot, front }: { put: Put; lot: Lot; front: number }) {
     put({ from: [mid - 0.55, 0, front + 0.01], to: [mid - 0.02, 0.03, front + 0.055], kind: 'frame', ...rail });
     put({ from: [mid + 0.02, 0, front + 0.01], to: [mid + 0.55, 0.03, front + 0.055], kind: 'frame', ...rail });
     put({ from: [mid - 0.7, 1.12, front], to: [mid + 0.7, 1.36, front + 0.06], kind: 'side', colour: DARK, tag: `sign:${lot.key}` });
-    // The screen over them, across the storeys above, where what waits for the founder shows (WaitsBoard.tsx).
+    // The screen over them, across the storeys above, where what waits for the founder shows (WaitsBoard.tsx); another's HQ has none.
+    if (lot.key !== HQ) return;
     put({ from: [x0 + 0.22, 1.52, front], to: [x1 - 0.22, top - 0.22, front + 0.06], kind: 'frame', colour: METAL });
     put({ from: [x0 + 0.27, 1.57, front], to: [x1 - 0.27, top - 0.27, front + 0.08], kind: 'side', colour: SCREEN_DARK, tag: HQ_SCREEN });
     return;
@@ -419,7 +420,7 @@ export function cityRoom(city: City, cars: number, live: Live = { mail: false })
     if (!onAvenue(x - 0.9) && !onAvenue(x + 0.9) && !onAvenue(x - 3.2))
       car({ put, x, z: (r + (near ? 0.72 : 0.3) * ROAD) * U, colour: CAR_COLOURS[i % CAR_COLOURS.length], facing: near ? 1 : -1 });
   }
-  const tallest = Math.max(1, ...city.lots.map((l) => (l.key === HQ ? 4 : l.h - 2) * FH + 0.2));
+  const tallest = Math.max(1, ...city.lots.map((l) => (isHq(l.key) ? 4 : l.h - 2) * FH + 0.2));
   const hq = doors.find((d) => d.key === HQ);
   return {
     // As low as the offices are seen, so the buildings' fronts, windows and signs show.

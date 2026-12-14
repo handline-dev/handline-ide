@@ -44,7 +44,8 @@ export type Person = {
    *  `more`, how many more wait than stand, said on the first's tag. */
   visit?: { tag: string; more?: number };
 };
-/** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
+/** `hq`: the founder's HQ, where the pinned agents gather and every decision lands; with `owner`, another person's (hqs.ts), who sits
+ *  at its desk with what waits on them. */
 export type House = {
   key: string;
   name: string;
@@ -54,9 +55,11 @@ export type House = {
   /** How many of the founder's turn are in it, as the daemon counts them: the number its desk, sign and row show. */
   turn: number;
   hq?: boolean;
+  owner?: Person;
   /** A joined cluster's id ('' or none for this board's): its own keys and its people's carry `@<cluster>/` (joined.tsx). */
   cluster?: string;
-  /** Who waits on the founder from other offices, standing by this one's door, the longest waiting first (visitors.ts). */
+  /** Who waits on the founder from other offices, standing by this one's door, the longest waiting first (visitors.ts); in another
+   *  person's HQ, who waits on that person. */
   visitors?: Person[];
 };
 /** `loose`: the agents of no workspace, who sit at the HQ. */

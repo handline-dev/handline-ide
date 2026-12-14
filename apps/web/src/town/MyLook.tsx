@@ -1,11 +1,9 @@
-// A click on the founder, standing still in the city or an office, opens the look editor on its own look (look.ts), kept on this device.
+// A click on the founder, standing still in the city or an office, opens the look editor on its own look (look.ts), kept on the board.
 // Over the picture as a page element at the founder's box, as the office's other targets are (Targets.tsx).
 import { useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { founderBox, useFounder, type Founder, type Ground } from '#src/town/founder.tsx';
-import { lookNow, pickLook } from '#src/town/look.ts';
+import { useLook, useSetLook } from '#src/town/look.ts';
 import { editLook } from '#src/town/LookEditor.tsx';
-
-const editMine = () => void editLook({ title: 'Your look', look: lookNow(), founder: true, save: async (look) => pickLook(look) });
 
 /** The founder's own target on a picture drawn `scale` times its pixels: shown only while it stands still out of its chair. Placed on
  *  the ground `ground` gives now, as the founder or (`follow`) that ground moves, outside React renders. */
@@ -21,6 +19,9 @@ export function MyLook({
   scale: number;
 }) {
   const standing = useFounder(founder, (me) => !!me && !me.moving && !me.seated);
+  const look = useLook();
+  const save = useSetLook();
+  const editMine = () => void editLook({ title: 'Your look', look, founder: true, save });
   const ref = useRef<HTMLButtonElement>(null);
   const put = useEffectEvent(() => {
     const [el, g, me] = [ref.current, ground(), founder.get()];

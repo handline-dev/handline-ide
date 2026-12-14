@@ -61,6 +61,7 @@ const sigOf = ({ house, dark, density, layout, arranged, vacant }: Input) =>
         `${p.key}:${p.tag ?? p.name}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
     ),
     ...(house.visitors ?? []).map((v) => `visit:${v.key}:${v.name}:${lookKey(lookOf(v))}:${v.visit?.tag}:${v.visit?.more}`),
+    house.owner ? `owner:${house.owner.key}:${house.owner.name}:${lookKey(lookOf(house.owner))}` : '-',
     dark,
   ].join(' ');
 

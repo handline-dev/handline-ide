@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { House, Person } from '#src/town/model.ts';
 import { inLine, visitTag, withVisitors } from '#src/town/visitors.ts';
+import { othersHqs } from '#src/town/hqs.ts';
+import { cityOf, hqOf, isHq } from '#src/town/city.ts';
 import { planOf } from '#src/town/plan.ts';
 import { onSquares } from '#src/town/ground.ts';
 import { footprints } from '#src/town/scene3d.ts';
@@ -54,6 +56,45 @@ describe('who comes to an office to wait on the founder', () => {
   it('leaves an office alone when only its own people ask', () => {
     const [a] = withVisitors(houses, [{ agent: 'a1', at: at(0) }]);
     expect(a.visitors).toBeUndefined();
+  });
+});
+
+describe("another person's HQ", () => {
+  const houses = [house('a', ['a1', 'a2']), house('b', ['b1'])];
+  const member = (key: string, more: Record<string, unknown> = {}) => ({
+    key,
+    display_name: `${key.toUpperCase()} Lee`,
+    handle: key,
+    role: 'member' as const,
+    removed: false,
+    invited_until: null,
+    ...more,
+  });
+  const task = (to: string, acting: string, minute: number) => ({ id: 100 + minute, to, acting, state: 'doing', created: at(minute) });
+  const people = [
+    member('me'),
+    member('mina', { look: { head: 'hood', top: 'red', bottom: 'tan' } }),
+    member('gone', { removed: true }),
+    member('asked', { invited_until: at(9) }),
+  ];
+  const tasks = [task('b1', 'mina', 2), task('a1', 'mina', 1), task('a2', 'me', 0), { ...task('a2', 'mina', 3), state: 'draft' }];
+
+  it('stands for each other person who joined, them at its desk in their look, a paper and a place in line for each task on their turn', () => {
+    const hqs = othersHqs({ people, me: 'me', tasks, houses });
+    expect(hqs.map((h) => [h.key, h.name, h.turn, h.owner?.name, h.owner?.look])).toEqual([
+      [hqOf('mina'), "MINA's HQ", 2, 'MINA Lee', { head: 'hood', top: 'red', bottom: 'tan' }],
+    ]);
+    expect((hqs[0].visitors ?? []).map((v) => [v.key, v.visit && visitTag(v.visit), v.activity, v.waits])).toEqual([
+      ['a1', 'A a1', 'resting', { task: 101, holder: 'mina', more: 0 }],
+      ['b1', '', 'resting', { task: 102, holder: 'mina', more: 0 }],
+    ]);
+  });
+
+  it('is a glass building after the town hall, and none stands when one is alone on the board', () => {
+    expect(othersHqs({ people: [member('me')], me: 'me', tasks, houses })).toEqual([]);
+    const lots = cityOf(houses, 16 / 9, [hqOf('mina')]).lots.map((l) => l.key);
+    expect(lots.slice(0, 4)).toEqual(['hq', '+settings', hqOf('mina'), 'a']);
+    expect([isHq('hq'), isHq(hqOf('mina')), isHq('a')]).toEqual([true, true, false]);
   });
 });
 

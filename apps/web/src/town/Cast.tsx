@@ -21,7 +21,7 @@ import { worn } from '#src/town/dress.ts';
 import { outlineDots } from '#src/town/outline.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import type { Cheering } from '#src/town/cheers.ts';
-import { useLook } from '#src/town/look.ts';
+import { lookIn, useLook } from '#src/town/look.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { useOfficeGL } from '#src/town/OfficePicture.tsx';
 import { NEAR_PX, PERSON_PX } from '#src/town/view.ts';
@@ -73,7 +73,9 @@ function castOf({
   look: AgentLook;
 }) {
   const mine = founderSprite(me, drawn.ground, look);
+  const owner = ownerSprite(drawn);
   const items = [
+    ...(owner ? [{ z: owner.z, sprites: [owner.sprite] }] : []),
     ...drawn.cast.figures
       .filter((f) => !movers.has(f.person.key))
       .map((f) => ({ z: f.z, sprites: figureSprites(f, cheers.get(f.person.key)) })),
@@ -82,6 +84,14 @@ function castOf({
   // Those up to `behind` are behind the founder.
   const behind = me ? items.filter((i) => i.z <= me.at[1]).length : 0;
   return [...items.slice(0, behind).flatMap((i) => i.sprites), ...(mine ? [mine] : []), ...items.slice(behind).flatMap((i) => i.sprites)];
+}
+
+/** In another person's HQ, that person in its desk's chair, as the founder sits in its own. */
+function ownerSprite({ cast: { owner }, ground }: Drawn) {
+  if (!owner) return null;
+  const at = owner.seat;
+  const sprite = founderSprite({ at, facing: 'up', walked: 0, moving: false, seated: true }, ground, lookIn(owner.person.look));
+  return sprite && { z: at[1], sprite: { ...sprite, key: owner.person.key } };
 }
 
 /** The shadow under each one standing or walking where its figure is drawn now: a walker's under its feet on the way, not waiting where
@@ -153,7 +163,7 @@ export function Names({
 }
 
 /** The names of `drawn` where they fall, those walking left out: theirs move with them. */
-function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<string>, font: number) {
+function labelsOf({ cast: { names, hire, mine, owner } }: Drawn, walking: ReadonlySet<string>, font: number) {
   return [
     ...names
       .filter((n) => !walking.has(n.person.key) && n.person.visit?.tag !== '')
@@ -167,6 +177,9 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),
     ...(mine ? [{ item: { key: 'you', fill: NAME_INK }, x: mine.name[0], y: mine.name[1], text: 'You' }] : []),
+    ...(owner
+      ? [{ item: { key: `name:${owner.person.key}`, fill: NAME_INK }, x: owner.name[0], y: owner.name[1], text: owner.person.name }]
+      : []),
   ];
 }
 

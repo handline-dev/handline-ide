@@ -81,7 +81,8 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     });
     d.spaces.putOn('handline', 'n-d-pro');
   },
-  /** People (HANDLINE_FAKE_SEEDS=all,people): the owner named, a member with a Mac, and an invite link still open. */
+  /** People (HANDLINE_FAKE_SEEDS=all,people): the owner named, a member with a Mac whom two agents ask something, and an invite link
+   *  still open. */
   people: (d) => {
     d.people.call('person.rename', { name: 'Alex Park' }, OWNER);
     const mina = d.people.add({ display_name: 'Mina Lee', role: 'member' });
@@ -99,6 +100,16 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     });
     d.pairing.signin.signedIn = true;
     d.people.call('person.invite', { role: 'member' }, OWNER);
+    const asks = [
+      { id: 8801, to: 'shop.api', title: 'Pick the refund wording', ask: 'Which wording ships?' },
+      { id: 8802, to: 'site', title: 'Approve the pricing page', ask: 'OK to publish?' },
+    ];
+    for (const { id, to, title, ask } of asks) {
+      const since = ago(8810 - id);
+      const turn = { agent: mina, ask, comment: 1, by: to, since, on_pass: null, evidence: null, edited: null, earlier: [] };
+      const comments = [{ id: 1, at: since, author: to, text: ask, task: id }];
+      d.tasks.seed({ id, from: mina, to, title, state: 'doing', created: since, body: ask, comments, turns: [turn], acting: mina });
+    }
   },
   /** A move off a machine that is offline, and the Move offer (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
    *  a while ago, site on a Mac mini On that runs full, which the offer marks. */
