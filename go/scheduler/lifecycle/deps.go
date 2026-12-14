@@ -135,6 +135,8 @@ type Launch interface {
 	Standing(agent, acct string) usage.Standing
 	// ManualSplit is account_split manual for agent: the daemon moves it off no account (a person's move still goes).
 	ManualSplit(agent string) bool
+	// HeldByVendor is whether agent's vendor's terms are why it is held, not account_split manual.
+	HeldByVendor(agent string) bool
 	// AccountUsage is the account's usage as a launch reads it.
 	AccountUsage(acct string) AccountStatus
 	// AccountLabel is the account's name as a person sees it, the key when it has none.

@@ -177,6 +177,9 @@ func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, rooml
 		resetIn = &d
 	}
 	if !outTrigger(kind) && m.Launch.ManualSplit(agent) {
+		if m.Launch.HeldByVendor(agent) {
+			return "", "its vendor's terms keep it on " + m.name(here) + " - it waits there for its reset", false
+		}
 		return "", "account_split is manual - it waits on " + m.name(here) + " for its reset", false
 	}
 	work := starting || len(must(db.QueuedFor(m.Q, agent))) > 0

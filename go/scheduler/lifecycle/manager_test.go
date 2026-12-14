@@ -131,7 +131,8 @@ func (fakeLaunch) WorthRepick(string, string, string) bool { return true }
 func (fakeLaunch) Standing(string, string) usage.Standing {
 	return usage.Standing{RunwayS: math.Inf(1)}
 }
-func (fakeLaunch) Placing() func() { return func() {} }
+func (fakeLaunch) HeldByVendor(string) bool { return false }
+func (fakeLaunch) Placing() func()          { return func() {} }
 func (fakeLaunch) AccountFor(_ db.Q, _ string, resuming bool) string {
 	if resuming {
 		return "resume-acct"
