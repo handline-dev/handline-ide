@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ConnectionState } from '@handline/client';
-import { Clusters, engineCmd, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
+import { Clusters, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
+import { engineCmd } from '#src/engine-cmd.ts';
 import type { Settings } from '#src/mode.ts';
 import type { Joined } from '#src/joined.ts';
 import type { OwnJoin } from '#src/own-join.ts';
@@ -30,6 +31,7 @@ function world() {
     [];
   let refuse = '';
   const removed = new Map<string, string[]>();
+  const notes: string[] = [];
   const signIns: { home: string; code?: string }[] = [];
   let codes = 0;
   const d: ClusterDeps = {
@@ -67,7 +69,8 @@ function world() {
       return { number: 2, handed_over: false };
     },
     store: (home) => path.join(root, 'store', path.basename(home)),
-    removed: (home) => (removed.has(home) ? { kept: removed.get(home)! } : null),
+    removed: (home) => (removed.has(home) ? { kept: removed.get(home)!, cluster: '' } : null),
+    note: (text) => void notes.push(text),
     engine: (home, port) => {
       let begun: () => void = () => undefined;
       const e = {
@@ -131,6 +134,7 @@ function world() {
     links,
     refuse: (why: string) => (refuse = why),
     markRemoved: (home: string, kept: string[] = []) => removed.set(home, kept),
+    notes,
     slowStart: () => (slow = true),
     slowHandover: () => {
       let done: () => void = () => undefined;
@@ -332,6 +336,7 @@ test('a cluster whose master no longer knows this Mac is dropped: engine stopped
   w.markRemoved(engineHome(w.d.home, kept.id), ['/w/bob']);
   await c.dropRemoved();
   assert.deepEqual(c.list(), []);
+  assert.deepEqual(w.notes.splice(0), ['Removed from Blue Harbor', 'Removed from Blue Harbor · 1 unpushed worktree kept']);
   assert.deepEqual(
     w.engines.map((e) => [e.state, e.closed]),
     [
@@ -346,6 +351,7 @@ test('a cluster whose master no longer knows this Mac is dropped: engine stopped
   // Still kept at a launch (the app quit first): dropped there, its engine not started.
   w.d.file.write({ ...w.kept(), clusters: [{ id: kept.id, name: 'Blue Harbor', port: 50101 }] });
   await new Clusters(w.d).start();
+  assert.deepEqual(w.notes, ['Removed from Blue Harbor · 1 unpushed worktree kept']);
   assert.equal(w.engines.length, 2);
   assert.deepEqual(w.kept().clusters, []);
 });

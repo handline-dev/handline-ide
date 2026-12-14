@@ -35,13 +35,8 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
   });
   const webTabListeners = new Set<(n: ShellWebTabNotice) => void>();
   ipc.on(CHANNELS.webTabNotice, (_e, n) => webTabListeners.forEach((f) => f(n as ShellWebTabNotice)));
-  const call = async <R>(channel: string, arg?: unknown): Promise<R> => {
-    try {
-      return (await ipc.invoke(channel, arg)) as R;
-    } catch (e) {
-      return { ok: false, code: 'bad_request', message: e instanceof Error ? e.message : String(e) } as R;
-    }
-  }; // The shell sends the update state, the daemon's and the clusters' on every change; the last one is kept for a later listener.
+  const call = invoker(ipc);
+  // The shell sends the update state, the daemon's and the clusters' on every change; the last one is kept for a later listener.
   const update = kept<ShellUpdate>(ipc, CHANNELS.update);
   const daemon = kept<ShellDaemon>(ipc, CHANNELS.daemon, async () => {
     const v = await call<{ ok: boolean } & ShellDaemon>(CHANNELS.daemon);
@@ -107,6 +102,8 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null }: { zoom?: () 
     inviteDecline: (link) => call(CHANNELS.inviteDecline, link),
     browserSignIn: (provider) => call(CHANNELS.browserSignIn, provider),
     leaveCluster: (id) => call(CHANNELS.leaveCluster, id),
+    takeNotes: () => call(CHANNELS.takeNotes),
+    onNotes: pushed(ipc, CHANNELS.notes),
     promoteCluster: (id) => call(CHANNELS.promoteCluster, id),
     onClusters: clusters.on,
     token: () => (lastToken ?? token) || null,
@@ -151,6 +148,17 @@ function kept<T>(ipc: Ipc, channel: string, ask?: () => Promise<T | null>) {
         });
       return () => void listeners.delete(cb);
     },
+  };
+}
+
+/** A call on `ipc` that never throws: a failed invoke answers bad_request. */
+function invoker(ipc: Ipc) {
+  return async <R>(channel: string, arg?: unknown): Promise<R> => {
+    try {
+      return (await ipc.invoke(channel, arg)) as R;
+    } catch (e) {
+      return { ok: false, code: 'bad_request', message: e instanceof Error ? e.message : String(e) } as R;
+    }
   };
 }
 

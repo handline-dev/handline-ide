@@ -7,8 +7,8 @@ import path from 'node:path';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { masterOf, type DaemonClient } from '@handline/client';
 import { joinLink, loopbackDoor, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
-import { nodeIdOf, type Joined } from '#src/joined.ts';
-import type { Cmd } from '#src/owner.ts';
+import { nodeIdOf, type Joined, type Removed } from '#src/joined.ts';
+import { removedNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
@@ -50,7 +50,9 @@ export interface ClusterDeps {
   link(current: () => Joined, relay: () => string | null): MasterLink;
   /** The mark the engine's runner leaves once its master no longer knows this Mac's device, with the worktrees whose work it could
    * not push; null for none. */
-  removed(home: string): { kept: string[] } | null;
+  removed(home: string): Removed | null;
+  /** A note the page shown now shows once (notes.ts). */
+  note(text: string): void;
   /** A free port for a new engine. */
   port(): Promise<number>;
   /** node.promote on the engine's socket. */
@@ -108,6 +110,7 @@ export class Clusters {
       const j = this.d.joined(home, port);
       const removed = j?.led ? null : this.d.removed(home);
       if (removed) {
+        this.d.note(removedNote(removed, c.name || 'a cluster'));
         this.forget(c.id, home, removed.kept);
         continue;
       }
@@ -278,6 +281,7 @@ export class Clusters {
     if (!l) throw new Error('this Mac has not joined that cluster');
     if (l.joined.led) throw new Error("this Mac is that cluster's master: make another of its devices the master first");
     if (l.promoting) throw new Error("this Mac is being made that cluster's master");
+    const name = this.list().find((c) => c.id === id)?.name || l.joined.master.host;
     this.live.delete(id); // a second Leave meanwhile finds nothing to leave
     this.d.changed();
     if (l.link.state === 'open') {
@@ -290,6 +294,7 @@ export class Clusters {
       await l.link.call('device.revoke', { device, request_id: `leave-revoke-${id}` }).catch(() => undefined);
     }
     await this.end(l, this.d.removed(l.home)?.kept ?? []);
+    this.d.note(`Left ${name}`);
   }
 
   /** Drops each cluster whose master no longer knows this Mac's device (revoked there, or taken by a join again): its engine's runner
@@ -298,7 +303,9 @@ export class Clusters {
     for (const l of [...this.live.values()]) {
       const removed = l.joined.led || l.promoting ? null : this.d.removed(l.home);
       if (!removed || this.live.get(l.id) !== l) continue;
+      const name = this.list().find((c) => c.id === l.id)?.name || l.joined.master.host;
       this.live.delete(l.id);
+      this.d.note(removedNote(removed, name));
       this.d.changed();
       await this.end(l, removed.kept).catch((e: unknown) => console.error(`clusters: ${l.id} was removed and is not dropped:`, e));
     }
@@ -491,32 +498,4 @@ export async function untilUp(f: () => Promise<unknown>): Promise<void> {
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
-}
-
-/** The environment of a cluster engine's processes (its daemon, and the hl that joins it): this app's, on the engine's home, with
- * none of the HANDLINE_ variables that name this Mac's own daemon (its socket, listener, tmux server, binaries); a test's stand-in
- * user home stays. */
-export function engineEnv(home: string, pathVar?: string): NodeJS.ProcessEnv {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HANDLINE_') || k === 'HANDLINE_TEST_ROOT'));
-  return { ...env, ...(pathVar ? { PATH: pathVar } : {}), HANDLINE_HOME: home };
-}
-
-export interface EngineOpts {
-  env: (k: string) => string | undefined;
-  root: string;
-  home: string;
-  listen: string | undefined;
-  /** This Mac's own home: the engine serves the network_addresses chosen there, read live, never copied into its own, and its sessions
-   * log in with the account folders there, by path (a login is keyed by its folder's path). */
-  ownHome: string;
-}
-
-/** The engine's command: its home, this Mac's own logins, its door once made the master, and the addresses this Mac's own daemon was
- * told to serve. */
-export function engineCmd(o: EngineOpts, pathVar: string): Cmd {
-  return {
-    file: o.env('HANDLINED') ?? `${o.root}/go/handlined`,
-    args: ['-home', o.home, ...(o.listen ? ['-listen', o.listen, '-addresses-home', o.ownHome] : [])],
-    env: { ...engineEnv(o.home, pathVar), HANDLINE_ACCOUNTS_HOME: path.resolve(o.ownHome) },
-  };
 }
