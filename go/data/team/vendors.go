@@ -63,6 +63,62 @@ func WebLoginGivesCode(vendor string) bool {
 	return ok && d.DeviceCodeLogin()
 }
 
+// LocalLimits is whether the vendor's CLI keeps its account's limits in its own files (agent.LocalMeter).
+func LocalLimits(vendor string) bool {
+	_, ok := facts(vendor).(agent.LocalMeter)
+	return ok
+}
+
+// AccountLimits is the account's limits as its CLI's own files last recorded them; ok is false when they name none yet, or its vendor's
+// CLI keeps none there.
+func AccountLimits(home, acct string) (agent.Limits, bool) {
+	m, ok := facts(AccountVendor(home, acct)).(agent.LocalMeter)
+	if !ok {
+		return agent.Limits{}, false
+	}
+	dir, err := AccountConfigDir(home, acct)
+	if err != nil {
+		return agent.Limits{}, false
+	}
+	return m.Limits(dir)
+}
+
+// HooklessLimits reads, for the accounts of home, the turns a CLI ends on a usage limit without a hook (agent.HooklessLimit).
+type HooklessLimits struct{ Home string }
+
+func (h HooklessLimits) reader(acct string) (agent.HooklessLimit, bool) {
+	r, ok := facts(AccountVendor(h.Home, acct)).(agent.HooklessLimit)
+	return r, ok
+}
+
+func (h HooklessLimits) Hookless(acct string) bool {
+	_, ok := h.reader(acct)
+	return ok
+}
+
+func (h HooklessLimits) Transcript(acct, session string) string {
+	r, ok := h.reader(acct)
+	dir, err := AccountConfigDir(h.Home, acct)
+	if !ok || err != nil {
+		return ""
+	}
+	return r.Transcript(dir, session)
+}
+
+func (h HooklessLimits) LimitStop(acct, transcript string) (agent.LimitStop, bool) {
+	r, ok := h.reader(acct)
+	if !ok || transcript == "" {
+		return agent.LimitStop{}, false
+	}
+	return r.LimitStop(transcript)
+}
+
+// OneAccountPerSeat is whether the vendor's terms keep a session on its account at a limit (agent.OneAccountPerSeat).
+func OneAccountPerSeat(vendor string) bool {
+	o, ok := facts(vendor).(agent.OneAccountPerSeat)
+	return ok && o.OneAccountPerSeat()
+}
+
 // AccountVendor is the vendor an account is an account of. An account that records none predates vendors and is the default's;
 // a file that is there but empty is not a vendor, so it names none and every driver lookup refuses it.
 func AccountVendor(home, acct string) string {

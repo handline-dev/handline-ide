@@ -301,6 +301,7 @@ func (d *Daemon) wireHooks() {
 	d.hooks = &hooks.Recorder{DB: db, Home: cfg.Home, Log: cfg.Log, Turns: cfg.Turns, Elsewhere: d.nodes.Elsewhere}
 	hookEnv := &session.Env{DB: db, Home: cfg.Home}
 	d.hooks.Nudge = hookEnv.FounderNudge
+	d.hooks.Limits = team.HooklessLimits{Home: cfg.Home}
 	files := attachments.New(cfg.Home)
 	d.files = &filerw.Env{DB: db, Log: cfg.Log, Home: cfg.Home, Folders: func() ([]string, error) { return team.OpenFolders(db) },
 		Attachments: &filerw.Attachments{Dir: files.Dir, Chunk: files.Chunk}}
