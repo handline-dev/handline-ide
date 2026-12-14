@@ -8,8 +8,11 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -204,5 +207,47 @@ func TestARemovedRunnerEndsItsSessions(t *testing.T) {
 	var m joined.Removed
 	if !ok || json.Unmarshal([]byte(raw), &m) != nil || m.Master != "master.test:7443" || len(m.Kept) != 1 || m.Kept[0] != repo {
 		t.Fatalf("removed mark: %q", raw)
+	}
+}
+
+// A codex rollout under an account's folder is read as that account's: by its folder on a lent machine, and through the accounts
+// table on a home that keeps one, whose folders are not the accounts' names.
+func TestARunnerReadsTheWallOfACodexRolloutUnderAnAccountsFolder(t *testing.T) {
+	wall, err := os.ReadFile(filepath.Join("..", "..", "agentctl", "agent", "codex", "testdata", "rollout-wall.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	place := func(home, folder string) string {
+		t.Helper()
+		dir := filepath.Join(paths.AccountsDir(home), folder)
+		rollout := filepath.Join(dir, "codex", "sessions", "2026", "12", "14", "rollout-1.jsonl")
+		if err := os.MkdirAll(filepath.Dir(rollout), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte("codex\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(rollout, wall, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return rollout
+	}
+	lent := t.TempDir()
+	kept := t.TempDir()
+	d, err := storetest.OpenAt(t, paths.DBFile(kept))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec("INSERT INTO accounts(id, name, owner, created_at, folder) VALUES(4, 'cx', 'p1', 0, '9f3e0b')"); err != nil {
+		t.Fatal(err)
+	}
+	for home, rollout := range map[string]string{lent: place(lent, "cx"), kept: place(kept, "9f3e0b")} {
+		if _, ok := (runnerLimits{team.HooklessLimits{Home: home}}).LimitStop("", rollout); !ok {
+			t.Errorf("%s: the wall in %s not read", home, rollout)
+		}
+	}
+	if _, ok := (runnerLimits{team.HooklessLimits{Home: lent}}).LimitStop("", filepath.Join(lent, "elsewhere", "rollout-1.jsonl")); ok {
+		t.Error("a rollout under no account read as a wall")
 	}
 }
