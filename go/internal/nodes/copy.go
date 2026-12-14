@@ -9,7 +9,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// CopyChunk bounds the data one node.copy.files answer carries, base64 in JSON well under the link's frame (rpc.MaxLineBytes).
+// CopyChunk bounds the data one node.copy.pull answer carries, base64 in JSON well under the link's frame (rpc.MaxLineBytes).
 const CopyChunk = 512 << 10
 
 // Copy is the board's copy as the master serves it to its owner's runners (boardcopy): the folder Litestream writes, and when each
@@ -19,7 +19,7 @@ type Copy struct {
 
 	mu      sync.Mutex
 	matched map[string]time.Time
-	upto    map[string]uint64 // the last transaction each runner's mirror said it holds (boardcopy.Upto)
+	upto    map[string]uint64 // the last transaction each runner's mirror said it holds (boardcopy.At)
 	waits   []chan struct{}   // closed at the next pull
 }
 
@@ -36,14 +36,14 @@ func (c *Copy) set(node string, at *time.Time) {
 	}
 }
 
-// pulled keeps how far node's mirror is, from the files a pull said it holds.
-func (c *Copy) pulled(node string, have []boardcopy.File) {
+// pulled keeps how far node's mirror is, as its pull said: the last transaction it holds.
+func (c *Copy) pulled(node string, upto uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.upto == nil {
 		c.upto = map[string]uint64{}
 	}
-	c.upto[node] = boardcopy.Upto(have)
+	c.upto[node] = upto
 	for _, w := range c.waits {
 		close(w)
 	}
@@ -84,12 +84,12 @@ func (r *Registry) CopyOf(node string) any {
 	return map[string]any{"matched_at": at.UTC().Format("2006-01-02T15:04:05Z"), "behind_s": int64(time.Since(at).Seconds())}
 }
 
-// copyFiles is node.copy.files: what the calling runner's mirror lacks of the board's copy, in pieces. Only the owner's runners hold
+// copyPull is node.copy.pull: what the calling runner's mirror lacks of the board's copy, in pieces. Only the owner's runners hold
 // one (gate owner), and another person's runner drops its copy when told so.
-func (r *Registry) copyFiles(c *rpc.Conn, p map[string]any) (any, error) {
+func (r *Registry) copyPull(c *rpc.Conn, p map[string]any) (any, error) {
 	node := r.NodeOf(c.Root())
 	if node == "" {
-		return nil, rpc.Refused("node.copy.files is a runner's own call, on its link", "node", "")
+		return nil, rpc.Refused("node.copy.pull is a runner's own call, on its link", "node", "")
 	}
 	if r.Copy == nil {
 		return nil, rpc.Refused("this master keeps no copy of its board now", "copy", "")
@@ -105,17 +105,13 @@ func (r *Registry) copyFiles(c *rpc.Conn, p map[string]any) (any, error) {
 	if c.Door == rpc.RelayDoor { // every byte over the relay is counted: the copy waits for a direct link
 		return nil, rpc.Refused("the board's copy is not sent over the relay", "relay", "")
 	}
-	var have, parts []boardcopy.File
-	for key, into := range map[string]*[]boardcopy.File{"have": &have, "parts": &parts} {
-		if v, ok := p[key]; ok {
-			b, err := json.Marshal(v)
-			if err != nil || json.Unmarshal(b, into) != nil {
-				return nil, rpc.BadRequestError(key+" is a list of {path, size}", key, rpc.InvalidParams)
-			}
-		}
+	var at boardcopy.At
+	b, err := json.Marshal(p)
+	if err != nil || json.Unmarshal(b, &at) != nil {
+		return nil, rpc.BadRequestError("snapshot and parts are {path, size}, upto a transaction number", "upto", rpc.InvalidParams)
 	}
-	r.Copy.pulled(node, have)
-	ans, err := boardcopy.Changes(r.Copy.Dir, have, parts, CopyChunk)
+	r.Copy.pulled(node, at.Upto)
+	ans, err := boardcopy.Changes(r.Copy.Dir, at, CopyChunk)
 	if err != nil {
 		return nil, err
 	}

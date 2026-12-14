@@ -1,7 +1,10 @@
 package boardcopy
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,55 +21,47 @@ func f(level int, lo, hi uint64, size int64) File {
 	return File{Path: fmt.Sprintf("ltx/%d/%016x-%016x.ltx", level, lo, hi), Size: size}
 }
 
-// A mirror pulls only the change files after the ones it holds, from whichever level spans them in fewest bytes, never a file whose
-// changes it holds and never the newer snapshot; it pulls a snapshot only with none, or when the changes after its own are gone here.
+// A mirror pulls only the change files after the last one it holds, from whichever level spans them in fewest bytes, and never the
+// newer snapshot; it pulls a snapshot only with none, or when the changes after its own are gone here or cost more.
 func TestAMirrorPullsOnlyTheChangesItLacks(t *testing.T) {
 	s1, s2 := f(9, 1, 100, 6000), f(9, 1, 400, 6000)
 	cases := []struct {
-		name       string
-		copy, have []File
-		want       []File
+		name string
+		copy []File
+		base *File
+		upto uint64
+		want []File
 	}{
 		{"none held: the newest snapshot, then its changes",
-			[]File{s1, s2, f(0, 401, 401, 5), f(0, 402, 402, 5)}, nil,
+			[]File{s1, s2, f(0, 401, 401, 5), f(0, 402, 402, 5)}, nil, 0,
 			[]File{s2, f(0, 401, 401, 5), f(0, 402, 402, 5)}},
 		{"kept up: only the newer change, not the newer snapshot nor the minute file over what it holds",
-			[]File{s1, s2, f(1, 101, 400, 900), f(0, 399, 399, 5), f(0, 400, 400, 5), f(0, 401, 401, 5)},
-			[]File{s1, f(0, 101, 400, 2000)},
-			[]File{s1, f(0, 101, 400, 2000), f(0, 401, 401, 5)}},
+			[]File{s1, s2, f(1, 101, 400, 900), f(0, 399, 399, 5), f(0, 400, 400, 5), f(0, 401, 401, 5)}, &s1, 400,
+			[]File{s1, f(0, 401, 401, 5)}},
 		{"away for hours: the hourly files, then the minute and the transaction ones after them",
-			[]File{s1, f(9, 1, 200, 6000), f(1, 101, 160, 300), f(1, 161, 220, 300), f(2, 101, 220, 200), f(1, 221, 230, 40), f(0, 231, 231, 5)},
-			[]File{s1},
+			[]File{s1, f(9, 1, 200, 6000), f(1, 101, 160, 300), f(1, 161, 220, 300), f(2, 101, 220, 200), f(1, 221, 230, 40), f(0, 231, 231, 5)}, &s1, 100,
 			[]File{s1, f(2, 101, 220, 200), f(1, 221, 230, 40), f(0, 231, 231, 5)}},
-		{"its changes gone here: the newest snapshot, and the old one with its changes let go",
-			[]File{s2, f(1, 300, 400, 900), f(0, 401, 401, 5)},
-			[]File{s1, f(0, 101, 120, 50)},
+		{"its changes gone here: the newest snapshot",
+			[]File{s2, f(1, 300, 400, 900), f(0, 401, 401, 5)}, &s1, 120,
 			[]File{s2, f(0, 401, 401, 5)}},
-		{"the newer snapshot arrived, its changes not yet: they follow it, and the old snapshot and its changes go",
-			[]File{s2, f(0, 401, 401, 5), f(0, 402, 402, 5)},
-			[]File{s1, f(0, 101, 120, 50), s2, f(0, 401, 401, 5)},
-			[]File{s2, f(0, 401, 401, 5), f(0, 402, 402, 5)}},
+		{"the newer snapshot arrived: the changes after it",
+			[]File{s2, f(0, 401, 401, 5), f(0, 402, 402, 5)}, &s2, 401,
+			[]File{s2, f(0, 402, 402, 5)}},
 		{"its changes cost more than a snapshot: the snapshot",
-			[]File{s1, s2, f(1, 101, 400, 9000), f(0, 401, 401, 5)},
-			[]File{s1},
+			[]File{s1, s2, f(1, 101, 400, 9000), f(0, 401, 401, 5)}, &s1, 100,
 			[]File{s2, f(0, 401, 401, 5)}},
-		{"its own folded snapshot, which the copy never had, and the changes it holds that the copy dropped",
-			[]File{s2, f(0, 501, 501, 5)},
-			[]File{f(9, 1, 450, 6100), f(0, 451, 500, 300)},
-			[]File{f(9, 1, 450, 6100), f(0, 451, 500, 300), f(0, 501, 501, 5)}},
+		{"its own folded snapshot, which the copy never had, with the changes it holds that the copy dropped",
+			[]File{s2, f(0, 501, 501, 5)}, &File{Path: f(9, 1, 450, 6100).Path, Size: 6100}, 500,
+			[]File{f(9, 1, 450, 6100), f(0, 501, 501, 5)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			held := map[string]bool{}
-			for _, h := range c.have {
-				held[h.Path] = true
+			var base *link
+			if c.base != nil {
+				l, _ := parse(*c.base)
+				base = &l
 			}
-			got, _, _ := plan(c.copy, c.have, func(l link) int64 {
-				if held[l.Path] {
-					return 0
-				}
-				return l.Size
-			})
+			got, _, _ := plan(c.copy, base, c.upto, size)
 			var paths []File
 			for _, l := range got {
 				paths = append(paths, l.File)
@@ -75,6 +70,57 @@ func TestAMirrorPullsOnlyTheChangesItLacks(t *testing.T) {
 				t.Fatalf("plan:\n got %v\nwant %v", paths, c.want)
 			}
 		})
+	}
+}
+
+// A pull says where the mirror is in a few hundred bytes however many files it holds, read from its folder once; a snapshot that
+// arrives starts its chain anew, and once nothing more is coming the old snapshot and its changes go.
+func TestAPullSaysWhereTheMirrorIsNotWhatItHolds(t *testing.T) {
+	dir := t.TempDir()
+	put := func(fl File) {
+		p := filepath.Join(dir, filepath.FromSlash(fl.Path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, fl.Size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s1 := f(9, 1, 100, 6000)
+	put(s1)
+	for tx := uint64(101); tx <= 3100; tx++ {
+		put(f(0, tx, tx, 1))
+	}
+	m := &Mirror{Dir: dir}
+	at, err := m.At()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(at)
+	if len(b) > 1024 || at.Upto != 3100 || at.Snapshot == nil || *at.Snapshot != s1 {
+		t.Fatalf("a mirror of 3,001 files says %d bytes: %s", len(b), b)
+	}
+	piece := func(fl File) Piece {
+		data := make([]byte, fl.Size)
+		sum := sha256.Sum256(data)
+		return Piece{Path: fl.Path, Size: fl.Size, Data: data, Sum: hex.EncodeToString(sum[:])}
+	}
+	s2 := f(9, 1, 4000, 7000)
+	if err := m.Take(Answer{Send: []Piece{piece(s2)}, More: true}); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := List(dir); len(files) != 3002 {
+		t.Fatalf("the old chain went before the new one had all arrived: %d files", len(files))
+	}
+	if err := m.Take(Answer{Send: []Piece{piece(f(0, 4001, 4001, 1))}}); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := List(dir)
+	if want := []File{f(0, 4001, 4001, 1), s2}; !reflect.DeepEqual(files, want) {
+		t.Fatalf("the mirror holds %v, want %v", files, want)
+	}
+	if at, _ := m.At(); at.Upto != 4001 || *at.Snapshot != s2 {
+		t.Fatalf("the mirror says it is at %v", at)
 	}
 }
 
@@ -93,7 +139,7 @@ func TestAMirrorRestoresFromItsSnapshotAndChainAndFoldsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Stop() }()
-	if ans, err := Changes(Dir(dir), nil, nil, 1); err != nil || !strings.HasPrefix(ans.Board, "b1 ") {
+	if ans, err := Changes(Dir(dir), At{}, 1); err != nil || !strings.HasPrefix(ans.Board, "b1 ") {
 		t.Fatalf("the copy says it is of %q, want the board and when its folder was begun: %v", ans.Board, err)
 	}
 	mirror := filepath.Join(t.TempDir(), "board-copy")
@@ -151,7 +197,7 @@ func TestAMirrorRestoresFromItsSnapshotAndChainAndFoldsThem(t *testing.T) {
 	if sent := catchUp(write("then", 200)); len(sent) == 0 || anyIn(sent, "ltx/9/") || overlap(sent) {
 		t.Fatalf("a mirror holding the snapshot pulled %v", sent)
 	}
-	if err := Fold(mirror); err != nil {
+	if err := (&Mirror{Dir: mirror}).Fold(); err != nil {
 		t.Fatal(err)
 	}
 	files, _ := List(mirror)

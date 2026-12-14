@@ -2311,19 +2311,24 @@
    "x-app-cache": false
   },
   {
-   "name": "node.copy.files",
+   "name": "node.copy.pull",
    "summary": "A runner pulls what its copy of the board lacks.",
    "paramStructure": "by-name",
    "params": [
     {
-     "name": "have",
+     "name": "snapshot",
      "required": false,
      "schema": {
-      "type": "array",
-      "items": {
-       "type": "object"
-      },
-      "description": "The whole files its copy holds: {path, size}."
+      "type": "object",
+      "description": "The snapshot its copy restores from: {path, size}; none before its first has arrived."
+     }
+    },
+    {
+     "name": "upto",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The last transaction its snapshot and the changes after it restore to."
      }
     },
     {
@@ -2350,13 +2355,6 @@
        },
        "description": "Pieces of the files it lacks, at most 512 KiB of data in all: {path, size, offset, data}; a file's last piece carries its sha256 sum, which the runner checks before it renames the file in."
       },
-      "gone": {
-       "type": "array",
-       "items": {
-        "type": "string"
-       },
-       "description": "Paths the master's copy no longer has; given only with more false, so a runner never drops a file before what replaces it has arrived."
-      },
       "more": {
        "type": "boolean",
        "description": "More data waits: pull again."
@@ -2364,7 +2362,6 @@
      },
      "required": [
       "send",
-      "gone",
       "more"
      ]
     }

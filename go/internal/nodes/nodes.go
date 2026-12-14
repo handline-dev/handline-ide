@@ -46,7 +46,7 @@ type Registry struct {
 	Transcript func(agent, session string, at int64, rows []transcript.Row)
 	// Tokens, when set, counts the calls runner node read from one of its accounts' transcripts (node.tokens), as usage.Call in JSON.
 	Tokens func(node, account string, calls json.RawMessage) error
-	// Copy, when set, is the board's copy the owner's runners mirror (node.copy.files).
+	// Copy, when set, is the board's copy the owner's runners mirror (node.copy.pull).
 	Copy *Copy
 	// AccountFor, when set, is the board's account for email, "" for none; with a person, one kept for them is made, named after name (a
 	// runner's folder), when none is. A runner's account folder is that account, its usage counted and its sessions chosen as it. Unset,
@@ -724,7 +724,7 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 	}})
 	s.Register("node.heartbeat", rpc.Method{Handler: r.heartbeat})
 	s.Register("node.launch", rpc.Method{Waits: true, Handler: r.launch})
-	s.Register("node.copy.files", rpc.Method{Handler: r.copyFiles})
+	s.Register("node.copy.pull", rpc.Method{Handler: r.copyPull})
 	s.Register("node.build.read", rpc.Method{Handler: r.buildRead})
 	s.Register("node.agent_files", rpc.Method{Waits: true, Handler: r.agentFiles})
 	s.Register("node.turn", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {

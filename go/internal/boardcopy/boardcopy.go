@@ -218,21 +218,17 @@ func List(dir string) ([]File, error) {
 	return out, err
 }
 
-// Answer is what one pull sends a mirror: the pieces of the files it lacks, and once nothing is left to send, the paths it holds that
-// it no longer needs (Gone). More is what is left for the next pull; Current says the mirror then holds every change the copy has;
-// Board is the copy's marker, which the mirror keeps (Adopt).
+// Answer is what one pull sends a mirror: the pieces of the files it lacks. More is what is left for the next pull; Current says the
+// mirror then holds every change the copy has; Board is the copy's marker, which the mirror keeps (Adopt).
 type Answer struct {
-	Send    []Piece  `json:"send"`
-	Gone    []string `json:"gone"`
-	More    bool     `json:"more"`
-	Current bool     `json:"-"`
-	Board   string   `json:"board,omitempty"`
+	Send    []Piece `json:"send"`
+	More    bool    `json:"more"`
+	Current bool    `json:"-"`
+	Board   string  `json:"board,omitempty"`
 }
 
-// Changes is what a mirror holding have (whole files) and parts (files it has the first bytes of) lacks of the copy in dir, up to limit
-// bytes in all: the files plan picks, in its order. Gone comes only once every piece has been sent, so a mirror never drops a file
-// before what replaces it has arrived.
-func Changes(dir string, have, parts []File, limit int64) (Answer, error) {
+// Changes is what a mirror at at lacks of the copy in dir, up to limit bytes in all: the files plan picks, in its order.
+func Changes(dir string, at At, limit int64) (Answer, error) {
 	files, err := List(dir)
 	if err != nil {
 		return Answer{}, err
@@ -241,11 +237,8 @@ func Changes(dir string, have, parts []File, limit int64) (Answer, error) {
 	if b, err := os.ReadFile(filepath.Join(dir, marker)); err == nil {
 		ans.Board = string(b)
 	}
-	held, part := map[string]bool{}, map[string]int64{}
-	for _, f := range have {
-		held[f.Path] = true
-	}
-	for _, f := range parts {
+	part := map[string]int64{}
+	for _, f := range at.Parts {
 		part[f.Path] = f.Size
 	}
 	from := func(l link) int64 {
@@ -254,23 +247,22 @@ func Changes(dir string, have, parts []File, limit int64) (Answer, error) {
 		}
 		return 0
 	}
-	left := func(l link) int64 {
-		if held[l.Path] {
-			return 0
+	left := func(l link) int64 { return l.Size - from(l) }
+	var base *link
+	if at.Snapshot != nil {
+		if l, ok := parse(*at.Snapshot); ok && l.snapshot() {
+			base = &l
 		}
-		return l.Size - from(l)
 	}
-	want, end, reach := plan(files, have, left)
-	keep := map[string]bool{}
+	want, end, reach := plan(files, base, at.Upto, left)
 	var size int64
 	for _, l := range want {
-		keep[l.Path] = true
-		if held[l.Path] {
+		if base != nil && l.Path == base.Path {
 			continue
 		}
 		if size >= limit {
 			ans.More = true
-			continue
+			break
 		}
 		p, err := piece(dir, l.File, from(l), limit-size)
 		if errors.Is(err, fs.ErrNotExist) { // compacted away meanwhile: the next pull plans again, and nothing after it leaves a gap
@@ -286,22 +278,11 @@ func Changes(dir string, have, parts []File, limit int64) (Answer, error) {
 			ans.More = true
 		}
 	}
-	if !ans.More {
-		for _, f := range have {
-			if !keep[f.Path] {
-				ans.Gone = append(ans.Gone, f.Path)
-			}
-		}
-		sort.Strings(ans.Gone)
-		if n := max(int((limit-size)/entryCost), 1); len(ans.Gone) > n { // the rest in the next answer: nothing is left to send by then
-			ans.Gone, ans.More = ans.Gone[:n], true
-		}
-	}
-	ans.Current = len(ans.Send) == 0 && len(ans.Gone) == 0 && end >= reach
+	ans.Current = len(ans.Send) == 0 && end >= reach
 	return ans, nil
 }
 
-// entryCost is what an answer spends on one piece or one gone path beyond its data, counted against the answer's bytes.
+// entryCost is what an answer spends on one piece beyond its data, counted against the answer's bytes.
 const entryCost = 256
 
 // piece reads up to n bytes of f from off, with the file's sum when they reach its end.
@@ -360,9 +341,8 @@ func Parts(dir string) ([]File, error) {
 }
 
 // Apply writes what a pull sent into dir: each piece into the file's .part at its offset, and a file whose last piece came, checked
-// against its sum, synced and renamed in, so no partial file is ever under its own name; then the gone ones are removed. A path that
-// leaves dir is refused.
-func Apply(dir string, send []Piece, gone []string) error {
+// against its sum, synced and renamed in, so no partial file is ever under its own name. A path that leaves dir is refused.
+func Apply(dir string, send []Piece) error {
 	for _, p := range send {
 		dest, err := inside(dir, p.Path)
 		if err != nil {
@@ -394,15 +374,6 @@ func Apply(dir string, send []Piece, gone []string) error {
 			if err := os.Rename(dest+partSuffix, dest); err != nil {
 				return err
 			}
-		}
-	}
-	for _, g := range gone {
-		p, err := inside(dir, g)
-		if err != nil {
-			return err
-		}
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
 		}
 	}
 	return nil
@@ -442,28 +413,4 @@ func Restore(dir, dest string) error {
 	opt := litestream.NewRestoreOptions()
 	opt.OutputPath = dest
 	return rep.Restore(context.Background(), opt)
-}
-
-// DropParts removes the files dir was receiving that are not among sent: their sources are gone from the copy, so they never finish.
-func DropParts(dir string, sent []Piece) error {
-	parts, err := Parts(dir)
-	if err != nil {
-		return err
-	}
-	still := map[string]bool{}
-	for _, p := range sent {
-		still[p.Path] = true
-	}
-	for _, f := range parts {
-		if !still[f.Path] {
-			p, err := inside(dir, f.Path)
-			if err != nil {
-				return err
-			}
-			if err := os.Remove(p + partSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-		}
-	}
-	return nil
 }

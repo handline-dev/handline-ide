@@ -109,95 +109,64 @@ func chain(from uint64, ls []link, cost func(link) int64) (end uint64, run []lin
 
 func size(l link) int64 { return l.Size }
 
-// Upto is the last transaction a copy holding files restores to: its newest snapshot and the changes after it that follow on.
-func Upto(files []File) uint64 {
-	ls := links(files)
-	base, ok := newest(ls)
-	if !ok {
-		return 0
-	}
-	end, _, _ := chain(base.max, ls, size)
-	return end
-}
-
-// plan is the files a mirror holding have should hold of the copy dir lists as files, in the order to send them: a snapshot, then the
-// change files after it that reach the copy's last transaction for the fewest bytes still to send (left). It starts from the mirror's
-// own snapshot while that reaches as far for no more bytes, so a mirror that keeps up pulls only the changes it lacks, from whichever
-// level spans them in fewest bytes, and never a file whose changes it already holds; it starts from the copy's newest snapshot when
-// the mirror has none, or when the changes after its own are no longer all kept here. reach is the copy's last transaction.
-func plan(files, have []File, left func(link) int64) (want []link, end, reach uint64) {
-	ours, held := links(files), links(have)
-	pool := ours
-	on := map[string]bool{}
+// plan is the files of the copy dir lists as files a mirror at base (its snapshot, nil with none) and upto (the last transaction it
+// holds) should hold, in the order to send them: a snapshot, then the change files after it that reach the copy's last transaction for
+// the fewest bytes still to send (left). It keeps the mirror's own snapshot while the changes after upto reach as far from it for no
+// more bytes, so a mirror that keeps up pulls only the changes it lacks, from whichever level spans them in fewest bytes; it starts
+// from the copy's newest snapshot when the mirror has none, or when the changes after upto are no longer all kept here. reach is the
+// copy's last transaction.
+func plan(files []File, base *link, upto uint64, left func(link) int64) (want []link, end, reach uint64) {
+	ours := links(files)
 	for _, l := range ours {
-		on[l.Path] = true
 		reach = max(reach, l.max)
 	}
-	for _, l := range held {
-		if !on[l.Path] && !l.snapshot() { // changes the copy here dropped that the mirror still holds
-			pool = append(pool, l)
-		}
-	}
-	base, hasBase := newest(held)
 	snap, hasSnap := newest(ours)
-	if hasBase {
-		end, run, cost := chain(base.max, pool, left)
+	if base != nil {
+		end, run, cost := chain(max(upto, base.max), ours, left)
 		if !hasSnap || snap.Path == base.Path {
-			return append([]link{base}, run...), end, reach
+			return append([]link{*base}, run...), end, reach
 		}
-		endB, runB, costB := chain(snap.max, pool, left)
+		endB, runB, costB := chain(snap.max, ours, left)
 		if end > endB || end == endB && cost <= costB+left(snap) {
-			return append([]link{base}, run...), end, reach
+			return append([]link{*base}, run...), end, reach
 		}
 		return append([]link{snap}, runB...), endB, reach
 	}
 	if !hasSnap {
 		return nil, 0, reach
 	}
-	end, run, _ := chain(snap.max, pool, left)
+	end, run, _ := chain(snap.max, ours, left)
 	return append([]link{snap}, run...), end, reach
 }
 
-// foldTmp is where Fold writes the snapshot it makes until it is whole.
+// foldTmp is where fold writes the snapshot it makes until it is whole.
 const foldTmp = "fold.tmp"
 
-// Fold makes the mirror in dir hold one snapshot again once the changes after its snapshot are as large as the snapshot: the two
-// compacted into a snapshot as of the last change, as a restore would compact them, and then the files it replaces removed. A mirror
-// that follows the board for days so holds about two snapshots at most, and never pulls a new one for it.
-func Fold(dir string) error {
-	files, err := List(dir)
-	if err != nil {
-		return err
-	}
-	ls := links(files)
-	base, ok := newest(ls)
-	if !ok {
-		return nil
-	}
-	end, run, total := chain(base.max, ls, size)
-	if len(run) == 0 || total < base.Size {
-		return nil
-	}
+// fold compacts base and the changes run after it into one snapshot as of the last change, as a restore would compact them, and then
+// removes the files it replaces: a mirror that follows the board for days so holds about two snapshots at most, and never pulls a new
+// one for it. It answers the snapshot it made.
+func fold(dir string, base link, run []link) (link, error) {
+	end := run[len(run)-1].max
 	ins := append([]link{base}, run...)
 	var rdrs []io.Reader
 	for _, l := range ins {
 		f, err := os.Open(filepath.Join(dir, filepath.FromSlash(l.Path)))
 		if err != nil {
-			return err
+			return link{}, err
 		}
 		defer f.Close()
 		rdrs = append(rdrs, f)
 	}
 	last, replay, err := ltx.PeekHeader(rdrs[len(rdrs)-1]) // the fold takes its checksums as the last change has them, as a restore does
 	if err != nil {
-		return err
+		return link{}, err
 	}
 	rdrs[len(rdrs)-1] = replay
 	level := filepath.Join(dir, "ltx", strconv.Itoa(litestream.SnapshotLevel))
 	tmp := filepath.Join(level, foldTmp)
 	out, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
-		return err
+		return link{}, err
 	}
 	defer os.Remove(tmp)
 	c, err := ltx.NewCompactor(out, rdrs)
@@ -210,19 +179,25 @@ func Fold(dir string) error {
 	if err == nil {
 		err = out.Sync()
 	}
+	var info os.FileInfo
+	if err == nil {
+		info, err = out.Stat()
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("board copy: folding the mirror: %w", err)
+		return link{}, fmt.Errorf("board copy: folding the mirror: %w", err)
 	}
-	if err := os.Rename(tmp, filepath.Join(level, ltx.FormatFilename(ltx.TXID(base.min), ltx.TXID(end)))); err != nil {
-		return err
+	name := ltx.FormatFilename(ltx.TXID(base.min), ltx.TXID(end))
+	if err := os.Rename(tmp, filepath.Join(level, name)); err != nil {
+		return link{}, err
 	}
 	for _, l := range ins {
 		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(l.Path))); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return link{}, err
 		}
 	}
-	return nil
+	folded, _ := parse(File{Path: "ltx/" + strconv.Itoa(litestream.SnapshotLevel) + "/" + name, Size: info.Size()})
+	return folded, nil
 }

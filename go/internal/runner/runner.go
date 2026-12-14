@@ -149,8 +149,9 @@ type Runner struct {
 	rescueFails map[string]int
 	stop        chan struct{}
 	once        sync.Once
-	pulling     sync.Mutex // held by Pull
-	leading     bool       // node.promote makes this machine the master: no pull writes into the copy (under pulling)
+	pulling     sync.Mutex       // held by Pull
+	copy        boardcopy.Mirror // this machine's copy of the board as Pull keeps it (under pulling)
+	leading     bool             // node.promote makes this machine the master: no pull writes into the copy (under pulling)
 	promoting   atomic.Bool
 	promoted    chan struct{}
 	promoteOnce sync.Once
@@ -1342,22 +1343,24 @@ func (r *Runner) Pull() error {
 	r.pulling.Lock()
 	defer r.pulling.Unlock()
 	dir := boardcopy.Dir(r.cfg.Home)
+	r.copy.Dir = dir
 	for {
 		l, relayed := r.linkedHow()
 		if l == nil || relayed || r.leading {
 			return nil
 		}
-		have, err := boardcopy.List(dir)
+		at, err := r.copy.At()
 		if err != nil {
 			return err
 		}
-		parts, err := boardcopy.Parts(dir)
-		if err != nil {
-			return err
+		pos := map[string]any{"upto": at.Upto, "parts": at.Parts}
+		if at.Snapshot != nil {
+			pos["snapshot"] = at.Snapshot
 		}
-		got, err := l.Call("node.copy.files", map[string]any{"have": have, "parts": parts}, hlclient.Quick)
+		got, err := l.Call("node.copy.pull", pos, hlclient.Quick)
 		var refused *rpc.Error
 		if errors.As(err, &refused) && refused.Data["gate"] == "owner" { // only the owner's machines keep one
+			r.copy.Forget()
 			return os.RemoveAll(dir)
 		}
 		if errors.As(err, &refused) && refused.Data["gate"] == "relay" { // the link went over the relay meanwhile
@@ -1375,19 +1378,17 @@ func (r *Runner) Pull() error {
 			return err
 		}
 		if cleared, err := boardcopy.Adopt(dir, res.Board); err != nil || cleared { // what it answered was for files no longer here
+			r.copy.Forget()
 			if err != nil {
 				return err
 			}
 			continue
 		}
-		if err := boardcopy.Apply(dir, res.Send, res.Gone); err != nil {
+		if err := r.copy.Take(res); err != nil {
 			return err
 		}
-		if !res.More { // nothing more is coming: a file still half here will not be
-			if err := boardcopy.DropParts(dir, res.Send); err != nil {
-				return err
-			}
-			return boardcopy.Fold(dir)
+		if !res.More {
+			return nil
 		}
 	}
 }

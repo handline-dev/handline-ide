@@ -55,7 +55,7 @@ func TestTheBoardsCopyMirrorsAndRestores(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	t.Logf("restored in %s", time.Since(start).Round(100*time.Millisecond))
-	if err := Apply(mirror, []Piece{{Path: "../out", Size: 1, Data: []byte("x"), Sum: "x"}}, nil); err == nil {
+	if err := Apply(mirror, []Piece{{Path: "../out", Size: 1, Data: []byte("x"), Sum: "x"}}); err == nil {
 		t.Fatal("a path out of the copy was written")
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(mirror), "out")); err == nil {
@@ -120,23 +120,17 @@ func TestUnderAWriteLoopTheCopyStaysCloseAndWhole(t *testing.T) {
 // paths of the files sent.
 func pull(t *testing.T, from, to string, chunk int64) (sent []string) {
 	t.Helper()
+	m := &Mirror{Dir: to}
 	for {
-		have, err := List(to)
+		at, err := m.At()
 		if err != nil {
 			t.Fatal(err)
 		}
-		parts, err := Parts(to)
+		ans, err := Changes(from, at, chunk)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ans, err := Changes(from, have, parts, chunk)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ans.More && len(ans.Gone) > 0 {
-			t.Fatal("gone was answered while more was still to come")
-		}
-		if err := Apply(to, ans.Send, ans.Gone); err != nil {
+		if err := m.Take(ans); err != nil {
 			t.Fatal(err)
 		}
 		for _, p := range ans.Send {
@@ -164,12 +158,11 @@ func TestAFileArrivesInPiecesAndWholeOrNotAtAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(to, "old.ltx"), []byte("old"), 0o600)
-	have, _ := List(to)
-	ans, err := Changes(from, have, nil, 1<<20)
-	if err != nil || !ans.More || len(ans.Gone) != 0 || len(ans.Send) != 1 || len(ans.Send[0].Data) != 1<<20 {
-		t.Fatalf("first answer: %d pieces, gone %v, more %v, %v", len(ans.Send), ans.Gone, ans.More, err)
+	ans, err := Changes(from, At{}, 1<<20)
+	if err != nil || !ans.More || len(ans.Send) != 1 || len(ans.Send[0].Data) != 1<<20 {
+		t.Fatalf("first answer: %d pieces, more %v, %v", len(ans.Send), ans.More, err)
 	}
-	if err := Apply(to, ans.Send, ans.Gone); err != nil {
+	if err := Apply(to, ans.Send); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(to, snap)); err == nil {
@@ -184,7 +177,7 @@ func TestAFileArrivesInPiecesAndWholeOrNotAtAll(t *testing.T) {
 		t.Fatal("a file the source dropped is still there")
 	}
 	bad := []Piece{{Path: "x.ltx", Size: 3, Data: []byte("abc"), Sum: "00"}}
-	if err := Apply(to, bad, nil); err == nil {
+	if err := Apply(to, bad); err == nil {
 		t.Fatal("a file that does not match its sum was taken")
 	}
 	if _, err := os.Stat(filepath.Join(to, "x.ltx")); err == nil {
@@ -221,7 +214,11 @@ func TestACopyIsOnlyEverOfItsOwnBoard(t *testing.T) {
 	}
 	mirror := t.TempDir()
 	os.WriteFile(filepath.Join(mirror, "gone.ltx"+partSuffix), []byte("half"), 0o600)
-	if err := DropParts(mirror, nil); err != nil {
+	m := &Mirror{Dir: mirror}
+	if _, err := m.At(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Take(Answer{}); err != nil {
 		t.Fatal(err)
 	}
 	if parts, _ := Parts(mirror); len(parts) != 0 {
