@@ -202,7 +202,9 @@ type Load struct {
 	Burn    *float64 // percent of the shortest window per second (Costs.Burn); nil unknown
 	// Starts is what the starts placed on it since its reading cost, points of its 5-hour window: the reading cannot show them yet.
 	Starts float64
-	Costs  *Costs
+	// USDPerH is what the agents working on it spend, dollars per hour of work (Costs.USDPerMin).
+	USDPerH float64
+	Costs   *Costs
 }
 
 // HoldDroppedKind lets go a slot held for a start that will not happen (workrows.HoldDroppedKind).
@@ -294,13 +296,15 @@ func (e *Env) ReadAll(q db.Q, exclude string) (map[string]*Load, error) {
 	out := map[string]*Load{}
 	for _, a := range paths.ListAccounts(e.Home) {
 		var on []string
-		var starts float64
+		var starts, usdPerH float64
 		read := e.Read(a).CollectedAt
 		for _, w := range by[a] {
 			if w.Agent == exclude {
 				continue
 			}
 			on = append(on, w.Agent)
+			usd, _, _ := costs.USDPerMin(w.Agent)
+			usdPerH += usd * 60
 			if read != nil && w.Started > *read {
 				pts, err := placedStartPts(q, costs, a, w.Agent, w.Started)
 				if err != nil {
@@ -309,7 +313,7 @@ func (e *Env) ReadAll(q db.Q, exclude string) (map[string]*Load, error) {
 				starts += pts
 			}
 		}
-		l := &Load{Account: a, Active: len(on), Starts: starts, Costs: costs}
+		l := &Load{Account: a, Active: len(on), Starts: starts, USDPerH: usdPerH, Costs: costs}
 		if b, ok := costs.Burn(a, on); ok {
 			l.Burn = &b
 		}

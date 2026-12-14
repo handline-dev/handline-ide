@@ -76,21 +76,18 @@ type fakeUsage struct {
 	active  map[string]int // agents mid-turn by account, over others
 	midTurn []string       // the agents MidTurn names
 	head    map[string]float64
-	urgent  map[string]float64 // Urgency by account; unlisted is unknown
-	reasons []usage.Reason     // PickReasons
-	manual  bool               // account_split manual
-	unfit   map[string]int     // StartFit: room of each account that does not fit
-	asked   *[]string          // the candidates PickAccount was given
-	names   map[string]string  // Label by account; unlisted is its key
-	refuse  map[string]bool    // accounts the pick refuses whatever their wall (a stale or unknown reading)
+	stand   map[string]usage.Standing // Standing by account; unlisted has no gap
+	reasons []usage.Reason            // PickReasons
+	manual  bool                      // account_split manual
+	unfit   map[string]bool           // StartFit: the accounts that do not fit
+	asked   *[]string                 // the candidates PickAccount was given
+	names   map[string]string         // Label by account; unlisted is its key
+	refuse  map[string]bool           // accounts the pick refuses whatever their wall (a stale or unknown reading)
 }
 
 func (u fakeUsage) ManualSplit() bool { return u.manual }
 
-func (u fakeUsage) Urgency(acct string) (float64, bool) {
-	v, ok := u.urgent[acct]
-	return v, ok
-}
+func (u fakeUsage) Standing(acct, _ string) usage.Standing { return u.stand[acct] }
 func (u fakeUsage) Headroom(acct string) (float64, bool) {
 	h, ok := u.head[acct]
 	return h, ok
@@ -106,12 +103,12 @@ func (u fakeUsage) ActiveOn(_ db.Q, acct, agent string) (int, error) {
 	return u.others + u.active[acct], nil
 }
 
-// StartFit: an account listed in unfit does not fit, with its room; any other fits.
-func (u fakeUsage) StartFit(acct, _ string) (string, int) {
-	if r, ok := u.unfit[acct]; ok {
-		return "unfit", r
+// StartFit: an account listed in unfit does not fit; any other fits.
+func (u fakeUsage) StartFit(acct, _ string) string {
+	if u.unfit[acct] {
+		return "unfit"
 	}
-	return "", 100
+	return ""
 }
 
 func (u fakeUsage) Read(acct string) AccountStatus {
@@ -140,7 +137,7 @@ func (u fakeUsage) PickAccount(c []string, a string) string {
 		return u.pick
 	}
 	for _, acct := range c {
-		if unfit, _ := u.StartFit(acct, a); unfit == "" && u.Admit(acct, a, "").Fits {
+		if u.StartFit(acct, a) == "" && u.Admit(acct, a, "").Fits {
 			return acct
 		}
 	}
@@ -861,18 +858,24 @@ func TestAUsageMoveGoesOnlyWhereANewStartFitsAndAColdRepickNeedsAClearGain(t *te
 	if err := db.SetAgentState(r.l.Q, "ann", states.Idle, 0, ""); err != nil {
 		t.Fatal(err)
 	}
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "a", unfit: map[string]int{"a": 20}}
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "a", unfit: map[string]bool{"a": true}}
 	if got, _ := r.l.Place("ann", nil, ForTheDaemon); got != "a" {
 		t.Errorf("a start goes where the pick says: %q", got)
 	}
 	if got, why := r.l.PlaceFit("ann", nil); got != "" || !strings.Contains(why, "a: unfit") {
 		t.Errorf("a usage move with none that fits goes nowhere: %q %q", got, why)
 	}
-	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, urgent: map[string]float64{"a": 1.0, "b": 1.4, "c": 1.6}}
-	for to, want := range map[string]bool{"b": false, "c": true, "x": true} {
-		if got := r.l.WorthRepick("a", to); got != want {
-			t.Errorf("a cold wake on a, offered %s: %v, want %v", to, got, want)
+	// A cold wake on the Ultra, whose week still needs $2 an hour: a Pro is worth it only RepickGain dollars an hour ahead.
+	gap := func(usd float64) usage.Standing { return usage.Standing{Gap: usd, Known: true} }
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, stand: map[string]usage.Standing{
+		"eha": gap(2), "near": gap(2 + usage.RepickGain - 0.1), "ahead": gap(2 + usage.RepickGain), "bare": {}}}
+	for to, want := range map[string]bool{"near": false, "ahead": true, "bare": false} {
+		if got := r.l.WorthRepick("ann", "eha", to); got != want {
+			t.Errorf("a cold wake on eha, offered %s: %v, want %v", to, got, want)
 		}
+	}
+	if !r.l.WorthRepick("ann", "bare", "eha") {
+		t.Error("a wake on an account with no gap goes where the pick says")
 	}
 }
 

@@ -1,9 +1,11 @@
 package lifecycle
 
 import (
+	"math"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -12,9 +14,12 @@ type usageLaunch struct {
 	fakeLaunch
 	st    map[string]AccountStatus
 	names map[string]string
+	stand map[string]usage.Standing
 }
 
 func (l usageLaunch) AccountUsage(acct string) AccountStatus { return l.st[acct] }
+
+func (l usageLaunch) Standing(_, acct string) usage.Standing { return l.stand[acct] }
 
 func (l usageLaunch) AccountLabel(acct string) string {
 	if n, ok := l.names[acct]; ok {
@@ -33,7 +38,8 @@ func TestEachMoveSaysWhyWithItsNumbers(t *testing.T) {
 		"delta":  {ShortTrusted: pct(82), LongTrusted: pct(40), ShortLabel: "5h", LongLabel: "7d", ShortReset: eleven, LongReset: week},
 		"walled": {ShortTrusted: pct(100), LongTrusted: pct(99), ShortLabel: "5h", LongLabel: "7d", ShortReset: eleven, LongReset: week},
 		"spent":  {ShortTrusted: pct(30), LongTrusted: pct(98), ShortLabel: "5h", LongLabel: "7d", ShortReset: eleven, LongReset: week},
-	}}}
+	}, stand: map[string]usage.Standing{"ultra": {Gap: 13.9, Known: true, RunwayS: 7200}, "delta": {Gap: 3.1, Known: true, RunwayS: 1800},
+		"spent": {Gap: -2, Known: true, RunwayS: math.Inf(1)}}}}
 	for _, c := range []struct{ trigger, from, want string }{
 		{"forced", "delta", "You moved it."},
 		{"usage", "walled", "walled's 5-hour window was at 100% (resets 11:00)."},
@@ -49,8 +55,20 @@ func TestEachMoveSaysWhyWithItsNumbers(t *testing.T) {
 			t.Errorf("%s off %s: %q, want %q", c.trigger, c.from, got, c.want)
 		}
 	}
-	if got := m.repickReason("spent"); got != "Its prompt cache had expired, so it moved to spent, whose week resets sooner (98% used, resets 11-24 09:30)." {
+	if got := m.repickReason("ann", "delta", "ultra"); got != "Its prompt cache had expired, so it moved to ultra, whose week still needs $13.9/h of work to be used by its end against $3.1/h on delta, lasting ~2h00m there." {
 		t.Errorf("repick: %q", got)
+	}
+	if got := m.repickReason("ann", "delta", "spent"); got != "Its prompt cache had expired, so it moved to spent, where it lasts longest." {
+		t.Errorf("repick to no gap: %q", got)
+	}
+	for to, want := range map[string]string{
+		"ultra": " It went to ultra, whose week still needs $13.9/h of work to be used by its end, lasting ~2h00m there.",
+		"delta": " It went to delta, whose week still needs $3.1/h of work to be used by its end, lasting ~30m there.",
+		"spent": " It went to spent, where it lasts longest.",
+	} {
+		if got := m.landedWords("ann", to); got != want {
+			t.Errorf("landed on %s: %q, want %q", to, got, want)
+		}
 	}
 }
 
@@ -61,7 +79,8 @@ func TestAMoveSaysTheAccountsName(t *testing.T) {
 	eleven := time.Date(2026, 11, 21, 11, 0, 0, 0, time.Local).Unix()
 	week := time.Date(2026, 11, 24, 9, 30, 0, 0, time.Local).Unix()
 	st := AccountStatus{ShortTrusted: pct(100), LongTrusted: pct(98), ShortLabel: "5h", LongLabel: "7d", ShortReset: eleven, LongReset: week}
-	m := &Manager{Launch: usageLaunch{st: map[string]AccountStatus{"gamma": st, "delta": st}, names: map[string]string{"gamma": "Work"}}}
+	m := &Manager{Launch: usageLaunch{st: map[string]AccountStatus{"gamma": st, "delta": st}, names: map[string]string{"gamma": "Work"},
+		stand: map[string]usage.Standing{"gamma": {Gap: 8, Known: true, RunwayS: math.Inf(1)}}}}
 	for _, c := range []struct{ trigger, from, want string }{
 		{"usage", "gamma", "Work's 5-hour window was at 100% (resets 11:00)."},
 		{states.EarlyUsageTrigger, "gamma", "Work's weekly limit was at 98%, so it moved before running out (resets 11-24 09:30)."},
@@ -72,7 +91,7 @@ func TestAMoveSaysTheAccountsName(t *testing.T) {
 			t.Errorf("%s off %s: %q, want %q", c.trigger, c.from, got, c.want)
 		}
 	}
-	if got := m.repickReason("gamma"); got != "Its prompt cache had expired, so it moved to Work, whose week resets sooner (98% used, resets 11-24 09:30)." {
+	if got := m.repickReason("ann", "delta", "gamma"); got != "Its prompt cache had expired, so it moved to Work, whose week still needs $8.0/h of work to be used by its end." {
 		t.Errorf("repick: %q", got)
 	}
 	if got := (&Mover{M: m}).OfferWords("gamma"); got != "Work is the closest, and may reach its limit again soon." {

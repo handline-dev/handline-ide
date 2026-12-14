@@ -2,7 +2,9 @@ package lifecycle
 
 import (
 	"fmt"
+	"math"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -71,12 +73,38 @@ func windowWords(label string) string {
 	return label + " window"
 }
 
-// repickReason is a cold wake's move to to (WorthRepick): its prompt cache had expired and to's week resets sooner with more of it unused.
-func (m *Manager) repickReason(to string) string {
-	st := m.Launch.AccountUsage(to)
-	said := ""
-	if st.LongTrusted != nil {
-		said = fmt.Sprintf(" (%d%% used%s)", *st.LongTrusted, resets(&WakeWait{Reset: st.LongReset, IsLong: true}, ", resets %s"))
+// repickReason is agent's cold wake's move from own to to (WorthRepick): its prompt cache had expired and to's week needs more work
+// per hour to be used by its end.
+func (m *Manager) repickReason(agent, own, to string) string {
+	there, here := m.Launch.Standing(agent, to), m.Launch.Standing(agent, own)
+	against := ""
+	if here.Known {
+		against = fmt.Sprintf(" against %s on %s", usage.USDPerH(here.Gap), m.Launch.AccountLabel(own))
 	}
-	return "Its prompt cache had expired, so it moved to " + m.Launch.AccountLabel(to) + ", whose week resets sooner" + said + "."
+	if !there.Known || there.Gap <= 0 {
+		return "Its prompt cache had expired, so it moved to " + m.Launch.AccountLabel(to) + ", where it lasts longest" + lastsWords(there) + "."
+	}
+	return fmt.Sprintf("Its prompt cache had expired, so it moved to %s, whose week still needs %s of work to be used by its end%s%s.",
+		m.Launch.AccountLabel(to), usage.USDPerH(there.Gap), against, lastsWords(there))
+}
+
+// landedWords is where a usage move went and why there, said for a person: the week gap it went to fill, or the runway when no week
+// needs more.
+func (m *Manager) landedWords(agent, to string) string {
+	s := m.Launch.Standing(agent, to)
+	if s.Known && s.Gap > 0 {
+		return fmt.Sprintf(" It went to %s, whose week still needs %s of work to be used by its end%s.", m.name(to), usage.USDPerH(s.Gap), lastsWords(s))
+	}
+	if math.IsInf(s.RunwayS, 1) {
+		return fmt.Sprintf(" It went to %s, where it lasts longest.", m.name(to))
+	}
+	return fmt.Sprintf(" It went to %s, where it lasts longest (%s).", m.name(to), s.RunwayWords())
+}
+
+// lastsWords is how long one more agent lasts on an account, ", lasting ~2h10m there", "" when that cannot be told.
+func lastsWords(s usage.Standing) string {
+	if math.IsInf(s.RunwayS, 1) {
+		return ""
+	}
+	return ", lasting " + s.RunwayWords() + " there"
 }

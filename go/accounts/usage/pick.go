@@ -21,15 +21,9 @@ import (
 var posInf = math.Inf(1)
 
 const (
-	// PaceHysteresis: a pace this close to another's is noise, not a real difference in how far behind two accounts are; ties inside it
-	// fall to account name, which never changes.
-	PaceHysteresis = 0.02
 	// LiveRefreshMaxPerCall caps how many candidates one pick may ask fresh: one success per tick, mirrored as one attempt per call.
 	LiveRefreshMaxPerCall = 1
 )
-
-// confidence breaks a tie between accounts whose deadline and headroom match: a reported 0% is a stronger claim than an inferred one.
-var confidence = map[string]int{"live": 3, "carried": 2, "quiet": 1}
 
 func spanF(secs float64) string {
 	if math.IsInf(secs, 0) || secs > 1e12 {
@@ -163,30 +157,6 @@ func WeekEndsIn(st *AccountStatus, now float64) (float64, bool) {
 		m = math.Min(m, t)
 	}
 	return m - now, true
-}
-
-// LongPace is this account's weekly usage against its weekly timer: its longest window's figure as a multiple of the usage a uniform
-// pace through the week would have reached by now. Below 1 is behind that pace, the "use it or lose it" case. Infinity for a figure or
-// a reset we do not know, or a week already rolled over: never sorted as low usage.
-func LongPace(st *AccountStatus) float64 {
-	week := st.LongTrusted()
-	if week == nil || st.Long.Reset == 0 {
-		return posInf
-	}
-	now := st.NowS()
-	remaining := float64(st.Long.Reset) - now
-	if remaining <= 0 {
-		return posInf
-	}
-	length := float64(st.Long.Minutes * 60)
-	if st.LastWeekFirst && st.SubEnd != 0 && now < st.SubEnd && st.SubEnd < float64(st.Long.Reset) {
-		// The subscription ends inside this week, so the week is the shorter span from its start to that end, with all its allowance
-		// still spendable: the same account sits further behind its pace, and goes first.
-		length = st.SubEnd - (float64(st.Long.Reset) - length)
-		remaining = st.SubEnd - now
-	}
-	elapsed := math.Max(length-remaining, 1.0) / length
-	return float64(*week) / (elapsed * 100)
 }
 
 // AgentBurn is what one more agent costs, percent of the shortest window per second: the measured cost of agent's kind, a typical
@@ -396,15 +366,12 @@ func (e *Env) outrightReason(n string, facts verdict.Account, read func(string) 
 	return Reason{n, why, KindEnded}
 }
 
-func pickReason(st *AccountStatus, ld *Load, lasts *float64, picked bool, agent string) string {
+// pickReason is a candidate's line: its 5-hour window, its week and its standing (gap and runway), tag added.
+func pickReason(st *AccountStatus, ld *Load, lasts *float64, s Standing, tag, agent string) string {
 	week := st.LongTrusted()
 	weekS := "unknown"
 	if week != nil {
 		weekS = fmt.Sprintf("%d%%", *week)
-	}
-	tag := ""
-	if picked {
-		tag = " <- picked"
 	}
 	active := 0
 	if ld != nil {
@@ -420,10 +387,6 @@ func pickReason(st *AccountStatus, ld *Load, lasts *float64, picked bool, agent 
 	if st.Long.Reset != 0 {
 		when = timefmt.Ago(int64(math.Max(0, float64(st.Long.Reset)-st.NowS())))
 	}
-	paceS := "unknown pace"
-	if p := LongPace(st); !math.IsInf(p, 1) {
-		paceS = fmt.Sprintf("%.2fx its weekly pace", p)
-	}
 	// Neither stale case above fired, so the account is live and its trusted figure is there; 0 stands for a fail-closed miss.
 	trusted := 0
 	if t := st.ShortTrusted(); t != nil {
@@ -435,7 +398,7 @@ func pickReason(st *AccountStatus, ld *Load, lasts *float64, picked bool, agent 
 	} else {
 		base = fmt.Sprintf("%s %d%%", st.Short.Label(), trusted)
 	}
-	return fmt.Sprintf("%s; %s %s (resets in %s, %s)", base, st.Long.Label(), weekS, when, paceS) + tag
+	return fmt.Sprintf("%s; %s %s (resets in %s); %s", base, st.Long.Label(), weekS, when, s.Words()) + tag
 }
 
 // PickOpts are what Pick is asked with.
@@ -452,7 +415,8 @@ type PickOpts struct {
 	Vendor      string // which vendor to pick for when no agent names one; Agent wins
 }
 
-// Pick picks the account for one more agent: among the accounts that can take one more agent, the one furthest behind its weekly pace goes first.
+// Pick picks the account for one more agent: among the accounts a start fits on, the largest positive week gap, else the longest runway
+// (compareStanding); with none that fits, the longest runway of the rest.
 // Returns the choice ("" when none can, and the caller must refuse: the fail-closed path) and every account's reason, in candidate
 // order.
 func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
@@ -495,7 +459,7 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 		ld    *Load
 		lasts *float64
 		unfit string // why it is not a first choice for a new start (startUnfit), "" when it is
-		room  int
+		room  int    // points left under its nearer wall: with every account past a line, the runways tie at 0
 	}
 	moveBefore := MoveBeforeOf(e.config())
 	var usable []cand
@@ -577,70 +541,43 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 		// A never-run account has its whole window, more than any account that does not fit.
 		return blank[0], sortedByCandidate(unfitReasons(reasons, rest), names), nil
 	}
-	if len(fit) == 0 {
-		// None fits: the start is not held but goes where the most is left under the wall, the 5-hour window's or the week's.
-		slices.SortStableFunc(rest, func(a, b cand) int { return cmp.Or(cmp.Compare(b.room, a.room), cmp.Compare(a.name, b.name)) })
-		for i, c := range rest {
-			why := c.unfit + fmt.Sprintf("; %d%% left under its wall", c.room)
-			if i == 0 {
-				why += " - no account fits, so the most room <- picked"
-			}
-			reasons = append(reasons, Reason{c.name, why, ""})
-		}
-		return rest[0].name, sortedByCandidate(reasons, names), nil
+	// Each account's standing; an exact tie, as where nothing is measured yet, goes to the fewer agents working there, then to the name,
+	// which never moves.
+	byGap := len(fit) > 0
+	ranked := fit
+	if !byGap {
+		// None fits: the start is not held but goes where it lasts longest before a move line.
+		ranked = rest
+	} else {
+		reasons = unfitReasons(reasons, rest)
 	}
-	reasons = unfitReasons(reasons, rest)
-	usable = fit
-	type keyed struct {
-		cand
-		bucket   float64
-		headroom int
-		conf     int
+	stand := map[string]Standing{}
+	for _, c := range ranked {
+		stand[c.name] = standingOf(c.st, c.ld, c.lasts, o.Agent)
 	}
-	keys := make([]keyed, len(usable))
-	for i, c := range usable {
-		pace := LongPace(c.st)
-		bucket := pace
-		if !math.IsInf(pace, 1) {
-			// A dead zone, not the raw figure; the name is the final tiebreak because it never moves.
-			bucket = math.RoundToEven(pace/PaceHysteresis) * PaceHysteresis
-		}
-		head := 0
-		if h := c.st.ShortHeadroom(); h != nil {
-			head = *h
-		}
-		keys[i] = keyed{c, bucket, -head, -confidence[c.st.ShortSource()]}
-	}
-	sort.SliceStable(keys, func(i, j int) bool {
-		a, b := keys[i], keys[j]
-		switch {
-		case a.bucket != b.bucket:
-			return a.bucket < b.bucket
-		case a.headroom != b.headroom:
-			return a.headroom < b.headroom
-		case a.conf != b.conf:
-			return a.conf < b.conf
-		}
-		return a.name < b.name
+	slices.SortStableFunc(ranked, func(a, b cand) int {
+		return cmp.Or(compareStanding(stand[a.name], stand[b.name], byGap), cmp.Compare(b.room, a.room), cmp.Compare(activeOf(a.ld), activeOf(b.ld)),
+			cmp.Compare(a.name, b.name))
 	})
-	// The week that runs out soonest is spent first; the older key above orders what has no readable week.
-	ranked := make([]Ranked, len(keys))
-	for i, k := range keys {
-		active := 0
-		if k.ld != nil {
-			active = k.ld.Active
+	top := stand[ranked[0].name]
+	for i, c := range ranked {
+		tag := ""
+		switch {
+		case i > 0:
+		case !byGap:
+			tag = " - no account fits, so the longest runway <- picked"
+		case top.Known && top.Gap > 0:
+			tag = " <- picked"
+		default:
+			tag = " - no week gap left, so the longest runway <- picked"
 		}
-		u, known := Urgency(k.st)
-		ranked[i] = Ranked{Name: k.name, Urgency: u, Known: known, Active: active}
+		why := c.unfit + fmt.Sprintf("; %s, %d%% left under its wall", stand[c.name].Words(), c.room) + tag
+		if byGap {
+			why = pickReason(c.st, c.ld, c.lasts, stand[c.name], tag, o.Agent)
+		}
+		reasons = append(reasons, Reason{c.name, why, ""})
 	}
-	if best, ok := BestByUrgency(ranked); ok {
-		sort.SliceStable(keys, func(i, j int) bool { return keys[i].name == best.Name && keys[j].name != best.Name })
-	}
-	picked := keys[0].name
-	for _, k := range keys {
-		reasons = append(reasons, Reason{k.name, pickReason(k.st, k.ld, k.lasts, k.name == picked, o.Agent), ""})
-	}
-	return picked, sortedByCandidate(reasons, names), nil
+	return ranked[0].name, sortedByCandidate(reasons, names), nil
 }
 
 // sortedByCandidate is reasons in the order of names, the candidates.
@@ -696,15 +633,14 @@ func startFill(st *AccountStatus, active int) *int {
 	return &pct
 }
 
-// StartFit is Pick's test of one account for agent's start: why it is not a first choice (startUnfit), "" when it is, and its room
-// under its nearer wall. A move ranks by it as a new start does, so the tick does not move the agent off again at once.
-func (e *Env) StartFit(acct, agent string, ld *Load) (string, int) {
+// StartFit is Pick's test of one account for agent's start: why it is not a first choice (startUnfit), "" when it is. A move goes only
+// where a new start fits, so the tick does not move the agent off again at once.
+func (e *Env) StartFit(acct, agent string, ld *Load) string {
 	st := e.ReadAs(acct, agent)
 	active := 0
 	if ld != nil {
 		active = ld.Active
 	}
-	fill := startFill(st, active)
-	unfit, _ := startUnfit(st, ld, fill, agent, MoveBeforeOf(e.config()))
-	return unfit, room(st, fill)
+	unfit, _ := startUnfit(st, ld, startFill(st, active), agent, MoveBeforeOf(e.config()))
+	return unfit
 }

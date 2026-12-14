@@ -1,0 +1,145 @@
+package usage
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+
+	"github.com/handline/handline/go/data/states"
+)
+
+// The ranking of the accounts a start fits on, in dollars, so a point of a large plan's week weighs what it buys: the account whose
+// week needs the most work per hour to be used by its end, less what its agents spend now, takes the next start; once no week needs
+// more, the start goes where it lasts longest before a move line.
+
+// RepickGain is how many dollars per hour more another account's gap must be for a closed agent to wake there instead of at home: about
+// a third of what a typical agent spends in an hour, and well above what one point of rounding in a large plan's week moves its gap.
+const RepickGain = 5.0
+
+// Standing is where an account stands for one more agent.
+type Standing struct {
+	// Gap is the dollars per hour of work the account must still take to use its week by its end (WeekEndsIn), less what the agents
+	// working on it spend now.
+	Gap float64
+	// Known is whether Gap could be read: a fresh week reading, a week not yet over, and a week factor.
+	Known bool
+	// RunwayS is how long one more agent lasts there, with its start, before the first line agents move off at: the 5-hour window's or
+	// the week's. +Inf when neither can be told.
+	RunwayS float64
+}
+
+// weekGap is Standing.Gap of the account ld is the load of.
+func weekGap(st *AccountStatus, ld *Load) (float64, bool) {
+	used := st.LongTrusted()
+	if used == nil || st.LongSource() == "carried_old" || ld == nil || ld.Costs == nil {
+		return 0, false
+	}
+	f := ld.Costs.factors[ld.Account].Long.USDPerPct
+	if f <= 0 {
+		return 0, false
+	}
+	left, ok := WeekEndsIn(st, st.NowS())
+	if !ok || left <= 0 {
+		return 0, false
+	}
+	return float64(max(0, LongBlock-*used))*f/(left/3600) - ld.USDPerH, true
+}
+
+// weekLastsS is how long the week takes to reach MoveBeforeWeekPct with the agents working there and agent, with what the starts its
+// reading cannot show cost it; ok false where the week or its factor is unknown.
+func weekLastsS(st *AccountStatus, ld *Load, agent string) (float64, bool) {
+	week := st.LongTrusted()
+	if week == nil || ld == nil || ld.Costs == nil {
+		return 0, false
+	}
+	f := ld.Costs.factors[ld.Account]
+	if f.Long.USDPerPct <= 0 {
+		return 0, false
+	}
+	usd, _, _ := ld.Costs.USDPerMin(agent)
+	rate := (ld.USDPerH/60 + usd) / 60 / f.Long.USDPerPct
+	startUSD := ld.Starts * max(0, f.Short.USDPerPct)
+	if tokens := ld.Costs.StartTokens(agent); tokens > 0 {
+		startUSD += ld.Costs.startUSD(agent, tokens)
+	}
+	resetIn := 0.0
+	if st.Long.Reset != 0 {
+		resetIn = float64(st.Long.Reset) - st.NowS()
+	}
+	return LastsS(float64(*week)+startUSD/f.Long.USDPerPct, float64(states.MoveBeforeWeekPct), rate, resetIn), true
+}
+
+// standingOf is the account's Standing for agent; shortLasts is how long its 5-hour window lasts to its line with agent (ShortFit), nil
+// unknown.
+func standingOf(st *AccountStatus, ld *Load, shortLasts *float64, agent string) Standing {
+	s := Standing{RunwayS: posInf}
+	s.Gap, s.Known = weekGap(st, ld)
+	if shortLasts != nil {
+		s.RunwayS = *shortLasts
+	}
+	if w, ok := weekLastsS(st, ld, agent); ok {
+		s.RunwayS = min(s.RunwayS, w)
+	}
+	return s
+}
+
+// compareStanding orders two accounts for a start, the better first: a positive gap, the larger first; then the longer runway; an
+// account whose gap cannot be read after every one whose can. byGap false (no account fits) leaves the gap out but for that last rule.
+func compareStanding(a, b Standing, byGap bool) int {
+	tier := func(s Standing) int {
+		switch {
+		case !s.Known:
+			return 2
+		case byGap && s.Gap > 0:
+			return 0
+		}
+		return 1
+	}
+	if c := cmp.Compare(tier(a), tier(b)); c != 0 {
+		return c
+	}
+	if tier(a) == 0 {
+		return cmp.Compare(b.Gap, a.Gap)
+	}
+	return cmp.Compare(b.RunwayS, a.RunwayS)
+}
+
+// USDPerH is a dollars-per-hour figure in words: "$13.9/h", "-$2.0/h".
+func USDPerH(v float64) string {
+	if v < 0 {
+		return fmt.Sprintf("-$%.1f/h", -v)
+	}
+	return fmt.Sprintf("$%.1f/h", v)
+}
+
+// RunwayWords is how long one more agent lasts, "~2h10m", or "unbounded" when it cannot be told.
+func (s Standing) RunwayWords() string {
+	if math.IsInf(s.RunwayS, 1) {
+		return "unbounded"
+	}
+	return "~" + spanF(s.RunwayS)
+}
+
+// Words is the standing as a pick's reason says it.
+func (s Standing) Words() string {
+	gap := "week gap unknown"
+	if s.Known {
+		gap = "week gap " + USDPerH(s.Gap)
+	}
+	return gap + ", runway " + s.RunwayWords()
+}
+
+// activeOf is how many agents work on the account ld is the load of, 0 for no load.
+func activeOf(ld *Load) int {
+	if ld == nil {
+		return 0
+	}
+	return ld.Active
+}
+
+// Standing is the account's Standing for agent's start, at load ld.
+func (e *Env) Standing(acct, agent string, ld *Load) Standing {
+	st := e.ReadAs(acct, agent)
+	_, lasts := startUnfit(st, ld, startFill(st, activeOf(ld)), agent, MoveBeforeOf(e.config()))
+	return standingOf(st, ld, lasts, agent)
+}

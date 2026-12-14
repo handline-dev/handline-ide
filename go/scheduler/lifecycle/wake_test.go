@@ -343,7 +343,7 @@ func TestAPersonsStartOnAWalledPinnedAccountResumesWhereThereIsRoom(t *testing.T
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["from"] != "a" || p["to"] != "b" ||
-		p["reason"] != "a's 5-hour window was at 99%." {
+		p["reason"] != "a's 5-hour window was at 99%. It went to b, where it lasts longest." {
 		t.Fatalf("%v %v", moved, p)
 	}
 	if last := tm.relaunched[len(tm.relaunched)-1]; !strings.HasSuffix(last, "-- --resume sess-1") {

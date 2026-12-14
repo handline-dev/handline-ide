@@ -9,7 +9,7 @@ import (
 )
 
 // The account-choice scenarios on a fake clock: A (window edges), B (no cap), C (placement order), D (a new start:
-// an account that fits first, else the most room).
+// an account that fits first, else the longest runway).
 // Each case names its group and number. now is moved by hand; nothing sleeps.
 
 // acct is one account's reading as a scenario states it: percents and seconds from the clock to each reset.
@@ -31,6 +31,17 @@ func (a acct) status(now int64) map[string]any {
 	return map[string]any{"collected_at": at, "windows": []any{
 		map[string]any{"minutes": 300, "used_percent": a.short, "resets_at": now + sr, "observed_at": at},
 		map[string]any{"minutes": 10080, "used_percent": a.week, "resets_at": now + wr, "observed_at": at}}}
+}
+
+// costed is a load for each of names at a dollar a point of either window, with the agents working there spending working dollars an
+// hour.
+func costed(working map[string]float64, names ...string) map[string]*Load {
+	c := costsAt(nil, map[string]float64{"*": 1}, names...)
+	out := map[string]*Load{}
+	for _, n := range names {
+		out[n] = &Load{Account: n, Costs: c, USDPerH: working[n]}
+	}
+	return out
 }
 
 // world is a home of accounts and a clock the Env reads.
@@ -127,19 +138,20 @@ func TestScenarioAWindowEdges(t *testing.T) {
 			t.Fatalf("picked %q, alpha: %q, want %q", picked, why["alpha"], want)
 		}
 	})
-	t.Run("A5 a subscription ending before the week resets ends the week; once passed, no urgency", func(t *testing.T) {
+	t.Run("A5 a subscription ending before the week resets ends the week; once passed, no gap", func(t *testing.T) {
 		w := newWorld(t, map[string]acct{"alpha": {week: 40, weekReset: 2 * 86400}})
 		st := w.env.Read("alpha")
 		st.SubEnd = float64(w.now + 3600)
 		if left, ok := WeekEndsIn(st, float64(w.now)); !ok || left != 3600 {
 			t.Fatalf("WeekEndsIn = %v %v, want the end in 3600 s", left, ok)
 		}
-		if u, ok := Urgency(st); !ok || u != 60 {
-			t.Fatalf("Urgency = %v %v, want 60 points over 1 h", u, ok)
+		ld := costed(nil, "alpha")["alpha"]
+		if g, ok := weekGap(st, ld); !ok || g != 60 {
+			t.Fatalf("gap = %v %v, want 60 points at a dollar over 1 h", g, ok)
 		}
 		st.SubEnd = float64(w.now) // the end is this second
-		if u, ok := Urgency(st); ok {
-			t.Fatalf("Urgency = %v, want none once the end has come", u)
+		if g, ok := weekGap(st, ld); ok {
+			t.Fatalf("gap = %v, want none once the end has come", g)
 		}
 	})
 	t.Run("A6 a reading older than its trust window is unknown, not empty", func(t *testing.T) {
@@ -148,11 +160,11 @@ func TestScenarioAWindowEdges(t *testing.T) {
 		if !st.Stale() {
 			t.Fatal("not stale")
 		}
-		if _, ok := Urgency(st); ok {
-			t.Fatal("a stale week is ranked")
+		if _, ok := weekGap(st, costed(nil, "alpha")["alpha"]); ok {
+			t.Fatal("a stale week has a gap")
 		}
-		// Admitted only as the account nobody has run on lately (the idle floor), never as a ranked one; beta, read, wins.
-		picked, why := w.pick([]string{"alpha", "beta"}, nil, "")
+		// Admitted only as the account nobody has run on lately (the idle floor), with no gap; beta, read, wins.
+		picked, why := w.pick([]string{"alpha", "beta"}, costed(nil, "alpha", "beta"), "")
 		if picked != "beta" || !strings.HasSuffix(why["alpha"], "- stale but idle") {
 			t.Fatalf("picked %q, alpha: %q", picked, why["alpha"])
 		}
@@ -201,47 +213,35 @@ func TestScenarioBNoCap(t *testing.T) {
 
 func TestScenarioCOrder(t *testing.T) {
 	// Week points left per hour left: (100 - week) / (weekReset / 3600).
-	t.Run("C1 the more urgent week first", func(t *testing.T) {
+	t.Run("C1 the larger week gap first", func(t *testing.T) {
 		w := newWorld(t, map[string]acct{"slow": {week: 90, weekReset: 10 * 3600}, "fast": {week: 50, weekReset: 10 * 3600}})
-		if picked, why := w.pick([]string{"slow", "fast"}, nil, ""); picked != "fast" { // 5 a hour against 1
+		names := []string{"slow", "fast"}
+		picked, why := w.pick(names, costed(nil, names...), "")
+		if picked != "fast" || !strings.Contains(why["fast"], "week gap $5.0/h") { // $5 an hour against $1
 			t.Fatalf("picked %q %v", picked, why)
 		}
 	})
-	t.Run("C2 inside the band: fewest mid-turn, then more urgent, then name", func(t *testing.T) {
-		w := newWorld(t, map[string]acct{"a": {week: 50, weekReset: 10 * 3600}, "b": {week: 51, weekReset: 10 * 3600},
-			"c": {week: 51, weekReset: 10 * 3600}})
-		busy := map[string]*Load{"a": {Account: "a", Active: 1}}
-		if picked, _ := w.pick([]string{"a", "b", "c"}, busy, ""); picked != "b" { // a is busier; b and c tie, b by name
-			t.Fatalf("fewest mid-turn, then name: picked %q", picked)
-		}
-		if picked, _ := w.pick([]string{"a", "b", "c"}, nil, ""); picked != "a" {
-			t.Fatalf("all idle, a is more urgent: picked %q", picked)
+	t.Run("C2 a gap the agents working there already cover: the next start goes elsewhere", func(t *testing.T) {
+		w := newWorld(t, map[string]acct{"a": {week: 50, weekReset: 10 * 3600}, "b": {week: 70, weekReset: 10 * 3600}})
+		names := []string{"a", "b"}
+		if picked, why := w.pick(names, costed(map[string]float64{"a": 6}, names...), ""); picked != "b" { // -$1 an hour against $3
+			t.Fatalf("picked %q %v", picked, why)
 		}
 	})
-	t.Run("C3 the band edge: 0.01 either side, and the same answer on every tick", func(t *testing.T) {
-		top := 5.0
-		edge := top - max(UrgencyBandAbs, UrgencyBandRel*top)
-		for _, c := range []struct {
-			u    float64
-			want string
-		}{{edge + 0.01, "idle"}, {edge, "idle"}, {edge - 0.01, "top"}} {
-			for range 3 {
-				got, _ := BestByUrgency([]Ranked{{Name: "top", Urgency: top, Known: true, Active: 1}, {Name: "idle", Urgency: c.u, Known: true}})
-				if got.Name != c.want {
-					t.Fatalf("urgency %v against %v: %q, want %q", c.u, top, got.Name, c.want)
-				}
-			}
+	t.Run("C3 no positive gap: the longest runway, then the name", func(t *testing.T) {
+		w := newWorld(t, map[string]acct{"a": {short: 60, week: 50}, "b": {short: 20, week: 50}, "c": {short: 20, week: 50}})
+		names := []string{"a", "b", "c"}
+		picked, why := w.pick(names, costed(map[string]float64{"a": 20, "b": 20, "c": 20}, names...), "")
+		if picked != "b" || !strings.HasSuffix(why["b"], "no week gap left, so the longest runway <- picked") {
+			t.Fatalf("picked %q %v", picked, why)
 		}
 	})
-	t.Run("C4 no urgency anywhere: headroom decides", func(t *testing.T) {
-		w := newWorld(t, map[string]acct{"full": {short: 70}, "room": {short: 20}})
-		for _, n := range []string{"full", "room"} { // no week reset: no urgency, no pace
-			writeStatus(t, w.home, n, map[string]any{"collected_at": w.now, "windows": []any{
-				map[string]any{"minutes": 300, "used_percent": map[string]int{"full": 70, "room": 20}[n], "resets_at": w.now + 3600, "observed_at": w.now},
-				map[string]any{"minutes": 10080, "used_percent": 10, "observed_at": w.now}}})
-		}
-		picked, why := w.pick([]string{"full", "room"}, nil, "")
-		if picked != "room" || !strings.HasPrefix(why["room"], "5h 20%") {
+	t.Run("C4 an account with no week factor ranks after one with, whatever their gaps", func(t *testing.T) {
+		w := newWorld(t, map[string]acct{"bare": {week: 10, weekReset: 3600}, "known": {week: 90}})
+		names := []string{"bare", "known"}
+		loads := costed(map[string]float64{"known": 100}, "known")
+		picked, why := w.pick(names, loads, "")
+		if picked != "known" || !strings.Contains(why["bare"], "week gap unknown") {
 			t.Fatalf("picked %q %v", picked, why)
 		}
 	})
@@ -279,8 +279,8 @@ func TestScenarioE6ATickOnTheResetSecondHasOneAnswer(t *testing.T) {
 	}
 }
 
-// A new start goes to an account that fits (under the move lines, its 5-hour window lasting to its reset with one more agent), the most
-// urgent week first; with none, to the one with the most room under its nearer wall; it waits only when every account is at a wall.
+// A new start goes to an account that fits (under the move lines, its 5-hour window lasting to its reset with one more agent), the largest
+// week gap first; with none, to the one with the longest runway before its line; it waits only when every account is at a wall.
 func TestScenarioDNewStart(t *testing.T) {
 	t.Run("D1 one that fits goes first, though another's week is more urgent", func(t *testing.T) {
 		w := newWorld(t, map[string]acct{"urgent": {short: 90, week: 60, weekReset: 3600}, "calm": {short: 10, week: 10}})
@@ -289,14 +289,23 @@ func TestScenarioDNewStart(t *testing.T) {
 			t.Fatalf("picked %q %v", picked, why)
 		}
 	})
-	t.Run("D2 none fits: the most room under its nearer wall, the 5-hour window's or the week's", func(t *testing.T) {
-		w := newWorld(t, map[string]acct{"five": {short: 95, week: 10}, "week": {short: 10, week: 99}, "both": {short: 92, week: 50}})
-		picked, why := w.pick([]string{"five", "week", "both"}, nil, "")
-		if picked != "both" || !strings.Contains(why["both"], "8% left under its wall - no account fits, so the most room <- picked") {
+	t.Run("D2 none fits: the longest runway before a line, the 5-hour window's or the week's", func(t *testing.T) {
+		w := newWorld(t, map[string]acct{"five": {short: 95, week: 10}, "week": {short: 10, week: 99}, "near": {short: 80, week: 50, shortReset: 4 * 3600}})
+		names := []string{"five", "week", "near"}
+		picked, why := w.pick(names, costed(nil, names...), "")
+		if picked != "near" || !strings.Contains(why["near"], "runway ~13m, 20% left under its wall - no account fits, so the longest runway <- picked") {
 			t.Fatalf("picked %q %v", picked, why)
 		}
 	})
-	t.Run("D3 the same room: by name", func(t *testing.T) {
+	t.Run("D2b every one past a line: the most room under its wall", func(t *testing.T) {
+		w := newWorld(t, map[string]acct{"a": {short: 99, week: 10}, "b": {short: 91, week: 10}})
+		names := []string{"a", "b"}
+		picked, why := w.pick(names, costed(nil, names...), "")
+		if picked != "b" || !strings.Contains(why["b"], "9% left under its wall - no account fits, so the longest runway <- picked") {
+			t.Fatalf("picked %q %v", picked, why)
+		}
+	})
+	t.Run("D3 the same runway and room: by name", func(t *testing.T) {
 		w := newWorld(t, map[string]acct{"b": {short: 95}, "a": {short: 95}})
 		if picked, why := w.pick([]string{"b", "a"}, nil, ""); picked != "a" {
 			t.Fatalf("picked %q %v", picked, why)

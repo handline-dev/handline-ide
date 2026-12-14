@@ -26,10 +26,13 @@ start: it is at its wall, it is past the line where agents move off early
 (`usage_move_before_pct`, 90% of the five-hour window by default), or its five-hour window would not
 last to its reset with one more agent on it.
 
-Among the accounts that can take one more agent, the one furthest behind its weekly pace goes
-first: its unused week, per hour left before the week ends, is spent soonest. Accounts close to
-each other count as equal, and of those the one with the fewest agents mid-turn wins. The pick
-fails closed: an agent whose settings or an account whose reading cannot be read picks nowhere.
+Among the accounts that can take one more agent, the one with the largest week gap goes first: the
+dollars of work per hour its unused week needs to be spent before the week ends, less what the
+agents working there spend now. A point of a large plan's week is worth more dollars than a small
+plan's, so this counts in dollars, not points. When no account has a gap left, the agent goes where
+it lasts longest before a line agents move off at. An account whose week factor is not known yet
+ranks after those whose is. The pick fails closed: an agent whose settings or an account whose
+reading cannot be read picks nowhere.
 
 How fast an account fills is measured, not fixed. The cost of one more agent is its model's
 measured spend, turned into points of that account's window; with no measurements the daemon uses

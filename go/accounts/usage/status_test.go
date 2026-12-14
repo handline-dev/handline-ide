@@ -2,7 +2,6 @@ package usage
 
 import (
 	"encoding/json"
-	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -171,11 +170,6 @@ func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
 	if st.CostUSD != nil {
 		cost = *st.CostUSD
 	}
-	pace := LongPace(st)
-	var paceOut any = pace
-	if math.IsInf(pace, 1) {
-		paceOut = "inf"
-	}
 	var sessionID, modelID any
 	if st.SessionID != "" {
 		sessionID = st.SessionID
@@ -196,8 +190,7 @@ func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
 		"assignable": []any{ok, why}, "assignable_active1": a1, "takes_work": []any{twOK, twWhy},
 		"rolled_over": []any{roOK, roWhy}, "idle_floor": []any{ifOK, ifWhy}, "last_known": st.LastKnown(),
 		"shown_short": []any{ip(shown), mark}, "window_report": st.WindowReport(),
-		"short_headroom": ip(st.ShortHeadroom()),
-		"long_pace":       paceOut,
+		"short_headroom":  ip(st.ShortHeadroom()),
 		"trusted_ctx_pct": ip(st.TrustedCtxPct()), "trusted_ctx_used": trustedUsed, "ctx_pct": ip(st.CtxPct), "ctx_used": ctxUsed,
 		"session_id": sessionID, "model_id": modelID, "cost_usd": cost,
 		"sub_end": subEnd, "last_week_first": st.LastWeekFirst,
