@@ -2,7 +2,6 @@
 // with its node (node.status: On or Off, online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
-import { createStore } from '#src/persist/store.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
 import { useAgents, usePending, useRead, useWrite, why } from '@handline/app-data';
 import { useHello, useThisDevice } from '@handline/app-react';
@@ -298,29 +297,6 @@ export function useAgentDevice(agent: string): { name: string; online: boolean; 
   const at = useAgents().data?.agents.find((a) => a.key === agent)?.node;
   const n = nodes.length > 1 ? nodes.find((x) => x.id === at) : undefined;
   return n ? { name: n.name, online: n.online, since: n.last_seen, push: n.blockers.find((b) => b.kind === 'push')?.text ?? null } : null;
-}
-
-/** A machine whose own board was set aside when a newer master outranked it, and the master now; null when none was. */
-export function useSetAside(): { name: string; since: string; master: string; key: string } | null {
-  const nodes = useRead('node.status', {}).data?.nodes ?? [];
-  const n = nodes.find((x) => x.set_aside);
-  if (!n?.set_aside) return null;
-  return { name: n.name, since: n.set_aside.since, master: nodes.find((x) => x.master)?.name ?? '', key: `${n.id}@${n.set_aside.since}` };
-}
-
-// The set-aside board is told once: the status row shows it until Settings > Devices has shown its note.
-const SEEN = 'set-aside-seen';
-const seen = createStore(read(SEEN, ''));
-export function markSetAsideSeen(key: string): void {
-  if (seen.get() === key) return;
-  write(SEEN, key);
-  seen.set(key);
-}
-/** The set-aside board, while the person has not seen its note. */
-export function useSetAsideUnseen() {
-  const a = useSetAside();
-  const was = seen.useValue();
-  return a && a.key !== was ? a : null;
 }
 
 const FAILED_SEEN = 'update-failed-seen';

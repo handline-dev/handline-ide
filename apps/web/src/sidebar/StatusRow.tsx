@@ -2,7 +2,7 @@
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { shownLeft } from '@handline/app-core/usage';
 import { usePace } from '#src/usage/usePace.ts';
-import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
+import { Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
@@ -12,7 +12,6 @@ import { LoadButton } from '#src/sidebar/LoadButton.tsx';
 import { BackgroundButton } from '#src/sidebar/BackgroundButton.tsx';
 import { ModeSwitch } from '#src/sidebar/ModeSwitch.tsx';
 import { openSettings } from '#src/settings/open.ts';
-import { useSetAsideUnseen } from '#src/settings/data/devices.ts';
 import { useStatusRow, type Level } from '#src/sidebar/status.ts';
 import { ClusterButton } from '#src/sidebar/ClusterButton.tsx';
 import { useConnection, useSelected } from '@handline/app-react';
@@ -82,7 +81,6 @@ export function StatusRow() {
               : `Usage · ${pace}`}
         </button>
       </span>
-      <SetAside />
       <BackgroundButton bar={bar} />
       <LoadButton bar={bar} />
       <KeepAwakeButton s={s} busy={busy} bar={bar} />
@@ -140,22 +138,6 @@ function MasterGone({ name }: { name: string }) {
       <Unplug size={14} className="text-danger" />
       <span className="text-fg">{name ? `Can't reach the master, ${name}` : "Can't reach the master"}</span>
     </span>
-  );
-}
-
-/** A board set aside, until its note in Settings > Devices was seen: a click opens it there. */
-function SetAside() {
-  const a = useSetAsideUnseen();
-  if (!a) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => openSettings({ section: 'devices' })}
-      className="flex shrink-0 items-center gap-1.5 text-fg hover:underline"
-    >
-      <ArchiveX size={14} className="text-warning" />
-      Board set aside
-    </button>
   );
 }
 
