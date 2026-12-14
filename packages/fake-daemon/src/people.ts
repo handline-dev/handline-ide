@@ -1,5 +1,5 @@
 // The fake's people: the owner first, people an owner invites by a link (listed with no name until they join), their roles, a person's own
-// name and handle, and removing one, as the daemon answers people.list and person.*.
+// name, handle and look, and removing one, as the daemon answers people.list and person.*.
 import type { Person } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
@@ -12,6 +12,16 @@ function handleOf(name: string, taken: Set<string>): string {
   let h = base;
   for (let n = 2; taken.has(h); n++) h = `${base}${n}`;
   return h;
+}
+
+/** text as a look, head/top/bottom[/kind]; refused when it has another shape. */
+function lookOf(text: string): NonNullable<Person['look']> {
+  const parts = text.split('/');
+  if ((parts.length !== 3 && parts.length !== 4) || parts.includes('')) {
+    throw badRequest('look must be <head>/<top>/<bottom>[/<kind>]', 'look');
+  }
+  const [head = '', top = '', bottom = '', kind] = parts;
+  return kind ? { head, top, bottom, kind } : { head, top, bottom };
 }
 
 export class FakePeople {
@@ -57,6 +67,14 @@ export class FakePeople {
         me.display_name = name;
         me.handle = handleOf(name, handles);
         return { accepted: true, handle: me.handle };
+      }
+      case 'person.set_look': {
+        const me = this.find(caller);
+        if (!me) throw refused({ gate: 'person', reason: 'no such person' });
+        const text = String(p.look ?? '');
+        if (text === '') delete me.look;
+        else me.look = lookOf(text);
+        return { accepted: true };
       }
       case 'person.set_role': {
         const who = this.find(String(p.person));

@@ -6,7 +6,17 @@ import { SELF_NODE } from '#src/usage.ts';
 
 /** The one person: personal mode. The fake writes the person as human, as the daemon did before keys, so that is their key here. */
 export const OWNER = 'human';
-export const PEOPLE: Person[] = [{ key: OWNER, display_name: 'Founder', handle: null, role: 'owner', removed: false, invited_until: null }];
+export const PEOPLE: Person[] = [
+  {
+    key: OWNER,
+    display_name: 'Founder',
+    handle: null,
+    role: 'owner',
+    removed: false,
+    invited_until: null,
+    look: { head: 'hood', top: 'teal', bottom: 'navy', kind: 'jacket' },
+  },
+];
 
 export const segment = (key: string) => key.split('.')[0];
 

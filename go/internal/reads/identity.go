@@ -64,17 +64,22 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 		view["hired_for"] = it.HiredFor
 	}
 	if l := it.Look; l != nil {
-		look := map[string]any{"head": l.Head, "top": l.Top, "bottom": l.Bottom}
-		if l.Kind != "" {
-			look["kind"] = l.Kind
-		}
-		view["look"] = look
+		view["look"] = lookView(*l)
 	}
+}
+
+// lookView is l as the wire's AgentLook: head, top, bottom, and kind when it is not the sweater.
+func lookView(l team.Look) map[string]any {
+	look := map[string]any{"head": l.Head, "top": l.Top, "bottom": l.Bottom}
+	if l.Kind != "" {
+		look["kind"] = l.Kind
+	}
+	return look
 }
 
 // peopleList is people.list: every person, by key.
 func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
-	rs, err := e.DB.QueryContext(context.Background(), "SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at FROM people ORDER BY id")
+	rs, err := e.DB.QueryContext(context.Background(), "SELECT id, display_name, handle, role, removed_at IS NOT NULL, invite_expires_at, COALESCE(look, '') FROM people ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +91,8 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		var handle sql.NullString
 		var removed bool
 		var invited sql.NullInt64
-		if err := rs.Scan(&id, &name, &handle, &role, &removed, &invited); err != nil {
+		var look string
+		if err := rs.Scan(&id, &name, &handle, &role, &removed, &invited, &look); err != nil {
 			return nil, err
 		}
 		var h, until any
@@ -98,6 +104,9 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		key := actor.Key(actor.Person, id)
 		person := map[string]any{"key": key, "display_name": name, "handle": h, "role": role, "removed": removed, "invited_until": until}
+		if l, ok := team.ParseLook(look); ok {
+			person["look"] = lookView(l)
+		}
 		if until != nil && c.Caller.Allows("owner") {
 			if link := accountsrv.InviteLink(e.Home, key); link != "" {
 				person["invite_link"] = link
