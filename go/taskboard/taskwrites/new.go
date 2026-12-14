@@ -284,11 +284,6 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 			return 0, nil, refusal(why)
 		}
 	}
-	waitsFor, err := heldFor(tx, nil, me, owner)
-	if err != nil {
-		return 0, nil, err
-	}
-	in.Draft = in.Draft || waitsFor != ""
 	unsent := false // queued for a temp: not the owner's current task
 	open := func(rid int64) error {
 		var err error
@@ -394,7 +389,7 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		if err := open(rid); err != nil {
 			return 0, nil, err
 		}
-		return tid, openedAsDraft(tid, owner, waitsFor), nil
+		return tid, &Asked{OK: true, Msg: fmt.Sprintf("a draft: %s is not asked until it is queued (`hl task queue T%d`)", addr.Ref(owner), tid)}, nil
 	}
 	if actor.IsPerson(me) && actor.IsPerson(owner) {
 		// A task one person gives a person is not routed or told: its brief is written as the request any task to a person carries,

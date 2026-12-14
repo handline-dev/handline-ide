@@ -142,11 +142,6 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 	if st == want {
 		return queuedSet{}, refusal(fmt.Sprintf("task T%d is already %s", tid, want))
 	}
-	if queued {
-		if err := heldRefusal(tx, t, by); err != nil {
-			return queuedSet{}, err
-		}
-	}
 	if !queued && !actor.IsPerson(by) {
 		if ready, err := readyNow(tx, tid); err != nil {
 			return queuedSet{}, err

@@ -140,17 +140,13 @@ func (in *handoffIn) onward(tx *sql.Tx, answers []db.LineAnswer) error {
 	return in.store.CarryAll(tx, in.out.h.RID, in.files)
 }
 
-// heldForSteps holds a handoff for a person first, whose pass hands it on with the note alone: an agent's handoff for the task's open
-// later steps, else any handoff to another person's agent that hold_others_tasks holds for its owner (holdForOwner); nil when neither.
+// heldForSteps holds an agent's handoff for the person the task's open later steps are for, whose pass hands it on with the note alone;
+// nil when nothing holds it.
 func (in *handoffIn) heldForSteps(tx *sql.Tx, answers []db.LineAnswer) (*laterHold, error) {
-	var hold *laterHold
-	var err error
-	if !actor.IsPerson(in.me) {
-		hold, err = holdHandoff(tx, in.tell, in.tid, in.me, in.to, in.note(), in.agents)
+	if actor.IsPerson(in.me) {
+		return nil, nil
 	}
-	if err == nil && hold == nil {
-		hold, err = holdForOwner(tx, in.tell, in.tid, in.me, in.to, in.note(), "", in.agents)
-	}
+	hold, err := holdHandoff(tx, in.tell, in.tid, in.me, in.to, in.note(), in.agents)
 	if err != nil || hold == nil {
 		return nil, err
 	}

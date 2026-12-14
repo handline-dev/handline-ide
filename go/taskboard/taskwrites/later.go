@@ -164,11 +164,7 @@ func passHeld(tx *sql.Tx, home string, tell Teller, tid int64, by string, top db
 		if _, _, _, err := db.PopTurn(tx, tid, by, db.TurnPass, "", 0, 0); err != nil {
 			return Popped{}, true, err
 		}
-		agents := paths.ListAgents(home)
-		if hold, err := holdForOwner(tx, tell, tid, top.By, top.PassTo, top.Evidence, by, agents); err != nil || hold != nil {
-			return Popped{Handover: hold.handover(), Asked: &Asked{OK: true}, hold: hold}, true, err // later steps passed: its owner next
-		}
-		h, asked, err := handOff(tx, tell, tid, top.By, top.PassTo, top.Evidence, agents, notSystem)
+		h, asked, err := handOff(tx, tell, tid, top.By, top.PassTo, top.Evidence, paths.ListAgents(home), notSystem)
 		if err == nil && !asked.OK {
 			return Popped{}, true, refusal(asked.Msg) // all of it rolls back: the turn stays, and a comment sends it back
 		}
