@@ -1370,14 +1370,14 @@ func TestAMovesWakeDoesNotPickAgainOffTheWallItLeaves(t *testing.T) {
 	}
 }
 
-// fresh_after_task: a closed agent woken for a task unrelated to the one it closed starts fresh; a warm restart keeps its conversation.
+// A closed agent owed a fresh session (tick.FreshOwed) starts fresh; a warm restart keeps its conversation.
 func TestAWakeOwedAFreshSessionDoesNotResume(t *testing.T) {
 	for _, c := range []struct {
 		owed, warm, resumed bool
 	}{{false, false, true}, {true, false, false}, {true, true, true}} {
 		m, d, tm := newManager(t)
 		d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
-		m.FreshOwed = func(db.Q, string) (bool, error) { return c.owed, nil }
+		m.FreshOwed = func(db.Q, string, bool) (bool, error) { return c.owed, nil }
 		db.SetTerminal(m.Q, "a", "t1", "/wt")
 		db.SetClosed(m.Q, "a", "sess-1")
 		db.AddEvent(m.Q, "a", "Stop")

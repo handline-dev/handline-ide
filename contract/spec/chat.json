@@ -2422,7 +2422,7 @@
       },
       "fresh_held": {
        "type": "object",
-       "description": "The task at the head of an agent's queue when it waits for a new session the agent starts before it (fresh_after_task): not shown as the head, so it is taken up in that session; absent otherwise.",
+       "description": "The task at the head of an agent's queue when it waits for a new session the agent starts before it: not shown as the head, so it is taken up in that session; absent otherwise.",
        "properties": {
         "id": {
          "type": "integer"

@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/scheduler/tick"
 )
 
 // Each reason a closed agent's wake starts fresh is one answer of freshOrResume, in its order, and a resume is the answer with none.
@@ -33,7 +36,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 	} {
 		m, _, _ := newManager(t)
 		m.Handoff = fakeHandoff{full: c.full, ctx: c.ctx}
-		m.FreshOwed = func(db.Q, string) (bool, error) { return c.owed, nil }
+		m.FreshOwed = func(db.Q, string, bool) (bool, error) { return c.owed, nil }
 		closedOn(t, m, c.session, "")
 		if c.noteWait {
 			ok(t, db.MarkNoteWait(m.Q, "a", "context", m.now()))
@@ -108,4 +111,50 @@ func ok(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A closed agent woken for a task its session did not work, which only agents gave it, starts fresh; one a person talked with resumes
+// while its prompt cache serves the resume, and starts fresh once that has run out.
+func TestAWakeForAnUnrelatedTaskResumesASessionAPersonTalkedWithWhileItsCacheServes(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		talked, stale bool
+		why           string
+	}{
+		{name: "only agents, warm", why: freshNextTask},
+		{name: "a person talked, warm", talked: true},
+		{name: "a person talked, run out", talked: true, stale: true, why: freshNextTask},
+	} {
+		m, _, _ := newManager(t)
+		m.FreshOwed = tick.FreshOwed
+		now := m.now()
+		closedOn(t, m, "sess-1", "a")
+		ok(t, run(m, "INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', ?, 'wake', 0, '', '')", now-1_000))
+		if c.talked {
+			ok(t, run(m, "INSERT INTO requests(ts, requester, target, body, kind, delivered_at) VALUES(?, ?, 'a', 'hi', 'say', ?)", now-900, actor.OwnerKey, now-900))
+		}
+		ok(t, run(m, "INSERT INTO tasks(title, owner, opened_by, created_at, done_evidence, done_at) VALUES('done', 'a', 'lead', 1, 'ok', ?)", now-100))
+		tid, err := db.NewTask(m.Q, "next", "a", "lead", 0, db.DefaultPriority, "", 0, "")
+		ok(t, err)
+		rid, err := db.AddRequest(m.Q, db.NewRequest{Requester: "lead", Target: "a", Body: "do it", Kind: "task"})
+		ok(t, err)
+		ok(t, db.LinkRequest(m.Q, tid, rid))
+		if c.stale {
+			m.Now = func() int64 { return now + states.ResumeWarmS + 60 }
+		}
+		row, _ := db.GetAgentState(m.Q, "a")
+		if s := m.freshOrResume("a", row, WakeOpts{}, noRestartFresh, notWarm, noteOwed{}); s.Why != c.why {
+			t.Errorf("%s: %+v", c.name, s)
+		}
+	}
+}
+
+const (
+	noRestartFresh = false
+	notWarm        = false
+)
+
+func run(m *Manager, query string, args ...any) error {
+	_, err := m.Q.Exec(query, args...)
+	return err
 }

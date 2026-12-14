@@ -72,12 +72,36 @@ func agentRow(t *testing.T, tk *Tick, agent string) {
 func freshHeld(tk *Tick) (bool, error) {
 	var rid int64
 	_ = tk.Q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests WHERE target = 'a' AND delivered_at IS NULL").Scan(&rid)
-	return FreshHeld(tk.Q, tk.Config, "a", rid, tk.Lifecycle.TriggersApply)
+	return FreshHeld(tk.Q, "a", rid, tk.Lifecycle.TriggersApply)
+}
+
+// said records from's chat message to a at at, delivered then.
+func said(t *testing.T, tk *Tick, from string, at int64) {
+	t.Helper()
+	if _, err := tk.Q.Exec("INSERT INTO requests(ts, requester, target, body, kind, delivered_at) VALUES(?, ?, 'a', 'hi', 'say', ?)", at, from, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// commented records author's comment on a task of a's at at, told to a.
+func commented(t *testing.T, tk *Tick, author string, at int64) {
+	t.Helper()
+	res, err := tk.Q.Exec("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(?, ?, 'see', ?)", taskOf(t, tk, "a", 0, 0), author, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	if res, err = tk.Q.Exec("INSERT INTO requests(ts, requester, target, body, kind, state, delivered_at, landed_at) VALUES(?, 'sys', 'a', 'see', 'task', 'landed', ?, ?)", at, at, at); err != nil {
+		t.Fatal(err)
+	}
+	rid, _ := res.LastInsertId()
+	if _, err := tk.Q.Exec("INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(?, 'a', ?)", id, rid); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func freshWorld(t *testing.T) (*Tick, *world) {
 	tk, w := newWorld(t)
-	w.cfg = map[string]any{FreshKey: true}
 	w.performOK = true
 	agentRow(t, tk, "a")
 	return tk, w
@@ -108,15 +132,37 @@ func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *test
 		want     bool
 		heldOnly bool // held for the fresh session that follows the task in progress, with no handoff yet
 	}{
-		"switch off": {func(tk *Tick, w *world) { w.cfg = map[string]any{} }, false, false},
-		"off for the agent, on globally": {func(tk *Tick, w *world) {
-			w.cfg = map[string]any{FreshKey: false}
-			w.global = map[string]any{FreshKey: true}
-		}, false, false},
-		"on globally": {func(tk *Tick, w *world) {
-			w.cfg = map[string]any{}
-			w.global = map[string]any{FreshKey: true}
+		"only agents gave it work": {func(tk *Tick, w *world) {}, true, false},
+		"another agent's chat message": {func(tk *Tick, w *world) {
+			sessionStart(t, tk, 1_000, freshStart)
+			said(t, tk, "lead", 2_000)
+			commented(t, tk, "lead", 2_000)
 		}, true, false},
+		"a person's chat message before this session's fresh start": {func(tk *Tick, w *world) {
+			said(t, tk, actor.OwnerKey, 500)
+			commented(t, tk, actor.OwnerKey, 500)
+			sessionStart(t, tk, 1_000, freshStart)
+		}, true, false},
+		"a person's message not delivered, and a command run beside it": {func(tk *Tick, w *world) {
+			sessionStart(t, tk, 1_000, freshStart)
+			if _, err := tk.Q.Exec("INSERT INTO requests(ts, requester, target, body, kind, state, landed_at) VALUES(2000, ?, 'a', 'hi', 'say', 'done', 2000), "+
+				"(2000, ?, 'a', 'hi', 'say', 'cancelled', NULL)", actor.OwnerKey, actor.OwnerKey); err != nil {
+				t.Fatal(err)
+			}
+		}, true, false},
+		"a person's chat message in this session": {func(tk *Tick, w *world) {
+			sessionStart(t, tk, 1_000, freshStart)
+			said(t, tk, actor.OwnerKey, 2_000)
+		}, false, false},
+		"a person's comment told to it in this session": {func(tk *Tick, w *world) {
+			sessionStart(t, tk, 1_000, freshStart)
+			commented(t, tk, actor.OwnerKey, 2_000)
+		}, false, false},
+		"a person's chat message, then a resume": {func(tk *Tick, w *world) {
+			sessionStart(t, tk, 1_000, freshStart)
+			said(t, tk, actor.OwnerKey, 2_000)
+			sessionStart(t, tk, 3_000, resumedStart)
+		}, false, false},
 		"nothing queued": {func(tk *Tick, w *world) {
 			if _, err := tk.Q.Exec("DELETE FROM requests"); err != nil {
 				t.Fatal(err)
@@ -192,6 +238,13 @@ func TestANextTaskRelatedToTheOneClosedGoesOnInTheSameSession(t *testing.T) {
 		"the next is a child": func(tk *Tick) (int64, int64) {
 			done := taskOf(t, tk, "a", 9_000, 0)
 			return done, taskOf(t, tk, "a", 0, done)
+		},
+		"it waited on the closed one": func(tk *Tick) (int64, int64) {
+			done, next := taskOf(t, tk, "a", 9_000, 0), taskOf(t, tk, "a", 0, 0)
+			if _, err := tk.Q.Exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)", next, done); err != nil {
+				t.Fatal(err)
+			}
+			return done, next
 		},
 		"begun in this session": func(tk *Tick) (int64, int64) {
 			next := taskOf(t, tk, "a", 0, 0)
@@ -333,16 +386,16 @@ func TestAClosedAgentIsOwedAFreshStartUntilASessionBegins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if FreshDue(tk.Q, tk.Config, "a", row) {
+	if FreshDue(tk.Q, "a", row) {
 		t.Fatal("due for a closed session")
 	}
-	if owed, err := FreshOwed(tk.Q, tk.Config, "a"); err != nil || !owed {
+	if owed, err := FreshOwed(tk.Q, "a", cacheLive); err != nil || !owed {
 		t.Fatalf("not owed to the wake: %v %v", owed, err)
 	}
 	if _, err := tk.Q.Exec("INSERT INTO events(ts, agent, kind) VALUES(9500, 'a', 'SessionStart')"); err != nil {
 		t.Fatal(err)
 	}
-	if owed, _ := FreshOwed(tk.Q, tk.Config, "a"); owed {
+	if owed, _ := FreshOwed(tk.Q, "a", cacheRunOut); owed {
 		t.Fatal("still owed once a session began")
 	}
 }
@@ -351,7 +404,27 @@ const (
 	freshStart   = false
 	resumedStart = true
 	toldIt       = true
+	cacheRunOut  = true
 )
+
+// A closed agent a person talked with resumes for an unrelated task while its prompt cache serves the resume, and starts fresh once
+// it has run out.
+func TestAClosedSessionAPersonTalkedWithStartsFreshOnlyOnceItsCacheRanOut(t *testing.T) {
+	tk, _ := freshWorld(t)
+	sessionStart(t, tk, 1_000, freshStart)
+	said(t, tk, actor.OwnerKey, 2_000)
+	taskOf(t, tk, "a", 9_000, 0)
+	queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+	if _, err := tk.Q.Exec("UPDATE agent_state SET closed_at = 9100, resume_session = 's1' WHERE agent = 'a'"); err != nil {
+		t.Fatal(err)
+	}
+	if owed, err := FreshOwed(tk.Q, "a", cacheLive); err != nil || owed {
+		t.Fatalf("owed with a live cache: %v %v", owed, err)
+	}
+	if owed, err := FreshOwed(tk.Q, "a", cacheRunOut); err != nil || !owed {
+		t.Fatalf("not owed with a run-out cache: %v %v", owed, err)
+	}
+}
 
 // sessionStart records a's session start at at; resumed is freshStart or resumedStart.
 func sessionStart(t *testing.T, tk *Tick, at int64, resumed bool) {
@@ -421,7 +494,7 @@ func TestAnAnswerOnATaskTheSessionWorkedGoesToThatSession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		due := FreshDue(tk.Q, tk.Config, "a", row)
+		due := FreshDue(tk.Q, "a", row)
 		held, err := freshHeld(tk)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -446,5 +519,41 @@ func TestARequestOnATaskTheSessionWorkedIsNotHeldBehindTheTaskInProgress(t *test
 		if held, err := freshHeld(tk); err != nil || held == worked {
 			t.Errorf("worked %v: held %v (%v)", worked, held, err)
 		}
+	}
+}
+
+// A session a person talked with carries on across an unrelated task's end at any context below the limit, and its next task and one
+// handed to it mid-task are delivered to it; at the limit the context trigger hands it off.
+func TestASessionAPersonTalkedWithCarriesOnToItsContextLimit(t *testing.T) {
+	for _, ctx := range []int{0, 100_000, 199_999} {
+		tk, w := freshWorld(t)
+		sessionStart(t, tk, 1_000, freshStart)
+		said(t, tk, actor.OwnerKey, 2_000)
+		cur := taskOf(t, tk, "a", 0, 0)
+		current(t, tk, "a", cur, toldIt)
+		queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+		if held, err := freshHeld(tk); err != nil || held {
+			t.Fatalf("ctx %d: an unrelated task handed on mid-task is held: %v %v", ctx, held, err)
+		}
+		if _, err := tk.Q.Exec("UPDATE tasks SET done_evidence = 'ok', done_at = 9000 WHERE id = ?", cur); err != nil {
+			t.Fatal(err)
+		}
+		used := ctx
+		w.status = Status{TrustedCtxUsed: &used}
+		row, _ := db.GetAgentState(tk.Q, "a")
+		held, err := freshHeld(tk)
+		if supervise(tk, "a"); FreshDue(tk.Q, "a", row) || held || err != nil || w.did("handoff") {
+			t.Fatalf("ctx %d: started fresh after the done: held %v (%v), calls %v", ctx, held, err, w.calls)
+		}
+	}
+	tk, w := freshWorld(t)
+	sessionStart(t, tk, 1_000, freshStart)
+	commented(t, tk, actor.OwnerKey, 2_000)
+	taskOf(t, tk, "a", 9_000, 0)
+	queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+	over := 250_000
+	w.status = Status{TrustedCtxUsed: &over}
+	if supervise(tk, "a"); !w.did("handoff a context") || w.did("handoff a task_done") {
+		t.Fatalf("at the limit: %v", w.calls)
 	}
 }

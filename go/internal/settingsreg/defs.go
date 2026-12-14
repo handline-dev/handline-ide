@@ -219,7 +219,6 @@ var Defs = []Def{
 	// Compaction
 	surface(cfg(settings.CompactAtTaskEndKey, "Compact at task end", "Compaction", both, Bool, defaultOff)),
 	cfg(settings.CompactNowStopsKey, "Compact now stops the turn", "Compaction", both, Bool, false),
-	cfg(settings.FreshAfterTaskKey, "Fresh session after a task", "Compaction", both, Bool, false),
 	cfg(settings.ClearPastBackgroundKey, "Clear past background work", "Compaction", only, Bool, false),
 	{Key: "handoff_note", Label: "Handoff note", Group: "Compaction", Scopes: both, Kind: Bool, Default: true, store: storeField, clusterKey: "handoff_note"},
 	checked(cfg(handoff.PromptKey, "Handoff prompt", "Compaction", both, Text, handoff.AskTemplate), "line"),

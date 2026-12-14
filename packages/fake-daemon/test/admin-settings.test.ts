@@ -28,7 +28,6 @@ const KEYS = [
   'compact_at_task_end',
   'compact_now_stops_turn',
   'no_silence_reminder',
-  'fresh_after_task',
   'lean_prompt',
   'screencapture_via_handline',
   'screen_fix_lines',

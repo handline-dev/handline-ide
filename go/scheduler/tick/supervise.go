@@ -350,7 +350,7 @@ func (t *Tick) judgeTriggers(a *agentTurn) {
 	if _, _, kept := must3(db.NoteWaitKept(q, agent, now)); !kept {
 		in.CompactBy = compactAsked(q, agent) // a note already awaited goes on as its own kind, and its handoff spends the ask
 	}
-	in.FreshDue = a.atWall == nil && !trig.Fired && FreshDue(q, t.Config, agent, a.row)
+	in.FreshDue = a.atWall == nil && !trig.Fired && FreshDue(q, agent, a.row)
 	trig = chooseTrigger(in)
 	// Asking whether the note's turn is over asks the agent for the note when it was not asked yet: only when nothing else fired.
 	if kind, _, kept := must3(db.NoteWaitKept(q, agent, now)); kept && !trig.Fired {
