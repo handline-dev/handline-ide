@@ -26,10 +26,12 @@ if [ "$mode" != changed ]; then
     for m in $nested; do pkgs="$pkgs ./$m/..."; done
 fi
 bin="$(GOWORK=off go -C "$here/golint" tool -n golangci-lint)" || { echo "FAIL  golangci-lint did not build (tools/golint)" >&2; exit 1; }
+# The fakes build's files too: a package made only of them has no file to type-check without the tag, and that one error hides every finding.
+tags="--build-tags fakes"
 if [ "$mode" = count ]; then
     # shellcheck disable=SC2086
-    "$bin" run --output.text.path stderr $pkgs 2>/dev/null
+    "$bin" run $tags --output.text.path stderr $pkgs 2>/dev/null
     exit 0
 fi
 # shellcheck disable=SC2086
-"$bin" run --new-from-merge-base "$base" $pkgs
+"$bin" run $tags --new-from-merge-base "$base" $pkgs
