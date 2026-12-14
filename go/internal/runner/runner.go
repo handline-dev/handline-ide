@@ -39,6 +39,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/homefiles"
 	"github.com/handline/handline/go/internal/hooks"
+	"github.com/handline/handline/go/internal/jobadopt"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/atomicfile"
@@ -78,8 +79,10 @@ type Config struct {
 	Screens screenpipe.Opener
 	Auth    authority.Authority
 	Tokens  Tokens
-	HL      string // the hl its hooks call; paths.HlExe when empty
-	Log     func(format string, args ...any)
+	// Jobs records the jobs this machine's agents start detached (session.adopt), in Home's protected store; nil is Home's.
+	Jobs *sessiontoken.Tokens
+	HL   string // the hl its hooks call; paths.HlExe when empty
+	Log  func(format string, args ...any)
 	// AccountsHome is the home whose account folders hold this machine's Claude logins, "" for Home: a cluster engine on a Mac uses the
 	// Mac's own, by path, so each stays logged in (a login is keyed by its folder's path).
 	AccountsHome string
@@ -201,6 +204,9 @@ func Start(cfg Config) (*Runner, error) {
 	if cfg.Tokens == nil {
 		cfg.Tokens = sessiontoken.New(cfg.Home)
 	}
+	if cfg.Jobs == nil {
+		cfg.Jobs = sessiontoken.New(cfg.Home)
+	}
 	if cfg.Control == nil {
 		if s, ok := cfg.Term.(term.ControlSpawner); ok {
 			cfg.Control = termchan.SpawnCommand(s.ControlCommand())
@@ -247,6 +253,7 @@ func Start(cfg Config) (*Runner, error) {
 	r.local = rpc.NewServer(cfg.Auth, cfg.Sha, 0, "local", cfg.Log)
 	r.local.Register("runner.committed", rpc.Method{Role: "agent", Handler: r.committed})
 	r.local.Register("node.promote", rpc.Method{Waits: true, Handler: r.promote})
+	r.local.Register("session.adopt", rpc.Method{Handler: jobadopt.Handler(cfg.Jobs)}) // the job's processes are this machine's
 	r.local.Fallback = r.forward
 	r.turns = &turns.Tracker{Log: cfg.Log, Lines: r.transcriptLines}
 	r.turns.OnEnd(r.sessionPid, nil)
