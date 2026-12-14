@@ -4,8 +4,9 @@ import net from 'node:net';
 import tls from 'node:tls';
 import type { Duplex } from 'node:stream';
 import { createWebSocketStream, WebSocket } from 'ws';
+import { isTailscaleHost } from '@handline/client';
 
-/** A master's door: host:port, the certificate's fingerprint ('' for a plain loopback door), and the device token it takes. */
+/** A master's door: host:port, the certificate's fingerprint ('' for a plain loopback or Tailscale door), and the device token it takes. */
 export interface PortDoor {
   host: string;
   fp: string;
@@ -46,7 +47,7 @@ function pinned(host: string, fp: string): Promise<tls.TLSSocket> {
 /** Opens a WebSocket to `path` (with its query) on `door`, the token in Authorization; rejects with the door's one-line reason when
  * it refuses. */
 export async function openDoor(door: PortDoor, path: string): Promise<WebSocket> {
-  if (!door.fp && !loopback(door.host)) throw new Error(`${door.host} has no pinned certificate`);
+  if (!door.fp && !loopback(door.host) && !isTailscaleHost(door.host)) throw new Error(`${door.host} has no pinned certificate`);
   const url = `${door.fp ? 'wss' : 'ws'}://${door.host}${path}`;
   const sock = door.fp ? await pinned(door.host, door.fp) : null;
   const ws = new WebSocket(url, {

@@ -159,6 +159,10 @@ test('a page through the forwarder and the door gets the server’s whole body; 
   assert.equal((await socksConnect(bad.port, appPort)).code, 5);
   await assert.rejects(openPort({ host, fp: '', token: 'no' }, 'mini', appPort), /401: refused/);
   await assert.rejects(openPort({ host: '10.0.0.2:7443', fp: '', token: 'ok' }, 'mini', appPort), /no pinned certificate/);
+  await assert.rejects(
+    openPort({ host: 'mini.example.ts.net:7443', fp: '', token: 'ok' }, 'mini', appPort),
+    (e: Error) => !/no pinned/.test(e.message),
+  );
   for (const c of [ok, bad, d]) c.close();
   app.close();
 });
