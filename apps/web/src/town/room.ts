@@ -95,6 +95,8 @@ export type Room = {
   entry: [number, number];
   /** The HQ's spot before the empty sofa, where the next agent pinned would sit. */
   join?: [number, number];
+  /** In another person's HQ, that person, who sits in its desk's chair in the founder's place. */
+  owner?: Person;
   /** How it was drawn, as pieces (pieces.ts): what a layout the founder arranges starts from. */
   made?: Making;
 };
@@ -278,7 +280,9 @@ export function roomOf({
   const box = [...shell({ w, d, door, col }), ...rightRooms({ col, w, d, rest })];
   const all = [...box, ...blocks];
   const made = hq ? undefined : makingOf(put, box);
-  return { w, d, wallH: WALL_H, people, blocks: all, places, entry: [door + DOOR_W / 2, d - SQUARE / 2], join, made };
+  const entry: [number, number] = [door + DOOR_W / 2, d - SQUARE / 2];
+  // Another person's HQ shows nobody where the founder's next pinned agent would sit.
+  return { w, d, wallH: WALL_H, people, blocks: all, places, entry, join: house.owner ? undefined : join, made, owner: house.owner };
 }
 
 /** The HQ's people round coffee tables, four sofas to a table and one sitter to a sofa, `cols` tables to a row `down` from the back, dealt round the

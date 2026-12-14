@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHEER_MS, cheersOf, finishedWork } from '#src/town/cheers.ts';
-import { lookNow, pickLook } from '#src/town/look.ts';
+import { lookIn } from '#src/town/look.ts';
 import { founderPose } from '#src/town/poses.ts';
 import { OWN } from '#src/town/sheet.ts';
 
@@ -57,30 +57,20 @@ describe('the cheers of an office', () => {
 
 describe("the founder's look", () => {
   const hood = { head: 'hood', top: 'red', bottom: 'tan' };
-  afterEach(() => pickLook(OWN));
 
   it("is drawn from its own sheet, or from the agents' as they walk, seen from the same side", () => {
     expect(founderPose(OWN, 'right', 1)).toMatchObject({ sheet: { url: expect.stringMatching(/founder\.png$/) }, col: 7, flip: true });
     expect(founderPose(hood, 'right', 1)).toMatchObject({ sheet: { url: expect.stringMatching(/walk-side\.png$/) }, col: 1, flip: false });
   });
-  it('is kept on this device, and a pick that is no look is its own', async () => {
-    pickLook(hood);
-    expect(lookNow()).toEqual(hood);
-    expect(localStorage.getItem('web:town.look')).toBe('"hood/red/tan"');
-    pickLook(OWN);
-    expect(localStorage.getItem('web:town.look')).toBeNull();
-    for (const kept of ['3', '"hood/red"', '"nobody/red/tan"', '"hood/toString/tan"']) {
-      localStorage.setItem('web:town.look', kept);
-      vi.resetModules();
-      expect((await import('#src/town/look.ts')).lookNow()).toEqual(OWN);
-    }
-    for (const [kept, kind] of [
-      ['"hood/red/tan/hoodie"', 'hoodie'],
-      ['"hood/red/tan/cape"', undefined],
-    ] as const) {
-      localStorage.setItem('web:town.look', kept);
-      vi.resetModules();
-      expect((await import('#src/town/look.ts')).lookNow()).toEqual({ head: 'hood', top: 'red', bottom: 'tan', ...(kind && { kind }) });
-    }
+  it('is the one kept, or its own figure while none is kept or the kept one is not drawn here', () => {
+    expect(lookIn(hood)).toEqual(hood);
+    expect(lookIn(undefined)).toEqual(OWN);
+    for (const kept of [
+      { ...hood, head: 'nobody' },
+      { ...hood, top: 'toString' },
+    ])
+      expect(lookIn(kept)).toEqual(OWN);
+    expect(lookIn({ ...hood, kind: 'hoodie' })).toEqual({ ...hood, kind: 'hoodie' });
+    expect(lookIn({ ...hood, kind: 'cape' })).toEqual(hood);
   });
 });

@@ -95,6 +95,8 @@ export type Cast = {
   shadows: (Shadow & { key: string })[];
   /** `seat`: its chair, where the founder sits down from `at`. */
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
+  /** In another person's HQ, its desk's chair with that person sitting there, and where their name goes. */
+  owner?: { person: Person; seat: [number, number]; name: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
   hire?: Box & { name: [number, number] };
   /** In a team's office, its board inside the door (its page), with where the founder stands to read it. */
@@ -317,13 +319,10 @@ export function castOf(frame: Seen, room: Room): Cast {
   const papers = boxAt(papersOf(MY_DESK));
   const mine = union(seat, papers);
   const side = beside(MY_DESK);
-  if (mine)
-    cast.mine = {
-      ...mine,
-      name: [mine.x + mine.w / 2, mine.y + mine.h + 1],
-      at: side,
-      seat: [side[0] + SQUARE / 2, side[1] - 1.5 * SQUARE + SEAT_Z],
-    };
+  const label: [number, number] = mine ? [mine.x + mine.w / 2, mine.y + mine.h + 1] : [0, 0];
+  const chair: [number, number] = [side[0] + SQUARE / 2, side[1] - 1.5 * SQUARE + SEAT_Z];
+  if (mine && room.owner) cast.owner = { person: room.owner, seat: chair, name: label };
+  else if (mine) cast.mine = { ...mine, name: label, at: side, seat: chair };
   return cast;
 }
 

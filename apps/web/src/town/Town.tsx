@@ -1,12 +1,15 @@
 // The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
-// per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents.
+// per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents,
+// and each other person on the board has a glass HQ of their own (hqs.ts).
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useAgents, useNav, useRead } from '@handline/app-data';
+import { useAgents, useNav, useRead, useTasks } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import { useNow } from '#src/format/time.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 import { useRequests } from '#src/requests/data.ts';
 import { useTurnCount } from '#src/requests/shared.tsx';
 import { townOf, type House } from '#src/town/model.ts';
+import { othersHqs } from '#src/town/hqs.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
 import { labelOf, opened, workspaceOf } from '#src/layout/kinds.tsx';
@@ -73,14 +76,31 @@ export function TownTab() {
   const [joined, setAway] = useState<Away[] | null>(null);
   const away = useMemo(() => joined ?? [], [joined]);
   const houses = useMemo(() => [...town.houses, ...away.flatMap((a) => a.houses)], [town.houses, away]);
+  const board = useRead('people.list', {});
+  const people = board.data?.people;
+  const me = useMe();
+  const open = useTasks({ state: 'open' }).data?.items;
+  const others = useMemo(
+    () => othersHqs({ people: people ?? [], me, tasks: open ?? [], houses: town.houses }),
+    [people, me, open, town.houses],
+  );
   const [pane, aspect] = useAspect();
-  const city = useMemo(() => cityOf(houses, aspect), [houses, aspect]);
+  const city = useMemo(
+    () =>
+      cityOf(
+        houses,
+        aspect,
+        others.map((h) => h.key),
+      ),
+    [houses, aspect, others],
+  );
   const [picked, setPicked] = useState<string | null>(() => lastPlace()?.house ?? null);
   // The office the one shown is visited from, so it only shows.
   const [from, setFrom] = useState<string | null>(() => lastPlace()?.from ?? null);
   // A joined building gone back to waits for its cluster's read, rather than show the city first.
   const pending = !joined || joined.some((a) => a.pending);
-  const read = mine && !!joined && !(pending && picked && splitSpace(picked).cluster);
+  // People too, so the others' HQs do not push the city aside once it is up, and one gone back to is there to show.
+  const read = mine && !!joined && !board.isPending && !(pending && picked && splitSpace(picked).cluster);
   const [windows, setWindows] = usePersisted<Windows>('town-places', NONE);
   // The demo office's tour (Tour.tsx) is up in place of the town until it ends or the founder goes anywhere.
   const [touring, setTouring] = useState(false);
@@ -114,7 +134,7 @@ export function TownTab() {
     const look = who === null ? undefined : looks.get(who);
     return look && <Face look={look} />;
   };
-  const house = picked === HQ ? hq : picked ? houseOf(picked) : undefined;
+  const house = picked === HQ ? hq : picked ? (others.find((h) => h.key === picked) ?? houseOf(picked)) : undefined;
   // Gone into an office from the city, the city stays over it till the room is first drawn, so the pane never shows empty in between.
   // Only a city on screen covers: one it would be drawn anew for (from the tour, or a building still being read) shows nothing sooner.
   const onCity = read && !touring && picked === null;
@@ -166,6 +186,7 @@ export function TownTab() {
         more: 0,
       },
     };
+    for (const h of others) out[h.key] = { name: h.name, sub: `Turn ${h.turn}`, decisions: 0, more: 0 };
     // Another cluster's building is dimmed while it does not answer, and named with its cluster while the town shows several.
     const several = new Set(houses.map((h) => h.cluster ?? '')).size > 1;
     for (const h of houses) {
@@ -183,7 +204,7 @@ export function TownTab() {
       };
     }
     return out;
-  }, [houses, away, city, allTurn]);
+  }, [houses, others, away, city, allTurn]);
 
   const lookAround = () => {
     setToured(true);
@@ -195,7 +216,8 @@ export function TownTab() {
       enter(key);
       setFrom(here);
     },
-    back: from ? () => enter(from) : undefined,
+    // Another person's HQ is only looked at: its way back is to one's own.
+    back: from ? () => enter(from) : others.some((h) => h.key === here) ? () => enter(HQ) : undefined,
   });
   const backToTown = () => {
     stepTown();
@@ -208,7 +230,7 @@ export function TownTab() {
       <JoinedTowns now={now} onChange={setAway} />
       <TownBar>
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
-          <GoTo houses={workspaces && agents && !pending ? [...houses, hq] : null} enter={enter} out={backToTown} />
+          <GoTo houses={workspaces && agents && !pending ? [...houses, hq, ...others] : null} enter={enter} out={backToTown} />
           <ListOr houses={houses}>
             {touring ? (
               <Tour onDone={() => setTouring(false)} />
