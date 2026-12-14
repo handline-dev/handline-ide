@@ -15,7 +15,6 @@ import { dragsOpen } from '#src/ui/dnd.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 import { useFounder, type Founder } from '#src/town/founder.tsx';
-import { usePapersTip } from '#src/town/Marks.tsx';
 import { tipOf } from '#src/town/marks.ts';
 import type { House, Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
@@ -26,6 +25,7 @@ import { PersonCard, useChanged } from '#src/town/PersonCard.tsx';
 import { useWithSeats } from '#src/sidebar/Beside.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
+import { PapersCard } from '#src/town/PapersCard.tsx';
 import { useOfficeNow, useSpots, type Spot } from '#src/town/spots.ts';
 
 /** Cmd-click (Ctrl-click off a Mac): open in a tab bar docked on the right. */
@@ -159,7 +159,6 @@ export function Targets({
 }) {
   const { show, pin: keep, shows } = useTownShown();
   const lookOf = (opens: string) => look(shows(opens));
-  const papersTip = usePapersTip();
   // While the founder walks, by the keys or to where a click sent it, the pointer is not looking at anyone.
   const walking = useFounder(founder, (me) => !!me?.moving);
   const agents = useAgents().data?.agents;
@@ -235,15 +234,22 @@ export function Targets({
       {desks.filter(deskTarget).map((d) => personAt(d, `desk-${d.person.key}`))}
       {papers.map((p) => {
         const [opens, title] = [`tasks|${p.person.key}`, `Tasks · ${p.person.name}`];
+        const openTasks = (e: MouseEvent) => (pinChord(e) ? keep : show)(opens, title);
         return (
-          <button
+          <PapersCard
             key={`papers-${p.person.key}`}
-            type="button"
-            title={papersTip(p.person)}
-            data-at={`papers-${p.person.key}`}
-            className={lookOf(opens)}
-            onClick={(e) => (pinChord(e) ? keep : show)(opens, title)}
-            {...dragsOpen(opens, title)}
+            person={house.people.find((q) => q.key === p.person.key) ?? p.person}
+            onMore={openTasks}
+            trigger={
+              <button
+                type="button"
+                aria-label={title}
+                data-at={`papers-${p.person.key}`}
+                className={lookOf(opens)}
+                onClick={openTasks}
+                {...dragsOpen(opens, title)}
+              />
+            }
           />
         );
       })}
