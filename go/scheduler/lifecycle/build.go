@@ -56,6 +56,8 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	if err != nil {
 		return nil, nil, err
 	}
+	own := extra
+	extra = vendorResume(drv, extra)
 	resuming := drv.IsResume(extra)
 	m, acct, err := l.chooseAccount(site.Node, agent, resuming, account)
 	if err != nil {
@@ -71,7 +73,7 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	if err := l.checkAccount(drv, agent, acct); err != nil {
 		return nil, nil, err
 	}
-	l.prepareSite(site, drv, acct, extra, resuming)
+	l.prepareSite(site, drv, acct, resumeID(own), resuming)
 	if err := l.mayRun(site, m, acct, force); err != nil {
 		return nil, nil, err
 	}
@@ -145,10 +147,10 @@ func (l *Launcher) checkAccount(drv cli.Agent, agent, acct string) error {
 }
 
 // prepareSite readies this machine for the session: the resumed session copied under its account, and Handline's hooks installed.
-func (l *Launcher) prepareSite(site *Site, drv cli.Agent, acct string, extra []string, resuming bool) {
-	if resuming && drv.Name() == "claude" && site.Node == "" {
-		if err := carrySession(l.Home, acct, extra); err != nil {
-			site.warn("warning: the session %s resumes is under another account and could not be copied to %s: %v", resumeID(extra), acct, err)
+func (l *Launcher) prepareSite(site *Site, drv cli.Agent, acct, session string, resuming bool) {
+	if resuming && site.Node == "" {
+		if err := carrySession(l.Home, acct, session, drv.ResumeFile); err != nil {
+			site.warn("warning: the session %s resumes is under another account and could not be copied to %s: %v", session, acct, err)
 		}
 	}
 

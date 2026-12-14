@@ -30,6 +30,17 @@ func (Driver) IsResume(extra []string) bool {
 	return false
 }
 
+func (Driver) ResumeArgv(session string) []string { return []string{"--resume", session} }
+
+// ResumeFile is <configDir>/projects/<project>/<session>.jsonl.
+func (Driver) ResumeFile(configDir, session string) string {
+	m, _ := filepath.Glob(filepath.Join(configDir, "projects", "*", session+".jsonl"))
+	if len(m) == 0 {
+		return ""
+	}
+	return m[0]
+}
+
 // Binary is the claude on PATH, "" when there is none.
 // Screen is Claude Code's wording of its screen.
 func (Driver) Screen() term.Driver { return Screen{} }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,8 +28,21 @@ var _ agent.Agent = Driver{}
 
 func init() { agent.RegisterAgent(Vendor, func(h agent.Host) agent.Agent { return Driver{Host: h} }) }
 
-// IsResume: a codex resume is its `resume` subcommand, which no launch passes yet.
+// IsResume: a codex resume is its `resume` subcommand.
 func (Driver) IsResume(extra []string) bool { return len(extra) > 0 && extra[0] == "resume" }
+
+// ResumeArgv: codex takes the subcommand after the launch's options and before the prompt; it refuses a --resume flag.
+func (Driver) ResumeArgv(session string) []string { return []string{"resume", session} }
+
+// ResumeFile is the session's rollout, sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl; codex finds one copied in from another
+// CODEX_HOME, with none of that home's state databases.
+func (Driver) ResumeFile(configDir, session string) string {
+	m, _ := filepath.Glob(filepath.Join(configDir, "sessions", "*", "*", "*", "rollout-*-"+session+".jsonl"))
+	if len(m) == 0 {
+		return ""
+	}
+	return m[len(m)-1]
+}
 
 // Binary is the codex on PATH, "" when there is none.
 func (Driver) Binary() string {

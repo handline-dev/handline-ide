@@ -9,6 +9,10 @@ import "github.com/handline/handline/go/agentctl/term"
 type Agent interface {
 	Account
 	IsResume(extra []string) bool
+	// ResumeArgv is this CLI's spelling of resuming session, which a launch is asked for as --resume <session>.
+	ResumeArgv(session string) []string
+	// ResumeFile is the file under configDir a resume of session reads, "" when it is not there.
+	ResumeFile(configDir, session string) string
 	Binary() string
 	// Screen is how this agent CLI's screen is read and answered: its wording, for the terminal code that knows how to read and press.
 	Screen() term.Driver

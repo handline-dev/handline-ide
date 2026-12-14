@@ -117,4 +117,28 @@ func TestRegistersALaunchableAgent(t *testing.T) {
 	if !slices.Equal(ag.PromptArgv("-x"), []string{"--", "-x"}) || ag.IsResume([]string{"--resume", "s"}) || !ag.IsResume([]string{"resume", "s"}) {
 		t.Fatal("prompt or resume")
 	}
+	if !ag.IsResume(ag.ResumeArgv("s")) {
+		t.Fatal("its own resume is not read as one")
+	}
+}
+
+// A resume finds the session's rollout in its dated folder, by the id at the end of its name.
+func TestResumeFileIsTheSessionsRollout(t *testing.T) {
+	home := t.TempDir()
+	day := filepath.Join(home, "sessions", "2026", "12", "14")
+	if err := os.MkdirAll(day, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(day, "rollout-2026-12-14T09-43-32-01a2-38.jsonl")
+	for _, f := range []string{want, filepath.Join(day, "rollout-2026-12-14T09-50-00-ff01a2-38.jsonl")} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := (Driver{}).ResumeFile(home, "01a2-38"); got != want {
+		t.Fatalf("%q", got)
+	}
+	if got := (Driver{}).ResumeFile(home, "missing"); got != "" {
+		t.Fatalf("%q", got)
+	}
 }
