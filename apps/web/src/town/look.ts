@@ -1,10 +1,11 @@
-// The founder's own look, picked on this device (MyLook.tsx): its own figure, or an agent's, in colours of its own. Kept in this browser's
-// storage, so another device keeps its own.
+// A person's own look (MyLook.tsx), kept on the board (people.list, person.set_look) so everyone sees each person as they picked it:
+// their own figure, or an agent's, in colours of their own.
 import type { AgentLook } from '@handline/client';
-import { useSyncExternalStore } from 'react';
-import { read, write } from '#src/persist/kv.ts';
+import { useRead, useWrite } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import { BOTTOMS, KINDS, PEOPLE, TOPS } from '#src/town/figures.gen.ts';
 import { lookKey, OWN } from '#src/town/sheet.ts';
+import { uuid } from '#src/ui/uuid.ts';
 
 /** A sheet of frames: its image, one cell's size and the whole size, in sheet pixels; `tall`, its figure's standing height there, when not
  *  SHEET.walk. */
@@ -12,32 +13,24 @@ export type Sheet = { url: string; cell: readonly [number, number]; size: readon
 /** Seated in the founder's chair: its head starts `head` down its cell, and nothing of it under the seat, `seat` metres high. */
 export type Sitting = { chair: string; head: number; seat: number };
 
-const KEY = 'town.look';
 const HEADS = new Set([OWN.head, ...PEOPLE.map((p) => p.head)]);
 
-/** A kept pick that is no look is the founder's own figure. */
-function lookIn(kept: unknown): AgentLook {
-  const [head, top, bottom, kind] = typeof kept === 'string' ? kept.split('/') : [];
+/** What a person is drawn as: the look they keep, or their own figure while they keep none, or one this app does not draw. */
+export function lookIn(kept: AgentLook | undefined): AgentLook {
+  if (!kept) return OWN;
+  const { head, top, bottom, kind } = kept;
   if (!HEADS.has(head) || !Object.hasOwn(TOPS, top) || !Object.hasOwn(BOTTOMS, bottom)) return OWN;
-  return KINDS.includes(kind) && head !== OWN.head ? { head, top, bottom, kind } : { head, top, bottom };
+  return kind && KINDS.includes(kind) && head !== OWN.head ? { head, top, bottom, kind } : { head, top, bottom };
 }
 
-const all = new Set<() => void>();
-let picked: AgentLook | null = null;
-
-/** The look picked on this device. */
-export const lookNow = (): AgentLook => (picked ??= lookIn(read<unknown>(KEY, null)));
-
-export function pickLook(look: AgentLook) {
-  picked = look;
-  write(KEY, lookKey(look) === lookKey(OWN) ? undefined : lookKey(look));
-  all.forEach((l) => l());
+/** My look, drawn again when I pick another. */
+export function useLook(): AgentLook {
+  const me = useMe();
+  return lookIn(useRead('people.list', {}).data?.people.find((p) => p.key === me)?.look);
 }
 
-const subscribe = (l: () => void) => {
-  all.add(l);
-  return () => void all.delete(l);
-};
-
-/** The founder's look, drawn again when another is picked. */
-export const useLook = (): AgentLook => useSyncExternalStore(subscribe, lookNow);
+/** Keeps `look` as mine; my own figure in its own colours keeps none. */
+export function useSetLook(): (look: AgentLook) => Promise<unknown> {
+  const write = useWrite('person.set_look');
+  return (look) => write.mutateAsync({ look: lookKey(look) === lookKey(OWN) ? '' : lookKey(look), request_id: uuid() });
+}
