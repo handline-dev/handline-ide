@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -22,7 +23,7 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	env := &sessionrpc.Env{DB: p.db, Home: cfg.Home, Controls: c, Move: c.viaMover((*lifecycle.Mover).ForceMove), SwitchNow: c.viaMover((*lifecycle.Mover).SwitchNow),
 		MoveNow: c.moveNow, CancelMove: c.cancelMove, Now: cfg.Now, Roster: p.LC.roster,
 		ForceStart: c.ForceStart, Unpass: c.Unpass, StartOwed: c.StartOwed, StartFailed: p.LC.Env.FailedSince, Launch: p.LC.prepareLaunch, RefreshView: p.RefreshView,
-		State: p.agentState}
+		State: p.agentState, Jobs: sessiontoken.New(cfg.Home)}
 	if cfg.Nodes != nil {
 		env.Machine = cfg.Nodes.Project
 	}

@@ -32,6 +32,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.open_terminal` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner | decided: open terminal |
 | `session.interrupt` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, input_holder | decided: interrupt |
 | `session.launch_prepare` | anonymous |  | `agent`, `cwd`, `extra?`, `force?`, `prompt_file?`, `account?`, `why?`, `by?`, `env?`, `binary?`, `hl_exe?`, `handle?`, `worktree_id?` | `{argv, env, warnings, hold}` | `refused`, `not_found` | role, state | not cached |
+| `session.adopt` | agent |  | `pid` | `{pid, agent}` | `refused`, `bad_request` | role, state | not cached |
 | `prompt.list` | member |  | `agent` | `{prompts} & ReadCursor` | `not_found`, `refused` | owner | `prompts` by agent, fed by for_you |
 | `prompt.answer` | member | yes | `agent`, `prompt`, `choice`, `note?`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, input_holder, prompt_settled | decided: answer |
 | `permission.ask` | agent |  | `tool`, `input`, `ask` | `{behavior, message, rule}` | `bad_request`, `refused` |  | not cached |
@@ -157,6 +158,10 @@ Stop the turn in progress (Esc for a terminal agent; a control request to the CL
 ### `session.launch_prepare`
 
 Build and record the launch `hl launch` becomes; the caller locks its worktree and execs the answer. For the process that runs hl launch, before it is any agent's session: no agent identity is needed, but only the local socket serves it (gate role elsewhere), the agent must be one the daemon knows (not_found otherwise), and the pid recorded for the session's proof is the peer's own, never the request's. A launch that must not go ahead (no room, an account not logged in, at its usage limit, a pane opened for another agent, nothing to resume) is refused with gate state and the reason in words for the person at the terminal. On success the daemon has recorded how the session starts (its start row, the terminal, the account, the launch fingerprint) and taken the handoff, so the caller must exec. Refused (gate role) from inside an agent's session: the env it answers carries the named agent's secrets.
+
+### `session.adopt`
+
+Make a job the caller started detached (hl detach) one of the caller's agent's jobs, so it and what it starts prove to be that agent while it runs. Only on the local socket, and only for an agent's own process (gate role otherwise: a person's job needs nothing kept, and nothing is kept for anyone the daemon cannot name). The pid must be a running child of the calling process (gate state otherwise). The daemon keeps the pid and its start time in the protected store apart from the agent's sessions, so nothing reads a job as the agent running; the record stops matching when the process exits (a reused pid has another start time) and is dropped when the agent is retired.
 
 ### `prompt.list`
 

@@ -27,6 +27,7 @@ var commands = map[string]command{
 	"launch":    launch,
 	"lesson":    lesson,
 	"desk":      desk,
+	"detach":    detach,
 	"load":      loadCmd,
 	"node":      nodeCmd,
 	"office":    officeCmd,

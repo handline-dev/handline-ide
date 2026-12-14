@@ -24,6 +24,7 @@ import (
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/protocol/sessiontoken"
 )
 
 // TypingElsewhere is the refusal's reason while whoever types at a terminal agent holds the lock the tick takes.
@@ -104,6 +105,8 @@ type Env struct {
 	// Launch is the launch hl launch execs, built and recorded here; nil serves no session.launch_prepare. A launch that must not go ahead
 	// is a *LaunchRefusal.
 	Launch func(LaunchRequest) (LaunchResult, error)
+	// Jobs records the detached jobs an agent's session hands its proof to; nil serves no session.adopt.
+	Jobs *sessiontoken.Tokens
 	// Wait is how long a call that answers only with its outcome (agent.create, agent.force_start, agent.unstall) waits for it; 0 is outcome.Limit.
 	Wait time.Duration
 }
@@ -150,6 +153,9 @@ func Register(s *rpc.Server, e *Env) {
 	}
 	if e.Launch != nil {
 		s.Register("session.launch_prepare", rpc.Method{Verbatim: true, Handler: e.launchPrepare})
+	}
+	if e.Jobs != nil {
+		s.Register("session.adopt", rpc.Method{Handler: e.adopt})
 	}
 	if e.InterruptTerminal != nil {
 		s.Register("session.interrupt", rpc.Method{Session: true, Handler: e.interrupt})

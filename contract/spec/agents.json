@@ -3331,6 +3331,58 @@
    "description": "For the process that runs hl launch, before it is any agent's session: no agent identity is needed, but only the local socket serves it (gate role elsewhere), the agent must be one the daemon knows (not_found otherwise), and the pid recorded for the session's proof is the peer's own, never the request's. A launch that must not go ahead (no room, an account not logged in, at its usage limit, a pane opened for another agent, nothing to resume) is refused with gate state and the reason in words for the person at the terminal. On success the daemon has recorded how the session starts (its start row, the terminal, the account, the launch fingerprint) and taken the handoff, so the caller must exec. Refused (gate role) from inside an agent's session: the env it answers carries the named agent's secrets."
   },
   {
+   "name": "session.adopt",
+   "summary": "Make a job the caller started detached (hl detach) one of the caller's agent's jobs, so it and what it starts prove to be that agent while it runs.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "pid",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "The job's process id: a running child of the calling process."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "pid": {
+       "type": "integer",
+       "description": "The job adopted."
+      },
+      "agent": {
+       "$ref": "#/components/schemas/Who"
+      }
+     },
+     "required": [
+      "pid",
+      "agent"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state"
+   ],
+   "description": "Only on the local socket, and only for an agent's own process (gate role otherwise: a person's job needs nothing kept, and nothing is kept for anyone the daemon cannot name). The pid must be a running child of the calling process (gate state otherwise). The daemon keeps the pid and its start time in the protected store apart from the agent's sessions, so nothing reads a job as the agent running; the record stops matching when the process exits (a reused pid has another start time) and is dropped when the agent is retired."
+  },
+  {
    "name": "prompt.list",
    "summary": "The open permission prompts and dialogs. A person reads only the prompts of an agent they own (gate owner).",
    "paramStructure": "by-name",

@@ -25,6 +25,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
+	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/cronspec"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -286,6 +287,14 @@ func (e *Env) removeAgent(p step, name, label string) (dest, refused string, err
 		if err := os.Rename(src, dest); err != nil {
 			return "", "", err
 		}
+	}
+	if e.Home != "" { // a job it started detached stops proving to be it
+		p.later(func() string {
+			if !sessiontoken.New(e.Home).ForgetJobs(name) {
+				return fmt.Sprintf(" The background jobs %s started were not forgotten.", label)
+			}
+			return ""
+		})
 	}
 	if e.Gone != nil {
 		p.later(func() string { e.Gone(name); return "" })

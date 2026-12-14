@@ -1,9 +1,12 @@
 package sessiontoken
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/handline/handline/go/kit/peer"
@@ -17,7 +20,8 @@ func tokens(t *testing.T, procs map[int]peer.Proc) *Tokens {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	t.Setenv("HANDLINE_AGENT", "")
 	return &Tokens{Store: protected.New(filepath.Join(t.TempDir(), "home")),
-		Lookup: func(pid int) (peer.Proc, bool) { p, ok := procs[pid]; return p, ok }}
+		Lookup: func(pid int) (peer.Proc, bool) { p, ok := procs[pid]; return p, ok },
+		Exe:    func(int) string { return "" }} // no made-up pid names a real program
 }
 
 func TestRecordThenVerifyByDescent(t *testing.T) {
@@ -188,5 +192,123 @@ func TestAgentOfIsTheNearestSession(t *testing.T) {
 	}
 	if got := tk.AgentOf(300); got != "a" {
 		t.Fatalf("%q, want a", got)
+	}
+}
+
+// A git hook in session 300 (git 310) runs hl detach (410), which starts a job (420) in a session of its own and exits: the job is
+// reparented to 1, and it and what it starts (430) are still a's, while an orphan nobody adopted (500) is nobody's.
+func TestADetachedJobStaysItsAgentsAfterItsParentExits(t *testing.T) {
+	procs := map[int]peer.Proc{300: P(2, "5.0"), 310: P(300, "6.0"), 410: P(310, "7.0"), 420: P(410, "8.0"), 500: P(1, "9.0")}
+	tk := tokens(t, procs)
+	if !tk.Record("a", 300) {
+		t.Fatal("not recorded")
+	}
+	if err := tk.Adopt("a", 420, 410); err != nil {
+		t.Fatal(err)
+	}
+	delete(procs, 410)
+	delete(procs, 310)
+	procs[420], procs[430] = P(1, "8.0"), P(420, "9.5")
+	for pid, want := range map[int]string{420: "a", 430: "a", 500: ""} {
+		if got := tk.AgentOf(pid); got != want {
+			t.Errorf("AgentOf(%d) = %q, want %q", pid, got, want)
+		}
+	}
+	if !tk.Verify("a", 430) || tk.Verify("b", 430) || tk.Verify("a", 500) {
+		t.Fatal("Verify")
+	}
+	if kept, _ := tk.Store.Get(NS, "a"); kept != "300 5.0" {
+		t.Fatalf("sessions %q: a job reads as a session", kept)
+	}
+	tk.Record("a", 300)
+	tk.Forget("a", 300)
+	if tk.AgentOf(430) != "a" {
+		t.Fatal("a session's record and forget took the job with it")
+	}
+}
+
+// Only a running child of the asker is adopted.
+func TestOnlyTheAskersRunningChildIsAdopted(t *testing.T) {
+	tk := tokens(t, map[int]peer.Proc{410: P(310, "7.0"), 420: P(410, "8.0"), 500: P(1, "9.0")})
+	for _, c := range []struct {
+		agent       string
+		pid, parent int
+	}{{"a", 500, 410}, {"a", 999, 410}, {"a", 420, 411}, {"", 420, 410}, {"a", 420, 1}, {"a", 1, 0}} {
+		if err := tk.Adopt(c.agent, c.pid, c.parent); !errors.Is(err, ErrNotChild) {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	if tk.AgentOf(420) != "" || tk.AgentOf(500) != "" {
+		t.Fatal("a refused adoption was recorded")
+	}
+}
+
+// A job's record ends when it exits (a reused pid has another start time), is dropped at the next adoption, and goes with its agent.
+func TestAJobsRecordEndsWithItsProcessAndItsAgent(t *testing.T) {
+	procs := map[int]peer.Proc{410: P(310, "7.0"), 420: P(410, "8.0"), 421: P(410, "8.1")}
+	tk := tokens(t, procs)
+	if tk.Adopt("a", 420, 410) != nil || tk.Adopt("b", 421, 410) != nil {
+		t.Fatal("not adopted")
+	}
+	procs[420] = P(1, "10.0")
+	if tk.AgentOf(420) != "" || tk.Verify("a", 420) {
+		t.Fatal("a reused pid passed as the job")
+	}
+	procs[422] = P(410, "8.2")
+	if tk.Adopt("a", 422, 410) != nil {
+		t.Fatal("not adopted")
+	}
+	if kept, _ := tk.Store.Get(JobsNS, "a"); kept != "422 8.2" {
+		t.Fatalf("kept %q: a job no longer running stays recorded", kept)
+	}
+	if !tk.ForgetJobs("a") {
+		t.Fatal("not forgotten")
+	}
+	if tk.AgentOf(422) != "" || tk.AgentOf(421) != "b" {
+		t.Fatal("ForgetJobs")
+	}
+}
+
+// The kernel's answer for a real child started in a session of its own: it is adopted, and once it has exited it is nobody's.
+func TestARealDetachedChildIsAdoptedUntilItExits(t *testing.T) {
+	tk := tokens(t, nil)
+	tk.Lookup, tk.Exe = peer.Lookup, nil
+	cmd := exec.Command("sleep", "30")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	if err := tk.Adopt("a", pid, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	if tk.AgentOf(pid) != "a" {
+		t.Fatal("the adopted child is not a's")
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait() // killed: its error is the signal
+	if tk.AgentOf(pid) != "" {
+		t.Fatal("an exited job is still a's")
+	}
+}
+
+// A job adopted under the agent's Claude Code (300) keeps that Claude counted above it once its parent is gone: a Claude Code the job
+// runs (440) is a nested one, and what runs under it (450) is not the agent; the job itself (420) is not nested.
+func TestAClaudeADetachedJobRunsIsStillNested(t *testing.T) {
+	procs := map[int]peer.Proc{300: P(2, "5.0"), 410: P(300, "7.0"), 420: P(410, "8.0")}
+	tk := tokens(t, procs)
+	tk.Exe = func(pid int) string { return map[int]string{300: "/bin/claude", 440: "/bin/claude"}[pid] }
+	if err := tk.Adopt("a", 420, 410); err != nil {
+		t.Fatal(err)
+	}
+	if kept, _ := tk.Store.Get(JobsNS, "a"); kept != "420 8.0 1" {
+		t.Fatalf("kept %q", kept)
+	}
+	delete(procs, 410)
+	procs[420], procs[440], procs[450] = P(1, "8.0"), P(420, "9.0"), P(440, "9.5")
+	if tk.Nested(420) || tk.ClaudeAncestors(420) != 1 || !tk.Nested(450) {
+		t.Fatalf("job %d, under its Claude %d", tk.ClaudeAncestors(420), tk.ClaudeAncestors(450))
 	}
 }

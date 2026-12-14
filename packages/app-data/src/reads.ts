@@ -93,6 +93,8 @@ export const NOT_QUERIES = [
   'workspace.rules',
   // `hl launch` asks the daemon for the command it becomes; not a read of state, and no screen calls it.
   'session.launch_prepare',
+  // `hl detach` hands its agent's proof to the job it starts; no screen calls it.
+  'session.adopt',
 ] as const;
 
 export type ReadMethod = keyof typeof reads;

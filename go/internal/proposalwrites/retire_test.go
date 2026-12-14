@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
+	"github.com/handline/handline/go/protocol/sessiontoken"
 )
 
 // refusal is the message of the error m answers; a call that was not refused fails the test.
@@ -45,8 +46,15 @@ func TestAgentRetireOfALeadMakesTheOldestOtherAgentTheLead(t *testing.T) {
 		t.Fatalf("bob's workspace is led by %s, want the oldest other agent %s", r.who("bob"), kid)
 	}
 	r.db.Exec("INSERT INTO agent_state(agent, state, updated) VALUES(?, 'idle', 1)", pup)
+	jobs := sessiontoken.New(r.home).Store
+	if err := jobs.Put(sessiontoken.JobsNS, pup, "420 8.0"); err != nil {
+		t.Fatal(err)
+	}
 	m = r.call("agent.retire", `{"agent":"`+pup+`","request_id":"r3"}`)
 	res, _ := m["result"].(map[string]any)
+	if _, kept := jobs.Get(sessiontoken.JobsNS, pup); kept {
+		t.Fatal("a retired agent's detached job still proves to be it")
+	}
 	archive := filepath.Join(r.home, "agents", "archive", time.Now().Format("2006-01-02")+"-bob-pup")
 	if res == nil || !strings.HasPrefix(res["said"].(string), "bob/pup is retired; its folder is at "+archive) {
 		t.Fatalf("%v", m)

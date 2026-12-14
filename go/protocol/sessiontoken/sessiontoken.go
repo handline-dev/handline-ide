@@ -2,7 +2,8 @@
 // There is no secret. hl launch records its own process id and start time for the agent it becomes in the protected store,
 // which no agent session can write; the process it execs keeps that id, so every process the session starts descends from
 // it. The daemon asks the kernel who is on the other end of a socket and accepts a verb only when that process descends from
-// the recorded one. A name in the request proves nothing.
+// the recorded one. A name in the request proves nothing. A job a session starts detached (hl detach), whose parent is gone by the
+// time it asks, is recorded the same way as one of the agent's jobs, kept apart from the sessions.
 package sessiontoken
 
 import (
@@ -27,6 +28,7 @@ import (
 
 const (
 	NS        = "session-tokens" // the store folder keeps its name; renaming it would orphan the records
+	JobsNS    = "agent-jobs"     // the detached jobs an agent's session handed its proof to; never read as a running session
 	FounderNS = "founder-keys"   // the daemon's key for the founder's own callers; hidden from sessions
 	RelayNS   = "relay-keys"     // this home's account server grant and its static key for the relay; hidden from sessions
 	maxDepth  = 64
@@ -36,6 +38,7 @@ const (
 type Tokens struct {
 	Store  *protected.Store
 	Lookup func(pid int) (peer.Proc, bool)
+	Exe    func(pid int) string // a process's program; peer.Exe when nil
 }
 
 // New is the tokens kept for home.
@@ -52,14 +55,19 @@ func (t *Tokens) Record(agent string, pid int) bool {
 	if !ok {
 		return false
 	}
+	return t.add(NS, agent, session{pid: pid, start: info.Start})
+}
+
+// add records s in namespace ns for agent, beside the records there that are still running. False when the store cannot be written.
+func (t *Tokens) add(ns, agent string, s session) bool {
 	return t.locked(func() bool {
-		lines := []string{fmt.Sprintf("%d %s", pid, info.Start)}
-		for _, s := range t.sessions(agent) {
-			if s.pid != pid && t.running(s) {
-				lines = append(lines, fmt.Sprintf("%d %s", s.pid, s.start))
+		lines := []string{s.line()}
+		for _, r := range t.records(ns, agent) {
+			if r.pid != s.pid && t.running(r) {
+				lines = append(lines, r.line())
 			}
 		}
-		return t.Store.Put(NS, agent, strings.Join(lines, "\n")) == nil
+		return t.Store.Put(ns, agent, strings.Join(lines, "\n")) == nil
 	})
 }
 
@@ -67,7 +75,7 @@ func (t *Tokens) Record(agent string, pid int) bool {
 func (t *Tokens) Forget(agent string, pid int) bool {
 	return t.locked(func() bool {
 		var lines []string
-		for _, s := range t.sessions(agent) {
+		for _, s := range t.records(NS, agent) {
 			if s.pid != pid {
 				lines = append(lines, fmt.Sprintf("%d %s", s.pid, s.start))
 			}
@@ -93,19 +101,68 @@ func (t *Tokens) locked(write func() bool) bool {
 	return write()
 }
 
+// ErrNotChild refuses an adoption of a process that is not the asker's own running child.
+var ErrNotChild = errors.New("that process is not a running child of the caller")
+
+// Adopt records pid as one of agent's jobs, beside its jobs recorded before that are still running, when pid is a running child of parent.
+// The job, and everything it starts, then proves to be agent as its session does, for as long as it runs.
+func (t *Tokens) Adopt(agent string, pid, parent int) error {
+	if agent == "" || pid <= 1 || parent <= 1 {
+		return ErrNotChild
+	}
+	info, ok := t.Lookup(pid)
+	if !ok || info.PPid != parent {
+		return ErrNotChild
+	}
+	// The Claude Codes above the job now, while its parent lives, stay counted above it once it is reparented: a Claude it runs is
+	// still nested.
+	if !t.add(JobsNS, agent, session{pid: pid, start: info.Start, claudes: t.ClaudeAncestors(pid)}) {
+		return errors.New("the protected store could not be written")
+	}
+	return nil
+}
+
+// ForgetJobs drops every job recorded for agent, as the agent goes. False when the store cannot be written.
+func (t *Tokens) ForgetJobs(agent string) bool {
+	return t.locked(func() bool { return t.Store.Delete(JobsNS, agent) == nil })
+}
+
 type session struct {
+	pid     int
+	start   string
+	claudes int // a job's: the Claude Codes above it when it was adopted
+}
+
+type proc struct {
 	pid   int
 	start string
 }
 
-// sessions is what is recorded for agent, a "pid start" line each.
+func (s session) key() proc { return proc{s.pid, s.start} }
+
+// line is how s is kept: "pid start", and a job's Claude count when it has any.
+func (s session) line() string {
+	if s.claudes > 0 {
+		return fmt.Sprintf("%d %s %d", s.pid, s.start, s.claudes)
+	}
+	return fmt.Sprintf("%d %s", s.pid, s.start)
+}
+
+// sessions is what is recorded for agent: its sessions, then its jobs.
 func (t *Tokens) sessions(agent string) []session {
-	kept, _ := t.Store.Get(NS, agent)
+	return append(t.records(NS, agent), t.records(JobsNS, agent)...)
+}
+
+// records is what one namespace keeps for agent, a "pid start" line each.
+func (t *Tokens) records(ns, agent string) []session {
+	kept, _ := t.Store.Get(ns, agent)
 	var out []session
 	for _, line := range strings.Split(kept, "\n") {
-		head, started, _ := strings.Cut(strings.TrimSpace(line), " ")
+		head, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
+		started, count, _ := strings.Cut(rest, " ")
 		if pid, err := strconv.Atoi(head); err == nil && head == strconv.Itoa(pid) && pid > 0 {
-			out = append(out, session{pid, started})
+			claudes, _ := strconv.Atoi(count)
+			out = append(out, session{pid, started, claudes})
 		}
 	}
 	return out
@@ -116,7 +173,7 @@ func (t *Tokens) running(s session) bool {
 	return ok && p.Start == s.start // a reused pid has another start time
 }
 
-// Verify is whether process pid is, or descends from, a session recorded for agent.
+// Verify is whether process pid is, or descends from, a session or job recorded for agent.
 func (t *Tokens) Verify(agent string, pid int) bool {
 	if agent == "" || pid <= 0 {
 		return false
@@ -140,34 +197,36 @@ func (t *Tokens) Verify(agent string, pid int) bool {
 	return false
 }
 
-// AgentOf is the agent whose recorded session process pid is, or descends from; "" for any other process.
+// AgentOf is the agent whose recorded session or job process pid is, or descends from; "" for any other process.
 func (t *Tokens) AgentOf(pid int) string {
 	if pid <= 0 {
 		return ""
 	}
-	entries, err := os.ReadDir(filepath.Join(t.Store.Root, NS))
-	if err != nil {
-		return ""
-	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	sort.Strings(names)
-	recorded := map[session]string{} // each recorded session and its agent, the first by name where two record one
-	for _, n := range names {
-		for _, s := range t.sessions(n) {
-			if _, ok := recorded[s]; !ok {
-				recorded[s] = n
+	recorded := map[proc]string{} // each recorded session and job and its agent, a session first, then the first by name
+	for _, ns := range []string{NS, JobsNS} {
+		entries, err := os.ReadDir(filepath.Join(t.Store.Root, ns))
+		if err != nil && (ns == NS || !errors.Is(err, fs.ErrNotExist)) {
+			return ""
+		}
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			for _, s := range t.records(ns, n) {
+				if _, ok := recorded[s.key()]; !ok {
+					recorded[s.key()] = n
+				}
 			}
 		}
 	}
-	for i := 0; i < maxDepth && pid > 1; i++ { // the nearest recorded session above pid
+	for i := 0; i < maxDepth && pid > 1; i++ { // the nearest recorded session or job above pid
 		p, ok := t.Lookup(pid)
 		if !ok {
 			break
 		}
-		if n, ok := recorded[session{pid, p.Start}]; ok {
+		if n, ok := recorded[proc{pid, p.Start}]; ok {
 			return n
 		}
 		pid = p.PPid
@@ -175,12 +234,13 @@ func (t *Tokens) AgentOf(pid int) string {
 	return ""
 }
 
-// SessionsReadable is nil when the recorded sessions can be told: the directory is read, or does not exist (no agent has
-// a session). Any other failure means AgentOf cannot say who a process is, and its "" is not an answer.
+// SessionsReadable is nil when the recorded sessions and jobs can be told: each directory is read, or does not exist (no agent
+// has one). Any other failure means AgentOf cannot say who a process is, and its "" is not an answer.
 func (t *Tokens) SessionsReadable() error {
-	_, err := os.ReadDir(filepath.Join(t.Store.Root, NS))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, ns := range []string{NS, JobsNS} {
+		if _, err := os.ReadDir(filepath.Join(t.Store.Root, ns)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
@@ -200,18 +260,45 @@ func (t *Tokens) ClaudeAncestors(pid int) int {
 	if pid == 0 {
 		pid = os.Getpid()
 	}
+	jobs := t.jobClaudes()
 	count := 0
 	for i := 0; i < maxDepth; i++ {
 		info, ok := t.Lookup(pid)
-		if !ok || info.PPid <= 1 {
+		if !ok {
+			break
+		}
+		if n, ok := jobs[proc{pid, info.Start}]; ok { // a detached job: its parent is gone, the count above it was kept
+			count += n
+			break
+		}
+		if info.PPid <= 1 {
 			break
 		}
 		pid = info.PPid
-		if IsClaude(peer.Exe(pid)) {
+		if IsClaude(t.exe(pid)) {
 			count++
 		}
 	}
 	return count
+}
+
+// jobClaudes is each recorded job and the Claude Codes that were above it.
+func (t *Tokens) jobClaudes() map[proc]int {
+	out := map[proc]int{}
+	entries, _ := os.ReadDir(filepath.Join(t.Store.Root, JobsNS))
+	for _, e := range entries {
+		for _, j := range t.records(JobsNS, e.Name()) {
+			out[j.key()] = j.claudes
+		}
+	}
+	return out
+}
+
+func (t *Tokens) exe(pid int) string {
+	if t.Exe != nil {
+		return t.Exe(pid)
+	}
+	return peer.Exe(pid)
 }
 
 // Nested is whether pid runs under a Claude Code that itself runs under another.

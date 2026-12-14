@@ -90,7 +90,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 - [core](gen/core.md): 36 methods
 - [accounts](gen/accounts.md): 16 methods
-- [agents](gen/agents.md): 44 methods
+- [agents](gen/agents.md): 45 methods
 - [chat](gen/chat.md): 22 methods
 - [devices](gen/devices.md): 30 methods
 - [office](gen/office.md): 6 methods
@@ -142,6 +142,7 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl settings reset` | `setting.set` |
 | `hl secrets` | `secrets.list` |
 | `hl agent move` | `agent.move` |
+| `hl detach` | `session.adopt` |
 | `hl close` | `session.stop` |
 | `hl restart` | `session.restart` |
 | `hl resume` | `session.wake` |

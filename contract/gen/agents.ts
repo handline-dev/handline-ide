@@ -635,6 +635,14 @@ export interface AgentsMethods {
       secret: string;
     };
   } };
+  "session.adopt": { params: {
+  /** The job's process id: a running child of the calling process. */
+  pid: number;
+}; result: {
+    /** The job adopted. */
+    pid: number;
+    agent: Who;
+  } };
   "prompt.list": { params: {
   agent: Who;
 }; result: {
@@ -844,6 +852,7 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.open_terminal": { role: "member", callers: null, write: true, since: 1 },
   "session.interrupt": { role: "member", callers: null, write: true, since: 1 },
   "session.launch_prepare": { role: "anonymous", callers: null, write: false, since: 1 },
+  "session.adopt": { role: "agent", callers: null, write: false, since: 1 },
   "prompt.list": { role: "member", callers: null, write: false, since: 1 },
   "prompt.answer": { role: "member", callers: null, write: true, since: 1 },
   "permission.ask": { role: "agent", callers: null, write: false, since: 1 },
@@ -864,13 +873,14 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.timeline" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.timeline" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "agents.list": {"resource": "agents", "feed": "agents"},
   "agent.get": {"resource": "agent", "id": "agent", "feed": "agents"},
   "agent.timeline": {"resource": "timeline", "feed": "agents"},
   "agent.options": {"resource": "agent-options", "feed": null},
   "agent.jobs": {"resource": "agent_jobs", "feed": "agents"},
   "session.launch_prepare": false,
+  "session.adopt": false,
   "prompt.list": {"resource": "prompts", "id": "agent", "feed": "for_you"},
   "permission.ask": false,
   "agent.strip": {"resource": "strip", "id": "agent", "feed": "agents"},

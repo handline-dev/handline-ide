@@ -112,6 +112,7 @@
   "hl settings reset": "setting.set",
   "hl secrets": "secrets.list",
   "hl agent move": "agent.move",
+  "hl detach": "session.adopt",
   "hl close": "session.stop",
   "hl restart": "session.restart",
   "hl resume": "session.wake",
