@@ -216,6 +216,16 @@ export class TaskStore {
       spend: _spend,
       pull: _pull,
       own: _own,
+      turnLog: _turnLog,
+      asked: _asked,
+      handoffLog: _handoffLog,
+      segments: _segments,
+      history: _history,
+      review: _review,
+      commits: _commits,
+      lines: _lines,
+      covers: _covers,
+      answers: _answers,
       ...t
     } = row;
     const ended = t.state === 'done' || t.state === 'discarded';
