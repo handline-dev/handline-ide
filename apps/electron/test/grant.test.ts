@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { grant, tokenAgain } from '#src/grant.ts';
+import { grant, ownOrPair, tokenAgain } from '#src/grant.ts';
 
 test('a daemon that failed to start goes to the page as the reason, with the own host still named', () => {
   assert.deepEqual(
@@ -48,4 +48,13 @@ test('a joined home refused with the token it still keeps was removed, and pairs
 test('a home that joined nothing pairs again', async () => {
   const paired = { token: 'paired', failure: null };
   assert.deepEqual(await tokenAgain({ refused: 'old', joined: null, pair: async () => paired }), paired);
+});
+
+test("the app on a master's Mac takes that Mac's own token and pairs no device of its own, unless that token was just refused", async () => {
+  const paired = { token: 'paired', failure: null };
+  const pair = async () => paired;
+  assert.deepEqual(await ownOrPair({ own: 'mac', refused: null, pair: noPairing }), { token: 'mac', failure: null });
+  assert.deepEqual(await ownOrPair({ own: 'mac', refused: 'old', pair: noPairing }), { token: 'mac', failure: null });
+  assert.deepEqual(await ownOrPair({ own: 'mac', refused: 'mac', pair }), paired);
+  assert.deepEqual(await ownOrPair({ own: null, refused: null, pair }), paired);
 });

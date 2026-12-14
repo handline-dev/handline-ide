@@ -12,11 +12,11 @@ import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { Link, type Settings } from '#src/mode.ts';
 import { engineCmd, type Engine, type EngineOpts } from '#src/clusters.ts';
 import { commands, daemonPath, Owner, pathTimedOut, resolveClaude, type Cmd } from '#src/owner.ts';
-import { joinedOf } from '#src/joined.ts';
+import { joinedOf, ownOf } from '#src/joined.ts';
 import { LatePair, spawnDetached } from '#src/own-spawn.ts';
 import { answers, lockHolder, stopLeftovers } from '#src/leftovers.ts';
 import { deviceTokenFile, ensureToken, founderKeyFile, once, TokenFile, type PairDeps } from '#src/pair.ts';
-import { grant, tokenAgain, type TokenAgain } from '#src/grant.ts';
+import { grant, ownOrPair, tokenAgain, type TokenAgain } from '#src/grant.ts';
 import { onTailnet } from '#src/tailnet.ts';
 import { type Ask } from '#src/ask.ts';
 import {
@@ -335,6 +335,10 @@ async function pairOr(log: number, get: () => Promise<string>): Promise<TokenAga
   }
 }
 
+/** A device of the app's own, paired anew in place of the kept one when `again`. */
+const pairNew = (log: number, { d, file, again }: { d: PairDeps; file: TokenFile; again: boolean }): Promise<TokenAgain> =>
+  pairOr(log, () => ensureToken({ d, file, wait: sleep, tries: 30, refused: again }));
+
 export function ownDaemon(o: OwnOptions): Own {
   const log = fs.openSync(daemonLogPath(), 'a');
   const userHome = os.homedir();
@@ -454,7 +458,8 @@ export function ownDaemon(o: OwnOptions): Own {
   }
   /** `again`: the kept token was refused, so it is not trusted even when the daemon still lists its device. */
   async function pair(again: boolean) {
-    const r = await pairOr(log, () => ensureToken({ d: pairing, file: tokens, wait: sleep, tries: 30, refused: again }));
+    const own = ownOf(userHome, o.home)?.token ?? null;
+    const r = await ownOrPair({ own, refused: again ? token : null, pair: () => pairNew(log, { d: pairing, file: tokens, again }) });
     // A refused one is kept when pairing again fails: the daemon may only be starting again, as on a Leave, and still know it.
     token = r.token ?? (again ? token : null);
     failure = r.failure;

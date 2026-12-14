@@ -79,10 +79,17 @@ function othersOf(home: string): Door[] {
 /** A home made its cluster's master (node.promote): reached at `door` on this machine with its own device's token, the one it joined
  * with, kept where a master keeps it; null for a home that was not. A master outranked joins again, and joinedOf reads it then. */
 export function ledOf(userHome: string, home: string, door: string): Joined | null {
+  const o = ownOf(userHome, home);
+  return o && { master: { host: door, fingerprint: null, ...o }, floor: null, doors: othersOf(home), led: true };
+}
+
+/** The master's own device on this machine, as the daemon keeps it (joined.go Own): the device of this Mac's row, its token; null
+ * when the home keeps none (a runner, or a master with no network door). */
+export function ownOf(userHome: string, home: string): { token: string; device: string } | null {
   const dir = protectedDir(userHome, home);
   const o = readJson(path.join(dir, 'master', 'own')) as Record<string, unknown> | null;
   if (!o || typeof o.token !== 'string' || !o.token || typeof o.device !== 'string') return null;
-  return { master: { host: door, fingerprint: null, token: o.token, device: o.device }, floor: null, doors: othersOf(home), led: true };
+  return { token: o.token, device: o.device };
 }
 
 const open = (url: string, fp: string): Promise<Transport> => (fp ? pinnedWebSocketTransport(url, fp) : webSocketTransport(url));
