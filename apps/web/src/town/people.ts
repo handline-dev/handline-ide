@@ -86,7 +86,8 @@ export type Cast = {
   /** Over one waiting for the founder at its desk, or, `mail`, one that wrote to the founder unread. */
   bubbles: (Box & { key: string; mail?: boolean })[];
   spots: Spot[];
-  desks: Spot[];
+  /** `sitter`: what shows of the one sitting at it with its back to us, which takes the click in the desk's place. */
+  desks: (Spot & { sitter?: Box })[];
   /** The stacks of papers on agents' desks: their queued tasks. */
   papers: Spot[];
   names: Name[];
@@ -219,6 +220,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     const [x, y] = inLine ? [seen.x + (seen.w - BUBBLE_PX) / 2, seen.y - BUBBLE_PX + 2] : [seen.x + seen.w - 8, seen.y - 6];
     cast.bubbles.push({ key: p.key, x, y, w: BUBBLE_PX, h: BUBBLE_PX, mail });
   };
+  const sitters = new Map<string, Box>();
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
     /** A pose with its feet (or seat) at `at`; what of it shows, from the top of its head, in the columns its figure takes. */
@@ -261,6 +263,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       const near = tags.get(tag)?.near ?? 1e9;
       const at: [number, number] = [chair.x + chair.w / 2, chair.y - OVER_CHAIR + tall];
       const seen = draw({ name, pose, at, rule: { a: near - 0.05, b: 0, tag } });
+      sitters.set(p.key, seen);
       bubble(p, seen, { waits: true });
       cast.names.push({ person: p, x: chair.x + chair.w / 2, y: chair.y + chair.h + 1 });
       continue;
@@ -285,8 +288,8 @@ export function castOf(frame: Seen, room: Room): Cast {
   for (const person of room.people) {
     const desk = boxAt(`desk:${person.key}`);
     const sat = room.places.find((pl) => pl.how === 'desk' && pl.person.key === person.key);
-    const where: [number, number] | undefined = sat && [sat.x, sat.z];
-    if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`), right: beside(`desk:${person.key}`, 'right'), where });
+    const [at, right, sitter] = [beside(`desk:${person.key}`), beside(`desk:${person.key}`, 'right'), sitters.get(person.key)];
+    if (desk) cast.desks.push({ ...desk, person, at, right, where: sat && [sat.x, sat.z], sitter });
     const papers = boxAt(papersOf(`desk:${person.key}`));
     // Just before its papers, at the desk's edge on their side (the left in a mirrored office).
     if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(room, `desk:${person.key}`)) });
