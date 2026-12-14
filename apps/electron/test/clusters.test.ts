@@ -13,6 +13,7 @@ const roots: string[] = [];
 after(() => roots.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 const FP = 'ab'.repeat(32);
 const LINK = `handline://pair?host=mac.local%3A7443&code=c0de&fp=${FP}`;
+const INVITE = 'https://handline.dev/join/tk1#from=Sam&cluster=Misty+Lake&as=https%3A%2F%2Faccounts.test';
 
 /** A Mac with its own home, the settings file, and fakes for hl, the engines and the masters. */
 function world() {
@@ -29,13 +30,22 @@ function world() {
     [];
   let refuse = '';
   const removed = new Map<string, string[]>();
+  const signIns: { home: string; code?: string }[] = [];
+  let codes = 0;
   const d: ClusterDeps = {
     home: path.join(root, 'home'),
     file: { read: () => structuredClone(kept), write: (s) => void (kept = structuredClone(s)) },
     masterNode: async () => 'n-master', // every link here reaches the same master, by whatever address
-    join: async (link, home) => {
+    signIn: async (link, home, code) => {
       if (refuse) throw new Error(refuse);
-      assert.equal(link, LINK);
+      assert.equal(link, INVITE);
+      signIns.push({ home, code });
+      return 'mina.k@example.com';
+    },
+    browserCode: async (server, provider) => `${server}|${provider}|${++codes}`,
+    join: async (link, home, name) => {
+      if (refuse) throw new Error(refuse);
+      assert.equal(link, name === undefined ? LINK : INVITE);
       joinedHomes.set(home, {
         master: { host: 'mac.local:7443', fingerprint: FP, token: 'tok', device: 'dev1' },
         floor: null,
@@ -115,6 +125,7 @@ function world() {
   };
   return {
     d,
+    signIns,
     kept: () => kept,
     engines,
     links,
@@ -490,4 +501,50 @@ test("the own home, once joined, says what this app runs and gives back what its
   await c.join({ link: LINK });
   assert.equal(c.masterAsk(), null); // the last master's ask is not the new one's
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
+});
+
+test("an invite signs in on a home of its own, found again by its ticket, and joins there with the name, never on this Mac's own home", async () => {
+  const w = world();
+  const c = new Clusters(w.d);
+  assert.equal(await c.signInInvite(INVITE), '', 'nothing kept and no provider: nothing is made');
+  assert.equal(w.signIns.length, 0);
+  await assert.rejects(c.join({ link: INVITE, name: 'Mina K' }), /Sign in first/);
+  const [a, b] = await Promise.all([c.signInInvite(INVITE, 'github'), c.signInInvite(INVITE, 'google')]);
+  assert.deepEqual([a, b], ['mina.k@example.com', 'mina.k@example.com']);
+  assert.equal(w.signIns.length, 1, 'a second press waits on the sign-in under way');
+  await assert.rejects(c.join({ link: INVITE }), /Name needed/);
+  const home = w.signIns[0].home;
+  assert.equal(path.dirname(home), `${w.d.home}-clusters`);
+  assert.equal(w.signIns[0].code, 'https://accounts.test|github|1');
+  assert.equal(await c.signInInvite(INVITE), 'mina.k@example.com', 'the sheet opened again finds the kept sign-in');
+  assert.deepEqual(w.signIns[1], { home, code: undefined });
+  const got = await c.join({ link: INVITE, name: 'Mina K' });
+  assert.equal(engineHome(w.d.home, got.id), home);
+  assert.deepEqual(
+    w.kept().clusters?.map((k) => k.id),
+    [got.id],
+  );
+  await assert.rejects(c.signInInvite(INVITE, 'google'), /already in that cluster/);
+});
+
+test('a refused invite sign-in leaves no home behind', async () => {
+  const w = world();
+  const c = new Clusters(w.d);
+  w.refuse('invalid_invite');
+  await assert.rejects(c.signInInvite(INVITE, 'google'), /invalid_invite/);
+  assert.equal(fs.existsSync(`${w.d.home}-clusters`) && fs.readdirSync(`${w.d.home}-clusters`).length > 0, false);
+});
+
+test('a declined invite drops the sign-in kept for it, and a joined one is left alone', async () => {
+  const w = world();
+  const c = new Clusters(w.d);
+  await c.signInInvite(INVITE, 'google');
+  const home = w.signIns[0].home;
+  await c.declineInvite(INVITE);
+  assert.equal(fs.existsSync(home), false);
+  await c.signInInvite(INVITE, 'google');
+  const got = await c.join({ link: INVITE, name: 'Mina K' });
+  await c.declineInvite(INVITE);
+  assert.equal(fs.existsSync(engineHome(w.d.home, got.id)), true);
+  await assert.rejects(c.declineInvite('https://example.com/nope'), /not an invite link/);
 });

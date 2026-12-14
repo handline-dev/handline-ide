@@ -1,12 +1,17 @@
-// Join with a link: the link and Join; a Mac joins On. Joined, it lands on that cluster's Cluster page with its own row lit.
+// Join with a link: the link and Join; an invite (opened from its page, or pasted) shows its cluster, who invites and the role, then Sign in,
+// the name and Join or Decline; a Mac joins On. Joined, it lands on that cluster's Cluster page with its own row lit.
 
-import { useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
 import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useAction } from '#src/ui/Button.tsx';
-import { Input } from '#src/ui/Field.tsx';
+import { Field, Input } from '#src/ui/Field.tsx';
+import { PersonPreview } from '#src/settings/PersonFace.tsx';
+import { SignInButtons, type Provider } from '#src/settings/SignInButtons.tsx';
+import { handlePreview, nameFromEmail } from '#src/settings/data/people.ts';
 import { confirm, openModal } from '#src/ui/modal.tsx';
 import { StepModal } from '#src/ui/StepModal.tsx';
 
@@ -14,6 +19,24 @@ import { StepModal } from '#src/ui/StepModal.tsx';
 export function joinWithLink(link?: string): Promise<void> {
   return openModal<boolean>((close) => <JoinFlow link={link ?? ''} close={() => close(true)} />).then(() => undefined);
 }
+
+/** A person invite (https://handline.dev/join/<ticket>), which signs in and names its person before the join; a pairing link does not. */
+const isInvite = (link: string) => /^https?:\/\/[^/]+\/join\/[^/?#]+(?:#.*)?$/.test(link.trim());
+
+/** What an invite link says of itself, from its fragment (display only: the ticket decides the cluster). */
+const inviteFacts = (link: string) => {
+  const q = new URLSearchParams(link.trim().split('#')[1] ?? '');
+  const role = q.get('role');
+  return {
+    cluster: q.get('cluster'),
+    line: [
+      q.get('from') && `Invited by ${q.get('from')}`,
+      (role === 'owner' || role === 'member') && (role === 'owner' ? 'Owner' : 'Member'),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  };
+};
 
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
@@ -23,11 +46,18 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     lightDevice(HERE);
   };
   const [link, setLink] = useState(given);
+  const [step, setStep] = useState(isInvite(given) ? 1 : 0);
+  const [name, setName] = useState('');
   const call = useAction();
+  const signin = useInviteSignIn(link, step === 1, (email) => {
+    setName(nameFromEmail(email));
+    setStep(2);
+  });
   const join = () => {
     if (!link.trim()) return;
+    if (step === 0 && isInvite(link)) return setStep(1);
     void call.go(async () => {
-      const r = await shell()?.joinCluster?.({ link: link.trim() });
+      const r = await shell()?.joinCluster?.({ link: link.trim(), ...(step === 2 ? { name: name.trim() } : {}) });
       if (!r) throw new Error('only the desktop app joins with a link');
       if (!r.ok) throw new Error(r.message);
       landOn(r);
@@ -37,24 +67,93 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     e.preventDefault();
     join();
   };
+  const typed = name.trim();
+  const facts = inviteFacts(link);
+  // A pasted invite turns into the invite itself at once.
+  const paste = (v: string) => {
+    setLink(v);
+    if (isInvite(v)) setStep(1);
+  };
+  // Declining after the sign-in also drops the sign-in this Mac kept for the invite.
+  const decline = () => {
+    if (step > 0) void shell()?.inviteDecline?.(link.trim());
+    close();
+  };
   return (
     <StepModal
-      title="Join with a link"
+      title={step > 0 && facts.cluster ? `Join ${facts.cluster}` : 'Join with a link'}
+      description={step > 0 && facts.line ? facts.line : undefined}
       size="md"
       onClose={close}
-      step={0}
+      step={step}
       steps={[
         {
           body: (
             <form onSubmit={submit} className="flex flex-col gap-3 pb-1">
-              <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} aria-label="Link" placeholder="Link" />
+              <Input autoFocus value={link} onChange={(e) => paste(e.target.value)} aria-label="Link" placeholder="Link" />
             </form>
           ),
-          next: { label: 'Join', onClick: join, disabled: !link.trim(), busy: call.busy },
+          next: { label: isInvite(link) ? 'Next' : 'Join', onClick: join, disabled: !link.trim(), busy: call.busy },
+        },
+        {
+          body: (
+            <div className="pb-1">
+              <SignInButtons code={null} url={null} signIn={signin.go} waiting={signin.waiting} />
+            </div>
+          ),
+          back: { label: 'Decline', onClick: decline },
+        },
+        {
+          body: (
+            <form onSubmit={submit} className="flex flex-col gap-3 pb-1">
+              <Field label="Your name">
+                <Input autoFocus value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
+              </Field>
+              {typed && <PersonPreview name={typed} handle={handlePreview(typed)} />}
+            </form>
+          ),
+          back: { label: 'Decline', onClick: decline, disabled: call.busy },
+          next: { label: 'Join', onClick: join, disabled: !typed, busy: call.busy },
         },
       ]}
     />
   );
+}
+
+/** An invite's sign-in: on showing, the one this Mac kept for the link already (the sheet closed after it), else the provider pressed. */
+function useInviteSignIn(link: string, showing: boolean, signedIn: (email: string) => void) {
+  const [waiting, setWaiting] = useState<Provider | null>(null);
+  const done = useRef(signedIn);
+  useEffect(() => void (done.current = signedIn));
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => void (live.current = false);
+  }, []);
+  useEffect(() => {
+    if (!showing) return;
+    void shell()
+      ?.inviteSignIn?.({ link: link.trim() })
+      .then((r) => {
+        if (!live.current) return;
+        if (r.ok && r.email) done.current(r.email);
+        else if (!r.ok) toast(r.message, { tone: 'warning' });
+      })
+      .catch((e: unknown) => toastFailed('Not signed in', e));
+  }, [showing, link]);
+  const go = (provider: Provider) => {
+    setWaiting(provider);
+    void (async () => {
+      const r = await shell()
+        ?.inviteSignIn?.({ link: link.trim(), provider })
+        .catch((e: unknown) => void toastFailed('Not signed in', e));
+      if (!live.current) return;
+      setWaiting(null);
+      if (r && !r.ok) toast(r.message, { tone: 'warning' });
+      else if (r) done.current(r.email);
+    })();
+  };
+  return { waiting, go };
 }
 
 /** Asks, then has this Mac leave cluster `id` ('' for the one its own home joined). */

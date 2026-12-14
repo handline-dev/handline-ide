@@ -28,6 +28,8 @@ export const CHANNELS = {
   linkCli: 'handline:linkCli',
   clusters: 'handline:clusters',
   joinCluster: 'handline:joinCluster',
+  inviteSignIn: 'handline:inviteSignIn',
+  inviteDecline: 'handline:inviteDecline',
   leaveCluster: 'handline:leaveCluster',
   promoteCluster: 'handline:promoteCluster',
   update: 'handline:update',
@@ -136,6 +138,10 @@ export interface ClusterDeps {
   list(): ShellCluster[];
   /** Joins the cluster the link names; rejects with a sentence when it cannot. */
   join(i: OfferInput): Promise<ShellCluster>;
+  /** An invite link's sign-in: the email kept for it, else with a provider a new browser sign-in; '' with neither. */
+  signIn(link: string, provider?: 'google' | 'github'): Promise<string>;
+  /** Drops an invite this Mac signed in for but did not join: the sign-in kept for it goes. */
+  decline(link: string): Promise<void>;
   /** Leaves that cluster; rejects with a sentence when it cannot. */
   leave(id: string): Promise<void>;
   /** Makes this Mac that cluster's master (node.promote on its engine); rejects with the engine's reason when it cannot. */
@@ -145,7 +151,7 @@ export interface ClusterDeps {
 type Promoted = { number: number; handed_over: boolean };
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v);
 
-const OFFER_KEYS = ['link', 'address', 'code'];
+const OFFER_KEYS = ['link', 'address', 'code', 'name'];
 const MAX_OFFER = 2048;
 
 /** The clusters this Mac joined (clusters.ts): the list with each one's master and device token, join and leave, from the window only. */
@@ -167,11 +173,33 @@ export class ClusterCalls {
       o !== null &&
       !Array.isArray(o) &&
       Object.entries(o).every(([k, v]) => OFFER_KEYS.includes(k) && typeof v === 'string' && v.length <= MAX_OFFER);
-    if (!okShape) return bad('joinCluster takes { link } or { address, code }');
+    if (!okShape) return bad('joinCluster takes { link, name? } or { address, code }');
     try {
       return { ok: true, ...(await this.d.join(o)) };
     } catch (err) {
       return { ok: false, code: 'cannot_join', message: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  async signIn(e: Sender, arg: unknown): Promise<{ ok: true; email: string } | Fail<'bad_request' | 'cannot_sign_in'>> {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    const o = (typeof arg === 'object' && arg !== null ? arg : {}) as Record<string, unknown>;
+    const { link, provider } = o;
+    if (typeof link !== 'string' || link.length > MAX_OFFER || (provider !== undefined && provider !== 'google' && provider !== 'github'))
+      return bad("inviteSignIn takes { link, provider?: 'google' | 'github' }");
+    try {
+      return { ok: true, email: await this.d.signIn(link, provider) };
+    } catch (err) {
+      return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  async decline(e: Sender, arg: unknown): Promise<Reply | Fail<'cannot_decline'>> {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    if (typeof arg !== 'string' || arg.length > MAX_OFFER) return bad('inviteDecline takes an invite link');
+    try {
+      await this.d.decline(arg);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, code: 'cannot_decline', message: err instanceof Error ? err.message : String(err) };
     }
   }
   async leave(e: Sender, arg: unknown): Promise<Reply | Fail<'cannot_leave'>> {

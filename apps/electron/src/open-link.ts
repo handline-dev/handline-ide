@@ -10,11 +10,20 @@ export function isPairLink(url: string): boolean {
   return !!host && isTailscaleHost(host);
 }
 
+/** An invite link the invite page's Open Handline makes, handline://join/<ticket>#<fragment>, as the https invite link the app's Join
+ * takes (the fragment unchanged); null for anything else. */
+export function joinLinkOf(url: string): string | null {
+  if (url.length > 2048) return null;
+  const m = /^handline:\/\/join\/(?<ticket>[^/?#]+)(?<hash>#.*)?$/.exec(url);
+  return m?.groups?.ticket ? `https://handline.dev/join/${m.groups.ticket}${m.groups.hash ?? ''}` : null;
+}
+
 export class OpenLinks {
   private waiting: string[] = [];
   private to: ((url: string) => void) | null = null;
-  add(url: string): void {
-    if (!isPairLink(url)) return;
+  add(link: string): void {
+    const url = isPairLink(link) ? link : joinLinkOf(link);
+    if (!url) return;
     if (this.to) this.to(url);
     else this.waiting.push(url);
   }
