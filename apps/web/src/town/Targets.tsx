@@ -19,7 +19,7 @@ import { usePapersTip } from '#src/town/Marks.tsx';
 import { tipOf } from '#src/town/marks.ts';
 import type { House, Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
-import { type Box } from '#src/town/people.ts';
+import { type Box, type Cast } from '#src/town/people.ts';
 import { nameSize } from '#src/town/Cast.tsx';
 import { stageLooks } from '#src/town/crowd.ts';
 import { PersonCard, useChanged } from '#src/town/PersonCard.tsx';
@@ -232,7 +232,7 @@ export function Targets({
           {...dragsOpen(DESK.opens, DESK.title)}
         />
       )}
-      {desks.map((d) => personAt(d, `desk-${d.person.key}`))}
+      {desks.filter(deskTarget).map((d) => personAt(d, `desk-${d.person.key}`))}
       {papers.map((p) => {
         const [opens, title] = [`tasks|${p.person.key}`, `Tasks · ${p.person.name}`];
         return (
@@ -299,6 +299,10 @@ export function Targets({
 /** A box of the picture on the page, a picture pixel wider all round. */
 const padded = (b: Box, pad = 1): Box => ({ x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad });
 
+/** What of a desk takes the click: the desk while nobody sits there, else the one sitting, never the desk; one sitting facing us is its
+ *  own target (at-), which leaves the desk none. */
+const deskTarget = (d: Cast['desks'][number]): Box | null => (d.where ? (d.sitter ?? null) : d);
+
 /** How wide "+ Hire" is drawn, in its letters' heights. */
 const HIRE_W = 3.4;
 
@@ -314,7 +318,10 @@ function spotsOf({ cast, front }: Drawn, font: number): Map<string, Spot> {
   const { mine, hire, join, desks, papers, spots, board } = cast;
   return new Map<string, Spot>([
     ...(mine ? [['mine', padded(mine)] as const] : []),
-    ...desks.map((d) => [`desk-${d.person.key}`, padded(d)] as const),
+    ...desks.flatMap((d) => {
+      const box = deskTarget(d);
+      return box ? [[`desk-${d.person.key}`, padded(box)] as const] : [];
+    }),
     ...papers.map((p) => [`papers-${p.person.key}`, padded(p)] as const),
     ...spots.map((s) => [`at-${s.person.key}`, padded(s)] as const),
     ...(board ? [['board', padded(board)] as const] : []),
