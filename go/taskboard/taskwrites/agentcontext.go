@@ -137,9 +137,9 @@ type memoryNote struct {
 	Name, File, Description, Type, Body string
 }
 
-// memoryDir is the folder agent's memory notes are kept in: its own, or a temp's agent's it was hired from.
+// memoryDir is the folder agent's memory notes are kept in: its own (a person's seat's too), or a temp's agent's it was hired from.
 func memoryDir(q db.Q, home, agent string) (string, error) {
-	key, err := paths.KnowsAs(q, agent)
+	key, err := paths.LearnsAs(q, agent)
 	return filepath.Join(paths.AgentDir(home, key), "memory"), err
 }
 

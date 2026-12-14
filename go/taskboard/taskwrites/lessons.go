@@ -69,7 +69,7 @@ func aboutFounder(p map[string]any) (bool, error) {
 // whose is the key a lesson write is kept under: the caller's, or its owner's for one about the founder.
 func whose(tx *sql.Tx, me string, founder bool) (string, error) {
 	if !founder {
-		return paths.KnowsAs(tx, me) // a temp's lessons are the agent's it was hired from
+		return paths.LearnsAs(tx, me) // a temp's lessons are the agent's it was hired from; a person's seat's its own
 	}
 	return addr.OwnerOf(tx, me)
 }
@@ -230,7 +230,7 @@ func lessonsList(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		agent = c.Caller.Actor()
 	}
-	agent, err := paths.KnowsAs(c.Server().DB, agent)
+	agent, err := paths.LearnsAs(c.Server().DB, agent)
 	if err != nil {
 		return nil, err
 	}

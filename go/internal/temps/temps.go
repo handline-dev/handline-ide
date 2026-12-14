@@ -1,6 +1,6 @@
 // Package temps gives a task that comes to an agent mid-turn on another to a seat of it (supervisor.Env.hireTemps): a row of its own named
-// after the agent with a number, whose settings are the agent's as they are now (team.Roster.Read) and whose role, lessons and memory
-// folder are the agent's (paths.KnowsAs). A hire takes the agent's lowest idle seat, or adds one when every seat is at work, and starts it
+// after the agent with a number, whose settings are the agent's as they are now (team.Roster.Read) and whose role (paths.KnowsAs),
+// lessons and memory folder (paths.LearnsAs) are the agent's. A hire takes the agent's lowest idle seat, or adds one when every seat is at work, and starts it
 // on a fresh conversation in a desk of its own. Once the task is over and the turn has ended the seat closes its session, gives its desk
 // back and sits idle; a word sent to it then reaches the agent (paths.Reaches). The hire and the leave are events in the agent's own chat.
 package temps

@@ -20,7 +20,7 @@ type Item struct {
 	Ref  string `json:"ref"`
 	Task string `json:"task,omitempty"`
 	// Agents are, on a task, the agents that held it up to when it was said, the last the one holding it then; in chat, the agent it was
-	// said to. Each is the agent whose lessons it keeps (a temp's are the agent's it was hired from).
+	// said to. Each is the agent whose lessons it keeps (a temp's are the agent's it was hired from; a person's seat keeps its own).
 	Agents   []string `json:"agents,omitempty"`
 	Answered string   `json:"answered,omitempty"`
 	Said     string   `json:"said"`
@@ -158,7 +158,8 @@ func ReadBatch(q db.Q, person string, c Cursors, budget int) (Batch, error) {
 	return b, nil
 }
 
-// withAgents fills each item's Agents with those person owns: a person's words teach their own agents, on their own account.
+// withAgents fills each item's Agents with those person owns: a person's words teach their own agents and their own seats of others',
+// on their own account.
 func withAgents(q db.Q, person string, items []Item) error {
 	for i := range items {
 		agents, err := agentsOf(q, items[i])
@@ -222,7 +223,7 @@ func agentsOf(q db.Q, it Item) ([]string, error) {
 			}
 			w = k
 		}
-		k, err := paths.KnowsAs(q, w)
+		k, err := paths.LearnsAs(q, w)
 		if err != nil {
 			return nil, err
 		}

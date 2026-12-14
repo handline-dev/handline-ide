@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/store"
@@ -216,5 +217,41 @@ func TestALessonOnItsTempsTaskOrOnNoTask(t *testing.T) {
 	}
 	if got := errText(as(worker, "lesson.add", `"text":"x",`)); !strings.Contains(got, "task") {
 		t.Errorf("an own lesson with no task: %q", got)
+	}
+}
+
+// A lesson a person's seat keeps is its own, so only that person's seat reads it; a temp's is still its agent's.
+func TestAPersonsSeatKeepsItsOwnLessons(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/temp")
+	worker, temp := teamtest.Key(t, home, "gp/worker"), teamtest.Key(t, home, "gp/temp")
+	exec(t, d, fmt.Sprintf("UPDATE agents SET hired_from = %q WHERE 'a' || id = %q", worker, temp))
+	exec(t, d, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	kims, err := team.SeatFor(d, worker, "p2", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'Kim''s', %q, 'p2', 1), (2, 'the temp''s', %q, 'gp', 1)", kims, temp))
+	as := lessonCaller(t, d)
+	for _, add := range []struct{ by, params string }{{kims, `"text":"name the file in each reply","task":1,`}, {temp, `"text":"say what is left out","task":2,`}} {
+		if r := as(add.by, "lesson.add", add.params); errText(r) != "" {
+			t.Fatalf("%s's lesson: %v", add.by, r)
+		}
+	}
+	list := func(whose string) []string {
+		t.Helper()
+		var texts []string
+		for _, it := range as("", "lessons.list", fmt.Sprintf(`"agent":%q,`, whose))["result"].(map[string]any)["items"].([]any) {
+			texts = append(texts, it.(map[string]any)["text"].(string))
+		}
+		return texts
+	}
+	if got := fmt.Sprint(list(kims)); got != "[name the file in each reply]" {
+		t.Errorf("Kim's seat's lessons: %s", got)
+	}
+	for _, whose := range []string{worker, temp} {
+		if got := fmt.Sprint(list(whose)); got != "[say what is left out]" {
+			t.Errorf("%s's lessons: %s", whose, got)
+		}
 	}
 }
