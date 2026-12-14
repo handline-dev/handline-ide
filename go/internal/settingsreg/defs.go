@@ -258,7 +258,6 @@ var Defs = []Def{
 	num(settings.BlockerAlarmHoldKey, "Tell the holder after", "Tasks", only, 1, int64(settings.BlockerAlarmHoldS)),
 	num(settings.BlockerAlarmOpenerKey, "Tell the opener after", "Tasks", only, 1, int64(settings.BlockerAlarmOpenerS)),
 	num(settings.CostAskTimesKey, "Ask why past times usual cost", "Tasks", both, 0, int64(0)),
-	widens(rule(team.RuleHoldOthersTasks, "Hold other people's tasks", "Tasks", Bool), Off),
 	// Chat
 	cfg(settings.TranscriptRowsKey, "Keep transcript rows", "Chat", only, Bool, false),
 	widens(cfg(settings.RefsNeedGrantKey, "Refs need access", "Chat", only, Bool, false), Off),
