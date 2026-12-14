@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,10 +43,15 @@ func liveAccount(short, week int, weekResetIn int64) map[string]any {
 	return map[string]any{"collected_at": usageNow - 5, "windows": []any{win(300, short, 3600), win(10080, week, weekResetIn)}}
 }
 
-func TestTheUsageAdapterPicksTheAccountFurthestBehindItsPaceAndCountsLoadWithoutTheAgent(t *testing.T) {
+func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *testing.T) {
 	env := usageHome(t, map[string]map[string]any{"soon": liveAccount(50, 10, 3600), "later": liveAccount(5, 10, 90000), "never": nil})
 	q := openDB(t)
 	u := &UsageAdapter{Env: env, Q: q}
+	// A dollar a point of either week: soon's 90 points over an hour want $90 an hour, later's over 25 hours $3.60.
+	factor := `{"short": {"usd_per_pct": 1, "source": "own"}, "long": {"usd_per_pct": 1, "source": "own"}}`
+	if err := db.SetMeta(q, "account_factors", `{"at": 1, "accounts": {"soon": `+factor+`, "later": `+factor+`}}`); err != nil {
+		t.Fatal(err)
+	}
 	if got := u.PickAccount([]string{"soon", "later", "never"}, ""); got != "soon" {
 		t.Fatalf("%q", got)
 	}
@@ -101,8 +107,11 @@ func TestALoadNobodyCanReadPicksNothing(t *testing.T) {
 	if _, err := u.ActiveOn(q, "a", ""); err == nil {
 		t.Fatal("an unreadable count read without an error")
 	}
-	if why, room := u.StartFit("a", ""); why == "" || room >= 0 {
-		t.Fatalf("an unreadable load fits: %q, room %d", why, room)
+	if why := u.StartFit("a", ""); why == "" {
+		t.Fatal("an unreadable load fits")
+	}
+	if s := u.Standing("a", ""); s.Known || !math.IsInf(s.RunwayS, 1) {
+		t.Fatalf("an unreadable load stands: %+v", s)
 	}
 	if got := u.MidTurn(q, ""); got != nil {
 		t.Fatalf("an unreadable count names nobody: %v", got)

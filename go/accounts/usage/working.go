@@ -50,11 +50,16 @@ func (c *Costs) startPts(acct, agent string, tokens int64) float64 {
 	if f <= 0 || tokens <= 0 {
 		return 0
 	}
+	return c.startUSD(agent, tokens) / f
+}
+
+// startUSD is tokens written to the hour-long cache at agent's model's list price.
+func (c *Costs) startUSD(agent string, tokens int64) float64 {
 	model := ""
 	if agent != "" && c.kindOf != nil {
 		model, _, _ = c.kindOf(agent)
 	}
-	return Cost(model, Tokens{CC: tokens, CC1h: tokens}, c.prices) / f
+	return Cost(model, Tokens{CC: tokens, CC1h: tokens}, c.prices)
 }
 
 // freshFirstCall is the median context of the first main call of each agent session begun after since, FreshStartTokens below

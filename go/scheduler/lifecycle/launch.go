@@ -72,8 +72,8 @@ type UsagePort interface {
 	// Admit is verdict.Admit's Fits tier for the account: nothing known says it is a bad place to start. A stale or missing reading
 	// is the account nobody has run on lately, and the session about to start is the only thing that writes a fresh one.
 	Admit(acct, agent, vendor string) verdict.Admission
-	// Urgency is the account's unused weekly use per hour left (usage.Urgency); ok false where its week cannot be read.
-	Urgency(acct string) (float64, bool)
+	// Standing is where the account stands for agent's start (usage.Standing): its week gap and its runway.
+	Standing(acct, agent string) usage.Standing
 	// ManualSplit is account_split manual: the daemon places and moves no agent; each stays on its account and waits at its wall.
 	ManualSplit() bool
 	// Label is the account's name as a person sees it, the key when it has none.
@@ -84,9 +84,8 @@ type UsagePort interface {
 	// ActiveOn is how many agents are mid-turn on the account, agent itself left out: one counted
 	// from its wake_reserved event until its Stop counts too. The pick spreads similar accounts by it.
 	ActiveOn(q db.Q, acct, agent string) (int, error)
-	// StartFit is the pick's test of the account for agent's start: why it is not a first choice ("" when it is), and the points left
-	// under its nearer wall. A move ranks by it as a new start does.
-	StartFit(acct, agent string) (unfit string, room int)
+	// StartFit is the pick's test of the account for agent's start: why it is not a first choice, "" when it is.
+	StartFit(acct, agent string) (unfit string)
 	// MidTurn is every agent mid-turn on any account, agent left out, as ActiveOn counts them; nil when it cannot be read.
 	MidTurn(q db.Q, agent string) []string
 }
@@ -483,7 +482,7 @@ func (l *Launcher) PlaceFit(agent string, exclude map[string]string) (string, st
 	if acct == "" {
 		return "", why
 	}
-	if unfit, _ := l.Ports.Usage.StartFit(acct, agent); unfit != "" {
+	if unfit := l.Ports.Usage.StartFit(acct, agent); unfit != "" {
 		return "", "no account can take one more agent (" + l.Ports.Usage.Label(acct) + ": " + unfit + ")"
 	}
 	return acct, ""
@@ -614,12 +613,11 @@ func (l *Launcher) pausedOf(acct string, assumed bool) *WakeWait {
 	return nil
 }
 
-// WorthRepick is whether a cold wake on own is better put on to: the week that runs out faster, by usage.RepickGain points per hour; with
-// either week unreadable the pick stands, as it did before the weekly ranking.
-func (l *Launcher) WorthRepick(own, to string) bool {
-	a, okA := l.Ports.Usage.Urgency(own)
-	b, okB := l.Ports.Usage.Urgency(to)
-	return !okA || !okB || b-a >= usage.RepickGain
+// WorthRepick is whether agent's cold wake on own is better put on to: to's week gap beats own's by usage.RepickGain dollars per hour.
+// With own's gap unreadable the pick stands; with only to's unreadable it does not, as such an account ranks after any whose gap reads.
+func (l *Launcher) WorthRepick(agent, own, to string) bool {
+	a, b := l.Ports.Usage.Standing(own, agent), l.Ports.Usage.Standing(to, agent)
+	return !a.Known || (b.Known && b.Gap-a.Gap >= usage.RepickGain)
 }
 
 // FreesFirst is, for an agent no account has room for, the walled account whose wall lifts first, else a paused one (when it is resumed
@@ -1795,7 +1793,11 @@ func (p LaunchPort) AccountUsage(acct string) AccountStatus { return p.L.Ports.U
 
 func (p LaunchPort) AccountLabel(acct string) string { return p.L.Ports.Usage.Label(acct) }
 
-func (p LaunchPort) WorthRepick(own, to string) bool { return p.L.WorthRepick(own, to) }
+func (p LaunchPort) WorthRepick(agent, own, to string) bool { return p.L.WorthRepick(agent, own, to) }
+
+func (p LaunchPort) Standing(agent, acct string) usage.Standing {
+	return p.L.Ports.Usage.Standing(acct, agent)
+}
 
 func (p LaunchPort) CanTake(agent, acct string, by Asker) Verdict {
 	return p.L.CanTake(agent, acct, by)

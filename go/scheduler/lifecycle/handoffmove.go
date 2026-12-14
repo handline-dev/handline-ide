@@ -350,7 +350,11 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 			check(db.ClearHandoff(m.Q, agent))
 		}
 	}
-	m.movedAccount(agent, here, there, t.Kind, m.moveReason(t.Kind, here), db.KV{K: "note_written", V: t.NoteWritten},
+	reason := m.moveReason(t.Kind, here)
+	if wallTrigger(t.Kind) {
+		reason += m.landedWords(agent, there)
+	}
+	m.movedAccount(agent, here, there, t.Kind, reason, db.KV{K: "note_written", V: t.NoteWritten},
 		db.KV{K: "resumed", V: woke && m.resumedSince(agent, lastWake)})
 	v.log("  %s: moved %s -> %s (%s) - %s%s", agent, here, there, t.Kind, why, ifTrue(!woke && !hookRunning, " - but it was not handed its handoff: "+clip(wakeWhy, 80)))
 	return true, ""

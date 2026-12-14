@@ -2,12 +2,14 @@ package lifecycle
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
@@ -125,8 +127,11 @@ func (fakeLaunch) ChooseAccount(db.Q, string) bool                 { return true
 func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {
 	return "", "no account can take one more agent"
 }
-func (fakeLaunch) WorthRepick(string, string) bool { return true }
-func (fakeLaunch) Placing() func()                 { return func() {} }
+func (fakeLaunch) WorthRepick(string, string, string) bool { return true }
+func (fakeLaunch) Standing(string, string) usage.Standing {
+	return usage.Standing{RunwayS: math.Inf(1)}
+}
+func (fakeLaunch) Placing() func() { return func() {} }
 func (fakeLaunch) AccountFor(_ db.Q, _ string, resuming bool) string {
 	if resuming {
 		return "resume-acct"

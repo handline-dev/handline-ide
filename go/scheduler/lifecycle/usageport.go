@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"math"
+
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
@@ -73,8 +75,15 @@ func (u *UsageAdapter) Admit(acct, agent, vendor string) verdict.Admission {
 	return u.Env.FitAdmission(acct, agent, vendor)
 }
 
-// Urgency is usage.Urgency of the account.
-func (u *UsageAdapter) Urgency(acct string) (float64, bool) { return usage.Urgency(u.Env.Read(acct)) }
+// Standing is usage's standing of the account for agent's start, agent's own load left out; a load that cannot be read tells neither
+// a gap nor a runway.
+func (u *UsageAdapter) Standing(acct, agent string) usage.Standing {
+	loads, err := u.Env.ReadAll(u.Q, agent)
+	if err != nil {
+		return usage.Standing{RunwayS: math.Inf(1)}
+	}
+	return u.Env.Standing(acct, agent, loads[acct])
+}
 
 // Label is the account's name as a person sees it.
 func (u *UsageAdapter) Label(acct string) string { return u.Env.LabelOf(acct) }
@@ -91,11 +100,11 @@ func (u *UsageAdapter) ActiveOn(q db.Q, acct, agent string) (int, error) {
 	return by[acct], err
 }
 
-// StartFit is usage's start test of the account for agent; a load that cannot be read fits nothing and leaves no room.
-func (u *UsageAdapter) StartFit(acct, agent string) (string, int) {
+// StartFit is usage's start test of the account for agent; a load that cannot be read fits nothing.
+func (u *UsageAdapter) StartFit(acct, agent string) string {
 	loads, err := u.Env.ReadAll(u.Q, agent)
 	if err != nil {
-		return "its load cannot be read: " + err.Error(), -1
+		return "its load cannot be read: " + err.Error()
 	}
 	return u.Env.StartFit(acct, agent, loads[acct])
 }

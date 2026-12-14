@@ -46,7 +46,8 @@ func TestPickGivesEachRefusalItsKindAndACandidateNone(t *testing.T) {
 	}
 	writeConfig(t, home, cfg)
 	e.LoginState = func(a string) (bool, bool) { return a != "endedout", true }
-	loads := map[string]*Load{"busy": {Account: "busy", Active: 9}, "fivecapped": {Account: "fivecapped", Active: 2}}
+	burn := 0.005 // busy's agents fill a third of a point a minute: it fits, and lasts less than ok
+	loads := map[string]*Load{"busy": {Account: "busy", Active: 9, Burn: &burn}, "fivecapped": {Account: "fivecapped", Active: 2}}
 	want := map[string]string{"ended": KindEnded, "endedstale": KindEnded, "endedout": KindEnded, "endednofile": KindEnded,
 		"five": KindFiveHourCap, "fivecapped": KindFiveHourCap, "week": KindWeekCap, "weekold": KindWeekCap, "lost": KindOther,
 		"busy": "", "ok": "", "stale": KindOther, "removing": KindOther, "blank": "",
@@ -92,15 +93,15 @@ func TestPickRefusesEveryAccountAsOtherWhenTheAgentsFileIsUnreadable(t *testing.
 func TestAPausedAccountTakesNoAgentUntilItIsResumed(t *testing.T) {
 	home := t.TempDir()
 	e := testEnv(home, clock)
-	st := func(week int) map[string]any {
+	st := func(short, week int) map[string]any {
 		return map[string]any{"collected_at": clock - 5, "windows": []any{
-			map[string]any{"minutes": 300, "used_percent": 10, "resets_at": clock + 3600, "observed_at": clock - 5},
+			map[string]any{"minutes": 300, "used_percent": short, "resets_at": clock + 5*3600, "observed_at": clock - 5},
 			map[string]any{"minutes": 10080, "used_percent": week, "resets_at": clock + 90000, "observed_at": clock - 5}}}
 	}
-	writeStatus(t, home, "rest", st(5)) // the most room: picked unless paused
-	writeStatus(t, home, "busy", st(50))
-	writeStatus(t, home, "both", st(20))
-	writeStatus(t, home, "quiet", st(1)) // unmetered and paused: says paused
+	writeStatus(t, home, "rest", st(5, 5)) // the longest runway: picked unless paused
+	writeStatus(t, home, "busy", st(10, 50))
+	writeStatus(t, home, "both", st(10, 20))
+	writeStatus(t, home, "quiet", st(1, 1)) // unmetered and paused: says paused
 	pick := func() (string, map[string]string) {
 		t.Helper()
 		picked, reasons, err := e.Pick(openDB(t), PickOpts{Candidates: []string{"rest", "busy", "both", "quiet"}, Bootstrap: true})

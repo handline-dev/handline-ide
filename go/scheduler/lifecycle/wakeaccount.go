@@ -50,12 +50,12 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 		}
 		return landing{}, ""
 	}
-	// Past its cache's life the agent is on no account: it goes to the one whose unused week runs out soonest that has room (a clear gain,
-	// else it stays), its own included. An agent held to its account (a pin, account_split manual) is placed there, so it stays.
+	// Past its cache's life the agent is on no account: it goes where the pick puts it, its own included, when that account's week gap is
+	// a clear gain over its own's, else it stays. An agent held to its account (a pin, account_split manual) is placed there, so it stays.
 	if !s.Warm && m.cachePast(agent, session, m.now()) {
-		if to, _ := m.Launch.Place(agent, nil, ForTheDaemon); to != "" && to != own && m.Launch.WorthRepick(own, to) {
+		if to, _ := m.Launch.Place(agent, nil, ForTheDaemon); to != "" && to != own && m.Launch.WorthRepick(agent, own, to) {
 			if kept, moved := m.moveElsewhere(agent, session, to, "its prompt cache has expired"); moved {
-				return landing{to, kept, &wakeMove{own, "pinned", m.repickReason(to), "Your prompt cache had expired"}}, ""
+				return landing{to, kept, &wakeMove{own, "pinned", m.repickReason(agent, own, to), "Your prompt cache had expired"}}, ""
 			}
 		}
 	}
@@ -150,5 +150,9 @@ func (m *Manager) moveOff(agent, session, to string, wait *WakeWait, logWhy, pro
 	if !moved {
 		return landing{}, false
 	}
-	return landing{to, kept, &wakeMove{wait.Account, "pinned", waitReason(wait), promptWhy}}, true
+	reason := waitReason(wait)
+	if !wait.Slot {
+		reason += m.landedWords(agent, to)
+	}
+	return landing{to, kept, &wakeMove{wait.Account, "pinned", reason, promptWhy}}, true
 }

@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/scheduler/loadgate"
@@ -127,9 +128,11 @@ type Launch interface {
 	PlaceFit(agent string, exclude map[string]string) (account, why string)
 	// Closest is, when no account has room, the account a person is offered: Place's ranking over those with no wall and not paused.
 	Closest(agent string, exclude map[string]string) string
-	// WorthRepick is whether a closed agent's cold wake should land on to instead of its own account: to's unused week runs out faster by
-	// usage.RepickGain, or one of them cannot be read.
-	WorthRepick(own, to string) bool
+	// WorthRepick is whether agent's cold wake should land on to instead of own, its own account: to's week gap beats own's by
+	// usage.RepickGain dollars per hour, or own's cannot be read.
+	WorthRepick(agent, own, to string) bool
+	// Standing is where acct stands for agent's start, agent's own load left out (usage.Standing).
+	Standing(agent, acct string) usage.Standing
 	// ManualSplit is account_split manual for agent: the daemon moves it off no account (a person's move still goes).
 	ManualSplit(agent string) bool
 	// AccountUsage is the account's usage as a launch reads it.
