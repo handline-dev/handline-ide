@@ -520,6 +520,7 @@ func (d *Daemon) readsEnv() reads.Env {
 		}
 		renv.NodeNewest = d.newestVersion
 		renv.NodeUpdating, renv.ClusterUpdate = d.nodeUpdating, d.updateView
+		renv.NodeUpdatePct = d.updatePct
 		renv.NodeBlockers = func(node string, clis []string) any { return d.nodes.Blockers(node, clis) }
 		renv.NodeApp = func(node string) any {
 			if b, _, ok := d.nodes.Heard(node); ok && b.App != nil {
