@@ -64,7 +64,6 @@ import (
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/landok"
-	"github.com/handline/handline/go/taskboard/requestref"
 	"github.com/handline/handline/go/taskboard/supervisor"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -560,7 +559,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	s := rpc.NewServer(d.cfg.Auth, version.Sha, store.LatestVersion(), transport, d.cfg.Log)
 	s.DB = d.db
 	s.Names = d.db
-	s.SessionGate = func(caller, agent string) error { return requestref.SessionRefusal(d.db, caller, agent) }
+	s.SessionGate = d.sessionSeat
 	s.Event = func(ts int64, agent, kind, payload string) error {
 		_, err := dbpkg.AddEventJSON(d.db, ts, agent, "", kind, payload)
 		return err

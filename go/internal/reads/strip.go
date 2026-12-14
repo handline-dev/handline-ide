@@ -14,11 +14,15 @@ func (e *Env) agentStrip(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	seat, err := e.viewSeat(c, name)
+	if err != nil {
+		return nil, err
+	}
 	stored, err := e.storedViews()
 	if err != nil {
 		return nil, err
 	}
-	raw, err := e.viewOf(name, stored, nil)
+	raw, err := e.viewOf(seat, stored, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +32,7 @@ func (e *Env) agentStrip(c *rpc.Conn, params map[string]any) (any, error) {
 	if err := json.Unmarshal(raw, &view); err != nil {
 		return nil, err
 	}
-	row, err := queryOne(e.DB, "SELECT account FROM agent_state WHERE agent = ?", name)
+	row, err := queryOne(e.DB, "SELECT account FROM agent_state WHERE agent = ?", seat)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +54,7 @@ func (e *Env) agentStrip(c *rpc.Conn, params map[string]any) (any, error) {
 	if e.Context == nil {
 		return out, nil
 	}
-	model, pct, used, limit := e.Context(name, account)
+	model, pct, used, limit := e.Context(seat, account)
 	if model != "" {
 		out["model"] = model
 	}

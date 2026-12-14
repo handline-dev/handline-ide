@@ -77,9 +77,10 @@ var settingKinds = map[string]byte{
 // agent's row, so a change to the agent reaches the temp's next session.
 var seatOwn = []string{"look", "schedules"}
 
-// settingsID is the id of the row that holds the settings of the agent of row id: the agent a temp was hired from, else id itself.
+// settingsID is the id of the row that holds the settings of the agent of row id: the agent a seat (a temp or a person's seat) is of, else
+// id itself.
 func settingsID(q db.Q, id int64) (int64, error) {
-	from, err := paths.HiredFrom(q, actor.Key(actor.Agent, id))
+	from, err := paths.SeatOf(q, actor.Key(actor.Agent, id))
 	if err != nil || from == "" {
 		return id, err
 	}

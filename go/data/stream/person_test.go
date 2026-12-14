@@ -43,6 +43,23 @@ func TestAnEventHiddenFromAPersonIsNotSentToThem(t *testing.T) {
 	}
 }
 
+// A subscription to one agent's events takes those of its person's seat of it (Hub.Shown) and no other agent's.
+func TestASubscriptionToAnAgentTakesThePersonsSeatOfIt(t *testing.T) {
+	bob, kims, cat := "a3", "a7", "a4"
+	s := &sub{topics: map[string]bool{"chat": true}, person: "p2", agent: bob}
+	s.shown = func(agent string) string {
+		if agent == kims {
+			return bob
+		}
+		return agent
+	}
+	for agent, want := range map[string]bool{bob: true, kims: true, cat: false} {
+		if got := s.wants(&Event{Topic: "chat", Type: "chat.message", Agent: &agent}); got != want {
+			t.Errorf("an event of %s: %v", agent, got)
+		}
+	}
+}
+
 // A logged event is rendered once per person, however many of their connections it is offered to; a live-only one each time.
 func TestAPersonsConnectionsShareOneRenderOfAnEvent(t *testing.T) {
 	h := NewHub()

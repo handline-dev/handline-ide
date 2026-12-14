@@ -101,8 +101,10 @@ func TestAPersonsChatWithAnAgentIsTheirsToRead(t *testing.T) {
 	}
 }
 
-// An agent is judged as its owner, the install owner when it has none; a caller that is neither a person nor an agent passes.
-func TestAnAgentReachesASessionOnlyAsItsOwnerWould(t *testing.T) {
+// A person works with an agent's session through a seat of their own, made on first use; its owner, through the agent's own row. An agent
+// is judged as its owner (the install owner when it has none), a person's seat as its person; a caller that is neither a person nor an
+// agent reaches the agent itself. Another person's seat is refused to all but its person.
+func TestASessionMethodReachesOnlyTheCallersOwnSeat(t *testing.T) {
 	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +121,35 @@ func TestAnAgentReachesASessionOnlyAsItsOwnerWould(t *testing.T) {
 		"(4, 1, 'nobody', '', 'sonnet', 'medium', 0)"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := q.Exec("INSERT INTO agents(id, workspace, name, owner, model, effort, created_at, hired_from) VALUES" +
+		"(5, 1, 'mine-2', 'p1', 'sonnet', 'medium', 0, 'a1')"); err != nil {
+		t.Fatal(err)
+	}
+	seat := func(viewer, agent string) string {
+		t.Helper()
+		s, err := SessionSeat(q, viewer, agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	kimsOfMine := seat("p2", "a1")
+	foundersOfKims := seat("a4", "a2")
+	if kimsOfMine == "a1" || foundersOfKims == "a2" || kimsOfMine == foundersOfKims {
+		t.Fatalf("Kim's seat of mine %s, the founder's seat of kims %s", kimsOfMine, foundersOfKims)
+	}
+	for _, c := range []struct{ viewer, agent, want string }{
+		{"a3", "a1", kimsOfMine}, {"a3", "a2", "a2"}, {"a3", "a3", "a3"},
+		{"a4", "a1", "a1"}, {"p1", "a2", foundersOfKims},
+		{"a1", "a1", "a1"}, {"p1", "a4", "a4"},
+		{kimsOfMine, "a1", kimsOfMine}, {kimsOfMine, "a2", "a2"}, {"p1", kimsOfMine, "a1"},
+		{"", "a2", "a2"}, {"w1", "a2", "a2"},
+		{"p1", "a5", "a5"}, {"a4", "a5", "a5"}, {"p2", "a5", kimsOfMine}, {"a3", "a5", kimsOfMine},
+	} {
+		if got := seat(c.viewer, c.agent); got != c.want {
+			t.Errorf("%q on %s reached %s, want %s", c.viewer, c.agent, got, c.want)
+		}
+	}
 	gate := func(err error) string {
 		var e *rpc.Error
 		if errors.As(err, &e) {
@@ -130,16 +161,11 @@ func TestAnAgentReachesASessionOnlyAsItsOwnerWould(t *testing.T) {
 		}
 		return ""
 	}
-	for _, c := range []struct {
-		viewer, agent, gate string
-	}{
-		{"a3", "a1", "owner"}, {"a3", "a2", ""}, {"a3", "a3", ""},
-		{"a4", "a1", ""}, {"a4", "a2", "owner"},
-		{"a1", "a1", ""}, {"p2", "a1", "owner"}, {"p1", "a4", ""},
-		{"", "a2", ""}, {"w1", "a2", ""},
+	for _, c := range []struct{ viewer, agent, gate string }{
+		{"p2", kimsOfMine, ""}, {"p1", kimsOfMine, "owner"}, {"p2", "a1", "owner"}, {"p1", "a1", ""}, {"", kimsOfMine, ""},
 	} {
 		if got := gate(SessionRefusal(q, c.viewer, c.agent)); got != c.gate {
-			t.Errorf("%q on %s: gate %q, want %q", c.viewer, c.agent, got, c.gate)
+			t.Errorf("%q watching %s: gate %q, want %q", c.viewer, c.agent, got, c.gate)
 		}
 	}
 }

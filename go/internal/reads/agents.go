@@ -118,10 +118,18 @@ func (e *Env) agentsList(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	agents := []map[string]any{}
+	person := viewer(c)
 	for _, n := range e.listAgents() {
-		v, err := e.listRow(n, stored, x, status)
+		if personSeat(x.ids, n) {
+			continue
+		}
+		shown := seatShown(x.ids, n, person)
+		v, err := e.listRow(shown, stored, x, status)
 		if err != nil {
 			return nil, err
+		}
+		if shown != n {
+			v = seatViewAs(v, n, x.ids)
 		}
 		agents = append(agents, v)
 	}
@@ -249,7 +257,8 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := e.viewOf(name, stored, x)
+	shown := seatShown(x.ids, name, viewer(c))
+	raw, err := e.viewOf(shown, stored, x)
 	if err != nil {
 		return nil, err
 	}
@@ -257,11 +266,14 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, err
 	}
-	extra, err := e.AgentDetailExtra(name, OriginRepo)
+	extra, err := e.AgentDetailExtra(shown, OriginRepo)
 	if err != nil {
 		return nil, err
 	}
 	maps.Copy(out, extra)
+	if shown != name {
+		out = seatViewAs(out, name, x.ids)
+	}
 	return out, nil
 }
 

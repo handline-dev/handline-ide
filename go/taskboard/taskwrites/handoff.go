@@ -252,7 +252,7 @@ func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, 
 			return Handover{}, nil, err
 		}
 	}
-	if to, err = paths.TakesTask(tx, to, tid); err != nil {
+	if to, agents, err = handoffSeat(tx, to, tid, agents); err != nil {
 		return Handover{}, nil, err
 	}
 	if top, err := givesToTop(tx, t, by, to); err != nil {

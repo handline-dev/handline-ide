@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
@@ -258,9 +259,9 @@ func TestStopTakesAModeAndKillIsForAMemberAndAbove(t *testing.T) {
 	}
 }
 
-// An agent acts for its owner: on another person's agent the six agent-callable session verbs are refused at the owner gate, as they are
-// to that person, and on an agent of its own owner they go through.
-func TestAnAgentIsGatedAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
+// An agent acts for its owner: on another person's agent the six agent-callable session verbs reach that person's seat of it, as they do
+// for that person, and on an agent of its own owner they act on the agent.
+func TestAnAgentActsAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
 	r := newRig(t)
 	if _, err := r.e.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
@@ -276,7 +277,7 @@ func TestAnAgentIsGatedAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
 	as := func(name string) *conn {
 		srv := rpc.NewServer(auth{agent: teamtest.Key(t, r.e.Home, name)}, "sha", 1, "local", func(string, ...any) {})
 		srv.DB, srv.Names = r.e.DB, teamtest.DB(t, r.e.Home)
-		srv.SessionGate = func(caller, agent string) error { return requestref.SessionRefusal(r.e.DB, caller, agent) }
+		srv.SessionGate = func(caller, agent string) (string, error) { return requestref.SessionSeat(r.e.DB, caller, agent) }
 		Register(srv, r.e)
 		cl, sv := net.Pipe()
 		go func() { srv.Serve(rpc.NewLineTransport(sv), 0); sv.Close() }()
@@ -303,8 +304,8 @@ func TestAnAgentIsGatedAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
 	}
 	kimhelper, annhelper := as("ann/kimhelper"), as("ann/annhelper")
 	for _, v := range verbs {
-		if g := refused(call(kimhelper, v.method, v.params, "ann")); g != "owner" {
-			t.Errorf("%s by kim's agent on ann: gate %q, want owner", v.method, g)
+		if g := refused(call(kimhelper, v.method, v.params, "ann")); g == "owner" || g == "role" {
+			t.Errorf("%s by kim's agent on ann: gate %q, want it to reach Kim's seat", v.method, g)
 		}
 		if m := call(kimhelper, v.method, v.params, "ann/kims"); m["error"] != nil {
 			t.Errorf("%s by kim's agent on kim's: %v", v.method, m["error"])
@@ -312,6 +313,9 @@ func TestAnAgentIsGatedAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
 		if m := call(annhelper, v.method, v.params, "ann"); m["error"] != nil {
 			t.Errorf("%s by the founder's agent on ann: %v", v.method, m["error"])
 		}
+	}
+	if _, seat, err := team.FindSeat(r.e.DB, r.ann, "p2"); err != nil || seat == "" || seat == r.ann {
+		t.Fatalf("kim's agent acting on ann made no seat of Kim's: %q %v", seat, err)
 	}
 }
 

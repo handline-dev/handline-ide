@@ -216,7 +216,7 @@ func (d *Daemon) wireStream() {
 	d.hub = stream.NewHub()
 	d.hub.Log = &stream.Log{DB: db}
 	views := &reads.Env{DB: db, Home: cfg.Home}
-	d.hub.Render, d.hub.Hides = views.EventFor, views.EventHidden
+	d.hub.Render, d.hub.Hides, d.hub.Shown = views.EventFor, views.EventHidden, views.ShownAs
 	if d.logins != nil { // a login's state moving is an account.changed on the accounts topic
 		d.logins.Changed = d.accountChanged
 	}

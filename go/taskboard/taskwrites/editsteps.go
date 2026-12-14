@@ -222,7 +222,7 @@ func (e *editRun) begin(tx *sql.Tx) error {
 	if e.owner == nil {
 		return nil
 	}
-	to, err := paths.TakesTask(tx, *e.owner, e.tid) // a task given to a seat goes to its agent
+	to, err := taskSeat(tx, *e.owner, e.tid)
 	if err != nil {
 		return err
 	}

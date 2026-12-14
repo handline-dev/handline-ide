@@ -33,7 +33,11 @@ func heldFor(tx *sql.Tx, t *task, by, to string) (string, error) {
 			return "", err
 		}
 	}
-	owner, err := addr.OwnerOf(tx, to)
+	agent, err := paths.KnowsAs(tx, to) // a seat's work is held for its agent's owner
+	if err != nil {
+		return "", err
+	}
+	owner, err := addr.OwnerOf(tx, agent)
 	if err != nil {
 		return "", err
 	}
@@ -118,7 +122,7 @@ func holdForOwner(tx *sql.Tx, tell Teller, tid int64, by, to, note, passedBy str
 	if err != nil || t == nil {
 		return nil, err
 	}
-	if to, err = paths.TakesTask(tx, to, tid); err != nil {
+	if to, agents, err = handoffSeat(tx, to, tid, agents); err != nil {
 		return nil, err
 	}
 	if top, err := givesToTop(tx, t, by, to); err != nil || top || handoffRefusal(t, to, agents) != "" {

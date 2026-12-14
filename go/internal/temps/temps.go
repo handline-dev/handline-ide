@@ -86,7 +86,10 @@ func (e *Env) Hire(agent string, tid int64, note string) string {
 	if err != nil || origin == "" {
 		return ""
 	}
-	if origin, err = paths.KnowsAs(e.DB, origin); err != nil { // a seat's task goes to a seat of its agent
+	if _, person, err := paths.PersonSeat(e.DB, origin); err != nil || person != "" { // a person's seat takes its person's work one at a time
+		return ""
+	}
+	if origin, err = paths.KnowsAs(e.DB, origin); err != nil { // a temp's task goes to a seat of its agent
 		return ""
 	}
 	if why := e.Room(origin); why != "" {
@@ -195,7 +198,7 @@ func (e *Env) Placement(agent string) team.Placement {
 	if err != nil || origin == "" {
 		return p
 	}
-	if from, err := paths.HiredFrom(e.DB, origin); err != nil || from != "" {
+	if from, err := paths.SeatOf(e.DB, origin); err != nil || from != "" {
 		return p
 	}
 	p.Auto, p.Room = true, e.Room(origin) == ""

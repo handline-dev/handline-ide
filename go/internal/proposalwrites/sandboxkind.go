@@ -54,7 +54,7 @@ func (e *Env) doSandbox(p step) (bool, string, error) {
 		return false, addr.Ref(agent) + " is no longer an agent", nil
 	}
 	targets := []string{agent}
-	if from, err := paths.HiredFrom(p.tx, key); err != nil {
+	if from, err := paths.SeatOf(p.tx, key); err != nil {
 		return false, "", err
 	} else if from != "" {
 		targets = append(targets, from)

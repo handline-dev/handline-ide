@@ -81,11 +81,19 @@ func TestAHandoffOntoAnotherPersonsAgentWaitsForItsOwner(t *testing.T) {
 		}
 		return int64(res["task"].(float64))
 	}
+	seatOf := func(agent, person string) string { // a task keeps its person: Kim's work goes to Kim's seat of the founder's worker
+		t.Helper()
+		_, seat, err := team.FindSeat(d, agent, person)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seat
+	}
 	asked := func(tid int64) int {
 		t.Helper()
 		var n int
 		if err := d.QueryRow("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = ?",
-			tid, worker).Scan(&n); err != nil {
+			tid, seatOf(worker, "p2")).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -104,7 +112,7 @@ func TestAHandoffOntoAnotherPersonsAgentWaitsForItsOwner(t *testing.T) {
 
 	off := open("off")
 	okSaid(t, handoff(off, worker))
-	if ownerOf(off) != worker || asked(off) != 1 {
+	if ownerOf(off) != seatOf(worker, "p2") || asked(off) != 1 {
 		t.Fatalf("with the rule off the handoff did not go straight: owner %s, asked %d", ownerOf(off), asked(off))
 	}
 
@@ -123,14 +131,14 @@ func TestAHandoffOntoAnotherPersonsAgentWaitsForItsOwner(t *testing.T) {
 		t.Fatalf("handoff said %q", said)
 	}
 	turns, err := db.Turns(d, held)
-	if err != nil || len(turns) != 1 || turns[0].Agent != "p1" || turns[0].PassTo != worker {
+	if err != nil || len(turns) != 1 || turns[0].Agent != "p1" || turns[0].PassTo != seatOf(worker, "p2") {
 		t.Fatalf("turns %+v, %v", turns, err)
 	}
 	if asked(held) != 0 {
 		t.Fatal("the worker was asked before its owner passed")
 	}
 	okSaid(t, as("", "task.turn.pop", fmt.Sprintf(`"task":%d,"outcome":"pass",`, held)))
-	if ownerOf(held) != worker || asked(held) != 1 {
+	if ownerOf(held) != seatOf(worker, "p2") || asked(held) != 1 {
 		t.Fatalf("the owner's pass did not hand it on: owner %s, asked %d", ownerOf(held), asked(held))
 	}
 
@@ -151,7 +159,7 @@ func TestAHandoffOntoAnotherPersonsAgentWaitsForItsOwner(t *testing.T) {
 	okSaid(t, as(worker, "task.comment.add", fmt.Sprintf(`"task":%d,"text":"look at it","later":"p1",`, later)))
 	okSaid(t, as(worker, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"yours",`, later, kims)))
 	okSaid(t, as("", "task.turn.pop", fmt.Sprintf(`"task":%d,"outcome":"pass",`, later)))
-	if turns, err := db.Turns(d, later); err != nil || len(turns) != 1 || turns[0].Agent != "p2" || turns[0].PassTo != kims {
+	if turns, err := db.Turns(d, later); err != nil || len(turns) != 1 || turns[0].Agent != "p2" || turns[0].PassTo != seatOf(kims, "p1") {
 		t.Fatalf("after the later steps, the handoff did not wait for Kim: %+v, %v", turns, err)
 	}
 

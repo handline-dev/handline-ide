@@ -10,7 +10,6 @@ import (
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 // toolItems are agent's tool calls and thinking blocks as chat.transcript items: only what a folded row shows (a call's first line, its
@@ -109,7 +108,7 @@ func (e *Env) chatStep(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := requestref.SessionRefusal(e.DB, requestref.Viewer(c), agent); err != nil {
+	if agent, err = e.viewSeat(c, agent); err != nil {
 		return nil, err
 	}
 	id, err := rangedInt(params, "item", 1, 0)

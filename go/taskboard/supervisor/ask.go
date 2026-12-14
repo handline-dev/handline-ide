@@ -172,6 +172,12 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	if requester == "" {
 		return refuse("cannot tell who is asking: the request named nobody. Agents are started by the daemon, which sets HANDLINE_AGENT."), nil
 	}
+	// a person's word, or their agent's, goes to that person's seat of the agent; a seat's word to its own agent goes to the agent
+	if in.Kind == sayKind {
+		if seat := must(team.SeatFor(q, in.Target, must(team.ActsFor(q, requester)), e.now())); seat != requester {
+			in.Target = seat
+		}
+	}
 	// The founder's line typed at an agent (typedRow) that opens with a command word would be run, not read.
 	if actor.IsPerson(requester) && !in.OnBehalfOf && !in.System && in.Kind == sayKind && !actor.IsPerson(in.Target) && e.FounderTyped != nil &&
 		e.FounderTyped(in.Target) {

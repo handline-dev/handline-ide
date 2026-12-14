@@ -894,9 +894,10 @@ func (l *Launcher) MainRefFiles(worktree string) []string {
 	return []string{ref, ref + ".lock", packed, packed + ".lock", head, head + ".lock"}
 }
 
-// knowsAs is the agent a temp was hired from, whose lessons and memory folder it works with; agent itself for an agent of its own.
+// knowsAs is the agent a seat (a temp or a person's seat) is of, whose lessons and memory folder it works with; agent itself for an agent
+// of its own.
 func (l *Launcher) knowsAs(agent string) (string, error) {
-	from, err := paths.HiredFrom(l.Q, paths.AgentKey(l.Home, agent))
+	from, err := paths.SeatOf(l.Q, paths.AgentKey(l.Home, agent))
 	if from == "" || err != nil {
 		return agent, err
 	}

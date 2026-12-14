@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 )
 
 // What only a person can act on goes to the person whose agent raised it: a member's agent's decision is the member's, not the first
@@ -31,5 +32,49 @@ func TestAnAgentsDecisionGoesToItsOwner(t *testing.T) {
 	other, err := r.RaiseDecision(r.DB, r.k("alice"), "C or D?", "test", "", "", 0, 0)
 	if req, _ := db.GetRequest(r.DB, other); err != nil || req.Target != "p1" {
 		t.Fatalf("an owner's agent's card goes to the owner: %+v %v", req, err)
+	}
+}
+
+// Two people's words to one agent land in two seats: the owner's on the agent's own row, a member's on her seat of it, kept for her and so
+// run on her accounts alone; an agent's word stays as named.
+func TestTwoPeoplesWordsToOneAgentLandInTwoSeats(t *testing.T) {
+	r := newRig(t)
+	r.agentUp("bob")
+	if _, err := r.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.DB.Exec("INSERT INTO accounts(name, owner, created_at) VALUES('mine', 'p1', 0), ('mias', 'p2', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	say := func(from, to string) string {
+		t.Helper()
+		out, err := r.Ask(r.DB, AskIn{Target: to, Body: "hello", Requester: from, Kind: sayKind})
+		r.must(err)
+		if !out.OK {
+			t.Fatalf("%s to %s: %s", from, to, out.Message)
+		}
+		out.Finish()
+		row, err := db.GetRequest(r.DB, out.RID)
+		r.must(err)
+		return row.Target
+	}
+	bob, alice := r.k("bob"), r.k("alice")
+	if got := say("p1", bob); got != bob {
+		t.Fatalf("the owner's word went to %s", got)
+	}
+	mias := say("p2", bob)
+	if mias == bob {
+		t.Fatal("Mia's word went to the agent's own row")
+	}
+	if again := say("p2", bob); again != mias {
+		t.Fatalf("Mia's next word went to %s, not her seat %s", again, mias)
+	}
+	others, err := team.OthersAccounts(r.DB, mias)
+	r.must(err)
+	if !others["mine"] || others["mias"] {
+		t.Fatalf("Mia's seat may not run on %v", others)
+	}
+	if got := say(alice, bob); got != bob {
+		t.Fatalf("an agent's word went to %s", got)
 	}
 }

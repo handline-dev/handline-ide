@@ -8,8 +8,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -58,23 +60,44 @@ func OthersChat(q db.Q, viewer string, id int64) bool {
 	return err != nil || other
 }
 
-// SessionRefusal is why viewer may not watch or act in agent's session (its chat, transcript, terminal and prompts), nil when it may: a
-// person works with an agent's session only when they own the agent, since the session holds its owner's typed words and the agent's
-// replies to them and runs on its owner's account. Another person reaches the agent by tasks and comments. An agent acts for its owner
-// (addr.OwnerOf), so it is judged as that person; any other caller (the daemon's own) passes.
+// SessionSeat is the seat of agent whose session (its chat, transcript, terminal and prompts) viewer watches and acts in: a person works
+// with an agent through a seat of their own, made on first use (team.SeatFor), since a session holds its person's typed words and the
+// agent's replies to them and runs on that person's accounts; the agent's owner works with the agent's own row. An agent acts for its
+// owner (addr.OwnerOf), so it reaches the seat of that person; any other caller (the daemon's own) reaches agent itself.
+func SessionSeat(q db.Q, viewer, agent string) (string, error) {
+	person, err := sessionPerson(q, viewer)
+	if err != nil || person == "" {
+		return agent, err
+	}
+	return team.SeatFor(q, agent, person, time.Now().Unix())
+}
+
+// ViewSeat is SessionSeat for a read, which makes no seat: "" while viewer's person has no seat of agent yet.
+func ViewSeat(q db.Q, viewer, agent string) (string, error) {
+	person, err := sessionPerson(q, viewer)
+	if err != nil || person == "" {
+		return agent, err
+	}
+	_, seat, err := team.FindSeat(q, agent, person)
+	return seat, err
+}
+
+// SessionRefusal is why viewer may not watch or act in the session of agent, which may be a seat, nil when it may: when agent is not the
+// seat viewer works with (ViewSeat). Another person reaches the agent by tasks and comments.
 func SessionRefusal(q db.Q, viewer, agent string) error {
+	seat, err := ViewSeat(q, viewer, agent)
+	if err != nil || seat == agent {
+		return err
+	}
+	return rpc.Refused("this session (its chat, transcript and terminal) is another person's; reach the agent by a task or a comment", "owner", "")
+}
+
+// sessionPerson is the person whose seat viewer works with: a person themself, an agent's owner; "" for any other caller.
+func sessionPerson(q db.Q, viewer string) (string, error) {
 	if k := actor.KindOf(viewer); k != actor.Person && k != actor.Agent {
-		return nil
+		return "", nil
 	}
-	person, err := addr.OwnerOf(q, viewer)
-	if err != nil {
-		return err
-	}
-	owner, err := addr.OwnerOf(q, agent)
-	if err != nil || owner == person {
-		return err
-	}
-	return rpc.Refused("an agent's session (its chat, transcript and terminal) is its owner's only; reach it by a task or a comment", "owner", "")
+	return addr.OwnerOf(q, viewer)
 }
 
 // Resolve is the id of the request value names in field: a JSON integer is an id; a string is msg_<hash> or the bare hash, a prefix of its

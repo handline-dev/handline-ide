@@ -13,18 +13,30 @@ import (
 // EventFor is an event as person reads it (stream Hub.Render): a task's or an agent's row with the fields that differ by person read for
 // them. Any other event is nil, read as logged.
 func (e *Env) EventFor(person string, ev *stream.Event) *stream.Event {
+	shown := e.seatEventAsAgent(person, ev)
+	in := ev
+	if shown != nil {
+		in = shown
+	}
+	var mine *stream.Event
 	switch ev.Topic {
 	case "tasks":
-		return e.TaskEventFor(person, ev)
+		mine = e.TaskEventFor(person, in)
 	case "agents":
-		return e.agentEventFor(person, ev)
+		if ev.Agent != nil {
+			mine = e.agentEventFor(person, in, *ev.Agent)
+		}
 	}
-	return nil
+	if mine != nil {
+		return mine
+	}
+	return shown
 }
 
 // agentEventFor is an agent.changed row with what the agent last said to person and how much of it they have not seen (founderFields)
-// read for them; the owner reads it as logged, and a person whose fields cannot be read gets none rather than the owner's.
-func (e *Env) agentEventFor(person string, ev *stream.Event) *stream.Event {
+// read for them of the row whose talk it is (name: the agent, or the seat of person's ev stands for); the owner reads it as logged, and a
+// person whose fields cannot be read gets none rather than the owner's.
+func (e *Env) agentEventFor(person string, ev *stream.Event, name string) *stream.Event {
 	if ev.Type != "agent.changed" || ev.Agent == nil || person == e.person() {
 		return nil
 	}
@@ -32,7 +44,6 @@ func (e *Env) agentEventFor(person string, ev *stream.Event) *stream.Event {
 	if !ok {
 		return nil
 	}
-	name := *ev.Agent
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, 0, 0
 	if f, err := e.For(person).viewFields(); err == nil {
 		view["founder_unread"], view["founder_seen"] = f.founderUnread[name], f.founderSeen[name]

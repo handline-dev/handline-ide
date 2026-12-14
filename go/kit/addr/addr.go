@@ -359,16 +359,43 @@ func Lead(text string) string {
 // TaskPerson is the person task tid answers to: the person the task or its nearest parent answers to, else the person whose request it
 // serves, else the owner of the agent that opened it, else the install's owner. A removed person stays the task's person: their work
 // keeps their name, and Decider says who decides it now.
-func TaskPerson(q Q, tid int64) (string, error) {
+func TaskPerson(q Q, tid int64) (string, error) { return taskPerson(q, NewTask{}, tid) }
+
+// NewTask is what TaskPerson reads of a task: who reports it and opened it, its parent and the task whose request it serves (0 for none).
+type NewTask struct {
+	Reporter, OpenedBy string
+	Parent, Request    int64
+}
+
+// NewTaskPerson is TaskPerson of a task as t, which need not be opened yet.
+func NewTaskPerson(q Q, t NewTask) (string, error) { return taskPerson(q, t, 0) }
+
+// taskPerson is TaskPerson of task tid, or with tid 0 of a task as t.
+func taskPerson(q Q, t NewTask, tid int64) (string, error) {
+	who, err := ChainPerson(q, t, tid)
+	if err != nil || who != "" {
+		return who, err
+	}
+	return installOwner(q)
+}
+
+// ChainPerson is TaskPerson of task tid, or with tid 0 of a task as t, without the install's owner at its end: "" when nothing in the
+// task's chain names a person.
+func ChainPerson(q Q, t NewTask, tid int64) (string, error) {
 	var who string
-	err := q.QueryRow(`WITH RECURSIVE up(id, parent, d) AS (SELECT id, parent_task, 0 FROM tasks WHERE id = ?1
-		UNION ALL SELECT t.id, t.parent_task, up.d + 1 FROM tasks t JOIN up ON t.id = up.parent)
-		SELECT who FROM (SELECT up.d, 0 AS o, COALESCE(NULLIF(t.reporter, ''), t.opened_by) AS who FROM up JOIN tasks t ON t.id = up.id
+	err := q.QueryRow(`WITH RECURSIVE t0(reporter, opened_by, parent, request) AS (SELECT ?1, ?2, ?3, ?4 WHERE ?5 = 0
+			UNION ALL SELECT COALESCE(reporter, ''), COALESCE(opened_by, ''), parent_task, request FROM tasks WHERE id = ?5),
+		up(id, parent, d) AS (SELECT id, parent_task, 1 FROM tasks WHERE id = (SELECT parent FROM t0)
+			UNION ALL SELECT t.id, t.parent_task, up.d + 1 FROM tasks t JOIN up ON t.id = up.parent)
+		SELECT who FROM (SELECT 0 AS d, 0 AS o, COALESCE(NULLIF(reporter, ''), opened_by) AS who FROM t0
+			UNION ALL SELECT 0, 1, COALESCE(NULLIF(r.reporter, ''), r.opened_by) FROM tasks r WHERE r.id = (SELECT request FROM t0)
+			UNION ALL SELECT up.d, 0, COALESCE(NULLIF(t.reporter, ''), t.opened_by) FROM up JOIN tasks t ON t.id = up.id
 			UNION ALL SELECT up.d, 1, COALESCE(NULLIF(r.reporter, ''), r.opened_by) FROM up JOIN tasks t ON t.id = up.id JOIN tasks r ON r.id = t.request
-			UNION ALL SELECT 1e18, 2, a.owner FROM tasks t JOIN agents a ON 'a' || a.id = t.opened_by WHERE t.id = ?1)
-		WHERE who GLOB 'p[0-9]*' AND EXISTS (SELECT 1 FROM people p WHERE 'p' || p.id = who) ORDER BY d, o LIMIT 1`, tid).Scan(&who)
+			UNION ALL SELECT 1e18, 2, a.owner FROM agents a WHERE 'a' || a.id = (SELECT opened_by FROM t0))
+		WHERE who GLOB 'p[0-9]*' AND EXISTS (SELECT 1 FROM people p WHERE 'p' || p.id = who) ORDER BY d, o LIMIT 1`,
+		t.Reporter, t.OpenedBy, t.Parent, t.Request, tid).Scan(&who)
 	if errors.Is(err, sql.ErrNoRows) {
-		return installOwner(q)
+		return "", nil
 	}
 	return who, err
 }

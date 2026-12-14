@@ -77,7 +77,7 @@ func (memberNet) Live(string) bool { return true }
 func (r *rig) dialMember(person string) *conn {
 	srv := rpc.NewServer(auth{}, "sha", 1, "local", func(string, ...any) {})
 	srv.DB, srv.Names, srv.Net = r.e.DB, teamtest.DB(r.t, r.e.Home), memberNet{person}
-	srv.SessionGate = func(caller, agent string) error { return requestref.SessionRefusal(r.e.DB, caller, agent) }
+	srv.SessionGate = func(caller, agent string) (string, error) { return requestref.SessionSeat(r.e.DB, caller, agent) }
 	Register(srv, r.e)
 	RegisterTyping(srv, r.e)
 	cl, sv := net.Pipe()
