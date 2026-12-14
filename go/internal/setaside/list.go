@@ -88,7 +88,7 @@ type Listing struct {
 	Items []Item `json:"items"`
 }
 
-// List is what src holds written after the split that cur lacks, oldest first, less what was put back from board (PutBack) before.
+// List is what src holds written after the split that cur lacks, oldest first, less what was put back from board, or refused, before (PutBack).
 func List(cur *sql.DB, src Source, board string) (Listing, error) {
 	var l Listing
 	var tasks, comments, requests []Row
@@ -113,7 +113,7 @@ func List(cur *sql.DB, src Source, board string) (Listing, error) {
 		if task <= l.Split.Tasks {
 			return &task
 		}
-		if id, ok := done[asideboard.Key{Kind: KindTask, ID: task}]; ok {
+		if id, ok := done[asideboard.Key{Kind: KindTask, ID: task}]; ok && id != 0 { // 0: refused
 			return &id
 		}
 		return nil

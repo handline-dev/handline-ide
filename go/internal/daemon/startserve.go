@@ -329,6 +329,8 @@ func (d *Daemon) runLoops() {
 	go d.tallyLoop()
 	d.wg.Add(1)
 	go d.devicesLoop()
+	d.wg.Add(1)
+	go d.putBackLoop()
 	if d.dev != nil {
 		d.wg.Add(1)
 		go d.clusterUpdateLoop()

@@ -14,14 +14,13 @@ import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
 import type { FakePairing } from '#src/pairing.ts';
-import { FakeSetAside } from '#src/setaside.ts';
 import { BUILTIN_HANDOFF, DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
 type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|set_aside|put_back|rename)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -31,8 +30,6 @@ export class FakeAdmin {
   private on: boolean;
   private values: Settings['values'] = structuredClone(DEFAULTS);
   readonly overrides = new Overrides();
-  /** The set-aside boards of the lent machines that were master, by device id (device.set_aside). */
-  readonly asides = new FakeSetAside();
   private devices: Device[] = [
     {
       id: 'd1',
@@ -301,14 +298,13 @@ export class FakeAdmin {
     return { id, reply: accepted('Set.') };
   }
 
-  /** device.update, device.make_master, device.set_aside, device.put_back, device.rename and device.revoke. */
+  /** device.update, device.make_master, device.rename and device.revoke. */
   private deviceCall = (method: string, p: Record<string, unknown>, accepted: Accepted): unknown =>
     deviceCall(
       {
         devices: this.devices,
         lent: this.lent,
         pairing: this.pairing,
-        asides: this.asides,
         accepted,
         update: (n) => this.clusterUpdate.start(n, newestOf(this.lentNodes(this.now())) || MASTER_RELEASE),
       },

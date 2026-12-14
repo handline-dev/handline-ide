@@ -7,8 +7,8 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// setAside is runner.set_aside: rows of the board this machine set aside when a newer master outranked it, for the master's listing
-// (device.set_aside). table is one of asideboard's tables, newest first below before, or Dones from since above id after; the answer
+// setAside is runner.set_aside: rows of the board this machine set aside when a newer master outranked it, for the master to put
+// back what it lacks. table is one of asideboard's tables, newest first below before, or Dones from since above id after; the answer
 // names the board.
 func (r *Runner) setAside(p map[string]any) (any, error) {
 	if r.cfg.DBFile == "" {
