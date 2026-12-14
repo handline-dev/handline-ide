@@ -4,14 +4,49 @@ import (
 	"strings"
 	"testing"
 
+	_ "github.com/handline/handline/go/agentctl/agent/codex"
+
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
-// manualLaunch is moveLaunch with account_split manual for agent a alone, so a caller that asks of another agent is caught.
-type manualLaunch struct{ *moveLaunch }
+// manualLaunch is moveLaunch with account_split manual for agent a alone, so a caller that asks of another agent is caught; byVendor holds
+// it by its vendor's terms instead.
+type manualLaunch struct {
+	*moveLaunch
+	byVendor bool
+}
 
-func (manualLaunch) ManualSplit(agent string) bool { return agent == "a" }
+func (manualLaunch) ManualSplit(agent string) bool    { return agent == "a" }
+func (l manualLaunch) HeldByVendor(agent string) bool { return l.byVendor && agent == "a" }
+
+// codexVendors is pinVendors with ann a codex agent and a and b codex accounts.
+type codexVendors struct{ pinVendors }
+
+func (codexVendors) AgentVendor(string) string { return "codex" }
+
+// A codex agent is held to the account it is on as account_split manual holds one, whatever the setting says: OpenAI's terms forbid
+// rotating accounts past a limit. A new one is placed by the pick, a person may still move it, and at its wall it waits.
+func TestACodexAgentStaysOnItsAccountAtALimit(t *testing.T) {
+	r := pinRig(t, "")
+	r.l.Ports.Vendors = codexVendors{pinVendors{of: map[string]string{"a": "codex", "b": "codex"}}}
+	teamtest.Set(t, r.l.Home, "ann", "account_split", "auto")
+	if !r.l.ManualSplit("ann") || !r.l.HeldByVendor("ann") {
+		t.Fatal("a codex agent is not held")
+	}
+	if got := r.l.placed("ann"); got != "b" {
+		t.Fatalf("a new codex agent is placed by the pick: %q", got)
+	}
+	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
+	walled := 100
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, ShortTrusted: &walled}, pick: "b"}
+	if got, why := r.l.Place("ann", nil, ForTheDaemon); got != "" || !strings.Contains(why, "kept on a by its vendor's terms") {
+		t.Fatalf("at its wall it moved, or said why wrong: %q %q", got, why)
+	}
+	if got := r.l.placedOff(ForAPerson); got != "b" {
+		t.Fatalf("a person's move still goes: %q", got)
+	}
+}
 
 // With account_split manual an agent starts on the account it is on, not where the pick says, and the daemon moves it nowhere; a new
 // agent, on none yet, is placed as in auto.
@@ -50,10 +85,20 @@ func TestManualSplitKeepsAnAgentOnItsAccount(t *testing.T) {
 	}
 }
 
+// A codex agent at a wall plans no move either, and says it is its vendor's terms that keep it.
+func TestACodexAgentPlansNoMoveAtAWall(t *testing.T) {
+	g := newTermMoveRig(t)
+	g.m.Launch = manualLaunch{moveLaunch: g.l, byVendor: true}
+	const starting = true // a wake asks, so the work waiting counts
+	if dest, why, _ := g.v.MovePlan("a", "usage", starting); dest != "" || !strings.HasPrefix(why, "its vendor's terms keep it on") {
+		t.Fatalf("%q %q", dest, why)
+	}
+}
+
 // At a wall a manual agent stays; a move off an account it cannot use at all (a login gone) still goes.
 func TestManualSplitPlansNoMoveAtAWall(t *testing.T) {
 	g := newTermMoveRig(t)
-	g.m.Launch = manualLaunch{g.l}
+	g.m.Launch = manualLaunch{moveLaunch: g.l}
 	for _, kind := range []string{"usage", "usage_7d", "usage_early"} {
 		if dest, why, _ := g.v.MovePlan("a", kind, true); dest != "" || !strings.HasPrefix(why, "account_split is manual") {
 			t.Fatalf("%s: %q %q", kind, dest, why)
