@@ -103,6 +103,7 @@ var layer = map[string]int{
 	"fileon":                 0,
 	"projectdir":             0,
 	"fileon/fileontest":      0,
+	"jobadopt":               0,
 	// L1 wire and infra
 	"browser":                1,
 	"sim":                    1,

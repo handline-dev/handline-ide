@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/internal/jobadopt"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/addr"
@@ -155,7 +156,7 @@ func Register(s *rpc.Server, e *Env) {
 		s.Register("session.launch_prepare", rpc.Method{Verbatim: true, Handler: e.launchPrepare})
 	}
 	if e.Jobs != nil {
-		s.Register("session.adopt", rpc.Method{Handler: e.adopt})
+		s.Register("session.adopt", rpc.Method{Handler: jobadopt.Handler(e.Jobs)})
 	}
 	if e.InterruptTerminal != nil {
 		s.Register("session.interrupt", rpc.Method{Session: true, Handler: e.interrupt})
