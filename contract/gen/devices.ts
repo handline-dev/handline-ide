@@ -343,6 +343,8 @@ export interface DevicesMethods {
   origins?: { [key: string]: string };
   /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses) and own (its build's own); channel and own '' for a build that reads no updates or an app that quit. */
   app?: { [key: string]: unknown };
+  /** Each agent with detached jobs (hl detach) recorded on this machine: the answer names those no longer agents (forget_jobs). */
+  jobs?: string[];
 }; result: {
     /** The agents of the sessions it holds that the master no longer places there: the runner pushes what each left to a rescue branch and stops it. */
     stop: string[];
@@ -352,6 +354,8 @@ export interface DevicesMethods {
     build?: { [key: string]: unknown };
     /** The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins). */
     folders?: string[];
+    /** Of the agents its heartbeat named with jobs, those that are no longer agents on the board (removed): the runner forgets their jobs, which then stop proving to be them. */
+    forget_jobs?: string[];
     /** The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */
     cluster?: string;
     /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it); install, when the app runs an older one: now (its row's Update, device.update, or a cluster update on that release), idle (Auto on the owner's Mac with node_build_auto on, once no Handline window is open there), or none (it waits for an Update); newer, the version the master's own Update installs, which a person's Update on that Mac asks of the master (devices.update_all); updating, the version a cluster update under way takes every machine to, '' for none: the app shows its update under way until it runs it. The app starts again on it; sessions there go on. */

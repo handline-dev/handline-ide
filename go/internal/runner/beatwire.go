@@ -33,6 +33,8 @@ type Beat struct {
 	// Origins is what each folder of the workspaces on this machine is cloned from, by folder ("" for none another machine can
 	// reach), nil when the master named no folders.
 	Origins map[string]string `json:"origins,omitempty"`
+	// Jobs is each agent with detached jobs recorded here: the answer names those that are no longer agents, whose jobs are forgotten.
+	Jobs []string `json:"jobs,omitempty"`
 }
 
 // PushFailure is a repo a push to failed: its name and git's one-line reason.

@@ -1971,6 +1971,17 @@
       "type": "object",
       "description": "The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses) and own (its build's own); channel and own '' for a build that reads no updates or an app that quit."
      }
+    },
+    {
+     "name": "jobs",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Each agent with detached jobs (hl detach) recorded on this machine: the answer names those no longer agents (forget_jobs)."
+     }
     }
    ],
    "result": {
@@ -2002,6 +2013,13 @@
         "type": "string"
        },
        "description": "The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins)."
+      },
+      "forget_jobs": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Of the agents its heartbeat named with jobs, those that are no longer agents on the board (removed): the runner forgets their jobs, which then stop proving to be them."
       },
       "cluster": {
        "type": "string",

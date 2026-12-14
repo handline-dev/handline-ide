@@ -68,3 +68,35 @@ func TestAnAgentsJobOnARunnerIsAdoptedInTheRunnersHome(t *testing.T) {
 		t.Fatalf("the job's child is %q to the runner", got)
 	}
 }
+
+// A runner's heartbeat names the agents with jobs recorded here, and the jobs of each one its answer says is no longer an agent are
+// forgotten there, so they stop proving to be it; another agent's stay.
+func TestARemovedAgentsJobsOnARunnerAreForgottenAtTheHeartbeatsAnswer(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	home := t.TempDir()
+	procs := map[int]peer.Proc{4000: {PPid: 1, Start: "0.5"}, 4300: {PPid: 4000, Start: "2.0"}, 5000: {PPid: 1, Start: "0.6"}, 5300: {PPid: 5000, Start: "2.1"}}
+	lookup := func(pid int) (peer.Proc, bool) { p, ok := procs[pid]; return p, ok }
+	jobs := &sessiontoken.Tokens{Store: protected.New(home), Lookup: lookup, Exe: func(int) string { return "/bin/sh" }}
+	if jobs.Adopt("a7", 4300, 4000) != nil || jobs.Adopt("a8", 5300, 5000) != nil {
+		t.Fatal("not adopted")
+	}
+	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Jobs: jobs, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if got, _ := r.Beat()["jobs"].([]any); len(got) != 2 || got[0] != "a7" || got[1] != "a8" {
+		t.Fatalf("the beat names %v", r.Beat()["jobs"])
+	}
+	r.forgetJobs([]any{"a7"})
+	if _, kept := protected.New(home).Get(sessiontoken.JobsNS, "a7"); kept {
+		t.Fatal("the removed agent's job is still kept")
+	}
+	if got := jobs.AgentOf(4300); got != "" {
+		t.Fatalf("the removed agent's job is %q", got)
+	}
+	if got := jobs.AgentOf(5300); got != "a8" {
+		t.Fatalf("the other agent's job is %q", got)
+	}
+}

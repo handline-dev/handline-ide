@@ -576,3 +576,20 @@ func TestAHeartbeatNamesTheCluster(t *testing.T) {
 		t.Fatalf("the answer %v %v", reply, err)
 	}
 }
+
+// A heartbeat's answer names, of the agents it said have jobs there, those that are no longer agents on the board.
+func TestAHeartbeatNamesTheAgentsWithJobsThatAreGone(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '/w/shop', 1)")
+	storetest.Exec(t, r.DB, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(7, 1, 'ann', 'p1', 0)")
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	reply, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(), "jobs": []any{"a7", "a9"}})
+	if gone, _ := reply.(map[string]any)["forget_jobs"].([]string); err != nil || !slices.Equal(gone, []string{"a9"}) {
+		t.Fatalf("the answer %v %v", reply, err)
+	}
+	reply, _ = r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(), "jobs": []any{"a7"}})
+	if _, ok := reply.(map[string]any)["forget_jobs"]; ok {
+		t.Fatalf("an answer with none gone: %v", reply)
+	}
+}
