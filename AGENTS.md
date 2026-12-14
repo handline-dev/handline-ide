@@ -201,5 +201,5 @@ agent from the daemon's database; this file does not repeat them.
 - Contract: edit `contract/spec/*.json`, then `python3 contract/generate.py`; never hand-edit a generated file.
 - Web: with React Compiler on, read changing state only through a hook's return value, or it goes stale silently.
   One shortcut scheme app-wide: click opens here, Cmd-click, middle-click or Cmd-Enter a new tab, Option-click beside.
-- A check of code belongs in CI, not in the daemon, which only steers agents. The Claude path comes first: no work whose
-  only purpose is another agent CLI.
+- A check of code belongs in CI, not in the daemon, which only steers agents. Claude Code comes first; Codex stays working as
+  the second tool an agent can move to.

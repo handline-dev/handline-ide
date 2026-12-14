@@ -853,6 +853,20 @@
        "type": "string"
       },
       "description": "By workspace key: the name agent.create gives an agent there when none is typed."
+     },
+     "tool_models": {
+      "type": "array",
+      "description": "Every tool's models, Claude Code's first, each tool's in its CLI's own order.",
+      "items": {
+       "$ref": "#/components/schemas/ToolModel"
+      }
+     },
+     "tools": {
+      "type": "array",
+      "description": "With `agent` only: the tools (vendors) it may move to, its own first; empty when it has no account it may run on.",
+      "items": {
+       "type": "string"
+      }
      }
     },
     "required": [
@@ -862,7 +876,61 @@
      "model_versions",
      "efforts",
      "accounts",
-     "default_names"
+     "default_names",
+     "tool_models"
+    ]
+   },
+   "ToolModel": {
+    "type": "object",
+    "description": "One model a tool offers. setting.set model takes its id.",
+    "properties": {
+     "tool": {
+      "type": "string",
+      "description": "The vendor whose CLI runs it: claude, codex."
+     },
+     "tool_title": {
+      "type": "string",
+      "description": "The tool as a person knows it: Claude Code, Codex."
+     },
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "The name the tool's own picker shows, such as Opus 5.5; empty when its list gives none."
+     },
+     "family": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string",
+      "description": "Such as 5.5; empty when the id names none."
+     },
+     "efforts": {
+      "type": "array",
+      "description": "The effort levels it takes; empty when it takes none.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "default_effort": {
+      "type": "string"
+     },
+     "short": {
+      "type": "boolean",
+      "description": "On the short list: the newest version of its family among the models the tool's own picker shows at its top level. The rest go under More models."
+     }
+    },
+    "required": [
+     "tool",
+     "tool_title",
+     "id",
+     "name",
+     "family",
+     "version",
+     "efforts",
+     "default_effort",
+     "short"
     ]
    },
    "OperationStarted": {
@@ -1893,9 +1961,17 @@
   },
   {
    "name": "agent.options",
-   "summary": "What the new-agent form offers.",
+   "summary": "What the new-agent form and a model menu offer. tool_models is each tool's models, as each tool's own CLI lists them in the config dir of an account of it (Claude Code's model catalog, Codex's models_cache.json, its hidden models left out); Claude Code with no account holding its list is its model families. With `agent`, tools is the tools that agent may move to: each with an account it may run on (logged in, added by its owner, allowed by its workspace, not paused), its own first. A menu offers another tool's models only when the tool is in tools; picking one is setting.set model, which moves the agent to that tool.",
    "paramStructure": "by-name",
-   "params": [],
+   "params": [
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    }
+   ],
    "result": {
     "name": "result",
     "schema": {

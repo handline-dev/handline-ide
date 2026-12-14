@@ -338,6 +338,7 @@
        "task_comment",
        "account_moved",
        "move_failed",
+       "tool_moved",
        "concurrent_work"
       ]
      },
@@ -714,6 +715,41 @@
        "note_written",
        "resumed",
        "reason"
+      ]
+     },
+     "tool_moved": {
+      "type": "object",
+      "description": "Kind tool_moved: the agent's new conversation started on another tool, a line in its own chat, written when that conversation starts.",
+      "properties": {
+       "from": {
+        "type": "string",
+        "description": "The tool it ran before, as a person knows it: Claude Code, Codex."
+       },
+       "to": {
+        "type": "string",
+        "description": "The tool it runs now."
+       },
+       "by": {
+        "oneOf": [
+         {
+          "type": "string",
+          "description": "The key of who changed its model to the new tool's."
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "at_limit": {
+        "type": "boolean",
+        "description": "Moved because every account of the old tool it may use was at its limit."
+       }
+      },
+      "required": [
+       "from",
+       "to",
+       "by",
+       "at_limit"
       ]
      },
      "move_failed": {

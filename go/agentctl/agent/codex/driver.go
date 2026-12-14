@@ -69,8 +69,10 @@ func (Driver) PromptArgv(prompt string) []string { return []string{"--", prompt}
 // TranscriptDir: codex files sessions by date, not by worktree (SessionFile finds one by its cwd), so no folder is one worktree's.
 func (Driver) TranscriptDir(string, string) (string, bool) { return "", false }
 
-// efforts maps Handline's effort onto codex's model_reasoning_effort, which has no step above high.
-var efforts = map[string]string{"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
+// efforts are Handline's efforts codex is handed as they are: codex 0.174 sends model_reasoning_effort to the model unchanged, and the
+// models its picker lists take low to max (models_cache.json); a model that takes fewer is launched on one it takes (the launch's
+// effort is fitted to the model's list).
+var efforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
 
 // LaunchArgv is the launch line. --no-daemon keeps each agent off codex's shared app-server; the inline projects table trusts the
 // worktree without saving it; the rules go in as developer_instructions, so nothing is written into the repo; the hooks are Handline's
@@ -84,8 +86,8 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if o.Model != "" {
 		argv = append(argv, "-m", o.Model)
 	}
-	if e, ok := efforts[o.Effort]; ok {
-		argv = append(argv, "-c", "model_reasoning_effort="+tomlString(e))
+	if efforts[o.Effort] {
+		argv = append(argv, "-c", "model_reasoning_effort="+tomlString(o.Effort))
 	}
 	profile := !o.SandboxOff && !o.WeakerNetwork && d.Socket != "" && hasProfiles(exe)
 	switch {

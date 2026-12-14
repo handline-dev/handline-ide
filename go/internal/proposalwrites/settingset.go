@@ -237,6 +237,19 @@ func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (
 
 // agentWrite writes one of an agent's own fields, and keeps who asked for the restart that applies it.
 func (e *Env) agentWrite(c *rpc.Conn, agent, key string, value any) (any, error) {
+	moves := ""
+	if key == "model" {
+		to, why, err := e.toolMove(e.roster(), agent, value)
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return nil, rpc.Refused("not saved: "+why, "", "")
+		}
+		if to != "" {
+			moves = "; it moves to " + team.ToolTitle(to)
+		}
+	}
 	why, err := e.roster().SetField(agent, key, value)
 	if err != nil {
 		return nil, err
@@ -252,8 +265,32 @@ func (e *Env) agentWrite(c *rpc.Conn, agent, key string, value any) (any, error)
 		if err := settingsreg.Record(tx, settingsreg.Agent, agent, key, by, time.Now().Unix()); err != nil {
 			return nil, err
 		}
-		return map[string]any{"accepted": true, "said": fmt.Sprintf("saved: %s %s", key, settingsreg.TextOf(value))}, nil
+		return map[string]any{"accepted": true, "said": fmt.Sprintf("saved: %s %s%s", key, settingsreg.TextOf(value), moves)}, nil
 	})
+}
+
+// toolMove is the tool model moves agent to, "" for its own or a model of no known tool (SetField refuses that); why refuses a tool agent
+// may not use (Tools): one with no account it may run on. setting.set and a team diff's settings step both ask it.
+func (e *Env) toolMove(r *team.Roster, agent string, model any) (to, why string, err error) {
+	text, _ := model.(string)
+	cfg, err := r.Read(agent)
+	if err != nil {
+		return "", "", err
+	}
+	own, _, _ := team.Parts(cfg)
+	vendor, _, ok := team.ModelTool(team.ToolModels(e.Home), own, text)
+	if !ok || vendor == own {
+		return "", "", nil
+	}
+	var tools []string
+	if e.Tools != nil {
+		tools = e.Tools(agent) // nil while no one can say yet: nothing is refused for it
+	}
+	if tools != nil && !slices.Contains(tools, vendor) {
+		return "", fmt.Sprintf("%s has no account this agent may run on (logged in, added by its owner, allowed by its workspace, not paused)",
+			team.ToolTitle(vendor)), nil
+	}
+	return vendor, "", nil
 }
 
 // orDefault is value, or for a reset (nil) the default it goes back to.

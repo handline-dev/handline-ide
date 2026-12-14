@@ -88,6 +88,21 @@ func TestATranscriptIsFoundByItsIdUnderTheAccountThenTheOthers(t *testing.T) {
 	if got := w.FindTranscript("sess-1", "beta"); got != other {
 		t.Errorf("beta first: %q", got)
 	}
+	// A codex account's session is its rollout, found by the codex driver.
+	dir := teamtest.AccountDir(w.t, w.Home, "gamma")
+	rollout := filepath.Join(dir, ".codex", "sessions", "2026", "12", "14", "rollout-2026-12-14T09-00-00-sess-2.jsonl")
+	if err := os.MkdirAll(filepath.Dir(rollout), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte("codex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rollout, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.FindTranscript("sess-2", "gamma"); got != rollout {
+		t.Errorf("a codex session: %q", got)
+	}
 	for _, bad := range []string{"", "../x", "-lead", "a b", "nope"} {
 		if got := w.FindTranscript(bad, "alpha"); got != "" {
 			t.Errorf("%q found %q", bad, got)

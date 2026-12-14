@@ -508,3 +508,55 @@ func TestAnAllowSetsOnlyWhereTheCardSaid(t *testing.T) {
 		}
 	}
 }
+
+// A model of another tool moves the agent to it in the one write, refused while the agent has no account of that tool it may run on; a
+// model of no tool is refused with the reason.
+func TestAModelOfAnotherToolMovesTheAgentOnlyToAToolItMayUse(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	xdir, err := (team.Accounts{Home: r.home}).Add("cx", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := `{"models":[{"slug":"gpt-6-luna","visibility":"list","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"}]}]}`
+	if err := os.WriteFile(xdir+"/models_cache.json", []byte(cache), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tools := []string{"claude"}
+	r.e.Tools = func(string) []string { return tools }
+	refusal := func(res map[string]any) string {
+		e, _ := res["error"].(map[string]any)
+		m, _ := e["message"].(string)
+		return m
+	}
+	if got := refusal(r.settingSet("", `"key":"model","agent":"alice","value":"gpt-6-luna"`, "t1")); !strings.Contains(got, "Codex has no account this agent may run on") {
+		t.Fatalf("a tool it may not use: %q", got)
+	}
+	if got := refusal(r.settingSet("", `"key":"model","agent":"alice","value":"llama-9"`, "t2")); !strings.Contains(got, "is not one Claude Code or Codex offers") {
+		t.Fatalf("a model of no tool: %q", got)
+	}
+	tools = []string{"claude", "codex"}
+	res := r.settingSet("", `"key":"model","agent":"alice","value":"gpt-6-luna"`, "t3")
+	accepted(t, res)
+	if said := res["result"].(map[string]any)["said"]; said != "saved: model gpt-6-luna; it moves to Codex" {
+		t.Fatalf("said %v", said)
+	}
+	cfg, err := team.NewRoster(r.home).Read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, m, e := team.Parts(cfg); v != "codex" || m != "gpt-6-luna" || e != "medium" {
+		t.Fatalf("on codex: %s %s %s", v, m, e)
+	}
+}
+
+// A proposal's model is set before its effort, which is checked against the model it is set beside.
+func TestAProposalSetsTheModelBeforeTheEffort(t *testing.T) {
+	var p Prop
+	p.set("set.effort", "max")
+	p.set("set.model", "opus")
+	p.set("set.role", "r")
+	if got := p.setPairs(); len(got) != 3 || got[0][0] != "model" || got[1][0] != "effort" || got[2][0] != "role" {
+		t.Fatalf("pairs %v, want model first and the rest as written", got)
+	}
+}

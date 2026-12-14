@@ -165,10 +165,14 @@ func AccountConfigDir(home, acct string) (string, error) {
 	}
 	if real, ok := paths.Getenv(LiveAccounts); ok && real != "" && inTestRoot() {
 		folder, err := paths.AccountFolderReadOnly(real, acct) // the real home is read, never opened for writing
-		if err != nil || folder == "" {
+		_, sharable := facts(v).(agent.Sharable)
+		switch {
+		case err == nil && folder != "":
+			return filepath.Join(paths.AccountsDir(real), folder, ConfigDirName(v)), nil
+		case !sharable:
 			return "", fmt.Errorf("live account %s: not in %s (%v)", acct, real, err)
 		}
-		return filepath.Join(paths.AccountsDir(real), folder, ConfigDirName(v)), nil
+		// a login kept in one file (codex's auth.json) is not keyed by its folder's path: the run links it into the scratch home's own
 	}
 	return filepath.Join(paths.AccountDir(home, acct), ConfigDirName(v)), nil
 }

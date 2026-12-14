@@ -18,6 +18,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		owed, warm     bool
 		ctx            int64
 		movedTo        string
+		tool           bool // its tool changed since its last session
 		why, cause     string
 	}{
 		{name: "no session", why: ""},
@@ -30,10 +31,15 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		{name: "warm keeps a big one", session: "s", warm: true, owed: true, ctx: big},
 		{name: "a move carries it", session: "s", full: true, owed: true, ctx: big, movedTo: "b"},
 		{name: "a move carries it past a fresh restart and a note", session: "s", restartFresh: true, noteWait: true, movedTo: "b"},
+		{name: "another tool", session: "s", warm: true, tool: true, why: freshTool},
+		{name: "a note owed before another tool", session: "s", noteWait: true, tool: true, why: freshHandoff, cause: "context_full"},
 	} {
 		m, _, _ := newManager(t)
 		m.Handoff = fakeHandoff{full: c.full, ctx: c.ctx}
 		m.FreshOwed = func(db.Q, string) (bool, error) { return c.owed, nil }
+		if c.tool {
+			m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
+		}
 		closedOn(t, m, c.session, "")
 		if c.noteWait {
 			ok(t, db.MarkNoteWait(m.Q, "a", "context", m.now()))
@@ -44,6 +50,42 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		if s.Why != c.why || s.Cause != c.cause || s.Session != c.session || (s.Why != "" && s.Warm) {
 			t.Fatalf("%s: %+v", c.name, s)
 		}
+	}
+}
+
+// A closed agent whose tool changed starts fresh on the new tool, told from which tool it was moved, by whom, and where its last session's
+// transcript is; the start after it, on the same tool, is told nothing of it.
+func TestAWakeOnANewToolStartsFreshAndSaysSo(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
+	m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
+	closedOn(t, m, "sess-1", "a")
+	ok(t, db.SetMeta(m.Q, db.SettingsByMeta("a"), "p1"))
+	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
+		t.Fatalf("a resume across tools: %v", tm.relaunched)
+	}
+	text, err := m.WakePrompt("a", freshStart, WakePromptIn{WasClosed: true, ToolNote: m.toolNote("a", "")})
+	ok(t, err)
+	want := "You were moved from Claude Code to Codex by <@p1>. The task record is the authority; your last session's transcript: /t/s0.jsonl."
+	if !strings.HasPrefix(text, want) {
+		t.Fatalf("wake prompt %q", text)
+	}
+	m.ToolMoved = func(string) (string, string) { return "", "" }
+	if note := m.toolNote("a", "p1"); note != "" {
+		t.Fatalf("a start on the same tool: %q", note)
+	}
+}
+
+func TestToolMoveNoticeSaysWhoOrTheLimit(t *testing.T) {
+	if got := ToolMoveNotice("Codex", "Claude Code", "", MovedAtLimit, ""); got != "You were moved from Codex to Claude Code because every Codex account this work "+
+		"may use is at its limit. The task record is the authority; your last session's transcript: not found." {
+		t.Fatal(got)
+	}
+	if got := ToolMoveNotice("Claude Code", "Codex", "", MovedByPerson, "/x.jsonl"); got != "You were moved from Claude Code to Codex. The task record is the authority; your last session's transcript: /x.jsonl." {
+		t.Fatal(got)
 	}
 }
 

@@ -221,6 +221,29 @@ export type AgentOptions = {
   }[];
   /** By workspace key: the name agent.create gives an agent there when none is typed. */
   default_names: { [key: string]: string };
+  /** Every tool's models, Claude Code's first, each tool's in its CLI's own order. */
+  tool_models: ToolModel[];
+  /** With `agent` only: the tools (vendors) it may move to, its own first; empty when it has no account it may run on. */
+  tools?: string[];
+};
+
+/** One model a tool offers. setting.set model takes its id. */
+export type ToolModel = {
+  /** The vendor whose CLI runs it: claude, codex. */
+  tool: string;
+  /** The tool as a person knows it: Claude Code, Codex. */
+  tool_title: string;
+  id: string;
+  /** The name the tool's own picker shows, such as Opus 5.5; empty when its list gives none. */
+  name: string;
+  family: string;
+  /** Such as 5.5; empty when the id names none. */
+  version: string;
+  /** The effort levels it takes; empty when it takes none. */
+  efforts: string[];
+  default_effort: string;
+  /** On the short list: the newest version of its family among the models the tool's own picker shows at its top level. The rest go under More models. */
+  short: boolean;
 };
 
 /** The result of a write that starts a long-running operation. */
@@ -467,7 +490,9 @@ export interface AgentsMethods {
     items: TimelineEntry[];
     more: boolean;
   } & ReadCursor };
-  "agent.options": { params: { [key: string]: unknown }; result: AgentOptions };
+  "agent.options": { params: {
+  agent?: Who;
+}; result: AgentOptions };
   "agent.move": { params: {
   agent: Who;
   account: string;

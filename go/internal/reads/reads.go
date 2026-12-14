@@ -98,6 +98,9 @@ type Env struct {
 	NodeBlockers func(node string, clis []string) any
 	// MachineBusy is why this machine holds new starts at its CPU limit now (placement.Placer.Busy), "" when it does not; nil holds none.
 	MachineBusy func() string
+	// Tools is the tools (vendors) agent may move to, each with an account it may run on (lifecycle.Launcher.UsableTools); nil offers
+	// every tool.
+	Tools func(agent string) []string
 	// AgentMachine is the node id of the machine agent's sessions open on (placement.Placer.Machine); nil names none.
 	AgentMachine func(agent string) string
 	// NodeLacks is why an agent cannot start on a machine now (placement.Placer.Lacks), "" when it can; nil shows none.

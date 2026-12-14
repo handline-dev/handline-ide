@@ -240,3 +240,11 @@ func (p *Parts) Context(agent, account string) (string, *int, *int64, int) {
 	}
 	return st.ModelID, p.LC.usage.ReadForAgent(agent, account).TrustedCtxPct(), used, tu.ContextLimit(agent, st.ModelID)
 }
+
+// UsableTools is the tools agent may move to (lifecycle.Launcher.UsableTools); nil before the lifecycle is built.
+func (p *Parts) UsableTools(agent string) []string {
+	if p.LC == nil {
+		return nil
+	}
+	return p.LC.Launch.UsableTools(agent)
+}

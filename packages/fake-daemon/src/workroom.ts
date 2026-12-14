@@ -7,6 +7,7 @@ import { assignLooks } from '#src/looks.ts';
 import { identOf, segment } from '#src/names.ts';
 import { newSession, view, type Session, type TaskCounter } from '#src/session.ts';
 import { EFFORTS } from '#src/settings-defaults.ts';
+import { TOOL_MODELS, toolsOf } from '#src/toolmodels.ts';
 import type { FakeWorktrees } from '#src/worktrees.ts';
 
 /** What the workroom needs of the daemon that hosts it: its topics, its agents and the repos and worktrees of its admin surface. */
@@ -15,7 +16,7 @@ interface Host {
   sessions: Map<string, Session>;
   tasks: TaskCounter;
   admin: { worktrees: FakeWorktrees };
-  accounts: { list(): { accounts: { name: string; login_state: string }[] } };
+  accounts: { list(): { accounts: { name: string; login_state: string; vendor?: string }[] } };
   spaces: {
     place(name: string, workspace: unknown, folder: unknown): { name: string; repo: Repo; git: boolean };
     defaultName(workspace: unknown): string;
@@ -67,22 +68,27 @@ export class FakeWork {
       case 'operation.get':
         return this.operation(p.operation);
       case 'agent.options':
-        return this.options();
+        return this.options(p.agent);
       default:
         return this.create(p, accepted);
     }
   }
 
-  /** agent.options: what the new-agent form offers, from the fake's repos, agents and accounts, and each workspace's default name. */
-  private options(): AgentOptions {
+  /** agent.options: what the new-agent form offers, from the fake's repos, agents and accounts, and each workspace's default name; each
+   * tool's models, and with an agent the tools it may move to. */
+  private options(agent: unknown): AgentOptions {
     const { sessions, admin } = this.host;
+    const s = typeof agent === 'string' ? sessions.get(agent) : undefined;
+    const accounts = this.host.accounts.list().accounts;
     return {
+      tool_models: TOOL_MODELS.map((m) => ({ ...m })),
+      ...(s ? { tools: toolsOf(accounts, s.settings.vendor ?? 'claude') } : {}),
       repos: admin.worktrees.repos.map((r) => ({ ...r })),
       roles: [...new Set([...sessions.values()].map((s) => s.fx.role))].map((r) => ({ name: r, description: ROLE_NOTES[r] ?? r })),
       models: MODELS,
       model_versions: { fable: '5.2', opus: '5.5', sonnet: '5.5', haiku: '5.5' },
       efforts: EFFORTS,
-      accounts: this.host.accounts.list().accounts.map((a) => ({ name: a.name, login_state: a.login_state })),
+      accounts: accounts.map((a) => ({ name: a.name, login_state: a.login_state })),
       default_names: Object.fromEntries(this.host.spaces.list().map((w) => [w.key, this.host.spaces.defaultName(w.key)])),
     };
   }

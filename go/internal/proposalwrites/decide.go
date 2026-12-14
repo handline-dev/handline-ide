@@ -57,6 +57,9 @@ type Env struct {
 	// Held is the session calls a held change is carried by (the tick's), false before they exist: a call waiting on a held change
 	// carries it itself, so a session already at its prompt is closed within the call. Nil leaves it to the tick.
 	Held func() (HeldPorts, bool)
+	// Tools is the tools (vendors) an agent may move to (lifecycle.Launcher.UsableTools): setting.set refuses a model of any other tool.
+	// nil refuses none.
+	Tools func(agent string) []string
 	// srv runs a settings proposal's setting.set calls as the founder (Register sets it).
 	srv *rpc.Server
 }

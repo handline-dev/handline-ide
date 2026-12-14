@@ -1,0 +1,108 @@
+package team
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/handline/handline/go/agentctl/agent"
+	_ "github.com/handline/handline/go/agentctl/agent/codex"
+)
+
+// toolsHome is a home with a claude account holding claude's model list and a codex account holding codex's.
+func toolsHome(t *testing.T) string {
+	t.Helper()
+	home := newHome(t)
+	a := Accounts{Home: home}
+	write := func(path, body string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cdir, err := a.Add("main", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(cdir, "cache", "model-catalog", "x-cc.json"), `{"fetchedAt":1,"catalog":{"config":{"models":[
+	{"id":"claude-opus-5-5","section":"main","runtime":{"family":"opus","effort_levels":["low","medium","high","xhigh","max"],"default_effort":"medium"}},
+	{"id":"claude-haiku-4-5-20251001","short_name":"Haiku","section":"overflow","runtime":{}}]}}}`)
+	xdir, err := a.Add("cx", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(xdir, "models_cache.json"), `{"fetched_at":"2026-12-14T00:00:00Z","models":[
+	{"slug":"gpt-6-luna","visibility":"list","priority":1,"default_reasoning_level":"high","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"}]}]}`)
+	return home
+}
+
+func TestAModelNamesItsToolFromEachToolsOwnList(t *testing.T) {
+	models := ToolModels(toolsHome(t))
+	for _, c := range []struct{ model, vendor, id string }{{"gpt-6-luna", "codex", "gpt-6-luna"}, {"opus", "claude", "claude-opus-5-5"},
+		{"opus[1m]", "claude", "claude-opus-5-5"}, {"claude-haiku-4-5-20251001", "claude", "claude-haiku-4-5-20251001"},
+		{"sonnet", "claude", "sonnet"}, {"claude-opus-4-1", "claude", "claude-opus-4-1"}} {
+		if v, m, ok := ModelTool(models, "claude", c.model); !ok || v != c.vendor || m.ID != c.id {
+			t.Errorf("%s: %s %s %v, want %s %s", c.model, v, m.ID, ok, c.vendor, c.id)
+		}
+	}
+	if _, _, ok := ModelTool(models, "claude", "gpt-reserve"); ok {
+		t.Error("a model no list offers named a tool")
+	}
+	// A tool whose list no account holds takes its CLI's own word, as before lists were read, but a claude id is Claude Code's.
+	for model, want := range map[string]string{"gpt-5.5": "opencode", "claude-x": "claude"} {
+		if v, _, ok := ModelTool(models, "opencode", model); !ok || v != want {
+			t.Errorf("%s on a tool with no list: %s %v, want %s", model, v, ok, want)
+		}
+	}
+	fallback := ToolModels(newHome(t))[DefaultVendor]
+	if len(fallback) != len(ClaudeFamilies) || !fallback[0].Short || len(fallback[0].Efforts) != len(ValidEffort) {
+		t.Fatalf("claude with no list held: %+v", fallback)
+	}
+}
+
+func TestEffortIsKeptWhenTheModelTakesItElseTheToolsDefault(t *testing.T) {
+	home := newHome(t)
+	m := agent.Model{Efforts: []string{"low", "high"}, DefaultEffort: "high"}
+	for _, c := range []struct {
+		m          agent.Model
+		effort, at string
+	}{{m, "low", "low"}, {m, "max", "high"}, {agent.Model{}, "max", "max"},
+		{agent.Model{Efforts: []string{"low", "medium"}, DefaultEffort: "low"}, "max", "medium"}} {
+		if got := EffortFor(home, "codex", c.m, c.effort); got != c.at {
+			t.Errorf("%v with %s: %s, want %s", c.m.Efforts, c.effort, got, c.at)
+		}
+	}
+}
+
+func TestSettingAModelOfTheOtherToolMovesTheAgentToItInOneWrite(t *testing.T) {
+	home := toolsHome(t)
+	r := NewRoster(home)
+	if _, err := r.Register("worker/lead", RegisterOpts{Effort: strp("max")}); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := r.SetField("worker", "model", "gpt-6-luna"); why != "" || err != nil {
+		t.Fatalf("%q %v", why, err)
+	}
+	cfg, _ := NewRoster(home).Read("worker")
+	if v, m, e := Parts(cfg); v != "codex" || m != "gpt-6-luna" || e != "medium" {
+		t.Fatalf("on codex: %s %s %s", v, m, e)
+	}
+	if why, _ := r.SetField("worker", "model", "llama-9"); why != "model 'llama-9' is not one Claude Code or Codex offers" {
+		t.Fatalf("a model of no tool: %q", why)
+	}
+	if cfg["account"] != "cx" {
+		t.Fatalf("pinned to the tool's one account, as a new agent of it is: %v", cfg["account"])
+	}
+	if why, _ := r.SetField("worker", "effort", "max"); why != "gpt-6-luna takes effort low, medium, high" {
+		t.Fatalf("an effort the model does not take: %q", why)
+	}
+	if why, err := r.SetField("worker", "model", "opus"); why != "" || err != nil {
+		t.Fatalf("%q %v", why, err)
+	}
+	cfg, _ = NewRoster(home).Read("worker")
+	if v, m, e := Parts(cfg); v != "claude" || m != "opus" || e != "medium" || cfg["account"] != nil {
+		t.Fatalf("back on claude, its codex pin gone: %s %s %s %v", v, m, e, cfg["account"])
+	}
+}

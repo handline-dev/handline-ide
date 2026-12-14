@@ -66,6 +66,7 @@ type WakePromptIn struct {
 	Stopped     string // the background work the close before this start stopped, "" for none
 	WallCut     bool   // a wall closed the session mid-work with its conversation kept (wallCutKey)
 	RestartNote string
+	ToolNote    string // ToolMoveNotice, for a start on a new tool
 }
 
 func joinNonEmpty(parts ...string) string {
@@ -90,6 +91,9 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 	record := ""
 	if in.RestartNote != "" && !resumed {
 		parts = append(parts, in.RestartNote)
+	}
+	if in.ToolNote != "" && !resumed {
+		parts = append(parts, in.ToolNote)
 	}
 	stopped := ""
 	if in.Stopped != "" {
@@ -800,7 +804,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		}
 		text, err := m.WakePrompt(agent, resume, WakePromptIn{WasClosed: closed, MovedTo: c.movedTo, MoveWhy: c.moveWhy(), Cold: cold, ContextFull: why0 == "context_full", Waiting: waiting.text,
 			Stopped: c.stopped, WallCut: m.wallCut(agent, must(db.GetAgentState(m.Q, agent))),
-			RestartNote: restartNote})
+			RestartNote: restartNote, ToolNote: m.toolNote(agent, c.restartedBy)})
 		check(err)
 		pf, err := m.writeWakePrompt(agent, text, "txt")
 		check(err)

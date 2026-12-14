@@ -5,6 +5,7 @@ import type { Conn } from '#src/conn.ts';
 import type { Script } from '#src/script.ts';
 import type { Session } from '#src/session.ts';
 import { regDefault } from '#src/settingsreg.ts';
+import { toolMove } from '#src/toolmodels.ts';
 
 /** What a new session starts with: every value a string, as an agent's settings keep it. */
 export const defaultSettings = (model: string, effort: string): Record<string, string> => ({
@@ -56,7 +57,16 @@ function check(key: string, v: unknown): string {
 }
 
 /** setting.set of an agent's own field (look aside, which the registry keeps): its settings keep it as text. */
-export function setAgentField(h: { s: Session; caller: Conn['caller']; actor: Actor; script: Script; key: string; value: unknown }): void {
+export function setAgentField(h: {
+  s: Session;
+  caller: Conn['caller'];
+  actor: Actor;
+  script: Script;
+  key: string;
+  value: unknown;
+  /** The tools the agent may move to (agent.options tools); a model of another refuses. */
+  tools?: string[];
+}): void {
   const { s, caller, actor, script, key } = h;
   if (caller.kind === 'agent' && !OWN_KEYS.has(key))
     throw refused({
@@ -66,7 +76,14 @@ export function setAgentField(h: { s: Session; caller: Conn['caller']; actor: Ac
   const v = h.value === null ? (regDefault(key) ?? defaultSettings('', '')[key]) : h.value; // a reset: the registry's default
   let text = String(v);
   if (typeof v === 'boolean') text = v ? 'on' : 'off';
-  s.settings = { ...s.settings, [key]: check(key, text) };
+  const checked = check(key, text);
+  if (key === 'model') {
+    const own = s.settings.vendor ?? 'claude';
+    const move = toolMove(text, own, h.tools ?? [own]);
+    if ('refusal' in move) throw refused({ gate: '', reason: `not saved: ${move.refusal}` });
+    s.settings = { ...s.settings, vendor: move.to }; // the tool goes with the model, in the same write
+  }
+  s.settings = { ...s.settings, [key]: checked };
   if (key === 'model' && s.state !== 'running') s.fx.model = text; // a working agent takes it when the work ends
   script.control({ s, actor, kind: 'setting.set', text: `${actor.name} set ${key}` });
 }
