@@ -1,10 +1,12 @@
 // The fake's people: the owner first, people an owner invites by a link (listed with no name until they join), their roles, a person's own
 // name, handle and look, and removing one, as the daemon answers people.list and person.*.
 import type { Person } from '@handline/contract';
-import { badRequest, refused } from '#src/errors.ts';
+import { badRequest, invalidParams, refused } from '#src/errors.ts';
+import { lookIn } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
 
 const INVITE_DAYS = 7;
+const LOOK_RULE = 'look must be <head>/<top>/<bottom>[/<kind>]';
 
 /** The handle a name makes: its ASCII letters and digits, else person; a number on a clash. */
 function handleOf(name: string, taken: Set<string>): string {
@@ -12,16 +14,6 @@ function handleOf(name: string, taken: Set<string>): string {
   let h = base;
   for (let n = 2; taken.has(h); n++) h = `${base}${n}`;
   return h;
-}
-
-/** text as a look, head/top/bottom[/kind]; refused when it has another shape. */
-function lookOf(text: string): NonNullable<Person['look']> {
-  const parts = text.split('/');
-  if ((parts.length !== 3 && parts.length !== 4) || parts.includes('')) {
-    throw badRequest('look must be <head>/<top>/<bottom>[/<kind>]', 'look');
-  }
-  const [head = '', top = '', bottom = '', kind] = parts;
-  return kind ? { head, top, bottom, kind } : { head, top, bottom };
 }
 
 export class FakePeople {
@@ -71,9 +63,14 @@ export class FakePeople {
       case 'person.set_look': {
         const me = this.find(caller);
         if (!me) throw refused({ gate: 'person', reason: 'no such person' });
-        const text = String(p.look ?? '');
-        if (text === '') delete me.look;
-        else me.look = lookOf(text);
+        if (typeof p.look !== 'string') throw invalidParams(LOOK_RULE, 'look');
+        if (p.look === '') {
+          delete me.look;
+          return { accepted: true };
+        }
+        const look = lookIn(p.look);
+        if (!look) throw invalidParams(LOOK_RULE, 'look');
+        me.look = look;
         return { accepted: true };
       }
       case 'person.set_role': {
