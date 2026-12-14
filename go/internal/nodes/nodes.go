@@ -25,11 +25,10 @@ import (
 )
 
 // CallWait is how long the master waits for a runner's answer; ReadWait for a read the tick and the waits on a screen make many
-// times over; GitWait for a push.
+// times over.
 const (
 	CallWait = 60 * time.Second
 	ReadWait = 5 * time.Second
-	GitWait  = 10 * time.Minute
 )
 
 // Registry is the runners linked to this master now, by node id. Home is the master's; Launch builds a launch a runner's hl launch asks
@@ -462,12 +461,6 @@ func (r *Registry) forget(agent string) {
 	if r.Turns != nil && r.local != nil {
 		r.Turns.Forget(r.local().AgentCaller(agent).Key)
 	}
-}
-
-// Push pushes branch from the worktree at path.
-func (r *Runner) Push(path, branch string) error {
-	_, err := r.c.Call("runner.push", map[string]any{"path": path, "branch": branch}, GitWait)
-	return err
 }
 
 // Terminals is the runners' terminals as term.Machines drives them, by node and the runner's own handle.

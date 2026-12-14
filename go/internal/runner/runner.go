@@ -868,14 +868,6 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.setAside(p)
 	case "runner.port.open":
 		return r.portOpen(p)
-	case "runner.push":
-		if err := plain(str("path"), str("branch")); err != nil {
-			return nil, err
-		}
-		if err := r.git("-C", str("path"), "push", "origin", "--", str("branch")); err != nil {
-			return nil, err
-		}
-		return map[string]any{"accepted": true}, nil
 	}
 	return nil, rpc.BadRequestError("no such method: "+method, "method", rpc.NoSuchMethod)
 }
@@ -1219,16 +1211,6 @@ func (r *Runner) save() error {
 		return err
 	}
 	return atomicfile.Write(StateFile(r.cfg.Home), string(b))
-}
-
-// plain refuses a value git could read as an option, and a branch that is not a branch name.
-func plain(values ...string) error {
-	for _, v := range values {
-		if v == "" || strings.HasPrefix(v, "-") {
-			return rpc.BadRequestError(fmt.Sprintf("%q is not a path, a remote or a branch", v), "", rpc.InvalidParams)
-		}
-	}
-	return nil
 }
 
 // sessionPid is the process of agent's session here, 0 for none: its exit ends the session's turn.
