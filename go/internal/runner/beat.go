@@ -3,6 +3,7 @@ package runner
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -294,7 +295,7 @@ func (r *Runner) rescue(agent string) (left string) {
 		return ""
 	}
 	if s.Folder != "" && !s.Rescued {
-		where, err := r.rescueBranch(agent, s.Folder)
+		where, err := r.rescueBranch(agent, s.Folder, s.GitHub)
 		r.mu.Lock()
 		if err != nil {
 			r.rescueFails[agent]++
@@ -335,8 +336,9 @@ func (r *Runner) rescue(agent string) (left string) {
 
 // rescueBranch is where rescue put folder's leftover work, "" when it had none: no change in the tree and no commit its upstream lacks.
 // A repo with no origin keeps it on a local branch, with the tree's changes and the commits no branch here holds (a detached HEAD's). The
-// rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were.
-func (r *Runner) rescueBranch(agent, folder string) (string, error) {
+// rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were. It is pushed as
+// the session's GitHub (gh, pushEnv), and kept on a local branch while its person has not connected GitHub here.
+func (r *Runner) rescueBranch(agent, folder, gh string) (string, error) {
 	if _, err := os.Stat(folder); err != nil {
 		return "", nil // the worktree is gone with what it held
 	}
@@ -366,10 +368,14 @@ func (r *Runner) rescueBranch(agent, folder string) (string, error) {
 		}
 	}
 	branch := "rescue/" + agent + "-" + time.Now().Format("20060102-150405")
-	if local {
+	env, connected := r.pushEnv(gh)
+	if local || !connected {
 		return "the local branch " + branch, r.git("-C", folder, "branch", "--no-track", branch, commit)
 	}
-	return branch + " on origin", r.git("-C", folder, "push", "-q", "--no-verify", "origin", commit+":refs/heads/"+branch)
+	if out, err := r.gitIn(env, "-C", folder, "push", "-q", "--no-verify", "origin", commit+":refs/heads/"+branch); err != nil {
+		return "", fmt.Errorf("git push of %s: %w: %s", branch, err, out)
+	}
+	return branch + " on origin", nil
 }
 
 // snapshot is a commit on HEAD of everything in folder's tree, untracked files too, made through a scratch index.

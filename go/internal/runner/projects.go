@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -134,6 +135,8 @@ type pusher struct{ again bool }
 // pushWait while the remote fails, for up to pushGiveUp. The agent's own rewrite (an amend, a rebase) goes over what it pushed before,
 // never over a branch someone else moved (--force-with-lease against the last one fetched or pushed); a rejection is not tried again.
 // A commit on no branch (a rebase under way) is not pushed: the next commit on the branch is. A repo with no origin is never pushed.
+// The push runs as the GitHub of the session working in folder (pushEnv): its branch waits in the worktree while its person has not
+// connected GitHub here.
 func (r *Runner) push(folder string) {
 	r.mu.Lock()
 	if r.stopped {
@@ -160,7 +163,13 @@ func (r *Runner) push(folder string) {
 			if r.git("-C", folder, "symbolic-ref", "-q", "HEAD") != nil || r.origin(folder) == "" {
 				return
 			}
-			out, err := r.gitOut("-C", folder, "push", "--porcelain", "--force-with-lease", "-u", "origin", "HEAD")
+			env, ok := r.pushEnv(r.githubOf(folder))
+			if !ok {
+				r.cfg.Log("runner: %s is not pushed, as the person its session works for has not connected GitHub here", folder)
+				r.pushed(folder, github.NotConnectedLine)
+				return
+			}
+			out, err := r.gitIn(env, "-C", folder, "push", "--porcelain", "--force-with-lease", "-u", "origin", "HEAD")
 			switch {
 			case err == nil:
 				wait, end = time.Second, time.Now().Add(pushGiveUp)
@@ -192,6 +201,32 @@ func (r *Runner) push(folder string) {
 			}
 		}
 	}()
+}
+
+// githubOf is the GitHub folder the launch of the session working in folder named (session.GitHub).
+func (r *Runner) githubOf(folder string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range r.sessions {
+		if s.Folder == folder {
+			return s.GitHub
+		}
+	}
+	return ""
+}
+
+// pushEnv is the environment a push of a session's work runs in, gh being the GitHub folder its launch named: as its person
+// (github.PushSeat), false while they have not connected GitHub here, so it never goes up as this machine's own git; with none, this
+// machine's own (gitBase).
+func (r *Runner) pushEnv(gh string) ([]string, bool) {
+	if gh == "" {
+		return gitBase(), true
+	}
+	seat, ok := github.PushSeat(r.cfg.Home, gh)
+	if !ok {
+		return nil, false
+	}
+	return seat.Environ(gitBase()), true
 }
 
 // pushed keeps how the last push of folder's repo ended for the heartbeat: why it failed, or "" for a push that went through. A change
@@ -294,6 +329,20 @@ func (r *Runner) gitOut(args ...string) (out string, err error) { return r.gitEn
 
 // gitEnv is gitOut with env added to git's environment; an error says what git said.
 func (r *Runner) gitEnv(env []string, args ...string) (out string, err error) {
+	out, err = r.gitIn(append(gitBase(), env...), args...)
+	if err != nil && env != nil {
+		err = fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, out)
+	}
+	return out, err
+}
+
+// gitBase is the environment the runner's git runs in: its own, with no one to prompt, in C locale.
+func gitBase() []string {
+	return append(os.Environ(), append(gitrun.NoPrompts(protocols), "LC_ALL=C")...)
+}
+
+// gitIn runs git in exactly environ, as gitOut does.
+func (r *Runner) gitIn(environ []string, args ...string) (out string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
 	go func() {
@@ -304,10 +353,7 @@ func (r *Runner) gitEnv(env []string, args ...string) (out string, err error) {
 		}
 	}()
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = append(append(os.Environ(), append(gitrun.NoPrompts(protocols), "LC_ALL=C")...), env...)
+	cmd.Env = environ
 	b, err := cmd.CombinedOutput()
-	if err != nil && env != nil {
-		err = fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(b)))
-	}
 	return strings.TrimSpace(string(b)), err
 }

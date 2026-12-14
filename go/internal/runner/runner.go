@@ -188,6 +188,9 @@ type session struct {
 	Folder string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits are pushed
 	// Rescued is that what its worktree held was put on a rescue branch: the master no longer places it here.
 	Rescued bool `json:"rescued,omitempty"`
+	// GitHub is the GitHub folder here its launch named as its gh's (GH_CONFIG_DIR), which its worktree is pushed as; "" for this
+	// machine's own git.
+	GitHub string `json:"github,omitempty"`
 }
 
 // Client is the client a runner's hello names on its link: the master takes only that connection for the runner's link.
@@ -992,7 +995,7 @@ func (r *Runner) respawn(handle string) (any, error) {
 		delete(r.sessions, agent)
 		return nil, errors.Join(fmt.Errorf("the new shell of %s could not be recorded, so its terminal is closed", agent), r.save())
 	}
-	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder}
+	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder, GitHub: s.GitHub}
 	return map[string]any{"accepted": true}, r.save()
 }
 
@@ -1044,7 +1047,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	if ok {
-		s.Agent, s.Memory = dir, memory
+		s.Agent, s.Memory, s.GitHub = dir, memory, githubDir(r.cfg.Home, got["env"])
 		r.sessions[agent] = s
 		err = r.save()
 	}
@@ -1092,6 +1095,21 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		r.trust(agent, s.Folder)
 	}
 	return out, nil
+}
+
+// githubDir is the gh folder (GH_CONFIG_DIR) a launch's env names, when it is one of home's GitHub folders; "" else.
+func githubDir(home string, env any) string {
+	list, _ := env.([]any)
+	dir := ""
+	for _, v := range list {
+		if kv, _ := v.(string); strings.HasPrefix(kv, "GH_CONFIG_DIR=") {
+			dir = strings.TrimPrefix(kv, "GH_CONFIG_DIR=")
+		}
+	}
+	if dir == "" || !strings.HasPrefix(filepath.Clean(dir), github.Root(home)+string(filepath.Separator)) {
+		return ""
+	}
+	return filepath.Clean(dir)
 }
 
 // trust marks folder trusted in the config of each of this machine's claude accounts, as the master marks its own, so the session
