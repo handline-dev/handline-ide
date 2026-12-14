@@ -598,6 +598,9 @@ func (d *Daemon) ingestSpool() {
 	if _, err := d.hooks.Ingest(); err != nil {
 		d.cfg.Log("  spool: %v", err)
 	}
+	if err := d.hooks.NoteLimitStops(); err != nil {
+		d.cfg.Log("  limit stops: %v", err)
+	}
 }
 
 // spoolLoop reads the hook spool every SpoolEvery.

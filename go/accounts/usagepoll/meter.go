@@ -78,6 +78,9 @@ func (m *Meter) launch(acct string) (l claudecli.Launch, cleanup func(), err err
 // Read asks the account's CLI for its plan limits. A nil reading is "could not look", never "nothing spent"; authFailed is true when the
 // CLI said its login was refused, the one failure recovery needs to tell from a timeout.
 func (m *Meter) Read(ctx context.Context, acct string) (r *usage.Reading, authFailed bool) {
+	if v := team.AccountVendor(m.Home, acct); v != team.DefaultVendor && team.LocalLimits(v) {
+		return m.localReading(acct), false
+	}
 	l, cleanup, err := m.launch(acct)
 	if err != nil {
 		return nil, false
@@ -101,6 +104,26 @@ func (m *Meter) Read(ctx context.Context, acct string) (r *usage.Reading, authFa
 		return nil, refused(err)
 	}
 	return r, false
+}
+
+// localReading is the limits the account's CLI wrote into its own files after its last turn, nil when none are there yet. It stands as of
+// now: the figures move only with a turn, and the turn writes the next ones; a window whose reset has passed since has nothing spent in it.
+func (m *Meter) localReading(acct string) *usage.Reading {
+	l, ok := team.AccountLimits(m.Home, acct)
+	if !ok {
+		return nil
+	}
+	now := m.now().Unix()
+	r := &usage.Reading{Account: acct, At: now}
+	for _, w := range l.Windows {
+		rw := usage.ReadingWindow{Minutes: w.Minutes, Pct: pctOf(w.Pct), Reset: w.Reset}
+		if w.Reset != 0 && w.Reset <= now {
+			zero := 0
+			rw.Pct, rw.Reset = &zero, 0
+		}
+		r.Windows = append(r.Windows, rw)
+	}
+	return r
 }
 
 // refused is whether the CLI's own words say its login was refused.
