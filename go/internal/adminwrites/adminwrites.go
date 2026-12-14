@@ -21,8 +21,11 @@ type Env struct {
 	Home string
 	// Logins runs the web logins; nil serves neither account.login nor account.login_cancel.
 	Logins *weblogin.Manager
-	// Run runs the vendor's logout for account.remove and answers its exit code (-1 when it could not run); nil runs the command.
+	// Run runs the vendor's logout for account.remove and a removed person's accounts, and answers its exit code (-1 when it could not
+	// run); nil runs the command.
 	Run func(argv []string, env map[string]string) int
+	// LogOutElsewhere logs an account out of every other machine it is logged in on, or says where it could not; nil logs out nowhere else.
+	LogOutElsewhere func(account string) error
 	// Changed tells the accounts topic that an account was added; nil tells no one.
 	Changed func(account string)
 	// NodesChanged tells the nodes topic that a setting node.status shows was written (node_build_auto, cluster_name); nil tells no one.

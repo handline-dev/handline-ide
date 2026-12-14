@@ -81,6 +81,8 @@ type BeatAccount struct {
 	Dir         string       `json:"dir"`
 	Reading     *BeatReading `json:"reading,omitempty"`
 	LoginFailed bool         `json:"login_failed,omitempty"`
+	// MasterLogin is whether a login the master started made the folder (team.MasterLoginMark), for the account it is named after.
+	MasterLogin bool `json:"master_login,omitempty"`
 }
 
 // BeatReading is a usage reading (usage.Reading): how long ago it was read, by this machine's clock (the master's may differ), and each

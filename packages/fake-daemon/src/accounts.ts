@@ -156,6 +156,26 @@ export class FakeAccounts {
     });
   }
 
+  /** By account, the member it is kept for: only they log it in, and removing them removes it. */
+  private kept = new Map<string, string>();
+
+  /** A member's accounts call: they log in only an account kept for them, and one they add is kept for them. */
+  memberCall(
+    member: string,
+    method: string,
+    call: { p: Record<string, unknown>; accepted: (said: string, extra?: object) => unknown },
+  ): unknown {
+    const { p, accepted } = call;
+    if (method === 'account.login' && this.kept.get(String(p.account)) !== member)
+      throw new Failure('refused', `${String(p.account)} is another person's account: you can log in only your own`, {
+        reason: 'role',
+        gate: 'role',
+      });
+    const said = this.call(method, p, accepted);
+    if (method === 'account.add') this.kept.set(this.rows[this.rows.length - 1].name, member);
+    return said;
+  }
+
   /** One accounts method; `accepted` makes the reply of a write. */
   call(method: string, p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
     switch (method) {
@@ -342,6 +362,12 @@ export class FakeAccounts {
     if (p.confirm !== r.name) throw new Failure('bad_request', `confirm must be the account's name, ${r.name}`);
     this.rows = this.rows.filter((x) => x !== r);
     return accepted('Removed.');
+  }
+
+  /** person.remove: the accounts kept for the person are logged out and gone. */
+  removeOf(person: string): void {
+    this.rows = this.rows.filter((r) => this.kept.get(r.name) !== person);
+    for (const [name, who] of this.kept) if (who === person) this.kept.delete(name);
   }
 
   /** Seeds a stall on an account, as a turn there ending on an error the account itself caused would. */

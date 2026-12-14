@@ -17,6 +17,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -48,10 +49,9 @@ type Registry struct {
 	Tokens func(node, account string, calls json.RawMessage) error
 	// Copy, when set, is the board's copy the owner's runners mirror (node.copy.files).
 	Copy *Copy
-	// AccountFor, when set, is the board's account for email, "" for none; with a person, one kept for them is made, named after name (a
-	// runner's folder), when none is. A runner's account folder is that account, its usage counted and its sessions chosen as it. Unset,
-	// a folder is the account of its name.
-	AccountFor func(email, name, person string) (string, error)
+	// AccountFor, when set, is the board's account for a runner's account folder, "" for none (team.Accounts.OfMachine). A runner's
+	// account folder is that account, its usage counted and its sessions chosen as it. Unset, a folder is the account of its name.
+	AccountFor func(f team.MachineFolder) (string, error)
 	// Reading, when set, is told each board account's reading a runner's heartbeat carries: the newest of every machine's stands.
 	Reading func(account string, r runner.BeatReading)
 	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too.
@@ -105,6 +105,7 @@ type Registry struct {
 	handed  map[string][]chan struct{} // by node, the Updates waiting for a heartbeat answer to hand them over
 	updMu   sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started time.Time
+	logins  map[string]bool                  // node + "/" + account, for each login Logins.Start began on a runner since this master started
 	lost    map[string]time.Time             // by node, when its link last ended
 	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock   atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
@@ -133,7 +134,7 @@ func (r *Registry) Now() time.Time {
 
 func New(db *sql.DB, home string) *Registry {
 	return &Registry{DB: db, Home: home, links: map[string]*rpc.Conn{}, homes: map[*rpc.Conn]string{}, shared: map[*rpc.Conn]bool{}, sending: map[string]*sync.Mutex{}, streams: map[string]*stream{},
-		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, lost: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now()}
+		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, lost: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now(), logins: map[string]bool{}}
 }
 
 // Link keeps c as node's link, in place of any before it, until c ends, which ends every stream on it.

@@ -211,6 +211,47 @@ next:
 	return "", fmt.Errorf("no free account name for %s", email)
 }
 
+// MachineFolder is an account folder another machine's heartbeat names, as the master reads it.
+type MachineFolder struct {
+	Email, Folder string
+	// Person is whose machine it is, "" for nobody the board knows.
+	Person string
+	// LoginOf is the account a login the master started there made the folder for, "" for none.
+	LoginOf string
+}
+
+// OfMachine is the board's account for a folder of another machine, "" for none. The account of its email keeps it, and its owner.
+// Else the account a login the master started made it for is it, when that is a claude account with no email yet: it stays kept for
+// whoever its add recorded, and the email is recorded on it. Else, with the machine's person, an account kept for them is made
+// (ByEmail); with none, there is no account.
+func (a Accounts) OfMachine(f MachineFolder) (string, error) {
+	if f.Email == "" {
+		return "", nil
+	}
+	byEmail.Lock()
+	acct, err := a.ofLogin(f.Email, f.LoginOf)
+	byEmail.Unlock()
+	if acct != "" || err != nil || f.Person == "" {
+		return acct, err
+	}
+	a.Owner = f.Person
+	return a.ByEmail(f.Email, f.Folder)
+}
+
+// ofLogin is OfMachine's account of email or of the login made for acct, with byEmail held.
+func (a Accounts) ofLogin(email, acct string) (string, error) {
+	if had := a.OfEmail(email); had != "" {
+		return had, nil
+	}
+	if acct == "" || !slices.Contains(paths.ListAccounts(a.Home), acct) || AccountVendor(a.Home, acct) != DefaultVendor || a.Email(acct) != "" {
+		return "", nil
+	}
+	if err := a.recordEmail(acct, email); err != nil {
+		return "", err
+	}
+	return acct, nil
+}
+
 // unadd takes away an account Add just made, which nothing uses yet.
 func (a Accounts) unadd(acct string) error {
 	d, err := store.SharedIfThere(paths.DBFile(a.Home))
@@ -275,7 +316,23 @@ func (e *RemoveRefused) Error() string { return e.Why }
 // fails. The vendor removes its own credential first; then the directory is deleted (the conversations stay in the database). Answers
 // the line to say.
 func (a Accounts) Remove(q *sql.DB, acct string, run func(argv []string, env map[string]string) int) (string, error) {
-	ok, why, err := a.RemovePlan(q, acct)
+	return a.remove(q, acct, run, a.RemovePlan)
+}
+
+// RemoveOfRemoved is Remove for an account of a person who was removed: their agents run on no account (OthersAccounts), so a session
+// of theirs still open on it does not hold it.
+func (a Accounts) RemoveOfRemoved(q *sql.DB, acct string, run func(argv []string, env map[string]string) int) (string, error) {
+	return a.remove(q, acct, run, func(*sql.DB, string) (bool, string, error) {
+		if !slices.Contains(paths.ListAccounts(a.Home), acct) {
+			return false, fmt.Sprintf("no account '%s'", acct), nil
+		}
+		return true, "", nil
+	})
+}
+
+func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map[string]string) int,
+	plan func(q *sql.DB, acct string) (bool, string, error)) (string, error) {
+	ok, why, err := plan(q, acct)
 	if err != nil {
 		return "", err
 	}
@@ -292,7 +349,7 @@ func (a Accounts) Remove(q *sql.DB, acct string, run func(argv []string, env map
 		return "", err
 	}
 	defer os.Remove(marker)
-	if ok, why, err = a.RemovePlan(q, acct); err != nil {
+	if ok, why, err = plan(q, acct); err != nil {
 		return "", err
 	} else if !ok {
 		return "", &RemoveRefused{why}

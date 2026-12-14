@@ -103,6 +103,24 @@ func (d *Daemon) leaveRemoved() {
 	}
 }
 
+// logOutRemoved logs out the AI accounts each removed person still has, as person.remove did: a logout not finished when the daemon
+// stopped is not lost.
+func (d *Daemon) logOutRemoved() {
+	ids, err := team.RemovedPeople(d.db)
+	if err != nil {
+		d.cfg.Log("people: the removed people were not read: %v", err)
+		return
+	}
+	for _, id := range ids {
+		key := actor.Key(actor.Person, id)
+		if accts, err := team.AccountsOf(d.db, key); err != nil {
+			d.cfg.Log("people: the accounts of %s were not read: %v", key, err)
+		} else if len(accts) > 0 {
+			d.personLogsOut(key)
+		}
+	}
+}
+
 // registerJoin adds person.join: the call of a device that signed in with a person invite, through the relay, which the account server
 // bound to that person. The person's first device names them; every device of theirs is paired as theirs.
 func (d *Daemon) registerJoin(s *rpc.Server) {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -90,8 +91,21 @@ func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 	rpcAs(owner, "person.set_role", `{"person":"`+kimKey+`","role":"member","request_id":"demote-kim"}`)
 	kim = helloAs(t, d, kimDev["token"].(string))
 	late, _, _ := d.dev.PairAt(time.Minute, devices.Door{}, kimKey)
+	if r := rpcAs(kim, "account.add", `{"account":"kims","request_id":"kims"}`); r["result"] == nil {
+		t.Fatalf("Kim adds an account: %v", r)
+	}
 	if r := rpcAs(owner, "person.remove", `{"person":"`+kimKey+`","request_id":"rm-kim"}`); r["result"] == nil {
 		t.Fatalf("remove: %v", r)
+	}
+	for i := 0; ; i++ { // logged out in the background
+		left, err := team.AccountsOf(d.db, kimKey)
+		if err == nil && len(left) == 0 {
+			break
+		}
+		if i == 500 {
+			t.Fatalf("Kim's accounts are still on the board: %v (%v)", left, err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	if !kim.closed() {
 		t.Fatal("Kim's connection stayed open")

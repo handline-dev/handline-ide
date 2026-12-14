@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
@@ -129,7 +130,8 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 	r := registry(t)
 	r.Self = "n0"
 	board, owner := map[string]string{"a@x": "main"}, map[string]string{"main": "p1"}
-	r.AccountFor = func(email, name, person string) (string, error) {
+	r.AccountFor = func(f team.MachineFolder) (string, error) {
+		email, name, person := f.Email, f.Folder, f.Person
 		if b := board[email]; b != "" || person == "" {
 			return b, nil
 		}
@@ -173,7 +175,7 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 		t.Fatalf("n4: %v", got)
 	}
 	// A folder heard again with its email keeps its account, asked no more.
-	r.AccountFor = func(string, string, string) (string, error) { t.Fatal("asked again"); return "", nil }
+	r.AccountFor = func(team.MachineFolder) (string, error) { t.Fatal("asked again"); return "", nil }
 	r.Hear("n2", runner.Beat{Accounts: []runner.BeatAccount{{Name: "alpha", Email: "c@x", Dir: "accounts/k1/.claude"}}}, now)
 	here := func(node, folder string) string {
 		board, named := r.accountHere(node, folder)

@@ -284,8 +284,28 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
 	if d.nodes != nil {
 		env.Machine = d.nodes.Project
+		env.LogOutElsewhere = nodes.Logins{R: d.nodes}.LogOut
 	}
 	return env
+}
+
+// personLogsOut logs a removed person's AI accounts out of every machine and removes them, in the background, as a logout on another
+// machine can take a minute; one a machine did not log out (offline, say) is tried again, less often each time, while the daemon runs.
+func (d *Daemon) personLogsOut(person string) {
+	go func() {
+		for wait := time.Minute; ; wait = min(2*wait, time.Hour) {
+			err := d.adminEnv().LogOutAccountsOf(person)
+			if err == nil {
+				return
+			}
+			d.cfg.Log("people: not every account of %s was logged out, so it is tried again in %s: %v", person, wait, err)
+			select {
+			case <-d.stop:
+				return
+			case <-time.After(wait):
+			}
+		}
+	}()
 }
 
 // proposalEnv is what proposal.decide runs on: the telling layer for the proposer, and the process table when the Env has an observer.
@@ -575,7 +595,8 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	nodes.Register(s, func() *rpc.Server { return d.local }, d.nodes)
 	devices.Register(s, d.dev, d.hub.Emit)
 	d.app.register(s)
-	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Invite: d.invitePerson, Leave: d.personLeaves})
+	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Invite: d.invitePerson, Leave: d.personLeaves,
+		LogOut: d.personLogsOut})
 	d.registerJoin(s)
 	stream.Register(s, d.hub)
 	if d.cfg.Transcripts {

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	_ "github.com/handline/handline/go/agentctl/agent/vendors" // codex, as the daemon the runner runs in has it
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -54,6 +56,9 @@ func TestALoginTheMasterStartsRunsHereAndTakesTheCode(t *testing.T) {
 	if state != "done" {
 		t.Fatalf("the login is %s", state)
 	}
+	if _, err := os.Stat(filepath.Join(home, "accounts", paths.Unregistered, "main", team.MasterLoginMark)); err != nil {
+		t.Fatalf("the folder made for the master's login is not marked: %v", err)
+	}
 	b, _ := os.ReadFile(filepath.Join(home, "accounts", paths.Unregistered, "main", ".claude", "got"))
 	if strings.TrimSpace(string(b)) != "abc-123" {
 		t.Fatalf("the login read %q", b)
@@ -84,5 +89,65 @@ func TestALoginTheMasterStartsRunsHereAndTakesTheCode(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(home, "accounts", paths.Unregistered, "cx", "vendor")); string(b) != "codex\n" {
 		t.Fatalf("the codex folder records %q", b)
+	}
+}
+
+// The master logs out a folder a login it started made here: the vendor's own logout runs in it, and the folder goes; a folder of this
+// machine's own is left, and the heartbeat tells the two apart.
+func TestTheMasterLogsOutAFolderHere(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	home := t.TempDir()
+	const marked, unmarked = true, false
+	folder := func(name string, mark bool) string {
+		cdir := filepath.Join(home, "accounts", paths.Unregistered, name, ".claude")
+		files := map[string]string{filepath.Join(cdir, ".credentials.json"): "{}",
+			filepath.Join(cdir, ".claude.json"): `{"oauthAccount":{"emailAddress":"` + name + `@example.com"}}`}
+		if mark {
+			files[filepath.Join(filepath.Dir(cdir), team.MasterLoginMark)] = ""
+		}
+		if err := os.MkdirAll(cdir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for f, text := range files {
+			if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return cdir
+	}
+	cdir, _ := folder("kims", marked), folder("own", unmarked)
+	marks := map[string]bool{}
+	for _, a := range loggedInAccounts(home) {
+		marks[a.Name] = a.MasterLogin
+	}
+	if !maps.Equal(marks, map[string]bool{"kims": true, "own": false}) {
+		t.Fatalf("the heartbeat's marks: %v", marks)
+	}
+	var ran []string
+	r := &Runner{cfg: Config{AccountsHome: home, Log: t.Logf}, runLogout: func(argv []string, env map[string]string) int {
+		ran = append(ran, strings.Join(argv, " ")+" "+env["CLAUDE_CONFIG_DIR"])
+		os.Remove(filepath.Join(env["CLAUDE_CONFIG_DIR"], ".credentials.json")) // claude removes its own credential
+		return 0
+	}}
+	if _, err := r.serve("runner.login.logout", map[string]any{"account": "../x"}); err == nil {
+		t.Fatal("a path is no folder")
+	}
+	if _, err := r.serve("runner.login.logout", map[string]any{"account": "kims"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 1 || ran[0] != "claude auth logout "+cdir {
+		t.Fatalf("logouts: %v", ran)
+	}
+	if _, err := os.Stat(filepath.Dir(cdir)); !os.IsNotExist(err) {
+		t.Fatalf("the folder is still here: %v", err)
+	}
+	t.Cleanup(func() { r.logins().Close() })
+	if _, err := r.serve("runner.login.start", map[string]any{"account": "own", "vendor": "claude", "foreign": true}); err == nil ||
+		!strings.Contains(err.Error(), "the account folder own there is the machine's own") {
+		t.Fatalf("another person's login took this machine's own folder: %v", err)
+	}
+	got, err := r.serve("runner.login.logout", map[string]any{"account": "own"})
+	if left, _ := got.(map[string]any)["left"].(bool); err != nil || !left || len(ran) != 1 {
+		t.Fatalf("this machine's own folder: %v %v %v", got, err, ran)
 	}
 }

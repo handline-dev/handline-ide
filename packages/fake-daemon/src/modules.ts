@@ -130,9 +130,12 @@ const AREAS: Area[] = [
   rowSetting,
   fieldOrConfig,
   ({ d, method, p, ok }) => (method === 'setting.set' ? d.spaces.setting(p, ok) : null),
-  ({ d, method, p, ok }) => {
+  ({ d, c, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };
-    return /^accounts?\./.test(method) ? { value: d.accounts.call(method, p, ok) } : null;
+    if (!/^accounts?\./.test(method)) return null;
+    return {
+      value: c.role === 'member' ? d.accounts.memberCall(c.caller.key, method, { p, accepted: ok }) : d.accounts.call(method, p, ok),
+    };
   },
   ({ d, c, method, p, ok }) => {
     if (!d.admin.owns(method)) return null;

@@ -1,16 +1,13 @@
 package adminwrites
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"os"
-	osexec "os/exec"
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -82,6 +79,9 @@ func (e *Env) addAccount(c *rpc.Conn, p map[string]any, vendor string, links []t
 	if me == none {
 		return nil, refused("an account is kept for a person, and this caller is none", "role")
 	}
+	if me == "" { // an owner's account is theirs; one added with no person calling (hl, the local app) is the install owner's
+		me = devices.PersonOf(c)
+	}
 	accts := team.Accounts{Home: e.Home, Owner: me}
 	var err error
 	if named {
@@ -142,7 +142,7 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	run := e.Run
 	if run == nil {
-		run = logout
+		run = team.RunLogout
 	}
 	said, err := accts.Remove(e.DB, acct, run)
 	var no *team.RemoveRefused
@@ -158,24 +158,4 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	return map[string]any{"accepted": true, "said": said}, nil
-}
-
-// logout runs the vendor's logout command with the account's environment. The vendor removes its own credential.
-func logout(argv []string, env map[string]string) int {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	cmd := osexec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Dir = paths.QuietDir()
-	cmd.Env = os.Environ()
-	for k, v := range env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	if err := cmd.Run(); err != nil {
-		var exit *osexec.ExitError
-		if errors.As(err, &exit) {
-			return exit.ExitCode()
-		}
-		return -1
-	}
-	return 0
 }
