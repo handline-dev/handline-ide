@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	_ "github.com/handline/handline/go/agentctl/agent/vendors"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // Two agents in one worktree on one account: each finds only the session running in its own pane, never the other's, however much newer
@@ -64,5 +66,54 @@ func TestAnAgentFindsOnlyTheSessionInItsOwnPane(t *testing.T) {
 	}
 	if all := p.terminalSessions(); all[alice] != theirs {
 		t.Fatalf("alone in its worktree, the pass found %v", all)
+	}
+}
+
+// A codex terminal agent is found by the record its hooks keep in the codex account's own folder for them (hl hook), not in Claude
+// Code's sessions folder, and a record whose process is gone is no session.
+func TestACodexSessionIsFoundByTheRecordItsHooksKeep(t *testing.T) {
+	p, home := rig(t)
+	ft := newFakeTerminals()
+	ft.live = map[string]bool{"%1": true}
+	p.LC = &Lifecycle{term: ft.term()}
+	agent := teamtest.Key(t, home, "alice")
+	acct := teamtest.Account(t, home, "cx")
+	if err := os.MkdirAll(paths.AccountDir(home, acct), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(paths.AccountDir(home, acct), "vendor"), []byte("codex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	config, _ := team.AccountConfigDir(home, acct)
+	wt := t.TempDir()
+	if _, err := p.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree, account, terminal) VALUES(?, 'IDLE', 1, ?, ?, '%1')",
+		agent, wt, acct); err != nil {
+		t.Fatal(err)
+	}
+	put := func(folder string, pid int) {
+		dir := filepath.Join(config, folder)
+		rec := fmt.Sprintf(`{"sessionId":"codex-session","cwd":%q,"status":"busy","updatedAt":1}`, wt)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", pid)), []byte(rec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("sessions", os.Getpid()) // codex's own sessions folder is its rollouts: nothing there is a record
+	if _, _, found := p.terminalSession(agent, nil); found != sessionNone {
+		t.Fatalf("a file in codex's own sessions folder was taken as the session: %v", found)
+	}
+	dead := exec.Command("true")
+	if err := dead.Run(); err != nil {
+		t.Fatal(err)
+	}
+	put("handline-sessions", dead.Process.Pid)
+	if _, _, found := p.terminalSession(agent, nil); found != sessionNone {
+		t.Fatalf("a record whose process is gone was taken as the session: %v", found)
+	}
+	put("handline-sessions", os.Getpid())
+	if rec, got, found := p.terminalSession(agent, nil); found != sessionFound || rec.SessionID != "codex-session" || rec.Status != "busy" || got != acct {
+		t.Fatalf("the codex session: %+v on %q (%v)", rec, got, found)
 	}
 }

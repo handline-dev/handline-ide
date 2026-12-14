@@ -34,6 +34,12 @@ type Sharable interface {
 	CredentialFile() string
 }
 
+// SessionRecords is an Account whose CLI keeps the record of each running session, <pid>.json with its cwd, sessionId, status and
+// updatedAt (ms), in a folder of its config dir other than "sessions", where Claude Code keeps its own.
+type SessionRecords interface {
+	SessionRecordsDir() string
+}
+
 // DeviceCodeLogin is an Account whose web login prints a one-time code after its URL for the person to type there, and takes nothing
 // back: the login ends when the CLI exits.
 type DeviceCodeLogin interface {
