@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { OperationStarted } from './agents.ts';
+import type { AgentLook, OperationStarted } from './agents.ts';
 import type { Accepted, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
 
 export type TeamAgent = {
@@ -149,6 +149,8 @@ export type Person = {
   invited_until: Timestamp | null;
   /** The invite link person.invite gave last, while they are invited and have not joined; to an owner only. */
   invite_link?: string;
+  /** What the person is drawn as in the Town, in the same form as an agent's look; they pick it themself (person.set_look). Absent until picked. */
+  look?: AgentLook;
 };
 
 export type Workspace = {
@@ -238,6 +240,13 @@ export interface TeamMethods {
     accepted: true;
     /** The handle made from the name: its ASCII letters and digits, else person; unique among people, agents, workspaces and the reserved words, with a number on a clash. A handle that is still the one the name makes is kept. */
     handle: string;
+  } };
+  "person.set_look": { params: {
+  /** `<head>/<top>/<bottom>`, or `<head>/<top>/<bottom>/<kind>` for a top other than the sweater, as an agent's look setting takes it; empty clears it. Anything else is refused, gate bad_request, with what a look is. */
+  look: string;
+  request_id: RequestId;
+}; result: {
+    accepted: true;
   } };
   "person.join": { params: {
   /** The person's name, one line of 1 to 64 characters: their first device gives it, and a later one's is not read. */
@@ -383,6 +392,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "people.list": { role: "agent", callers: null, write: false, since: 1 },
   "person.invite": { role: "owner", callers: null, write: true, since: 1 },
   "person.rename": { role: "member", callers: null, write: true, since: 1 },
+  "person.set_look": { role: "member", callers: null, write: true, since: 1 },
   "person.join": { role: "anonymous", callers: null, write: true, since: 1 },
   "person.set_role": { role: "owner", callers: null, write: true, since: 1 },
   "person.remove": { role: "owner", callers: null, write: true, since: 1 },
@@ -410,11 +420,12 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "workspaces.list" | "worksp
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.join" | "person.set_role" | "person.remove" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "person.invite": {"kind": "decided", "label": "invite"},
   "person.rename": {"kind": "decided", "label": "rename"},
+  "person.set_look": {"kind": "decided", "label": "set look"},
   "person.join": false,
   "person.set_role": {"kind": "decided", "label": "change role"},
   "person.remove": {"kind": "decided", "label": "remove"},

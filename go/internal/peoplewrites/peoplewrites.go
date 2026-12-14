@@ -1,5 +1,5 @@
 // Package peoplewrites serves the people methods: an owner invites a person by a link (person.invite), changes a role
-// (person.set_role) and removes a person (person.remove); each person names themself (person.rename). The people topic tells each
+// (person.set_role) and removes a person (person.remove); each person names themself (person.rename) and picks their look (person.set_look). The people topic tells each
 // change from the table itself.
 package peoplewrites
 
@@ -42,6 +42,7 @@ type Env struct {
 func Register(s *rpc.Server, e *Env) {
 	s.Register("person.invite", rpc.Method{Handler: e.invite, Fresh: e.inviteLink})
 	s.Register("person.rename", rpc.Method{Handler: e.rename})
+	s.Register("person.set_look", rpc.Method{Handler: e.setLook})
 	s.Register("person.set_role", rpc.Method{Handler: e.setRole})
 	s.Register("person.remove", rpc.Method{Handler: e.remove, Refresh: func(_ *rpc.Conn, res map[string]any) error {
 		key, _ := res["person"].(string)
@@ -146,6 +147,34 @@ func (e *Env) rename(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"accepted": true, "handle": handle}, nil
+	})
+}
+
+func (e *Env) setLook(c *rpc.Conn, p map[string]any) (any, error) {
+	me := devices.PersonOf(c)
+	if me == "" {
+		return nil, rpc.Refused("person.set_look sets the look of the person calling, and this caller is no person", "person", "")
+	}
+	text, ok := p["look"].(string)
+	if !ok {
+		return nil, rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+	}
+	if text != "" {
+		l, ok := team.ParseLook(text)
+		if !ok {
+			return nil, rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+		}
+		text = l.Text()
+	}
+	_, id, _ := actor.Parse(me)
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if _, err := current(tx, id); err != nil {
+			return nil, err
+		}
+		if err := team.SetPersonLook(tx, id, text); err != nil {
+			return nil, err
+		}
+		return map[string]any{"accepted": true}, nil
 	})
 }
 

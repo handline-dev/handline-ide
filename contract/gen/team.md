@@ -10,6 +10,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `people.list` | agent |  | none | `{people}` | `bad_request` |  | `people`, fed by people |
 | `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
 | `person.rename` | member | yes | `name`, `request_id` | `{accepted, handle}` | `refused`, `not_found`, `bad_request` |  | decided: rename |
+| `person.set_look` | member | yes | `look`, `request_id` | `{accepted}` | `refused`, `not_found`, `bad_request` |  | decided: set look |
 | `person.join` | anonymous | yes | `name?`, `email?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
 | `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: remove |
@@ -45,6 +46,10 @@ Invite a person: a link that joins them from anywhere, with a sign-in and their 
 ### `person.rename`
 
 Give yourself a name: your display name and the handle made from it. Names the person calling, and nobody else: a person changes their own name.
+
+### `person.set_look`
+
+Pick your own look: what you are drawn as in the Town. Sets the look of the person calling, and nobody else's: people.list carries it, and the people topic tells every device.
 
 ### `person.join`
 
