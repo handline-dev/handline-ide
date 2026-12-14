@@ -192,6 +192,13 @@ func (t *Tabs) Claim(id, device string) (b *Back, found bool) {
 	return b, true
 }
 
+// log writes one line through Hooks.Log, when it is set.
+func (t *Tabs) log(format string, args ...any) {
+	if t.Hooks.Log != nil {
+		t.Hooks.Log(format, args...)
+	}
+}
+
 func (t *Tabs) backWait() time.Duration {
 	if t.BackWait > 0 {
 		return t.BackWait
@@ -278,12 +285,14 @@ func (t *Tabs) joinPage(w http.ResponseWriter, r *http.Request, id string, p *do
 		return
 	case <-timer.C:
 		if t.door.giveUp(dial, b) {
+			t.log("webtab: tab %s: the app on %s did not dial back in %s, so its page does not answer", id, tab.Machine, t.backWait())
 			reply(w, http.StatusGatewayTimeout, map[string]any{"error": tab.Machine + " did not answer"})
 		}
 		return
 	}
 	defer close(b.done)
 	if back == nil {
+		t.log("webtab: tab %s: the app on %s dialled back, but its socket could not be opened", id, tab.Machine)
 		reply(w, http.StatusBadGateway, map[string]any{"error": tab.Machine + " could not be reached"})
 		return
 	}

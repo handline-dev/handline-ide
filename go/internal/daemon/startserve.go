@@ -101,6 +101,7 @@ func (d *Daemon) wireTerminals() {
 	}
 	d.screens = d.screenHub()
 	d.webtabs.Hooks = webtab.Hooks{
+		Log: d.cfg.Log,
 		Runner: func(agent string) (string, bool) {
 			if d.screens.Node == nil {
 				return "", false
