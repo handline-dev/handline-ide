@@ -182,7 +182,7 @@ export function TaskTab({
               <span className={`flex-1 ${back ? '' : '@[40rem]:hidden'}`} />
               {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
               {/* In the title line, so the answer is in view however long the result is. */}
-              {t.review && <Verdict t={t} bare />}
+              {t.review && <Verdict t={t} bare oneLine />}
               <Verbs id={t.id} open={open} state={t.state} />
             </Page>
           </div>
