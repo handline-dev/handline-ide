@@ -18,26 +18,26 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.retire` | owner | yes | `agent`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found` | state, dirty, worktree | decided: retire |
 | `agent.rename` | owner | yes | `agent`, `to`, `request_id` | `Accepted` | `not_found`, `refused`, `bad_request` | state | decided: rename an agent |
 | `agent.create` | member | yes | `name?`, `role?`, `workspace`, `folder?`, `base?`, `model?`, `effort?`, `account?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create |
-| `session.start` | agent | yes | `agent`, `account?`, `repo?`, `base?`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | decided: start |
-| `session.wake` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | not from the app |
-| `session.stop` | agent | yes | `agent`, `mode`, `fresh?`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, state | decided: stop |
-| `session.restart` | agent | yes | `agent`, `fresh?`, `force?`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | decided: restart |
-| `session.compact` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner, state | decided: compact |
-| `session.park` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner, terminal_lock, state | decided: park |
-| `session.input` | member | yes | `agent`, `text`, `enter?`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, input_holder, wall, screen_blocker, unsupported | uncached: type |
-| `session.keys` | member | yes | `agent`, `keys`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, terminal_lock, input_holder, unsupported | uncached: key |
-| `agent.jobs` | member |  | `agent` | `{jobs, stop_all}` | `not_found` | owner | `agent_jobs`, fed by agents |
-| `agent.job.stop` | member | yes | `agent`, `job`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, type, state, terminal_lock, input_holder | uncached: stop job |
-| `agent.jobs.stop` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, state, screen_blocker, wall, terminal_lock, input_holder | uncached: stop all jobs |
-| `agent.open_terminal` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | owner | decided: open terminal |
-| `session.interrupt` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, input_holder | decided: interrupt |
+| `session.start` | agent | yes | `agent`, `account?`, `repo?`, `base?`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: start |
+| `session.wake` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | not from the app |
+| `session.stop` | agent | yes | `agent`, `mode`, `fresh?`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, state | decided: stop |
+| `session.restart` | agent | yes | `agent`, `fresh?`, `force?`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: restart |
+| `session.compact` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | state | decided: compact |
+| `session.park` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: park |
+| `session.input` | member | yes | `agent`, `text`, `enter?`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, input_holder, wall, screen_blocker, unsupported | uncached: type |
+| `session.keys` | member | yes | `agent`, `keys`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, terminal_lock, input_holder, unsupported | uncached: key |
+| `agent.jobs` | member |  | `agent` | `{jobs, stop_all}` | `not_found` |  | `agent_jobs`, fed by agents |
+| `agent.job.stop` | member | yes | `agent`, `job`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, type, state, terminal_lock, input_holder | uncached: stop job |
+| `agent.jobs.stop` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, screen_blocker, wall, terminal_lock, input_holder | uncached: stop all jobs |
+| `agent.open_terminal` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: open terminal |
+| `session.interrupt` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, input_holder | decided: interrupt |
 | `session.launch_prepare` | anonymous |  | `agent`, `cwd`, `extra?`, `force?`, `prompt_file?`, `account?`, `why?`, `by?`, `env?`, `binary?`, `hl_exe?`, `handle?`, `worktree_id?` | `{argv, env, warnings, hold}` | `refused`, `not_found` | role, state | not cached |
 | `session.adopt` | agent |  | `pid` | `{pid, agent}` | `refused`, `bad_request` | role, state | not cached |
-| `prompt.list` | member |  | `agent` | `{prompts} & ReadCursor` | `not_found`, `refused` | owner | `prompts` by agent, fed by for_you |
-| `prompt.answer` | member | yes | `agent`, `prompt`, `choice`, `note?`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, terminal_lock, input_holder, prompt_settled | decided: answer |
+| `prompt.list` | member |  | `agent` | `{prompts} & ReadCursor` | `not_found`, `refused` |  | `prompts` by agent, fed by for_you |
+| `prompt.answer` | member | yes | `agent`, `prompt`, `choice`, `note?`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, input_holder, prompt_settled | decided: answer |
 | `permission.ask` | agent |  | `tool`, `input`, `ask` | `{behavior, message, rule}` | `bad_request`, `refused` |  | not cached |
-| `input.take` | member | yes | `agent`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `not_found` | role, owner, input_holder, unsupported | decided: take control |
-| `input.release` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, unsupported | decided: release |
+| `input.take` | member | yes | `agent`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `not_found` | role, input_holder, unsupported | decided: take control |
+| `input.release` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, unsupported | decided: release |
 | `agent.strip` | member |  | `agent` | `{agent, model, account, ctx_pct, ctx_used, ctx_limit, cache_left_s} & ReadCursor` | `not_found`, `bad_request` |  | `strip` by agent, fed by agents |
 | `progress.get` | agent (only agent) |  | none | `{note}` |  |  | not cached |
 | `say` | agent | yes | `target`, `body`, `parent?`, `files?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | not from the app |
@@ -105,55 +105,55 @@ Register a new agent in a workspace, give it a worktree on a branch of one of it
 
 ### `session.start`
 
-Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
+Launch a session for the agent, optionally on a named account: in its terminal, or for a structured agent as a structured session with no terminal. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.
 
 ### `session.wake`
 
-Resume a closed session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
+Resume a closed session. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.
 
 ### `session.stop`
 
-exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. A person, or an agent of theirs, does this only on an agent that person owns (gate owner). An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.
+exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.
 
 ### `session.restart`
 
-Restart a session. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
+Restart a session. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.
 
 ### `session.compact`
 
-Hand the session off and start a fresh one, as a full context does. A person, or an agent of theirs, does this only on an agent that person owns (gate owner). The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).
+Hand the session off and start a fresh one, as a full context does. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. The handoff a full context runs (the agent's note, the record, a fresh session), once the turn under way has ended; the call answers at once and AgentView.handoff shows the rest. A closed agent restarts fresh from its record, as session.restart with fresh does; one mid-handoff is refused (gate state).
 
 ### `session.park`
 
-Park an agent. A person, or an agent of theirs, does this only on an agent that person owns (gate owner).
+Park an agent. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.
 
 ### `session.input`
 
-Type text at the prompt; Enter optional. A person acts only in the session of an agent they own (gate owner). Refused at a shell prompt (gate state, reason 'nothing sent - a shell prompt is showing'): the daemon types nothing when the pane shows a shell, since a line there would run as a command. session.keys is not checked this way. Refused with gate screen_blocker while the screen shows a dialog or one the daemon does not recognise, which includes the moments right after a wake, before the screen has been read: nothing is typed; session.keys and terminal.input are the way through (they pass an open dialog), or call again once the screen reads. Each call is recorded as an event of the agent (kind type, key or input) whose actor is the caller: for a paired device, kind device with its id. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
+Type text at the prompt; Enter optional. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Refused at a shell prompt (gate state, reason 'nothing sent - a shell prompt is showing'): the daemon types nothing when the pane shows a shell, since a line there would run as a command. session.keys is not checked this way. Refused with gate screen_blocker while the screen shows a dialog or one the daemon does not recognise, which includes the moments right after a wake, before the screen has been read: nothing is typed; session.keys and terminal.input are the way through (they pass an open dialog), or call again once the screen reads. Each call is recorded as an event of the agent (kind type, key or input) whose actor is the caller: for a paired device, kind device with its id. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
 
 ### `session.keys`
 
-Named keys for menus and dialogs. A person acts only in the session of an agent they own (gate owner). Each call is recorded as an event of the agent (kind type, key or input) whose actor is the caller: for a paired device, kind device with its id. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
+Named keys for menus and dialogs. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Each call is recorded as an event of the agent (kind type, key or input) whose actor is the caller: for a paired device, kind device with its id. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
 
 ### `agent.jobs`
 
-The work behind the agent's prompt that its view lists, with a shell's last output lines. A person does this only on an agent they own (gate owner). Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).
+The work behind the agent's prompt that its view lists, with a shell's last output lines. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).
 
 ### `agent.job.stop`
 
-Stop one background shell of the agent's, during a turn too. A person does this only on an agent they own (gate owner). Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.input.
+Stop one background shell of the agent's, during a turn too. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.input.
 
 ### `agent.jobs.stop`
 
-Stop all of the agent's background work. A person does this only on an agent they own (gate owner). Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.input.
+Stop all of the agent's background work. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.input.
 
 ### `agent.open_terminal`
 
-Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only. A person does this only on an agent they own (gate owner).
+Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.
 
 ### `session.interrupt`
 
-Stop the turn in progress (Esc for a terminal agent; a control request to the CLI for a structured one). A person acts only in the session of an agent they own (gate owner). For a structured agent no terminal lock or input hold applies, and it is refused (gate state) when no turn is running, so a stale button learns why.
+Stop the turn in progress (Esc for a terminal agent; a control request to the CLI for a structured one). On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. For a structured agent no terminal lock or input hold applies, and it is refused (gate state) when no turn is running, so a stale button learns why.
 
 ### `session.launch_prepare`
 
@@ -165,11 +165,11 @@ Make a job the caller started detached (hl detach) one of the caller's agent's j
 
 ### `prompt.list`
 
-The open permission prompts and dialogs. A person reads only the prompts of an agent they own (gate owner).
+The open permission prompts and dialogs. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.
 
 ### `prompt.answer`
 
-Answer the prompt the caller saw; if it changed nothing is sent. A person answers only an agent they own (gate owner). No terminal lock or input hold applies. A permission prompt whose source is hook or stream takes one of its option keys, allow or deny (yes, no or esc is bad_request, field choice), and is answered through the call that is waiting on it: permission.ask for hook, the Chat session's stream for stream, where a deny's note is the message the model reads. A question whose source is stream takes an option key, an array of keys when multi, {text} for the person's own words, or esc to cancel it; the session gets the picked label (labels joined by ", "), or the text, as the answer to that question. A stream prompt waits for a person with no time limit; it goes when the session ends, when the CLI takes the ask back, or when the session asks again or ends its turn (it asks one at a time, so an older ask is stale). A permission prompt that also offers always, from either source, takes always too. For a read of another agent's memory or a transcript: allowed, and the agents folder and every Claude account's transcripts are kept as the agent's always grants, which its next session reads with (it restarts at its next idle to take them). For a rule (the option carries `rule`): allowed, the running session applies the rule from now, and it is kept as the agent's always-allowed rule (access.list), which each fresh session of the agent and of its temps starts with; access.changed is emitted. The answer reaches the prompt its id names and no other. A prompt already answered or gone is refused, gate prompt_settled, data.prompt {id, answer_label, answer_by} saying how it ended (answer_by null when no person answered); nothing is sent and the row is not written. A prompt still open that no call waits on yet (the daemon just restarted) is waited for up to 10 s while the call asks again; if none does, it ends Withdrawn and the answer is refused as prompt_settled. An id never raised is not_found. A delivery that fails writes nothing on the row.
+Answer the prompt the caller saw; if it changed nothing is sent. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. No terminal lock or input hold applies. A permission prompt whose source is hook or stream takes one of its option keys, allow or deny (yes, no or esc is bad_request, field choice), and is answered through the call that is waiting on it: permission.ask for hook, the Chat session's stream for stream, where a deny's note is the message the model reads. A question whose source is stream takes an option key, an array of keys when multi, {text} for the person's own words, or esc to cancel it; the session gets the picked label (labels joined by ", "), or the text, as the answer to that question. A stream prompt waits for a person with no time limit; it goes when the session ends, when the CLI takes the ask back, or when the session asks again or ends its turn (it asks one at a time, so an older ask is stale). A permission prompt that also offers always, from either source, takes always too. For a read of another agent's memory or a transcript: allowed, and the agents folder and every Claude account's transcripts are kept as the agent's always grants, which its next session reads with (it restarts at its next idle to take them). For a rule (the option carries `rule`): allowed, the running session applies the rule from now, and it is kept as the agent's always-allowed rule (access.list), which each fresh session of the agent and of its temps starts with; access.changed is emitted. The answer reaches the prompt its id names and no other. A prompt already answered or gone is refused, gate prompt_settled, data.prompt {id, answer_label, answer_by} saying how it ended (answer_by null when no person answered); nothing is sent and the row is not written. A prompt still open that no call waits on yet (the daemon just restarted) is waited for up to 10 s while the call asks again; if none does, it ends Withdrawn and the answer is refused as prompt_settled. An id never raised is not_found. A delivery that fails writes nothing on the row.
 
 ### `permission.ask`
 
@@ -177,11 +177,11 @@ An agent's session asks the founder whether it may run a tool call, and waits fo
 
 ### `input.take`
 
-Become the one who types at this terminal. A person types only at an agent they own (gate owner). A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
+Become the one who types at this terminal. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
 
 ### `input.release`
 
-Hand the terminal back to the daemon. A person releases only an agent they own (gate owner). A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
+Hand the terminal back to the daemon. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript.
 
 ### `agent.strip`
 
