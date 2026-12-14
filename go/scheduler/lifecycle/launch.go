@@ -1009,7 +1009,7 @@ type Transcripts interface {
 
 // Confined is what a session may not read or write beyond the sandbox's own limits.
 type Confined struct {
-	// Hide is what it may not read: other agents' transcripts and memories, and the key folders. AskRead is the part of Hide, the
+	// Hide is what it may not read: other agents' transcripts and memories, the key folders and other people's GitHub folders. AskRead is the part of Hide, the
 	// transcripts and memories, whose Read tool asks the founder instead of refusing.
 	Hide, AskRead []string
 	// NoWrite is the files that move the main branch.
@@ -1037,7 +1037,11 @@ func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted [
 		}
 	}
 	c.AskRead = access.Outside(c.Lifted, hide)
-	c.Hide = append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...)
+	others, err := l.othersGitHub(agent)
+	if err != nil {
+		return c, err
+	}
+	c.Hide = append(append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...), others...)
 	c.NoWrite = l.MainRefFiles(worktree)
 	return c, nil
 }

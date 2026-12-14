@@ -2,12 +2,15 @@ package daemon
 
 import (
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
@@ -95,8 +98,21 @@ func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 	if r := rpcAs(kim, "account.add", `{"account":"kims","request_id":"kims"}`); r["result"] == nil {
 		t.Fatalf("Kim adds an account: %v", r)
 	}
+	gh, err := github.Pending(d.cfg.Home, kimKey) // Kim's GitHub connected on the master
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gh, "hosts.yml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := github.Keep(d.cfg.Home, kimKey, gh, github.Who{ID: 42, Login: "kim-gh"}); err != nil {
+		t.Fatal(err)
+	}
 	if r := rpcAs(owner, "person.remove", `{"person":"`+kimKey+`","request_id":"rm-kim"}`); r["result"] == nil {
 		t.Fatalf("remove: %v", r)
+	}
+	if _, ok := github.Connected(d.cfg.Home, kimKey); ok {
+		t.Fatal("Kim's GitHub stayed connected after Kim was removed")
 	}
 	for i := 0; ; i++ { // logged out in the background
 		left, err := team.AccountsOf(d.db, kimKey)

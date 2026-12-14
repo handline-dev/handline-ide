@@ -8,6 +8,7 @@ import (
 	"time"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/peoplewrites"
@@ -103,7 +104,7 @@ func (d *Daemon) leaveRemoved() {
 	}
 }
 
-// logOutRemoved logs out the AI accounts each removed person still has, as person.remove did: a logout not finished when the daemon
+// logOutRemoved drops the GitHub connection and logs out the AI accounts each removed person still has, as person.remove did: a logout not finished when the daemon
 // stopped is not lost.
 func (d *Daemon) logOutRemoved() {
 	ids, err := team.RemovedPeople(d.db)
@@ -113,6 +114,9 @@ func (d *Daemon) logOutRemoved() {
 	}
 	for _, id := range ids {
 		key := actor.Key(actor.Person, id)
+		if err := github.Drop(d.cfg.Home, key); err != nil {
+			d.cfg.Log("people: the GitHub connection of %s was not dropped: %v", key, err)
+		}
 		if accts, err := team.AccountsOf(d.db, key); err != nil {
 			d.cfg.Log("people: the accounts of %s were not read: %v", key, err)
 		} else if len(accts) > 0 {

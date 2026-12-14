@@ -1,0 +1,129 @@
+package lifecycle
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
+)
+
+// gitConfigOf is the git settings env carries, in order.
+func gitConfigOf(env map[string]string) []github.GitConfig {
+	n, _ := gitConfigs(env)
+	var out []github.GitConfig
+	for i := range n {
+		out = append(out, github.GitConfig{Key: env["GIT_CONFIG_KEY_"+strconv.Itoa(i)], Value: env["GIT_CONFIG_VALUE_"+strconv.Itoa(i)]})
+	}
+	return out
+}
+
+// helpers is the credential helpers env's git settings name, in order.
+func helpers(env map[string]string) []string {
+	var out []string
+	for _, c := range gitConfigOf(env) {
+		if strings.HasPrefix(c.Key, "credential.") && strings.HasSuffix(c.Key, ".helper") {
+			out = append(out, c.Value)
+		}
+	}
+	return out
+}
+
+// owns makes person (a new member when not there) the owner of agent.
+func owns(t *testing.T, r *launchRig, person, agent string) {
+	t.Helper()
+	_, id, _ := actor.Parse(person)
+	if _, err := r.l.Q.Exec("INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(?, 'Kim', 'member', 0)", id); err != nil {
+		t.Fatal(err)
+	}
+	key, err := paths.AgentKeyIn(r.l.Q, agent)
+	if err != nil || key == "" {
+		t.Fatalf("%s: %q %v", agent, key, err)
+	}
+	_, aid, _ := actor.Parse(key)
+	if _, err := r.l.Q.Exec("UPDATE agents SET owner = ? WHERE id = ?", person, aid); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A member's agent on the owner's machine pushes as no one until the member connects GitHub, then commits and pushes as their account;
+// it may not read another person's GitHub folder. The owner's agent runs as the machine's own login, as before.
+func TestASeatRunsGitAsItsPersonsGitHub(t *testing.T) {
+	const force = true
+	r := newLaunchRig(t)
+	_, env, err := r.build("ann", nil, force, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["GH_CONFIG_DIR"] != "" || len(helpers(env)) != 0 {
+		t.Fatalf("the owner's agent on the owner's machine: GH_CONFIG_DIR=%q git %v", env["GH_CONFIG_DIR"], gitConfigOf(env))
+	}
+
+	owns(t, r, "p2", "ann")
+	_, env, err = r.build("ann", nil, force, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := helpers(env)
+	if env["GIT_AUTHOR_EMAIL"] != "" || !strings.HasSuffix(env["GH_CONFIG_DIR"], "not-connected") || len(h) != 2 || h[0] != "" ||
+		!strings.Contains(h[1], github.NotConnectedLine) {
+		t.Fatalf("a member not connected: GH_CONFIG_DIR=%q helpers %v", env["GH_CONFIG_DIR"], h)
+	}
+
+	for p, login := range map[string]string{"p2": "kim-gh", "p3": "lee-gh"} {
+		dir, err := github.Pending(r.l.Home, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "hosts.yml"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := github.Keep(r.l.Home, p, dir, github.Who{ID: 42, Login: login}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, env, err = r.build("ann", nil, force, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["GH_CONFIG_DIR"] != github.Dir(r.l.Home, "p2") || env["GIT_COMMITTER_EMAIL"] != "42+kim-gh@users.noreply.github.com" ||
+		!slices.Equal(helpers(env), []string{"", "!gh auth git-credential"}) {
+		t.Fatalf("a member connected: %v", env)
+	}
+	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(c.Hide, github.Dir(r.l.Home, "p3")) || slices.Contains(c.Hide, github.Dir(r.l.Home, "p2")) {
+		t.Fatalf("hidden: %v", c.Hide)
+	}
+}
+
+// The seat's git settings come after those the environment carries, every one of them: a carried helper is cleared even when the same
+// settings were carried before. A carried token goes, and a seat that sets nothing drops another seat's folder and author it carries.
+func TestTheSeatsGitSettingsComeAfterThoseCarried(t *testing.T) {
+	home := t.TempDir()
+	env := map[string]string{"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "credential.helper", "GIT_CONFIG_VALUE_0": "osxkeychain", "GH_TOKEN": "t"}
+	seat := github.Seat{Env: map[string]string{"GIT_AUTHOR_NAME": "Kim"}, Unset: []string{"GH_TOKEN"},
+		Git: []github.GitConfig{{Key: "credential.helper"}, {Key: "credential.helper", Value: "x"}}}
+	withGitHubSeat(home, env, seat)
+	withGitHubSeat(home, env, seat)
+	if got := gitConfigOf(env); len(got) != 5 || got[3] != (github.GitConfig{Key: "credential.helper"}) || got[4].Value != "x" ||
+		env["GIT_AUTHOR_NAME"] != "Kim" || env["GH_TOKEN"] != "" {
+		t.Fatalf("git settings %v, env %v", got, env)
+	}
+	inner := map[string]string{"GH_CONFIG_DIR": github.Dir(home, "p2"), "GIT_AUTHOR_EMAIL": "42+kim-gh@users.noreply.github.com"}
+	withGitHubSeat(home, inner, github.Seat{})
+	if len(inner) != 0 {
+		t.Fatalf("an owner's session launched from Kim's keeps %v", inner)
+	}
+	own := map[string]string{"GH_CONFIG_DIR": "/elsewhere/gh", "GIT_AUTHOR_EMAIL": "me@example.com"}
+	if withGitHubSeat(home, own, github.Seat{}); len(own) != 2 {
+		t.Fatalf("the caller's own gh folder went: %v", own)
+	}
+}

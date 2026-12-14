@@ -132,6 +132,8 @@ var layer = map[string]int{
 	"runner":                  3,
 	"data/stream":             3,
 	"data/team":               3,
+	"data/github":             3,
+	"accounts/ghlogin":        3,
 	"data/team/teamtest":      3,
 	"scheduler/agentload":     3,
 	"taskboard/attachments":   3,

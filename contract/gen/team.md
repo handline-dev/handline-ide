@@ -14,6 +14,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `person.join` | anonymous | yes | `name?`, `email?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
 | `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: remove |
+| `github.list` | member |  | none | `{connections, login}` | `bad_request` |  | not cached |
+| `github.connect` | member | yes | `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused` | role, state | decided: connect GitHub |
+| `github.connect_cancel` | member | yes | `login_id`, `request_id` | `Accepted` | `refused`, `not_found` | role | decided: cancel GitHub login |
 | `workspaces.list` | agent |  | none | `{workspaces}` | `bad_request` |  | `workspaces`, fed by workspaces |
 | `workspace.create` | member | yes | `name?`, `folder?`, `machine?`, `account?`, `role?`, `base?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create workspace |
 | `workspace.set` | owner | yes | `workspace`, `name?`, `add_folder?`, `remove_folder?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | authored: rename workspace |
@@ -62,6 +65,18 @@ Make a person an owner or a member. The owner decides (trust, settings, people, 
 ### `person.remove`
 
 Remove a person: their devices are revoked, their machines leave and they leave the cluster at the account server. Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each AI account kept for them is logged out of every machine with the vendor's own logout and removed, in the background; one a machine may still hold (offline, not heard from since the daemon started, or it did not log it out) stays, kept for them, so no one else's agent uses it, and is tried again while the daemon runs and at its next start. A machine of theirs leaves with them, and keeps its own login. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`).
+
+### `github.list`
+
+Each person's GitHub connection on this machine, and the caller's own latest login.
+
+### `github.connect`
+
+Connect your own GitHub account on this machine: answers the device page and the one-time code to type there. Runs gh's device login with no terminal in a GitHub folder of the caller's own on this machine; gh keeps the token in that folder, never in the Mac's keychain, and the daemon never reads it. Once the person authorizes at url the connection is theirs, replacing one they had: their agents' sessions on this machine then commit as the account (its name and GitHub noreply address) and push and run gh as it. A person who has not connected one commits as before, but on a machine that is not theirs their agents reach GitHub as no one: a push or a fetch GitHub asks credentials for fails with a line that says they have not connected GitHub, and gh, logged in as github-not-connected with no token, is refused by GitHub. The login's end is told by github.list: state waiting, then done, failed with a `reason`, or cancelled. Refused (gate `role`) for a caller who is no person, and (gate `state`) while a login of theirs waits or when gh is not installed.
+
+### `github.connect_cancel`
+
+Stop a GitHub login in progress. Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found; another person's login is refused, gate `role`.
 
 ### `workspaces.list`
 

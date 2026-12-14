@@ -1184,6 +1184,198 @@
    "description": "Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each AI account kept for them is logged out of every machine with the vendor's own logout and removed, in the background; one a machine may still hold (offline, not heard from since the daemon started, or it did not log it out) stays, kept for them, so no one else's agent uses it, and is tried again while the daemon runs and at its next start. A machine of theirs leaves with them, and keeps its own login. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`)."
   },
   {
+   "name": "github.list",
+   "summary": "Each person's GitHub connection on this machine, and the caller's own latest login.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "connections": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "person": {
+          "type": "string",
+          "description": "The person's key (p2)."
+         },
+         "login": {
+          "type": "string",
+          "description": "The GitHub login connected."
+         },
+         "name": {
+          "type": "string",
+          "description": "The account's name on GitHub, empty when it has none."
+         }
+        },
+        "required": [
+         "person",
+         "login",
+         "name"
+        ]
+       }
+      },
+      "login": {
+       "type": "object",
+       "description": "The caller's latest GitHub login since the daemon started; absent when there is none.",
+       "properties": {
+        "login_id": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string",
+         "enum": [
+          "waiting",
+          "done",
+          "failed",
+          "cancelled"
+         ]
+        },
+        "reason": {
+         "type": "string",
+         "description": "Why it failed, one plain line."
+        }
+       },
+       "required": [
+        "login_id",
+        "state"
+       ]
+      }
+     },
+     "required": [
+      "connections"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ]
+  },
+  {
+   "name": "github.connect",
+   "summary": "Connect your own GitHub account on this machine: answers the device page and the one-time code to type there.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "login_id": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string",
+         "enum": [
+          "waiting"
+         ]
+        },
+        "url": {
+         "type": "string",
+         "description": "GitHub's device page, which the person opens and types device_code at."
+        },
+        "device_code": {
+         "type": "string",
+         "description": "The one-time code gh printed. Kept in memory for the login only: never in an event, a log or the kept reply a retry gets."
+        }
+       },
+       "required": [
+        "login_id",
+        "state",
+        "url",
+        "device_code"
+       ]
+      }
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "connect GitHub"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "Runs gh's device login with no terminal in a GitHub folder of the caller's own on this machine; gh keeps the token in that folder, never in the Mac's keychain, and the daemon never reads it. Once the person authorizes at url the connection is theirs, replacing one they had: their agents' sessions on this machine then commit as the account (its name and GitHub noreply address) and push and run gh as it. A person who has not connected one commits as before, but on a machine that is not theirs their agents reach GitHub as no one: a push or a fetch GitHub asks credentials for fails with a line that says they have not connected GitHub, and gh, logged in as github-not-connected with no token, is refused by GitHub. The login's end is told by github.list: state waiting, then done, failed with a `reason`, or cancelled. Refused (gate `role`) for a caller who is no person, and (gate `state`) while a login of theirs waits or when gh is not installed.",
+   "x-gates": [
+    "role",
+    "state"
+   ]
+  },
+  {
+   "name": "github.connect_cancel",
+   "summary": "Stop a GitHub login in progress.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "login_id",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "cancel GitHub login"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "description": "Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found; another person's login is refused, gate `role`.",
+   "x-gates": [
+    "role"
+   ]
+  },
+  {
    "name": "workspaces.list",
    "summary": "Every workspace, so a client writes out a workspace key by name and groups agents by it.",
    "paramStructure": "by-name",

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
@@ -40,6 +41,7 @@ import (
 func (d *Daemon) wirePrompts() {
 	cfg, db := d.cfg, d.db
 	d.logins = newLogins(cfg)
+	d.ghLogins = &ghlogin.Manager{Home: cfg.Home, Log: cfg.Log}
 	d.prompts = prompts.New(db, cfg.Home)
 	d.prompts.Changed = cfg.PromptChanged
 	d.prompts.Started, d.prompts.Stopping = d.started, d.stop
