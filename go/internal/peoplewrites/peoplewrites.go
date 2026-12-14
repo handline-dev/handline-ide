@@ -30,9 +30,9 @@ const inviteFor = 7 * 24 * time.Hour
 type Env struct {
 	DB  *sql.DB
 	Dev *devices.Manager
-	// Invite makes a person invite at the account server for person, the inviter named in its link: the link, and when it expires. A
-	// *rpc.Error refusal when this master is not signed in as an owner machine; nil Invite is never signed in.
-	Invite func(person, inviter string) (link string, expires time.Time, err error)
+	// Invite makes a person invite at the account server for person, the inviter and the invited role named in its link: the link, and
+	// when it expires. A *rpc.Error refusal when this master is not signed in as an owner machine; nil Invite is never signed in.
+	Invite func(person, inviter, role string) (link string, expires time.Time, err error)
 	// Leave takes person out of the cluster at the account server, with their devices and open invites there, asked again until it
 	// is done; nothing while this master is not signed in.
 	Leave func(person string)
@@ -88,10 +88,14 @@ func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if !invited {
+	role, err := team.Role(e.DB, id)
+	if !invited || errors.Is(err, team.ErrNoPerson) {
 		return rpc.Refused(key+" has joined or was removed: an invite link is for a person who has not joined", "invite", "")
 	}
-	link, expires, err := e.Invite(key, inviter)
+	if err != nil {
+		return err
+	}
+	link, expires, err := e.Invite(key, inviter, role)
 	if err != nil {
 		return err
 	}
