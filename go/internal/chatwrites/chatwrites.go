@@ -301,7 +301,7 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 		w.said(c, agent, err)
 		return out, err
 	}
-	if err := requestref.SessionRefusal(w.e.DB, requestref.Viewer(c), agent); err != nil {
+	if agent, err = w.seatFor(c, agent); err != nil {
 		return nil, err
 	}
 	body = strings.TrimSpace(textsafe.Text(body))
@@ -624,10 +624,11 @@ func (w *writes) sendTask(c *rpc.Conn, agent, body string, task any) (any, error
 		if !asked.OK {
 			return nil, &rpc.CommitThen{Err: rpc.Refused(asked.Msg, "", "")}
 		}
-		to, err := paths.TakesTask(tx, agent, 0) // a seat's task went to its agent
+		opened, err := db.GetTask(tx, tid) // a seat's task went to its agent, and an agent's to the seat that serves its person
 		if err != nil {
 			return nil, err
 		}
+		to := opened.Owner
 		return map[string]any{"accepted": true, "said": fmt.Sprintf("task T%d opened for %s", tid, addr.Ref(to)), "request": asked.RID}, nil
 	})
 	if asked != nil && !asked.OK && asked.After != nil {

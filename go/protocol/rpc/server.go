@@ -65,7 +65,8 @@ type Method struct {
 	// Fresh, if set, adds to a write's reply what must never be kept (a link that carries a secret): it runs once the reply is kept,
 	// and again on each retry after Refresh. An error is the answer, and a retry runs it again.
 	Fresh func(c *Conn, reply map[string]any) error
-	// Session marks a method that acts in its agent param's session: Server.SessionGate refuses it to a caller whose session it is not.
+	// Session marks a method that acts in its agent param's session: Server.SessionGate turns the param into the seat of the agent whose
+	// session the caller works with.
 	Session bool
 }
 
@@ -94,8 +95,9 @@ type Server struct {
 	Tally *Tally
 	// SameNetworkOnly, when set, names the methods a connection through the relay is refused (live screens): only text crosses it.
 	SameNetworkOnly func(method string) bool
-	// SessionGate, when set, is why caller (its actor key) may not act in agent's session, nil when it may: a Session method's check.
-	SessionGate  func(caller, agent string) error
+	// SessionGate, when set, is the seat of agent whose session caller (its actor key) acts in, or why it may not: a Session method's
+	// agent param becomes that seat.
+	SessionGate  func(caller, agent string) (string, error)
 	capabilities []func() map[string]any
 	methods      map[string]Method
 	order        []string
@@ -612,9 +614,11 @@ func (c *Conn) route(msg any) (routed, error) {
 		return routed{}, err
 	}
 	if agent, _ := params["agent"].(string); m.Session && c.srv.SessionGate != nil && agent != "" {
-		if err := c.srv.SessionGate(c.Caller.Actor(), agent); err != nil {
+		seat, err := c.srv.SessionGate(c.Caller.Actor(), agent)
+		if err != nil {
 			return routed{}, err
 		}
+		params["agent"] = seat
 	}
 	// A call that waits runs on its own goroutine while a later hello may replace c.Caller: it gets the caller as
 	// it was when routed, on a Conn of its own that shares only what stays fixed.

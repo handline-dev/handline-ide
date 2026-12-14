@@ -9,7 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskresult"
@@ -226,7 +226,11 @@ func watchReady(w *db.Watch) error {
 // the event land with the delivery. A refusal before anything is opened is the error; an owner the routing refuses is asked.OK false, with
 // the writes of the refusal standing, and the caller decides how to commit them. The caller calls tell.Opened once it has committed.
 func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *Asked, err error) {
-	owner, err := paths.TakesTask(tx, in.Owner, 0)
+	reporter := in.Reporter
+	if reporter == me {
+		reporter = ""
+	}
+	owner, err := newTaskSeat(tx, in.Owner, addr.NewTask{Reporter: reporter, OpenedBy: me, Parent: in.Parent, Request: in.Request.Int64})
 	if err != nil {
 		return 0, nil, err
 	}
@@ -288,10 +292,6 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 	unsent := false // queued for a temp: not the owner's current task
 	open := func(rid int64) error {
 		var err error
-		reporter := in.Reporter
-		if reporter == me {
-			reporter = ""
-		}
 		if tid, err = db.NewTaskServing(tx, clean, owner, me, parent, prio, expects, secs, reporter, in.Request); err != nil {
 			return err
 		}

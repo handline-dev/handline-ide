@@ -264,7 +264,7 @@ func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, 
 		return nil, "", err
 	}
 	if pick != "" {
-		if pick, err = paths.TakesTask(tx, pick, tid); err != nil {
+		if pick, err = taskSeat(tx, pick, tid); err != nil {
 			return nil, "", err
 		}
 		switch pick {

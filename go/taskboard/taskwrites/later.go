@@ -124,7 +124,7 @@ func holdHandoff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents
 	if err != nil || t == nil {
 		return nil, err
 	}
-	if to, err = paths.TakesTask(tx, to, tid); err != nil {
+	if to, agents, err = handoffSeat(tx, to, tid, agents); err != nil {
 		return nil, err
 	}
 	if top, err := givesToTop(tx, t, by, to); err != nil || top { // the agent already acts on it: its later steps stay on the task for it

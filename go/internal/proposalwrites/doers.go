@@ -203,18 +203,27 @@ func (e *Env) doRetire(p step) (bool, string, error) {
 		}
 		name = key
 	}
-	// Its worktrees go first: one that cannot go keeps the agent, so no worktree is left behind with nobody's name on it.
-	mine, err := worktreeprune.Of(p.tx, name)
-	if err != nil {
-		return false, "", err
-	}
-	plans, refused, err := worktreeprune.Leaving(p.tx, name, mine, p.str("worktree")) // worktree: the founder's answer for one that holds work
+	leaving, refused, err := peoplesSeatsLeaving(p.tx, name)
 	if err != nil || refused != "" {
 		return false, refused, err
 	}
-	cleared, refused := e.clear(name, plans)
-	if refused != "" {
-		return false, refused, nil
+	// Its worktrees and its people's seats' go first: one that cannot go keeps the agent, so no worktree is left behind with nobody's name
+	// on it.
+	cleared := ""
+	for _, who := range append([]string{name}, leaving...) {
+		mine, err := worktreeprune.Of(p.tx, who)
+		if err != nil {
+			return false, "", err
+		}
+		plans, refused, err := worktreeprune.Leaving(p.tx, who, mine, p.str("worktree")) // worktree: the founder's answer for one that holds work
+		if err != nil || refused != "" {
+			return false, refused, err
+		}
+		said, refused := e.clear(who, plans)
+		cleared += said
+		if refused != "" {
+			return false, refused + cleared, nil
+		}
 	}
 	dest, refused, err := e.removeAgent(p, name, label)
 	if err != nil || refused != "" {
@@ -243,7 +252,15 @@ func (e *Env) removeAgent(p step, name, label string) (dest, refused string, err
 	if len(busy) > 0 {
 		return "", fmt.Sprintf("%s has seats at work (%s): it can go once their tasks are over.", addr.Ref(name), strings.Join(busy, ", ")), nil
 	}
-	for _, s := range seats { // its idle seats go with it
+	people, err := team.PersonSeats(tx, name)
+	if err != nil {
+		return "", "", err
+	}
+	for s := range people {
+		seats = append(seats, s)
+	}
+	slices.Sort(seats)
+	for _, s := range seats { // its idle seats and the people's seats of it go with it
 		seatLabel, err := nameOf(tx, s)
 		if err != nil {
 			return "", "", err

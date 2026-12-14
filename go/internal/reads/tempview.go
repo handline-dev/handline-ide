@@ -76,5 +76,6 @@ func (t tempTalk) comment(id int64, author, body string) bool {
 }
 
 // tempTalkSQL is the chat lists' form of between for agent's chat: a request either way between it and one of its own temps.
-const tempTalkSQL = "((requester = ? AND target IN (SELECT 'a' || id FROM agents WHERE hired_from = ?))" +
-	" OR (target = ? AND requester IN (SELECT 'a' || id FROM agents WHERE hired_from = ?)))"
+var tempTalkSQL = "((requester = ? AND target IN " + tempsOfSQL + ") OR (target = ? AND requester IN " + tempsOfSQL + "))"
+
+var tempsOfSQL = "(SELECT 'a' || t.id FROM agents t WHERE t.hired_from = ? AND " + team.TempSQL("t") + ")"

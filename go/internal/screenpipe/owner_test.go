@@ -18,9 +18,9 @@ func (memberNet) Login(token, _ string, _ func()) (string, string, string, func(
 }
 func (memberNet) Live(string) bool { return true }
 
-// An agent's screen is its owner's: a member is refused watching, taking, typing at, giving back and closing another person's agent's
-// browser, and reaches them on an agent of their own.
-func TestAMemberUsesOnlyTheScreensOfAgentsTheyOwn(t *testing.T) {
+// An agent's screen is its seat's: a member watching, taking, typing at, giving back and closing another person's agent's browser reaches
+// their own seat of it, and the agent itself once it is theirs.
+func TestAMemberUsesOnlyTheScreensOfTheirOwnSeats(t *testing.T) {
 	w := newWorld(t)
 	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '/w', 0)", "INSERT INTO agents(id, name, workspace, owner, created_at) VALUES(1, 'ann', 1, 'p1', 0)"} {
@@ -30,7 +30,7 @@ func TestAMemberUsesOnlyTheScreensOfAgentsTheyOwn(t *testing.T) {
 	}
 	s := rpc.NewServer(auth{}, "x", w.founder.Schema, "local", func(string, ...any) {})
 	s.DB, s.Net = w.founder.DB, memberNet{}
-	s.SessionGate = func(caller, agent string) error { return requestref.SessionRefusal(s.DB, caller, agent) }
+	s.SessionGate = func(caller, agent string) (string, error) { return requestref.SessionSeat(s.DB, caller, agent) }
 	w.hub.Register(s)
 	kim := dialHello(t, s, `"client":"t","protocol":1,"token":"t"`)
 	calls := []struct{ method, params string }{
@@ -53,9 +53,13 @@ func TestAMemberUsesOnlyTheScreensOfAgentsTheyOwn(t *testing.T) {
 		return g
 	}
 	for _, c := range calls {
-		if got := gate(kim.call(c.method, params(c.params, 1))); got != "owner" {
+		if got := gate(kim.call(c.method, params(c.params, 1))); got == "owner" || got == "role" {
 			t.Errorf("%s on another person's agent: gate %q", c.method, got)
 		}
+	}
+	var seats int
+	if err := s.DB.QueryRow("SELECT COUNT(*) FROM agents WHERE hired_from = 'a1' AND owner = 'p2'").Scan(&seats); err != nil || seats != 1 {
+		t.Fatalf("Kim has %d seats of ann (%v), want 1", seats, err)
 	}
 	if _, err := s.DB.Exec("UPDATE agents SET owner = 'p2' WHERE id = 1"); err != nil {
 		t.Fatal(err)

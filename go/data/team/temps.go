@@ -89,9 +89,9 @@ func agentColumns(q db.Q) ([]string, error) {
 	return textColumn(q, "SELECT name FROM pragma_table_info('agents')")
 }
 
-// Temps are the temps on the roster, by key, each with the key of the agent it was hired from.
+// Temps are the temps on the roster (no person's seat), by key, each with the key of the agent it was hired from.
 func Temps(q db.Q) (map[string]string, error) {
-	rows, err := q.Query("SELECT id, hired_from FROM agents WHERE hired_from IS NOT NULL")
+	rows, err := q.Query("SELECT a.id, a.hired_from FROM agents a WHERE " + TempSQL("a"))
 	if err != nil {
 		return nil, err
 	}
@@ -150,9 +150,9 @@ func Holds(q db.Q, temp string) (bool, error) {
 	return len(queued) > 0, err
 }
 
-// TempsOf is the keys of the seats of agent, lowest number first (seats are numbered as they are made).
+// TempsOf is the keys of the temps of agent (no person's seat), lowest number first (seats are numbered as they are made).
 func TempsOf(q db.Q, agent string) ([]string, error) {
-	return agentKeys(q, "SELECT id FROM agents WHERE hired_from = ? ORDER BY id", agent)
+	return agentKeys(q, "SELECT a.id FROM agents a WHERE a.hired_from = ? AND "+TempSQL("a")+" ORDER BY a.id", agent)
 }
 
 // agentKeys are the keys of the agents query finds by their ids, in its order.

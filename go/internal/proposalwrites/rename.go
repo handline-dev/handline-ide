@@ -30,7 +30,7 @@ func (e *Env) renameMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		err.Data = map[string]any{"what": "agent", "name": agent}
 		return nil, err
 	}
-	if from, err := paths.HiredFrom(e.DB, agent); err != nil {
+	if from, err := paths.SeatOf(e.DB, agent); err != nil {
 		return nil, err
 	} else if from != "" {
 		return nil, rpc.Refused(addr.Ref(agent)+" is a seat lent from "+addr.Ref(from)+": rename that agent, not the seat.", "state", "")

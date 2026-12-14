@@ -20,6 +20,8 @@ func (e *Env) EventHidden(person string, ev *stream.Event) bool {
 	case ev.Topic == "chat" && (ev.Type == "chat.message" || ev.Type == "chat.message_removed"):
 		id, ok := eventID(ev)
 		return !ok || requestref.OthersChat(e.DB, person, id)
+	case ev.Topic == "agents" && ev.Agent != nil:
+		return e.seatRowHidden(person, *ev.Agent)
 	case ev.Topic == "inbox":
 		id, ok := eventID(ev)
 		return !ok || e.othersInboxItem(person, id)

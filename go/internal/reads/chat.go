@@ -461,6 +461,9 @@ func (e *Env) chatMessages(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if agent, err = e.viewSeat(c, agent); err != nil {
+		return nil, err
+	}
 	ch := &chat{e: e, agent: isAgent(c), viewer: requestref.Viewer(c)}
 	var rs []row
 	var more bool
@@ -657,6 +660,8 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if agent == "" {
 		agent = ownerOfChat(r)
+	} else if agent, err = e.viewSeat(c, agent); err != nil {
+		return nil, err
 	}
 	nothing := fmt.Sprintf("no chat shows message %d", mid)
 	if agent == "" {
@@ -779,6 +784,10 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, rpc.Refused("an agent searches only its own messages", "role", "leave out agent")
 		}
 		agent = me
+	} else if agent != "" {
+		if agent, err = e.viewSeat(c, agent); err != nil {
+			return nil, err
+		}
 	}
 	with, err := optStr(params, "with")
 	if err != nil {
@@ -1096,7 +1105,7 @@ func (e *Env) chatTranscript(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := requestref.SessionRefusal(e.DB, requestref.Viewer(c), agent); err != nil {
+	if agent, err = e.viewSeat(c, agent); err != nil {
 		return nil, err
 	}
 	task, err := rangedInt(params, "task", 1, 0)

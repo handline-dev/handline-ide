@@ -63,7 +63,7 @@ func passTo(tx *sql.Tx, tid int64, by, outcome, body string, mid int64, owner st
 	if err != nil || base != t.Owner { // a draft's opener asked: the answer goes back to it, and the draft takes a plain new assignee
 		return false, err
 	}
-	to, err := paths.TakesTask(tx, owner, tid)
+	to, err := taskSeat(tx, owner, tid)
 	if err != nil || to == Below(turns, base) {
 		return false, err
 	}
@@ -96,7 +96,7 @@ func (a *assigned) assign(tx *sql.Tx, tell Teller, home string, tid int64, by, o
 	if err != nil {
 		return err
 	}
-	to, err := paths.TakesTask(tx, owner, tid)
+	to, err := taskSeat(tx, owner, tid)
 	if err != nil {
 		return err
 	}
