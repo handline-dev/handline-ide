@@ -10,7 +10,6 @@ export const SECTIONS = [
   'tools',
   'captures',
   'notifications',
-  'projects',
   'devices',
   'people',
   'workspace',
