@@ -73,23 +73,56 @@ func TestAMirrorPullsOnlyTheChangesItLacks(t *testing.T) {
 	}
 }
 
+// put writes fl into the copy in dir, zeros of its size.
+func put(t *testing.T, dir string, fl File) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(fl.Path))
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, make([]byte, fl.Size), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A mirror that follows by the minute is sent the minute files and none of the transaction files after them, and holds all once it has
+// the last minute; one a master hands over to is sent the transactions too.
+func TestAMirrorFollowsByTheMinuteUnlessItMustHoldTheLastChange(t *testing.T) {
+	dir := t.TempDir()
+	s := f(9, 1, 100, 60)
+	for _, fl := range []File{s, f(1, 101, 160, 30), f(0, 159, 159, 5), f(0, 160, 160, 5), f(0, 161, 161, 5), f(0, 162, 162, 5)} {
+		put(t, dir, fl)
+	}
+	sent := func(at At, follow Follow) (paths []string, current bool) {
+		ans, err := Changes(dir, at, 1<<20, follow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ans.Send {
+			paths = append(paths, p.Path)
+		}
+		return paths, ans.Current
+	}
+	if got, _ := sent(At{Snapshot: &s, Upto: 100}, ByMinute); !reflect.DeepEqual(got, []string{f(1, 101, 160, 30).Path}) {
+		t.Fatalf("by the minute it is sent %v", got)
+	}
+	if got, current := sent(At{Snapshot: &s, Upto: 160}, ByMinute); got != nil || !current {
+		t.Fatalf("at the last minute it is sent %v, current %v", got, current)
+	}
+	want := []string{f(0, 161, 161, 5).Path, f(0, 162, 162, 5).Path}
+	if got, current := sent(At{Snapshot: &s, Upto: 160}, EachTransaction); !reflect.DeepEqual(got, want) || current {
+		t.Fatalf("handed over to, it is sent %v, current %v", got, current)
+	}
+}
+
 // A pull says where the mirror is in a few hundred bytes however many files it holds, read from its folder once; a snapshot that
 // arrives starts its chain anew, and once nothing more is coming the old snapshot and its changes go.
 func TestAPullSaysWhereTheMirrorIsNotWhatItHolds(t *testing.T) {
 	dir := t.TempDir()
-	put := func(fl File) {
-		p := filepath.Join(dir, filepath.FromSlash(fl.Path))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, make([]byte, fl.Size), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	s1 := f(9, 1, 100, 6000)
-	put(s1)
+	put(t, dir, s1)
 	for tx := uint64(101); tx <= 3100; tx++ {
-		put(f(0, tx, tx, 1))
+		put(t, dir, f(0, tx, tx, 1))
 	}
 	m := &Mirror{Dir: dir}
 	at, err := m.At()
@@ -139,7 +172,7 @@ func TestAMirrorRestoresFromItsSnapshotAndChainAndFoldsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Stop() }()
-	if ans, err := Changes(Dir(dir), At{}, 1); err != nil || !strings.HasPrefix(ans.Board, "b1 ") {
+	if ans, err := Changes(Dir(dir), At{}, 1, EachTransaction); err != nil || !strings.HasPrefix(ans.Board, "b1 ") {
 		t.Fatalf("the copy says it is of %q, want the board and when its folder was begun: %v", ans.Board, err)
 	}
 	mirror := filepath.Join(t.TempDir(), "board-copy")

@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
@@ -67,6 +70,33 @@ func ready(t *testing.T, c *cluster.Cluster, r, other *cluster.Node) {
 	waitFor(t, other.Name+" told of "+r.Name+"'s door", func() bool {
 		b, _ := os.ReadFile(runner.DoorsFile(other.Home))
 		return strings.Contains(string(b), node)
+	})
+}
+
+// minuteFile is the master's log line for a minute's changes compacted into one file of its board's copy.
+var minuteFile = regexp.MustCompile(`compaction complete .*level=1 .*txid\.max=([0-9a-f]+)`)
+
+// copied waits until r's copy of master's board holds a minute's changes compacted from now on: a runner's copy follows the board by
+// the minute, so a master killed sooner leaves it without what that minute brought (another runner joining, the master's own device).
+func copied(t *testing.T, master, r *cluster.Node) {
+	t.Helper()
+	minutes := func() [][]string {
+		b, _ := os.ReadFile(master.Log())
+		return minuteFile.FindAllStringSubmatch(string(b), -1)
+	}
+	before := len(minutes())
+	var upto uint64
+	waitFor(t, "a minute of the board's changes compacted", func() bool {
+		got := minutes()
+		if len(got) <= before {
+			return false
+		}
+		upto, _ = strconv.ParseUint(got[len(got)-1][1], 16, 64)
+		return true
+	})
+	waitFor(t, r.Name+"'s copy holding that minute", func() bool {
+		at, err := (&boardcopy.Mirror{Dir: boardcopy.Dir(r.Home)}).At()
+		return err == nil && at.Upto >= upto
 	})
 }
 
@@ -159,6 +189,7 @@ func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
 	r1, r2 := c.Runners[0], c.Runners[1]
 	phone := pairPhone(t, c.Master)
 	ready(t, c, r1, r2)
+	copied(t, c.Master, r1)
 	if err := c.Master.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -184,6 +215,7 @@ func TestAMasterPausedThroughTheMoveBecomesARunnerOnceItRuns(t *testing.T) {
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	ready(t, c, r1, r2)
+	copied(t, c.Master, r1)
 	if err := c.Master.Pause(); err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +267,7 @@ func TestAMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 	c := Start(t, Opts{Runners: 2})
 	r1, r2 := c.Runners[0], c.Runners[1]
 	ready(t, c, r1, r2)
+	copied(t, c.Master, r1)
 	if err := c.Master.Pause(); err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +303,7 @@ func TestASecondMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 	waitFor(t, "runner1 as master number 2", func() bool { return isMaster(r1, node1, 2) })
 	waitFor(t, "runner2 linked to runner1", func() bool { rw := row(r1, node2); return rw != nil && rw["online"] == true })
 	waitFor(t, "runner2's copy of runner1's board", func() bool { rw := row(r1, node2); return rw != nil && rw["copy"] != nil })
+	copied(t, r1, r2)
 	if err := r1.Pause(); err != nil {
 		t.Fatal(err)
 	}

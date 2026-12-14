@@ -27,7 +27,7 @@ master.
 | Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the master asks; push an agent's branch to origin after each commit, where the project has one | the machine the project is on |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
 | A command's lease (`hl use`) on a runner: the master grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the master's ceiling ends it) | that runner |
-| Keep a copy of the board, a second or two behind | each of the owner's runners |
+| Keep a copy of the board, up to a minute behind | each of the owner's runners |
 
 ## 1. Machines of the cluster
 
@@ -122,13 +122,14 @@ app attaches to a runner's terminal through the master, which relays the bytes.
   board to `<home>/board-copy`; each of the owner's runners pulls what it lacks every second (`node.copy.pull`),
   saying only where its copy is (its snapshot and the last change it holds), so a pull stays small however much it holds.
   A runner pulls a snapshot only when it has none or was away longer than the master keeps changes (12 to 24 hours);
-  otherwise it pulls only the changes after the ones it holds, and folds them into its own snapshot once they grow as
-  large. Over the relay it pulls nothing and its copy falls behind until the link is direct again.
-  `node.status` shows per runner how far behind its copy is. Other people's runners get no copy. The copy is only ever
+  otherwise it pulls only the changes after the ones it holds, compacted per minute (so its copy is up to a minute behind,
+  for about a quarter of the bytes of each change), and folds them into its own snapshot once they grow as large.
+  Over the relay it pulls nothing and its copy falls behind until the link is direct again.
+  `node.status` shows per runner when its copy last held the master's last minute. Other people's runners get no copy. The copy is only ever
   restored, never read from.
 - **Taking over, by hand:** Make master on a device's page, or `hl node promote` on one of the owner's machines. With the
   master reachable, it stops its writes, waits until the copy has them all and hands over, losing nothing. Without it,
-  the runner restores its copy and starts as master; the last second or two of writes is lost. Either way the
+  the runner restores its copy and starts as master; up to the last minute of writes is lost. Either way the
   **master number** goes up by one.
 - **One master:** runners and apps obey only the highest master number they have seen. A runner whose link drops asks
   each of the owner's machines in its node table and joins the master with the highest number. An old master that comes

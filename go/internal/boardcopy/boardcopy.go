@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -227,11 +228,26 @@ type Answer struct {
 	Board   string  `json:"board,omitempty"`
 }
 
-// Changes is what a mirror at at lacks of the copy in dir, up to limit bytes in all: the files plan picks, in its order.
-func Changes(dir string, at At, limit int64) (Answer, error) {
+// Follow is which change files a pull sends a mirror.
+type Follow int
+
+const (
+	// ByMinute sends the minute and hour files only: a mirror up to a minute behind, for about a quarter of the bytes, since a
+	// transaction file rewrites the pages a later one in the same minute rewrites again.
+	ByMinute Follow = iota
+	// EachTransaction sends the transaction files too, for a mirror that must hold the last change (a master handing over to it).
+	EachTransaction
+)
+
+// Changes is what a mirror at at lacks of the copy in dir, up to limit bytes in all: the files plan picks, in its order, of the levels
+// follow says.
+func Changes(dir string, at At, limit int64, follow Follow) (Answer, error) {
 	files, err := List(dir)
 	if err != nil {
 		return Answer{}, err
+	}
+	if follow == ByMinute {
+		files = slices.DeleteFunc(files, func(f File) bool { l, ok := parse(f); return ok && l.level == 0 })
 	}
 	var ans Answer
 	if b, err := os.ReadFile(filepath.Join(dir, marker)); err == nil {

@@ -21,6 +21,7 @@ type Copy struct {
 	matched map[string]time.Time
 	upto    map[string]uint64 // the last transaction each runner's mirror said it holds (boardcopy.At)
 	waits   []chan struct{}   // closed at the next pull
+	holding map[string]int    // the WaitHolds under way for each runner
 }
 
 func (c *Copy) set(node string, at *time.Time) {
@@ -36,8 +37,9 @@ func (c *Copy) set(node string, at *time.Time) {
 	}
 }
 
-// pulled keeps how far node's mirror is, as its pull said: the last transaction it holds.
-func (c *Copy) pulled(node string, upto uint64) {
+// pulled keeps how far node's mirror is, as its pull said: the last transaction it holds; it answers which change files its pull
+// brings.
+func (c *Copy) pulled(node string, upto uint64) boardcopy.Follow {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.upto == nil {
@@ -48,10 +50,28 @@ func (c *Copy) pulled(node string, upto uint64) {
 		close(w)
 	}
 	c.waits = nil
+	if c.holding[node] > 0 {
+		return boardcopy.EachTransaction
+	}
+	return boardcopy.ByMinute
 }
 
 // WaitHolds waits until node's mirror holds the copy up to transaction txid (boardcopy.Copier.Synced); false when stop is done first.
+// While it waits, node's pulls bring each transaction, not only the minute files.
 func (c *Copy) WaitHolds(node string, txid uint64, stop <-chan struct{}) bool {
+	c.mu.Lock()
+	if c.holding == nil {
+		c.holding = map[string]int{}
+	}
+	c.holding[node]++
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		if c.holding[node]--; c.holding[node] == 0 {
+			delete(c.holding, node)
+		}
+		c.mu.Unlock()
+	}()
 	for {
 		c.mu.Lock()
 		if c.upto[node] >= txid {
@@ -69,8 +89,8 @@ func (c *Copy) WaitHolds(node string, txid uint64, stop <-chan struct{}) bool {
 	}
 }
 
-// CopyOf is node.status's copy of node: when its mirror last held all of the master's copy and how many seconds ago that was; nil when
-// the master keeps no copy or node holds none (another person's runner, or one that has not caught up yet).
+// CopyOf is node.status's copy of node: when its mirror last held all a pull sends it (the copy by the minute) and how many seconds
+// ago that was; nil when the master keeps no copy or node holds none (another person's runner, or one that has not caught up yet).
 func (r *Registry) CopyOf(node string) any {
 	if r.Copy == nil {
 		return nil
@@ -110,8 +130,8 @@ func (r *Registry) copyPull(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil || json.Unmarshal(b, &at) != nil {
 		return nil, rpc.BadRequestError("snapshot and parts are {path, size}, upto a transaction number", "upto", rpc.InvalidParams)
 	}
-	r.Copy.pulled(node, at.Upto)
-	ans, err := boardcopy.Changes(r.Copy.Dir, at, CopyChunk)
+	follow := r.Copy.pulled(node, at.Upto)
+	ans, err := boardcopy.Changes(r.Copy.Dir, at, CopyChunk, follow)
 	if err != nil {
 		return nil, err
 	}

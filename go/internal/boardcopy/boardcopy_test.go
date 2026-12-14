@@ -126,7 +126,7 @@ func pull(t *testing.T, from, to string, chunk int64) (sent []string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ans, err := Changes(from, at, chunk)
+		ans, err := Changes(from, at, chunk, EachTransaction)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestAFileArrivesInPiecesAndWholeOrNotAtAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(to, "old.ltx"), []byte("old"), 0o600)
-	ans, err := Changes(from, At{}, 1<<20)
+	ans, err := Changes(from, At{}, 1<<20, EachTransaction)
 	if err != nil || !ans.More || len(ans.Send) != 1 || len(ans.Send[0].Data) != 1<<20 {
 		t.Fatalf("first answer: %d pieces, more %v, %v", len(ans.Send), ans.More, err)
 	}
