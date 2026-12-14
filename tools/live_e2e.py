@@ -801,6 +801,90 @@ def asks(r: Run, d: Daemon, a: str, work: Path) -> None:
              "Then reply with only my answer, in capitals.", f"Pick a shade {n}", lambda p: {"choice": {"text": "Mauve"}}, "MAUVE")
 
 
+CODEX_AUTH = Path.home() / ".codex" / "auth.json"
+CODEX_MODELS = Path.home() / ".codex" / "models_cache.json"
+
+
+def codex_account(d: Daemon, home: Path) -> str:
+    """A codex account on the scratch home, logged in as account.adopt logs one in: its home's auth.json a link to the codex login
+    HANDLINE_LIVE_CODEX_AUTH names (default ~/.codex/auth.json), and codex's own model list copied in so its models are known before
+    its first run. Answers the account's name."""
+    auth = Path(os.environ.get("HANDLINE_LIVE_CODEX_AUTH") or CODEX_AUTH)
+    if not auth.exists() or not CODEX_MODELS.exists():
+        raise Refused(f"no codex login at {auth}, or no model list at {CODEX_MODELS}")
+    d.write("account.add", {"account": "cx", "vendor": "codex"})
+    con = sqlite3.connect(home / "db.sqlite", timeout=10)
+    try:
+        row = con.execute("SELECT id, COALESCE(folder, '') FROM accounts WHERE name = 'cx'").fetchone()
+    finally:
+        con.close()
+    codex_home = home / "accounts" / (row[1] or f"c{row[0]}") / ".codex"
+    codex_home.mkdir(parents=True, exist_ok=True)
+    (codex_home / "auth.json").unlink(missing_ok=True)
+    (codex_home / "auth.json").symlink_to(auth)
+    shutil.copy(CODEX_MODELS, codex_home / "models_cache.json")
+    return "cx"
+
+
+def started_on(home: Path, agent: str, since: float) -> dict | None:
+    """agent's newest session start after since that is not a resume, with its prompt, None when there is none."""
+    con = sqlite3.connect(home / "db.sqlite", timeout=10)
+    try:
+        row = con.execute("SELECT cause, prompt, changed FROM session_starts WHERE agent = ? AND ts >= ? AND resumed = 0 ORDER BY id DESC LIMIT 1",
+                          (agent, int(since))).fetchone()
+    finally:
+        con.close()
+    return {"cause": row[0], "prompt": row[1], "changed": row[2]} if row else None
+
+
+def tool_moved(home: Path, agent: str, since: float) -> dict | None:
+    con = sqlite3.connect(home / "db.sqlite", timeout=10)
+    try:
+        row = con.execute("SELECT payload FROM events WHERE agent = ? AND kind = 'tool_moved' AND ts >= ? ORDER BY id DESC LIMIT 1",
+                          (agent, int(since))).fetchone()
+    finally:
+        con.close()
+    return json.loads(row[0]) if row else None
+
+
+def stopped(home: Path, agent: str, since: float) -> bool:
+    """Whether a turn of agent's ended after its newest session started past since."""
+    con = sqlite3.connect(home / "db.sqlite", timeout=10)
+    try:
+        row = con.execute("SELECT 1 FROM events WHERE agent = ? AND kind = 'Stop' AND ts >= (SELECT MAX(ts) FROM events WHERE agent = ? AND "
+                          "kind = 'SessionStart' AND ts >= ?)", (agent, agent, int(since))).fetchone()
+    finally:
+        con.close()
+    return row is not None
+
+
+def tool_switch(r: Run, home: Path, claude_account: str) -> None:
+    """The agent moved from Claude Code to Codex and back by setting.set model alone: each move a fresh start at an idle moment on an
+    account of the new tool, told where it came from, with one tool_moved line for the chat."""
+    d, a = r.d, r.agent
+    cx = codex_account(d, home)
+    pong(r, a, "Reply with the single word PONG and nothing else.", "PONG", "first message, on Claude Code")
+    tools = d.call("agent.options", {"agent": a}).get("tools")
+    r.record({"step": "agent.options names both tools", "paced_by": "daemon", "result": "pass" if tools == ["claude", "codex"] else "FAIL",
+              "seconds": None, "note": f"tools {tools}"})
+    for model, account, came, went in (("gpt-6-luna", cx, "Claude Code", "Codex"), ("haiku", claude_account, "Codex", "Claude Code")):
+        t = time.time()
+        said = d.write("setting.set", {"key": "model", "agent": a, "value": model}).get("said")
+        until = t + MODEL_S * 3
+        # The new session's first turn is over before the next move: a change made while a restart is under way is one it may not see.
+        while time.time() < until and not (account_of(home, a) == account and started_on(home, a, t) and stopped(home, a, t)):
+            time.sleep(1)
+        start, moved = started_on(home, a, t), tool_moved(home, a, t)
+        notice = f"You were moved from {came} to {went} by"
+        ok = account_of(home, a) == account and start and notice in (start["prompt"] or "") and moved and moved.get("by")
+        r.record({"step": f"to {went}: a fresh start on {account}, told so, one chat line", "paced_by": "daemon+model",
+                  "result": "pass" if ok else "FAIL", "seconds": round(time.time() - t, 2),
+                  "note": f"said {said!r}; account {account_of(home, a)}; start {start and start['cause']} changed {start and start['changed']!r}; "
+                          f"notice {'found' if start and notice in (start['prompt'] or '') else 'missing'}; tool_moved {moved}"})
+        if start:
+            print("  wake prompt: " + (start["prompt"] or "").split("\n\n")[0][:400], flush=True)
+
+
 def scratch(root: Path, account: dict) -> tuple[Path, str]:
     """The test daemon's home under root, with its founder key where the daemon looks for one under a test root, the real shared
     settings, and a git checkout for the agent (a worktree of this repository: see the module doc). The account and the agent are
@@ -941,12 +1025,13 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--daemon", help="the handlined binary to test; by default this checkout's is built")
     ap.add_argument("--json", action="store_true", help="print the table as JSON at the end")
-    ap.add_argument("--scenario", choices=["turns", "wake", "chat", "chatlife", "chatasks", "chatmode"], default="turns",
+    ap.add_argument("--scenario", choices=["turns", "wake", "chat", "chatlife", "chatasks", "chatmode", "toolswitch"], default="turns",
                     help="turns: a terminal agent's turns timed; wake: a closed agent's message after another agent woke in between; "
                          "chat: a Chat mode agent's task, messages, interrupt and a daemon restart mid-turn; "
                          "chatlife: a Chat mode agent's close and wake, background work, a folder, a handoff and (HANDLINE_LIVE_MOVE_TO) an account move; "
                          "chatasks: a Chat mode agent's permission asks and questions answered from the app; "
-                         "chatmode: Open terminal on a Chat agent, idle and mid-turn, a handoff back to Chat, and the setting changed between turns")
+                         "chatmode: Open terminal on a Chat agent, idle and mid-turn, a handoff back to Chat, and the setting changed between turns; "
+                         "toolswitch: the agent moved to Codex and back by its model alone (codex on PATH, a codex login, HANDLINE_LIVE_CODEX_AUTH)")
     ap.add_argument("--keep", action="store_true", help="keep the test root (home, daemon log, worktree) for a look afterwards")
     args = ap.parse_args()
     if os.environ.get("HANDLINE_LIVE") != "1":
@@ -979,6 +1064,8 @@ def main() -> int:
             chat_mode(r, home)
         elif args.scenario == "chatlife":
             chat_life(r, home, root, os.environ.get("HANDLINE_LIVE_MOVE_TO", ""))
+        elif args.scenario == "toolswitch":
+            tool_switch(r, home, account["account"])
         elif args.scenario == "chat":
             r, daemon = chat_turns(r, home, root, binary, account, tmux, daemon, key)
         else:

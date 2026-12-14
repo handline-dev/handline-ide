@@ -79,7 +79,7 @@ func lookText(cfg Config) string {
 // SetField writes one of the agent's own fields (the registry's field settings) through Register, which keeps every other field as
 // it is: value is the field's value as setting.set takes it (text, a bool, a whole number), nil for handoff_note and look to have
 // none of its own. why is a value refused, so nothing is written that the agent file would refuse to load again. A running session
-// is not restarted.
+// is not restarted. A model sets the agent's tool with it (ModelTool), and its effort when the model does not take the one it has.
 func (r *Roster) SetField(agent, key string, value any) (why string, err error) {
 	if why := FieldProblem(key, value); why != "" {
 		return why, nil
@@ -90,8 +90,28 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 	var o RegisterOpts
 	switch key {
 	case "model":
-		o.Model = strp(strings.TrimSpace(text))
+		// The tool goes with the model, in this one write: a model of the other tool moves the agent to it, with an effort the model takes.
+		m := strings.TrimSpace(text)
+		cfg, err := r.Read(agent)
+		if err != nil {
+			return "", err
+		}
+		own, _, effort := Parts(cfg)
+		vendor, model, ok := ModelTool(ToolModels(r.Home), own, m)
+		if !ok {
+			return NoToolOf(m), nil
+		}
+		o.Model, o.Vendor = strp(m), strp(vendor)
+		if e := EffortFor(r.Home, vendor, model, effort); e != effort {
+			o.Effort = strp(e)
+		}
+		if pin, _ := cfg["account"].(string); vendor != own && (pin == "" || AccountVendor(r.Home, pin) != vendor) {
+			o.Account = strp(PinFor(r.Home, vendor)) // as a new agent of the tool is pinned; a pin to the old tool's account goes
+		}
 	case "effort":
+		if why := r.effortProblem(agent, text); why != "" {
+			return why, nil
+		}
 		o.Effort = strp(text)
 	case "mode":
 		o.Mode = strp(text)
@@ -125,6 +145,19 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 	}
 	_, err = r.Register(agent, o)
 	return "", err
+}
+
+// effortProblem is why agent's model does not take effort, "" when it does or its efforts are not known.
+func (r *Roster) effortProblem(agent, effort string) string {
+	cfg, err := r.Read(agent)
+	if err != nil {
+		return ""
+	}
+	own, model, _ := Parts(cfg)
+	if _, m, ok := ModelTool(ToolModels(r.Home), own, model); ok && len(m.Efforts) > 0 && !contains(m.Efforts, effort) {
+		return fmt.Sprintf("%s takes effort %s", model, strings.Join(m.Efforts, ", "))
+	}
+	return ""
 }
 
 // fieldChoices are the values of the agent fields that take one of a list.

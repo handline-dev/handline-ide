@@ -4,12 +4,14 @@
 package proposalwrites
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -167,7 +169,7 @@ func (p *Prop) subject() string {
 	}
 	for _, x := range p.pairs {
 		shown := strings.HasPrefix(x.Key, "was.") || p.kind() == "rules" && strings.HasPrefix(x.Key, "then.") // what the card says
-		where := p.kind() == "settings" && (x.Key == "scope" || x.Key == "name") // which agent, workspace, device or account it sets
+		where := p.kind() == "settings" && (x.Key == "scope" || x.Key == "name")                              // which agent, workspace, device or account it sets
 		if shown || where || strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || itemKey.MatchString(x.Key) {
 			fields[x.Key] = x.Val
 		}
@@ -283,5 +285,14 @@ func (p *Prop) setPairs() [][2]string {
 			out = append(out, [2]string{x.Key[4:], fmt.Sprint(x.Val)})
 		}
 	}
+	// The model is set first: an effort is checked against the model it is set beside, not the one it replaces.
+	slices.SortStableFunc(out, func(a, b [2]string) int { return cmp.Compare(rankModel(a[0]), rankModel(b[0])) })
 	return out
+}
+
+func rankModel(key string) int {
+	if key == "model" {
+		return 0
+	}
+	return 1
 }

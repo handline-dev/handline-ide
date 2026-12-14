@@ -11,6 +11,7 @@ const (
 	freshContext  = "context_full"     // the closed session is at the agent's context limit
 	freshNextTask = "fresh_after_task" // woken for a task unrelated to the one it closed
 	freshTooBig   = "too_big_to_read"  // its cache cannot serve the resume and its context is past ResumeMaxContext
+	freshTool     = "tool_changed"     // its tool changed since: a session is never resumed across tools
 )
 
 // start is how a closed agent's wake begins: Session is the session it closed with, resumed when Why is "", else the one its handoff
@@ -59,6 +60,8 @@ func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, re
 	switch {
 	case note.owes:
 		s.Why = freshHandoff
+	case s.Session != "" && m.toolMoved(agent):
+		s.Why = freshTool
 	case o.MovedTo != "":
 	case restartFresh && s.Session != "":
 		s.Why = freshRestart
@@ -89,4 +92,13 @@ func (m *Manager) takeFresh(agent string, row *db.AgentState, s start) (*db.Agen
 	}
 	m.freshFrom(agent, s.Session)
 	return must(db.GetAgentState(m.Q, agent)), ""
+}
+
+// toolMoved is whether agent's tool changed since its last session (ToolMoved).
+func (m *Manager) toolMoved(agent string) bool {
+	if m.ToolMoved == nil {
+		return false
+	}
+	from, to := m.ToolMoved(agent)
+	return from != to
 }

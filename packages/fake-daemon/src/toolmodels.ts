@@ -1,0 +1,53 @@
+// Each tool's models as agent.options lists them, and the tool a model moves an agent to (setting.set model), as the Go daemon has them.
+import type { ToolModel } from '@handline/contract';
+
+const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
+const TITLES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
+
+/** Each model as tool, id, name, family, version, and whether it is on the short list. */
+const ROWS: [string, string, string, string, string, 'short' | 'more'][] = [
+  ['claude', 'claude-opus-5-5', 'Opus 5.5', 'opus', '5.5', 'short'],
+  ['claude', 'claude-sonnet-5-5', 'Sonnet 5.5', 'sonnet', '5.5', 'short'],
+  ['claude', 'claude-fable-5-2', 'Fable 5.2', 'fable', '5.2', 'short'],
+  ['claude', 'claude-haiku-5-5', 'Haiku 5.5', 'haiku', '5.5', 'short'],
+  ['claude', 'claude-opus-5', 'Opus 5', 'opus', '5', 'more'],
+  ['codex', 'gpt-6-luna', 'GPT-6-Luna', 'luna', '6', 'short'],
+  ['codex', 'gpt-5.6-luna', 'GPT-5.6-Luna', 'luna', '5.6', 'more'],
+];
+
+export const TOOL_MODELS: ToolModel[] = ROWS.map(([tool, id, name, family, version, list]) => ({
+  tool,
+  tool_title: TITLES[tool],
+  id,
+  name,
+  family,
+  version,
+  efforts: ALL,
+  default_effort: 'medium',
+  short: list === 'short',
+}));
+
+/** The tool a model is of: an id a list names, a claude family, or a claude id; null for none. */
+export function toolOf(model: string): string | null {
+  const id = model.trim().split('[')[0];
+  const known = TOOL_MODELS.find((m) => m.id === id || (m.tool === 'claude' && m.short && m.family === id));
+  if (known) return known.tool;
+  return ['fable', 'mythos', 'opus', 'sonnet', 'haiku'].includes(id) || id.startsWith('claude-') ? 'claude' : null;
+}
+
+/** The tools an agent may move to: each with a logged-in account, its own first. */
+export function toolsOf(accounts: { vendor?: string; login_state: string }[], own: string): string[] {
+  const tools = [...new Set(accounts.filter((a) => a.login_state === 'ok').map((a) => a.vendor ?? 'claude'))];
+  return tools.sort((a, b) => Number(b === own) - Number(a === own));
+}
+
+/** Why setting.set refuses model for an agent of tool own that may use tools, or null; the tool it moves to otherwise. */
+export function toolMove(model: string, own: string, tools: string[]): { refusal: string } | { to: string } {
+  const to = toolOf(model);
+  if (!to) return { refusal: `model '${model}' is not one Claude Code or Codex offers` };
+  if (to !== own && !tools.includes(to))
+    return {
+      refusal: `${TITLES[to]} has no account this agent may run on (logged in, added by its owner, allowed by its workspace, not paused)`,
+    };
+  return { to };
+}

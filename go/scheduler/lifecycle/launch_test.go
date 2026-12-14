@@ -238,7 +238,7 @@ func TestBuildRefusesWhatMustNotGoAhead(t *testing.T) {
 		set  func()
 		want string
 	}{
-		{"account of another vendor", func() { r.l.Ports.Vendors = fakeVendors{"codex"} }, "is a codex account - refusing to start it there"},
+		{"account of another vendor", func() { r.l.Ports.Vendors = fakeVendors{"codex"} }, "is a codex account, but it runs claude"},
 		{"account not logged in", func() { r.l.Ports.Accounts = fakeAccounts{false} }, "is not logged in.\nA human has to do this once"},
 		{"short window at the wall", func() {
 			pct := 96

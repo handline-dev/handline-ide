@@ -144,6 +144,9 @@ type Config struct {
 	// Held is the session calls a held roster change is carried by, false before the tick is built: a call waiting on one carries it
 	// itself, not only the tick. Nil leaves it to the tick.
 	Held func() (proposalwrites.HeldPorts, bool)
+	// Tools is the tools (vendors) an agent may move to, each with an account it may run on; nil before the lifecycle is built, and
+	// nil serves every tool.
+	Tools func(agent string) []string
 	// OnPrompts is given the prompt code once it is built, so a Chat agent's asks are raised and answered through it. Nil gives it nobody.
 	OnPrompts func(*prompts.Env)
 	// OnOpen is given the database once it is open, for the parts built before it was (the supervisor's ports, the tick), and the
@@ -313,7 +316,7 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
 		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, AccountSet: d.adminEnv().AccountWrite,
-		SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held}
+		SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
@@ -481,7 +484,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views, Early: &d.early, MacApps: d.macApp}
+		Views: &d.views, Early: &d.early, MacApps: d.macApp, Tools: d.cfg.Tools}
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
 		renv.NodeOnline = func(node string) bool { return d.nodes.State(node).Up }

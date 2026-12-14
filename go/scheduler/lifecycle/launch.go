@@ -250,6 +250,38 @@ func (l *Launcher) mayStartOn(m machine, agent string) []string {
 	return out
 }
 
+// UsableTools is the tools (vendors) agent may move to: each with an account it could run on whatever its tool and model, logged in and
+// allowed to start on its machine, added by its owner, named by its workspace's accounts rule when one is on, and not paused. Its own
+// tool comes first.
+func (l *Launcher) UsableTools(agent string) []string {
+	m := l.machineOf(agent)
+	allowed, _ := l.accountsRule(agent)
+	others := l.othersAccounts(agent)
+	own := l.Ports.Vendors.AgentVendor(agent)
+	out := []string{}
+	for _, a := range paths.ListAccounts(l.Home) {
+		loggedIn := m.dirs[a] != ""
+		if m.node == "" {
+			loggedIn = l.Ports.Accounts.MayStart(a)
+		}
+		v := l.Ports.Vendors.AccountVendor(a)
+		if !loggedIn || others[a] || allowed != nil && !slices.Contains(allowed, a) || l.Ports.Usage.Read(a).Paused || slices.Contains(out, v) {
+			continue
+		}
+		out = append(out, v)
+	}
+	slices.SortStableFunc(out, func(a, b string) int {
+		switch {
+		case a == own:
+			return -1
+		case b == own:
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
 // accountsRule is the accounts agent's workspace lets it run on and the rule that says so, nil when no accounts rule is on.
 func (l *Launcher) accountsRule(agent string) ([]string, *team.KeptRule) {
 	r, _ := l.rule(l.Q, agent, team.RuleAccounts)
@@ -282,11 +314,15 @@ func (l *Launcher) othersAccounts(agent string) map[string]bool {
 	return accts
 }
 
-// leftOut is how acct is another person's, how agent's workspace's accounts rule leaves it out, or that it cannot run agent's model; ""
-// when none or acct is "".
+// leftOut is how acct is another tool's, another person's, how agent's workspace's accounts rule leaves it out, or that it cannot run
+// agent's model; "" when none or acct is "". Another tool's account is left out so no session is resumed across tools: after a tool
+// change the session on the old tool's account is not followed.
 func (l *Launcher) leftOut(agent, acct string) string {
 	if acct == "" {
 		return ""
+	}
+	if vendor, theirs := l.Ports.Vendors.AgentVendor(agent), l.Ports.Vendors.AccountVendor(acct); theirs != vendor {
+		return fmt.Sprintf("is a %s account, but it runs %s", theirs, vendor)
 	}
 	if l.othersAccounts(agent)[acct] {
 		return "is another person's account"
@@ -428,10 +464,7 @@ func (l *Launcher) heldWord(agent string) string {
 // usableWhy is why agent cannot run on acct whatever its room, "" when it can: another vendor's, left out by its workspace, logged out
 // or not allowed to start on the agent's machine, or paused.
 func (l *Launcher) usableWhy(m machine, agent, acct string) string {
-	vendor, theirs := l.Ports.Vendors.AgentVendor(agent), l.Ports.Vendors.AccountVendor(acct)
 	switch out := l.leftOut(agent, acct); {
-	case theirs != vendor:
-		return fmt.Sprintf("is a %s account, but it runs %s", theirs, vendor)
 	case out != "":
 		return out
 	case !slices.Contains(l.mayStartOn(m, agent), acct):
@@ -1322,9 +1355,12 @@ const changedBytesMax = 32 << 10
 // textBytesMax is how many bytes of whole part texts a start keeps over all its changed parts, in order; a part that does not fit has no Text.
 const textBytesMax = 256 << 10
 
+// ToolPart is the part that names the agent's tool (its vendor's CLI): a change starts the next session fresh on the new tool.
+const ToolPart = "tool"
+
 // partOrder is the order the parts are written in.
 // Renaming a part restarts no one: a name the earlier record lacks is skipped.
-var partOrder = []string{"model", "effort", "mcp config", "browser", "permissions", "sandbox", db.LaunchedRole, db.LaunchedBase, "team instructions", rulesPart}
+var partOrder = []string{ToolPart, "model", "effort", "mcp config", "browser", "permissions", "sandbox", db.LaunchedRole, db.LaunchedBase, "team instructions", rulesPart}
 
 // FingerprintParts is what a launch reads from the settings a person edits, one short hash each, named for the person. Recorded at
 // launch (LaunchRecord), and compared by the daemon to name what a running session has not picked up. Not here: what Build reads
@@ -1409,7 +1445,9 @@ func (l *Launcher) partsOf(agent string, texts map[string]string, rules []string
 	if !l.Roster.SandboxOn(agent, cfg) {
 		sandbox = SandboxOffPart
 	}
+	vendor, _, _ := team.Parts(cfg)
 	return map[string]string{
+		ToolPart:            h(vendor),
 		"model":             h(modelOf(cfg)),
 		"effort":            h(l.effortOf(cfg)),
 		"mcp config":        h(l.mcpConfigMaterial() + "\x1e" + mcpTail),
@@ -1524,7 +1562,8 @@ func (l *Launcher) readableValues(agent string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]string{"model": modelOf(cfg), "effort": l.effortOf(cfg)}, nil
+	vendor, _, _ := team.Parts(cfg)
+	return map[string]string{ToolPart: vendor, "model": modelOf(cfg), "effort": l.effortOf(cfg)}, nil
 }
 
 // LineChange is the lines a launch adds to one text part, and the ones it takes out, since the session recorded before it: at most
@@ -1621,7 +1660,7 @@ func (l *Launcher) changedBy(agent, part string, old map[string]json.RawMessage)
 	switch part {
 	case db.LaunchedRole, db.LaunchedBase, rulesPart:
 		return l.versionsBy(agent, part, old)
-	case "model", "effort", "browser": // kept in agent.yaml alone
+	case ToolPart, "model", "effort", "browser": // kept in agent.yaml alone
 		if by, _, _ := db.Meta(l.Q, db.SettingsByMeta(agent)); by != "" {
 			return "by " + l.personWords(by)
 		}
@@ -1723,6 +1762,19 @@ func (l *Launcher) sourceOf(agent, part string) string {
 func (l *Launcher) WhatChanged(agent string) string {
 	s, _, _ := l.whatChanged(agent)
 	return s
+}
+
+// ToolMoved is the tool of the account agent's last session ran on and its own tool now, when they differ (Manager.ToolMoved).
+func (l *Launcher) ToolMoved(agent string) (from, to string) {
+	acct := l.Ports.CurrentAccount(l.Q, agent)
+	if acct == "" || !slices.Contains(paths.ListAccounts(l.Home), acct) {
+		return "", "" // an account since removed says nothing of its tool
+	}
+	from, to = l.Ports.Vendors.AccountVendor(acct), l.Ports.Vendors.AgentVendor(agent)
+	if from == to {
+		return "", ""
+	}
+	return from, to
 }
 
 // readable is a setting's value as the line says it: a model without its vendor's prefix, no value as the default.

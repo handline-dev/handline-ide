@@ -219,6 +219,11 @@ func (e *Env) doSettings(p step) (bool, string, error) {
 		if !p.has("was."+kv[0]) || p.str("was."+kv[0]) != now[kv[0]] {
 			return false, kv[0] + " is not now as the proposal shows it: raise it again", nil
 		}
+		if kv[0] == "model" {
+			if _, why, err := e.toolMove(r, agent, v); why != "" || err != nil {
+				return false, why, err
+			}
+		}
 		if why, err := r.SetField(agent, kv[0], v); why != "" || err != nil {
 			return false, why, err
 		}

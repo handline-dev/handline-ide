@@ -232,6 +232,10 @@ func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase
 	if !slices.Contains(team.ValidEffort, b.effort) {
 		return b, refuse("agent '%s' has effort=%s; must be one of %s", agent, quote(b.effort), strings.Join(team.ValidEffort, ", "))
 	}
+	// A model whose efforts the tool lists starts on one it takes: an effort kept from before the list was held, or a default, may not be.
+	if v, m, ok := team.ModelTool(team.ToolModels(l.Home), drv.Name(), modelOf(cfg)); ok && v == drv.Name() {
+		b.effort = team.EffortFor(l.Home, v, m, b.effort)
+	}
 
 	mcpArg, mcpErr := l.mcpConfigArg()
 	if mcpErr != "" {
@@ -402,6 +406,11 @@ func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string
 	if err != nil {
 		site.warn("hl launch: could not read what changed for %s: %v", agent, err)
 	}
+	if from, to := l.ToolMoved(agent); from != to && !resumed {
+		if err := l.noteToolMoved(agent, from, to); err != nil {
+			site.warn("hl launch: could not keep that %s moved to %s: %v", agent, to, err)
+		}
+	}
 	// who made the settings change is said once, by this start: a later change made on disk is not theirs. A change written after the
 	// launch read its flags is not one it starts with: who made it stays, so the tick restarts for it.
 	if l.flagsAsLaunched(agent, launched) {
@@ -418,6 +427,17 @@ func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string
 		site.warn("hl launch: could not keep how %s was started: %v", agent, err)
 	}
 	return nil
+}
+
+// noteToolMoved keeps that agent's new conversation starts on tool to, moved from from, by who changed its settings.
+func (l *Launcher) noteToolMoved(agent, from, to string) error {
+	by, _, err := db.Meta(l.Q, db.SettingsByMeta(agent))
+	if err != nil {
+		return err
+	}
+	_, err = db.AddEvent(l.Q, agent, team.ToolMovedKind, db.KV{K: "from", V: from}, db.KV{K: "to", V: to}, db.KV{K: "by", V: by},
+		db.KV{K: "at_limit", V: false})
+	return err
 }
 
 // Prepared is a launch ready to become the agent: the command line and the whole environment, as KEY=VALUE.

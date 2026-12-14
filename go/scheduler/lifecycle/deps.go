@@ -225,6 +225,9 @@ type Manager struct {
 	// WhatChanged is what the next launch's settings change from the session before, as a person reads it ("model changed (opus-5-5 ->
 	// sonnet-5-5)"), for a restart's first line; nil or "" says nothing.
 	WhatChanged func(agent string) string
+	// ToolMoved is the tool (vendor) of the account agent's last session ran on and its own tool now, when the two differ: a tool change
+	// since, so its next session starts fresh on the new tool; "" and "" when they do not. nil says none.
+	ToolMoved func(agent string) (from, to string)
 	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, "" when it does not
 	// (loadgate); nil holds nothing.
 	LoadHeld func(agent string) string

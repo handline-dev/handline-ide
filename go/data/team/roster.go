@@ -389,7 +389,7 @@ type RegisterOpts struct {
 	// By and Approver are who asked for the agent and who OK'd it, kept on its first role and standing context; By "" is Handline.
 	By, Approver                           string
 	Model, Effort, Vendor, Mode, MCPConfig *string
-	// Account pins the agent to that account (PinFor).
+	// Account pins the agent to that account (PinFor); "" takes its pin away.
 	Account         *string
 	ContextTokens   *int64
 	Chrome, Sandbox *bool
@@ -557,8 +557,8 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 	if present(o.Vendor) {
 		add("vendor", nilIf(*o.Vendor, DefaultVendor))
 	}
-	if present(o.Account) {
-		add("account", *o.Account)
+	if o.Account != nil {
+		add("account", nilIf(*o.Account, ""))
 	}
 	return made, r.set(q, at, set)
 }

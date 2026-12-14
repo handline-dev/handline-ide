@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/internal/transcript"
@@ -126,12 +127,12 @@ func taskCardKinds() []string {
 	return kinds
 }
 
-// ownKinds are the events the agent's own chat shows of itself: an account move that landed, a person's that could not run, and a seat
-// of it hired for a task (concurrent work started) or let go once it is over (ended).
-var ownKinds = []string{"moved_account", db.MoveFailedKind, temps.HiredEvent, temps.LeftEvent}
+// ownKinds are the events the agent's own chat shows of itself: an account move that landed, a person's that could not run, a new
+// conversation on another tool, and a seat of it hired for a task (concurrent work started) or let go once it is over (ended).
+var ownKinds = []string{"moved_account", db.MoveFailedKind, team.ToolMovedKind, temps.HiredEvent, temps.LeftEvent}
 
 // ownItemOf is an ownKinds event as a transcript item: account_moved (cause manual for a person's move, policy for the daemon's; an
-// event written before moves kept a reason reads one from its trigger), move_failed, or concurrent_work; false for any other event.
+// event written before moves kept a reason reads one from its trigger), move_failed, tool_moved, or concurrent_work; false for any other event.
 func ownItemOf(ev row) (map[string]any, bool) {
 	p := decodeObject(ev.str("payload"))
 	id, at := itemID(ev.i("ts"), itemTask, ev.i("id")), ts(ev["ts"])
@@ -149,6 +150,14 @@ func ownItemOf(ev row) (map[string]any, bool) {
 		}
 		return map[string]any{"id": id, "at": at, "kind": "account_moved", "account_moved": map[string]any{"from": text(p["from"]),
 			"to": text(p["to"]), "cause": cause, "note_written": written, "resumed": resumed, "reason": reason}}, true
+	case team.ToolMovedKind:
+		var by any
+		if b := text(p["by"]); b != "" {
+			by = b
+		}
+		atLimit, _ := p["at_limit"].(bool)
+		return map[string]any{"id": id, "at": at, "kind": "tool_moved", "tool_moved": map[string]any{"from": team.ToolTitle(text(p["from"])),
+			"to": team.ToolTitle(text(p["to"])), "by": by, "at_limit": atLimit}}, true
 	case db.MoveFailedKind:
 		return map[string]any{"id": id, "at": at, "kind": "move_failed",
 			"move_failed": map[string]any{"to": text(p["to"]), "reason": text(p["reason"])}}, true

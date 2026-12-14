@@ -59,7 +59,7 @@ var specMethods = []SpecMethod{
 	{Name: "agents.list", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "status", Type: "bool", Required: false}}, Result: ""},
 	{Name: "agent.get", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}}, Result: ""},
 	{Name: "agent.timeline", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}, {Name: "before", Type: "json.Number", Required: false}, {Name: "limit", Type: "json.Number", Required: false}}, Result: ""},
-	{Name: "agent.options", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{}, Result: "AgentOptions"},
+	{Name: "agent.options", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: false, Who: true}}, Result: "AgentOptions"},
 	{Name: "agent.move", Role: "agent", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}, {Name: "account", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "agent.move_cancel", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "agent.move_now", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true, Who: true}, {Name: "account", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},

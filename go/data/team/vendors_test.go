@@ -1,6 +1,7 @@
 package team
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -24,5 +25,15 @@ func TestAccountConfigDirIsTheLiveAccountsOne(t *testing.T) {
 	}
 	if _, err := AccountConfigDir(scratch, "iota"); err == nil {
 		t.Fatal("an account the real home has not")
+	}
+	// A codex account the real home has not is the scratch home's own: its login is a file the run links in, not keyed by the path.
+	if err := os.MkdirAll(paths.AccountDir(scratch, "kappa"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(paths.AccountDir(scratch, "kappa"), "vendor"), []byte("codex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := AccountConfigDir(scratch, "kappa"); err != nil || got != filepath.Join(paths.AccountDir(scratch, "kappa"), ".codex") {
+		t.Fatalf("a codex account of the scratch home: %q %v", got, err)
 	}
 }

@@ -4,12 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
@@ -189,20 +188,19 @@ func (e *Env) FindTranscript(session, account string) string {
 			accts = append(accts, a)
 		}
 	}
-	// One directory level under the vendor's memory root is where a transcript is written, so the search is that deep and no deeper.
+	// Each vendor's driver says where under the account its session's file is (claude's projects/<project>/<id>.jsonl, codex's rollout).
 	for _, acct := range accts {
 		v := team.AccountVendor(e.Home, acct)
-		if team.CheckVendor(v) != nil || v != team.DefaultVendor {
-			continue // an unknown vendor, or one (opencode) whose sessions are rows in its database
+		drv, ok := agent.New(v, agent.Host{Home: e.Home})
+		if team.CheckVendor(v) != nil || !ok {
+			continue // an unknown vendor, or one with no launchable driver
 		}
 		dir, err := team.AccountConfigDir(e.Home, acct)
 		if err != nil {
 			continue
 		}
-		found, _ := filepath.Glob(filepath.Join(dir, "projects", "*", session+".jsonl"))
-		if len(found) > 0 {
-			sort.Strings(found)
-			return found[0]
+		if found := drv.ResumeFile(dir, session); found != "" {
+			return found
 		}
 	}
 	return ""

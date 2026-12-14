@@ -1,7 +1,10 @@
 package reads
 
 import (
+	"cmp"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
@@ -11,9 +14,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
-
-// knownModels are the model families usage prices by name, which the claude CLI takes as they are.
-var knownModels = []string{"fable", "mythos", "opus", "sonnet", "haiku"}
 
 var validEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
@@ -79,8 +79,14 @@ func (e *Env) defaultNames() (map[string]any, error) {
 	return out, nil
 }
 
-// agentOptions is agent.options: what the new-agent form offers.
-func (e *Env) agentOptions(_ *rpc.Conn, _ map[string]any) (any, error) {
+// agentOptions is agent.options: what the new-agent form and a model menu offer. tool_models is each tool's models; with agent, tools is
+// the tools that agent may move to.
+func (e *Env) agentOptions(_ *rpc.Conn, params map[string]any) (any, error) {
+	const agentOptional = false
+	agent, err := e.chatAgent(params, agentOptional)
+	if err != nil {
+		return nil, err
+	}
 	roles := []any{}
 	for _, n := range paths.ListAgents(e.Home) {
 		roles = append(roles, map[string]any{"name": n, "description": e.optionsRole(n)})
@@ -98,8 +104,50 @@ func (e *Env) agentOptions(_ *rpc.Conn, _ map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"repos": e.repos(), "roles": roles, "models": strs(knownModels), "model_versions": versions,
-		"efforts": strs(validEfforts), "accounts": accts, "default_names": defaults}, nil
+	out := map[string]any{"repos": e.repos(), "roles": roles, "models": strs(team.ClaudeFamilies), "model_versions": versions,
+		"efforts": strs(validEfforts), "accounts": accts, "default_names": defaults, "tool_models": toolModels(e.Home)}
+	if agent != "" {
+		out["tools"] = e.toolsOf(agent)
+	}
+	return out, nil
+}
+
+// toolModels is every tool's models (team.ToolModels), Claude Code's first and then by vendor: each with its tool and the tool's title.
+func toolModels(home string) []any {
+	models := team.ToolModels(home)
+	vendors := slices.Sorted(maps.Keys(models))
+	slices.SortStableFunc(vendors, func(a, b string) int { return cmp.Compare(rank(a), rank(b)) })
+	out := []any{}
+	for _, v := range vendors {
+		for _, m := range models[v] {
+			out = append(out, map[string]any{"tool": v, "tool_title": team.ToolTitle(v), "id": m.ID, "name": m.Name, "family": m.Family,
+				"version": m.Version, "efforts": strs(m.Efforts), "default_effort": m.DefaultEffort, "short": m.Short})
+		}
+	}
+	return out
+}
+
+// rank puts the default vendor first.
+func rank(vendor string) int {
+	if vendor == team.DefaultVendor {
+		return 0
+	}
+	return 1
+}
+
+// toolsOf is the tools agent may move to (Tools), its own alone when no one can say.
+func (e *Env) toolsOf(agent string) []any {
+	if e.Tools != nil {
+		if tools := e.Tools(agent); tools != nil {
+			return strs(tools)
+		}
+	}
+	cfg, err := team.NewRoster(e.Home).Read(agent)
+	if err != nil {
+		return []any{}
+	}
+	own, _, _ := team.Parts(cfg)
+	return []any{own}
 }
 
 // modelVersionRe takes the version from a model id: claude-opus-5-5 and claude-haiku-4-5-20251001 give 5-5 and 4-5.
@@ -119,7 +167,7 @@ func (e *Env) modelVersions() (map[string]any, error) {
 		if err := rows.Scan(&id, &ts); err != nil {
 			return nil, err
 		}
-		for _, f := range knownModels {
+		for _, f := range team.ClaudeFamilies {
 			m := modelVersionRe.FindStringSubmatch(id)
 			if m == nil || !strings.HasPrefix(id, "claude-"+f+"-") {
 				continue

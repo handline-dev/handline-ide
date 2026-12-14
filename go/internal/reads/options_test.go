@@ -3,7 +3,10 @@ package reads
 import (
 	"testing"
 
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/names"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // agent.options names, for each workspace, the plain name agent.create gives an agent made there with none typed.
@@ -47,5 +50,29 @@ func TestAgentOptionsGivesModelVersions(t *testing.T) {
 	v := got.(map[string]any)["model_versions"].(map[string]any)
 	if v["opus"] != "5.5" || v["haiku"] != "4.5" || len(v) != 2 {
 		t.Fatalf("%v", v)
+	}
+}
+
+// agent.options lists each tool's models (claude's families when no account holds claude's own list), and with an agent the tools it may
+// move to.
+func TestAgentOptionsGivesEachToolsModelsAndTheAgentsTools(t *testing.T) {
+	e := testEnv(t)
+	teamtest.Seed(t, e.Home, "shop/ann")
+	e.Tools = func(agent string) []string { return []string{"claude", "codex"} }
+	got, err := e.agentOptions(nil, map[string]any{"agent": paths.ListAgents(e.Home)[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := got.(map[string]any)
+	models := o["tool_models"].([]any)
+	first := models[0].(map[string]any)
+	if len(models) != len(team.ClaudeFamilies) || first["tool"] != "claude" || first["tool_title"] != "Claude Code" || first["id"] != "fable" || first["short"] != true {
+		t.Fatalf("tool_models %v", models)
+	}
+	if tools := o["tools"].([]any); len(tools) != 2 || tools[1] != "codex" {
+		t.Fatalf("tools %v", tools)
+	}
+	if got, _ := e.agentOptions(nil, nil); got.(map[string]any)["tools"] != nil {
+		t.Fatal("tools with no agent named")
 	}
 }

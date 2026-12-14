@@ -98,7 +98,7 @@ func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 		cfg.Screens.Changed = parts.RefreshView
 	}
 	cfg.OnPrompts = parts.SetPrompts
-	cfg.Held = parts.HeldPorts
+	cfg.Held, cfg.Tools = parts.HeldPorts, parts.UsableTools
 }
 
 // shareLoad has the daemon and the agent views read one process tracker: the daemon serves its load, the views carry its servers, and
