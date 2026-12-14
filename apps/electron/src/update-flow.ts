@@ -28,6 +28,22 @@ export interface UpdateView {
 export type UpdateAct = 'restart' | 'later' | 'retry' | 'skip' | 'details';
 export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', 'skip', 'details'];
 
+/** How much of the update's download is done, 0 to 100, while it downloads or holds a downloaded update: 100 from its check through
+ * the restart; undefined while it downloads none. */
+export function downloadPct(v: UpdateView): number | undefined {
+  if (v.phase === 'preparing' && v.step === 'Downloading') return Math.min(100, Math.max(0, Math.floor(v.fraction * 100)));
+  if (v.phase === 'preparing' && (v.step === 'Checking' || v.step === 'Restarting')) return 100;
+  if ((v.phase === 'ready' || v.phase === 'later') && v.downloaded) return 100;
+  return undefined;
+}
+
+/** The download progress to tell its daemon, given the one told last: a move of under 5 points tells the last one again, so the
+ * call or file it goes in changes only on a step of 5 or at 100. */
+export function pctToTell(told: number | undefined, now: number | undefined): number | undefined {
+  if (now === undefined || told === undefined || now === 100 || Math.abs(now - told) >= 5) return now;
+  return told;
+}
+
 /** A Later is asked about again after this long (an update that is still waiting is raised once a day, never as a second window). */
 export const REMIND_MS = 24 * 3_600_000;
 

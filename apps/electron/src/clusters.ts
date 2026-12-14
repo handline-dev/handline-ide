@@ -86,6 +86,8 @@ export interface AppState {
   ready: string;
   channel: string;
   own: string;
+  /** How much of its update download is done, 0 to 100, while it downloads or holds a downloaded update. */
+  progress?: number;
 }
 
 export class Clusters {
@@ -396,7 +398,7 @@ export class Clusters {
     for (const r of this.runners()) this.say(r.home);
   }
 
-  /** app.json in `home`, written only when it would change: a download's progress changes nothing here. */
+  /** app.json in `home`, written only when it would change. */
   private say(home: string): void {
     if (!this.app) return;
     const text = JSON.stringify(this.app);
@@ -478,9 +480,8 @@ const masterNodeOf = (l: Live): string => masterOf(l.link.hello)?.node ?? l.join
 function writeApp(home: string, a: AppState): boolean {
   const file = path.join(home, 'app.json');
   try {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version: a.version, ready: a.ready, channel: a.channel, own: a.own }), {
-      mode: 0o600,
-    });
+    const { version, ready, channel, own, progress } = a;
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version, ready, channel, own, progress }), { mode: 0o600 });
     fs.renameSync(`${file}.tmp`, file);
     return true;
   } catch (e) {

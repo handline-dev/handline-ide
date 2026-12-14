@@ -9,6 +9,8 @@ type Update = { to: string; started: Timestamp; ended: boolean; failed: { node: 
 export class FakeClusterUpdate {
   /** How long a machine takes to start again on the master's build. */
   restartMs = 3000;
+  /** How much of its update download the first machine pressed has done (a node row's update_pct); every later one has told none. */
+  downloadPct = 40;
   private update: Update | null = null;
   private waits = new Map<string, () => void>();
   private now: () => Timestamp;
@@ -40,6 +42,8 @@ export class FakeClusterUpdate {
   status = (): Update | null => (this.update ? structuredClone(this.update) : null);
   /** A node row's updating. */
   updating = (node: string): boolean => this.waits.has(node);
+  /** A node row's update_pct: the first machine waited for is mid-download, the others have told none. */
+  updatePct = (node: string): number | null => (this.waits.keys().next().value === node ? this.downloadPct : null);
 
   /** `node` runs the master's build again: at restartMs, or at once from a test. */
   back(node: string): void {

@@ -161,6 +161,7 @@ export class FakeAdmin {
           version,
           lacks,
           updating: this.clusterUpdate.updating(n.node),
+          update_pct: this.clusterUpdate.updatePct(n.node),
         },
       ];
     });
