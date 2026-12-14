@@ -48,6 +48,15 @@ func facts(vendor string) agent.Account {
 // ConfigDirName is the folder under an account that the vendor's config-dir variable names.
 func ConfigDirName(vendor string) string { return facts(vendor).ConfigDirName() }
 
+// SessionRecordsDir is the folder of the vendor's config dir that holds a record per running session (agent.SessionRecords), "sessions"
+// for one that names none, as Claude Code keeps them.
+func SessionRecordsDir(vendor string) string {
+	if r, ok := facts(vendor).(agent.SessionRecords); ok {
+		return r.SessionRecordsDir()
+	}
+	return "sessions"
+}
+
 // ConfigDirEnv is the variable that moves the credential.
 func ConfigDirEnv(vendor string) string { return facts(vendor).ConfigDirEnv() }
 

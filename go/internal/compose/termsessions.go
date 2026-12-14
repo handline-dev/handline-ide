@@ -120,7 +120,8 @@ func (p *Parts) sessionOfRow(agent string, row *db.AgentState, live map[string]b
 		if err != nil {
 			continue
 		}
-		switch rec, found := sessionIn(filepath.Join(dir, "sessions"), wt, mine); found {
+		records := filepath.Join(dir, team.SessionRecordsDir(team.AccountVendor(p.home, acct)))
+		switch rec, found := sessionIn(records, wt, mine); found {
 		case sessionFound:
 			return rec, acct, sessionFound
 		case sessionUnknown:

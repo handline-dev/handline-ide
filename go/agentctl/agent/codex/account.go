@@ -25,6 +25,12 @@ func (Account) ConfigDirEnv() string  { return "CODEX_HOME" }
 func (Account) LoginArgv() []string   { return []string{"codex", "login"} }
 func (Account) LogoutArgv() []string  { return []string{"codex", "logout"} }
 
+// SessionsDir is the folder of its home where `hl hook` keeps a record of each running codex session, as Claude Code keeps its own:
+// codex writes none, and its own sessions folder is its rollouts by date, which carry no pid.
+const SessionsDir = "handline-sessions"
+
+func (Account) SessionRecordsDir() string { return SessionsDir }
+
 // credentialFile is the file codex keeps a login in under its home.
 const credentialFile = "auth.json"
 

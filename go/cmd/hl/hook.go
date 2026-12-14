@@ -68,6 +68,7 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Println("{}")
 		return 0, true
 	}
+	codexSession(event, raw)
 	tool, _ := raw["tool_name"].(string)
 	input := raw["tool_input"]
 	if event == "PermissionRequest" {
