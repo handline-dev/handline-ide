@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
+import { isCloseChord } from '#src/layout/tabKeys.ts';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useEscape } from '#src/ui/useEscape.ts';
@@ -39,7 +40,7 @@ export function useNear(founder: Founder, things: Near[]): Near | null {
 
 /** `looks`: what each person is drawn as, for its face. */
 export function NearWindow({ founder, things, looks }: { founder: Founder; things: Near[]; looks: ReadonlyMap<string, AgentLook> }) {
-  const { show, pin, shows, keeps, narrow, nearBox, nearUp } = useTownShown();
+  const { show, pin, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold } = useTownShown();
   const here = useCluster();
   const near = useNear(founder, things);
   // Shut by Esc or ×: stays shut while the founder is beside the same thing.
@@ -73,6 +74,13 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
     report(floats);
     return () => report(false);
   }, [floats]);
+  // Up, it has the keys as a window brought up has them; gone, it gives them back.
+  const hold = useEffectEvent(nearHold);
+  useEffect(() => {
+    hold(open);
+    return () => hold(false);
+  }, [open]);
+  useCloseKey(open && nearKeys, () => near && setShut(near.key));
   if (!open) return null;
   const p = near.person;
   const look = p && looks.get(p.key);
@@ -84,7 +92,8 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
     <div
       ref={root}
       data-no-walk
-      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${box}`}
+      onPointerDownCapture={() => nearHold(true)}
+      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden border-border bg-bg ${box} ${nearKeys ? '' : 'unfocused'}`}
       // A layer of its own, as a floating window's (FloatWindow.tsx).
       style={{ width: narrow ? undefined : nearBox.width, willChange: 'opacity' }}
     >
@@ -114,6 +123,21 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       </div>
     </div>
   );
+}
+
+/** While `on`, Cmd+W (Ctrl+W elsewhere) shuts it, as it closes a window's tab; nothing closes behind a modal. */
+function useCloseKey(on: boolean, close: () => void) {
+  const shut = useEffectEvent(close);
+  useEffect(() => {
+    if (!on) return;
+    const down = (e: KeyboardEvent) => {
+      if (!isCloseChord(e) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      shut();
+    };
+    addEventListener('keydown', down);
+    return () => removeEventListener('keydown', down);
+  }, [on]);
 }
 
 /** What Enter presses on its own, and so keeps. */
