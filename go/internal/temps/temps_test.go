@@ -452,3 +452,46 @@ func TestATaskForASeatGoesToItsAgentUnlessItIsAtWorkOnIt(t *testing.T) {
 		t.Fatalf("T%d to the idle seat goes to %s", tid, to)
 	}
 }
+
+// A person's seat is no temp: it hires none, no hire takes it, the sweep leaves its idle session be and lists it nowhere among the
+// agent's temps; once its person is removed its session stops at once, mid-turn too.
+func TestAPersonsSeatIsNoTempAndStopsOnceItsPersonIsRemoved(t *testing.T) {
+	r := newRig(t)
+	ui := r.key("team/ui")
+	_, err := r.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0), (3, 'Lee', 'member', 0)")
+	r.must(err)
+	kims, err := team.SeatFor(r.db, ui, "p2", 1)
+	r.must(err)
+	lees, err := team.SeatFor(r.db, ui, "p3", 1)
+	r.must(err)
+	var stopped []string
+	r.env.Stop = func(a string) (bool, string) { stopped = append(stopped, a); return true, "" }
+	if seat := r.env.Hire(kims, r.task(kims), "note"); seat != "" {
+		t.Fatalf("Kim's seat hired %s", seat)
+	}
+	if p := r.env.Placement(kims); p.Auto {
+		t.Fatal("Kim's seat would hire temps")
+	}
+	if seat, _ := r.hire(ui); seat == kims || seat == lees {
+		t.Fatalf("a hire for the agent took a person's seat %s", seat)
+	}
+	temps, err := team.Temps(r.db)
+	r.must(err)
+	if temps[kims] != "" || temps[lees] != "" {
+		t.Fatalf("the agent's temps list a person's seat: %v", temps)
+	}
+	for _, s := range []string{kims, lees} {
+		r.present[s], r.idle[s] = true, true
+	}
+	r.must(r.env.Sweep())
+	if len(r.closed) != 0 || len(stopped) != 0 {
+		t.Fatalf("the sweep closed %v and stopped %v", r.closed, stopped)
+	}
+	r.idle[kims] = false // mid-turn
+	_, err = r.db.Exec("UPDATE people SET removed_at = 5 WHERE id = 2")
+	r.must(err)
+	r.must(r.env.Sweep())
+	if len(stopped) != 1 || stopped[0] != kims || len(r.closed) != 0 {
+		t.Fatalf("with Kim removed the sweep stopped %v and closed %v, want her seat %s stopped", stopped, r.closed, kims)
+	}
+}

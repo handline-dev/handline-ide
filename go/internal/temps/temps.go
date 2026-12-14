@@ -55,6 +55,8 @@ type Env struct {
 	Session func(agent string) (present, idle bool)
 	// Close ends agent's session at its prompt.
 	Close func(agent string) (ok bool, why string)
+	// Stop ends agent's session now, mid-turn too; nil stops none.
+	Stop func(agent string) (ok bool, why string)
 	// Desks is the pool a seat's desk goes back to; nil when there is none.
 	Desks *worktreepool.Pool
 	// HandOff hands task tid to agent as the daemon, with note (taskwrites.HandOffAsDaemon).
@@ -221,6 +223,9 @@ func (e *Env) Placement(agent string) team.Placement {
 // Sweep lets each seat at work go whose task is over: one that holds no open task and is not mid-turn. A session at its prompt is closed
 // first; the seat leaves on a later sweep, once the session is gone.
 func (e *Env) Sweep() error {
+	if err := e.stopRemoved(); err != nil {
+		return err
+	}
 	seats, err := team.Temps(e.DB)
 	if err != nil {
 		return err
@@ -349,4 +354,28 @@ func endedAs(q db.Q, seat string, tid int64) (string, string, error) {
 		return "handed_off", head + " left it.", nil
 	}
 	return "handed_off", fmt.Sprintf("%s handed it to %s: %s", head, addr.Ref(to), textsafe.Oneline(note)), err
+}
+
+// stopRemoved stops at once, wherever it runs, the session of each person's seat whose person was removed: it runs on their accounts,
+// which none of their work may spend now, so it never starts again either (team.OthersAccounts). Their tasks keep their name, and a turn
+// on one goes to an owner to decide (addr.Decider).
+func (e *Env) stopRemoved() error {
+	if e.Stop == nil {
+		return nil
+	}
+	seats, err := team.RemovedPeoplesSeats(e.DB)
+	if err != nil {
+		return err
+	}
+	for _, seat := range seats {
+		if present, _ := e.Session(seat); !present {
+			continue
+		}
+		if ok, why := e.Stop(seat); !ok {
+			e.log("  %s: its person was removed but its session did not stop: %s", seat, why)
+			continue
+		}
+		e.log("  %s: its person was removed - its session stopped", seat)
+	}
+	return nil
 }
