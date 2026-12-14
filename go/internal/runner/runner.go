@@ -165,7 +165,10 @@ type Runner struct {
 	again        chan struct{}
 	againOnce    sync.Once
 	againExe     string
-	wg           sync.WaitGroup
+	// left is closed once the master removed this machine and its home goes back to a board of its own (Left).
+	left     chan struct{}
+	leftOnce sync.Once
+	wg       sync.WaitGroup
 }
 
 // session is an agent's terminal the runner opened, kept in runner.json. Agent is the agent's folder under the home once a launch there
@@ -227,7 +230,7 @@ func Start(cfg Config) (*Runner, error) {
 	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		pushers: map[string]*pusher{}, pushFail: map[string]string{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
-		refusedBuild: map[string]string{}, again: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
+		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
 	control := termchan.NewControlLink(cfg.Control, true)
 	r.streams = termchan.NewStreams(func() *termchan.ControlLink { return control })
@@ -432,9 +435,83 @@ func (r *Runner) retire(addr string) {
 		return
 	default:
 	}
-	if err := joined.MarkRemoved(r.cfg.Home, joined.Removed{At: time.Now().Unix(), Master: addr, Kept: kept}); err != nil {
-		r.cfg.Log("runner: the home is not marked removed: %v", err)
+	mark := joined.Removed{At: time.Now().Unix(), Master: addr, Cluster: r.master().Cluster, Kept: kept}
+	if was, ok := joined.RemovedOf(r.cfg.Home); ok { // marked at an earlier start, whose sessions are gone now
+		mark.At = min(mark.At, was.At)
+		mark.Cluster = cmp.Or(mark.Cluster, was.Cluster)
+		for _, f := range was.Kept {
+			if !slices.Contains(mark.Kept, f) {
+				mark.Kept = append(mark.Kept, f)
+			}
+		}
 	}
+	if err := joined.MarkRemoved(r.cfg.Home, mark); err != nil {
+		r.cfg.Log("runner: the home is not marked removed: %v", err)
+		return
+	}
+	r.mu.Lock()
+	open := len(r.sessions)
+	r.mu.Unlock()
+	if open > 0 {
+		r.cfg.Log("runner: %d session(s) here did not stop: this home stays in the cluster until they do", open)
+	} else if r.ownBoardAside() {
+		r.cfg.Log("runner: this home set its own board aside to join: it leaves the cluster and starts again on that board")
+		r.leftOnce.Do(func() { close(r.left) })
+	}
+}
+
+// ownBoardAside is whether this home's join set a board of its own aside (joined.BoardOf names it, and it is there), which it starts
+// again on once it leaves. A home the app made for a cluster beside the Mac's own never had a board, so it has none to go back to.
+func (r *Runner) ownBoardAside() bool {
+	v, ok := joined.BoardOf(r.cfg.Home)
+	if !ok || !joined.AsideName(v) || r.cfg.DBFile == "" {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(filepath.Dir(r.cfg.DBFile), v))
+	return err == nil
+}
+
+// runsFrom is whether exe, or this process's executable when exe is "", is in dir.
+func runsFrom(dir, exe string) bool {
+	if exe == "" {
+		var err error
+		if exe, err = os.Executable(); err != nil {
+			return true
+		}
+	}
+	a, errA := filepath.EvalSymlinks(filepath.Dir(exe))
+	b, errB := filepath.EvalSymlinks(dir)
+	return errA == nil && errB == nil && a == b
+}
+
+// Left is closed once the master removed this machine and the home has a board of its own to go back to: main stops the runner, calls
+// Leave and starts again as the master of that board.
+func (r *Runner) Left() <-chan struct{} { return r.left }
+
+// Leave drops what home kept for the cluster that removed it: the master's credential (last, so a start cut off before it retires and
+// leaves again), its place on the relay unless it is the home's own sign-in, the copy of the cluster's board, the master's build unless
+// next, the handlined it starts again on ("" for this one), is in it, and the runner's own files. The removed mark, the record of the
+// board set aside and the worktrees it names stay. Call it with the runner stopped.
+func Leave(home, next string) error {
+	var errs []error
+	drop := []string{boardcopy.Dir(home), DoorsFile(home), StateFile(home), TokensFile(home), AppUpdateFile(home)}
+	if !runsFrom(BuildDir(home), next) {
+		drop = append(drop, BuildDir(home))
+	}
+	for _, p := range drop {
+		if err := os.RemoveAll(p); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if k, ok := accountsrv.Load(home); !ok || !k.Own {
+		if err := accountsrv.Forget(home); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	return joined.Forget(home)
 }
 
 // sameNetworkOnly is what a runner linked over the relay refuses its master: a live screen and an agent's web page, which never cross it.

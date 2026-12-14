@@ -9,6 +9,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
@@ -19,6 +21,7 @@ import (
 type fakeTerm struct {
 	typed, closed []string
 	respawns      int
+	failClose     bool
 }
 
 func (f *fakeTerm) CreateTerminal(command, cwd, title, agent string) (string, string) {
@@ -28,6 +31,9 @@ func (f *fakeTerm) CreateTerminal(command, cwd, title, agent string) (string, st
 	return "%1", ""
 }
 func (f *fakeTerm) CloseTerminal(h string, _ bool) (bool, string) {
+	if f.failClose {
+		return false, "busy"
+	}
 	f.closed = append(f.closed, h)
 	return true, ""
 }
@@ -249,5 +255,162 @@ func TestARunnerReadsTheWallOfACodexRolloutUnderAnAccountsFolder(t *testing.T) {
 	}
 	if _, ok := (runnerLimits{team.HooklessLimits{Home: lent}}).LimitStop("", filepath.Join(lent, "elsewhere", "rollout-1.jsonl")); ok {
 		t.Error("a rollout under no account read as a wall")
+	}
+}
+
+// removedHome is a joined home with a session on an unpushed worktree, whose master's name is Blue Harbor; aside names the board its
+// join set aside ("" for a home that had none, as the app's home for a cluster beside the Mac's own).
+func removedHome(t *testing.T, aside string) (home string, r *Runner, repo string) {
+	t.Helper()
+	isolate(t)
+	t.Setenv("HANDLINE_AGENT", "")
+	home, repo = t.TempDir(), t.TempDir()
+	gitT(t, "init", "-q", repo)
+	gitT(t, "-C", repo, "commit", "-q", "--allow-empty", "-m", "first")
+	gitT(t, "-C", repo, "remote", "add", "origin", filepath.Join(t.TempDir(), "gone"))
+	if err := os.WriteFile(filepath.Join(repo, "work.txt"), []byte("unpushed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	board := joined.OwnBoard
+	if aside != "" {
+		board = aside
+		if err := os.WriteFile(filepath.Join(home, aside), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := joined.Master{Addr: "master.test:7443", Token: "hld_x", Device: "dev_1"}
+	if joined.KeepBoard(home, board) != nil || joined.Keep(home, m) != nil {
+		t.Fatal("could not join the home")
+	}
+	r, err := Start(Config{Home: home, Master: m, DBFile: filepath.Join(home, "db.sqlite"), Term: &fakeTerm{},
+		Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": repo, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	r.keepCluster("Blue Harbor")
+	return home, r, repo
+}
+
+func removedMark(t *testing.T, home string) joined.Removed {
+	t.Helper()
+	raw, ok := protected.New(home).Get("master", "removed")
+	var m joined.Removed
+	if !ok || json.Unmarshal([]byte(raw), &m) != nil {
+		t.Fatalf("removed mark: %q", raw)
+	}
+	return m
+}
+
+func left(r *Runner) bool {
+	select {
+	case <-r.Left():
+		return true
+	default:
+		return false
+	}
+}
+
+// A home whose join set its own board aside, once removed, leaves: its mark names the cluster and the unpushed worktree, and Leave drops
+// the credential, the relay place, the board copy and the runner's files while the mark and the record of the board set aside stay.
+func TestARemovedHomeWithItsOwnBoardLeavesTheCluster(t *testing.T) {
+	home, r, repo := removedHome(t, "db.set-aside-100.sqlite")
+	if m, _ := joined.Of(home); m.Cluster != "Blue Harbor" {
+		t.Fatalf("the cluster's name was not kept with the master: %+v", m)
+	}
+	for _, d := range []string{boardcopy.Dir(home), BuildDir(home)} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{DoorsFile(home), TokensFile(home), AppUpdateFile(home)} {
+		if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := accountsrv.Save(home, accountsrv.Kept{Server: "https://accounts.test", Device: "dev_1", Key: "k"}); err != nil {
+		t.Fatal(err)
+	}
+	r.retire("master.test:7443")
+	if !left(r) {
+		t.Fatal("the runner did not leave")
+	}
+	if m := removedMark(t, home); m.Cluster != "Blue Harbor" || m.Master != "master.test:7443" || len(m.Kept) != 1 || m.Kept[0] != repo {
+		t.Fatalf("removed mark: %+v", m)
+	}
+	r.Close()
+	if err := Leave(home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if joined.Holds(home) {
+		t.Fatal("the master's credential stays")
+	}
+	if _, ok := accountsrv.Load(home); ok {
+		t.Fatal("the place on the relay stays")
+	}
+	for _, p := range []string{boardcopy.Dir(home), BuildDir(home), DoorsFile(home), StateFile(home), TokensFile(home), AppUpdateFile(home)} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s stays", filepath.Base(p))
+		}
+	}
+	if v, _ := joined.BoardOf(home); v != "db.set-aside-100.sqlite" || removedMark(t, home).Cluster != "Blue Harbor" {
+		t.Fatal("the record of the board set aside or the mark went")
+	}
+	if _, err := os.Stat(repo); err != nil {
+		t.Fatal("the unpushed worktree went")
+	}
+}
+
+// A home with no board of its own (the app's home for a cluster beside the Mac's own) only stops when removed: it is marked, keeps
+// its credential and never leaves, and no board was ever made there.
+func TestARemovedHomeWithNoBoardOfItsOwnOnlyStops(t *testing.T) {
+	home, r, repo := removedHome(t, "")
+	r.retire("master.test:7443")
+	if left(r) {
+		t.Fatal("a home with no board of its own left")
+	}
+	if m := removedMark(t, home); m.Cluster != "Blue Harbor" || len(m.Kept) != 1 || m.Kept[0] != repo {
+		t.Fatalf("removed mark: %+v", m)
+	}
+	if !joined.Holds(home) {
+		t.Fatal("the credential went")
+	}
+	if _, err := os.Stat(filepath.Join(home, "db.sqlite")); !os.IsNotExist(err) {
+		t.Fatal("a runner made a board")
+	}
+}
+
+// A home removed again at a later start, its sessions gone, keeps the worktrees its first mark named; one whose session did not stop
+// stays in the cluster.
+func TestASecondRetireKeepsTheFirstMarksWorktreesAndAnOpenSessionHoldsTheHome(t *testing.T) {
+	home, r, repo := removedHome(t, "db.set-aside-100.sqlite")
+	r.cfg.Term.(*fakeTerm).failClose = true
+	r.retire("master.test:7443")
+	if left(r) {
+		t.Fatal("left with a session still open")
+	}
+	r.cfg.Term.(*fakeTerm).failClose = false
+	r.retire("master.test:7443")
+	r.retire("master.test:7443")
+	if m := removedMark(t, home); !left(r) || len(m.Kept) != 1 || m.Kept[0] != repo || m.Cluster != "Blue Harbor" {
+		t.Fatalf("left %v, mark %+v", left(r), m)
+	}
+}
+
+// Leave keeps the home's own sign-in as a master: only a place a cluster gave it goes.
+func TestLeaveKeepsTheHomesOwnSignIn(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
+	home := t.TempDir()
+	if err := accountsrv.Save(home, accountsrv.Kept{Server: "https://accounts.test", Device: "dev_1", Key: "k", Own: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Leave(home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := accountsrv.Load(home); !ok {
+		t.Fatal("the home's own sign-in went")
 	}
 }

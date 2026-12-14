@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/storetest"
@@ -211,5 +212,19 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A home the cluster removed, once the runner leaves (runner.Leave), starts again on the board its join set aside, unchanged.
+func TestAHomeTheClusterRemovedStartsAgainOnItsOwnBoard(t *testing.T) {
+	home, file := boardHome(t, "own")
+	must(t, joined.KeepBoard(home, joined.OwnBoard))
+	joinAt(t, home)
+	must(t, SetBoardAside(home, file, time.Unix(100, 0)))
+	before, _ := os.ReadFile(asideIn(home)[0])
+	must(t, runner.Leave(home, ""))
+	putBack(t, home, file)
+	if after, _ := os.ReadFile(file); !bytes.Equal(before, after) || len(asideIn(home)) != 0 {
+		t.Fatal("the home did not get its own board back")
 	}
 }

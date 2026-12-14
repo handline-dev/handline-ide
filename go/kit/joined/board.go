@@ -1,6 +1,10 @@
 package joined
 
-import "github.com/handline/handline/go/kit/protected"
+import (
+	"path/filepath"
+
+	"github.com/handline/handline/go/kit/protected"
+)
 
 // boardName is where a home that joined a master keeps which board was its own: OwnBoard from the join until the board is set aside,
 // then the set-aside file's name, which is put back when the home leaves. A home made a runner by a master above it writes none, so
@@ -15,6 +19,12 @@ func BoardOf(home string) (string, bool) { return protected.New(home).Get(ns, bo
 
 // KeepBoard records v as home's own board: OwnBoard, or the name of the file it was set aside to.
 func KeepBoard(home, v string) error { return protected.New(home).Put(ns, boardName, v) }
+
+// AsideName is whether v names a board set aside at a join (db.set-aside-<unix>.sqlite): a file next to the board, never the board itself.
+func AsideName(v string) bool {
+	ok, _ := filepath.Match("db.set-aside-*.sqlite", v)
+	return ok && filepath.Base(v) == v
+}
 
 // ForgetBoard drops the record of home's own board.
 func ForgetBoard(home string) error { return protected.New(home).Delete(ns, boardName) }

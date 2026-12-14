@@ -110,8 +110,11 @@ app attaches to a runner's terminal through the master, which relays the bytes.
   their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed (a project with no origin keeps that branch in
   its folder, for the uncommitted work only), so nothing is lost and nothing runs twice.
 - **Removed:** a runner whose device token the master refuses (revoked, or replaced by a second join of that machine)
-  dials no more: it rescues and stops its sessions the same way and marks its home removed; the Mac app then stops that
-  cluster's engine and drops it, keeping its home on disk only while it holds work that could not be pushed.
+  dials no more: it rescues and stops its sessions the same way and marks its home removed, naming the cluster and the
+  worktrees whose work could not be pushed. A home whose join set its own board aside then leaves: the master's
+  credential, its place on the relay, the copy of the cluster's board and the runner's files go, and the daemon starts
+  again as the master of the board it set aside. Any other home (the Mac app's engine for a cluster) only stops; the app
+  drops that engine, keeping its home on disk only while it holds work that could not be pushed.
 
 ## 4. The master moves
 
