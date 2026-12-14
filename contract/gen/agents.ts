@@ -175,6 +175,8 @@ export type AgentView = {
     /** Epoch seconds since that machine is silent (offline, or no link to it): its last heartbeat, or the master's start when it has heard none since. null while it is online and linked. */
     silent_since: number | null;
   } | null;
+  /** Why the reader's own seat of this agent (another person's agent, which serves them on their accounts) cannot start; their message or task waits and never runs on another person's account. machine_off: the workspace's machine is not held; no_account: they added no account of the agent's vendor; not_allowed: the workspace's accounts rule leaves out every account of theirs. null when it can start, or the row is no seat. Absent from a daemon that does not send it. */
+  seat_wait?: ("machine_off" | "no_account" | "not_allowed") | null;
 };
 
 /** An agent's look: a head on the body all agents share, the kind of top that body wears, and the colours it wears. An app that does not know a head or a colour draws another, and a kind it does not know as the sweater. */

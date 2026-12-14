@@ -90,6 +90,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 			}
 			return held
 		},
+		SeatWait: func(agent string) string { return lc.Launch.SeatWait(agent, lc.Gate.Held(agent)) },
 		Doing: func(agent string) (string, int64, bool) {
 			if cfg.Turns == nil || !terminals {
 				return "", 0, false

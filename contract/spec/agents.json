@@ -669,6 +669,22 @@
        }
       ],
       "description": "The other machine (a runner) the agent's session is held on, null when it is on this one. Absent from a daemon that does not send it."
+     },
+     "seat_wait": {
+      "oneOf": [
+       {
+        "type": "string",
+        "enum": [
+         "machine_off",
+         "no_account",
+         "not_allowed"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the reader's own seat of this agent (another person's agent, which serves them on their accounts) cannot start; their message or task waits and never runs on another person's account. machine_off: the workspace's machine is not held; no_account: they added no account of the agent's vendor; not_allowed: the workspace's accounts rule leaves out every account of theirs. null when it can start, or the row is no seat. Absent from a daemon that does not send it."
      }
     },
     "required": [

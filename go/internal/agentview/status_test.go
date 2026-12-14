@@ -322,3 +322,23 @@ func TestAnAgentWhoseMachineIsOfflineWaitsOnItAndShowsNothingItRanThere(t *testi
 		t.Fatalf("doing %v background %v", v["doing"], v["background"])
 	}
 }
+
+// A person's seat that cannot start says why in its stored view (seat_wait); any other row says nothing.
+func TestASeatThatCannotStartSaysWhyInItsView(t *testing.T) {
+	r := newRig(t, "harbor", "quiet")
+	for _, a := range []string{"harbor", "quiet"} {
+		r.state(t, a, states.Idle, "")
+	}
+	r.env.SeatWait = func(agent string) string {
+		if agent == "harbor" {
+			return "no_account"
+		}
+		return ""
+	}
+	for agent, want := range map[string]any{"harbor": "no_account", "quiet": nil} {
+		r.env.RefreshOne(agent)
+		if got := r.stored(t, agent)["seat_wait"]; got != want {
+			t.Errorf("%s: seat_wait %v, want %v", agent, got, want)
+		}
+	}
+}

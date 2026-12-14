@@ -54,3 +54,50 @@ func TestLiveEachAgentRunsOnItsOwnersAccount(t *testing.T) {
 		t.Logf("%s (owner %s) runs on %s and answers %q", agent, map[string]string{shop: "p1", lab: "p2"}[agent], got, strings.TrimSpace(string(out)))
 	}
 }
+
+// TestLivePeoplesSeatsOfOneAgentRunOnTheirOwnAccounts: one agent of the owner's and a member's seat of it, an account each person added;
+// the agent is placed on the owner's account and the seat on the member's, and a turn of each there answers. Accounts as above.
+// HANDLINE_LIVE=1 HANDLINE_LIVE_ACCOUNT=<a> HANDLINE_LIVE_ACCOUNT_2=<b> go test -run TestLivePeoplesSeatsOfOneAgentRunOnTheirOwnAccounts -v ./scheduler/lifecycle
+func TestLivePeoplesSeatsOfOneAgentRunOnTheirOwnAccounts(t *testing.T) {
+	mine := livetest.Pick(t).Name
+	theirs := os.Getenv("HANDLINE_LIVE_ACCOUNT_2")
+	if theirs == "" || theirs == mine {
+		t.Fatal("HANDLINE_LIVE_ACCOUNT_2 names a second account, the member's")
+	}
+	path, err := exec.LookPath("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newLaunchRig(t)
+	teamtest.Seed(t, r.l.Home, "shop")
+	addAccounts(t, r, mine, theirs)
+	shop := teamtest.Key(t, r.l.Home, "shop")
+	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+		"UPDATE accounts SET owner = 'p2' WHERE name = '" + theirs + "'"} {
+		if _, err := r.l.Q.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kims, err := team.SeatFor(r.l.Q, shop, "p2", 1)
+	if err != nil || kims == shop {
+		t.Fatalf("Kim's seat of shop: %q %v", kims, err)
+	}
+	for _, c := range []struct{ seat, person, want string }{{shop, "p1", mine}, {kims, "p2", theirs}} {
+		got := r.l.placed(c.seat)
+		if got != c.want {
+			t.Fatalf("%s (for %s) placed on %q, want %s", c.seat, c.person, got, c.want)
+		}
+		dir, err := team.AccountConfigDir(r.l.Home, got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(path, "-p", "--model", "haiku", "Reply with only: OK")
+		cmd.Dir = t.TempDir()
+		cmd.Env = append(os.Environ(), "CLAUDE_CONFIG_DIR="+dir)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("a turn of %s on %s: %v", c.seat, got, err)
+		}
+		t.Logf("shop's seat %s for %s runs on %s and answers %q", c.seat, c.person, got, strings.TrimSpace(string(out)))
+	}
+}
