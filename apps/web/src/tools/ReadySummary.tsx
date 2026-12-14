@@ -17,6 +17,12 @@ export function SummaryLines({ summary, lead }: { summary: Summary; lead?: React
       <dl className="grid gap-x-6 gap-y-0.5" style={{ gridTemplateColumns: 'auto 1fr' }}>
         <dt className="text-muted">Before</dt>
         <dd className="text-fg">{summary.before}</dd>
+        {summary.why ? (
+          <>
+            <dt className="text-muted">Why</dt>
+            <dd className="text-fg">{summary.why}</dd>
+          </>
+        ) : null}
         <dt className="text-muted">Now</dt>
         <dd className="text-fg">{summary.now}</dd>
       </dl>
