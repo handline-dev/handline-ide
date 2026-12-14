@@ -71,6 +71,9 @@ func detachArgs(args []string) (logFile string, argv []string, ok bool) {
 	return "", nil, false
 }
 
+// jobEnv is set for a job hl detach starts, and so for all it runs: hl sim holds a device it boots there until the job ends.
+const jobEnv = "HANDLINE_JOB"
+
 // startDetached starts argv in a new session, stdin from /dev/null and stdout and stderr to logFile, appended (/dev/null when "").
 func startDetached(argv []string, logFile string) (*exec.Cmd, error) {
 	in, err := os.Open(os.DevNull)
@@ -89,6 +92,7 @@ func startDetached(argv []string, logFile string) (*exec.Cmd, error) {
 	defer out.Close()
 	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...) // it outlives hl: nothing cancels it
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, out
+	cmd.Env = append(os.Environ(), jobEnv+"=1")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("nothing was started: %w", err)

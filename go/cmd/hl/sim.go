@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/kit/paths"
+	"golang.org/x/sys/unix"
 )
 
 // simCmd is hl sim: an iOS Simulator or Android emulator an agent drives from the command line (internal/sim).
@@ -30,13 +32,18 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		}
 		return 0, true
 	}
-	p, ok := parse(rest, []string{"--device", "--label", "--id", "--text"}, []string{"--json", "--full"}, nil)
+	p, ok := parse(rest, []string{"--device", "--label", "--id", "--text", "--wait"}, []string{"--json", "--full"}, nil)
 	if !ok {
 		return 0, false
 	}
 	agent := hlclient.Agent() // the session's key: a name a rename has given away since would share another's device
 	if agent == "" {
 		agent = "founder"
+	}
+	if os.Getenv(jobEnv) != "" { // a job hl detach started leads its own session, so the session's id is the job's pid
+		if sid, err := unix.Getsid(0); err == nil {
+			e.Job = sid
+		}
 	}
 	fail := func(err error) (int, bool) { fmt.Fprintln(os.Stderr, "hl sim:", err); return 1, true }
 	nums := func(n int) ([]float64, bool) {
@@ -64,7 +71,7 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		for _, d := range devices {
 			state := "off"
 			if i := slices.IndexFunc(holds, func(b *sim.Booted) bool { return b.On(d) }); i >= 0 {
-				state = "in use by " + holds[i].Agent
+				state = "in use by " + holds[i].Holder()
 			} else if d.Booted {
 				state = "running"
 			}
@@ -81,6 +88,14 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		if len(p.pos) != 1 {
 			return 0, false
 		}
+		var wait time.Duration
+		if s, ok := p.opt("--wait"); ok {
+			var err error
+			if wait, err = time.ParseDuration(s); err != nil || wait <= 0 {
+				argProblem = "--wait takes a span such as 10m, not " + s
+				return 0, false
+			}
+		}
 		d, err := e.Find(p.pos[0])
 		if err != nil {
 			return fail(err)
@@ -91,7 +106,7 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 				return fail(err)
 			}
 		}
-		b, err := e.Boot(agent, d.ID)
+		b, err := e.BootWait(agent, d.ID, wait)
 		if err != nil {
 			if shown && e.Cast(agent) == nil {
 				_ = screenAct(c, sim.Source, "close", nil)
@@ -101,7 +116,11 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		if shown {
 			_ = screenAct(c, sim.Source, "read", nil) // the view names the device now booted
 		}
-		fmt.Printf("booted %s (%s); it stays across a restart and shuts down when you stop, or hl sim shutdown\n", b.Name, b.Platform)
+		if b.Job > 0 {
+			fmt.Printf("booted %s (%s); it is held until this job ends, or hl sim shutdown\n", b.Name, b.Platform)
+		} else {
+			fmt.Printf("booted %s (%s); it stays across a restart and shuts down when you stop, or hl sim shutdown\n", b.Name, b.Platform)
+		}
 		return 0, true
 	}
 	want, _ := p.opt("--device")

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/shrink"
+	"github.com/handline/handline/go/kit/peer"
 )
 
 // Device is a device that could be booted.
@@ -35,20 +36,47 @@ type Booted struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Agent    string `json:"agent"`
-	Adopted  bool   `json:"adopted,omitempty"` // it was running before: left running when the agent stops
-	Port     int    `json:"port,omitempty"`    // the iOS driver's port
-	Serve    int    `json:"serve,omitempty"`   // the process running the iOS driver
-	Serial   string `json:"serial,omitempty"`  // the adb serial
-	App      string `json:"app,omitempty"`     // the app last launched: the one `tree` and taps are read in
-	Booting  int    `json:"booting,omitempty"` // the hl process still booting it: the hold is a claim until then
+	Adopted  bool   `json:"adopted,omitempty"`   // it was running before: left running when the agent stops
+	Port     int    `json:"port,omitempty"`      // the iOS driver's port
+	Serve    int    `json:"serve,omitempty"`     // the process running the iOS driver
+	Serial   string `json:"serial,omitempty"`    // the adb serial
+	App      string `json:"app,omitempty"`       // the app last launched: the one `tree` and taps are read in
+	Booting  int    `json:"booting,omitempty"`   // the hl process still booting it: the hold is a claim until then
+	Job      int    `json:"job,omitempty"`       // the background job it was booted under: the hold ends with that process
+	JobStart string `json:"job_start,omitempty"` // the job's start time, so a reused pid is not taken for it
 	Since    int64  `json:"since"`
 }
+
+// Holder is who holds the device, as hl sim says it: the agent, and "(background)" for a hold made under one of its jobs.
+func (b *Booted) Holder() string {
+	if b.Job > 0 {
+		return b.Agent + " (background)"
+	}
+	return b.Agent
+}
+
+// jobRuns is whether the job b was booted under is still the process running at its pid.
+func (b *Booted) jobRuns() bool {
+	p, ok := peer.Lookup(b.Job)
+	return ok && p.Start == b.JobStart
+}
+
+// InUse is a boot refused because another holder has the device.
+type InUse struct {
+	Name   string
+	Holder string
+	held   *Booted // nil when the hold could not be read
+}
+
+func (e *InUse) Error() string { return e.Name + " is in use by " + e.Holder }
 
 // Env is where this runs and what it calls.
 type Env struct {
 	Home string
 	// Run runs a program and gives back its output, stdout and stderr together; nil is exec. It is how tests stand in for Xcode and adb.
 	Run func(name string, args ...string) ([]byte, error)
+	// Job is the pid of the background job (hl detach) this runs under, 0 for none: a boot under it is held until the job ends.
+	Job int
 }
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {
@@ -105,9 +133,9 @@ func (e *Env) claim(b *Booted) error {
 		var held Booted
 		data, _ := os.ReadFile(e.statePath(b.Platform, b.ID))
 		if json.Unmarshal(data, &held) != nil || held.Agent == "" {
-			held.Agent = "another agent"
+			return &InUse{Name: b.Name, Holder: "another agent"}
 		}
-		return fmt.Errorf("%s is in use by %s", b.Name, held.Agent)
+		return &InUse{Name: b.Name, Holder: held.Holder(), held: &held}
 	}
 	if err != nil {
 		return err
@@ -138,18 +166,27 @@ func (e *Env) forget(b *Booted) { _ = os.Remove(e.statePath(b.Platform, b.ID)) }
 func (e *Env) forgetStale(b *Booted) {
 	var now Booted
 	data, err := os.ReadFile(e.statePath(b.Platform, b.ID))
-	if err == nil && json.Unmarshal(data, &now) == nil && now.Agent == b.Agent && now.Since == b.Since && now.Booting == b.Booting {
+	if err == nil && json.Unmarshal(data, &now) == nil && now.Agent == b.Agent && now.Since == b.Since && now.Booting == b.Booting &&
+		now.Job == b.Job {
 		e.forget(b)
 	}
 }
 
-// All is every device in use, by name.
+// All is every device in use, by name. A hold made under a background job that has ended is let go here, its device shut down unless it
+// was running before.
 func (e *Env) All() []*Booted {
 	files, _ := filepath.Glob(e.dir("devices", "*.json"))
 	var out []*Booted
 	for _, f := range files {
 		var b Booted
 		if data, err := os.ReadFile(f); err == nil && json.Unmarshal(data, &b) == nil && b.ID != "" {
+			if b.Job > 0 && !b.jobRuns() {
+				if !b.Adopted {
+					_ = e.backend(b.Platform).shutdown(&b)
+				}
+				e.forgetStale(&b)
+				continue
+			}
 			out = append(out, &b)
 		}
 	}
@@ -163,7 +200,7 @@ func (e *Env) Pick(agent, want string) (*Booted, error) {
 	for _, b := range e.All() {
 		if want != "" && (b.ID == want || b.Name == want || b.Serial == want) {
 			if b.booting() {
-				return nil, fmt.Errorf("%s is still booting for %s", b.Name, b.Agent)
+				return nil, fmt.Errorf("%s is still booting for %s", b.Name, b.Holder())
 			}
 			return b, nil
 		}
@@ -187,10 +224,10 @@ func (e *Env) Pick(agent, want string) (*Booted, error) {
 }
 
 // Reap shuts down the devices agent booted; one that was running before it came is left as it was, and one watched says a person is
-// looking at stays held.
+// looking at, or one held by a job of the agent's still running, stays held.
 func (e *Env) Reap(agent string, watched func(*Booted) bool) {
 	for _, b := range e.All() {
-		if b.Agent != agent || b.booting() || (watched != nil && watched(b)) {
+		if b.Agent != agent || b.booting() || b.Job > 0 || (watched != nil && watched(b)) {
 			continue
 		}
 		_ = e.Shutdown(b)
@@ -253,7 +290,8 @@ func (b *Booted) On(d Device) bool {
 	return d.ID == b.ID || (b.Serial != "" && d.ID == b.Serial && (d.Name == b.Name || d.Name == d.ID))
 }
 
-// Boot starts the device named want (a name or an id) for agent and waits until an app can be driven on it.
+// Boot starts the device named want (a name or an id) for agent, under e.Job when that is set, and waits until an app can be driven on
+// it.
 func (e *Env) Boot(agent, want string) (*Booted, error) {
 	d, err := e.Find(want)
 	if err != nil {
@@ -266,14 +304,22 @@ func (e *Env) Boot(agent, want string) (*Booted, error) {
 				e.forgetStale(b)
 				continue
 			case b.Agent != agent:
-				return nil, fmt.Errorf("%s is in use by %s", b.Name, b.Agent)
+				return nil, &InUse{Name: b.Name, Holder: b.Holder(), held: b}
 			case b.Booting != 0:
 				return nil, fmt.Errorf("%s is still booting for you", b.Name)
 			}
 			return b, nil
 		}
 	}
-	claim := &Booted{Platform: d.Platform, ID: d.ID, Name: d.Name, Agent: agent, Adopted: d.Booted, Booting: os.Getpid(), Since: time.Now().Unix()}
+	var job int
+	var jobStart string
+	if e.Job > 0 {
+		if p, ok := peer.Lookup(e.Job); ok {
+			job, jobStart = e.Job, p.Start
+		}
+	}
+	claim := &Booted{Platform: d.Platform, ID: d.ID, Name: d.Name, Agent: agent, Adopted: d.Booted, Booting: os.Getpid(), Job: job,
+		JobStart: jobStart, Since: time.Now().Unix()}
 	if err := e.claim(claim); err != nil {
 		return nil, err
 	}
@@ -282,7 +328,7 @@ func (e *Env) Boot(agent, want string) (*Booted, error) {
 		e.forget(claim)
 		return nil, err
 	}
-	b.Since = time.Now().Unix()
+	b.Job, b.JobStart, b.Since = job, jobStart, time.Now().Unix()
 	if err := e.save(b); err != nil {
 		_ = e.backend(b.Platform).shutdown(b)
 		e.forget(claim)
