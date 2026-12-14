@@ -113,6 +113,8 @@ export interface OfferInput {
   link?: string;
   address?: string;
   code?: string;
+  /** The person's name, for an invite link. */
+  name?: string;
 }
 
 /** What a signed-in master's link adds for a device elsewhere: its public key (nk), a one-time relay ticket (tk), and the account server

@@ -258,7 +258,17 @@ export interface ShellApi {
     link?: string;
     address?: string;
     code?: string;
+    /** The person's name, for an invite link. */
+    name?: string;
   }): Promise<({ ok: true } & ShellCluster) | Fail<'bad_request' | 'cannot_join'>>;
+  /** An invite link's sign-in on the engine home it gets: the account's email kept there already, else with `provider` a new sign-in in
+   * the system browser; '' with no provider and none kept. */
+  inviteSignIn?(a: {
+    link: string;
+    provider?: 'google' | 'github';
+  }): Promise<{ ok: true; email: string } | Fail<'bad_request' | 'cannot_sign_in'>>;
+  /** Drops an invite signed in for but not joined: the sign-in this Mac kept for it goes. */
+  inviteDecline?(link: string): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_decline'>>;
   /** Leaves a joined cluster: Off there first (its agents here hand over), this Mac's device revoked, its engine stopped and removed.
    * Refused while this Mac is that cluster's master. */
   leaveCluster?(id: string): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_leave'>>;

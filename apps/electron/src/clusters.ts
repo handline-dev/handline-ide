@@ -11,6 +11,8 @@ import { nodeIdOf, type Joined } from '#src/joined.ts';
 import type { Cmd } from '#src/owner.ts';
 import type { OwnJoin } from '#src/own-join.ts';
 import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
+import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
+import type { Provider } from '#src/browser-signin.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
 export interface Engine {
@@ -32,8 +34,12 @@ export interface ClusterDeps {
   file: Pick<SettingsFile, 'read' | 'write'>;
   /** The node of the master a join link reaches, as its hello names it; '' when it does not answer or names none. */
   masterNode(link: string): Promise<string>;
-  /** `hl device join <link>` on an engine's home; rejects with hl's reason. */
-  join(link: string, home: string): Promise<void>;
+  /** `hl device join <link>` on an engine's home, an invite's with the person's `name`; rejects with hl's reason. */
+  join(link: string, home: string, name?: string): Promise<void>;
+  /** `hl device join <invite> --sign-in-only` on an engine's home, with the browser's `code` for a new sign-in: the account's email. */
+  signIn(link: string, home: string, code?: string): Promise<string>;
+  /** The one-time code a browser sign-in at `server` with `provider` gives (browser-signin.ts). */
+  browserCode(server: string, provider: Provider): Promise<string>;
   /** What the engine's home joined (joined.ts joinedOf), or, made that cluster's master, itself at its port; null for neither. */
   joined(home: string, port: number | undefined): Joined | null;
   /** The engine's protected store, removed with its home on Leave. */
@@ -86,6 +92,8 @@ export class Clusters {
   /** What app.json says in each home, as written last. */
   private said = new Map<string, string>();
   private joining: Promise<unknown> = Promise.resolve();
+  /** The invite sign-ins under way, by cluster id. */
+  private signingIn = new Map<string, Promise<string>>();
   private d: ClusterDeps;
   constructor(d: ClusterDeps) {
     this.d = d;
@@ -164,7 +172,71 @@ export class Clusters {
     return run;
   }
 
+  /** An invite's sign-in, on the engine home its ticket names: the email kept there already, else with `provider` a new browser
+   * sign-in kept there; '' with no provider and none kept. A home whose sign-in fails is removed, so a home there is signed in. */
+  signInInvite(link: string, provider?: Provider): Promise<string> {
+    const i = inviteOf(link);
+    if (!i) return Promise.reject(new Error('not an invite link'));
+    const id = inviteId(i);
+    const running = this.signingIn.get(id); // a second press, or the sheet opened again, waits on the sign-in already asked
+    if (running) return running;
+    const run = this.signInNow(link, i, provider).finally(() => this.signingIn.delete(id));
+    this.signingIn.set(id, run);
+    return run;
+  }
+
+  /** An invite declined after its sign-in: the home the sign-in made goes, unless this Mac joined with it. */
+  async declineInvite(link: string): Promise<void> {
+    const i = inviteOf(link);
+    if (!i) throw new Error('not an invite link');
+    const id = inviteId(i);
+    await this.signingIn.get(id)?.catch(() => undefined);
+    await this.joining; // a join under way keeps its home
+    if (this.live.has(id)) return;
+    const home = engineHome(this.d.home, id);
+    if (fs.existsSync(home)) this.remove(home);
+  }
+
+  private async signInNow(link: string, i: Invite, provider?: Provider): Promise<string> {
+    const home = engineHome(this.d.home, inviteId(i));
+    if (this.live.has(inviteId(i))) throw new Error('This Mac is already in that cluster');
+    if (fs.existsSync(home)) {
+      try {
+        return await this.d.signIn(link, home);
+      } catch (e) {
+        if (!provider) throw e;
+        this.remove(home); // a kept sign-in that no longer works gives way to a new one
+      }
+    }
+    if (!provider) return '';
+    const code = await this.d.browserCode(i.server, provider);
+    fs.mkdirSync(home, { recursive: true });
+    try {
+      return await this.d.signIn(link, home, code);
+    } catch (e) {
+      this.remove(home);
+      throw e;
+    }
+  }
+
+  /** Joins an invite's cluster as `name` on the home its sign-in made: never this Mac's own home, which keeps its board. */
+  private async joinInvite(link: string, i: Invite, name: string): Promise<ShellCluster> {
+    const id = inviteId(i);
+    const home = engineHome(this.d.home, id);
+    if (this.live.has(id)) throw new Error('This Mac is already in that cluster');
+    if (!fs.existsSync(home)) throw new Error('Sign in first');
+    if (!name) throw new Error('Name needed');
+    const port = await this.d.port();
+    await this.d.join(link, home, name);
+    const j = this.d.joined(home, port);
+    if (!j) throw new Error('the join kept no credential');
+    this.keep([...this.kept(), { id, name: '', port }]);
+    return this.run({ id, home, port, joined: j });
+  }
+
   private async joinNow(i: OfferInput): Promise<ShellCluster> {
+    const invite = inviteOf(i.link ?? '');
+    if (invite) return this.joinInvite(i.link!, invite, i.name?.trim() ?? '');
     const link = joinLink(i); // a bad link throws before anything is made
     const node = await this.d.masterNode(link);
     const own = this.d.own?.joined();

@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { ClusterCalls, CHANNELS } from '#src/bridge.ts';
@@ -21,24 +21,40 @@ import { protectedDir } from '#src/pair.ts';
 import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/joined.ts';
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { keepMachines } from '#src/preview.ts';
+import { browserSignIn } from '#src/browser-signin.ts';
+import { signedInAs } from '#src/invite.ts';
 
-/** `hl device join <link>` on an engine's home, the one way a machine joins a master; rejects with what hl said. */
-const hlJoin = (hl: string, link: string, home: string): Promise<void> =>
+/** `hl device join <link> [args]` on an engine's home, the one way a machine joins a master: what it printed; rejects with what hl said. */
+const hlDeviceJoin = (hl: string, at: { link: string; home: string }, args: string[]): Promise<string> =>
   new Promise((resolve, reject) =>
-    execFile(hl, ['device', 'join', link], { env: engineEnv(home), timeout: 30_000, encoding: 'utf8' }, (err, _out, errOut) =>
-      err
-        ? reject(
-            new Error(
-              (errOut || err.message)
-                .trim()
-                .split('\n')
-                .pop()!
-                .replace(/^join refused: /, ''),
-            ),
-          )
-        : resolve(),
+    execFile(
+      hl,
+      ['device', 'join', at.link, ...args],
+      { env: engineEnv(at.home), timeout: 30_000, encoding: 'utf8' },
+      (err, out, errOut) =>
+        err
+          ? reject(
+              new Error(
+                (errOut || err.message)
+                  .trim()
+                  .split('\n')
+                  .pop()!
+                  .replace(/^(?:join|sign-in) refused: /, ''),
+              ),
+            )
+          : resolve(out),
     ),
   );
+
+/** hl's joins on an engine's home: a link's, an invite's as a named person, and an invite's sign-in alone (the email it printed). */
+const hlJoins = (hl: string) => ({
+  join: (link: string, home: string, name?: string) => hlDeviceJoin(hl, { link, home }, name ? ['--name', name] : []).then(() => undefined),
+  signIn: async (link: string, home: string, code?: string) => {
+    const email = signedInAs(await hlDeviceJoin(hl, { link, home }, ['--sign-in-only', ...(code ? ['--code', code] : [])]));
+    if (!email) throw new Error('the sign-in named no account');
+    return email;
+  },
+});
 
 /** node.promote on an engine's socket, as its founder: the engine starts again as master once it has answered. */
 async function promoteEngine(home: string): Promise<{ number: number; handed_over: boolean }> {
@@ -74,7 +90,8 @@ export function serveClusters(o: {
   /** This Mac's own daemon, for a join that takes its home. */
   own: OwnAround;
 }): { clusters: Clusters; follow: Follow } {
-  const own = ownJoinApp({ home: o.home, join: (link, home) => hlJoin(o.hl, link, home), own: o.own });
+  const hl = hlJoins(o.hl);
+  const own = ownJoinApp({ home: o.home, join: (link, home) => hl.join(link, home), own: o.own });
   const listed = () => [...own.listed(), ...clusters.list()]; // the page's own cluster first, '' when its home joined one
   const clusters: Clusters = new Clusters({
     own,
@@ -84,7 +101,9 @@ export function serveClusters(o: {
       const u = new URL(link);
       return masterNodeAt(u.searchParams.get('host') ?? '', u.searchParams.get('fp') ?? '');
     },
-    join: (link, home) => hlJoin(o.hl, link, home),
+    join: hl.join,
+    signIn: hl.signIn,
+    browserCode: (server, provider) => browserSignIn({ server, provider, open: (url) => shell.openExternal(url) }),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),
     removed: (home) => removedOf(os.homedir(), home),
@@ -123,6 +142,13 @@ export function serveClusters(o: {
             o.send(fakes);
             return c;
           },
+          // The fake sign-in answers as a browser sign-in would, after a moment; a fresh sheet starts signed out.
+          signIn: async (_link, provider) => {
+            if (!provider) return '';
+            await new Promise((r) => setTimeout(r, 600));
+            return 'mina.k@example.com';
+          },
+          decline: async () => {},
           leave: async (id) => {
             fakes = fakes.filter((c) => c.id !== id);
             o.send(fakes);
@@ -132,12 +158,16 @@ export function serveClusters(o: {
       : {
           list: listed,
           join: (i) => clusters.join(i),
+          signIn: (link, provider) => clusters.signInInvite(link, provider),
+          decline: (link) => clusters.declineInvite(link),
           leave: (id) => clusters.leave(id),
           promote: (id) => clusters.promote(id),
         },
   );
   ipcMain.handle(CHANNELS.clusters, (e) => calls.list(e));
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
+  ipcMain.handle(CHANNELS.inviteSignIn, (e, arg) => calls.signIn(e, arg));
+  ipcMain.handle(CHANNELS.inviteDecline, (e, arg) => calls.decline(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));
   ipcMain.handle(CHANNELS.promoteCluster, (e, arg) => calls.promote(e, arg));
   setInterval(() => void clusters.dropRemoved(), REMOVED_MS).unref();
