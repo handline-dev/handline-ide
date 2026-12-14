@@ -24,6 +24,7 @@ type Master struct {
 	Node        string `json:"node,omitempty"`
 	Number      int64  `json:"number,omitempty"`
 	Version     string `json:"version,omitempty"` // the master's Handline version as its last hello said: a kept build of it runs at start
+	Cluster     string `json:"cluster,omitempty"` // the cluster's name as the master's last heartbeat answer said
 	// Keys are the cluster's owner machines' public keys (base64url X25519), any of which this machine takes as its master over the relay.
 	Keys []string `json:"keys,omitempty"`
 }
@@ -64,12 +65,13 @@ func Forget(home string) error { return protected.New(home).Delete(ns, name) }
 // removedName is the mark a runner leaves once its master no longer knows its device.
 const removedName = "removed"
 
-// Removed is that mark: when, the master that refused the device, and the worktrees whose work could not be pushed, which the app that
-// keeps the home leaves on disk.
+// Removed is that mark: when, the master that refused the device, the cluster's name ("" when its master never said one), and the
+// worktrees whose work could not be pushed, which the app that keeps the home leaves on disk.
 type Removed struct {
-	At     int64    `json:"at"`
-	Master string   `json:"master"`
-	Kept   []string `json:"kept,omitempty"`
+	At      int64    `json:"at"`
+	Master  string   `json:"master"`
+	Cluster string   `json:"cluster,omitempty"`
+	Kept    []string `json:"kept,omitempty"`
 }
 
 // MarkRemoved leaves r as home's mark that its master no longer knows its device.
@@ -79,6 +81,13 @@ func MarkRemoved(home string, r Removed) error {
 		return err
 	}
 	return protected.New(home).Put(ns, removedName, string(b))
+}
+
+// RemovedOf is home's removed mark; false when it has none.
+func RemovedOf(home string) (Removed, bool) {
+	raw, ok := protected.New(home).Get(ns, removedName)
+	var r Removed
+	return r, ok && json.Unmarshal([]byte(raw), &r) == nil
 }
 
 // ClearRemoved drops that mark: the master knows the device again.

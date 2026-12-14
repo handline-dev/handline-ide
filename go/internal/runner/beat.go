@@ -56,6 +56,7 @@ func (r *Runner) SendBeat() error {
 		r.keepDoors(doors)
 	}
 	r.keepAppUpdate(got["app_update"])
+	r.keepCluster(got["cluster"])
 	if raw, ok := got["build"]; ok {
 		var o BuildOffer
 		if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &o) == nil {
@@ -71,6 +72,26 @@ func (r *Runner) SendBeat() error {
 		}
 	}
 	return nil
+}
+
+// keepCluster keeps the cluster's name a heartbeat's answer said with the master, for the removed mark; an answer naming none changes
+// nothing.
+func (r *Runner) keepCluster(raw any) {
+	name, _ := raw.(string)
+	r.mu.Lock()
+	if name == "" || r.cfg.Master.Cluster == name {
+		r.mu.Unlock()
+		return
+	}
+	r.cfg.Master.Cluster = name
+	token := r.cfg.Master.Token
+	r.mu.Unlock()
+	if m, ok := joined.Of(r.cfg.Home); ok && m.Token == token { // a join again in place since keeps its own credential
+		m.Cluster = name
+		if err := joined.Keep(r.cfg.Home, m); err != nil {
+			r.cfg.Log("runner: the cluster's name was not kept: %v", err)
+		}
+	}
 }
 
 // keepFolders keeps the workspace folders a heartbeat's answer listed, whose origins the next heartbeats carry; an answer naming none

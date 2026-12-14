@@ -195,7 +195,7 @@ func (d *Daemon) pollSignIn(c *accountsrv.Client, dc accountsrv.DeviceCode, pub 
 // keepGrant keeps a finished sign-in and opens the relay door.
 func (d *Daemon) keepGrant(g accountsrv.Grant) error {
 	k := accountsrv.Kept{Server: d.accountServer(), Cluster: g.Cluster, Device: g.Device.ID, Key: g.Device.Key, Owner: g.Device.Owner,
-		Email: g.Account.Email}
+		Email: g.Account.Email, Own: true}
 	if err := accountsrv.Save(d.cfg.Home, k); err != nil {
 		return err
 	}

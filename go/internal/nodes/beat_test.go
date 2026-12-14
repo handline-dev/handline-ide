@@ -562,3 +562,15 @@ func TestARunnersLinkIsDirectUnlessOverTheRelay(t *testing.T) {
 		}
 	}
 }
+
+// A heartbeat's answer names the cluster, so a runner removed later can say from which.
+func TestAHeartbeatNamesTheCluster(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO meta(name, value, updated) VALUES('cluster_name', 'Blue Harbor', 0)")
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	reply, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()})
+	if name, _ := reply.(map[string]any)["cluster"].(string); err != nil || name != "Blue Harbor" {
+		t.Fatalf("the answer %v %v", reply, err)
+	}
+}

@@ -2235,6 +2235,10 @@
        },
        "description": "The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins)."
       },
+      "cluster": {
+       "type": "string",
+       "description": "The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it."
+      },
       "app_update": {
        "type": "object",
        "description": "To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it); install, when the app runs an older one: now (its row's Update, device.update, or a cluster update on that release), idle (Auto on the owner's Mac with node_build_auto on, once no Handline window is open there), or none (it waits for an Update); newer, the version the master's own Update installs, which a person's Update on that Mac asks of the master (devices.update_all); updating, the version a cluster update under way takes every machine to, '' for none: the app shows its update under way until it runs it. The app starts again on it; sessions there go on."

@@ -12,7 +12,7 @@ import (
 // The master reaches the terminals agents run in through term.Machines, which sends a runner's handle to that runner. These are the
 // calls that reach this machine's terminal host around it, and why each may: file (under go/) and a fragment of the line.
 var hostAllowed = []struct{ file, line, why string }{
-	{"cmd/handlined/main.go", "agenthost.Current(home).(runner.Terminals)", "a runner's own host, which the master drives"},
+	{"cmd/handlined/runner.go", "agenthost.Current(home).(runner.Terminals)", "a runner's own host, which the master drives"},
 	{"cmd/hl/launch.go", "agenthost.Current(c.Home)", "hl launch runs in the terminal it launches in"},
 	{"internal/termchan/rpc.go", `[]string{"tmux", "-C"}`, "this machine's control client: a runner's bytes are relayed over its link"},
 	{"internal/daemon/startserve.go", "local = agenthost.Current(cfg.Home)", "the Local of the terminal channel's term.Machines"},

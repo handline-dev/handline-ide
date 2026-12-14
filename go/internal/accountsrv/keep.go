@@ -25,6 +25,7 @@ type Kept struct {
 	Key     string `json:"key"`
 	Owner   bool   `json:"owner"`
 	Email   string `json:"email,omitempty"` // the account's, on the machine that signed in
+	Own     bool   `json:"own,omitempty"`   // this home signed in as a master: not a place a cluster it joined gave it
 }
 
 // Load is home's grant; false when it has none.

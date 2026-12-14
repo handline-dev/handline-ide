@@ -43,8 +43,8 @@ func SetBoardAside(home, file string, now time.Time) error {
 	aside := filepath.Join(filepath.Dir(file), "db.set-aside-"+strconv.FormatInt(now.Unix(), 10)+".sqlite")
 	v, recorded := joined.BoardOf(home)
 	switch kept := filepath.Join(filepath.Dir(file), v); {
-	case recorded && asideName(v) && sameFile(file, kept): // set aside before a start cut off: only the board's own name goes
-	case recorded && (v == joined.OwnBoard || asideName(v) && !exists(kept)): // the home's own board, recorded before it moves
+	case recorded && joined.AsideName(v) && sameFile(file, kept): // set aside before a start cut off: only the board's own name goes
+	case recorded && (v == joined.OwnBoard || joined.AsideName(v) && !exists(kept)): // the home's own board, recorded before it moves
 		if err := joined.KeepBoard(home, filepath.Base(aside)); err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func PutBoardBack(home, file string, log func(string, ...any)) error {
 		return nil
 	}
 	aside := filepath.Join(filepath.Dir(file), v)
-	if !asideName(v) {
+	if !joined.AsideName(v) {
 		log("board: this home joined with no board of its own set aside: nothing to put back")
 		return joined.ForgetBoard(home)
 	}
@@ -112,12 +112,6 @@ func PutBoardBack(home, file string, log func(string, ...any)) error {
 	}
 	log("board: this home left its master: the board it set aside, %s, is back", v)
 	return joined.ForgetBoard(home)
-}
-
-// asideName is whether v names a board SetBoardAside set aside: a file next to the board, never the board itself.
-func asideName(v string) bool {
-	ok, _ := filepath.Match("db.set-aside-*.sqlite", v)
-	return ok && filepath.Base(v) == v
 }
 
 func exists(file string) bool {
