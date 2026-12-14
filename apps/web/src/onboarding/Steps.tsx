@@ -53,7 +53,7 @@ export function AiStep() {
         ? { label: 'Install Claude Code', busy: install.running, onClick: install.start }
         : { label: 'Sign in', busy: ai.busy || row?.state === 'logging_in', onClick: () => void logIn() };
   return (
-    <StepView title="Sign in to Claude" primary={primary}>
+    <StepView title="Log in to Claude" primary={primary}>
       {ai.loading && <Spinner size={16} className="text-muted" />}
       {row && (ready || found || row.state === 'logging_in') && (
         <Choice

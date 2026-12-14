@@ -53,7 +53,7 @@ export function ArrangeBar({
           Editing
         </span>
         <span className="text-xs whitespace-nowrap text-muted">
-          Desks {desksOf(layout)} · People {people}
+          Desks {desksOf(layout)} · Agents {people}
         </span>
       </InBar>
       <InBar side="right">

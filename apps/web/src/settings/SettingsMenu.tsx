@@ -14,9 +14,9 @@ const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   general: { word: 'General', icon: <Monitor size={14} /> },
   notifications: { word: 'Notifications', icon: <Bell size={14} /> },
   onboarding: { word: 'Onboarding', icon: <ListChecks size={14} /> },
-  devices: { word: 'Cluster', icon: <Server size={14} /> },
+  devices: { word: 'Devices', icon: <Server size={14} /> },
   people: { word: 'People', icon: <UsersRound size={14} /> },
-  accounts: { word: 'Accounts', icon: <KeyRound size={14} /> },
+  accounts: { word: 'AI accounts', icon: <KeyRound size={14} /> },
   projects: { word: 'Folders', icon: <FolderGit2 size={14} /> },
   agents: { word: 'Agent defaults', icon: <Bot size={14} /> },
 };

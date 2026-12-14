@@ -38,6 +38,10 @@ const inviteFacts = (link: string) => {
   };
 };
 
+/** What the join does: a person invite joins its cluster; a pairing link, which does not carry its cluster's name, adds this Mac. */
+const titleOf = (link: string, step: number, cluster: string | null) =>
+  step > 0 && cluster ? `Join ${cluster}` : link.trim() && !isInvite(link) ? 'Add this Mac to a cluster' : 'Join with a link';
+
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
     close();
@@ -81,7 +85,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   };
   return (
     <StepModal
-      title={step > 0 && facts.cluster ? `Join ${facts.cluster}` : 'Join with a link'}
+      title={titleOf(link, step, facts.cluster)}
       description={step > 0 && facts.line ? facts.line : undefined}
       size="md"
       onClose={close}

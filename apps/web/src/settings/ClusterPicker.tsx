@@ -55,7 +55,7 @@ function Name({ cluster }: { cluster?: Joined }) {
   return cluster ? (
     <JoinedName cluster={cluster} name={said} />
   ) : (
-    <Shown name={said?.name || 'This Mac'} machines={said?.machines ?? 1} off={false} />
+    <Shown name={said?.name ?? ''} machines={said?.machines ?? 1} off={false} />
   );
 }
 

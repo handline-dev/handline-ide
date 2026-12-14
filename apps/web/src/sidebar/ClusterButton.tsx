@@ -70,7 +70,7 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
 /** A cluster this Mac joined: `id` '' for the one its own home joined, whose board this is. */
 function JoinedRow({ id, cluster, open }: { id: string; cluster?: Joined; open: () => void }) {
   const said = useClusterName();
-  const name = said?.name || cluster?.name || 'Cluster';
+  const name = said?.name || cluster?.name || '';
   const on = useOnline(cluster);
   const Icon = !on ? TriangleAlert : (said?.machines ?? 1) > 1 ? Network : Laptop;
   return (
