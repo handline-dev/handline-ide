@@ -11,7 +11,7 @@ import (
 )
 
 // EventFor is an event as person reads it (stream Hub.Render): a task's or an agent's row with the fields that differ by person read for
-// them. Any other event is nil, read as logged.
+// them, and an event with a prompt with the choices they can take. Any other event is nil, read as logged.
 func (e *Env) EventFor(person string, ev *stream.Event) *stream.Event {
 	shown := e.seatEventAsAgent(person, ev)
 	in := ev
@@ -28,6 +28,9 @@ func (e *Env) EventFor(person string, ev *stream.Event) *stream.Event {
 		if ev.Agent != nil {
 			mine = e.agentEventFor(person, in, *ev.Agent)
 		}
+	}
+	if mine == nil {
+		mine = e.promptEventFor(person, in)
 	}
 	if mine != nil {
 		return mine

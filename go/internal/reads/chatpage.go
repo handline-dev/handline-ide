@@ -162,7 +162,11 @@ func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any
 		return nil, err
 	}
 	for _, b := range blocks {
-		items = append(items, promptItemOf(agent, b))
+		item, err := e.promptItemFor(agent, b)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
 	}
 	starts, err := chatStarts(e.DB, "agent = ? AND ts >= ? AND ts < ?", agent, from, to)
 	if err != nil {
