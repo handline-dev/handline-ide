@@ -1,6 +1,7 @@
 /* Every colour, space and radius is a variable from @handline/tokens (injected in main.tsx). Lines and space separate; nothing floats. */
 :root {
   --page: 680px;
+  --film: 960px;
 }
 * {
   box-sizing: border-box;
@@ -128,6 +129,27 @@ h1 {
 }
 .menu-hint,
 .note {
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+}
+
+/* The film is wider than the text, centred on the page, so the Town's people stay big enough to read. */
+.film {
+  --w: min(var(--film), 100vw - 2 * var(--sp-4));
+  width: var(--w);
+  margin: 56px 0 0 calc((100% - var(--w)) / 2);
+}
+.film video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1280 / 792;
+  outline: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--bg-1);
+}
+.film figcaption {
+  margin-top: var(--sp-3);
+  text-align: center;
   color: var(--ink-3);
   font-size: var(--fs-md);
 }
