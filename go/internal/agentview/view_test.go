@@ -548,6 +548,29 @@ func TestANoteWaitThatEndedWithItsSessionDoesNotHoldTheNextOneToItsTimeOrKind(t 
 	}
 }
 
+// An agent that answered the ask for its note is closed as idle before its handoff goes on; the mark stays for its wake.
+func TestANoteWaitWhoseSessionWasClosedShowsNoHandoff(t *testing.T) {
+	r := newRig(t, "a")
+	r.state(t, "a", states.Idle, "")
+	if err := db.MarkNoteWait(r.env.Q, "a", "context", 4990); err != nil {
+		t.Fatal(err)
+	}
+	r.env.RefreshOne("a")
+	if h, _ := r.stored(t, "a")["handoff"].(map[string]any); h["phase"] != "writing" {
+		t.Fatalf("open: %v", h)
+	}
+	if err := db.SetClosed(r.env.Q, "a", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	r.env.RefreshOne("a")
+	if h := r.stored(t, "a")["handoff"]; h != nil {
+		t.Fatalf("closed: %v", h)
+	}
+	if _, owed, _ := db.CloseOwedHandoff(r.env.Q, "a", 5000, 5000); !owed {
+		t.Fatal("the mark its wake starts fresh by is gone")
+	}
+}
+
 func TestALaunchReadsStartingFromWhatIsRecordedUntilItsSessionsFirstHook(t *testing.T) {
 	r := newRig(t, "new", "busy")
 	r.state(t, "new", states.Idle, "")
