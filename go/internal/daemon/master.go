@@ -174,8 +174,6 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	p, ok := joined.PromotionOf(home)
 	if !ok {
 		return nil
-	} else if p.Applied { // kept by a version that told the old master from here
-		return joined.DropPromotion(home)
 	}
 	tx, err := db.Begin()
 	if err != nil {

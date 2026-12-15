@@ -11,12 +11,10 @@ import (
 )
 
 // Promotion is what a runner made the master (node.promote) leaves for the master it starts as: the master number it takes, and the
-// node that was master, whose sessions the board still has as its own. Applied is read only from a file an earlier version kept after
-// its first start wrote it into the board.
+// node that was master, whose sessions the board still has as its own.
 type Promotion struct {
-	Number  int64  `json:"number"`
-	From    string `json:"from,omitempty"`
-	Applied bool   `json:"applied,omitempty"`
+	Number int64  `json:"number"`
+	From   string `json:"from,omitempty"`
 }
 
 // PromotionFile is where a home keeps its Promotion until its first start as master writes it into the board.
