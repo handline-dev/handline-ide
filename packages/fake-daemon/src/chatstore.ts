@@ -11,6 +11,16 @@ import { hiredFrom } from '#src/tempview.ts';
 
 const isPerson = (k: string) => k === FOUNDER || PEOPLE.some((p) => p.key === k);
 
+const PARENT_WORDS = 300;
+
+/** The person whose own chat with an agent the message is part of, as the daemon's chatPerson; '' for any other message. */
+function chatPerson(m: ChatMessage): string {
+  // The owner goes by two keys here, and a person an owner invited by theirs (FakePeople), p2 on.
+  const person = (k: string) => (isPerson(k) ? OWNER : /^p\d+$/.test(k) ? k : '');
+  const [from, to] = [person(m.from), person(m.to)];
+  return (m.kind === 'message' || m.kind === 'say') && !from !== !to ? from || to : '';
+}
+
 export type Emit = (
   type: 'chat.message' | 'chat.message_removed' | 'chat.transcript' | 'chat.working',
   agent: string,
@@ -108,7 +118,15 @@ export class ChatStore {
     for (const m of this.messages) if (m.parts) m.parts = m.parts.map(mark);
   }
   protected view({ agent: _agent, ...m }: ChatMessage & { agent: string }): ChatMessage {
-    return { ...m, tasks: [...m.tasks] };
+    const words = this.parentWords(m);
+    return { ...m, tasks: [...m.tasks], ...(words ? { parent_text: words } : {}) };
+  }
+  /** The first words of the message's parent; none of a person's chat with an agent on a message outside that chat. */
+  private parentWords(m: ChatMessage): string {
+    const parent = m.parent == null ? undefined : this.messages.find((x) => x.id === m.parent);
+    if (!parent) return '';
+    const person = chatPerson(parent);
+    return person && person !== chatPerson(m) ? '' : [...parent.body].slice(0, PARENT_WORDS).join('');
   }
 
   /** Queues a scripted step, run by a later tick. */
