@@ -89,12 +89,14 @@ type BeatAccount struct {
 	MasterLogin bool `json:"master_login,omitempty"`
 }
 
-// BeatReading is a usage reading (usage.Reading): how long ago it was read, by this machine's clock (the master's may differ), and each
-// window's percent used and reset, and its extra usage; Extra nil is unknown.
+// BeatReading is a usage reading (usage.Reading): how long ago it was read and, where the vendor's CLI keeps its figures in its own
+// files, how long ago the vendor gave them (nil for another), by this machine's clock (the master's may differ), each window's percent
+// used and reset, and its extra usage; Extra nil is unknown.
 type BeatReading struct {
-	AgeS    int64        `json:"age_s"`
-	Windows []BeatWindow `json:"windows"`
-	Extra   *BeatExtra   `json:"extra,omitempty"`
+	AgeS     int64        `json:"age_s"`
+	SaidAgeS *int64       `json:"said_age_s,omitempty"`
+	Windows  []BeatWindow `json:"windows"`
+	Extra    *BeatExtra   `json:"extra,omitempty"`
 }
 
 // BeatExtra is a reading's extra usage (usage.Extra); Cap or Spent nil is not named, Currency "" none named.

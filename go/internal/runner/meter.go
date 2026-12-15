@@ -41,7 +41,7 @@ type meters struct {
 	home  string // whose account folders: Config.AccountsHome
 	meter Meter
 	by    map[string]*metered
-	// only is the folders the master's last heartbeat answer named for this machine to read, each account read by one machine; nil when
+	// only is the folders the master's last heartbeat answer named for this machine to read (nodes.Registry.meterFolders); nil when
 	// it named none (an older master): every folder.
 	only []string
 }
@@ -253,7 +253,12 @@ func (r *Runner) reading(name, email string) (*BeatReading, bool) {
 	if m.reading == nil {
 		return nil, m.loginFailed
 	}
-	out := &BeatReading{AgeS: max(0, time.Now().Unix()-m.reading.At)}
+	now := time.Now().Unix()
+	out := &BeatReading{AgeS: max(0, now-m.reading.At)}
+	if m.reading.Said != 0 {
+		said := max(0, now-m.reading.Said)
+		out.SaidAgeS = &said
+	}
 	for _, w := range m.reading.Windows {
 		out.Windows = append(out.Windows, BeatWindow{Minutes: w.Minutes, Pct: w.Pct, Reset: w.Reset})
 	}

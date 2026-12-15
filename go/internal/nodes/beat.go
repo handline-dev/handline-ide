@@ -510,7 +510,8 @@ func (r *Registry) goneAgents(keys []string) []string {
 // meterFolders is the account folders of node's beat b whose usage its runner reads, so each board account is read by one machine: the
 // master reads the ones logged in on it (Polled), and any other is read by the machine up that joined first with it logged in, its login
 // not refused, in its first folder. A folder whose login was refused is still read by its own runner, which is how a new login there is
-// seen. nil, when the machines cannot be read, leaves the runner reading every folder.
+// seen. An account of a vendor whose CLI keeps its limits in its own files (team.LocalLimits) is read by every machine it is logged in
+// on: each has only the figures of the turns taken there. nil, when the machines cannot be read, leaves the runner reading every folder.
 func (r *Registry) meterFolders(node string, b runner.Beat, accounts map[string]string) []string {
 	order, err := team.NodesByJoin(r.DB)
 	if err != nil {
@@ -545,7 +546,7 @@ func (r *Registry) meterFolders(node string, b runner.Beat, accounts map[string]
 		board := accounts[a.Name]
 		switch {
 		case board == "":
-		case a.LoginFailed:
+		case a.LoginFailed, team.LocalLimits(a.Vendor):
 			out = append(out, a.Name)
 		case r.Polled != nil && r.Polled(board):
 		case reader[board] == node && !taken[board]:

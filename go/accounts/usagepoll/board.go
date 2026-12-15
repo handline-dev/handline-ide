@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -40,7 +41,12 @@ func (b *Board) Accounts() []string {
 
 func (b *Board) Status(acct string) *usage.AccountStatus { return b.Env.Read(acct) }
 
+// TurnSince is always true for an account whose limits each machine keeps its own figures of: the reading held may be another machine's,
+// and one read after a turn here does not hold that turn.
 func (b *Board) TurnSince(acct string, at int64) bool {
+	if team.LocalLimits(team.AccountVendor(b.Home, acct)) {
+		return true
+	}
 	last, ok, err := db.LastAccountActivity(b.DB, acct)
 	return err == nil && ok && last >= at
 }

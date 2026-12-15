@@ -104,7 +104,8 @@ func (p *Poller) Wait() { p.inFlight.Wait() }
 // Tick asks at most one account for a reading that succeeds. An account the founder asked to read (AskRead) goes first, then the oldest
 // reading: with one success per tick a fixed order let the accounts early in the list take every slot whenever ticks ran slow, and the
 // rest went unread and were refused work as stale. A failing account keeps its own cursor moving and is backed off exponentially, so it
-// costs less of the tick the longer it keeps failing.
+// costs less of the tick the longer it keeps failing. One read from this machine's own files (Reading.Said) starts no process, so it does
+// not take the tick's one success.
 func (p *Poller) Tick(ctx context.Context) {
 	now := p.now()
 	accts := append([]string(nil), p.State.Accounts()...)
@@ -257,7 +258,7 @@ func (p *Poller) pollAccount(ctx context.Context, acct string, now int64) bool {
 	p.succeeded(acct, now)
 	p.State.Record(r)
 	p.logf("  usage: %s: %s - %s", acct, why, Describe(r))
-	return true
+	return r.Said == 0
 }
 
 // Describe is the reading as one line for a log: each window by length, shortest first, then each model's own.

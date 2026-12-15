@@ -98,3 +98,42 @@ func TestRecordNewerTakesOnlyANewerReading(t *testing.T) {
 		t.Fatalf("held %d", n)
 	}
 }
+
+// Of figures each machine keeps its own of, the ones the vendor gave last stand whatever order the readings come in; older ones only
+// keep them fresh, and a window that ended since is empty.
+func TestTheFiguresGivenLastStand(t *testing.T) {
+	home := t.TempDir()
+	p := paths.StatusFile(home, "cx")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reading := func(at, said int64, short int, reset int64) Reading {
+		return Reading{Account: "cx", At: at, Said: said, Windows: []ReadingWindow{{Minutes: 300, Pct: pct(short), Reset: reset}}}
+	}
+	for _, c := range []struct {
+		what                  string
+		record                func(string, Reading) bool
+		r                     Reading
+		written               bool
+		collected, said, used int
+	}{
+		{"the first", Record, reading(1000, 500, 20, 4000), true, 1000, 500, 20},
+		{"given later, read earlier", RecordNewer, reading(990, 900, 95, 4000), true, 1000, 900, 95},
+		{"the same again", RecordNewer, reading(990, 900, 95, 4000), false, 1000, 900, 95},
+		{"given earlier, read later", Record, reading(1100, 500, 20, 4000), true, 1100, 900, 95},
+		{"given earlier, read past the reset", Record, reading(4000, 500, 20, 4000), true, 4000, 900, 0},
+		{"given later, lower", Record, reading(4100, 4050, 3, 9000), true, 4100, 4050, 3},
+		{"asked of the vendor", Record, reading(4200, 0, 7, 9000), true, 4200, 0, 7},
+	} {
+		if got := c.record(home, c.r); got != c.written {
+			t.Fatalf("%s: written %v", c.what, got)
+		}
+		held := readBack(t, p)
+		collected, _ := isInt(held["collected_at"])
+		said, _ := isInt(held["said_at"])
+		used, _ := isInt(entries(held)[0]["used_percent"])
+		if collected != c.collected || said != c.said || used != c.used {
+			t.Fatalf("%s: collected %d, said %d, used %d%%", c.what, collected, said, used)
+		}
+	}
+}

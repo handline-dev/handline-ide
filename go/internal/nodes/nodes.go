@@ -55,7 +55,8 @@ type Registry struct {
 	Reading func(account string, r runner.BeatReading)
 	// LoginMoved, when set, is told each board account a runner's heartbeat names logged in there that its last one did not, or the reverse.
 	LoginMoved func(account string)
-	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too.
+	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too, but one
+	// whose limits each machine keeps its own figures of (meterFolders).
 	Polled func(account string) bool
 	// Self is the master's own node id; Version the master's Handline version, which a runner's must be to take work ("" takes any).
 	Self, Version string

@@ -19,7 +19,8 @@ const recordSkewS = 60
 // Record leaves a reading where every reader already looks: the account's status file, merged into what is there,
 // so a session's id, transcript pointer and context figures survive. A first-hand reading is the authority for its window, so it
 // replaces the held figure even when lower with the same reset (the vendor can reset a limit early and keep the reset time); only a
-// figure observed after this reading is kept. It reports whether the file was written.
+// figure observed after this reading is kept. Of figures a vendor's CLI keeps in its own files on each machine (Reading.Said) the ones
+// given last stand, and a machine holding older ones only says they still do. It reports whether the file was written.
 func Record(home string, r Reading) bool {
 	return RecordFile(paths.StatusFile(home, r.Account), r)
 }
@@ -51,7 +52,17 @@ func recordFile(path string, r Reading, onlyNewer bool) bool {
 			}
 		}
 	}
-	if at, ok := isInt(prev["collected_at"]); ok && onlyNewer && int64(at) >= r.At {
+	at, collected := isInt(prev["collected_at"])
+	if r.Said != 0 {
+		if said, ok := isInt(prev["said_at"]); ok && int64(said) >= r.Said {
+			if int64(at) >= r.At {
+				return false
+			}
+			r.Said, r.Windows = int64(said), heldWindows(prev)
+		}
+		r.At = max(r.At, int64(at))
+		r.Windows = RolledOver(r.Windows, r.At)
+	} else if collected && onlyNewer && int64(at) >= r.At {
 		return false
 	}
 	snap := make(map[string]any, len(prev)+3)
@@ -109,6 +120,10 @@ func recordFile(path string, r Reading, onlyNewer bool) bool {
 	}
 	// Without collected_at the account fails closed as stale before its figures are read.
 	snap["collected_at"] = r.At
+	delete(snap, "said_at")
+	if r.Said != 0 {
+		snap["said_at"] = r.Said
+	}
 	snap["rl_source"] = "api"
 
 	var buf bytes.Buffer
@@ -119,4 +134,14 @@ func recordFile(path string, r Reading, onlyNewer bool) bool {
 		return false
 	}
 	return atomicfile.Write(path, buf.String()) == nil
+}
+
+// heldWindows is the windows a status file holds, as a reading names them.
+func heldWindows(raw map[string]any) []ReadingWindow {
+	var out []ReadingWindow
+	for _, e := range entries(raw) {
+		w := acctWindowOf(e)
+		out = append(out, ReadingWindow{Minutes: w.Minutes, Pct: w.Pct, Reset: w.Reset})
+	}
+	return out
 }
