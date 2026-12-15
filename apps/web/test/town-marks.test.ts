@@ -131,14 +131,18 @@ describe('the papers on a desk', () => {
 
 describe('what an agent says', () => {
   const message = (id: number, from: string, body: string) => ({
-    type: 'chat.message',
+    type: 'chat.line',
     agent: 'x',
-    data: { id, from, body, at: '2026-12-04T10:00:00Z' },
+    data: { message: { id, from, body, at: '2026-12-04T10:00:00Z' } },
   });
 
   it('is its message to anyone, or its reply in a chat; nothing else in the chat is', () => {
     expect(saidOf(message(7, 'ui', 'Done.'))).toEqual({ id: 'm7', key: 'ui', text: 'Done.', at: Date.parse('2026-12-04T10:00:00Z') });
-    const item = (kind: string) => ({ type: 'chat.transcript', agent: 'ui', data: { id: 3, kind, text: 'x', at: '2026-12-04T10:00:00Z' } });
+    const item = (kind: string) => ({
+      type: 'chat.line',
+      agent: 'ui',
+      data: { item: { id: 3, kind, text: 'x', at: '2026-12-04T10:00:00Z' } },
+    });
     expect(saidOf(item('reply'))?.id).toBe('r3');
     expect(saidOf(item('tool'))).toBeNull();
     expect(saidOf({ type: 'chat.working', agent: 'ui', data: {} })).toBeNull();

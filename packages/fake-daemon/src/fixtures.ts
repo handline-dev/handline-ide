@@ -166,7 +166,14 @@ export function seedChat(chat: FakeChat, at: string): void {
   chat.seedItem(A, {
     at: ago(25),
     kind: 'task_event',
-    task_event: { event: 'done', task: 1684, request: null, evidence: 'auditor PASS', who: A },
+    task_event: {
+      event: 'changed',
+      task: 1684,
+      request: null,
+      evidence: null,
+      who: A,
+      fields: [{ field: 'blocked_by', was: '', now: 'T1688' }], // local-ref-ok: a fixture
+    },
   });
   chat.seedItem(A, {
     at: ago(20),

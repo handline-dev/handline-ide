@@ -10,6 +10,7 @@ import type {
   DaemonStatus,
   Event as WireEvent,
   InboxItem,
+  Methods,
   Operation,
   Prefs,
   RequestsChange,
@@ -17,7 +18,7 @@ import type {
 } from '@handline/client';
 import { edit, editEntry, inRead, put, readAt, upsert, type Ctx, type Pages } from '#src/cache.ts';
 import { markRemoved } from '#src/attachments.ts';
-import { chatEvent, type MsgPage } from '#src/chat-events.ts';
+import { chatEvent, mapChat, withTasks, type ChatPages } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
 import { keyOf, qk, type Key } from '#src/reads.ts';
 import { reread } from '#src/reread.ts';
@@ -55,7 +56,7 @@ const rules: Record<string, Rule> = {
   // The founder deleted an image: every picture of it goes blank, and the texts that carry it say so when read again.
   'attachment.removed': ({ qc, d }, e) => {
     markRemoved(String(data<{ id: string }>(e).id));
-    reread(qc, { queryKey: qk.resource(d, 'chat.messages') });
+    reread(qc, { queryKey: qk.resource(d, 'chat.page') });
     reread(qc, { queryKey: qk.resource(d, 'task.get') });
   },
   'agent.removed': ({ qc, d }, e) => {
@@ -93,8 +94,9 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: qk.resource(d, 'task.comment.recipients'), predicate: itsOwn });
     placeTask({ qc, d, t, cursor: e.cursor, again: true });
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
-    // A message's one-tap actions and the title of a task it names follow that task, so a chat that holds such a message is read again.
-    rereadIf({ qc, key: qk.resource(d, 'chat.messages'), holds: (chat) => namesTask(chat, t.id), cursor: e.cursor });
+    // A chat that names the task takes its row, and its new title on the messages that name it.
+    edit<ChatPages>({ qc, key: qk.resource(d, 'chat.page'), fn: (chat) => taskInChat(chat, t), cursor: e.cursor });
+    edit<Methods['chat.locate']['result']>({ qc, key: qk.resource(d, 'chat.locate'), fn: (w) => taskInWindow(w, t), cursor: e.cursor });
   },
   'inbox.added': inbox,
   'inbox.changed': inbox,
@@ -182,9 +184,22 @@ function rereadIf({ qc, key, holds, cursor }: { qc: QueryClient; key: Key; holds
 
 const loginOf = (list: unknown, name: string) => (list as { accounts: Account[] }).accounts.find((x) => x.name === name)?.login_state;
 
-/** Whether a cached chat holds a message that names the task. */
-const namesTask = (chat: unknown, task: number) =>
-  (chat as Pages<MsgPage> | undefined)?.pages.some((p) => p.messages.some((m) => m.tasks.some((x) => x.id === task))) ?? false;
+/** A chat's pages with the task's row in place of the one they hold; a chat that does not name it is left as it is. */
+function taskInChat(chat: ChatPages, t: Task): ChatPages {
+  if (!chat.pages.some((p) => p.tasks.some((x) => x.id === t.id) || p.messages.some((m) => m.tasks.some((x) => x.id === t.id))))
+    return chat;
+  return mapChat(chat, (p) => ({
+    ...p,
+    tasks: p.tasks.some((x) => x.id === t.id) ? withTasks(p.tasks, [t]) : p.tasks,
+    messages: p.messages.map((m) =>
+      m.tasks.some((x) => x.id === t.id) ? { ...m, tasks: m.tasks.map((x) => (x.id === t.id ? { ...x, title: t.title } : x)) } : m,
+    ),
+  }));
+}
+
+/** The window on a found message with the task's row in place of the one it holds. */
+const taskInWindow = (w: Methods['chat.locate']['result'], t: Task) =>
+  w.tasks.some((x) => x.id === t.id) ? { ...w, tasks: withTasks(w.tasks, [t]) } : w;
 
 /** A proposal takes its place in the unfiltered list at once (the dot's count follows); a filtered list is read again. */
 function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
@@ -239,13 +254,10 @@ export const resync = (qc: QueryClient, d: string) => reread(qc, { queryKey: qk.
  * pages only for a person reading up there (`held`), else drops to its first page. */
 export function resume(qc: QueryClient, d: string, { held, replayed }: { held: ReadonlySet<string>; replayed: boolean }): void {
   try {
-    for (const method of ['chat.messages', 'chat.transcript'] as const) {
-      for (const [key, data] of qc.getQueriesData({ queryKey: qk.resource(d, method) })) {
-        // A task's own conversation is kept under the transcripts too, and is not paged.
-        const { pages, pageParams } = (data ?? {}) as Partial<Pages<unknown>>;
-        if (pages && pageParams && pages.length > 1 && !held.has(String(key[3])))
-          qc.setQueryData(key, { pages: pages.slice(0, 1), pageParams: pageParams.slice(0, 1) });
-      }
+    for (const [key, data] of qc.getQueriesData({ queryKey: qk.resource(d, 'chat.page') })) {
+      const { pages, pageParams } = (data ?? {}) as Partial<Pages<unknown>>;
+      if (pages && pageParams && pages.length > 1 && !held.has(String(key[3])))
+        qc.setQueryData(key, { pages: pages.slice(0, 1), pageParams: pageParams.slice(0, 1) });
     }
   } finally {
     if (replayed) {

@@ -28,7 +28,6 @@ import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
 import { PromptCard } from '#src/chat/PromptCard.tsx';
 import { useProposalCards } from '#src/chat/ProposalCard.tsx';
 import { takeToChat } from '#src/chat/toChat.ts';
-import { useTaskActivity } from '#src/chat/TaskActivity.tsx';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import type { Reply } from '#src/chat/ChatLine.tsx';
 import { ChatRows, useChatRows } from '#src/chat/Rows.tsx';
@@ -60,7 +59,7 @@ function replyTo(to: { kind: string; id: number; quote?: string } | null) {
 }
 
 /** An agent's chat: its lines, and the box to write in. The box is there from the first moment; the lines wait, as a skeleton,
- * until the messages and the transcript are both read (a suspense boundary), so the chat appears whole. */
+ * until its newest page is read (a suspense boundary), so the chat appears whole. */
 export function Chat({ agent }: { agent: string }) {
   const preview = usePreview();
   useEffect(() => write(LAST_CHAT, agent), [agent]);
@@ -198,15 +197,14 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-/** The chat's lines, oldest first. Suspends until the first pages are in; an older page is read near the top without suspending. */
+/** The chat's lines, oldest first. Suspends until the first page is in; an older page is read near the top without suspending. */
 function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) => void; ref: Ref<{ sent: () => void }> }) {
   // The lines the daemon lists for this agent's chat.
   const chat = useChatSuspense(agent);
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
   useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
   // Each task once, as a row where it first came up, changed in place by what comes later.
-  const activity = useTaskActivity(agent);
-  const lines = useChatRows(chat, agent, { live: activity, keepPlaces: true });
+  const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent, { keepPlaces: true });
   const { entries, rows } = lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const heldOff = view?.held_on != null && view.held_on.silent_since !== null;
@@ -227,11 +225,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const fade = useScrollFade(stream);
   // Enters at the bottom, follows new lines while there, and keeps a reader above it on their line when
   // older pages or images land (the legacy chat's scroll, shared logic in app-core).
-  const shown = useFilled({ agent, chat, stream, drawn: lines.cardsReady });
-  // Once its rows are drawn they stay: cards of an older page being fetched never swap the list back for the skeleton.
-  const [drawnFor, setDrawnFor] = useState('');
-  if (lines.cardsReady && drawnFor !== agent) setDrawnFor(agent);
-  const wasDrawn = drawnFor === agent;
+  const shown = useFilled({ agent, chat, stream });
   const scroll = useChatScroll({ stream, content, ready: shown, agent, reading: chat.holdPlace });
   useImperativeHandle(ref, () => ({ sent: scroll.sent }), [scroll.sent]);
   // Lines added at the end (not an older page landing at the top): counted from the last line known.
@@ -297,29 +291,22 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               </div>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
-            {/* What sits under the rows waits for them too, so the chat appears in one frame. */}
-            {!lines.cardsReady && !shown && !wasDrawn ? (
-              <ChatSkeleton />
-            ) : (
-              <>
-                <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} cards={cards} />
-                {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
-                <PromptCard agent={agent} />
-                {/* The dots' row is always there, so turning them on or off does not move the chat. */}
-                {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
-                {!!view?.pending_move && <PendingMove agent={agent} />}
-                {!view?.pending_move && heldOff && <HeldCard agent={agent} />}
-                {!view?.pending_move && !heldOff && (
-                  <FootRow
-                    busy={busy && !liveInRow}
-                    hold={hold}
-                    restart={restart}
-                    move={!compacting && switching ? <MoveSteps agent={agent} /> : undefined}
-                  />
-                )}
-                <PauseCard agent={agent} />
-              </>
+            <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} cards={cards} />
+            {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
+            <PromptCard agent={agent} />
+            {/* The dots' row is always there, so turning them on or off does not move the chat. */}
+            {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
+            {!!view?.pending_move && <PendingMove agent={agent} />}
+            {!view?.pending_move && heldOff && <HeldCard agent={agent} />}
+            {!view?.pending_move && !heldOff && (
+              <FootRow
+                busy={busy && !liveInRow}
+                hold={hold}
+                restart={restart}
+                move={!compacting && switching ? <MoveSteps agent={agent} /> : undefined}
+              />
             )}
+            <PauseCard agent={agent} />
           </Page>
         </div>
       </div>

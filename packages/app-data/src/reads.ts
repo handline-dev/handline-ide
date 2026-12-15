@@ -128,8 +128,7 @@ export const qk = {
   prefs: (d: string) => keyOf(d, 'prefs.get'),
   prompts: (d: string, agent: string) => keyOf(d, 'prompt.list', { agent }),
   operation: (d: string, operation: string) => keyOf(d, 'operation.get', { operation }),
-  chatMessages: (d: string, agent: string) => [...resourceKey(d, 'chat.messages'), agent] as const,
-  transcript: (d: string, agent: string) => keyOf(d, 'chat.transcript', { agent }),
+  chatPage: (d: string, agent: string) => [...resourceKey(d, 'chat.page'), agent] as const,
   /** A seat's conversation for one task (chat.transcript with task), apart from its agent-wide transcript. */
   workOf: (d: string, seat: string) => [...resourceKey(d, 'chat.transcript'), 'work', seat] as const,
   work: (d: string, seat: string, task: number) => [...qk.workOf(d, seat), task] as const,
@@ -145,8 +144,6 @@ export const qk = {
   /** Every project's desks list. */
   allDesks: (d: string) => ['d', d, 'desks.list'] as const,
   desks: (d: string, repo: string) => [...qk.allDesks(d), repo] as const,
-  /** The task changes an agent made while this page is open (useTaskMade): heard, not read. */
-  taskMade: (d: string, agent: string) => ['d', d, 'task-made', agent] as const,
   /** Everything of this daemon, for a gap or a reconnect. */
   all: (d: string) => ['d', d] as const,
   resource: resourceKey,

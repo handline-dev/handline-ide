@@ -3,10 +3,10 @@
 import type { ChatMessage, Receipt } from '@handline/client';
 import { knownAttachments } from '#src/attachments.ts';
 import { why } from '#src/errors.ts';
-import { edit, mapPages, type Ctx, type Pages } from '#src/cache.ts';
+import { edit, type Ctx } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
 import { forgetOperation, laterReceipt, rememberOperation, type SendTask } from '#src/send-ops.ts';
-import { patchMessage, type MsgPage, type TrPage } from '#src/chat-events.ts';
+import { mapChat, patchMessage, type ChatPages } from '#src/chat-events.ts';
 import type { Patch } from '#src/write-spec.ts';
 
 export function waitingMessage({
@@ -52,11 +52,10 @@ export function waitingMessage({
   };
 }
 
-const editAll = (c: Ctx, f: (d: Pages<MsgPage>) => Pages<MsgPage>) =>
-  edit<Pages<MsgPage>>({ qc: c.qc, key: qk.resource(c.d, 'chat.messages'), fn: f });
+const editAll = (c: Ctx, f: (d: ChatPages) => ChatPages) => edit<ChatPages>({ qc: c.qc, key: qk.resource(c.d, 'chat.page'), fn: f });
 
-const editChat = (c: Ctx, agent: string, f: (d: Pages<MsgPage>) => Pages<MsgPage>) =>
-  edit<Pages<MsgPage>>({ qc: c.qc, key: qk.chatMessages(c.d, agent), fn: f });
+const editChat = (c: Ctx, agent: string, f: (d: ChatPages) => ChatPages) =>
+  edit<ChatPages>({ qc: c.qc, key: qk.chatPage(c.d, agent), fn: f });
 
 const sendParams = (p: never) =>
   p as {
@@ -73,11 +72,11 @@ const sendParams = (p: never) =>
 
 const quoted = (c: Ctx, agent: string, id: number) =>
   c.qc
-    .getQueriesData<Pages<TrPage>>({ queryKey: qk.transcript(c.d, agent) })
+    .getQueriesData<ChatPages>({ queryKey: qk.chatPage(c.d, agent) })
     .flatMap(([, d]) => d?.pages.flatMap((page) => page.items) ?? [])
     .find((i) => i.id === id)?.text;
 
-const findRow = (d: Pages<MsgPage>, id: number) => d.pages.flatMap((page) => page.messages).find((m) => m.id === id);
+const findRow = (d: ChatPages, id: number) => d.pages.flatMap((page) => page.messages).find((m) => m.id === id);
 const setReceipt = (c: Ctx, id: number, receipt: Receipt | undefined) =>
   editAll(c, (d) => {
     const row = findRow(d, id);
@@ -89,7 +88,7 @@ export const chatWrites: Record<string, Patch> = {
   // One chunk of an image; the chunks are the caller's loop (attachments.ts), and nothing in the cache changes until chat.send names the image.
   'attachment.put': {},
   'chat.send': {
-    touches: (d, p) => [qk.chatMessages(d, sendParams(p).agent)],
+    touches: (d, p) => [qk.chatPage(d, sendParams(p).agent)],
     patch: (c, p) => {
       const { agent, body, parent, parent_item, quote, attachments, delivery, task, request_id } = sendParams(p);
       // The quote is the reply's first 300 code points, as the daemon cuts it, read from the transcript the person replied in.
@@ -107,7 +106,7 @@ export const chatWrites: Record<string, Patch> = {
       });
       if (request_id) rememberOperation({ row: c.row, op: request_id, delivery, task });
       // Only the chat of the agent it is said to: another agent's chat must not show it.
-      editChat(c, agent, (d) => mapPages(d, (page, i) => (i === 0 ? { ...page, messages: [row, ...page.messages] } : page)));
+      editChat(c, agent, (d) => mapChat(d, (page, i) => (i === 0 ? { ...page, messages: [...page.messages, row] } : page)));
     },
     // The row stays, said to have failed, with the daemon's sentence; Retry and Discard act on it.
     fail: (c, p, e) => {
@@ -122,7 +121,7 @@ export const chatWrites: Record<string, Patch> = {
       if (request_id) forgetOperation(request_id);
       editChat(c, agent, (d) => {
         const has = d.pages.some((page) => page.messages.some((m) => m.id === request));
-        return mapPages(d, (page) => ({
+        return mapChat(d, (page) => ({
           ...page,
           messages: page.messages.flatMap((m) => (m.id !== c.row ? [m] : has || task ? [] : [{ ...m, id: request }])),
         }));
@@ -140,7 +139,7 @@ export const chatWrites: Record<string, Patch> = {
       const { request } = p as { request: number };
       editAll(c, (d) =>
         findRow(d, request)?.receipt?.state === 'queued'
-          ? mapPages(d, (page) => ({ ...page, messages: page.messages.filter((m) => m.id !== request) }))
+          ? mapChat(d, (page) => ({ ...page, messages: page.messages.filter((m) => m.id !== request) }))
           : d,
       );
     },

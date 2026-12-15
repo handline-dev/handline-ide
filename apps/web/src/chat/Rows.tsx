@@ -11,11 +11,10 @@ import {
   placesOf,
   taskRuns,
   type ChatSource,
-  type TaskEvent,
 } from '@handline/app-core/chat';
 import { foldBash, joinRuns, mergeRestarts, foldTurns } from '@handline/app-core/shared';
-import { useAgentDetail, useNameOf, useProposals, useTasksById } from '@handline/app-data';
-import type { Proposal } from '@handline/client';
+import { useAgentDetail, useNameOf, useProposals } from '@handline/app-data';
+import type { Proposal, Task } from '@handline/client';
 import { useMe } from '@handline/app-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
@@ -28,16 +27,14 @@ import { insideOf } from '#src/chat/InsideLine.tsx';
 import { TurnRecord } from '#src/chat/TurnRecord.tsx';
 import { fade } from '#src/motion.ts';
 
-const NO_EVENTS: TaskEvent[] = [];
 const NO_RUNS: Proposal[] = [];
 
 /** Where each agent's chat last drew its rows: the line a reader left (keptScroll) is there under the same name when they are back. */
 const keptPlaces = new Map<string, ReturnType<typeof placesOf>>();
 
-/** The lines of `agent`'s chat as it draws them: each task once, as a row where it first came up. `live`: the task changes heard since
- * the chat opened, which the live stream adds at its end. `keepPlaces`: the rows stand where they last stood when the chat opens again. */
-export function useChatRows(source: ChatSource, agent: string, opts: { live?: TaskEvent[]; keepPlaces?: boolean } = {}) {
-  const live = opts.live ?? NO_EVENTS;
+/** The lines of `agent`'s chat as it draws them: each task once, as a row where it first came up; `tasks` the rows of the tasks they
+ * name. `keepPlaces`: the rows stand where they last stood when the chat opens again. */
+export function useChatRows(source: ChatSource & { tasks: readonly Task[] }, agent: string, opts: { keepPlaces?: boolean } = {}) {
   const nameOf = useNameOf();
   const me = useMe();
   // The lines the daemon lists for this chat, drawn by its own rules (mine): no tool lines; what the agent says to other agents shows as quiet lines.
@@ -49,7 +46,7 @@ export function useChatRows(source: ChatSource, agent: string, opts: { live?: Ta
   const turns = foldTurns(asksAsSteps(entries, me));
   // What is drawn keeps its place as older pages land above it.
   const [places, setPlaces] = useState(() => (opts.keepPlaces ? keptPlaces.get(agent) : undefined));
-  const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf, live }), places);
+  const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf }), places);
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
   const inside = (r: (typeof tasked)[number]) =>
     !('events' in r) && r.kind === 'item' && !!r.item.session?.resumed && r.item.session.cause !== 'move';
@@ -73,11 +70,6 @@ export function useChatRows(source: ChatSource, agent: string, opts: { live?: Ta
   useEffect(() => {
     if (opts.keepPlaces) keptPlaces.set(agent, now);
   }, [agent, now, opts.keepPlaces]);
-  // Every card's tasks read together, so the cards draw with their state at once; an older page reads only the tasks it brings.
-  const taskIds = [...new Set(rows.flatMap((r) => ('events' in r ? r.events.map((e) => Number(e.id.slice(1))) : [])))].sort(
-    (a, b) => a - b,
-  );
-  const tasks = useTasksById(taskIds);
   return {
     entries,
     /** What each ! line ran and printed, by its message. */
@@ -87,9 +79,7 @@ export function useChatRows(source: ChatSource, agent: string, opts: { live?: Ta
     opening: !view.older && noMessageYet(entries),
     /** The top record is held back until the line above it is read: a skeleton stands in for it. */
     held,
-    tasks: tasks.items,
-    /** Every card's task is read, or its read failed. */
-    cardsReady: tasks.ready,
+    tasks: source.tasks,
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),
     me,
