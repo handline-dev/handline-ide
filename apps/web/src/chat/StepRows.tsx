@@ -4,7 +4,7 @@ import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { fileOf } from '#src/layout/kinds.tsx';
 import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
@@ -20,11 +20,14 @@ export function StepRows({
   items,
   extra = NONE,
   live,
+  arrived = false,
 }: {
   agent: string;
   items: TranscriptItem[];
   extra?: Map<number, ReactNode[]>;
   live?: string;
+  /** The turn came while the chat was on screen, not with the chat as it opened. */
+  arrived?: boolean;
 }) {
   const ids = new Set(items.map((i) => i.id));
   const under = new Map<number, TranscriptItem[]>();
@@ -33,7 +36,7 @@ export function StepRows({
   return (
     <StepAgent value={agent}>
       <div className="mb-8 flex w-full max-w-150 min-w-0 flex-col gap-3 text-sm">
-        <Folded items={top} under={under} extra={extra} live={live} />
+        <Folded items={top} under={under} extra={extra} live={live} arrived={arrived} />
       </div>
     </StepAgent>
   );
@@ -47,12 +50,16 @@ function Folded({
   under,
   extra,
   live,
+  arrived,
 }: {
   items: TranscriptItem[];
   under: Map<number, TranscriptItem[]>;
   extra: Map<number, ReactNode[]>;
   live?: string;
+  arrived: boolean;
 }) {
+  // The steps the chat opened with: their groups just show.
+  const [opened] = useState(() => new Set(arrived ? [] : items.map((i) => i.id)));
   const parts: TranscriptItem[][] = [];
   for (const i of items) {
     const prev = parts.at(-1);
@@ -67,7 +74,12 @@ function Folded({
         // Its first and last step, so the reader's line is found again as the group gains steps (useChatScroll).
         <div key={p[0].id} data-id={`step:${p[0].id}`} data-last-step={p.at(-1)!.id} className="flex min-w-0 flex-col gap-3 empty:hidden">
           {folds(p[0]) ? (
-            <StepGroup items={p} rows={rowList(p, under, extra)} live={p === last ? live : undefined} />
+            <StepGroup
+              items={p}
+              rows={rowList(p, under, extra)}
+              live={p === last ? live : undefined}
+              arrived={!p.some((i) => opened.has(i.id))}
+            />
           ) : (
             <Rows items={p} under={under} extra={extra} />
           )}
