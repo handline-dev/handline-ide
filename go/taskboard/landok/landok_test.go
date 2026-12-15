@@ -383,3 +383,38 @@ func TestScriptIsScreenWorkByItsPackageAtTheTip(t *testing.T) {
 		t.Fatalf("a .ts in a package with no UI: %v", got)
 	}
 }
+
+// An OK'd change longer than MaxCommits, rebased onto a newer main, is held both where the handoff gate asks (Holds) and at the push.
+func TestALongOKdChangeHoldsAtTheHandoffAndAtThePush(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "-b", "work")
+	for n := range 25 {
+		e.write(fmt.Sprintf("apps/web/src/c%d.tsx", n), fmt.Sprintf("%d\n", n))
+		e.commit(fmt.Sprintf("step %d (T8)", n))
+	}
+	e.write("apps/web/src/last.tsx", "x\n")
+	oked := e.commit("a fix that names no task")
+	e.ok(8, base, oked)
+	e.git("checkout", "-q", "main")
+	e.write("go/b.go", "package a\n")
+	main := e.commit("other work (T9)")
+	e.git("checkout", "-q", "work")
+	e.git("rebase", "-q", "main")
+	tip := e.git("rev-parse", "HEAD")
+	ch, err := gitrun.ChangeBetween(e.repo, main, tip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err := Holds(e.d, e.repo, 8, ch); err != nil || !h.Holds {
+		t.Fatalf("Holds = %+v, %v; want the OK held at the handoff", h, err)
+	}
+	if got := e.find(main, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: the push lands the change the handoff held", got)
+	}
+	e.write("apps/web/src/more.tsx", "x\n")
+	more := e.commit("more (T8)")
+	if got := e.find(main, more); len(got) == 0 {
+		t.Fatal("a screen commit past the OK'd change lands with no OK for it")
+	}
+}
