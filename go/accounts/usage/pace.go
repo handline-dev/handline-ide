@@ -129,10 +129,19 @@ func (e *Env) OverPace(accts []string) string {
 		}
 	}
 	if len(accts) == 1 {
-		return "its account is over its pace for the week"
+		return OverPaceOne
 	}
-	return "every account it may run on is over its pace for the week"
+	return OverPaceAll
 }
+
+// OverPaceOne and OverPaceAll are OverPace's reasons, for one account and for several.
+const (
+	OverPaceOne = "its account is over its pace for the week"
+	OverPaceAll = "every account it may run on is over its pace for the week"
+)
+
+// IsOverPace is whether why, a reason no session can start, is OverPace's.
+func IsOverPace(why string) bool { return why == OverPaceOne || why == OverPaceAll }
 
 // Headroom is the account's headroom now, for ordering accounts by pace: the larger, the slower-paced.
 func (e *Env) Headroom(acct string) (float64, bool) { return Headroom(e.Read(acct), int64(e.now())) }

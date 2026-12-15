@@ -1,13 +1,16 @@
 package supervisor
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
@@ -15,7 +18,8 @@ import (
 // it a session, or takes none with noRoom.
 type fakeTemps struct {
 	r      *rig
-	noRoom bool // no further seat could start
+	noRoom bool   // no further seat could start
+	why    string // why not, with noRoom; "" is the usage policy's pace
 	hired  []string
 }
 
@@ -58,7 +62,7 @@ func (f *fakeTemps) Waiting(string) bool { return false }
 func (f *fakeTemps) Placement(agent string) team.Placement {
 	p := team.Placement{Auto: true, Room: !f.noRoom}
 	if f.noRoom {
-		p.NoRoom = "every account it may run on is over its pace for the week"
+		p.NoRoom = cmp.Or(f.why, usage.OverPaceAll)
 	}
 	seats, err := team.TempsOf(f.r.DB, agent)
 	f.r.must(err)
@@ -142,6 +146,30 @@ func TestWithNoSeatTheTaskWaitsForTheBusyAgent(t *testing.T) {
 	}
 	if r.told(r.k("alice"), second) {
 		t.Fatal("alice was told of a task behind her current one")
+	}
+}
+
+// A task left waiting for its busy agent because every account is over its pace says so, short, where the board shows why it waits.
+func TestATaskWithNoSeatOverPaceSaysSoInItsWait(t *testing.T) {
+	const noSeatCanStart = true
+	r, _, _, second := tempRig(t, noSeatCanStart)
+	r.must(r.SweepTaskQueue(r.clock))
+	r.must(r.SweepHolds(r.clock))
+	want := addr.Ref(r.k("alice")) + " is busy · accounts over pace"
+	if rec := readHold(r.DB, second); rec == nil || rec.Why != want || rec.On != "owner" {
+		t.Fatalf("hold %+v, want %q", rec, want)
+	}
+}
+
+// Room short for another reason than pace leaves the wait as it was: behind the agent's current task.
+func TestATaskWithNoSeatForAnotherReasonWaitsBehindTheCurrentTask(t *testing.T) {
+	const noSeatCanStart = true
+	r, temps, first, second := tempRig(t, noSeatCanStart)
+	temps.why = "no account can take one more agent"
+	r.must(r.SweepTaskQueue(r.clock))
+	r.must(r.SweepHolds(r.clock))
+	if rec := readHold(r.DB, second); rec == nil || !strings.HasPrefix(rec.Why, fmt.Sprintf("behind T%d", first)) {
+		t.Fatalf("hold %+v", rec)
 	}
 }
 

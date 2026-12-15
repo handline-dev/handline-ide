@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
@@ -135,6 +136,9 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 		return addr.Ref(agent) + " is not registered - nothing will take it", "owner", false, true
 	}
 	holds := must(db.HoldsCurrent(q, t))
+	if !holds && e.overPaceForTemps(q, t, agent) {
+		return addr.Ref(agent) + " is busy · accounts over pace", "owner", false, true
+	}
 	if !holds || (req == nil && must(db.CurrentTaskStillAsking(q, agent))) {
 		why := must(db.ChildWait(q, agent))
 		if why == "" {
@@ -167,6 +171,16 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	}
 	why, cause, able = e.ownerWait(q, agent, req, now)
 	return why, cause, able, true
+}
+
+// overPaceForTemps is whether task t waits for agent, at work on another, only because no temp of it can start (hireTemps): every account
+// it may run on is over its pace.
+func (e *Env) overPaceForTemps(q db.Q, t *db.Task, agent string) bool {
+	if e.Temps == nil || ownTask(t, agent) || !e.AtWork(agent) || !must(db.CurrentTaskStillAsking(q, agent)) || landsFor(q, agent) {
+		return false
+	}
+	p := e.Temps.Placement(agent)
+	return p.Auto && usage.IsOverPace(p.NoRoom)
 }
 
 // ownerWait is the owner's own part of a task's wait, for the task's request req (nil when the task is queued with none): the daemon's
