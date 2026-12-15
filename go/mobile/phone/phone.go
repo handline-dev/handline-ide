@@ -23,7 +23,7 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 )
 
-// directWait bounds a dial of the direct door: past it the relay is tried.
+// directWait bounds a dial of the direct door.
 const directWait = 1500 * time.Millisecond
 
 // askDirectEvery is how often a connection over the relay asks whether the direct door answers again.
@@ -42,6 +42,9 @@ var directDown atomic.Bool
 
 // SetDirectDown turns that stand-in on or off.
 func SetDirectDown(down bool) { directDown.Store(down) }
+
+// A start with DIRECT_DOWN=1 begins with the door down, to measure a cold start over the relay.
+func init() { directDown.Store(os.Getenv("DIRECT_DOWN") == "1") }
 
 // inKeychain is what the protected store keeps in place of the token, which the native side keeps.
 const inKeychain = "keychain"
@@ -198,17 +201,58 @@ func ping(l *link) {
 	}
 }
 
-// dial is the direct door first, the relay last.
+// directHead is how long the direct door is tried alone; past it the relay is tried beside it, and the first to open is used.
+const directHead = 300 * time.Millisecond
+
+// dial is the direct door first, the relay once the direct door has not opened within directHead.
 func dial(h string, m joined.Master) (*websocket.Conn, string, error) {
-	ws, derr := dialDirect(m.Addr, m.Fingerprint)
-	if derr == nil {
-		return ws, "direct", nil
+	type got struct {
+		ws  *websocket.Conn
+		way string
+		err error
 	}
-	ws, rerr := hlclient.DialRelayDoor(h, "/rpc", nil)
-	if rerr == nil {
-		return ws, "relay", nil
+	ch := make(chan got, 2)
+	go func() {
+		ws, err := dialDirect(m.Addr, m.Fingerprint)
+		ch <- got{ws, "direct", err}
+	}()
+	relay := func() {
+		ws, err := hlclient.DialRelayDoor(h, "/rpc", nil)
+		ch <- got{ws, "relay", err}
 	}
-	return nil, "", fmt.Errorf("direct: %v; relay: %v", derr, rerr)
+	head := time.NewTimer(directHead)
+	defer head.Stop()
+	asked, left := false, 1
+	var errs []error
+	for left > 0 {
+		select {
+		case <-head.C:
+			if !asked {
+				asked = true
+				left++
+				go relay()
+			}
+		case g := <-ch:
+			left--
+			if g.err == nil {
+				if left > 0 { // the slower one is closed when it opens
+					go func() {
+						if o := <-ch; o.err == nil {
+							o.ws.Close()
+						}
+					}()
+				}
+				return g.ws, g.way, nil
+			}
+			errs = append(errs, fmt.Errorf("%s: %w", g.way, g.err))
+			if !asked {
+				asked = true
+				left++
+				go relay()
+			}
+		}
+	}
+	return nil, "", errors.Join(errs...)
 }
 
 // dialDirect is hlclient.DialDoor with a bound on the TCP connect, so a door gone off the network costs directWait, not minutes.

@@ -36,7 +36,7 @@ export function Waiting({ open }: { open: (agent: string) => void }) {
           <View>
             <Text style={s.head}>Agents</Text>
             {(agents.data?.agents ?? []).map((a) => (
-              <Pressable key={a.key} testID={`agent-${a.name}`} style={s.row} onPress={() => open(a.name)}>
+              <Pressable key={a.key} testID={`agent-${a.name}`} style={s.row} onPress={() => open(a.key)}>
                 <Text style={s.title}>{a.name}</Text>
               </Pressable>
             ))}

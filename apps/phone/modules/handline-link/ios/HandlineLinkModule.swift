@@ -38,6 +38,9 @@ public class HandlineLinkModule: Module {
 
     Function("close") { (conn: Int64) in PhoneClose(conn) }
     Function("ways") { () -> String in PhoneWays() }
+    // Frames of the main thread since framesStart: how many, how many came late, and the longest gap between two.
+    Function("framesStart") { () in DispatchQueue.main.async { Frames.shared.start() } }
+    Function("frames") { () -> String in Frames.shared.said }
     Function("setDirectDown") { (down: Bool) in PhoneSetDirectDown(down) }
 
     // How long ago this process started, in ms: the trial's cold start is measured from it.
@@ -63,6 +66,30 @@ final class Receiver: NSObject, PhoneReceiverProtocol {
   init(module: HandlineLinkModule) { self.module = module }
   func message(_ conn: Int64, data: String?) { module?.sendEvent("message", ["conn": conn, "data": data ?? ""]) }
   func closed(_ conn: Int64, why: String?) { module?.sendEvent("closed", ["conn": conn, "why": why ?? ""]) }
+}
+
+final class Frames: NSObject {
+  static let shared = Frames()
+  private var link: CADisplayLink?
+  private var last = 0.0, worst = 0.0
+  private var n = 0, late = 0
+  var said: String { "\(n) frames, \(late) late, longest \(Int(worst * 1000)) ms" }
+  func start() {
+    last = 0; worst = 0; n = 0; late = 0
+    if link != nil { return }
+    link = CADisplayLink(target: self, selector: #selector(tick))
+    link?.add(to: .main, forMode: .common)
+  }
+  @objc func tick(_ l: CADisplayLink) {
+    let now = CACurrentMediaTime()
+    if last > 0 {
+      let gap = now - last
+      n += 1
+      worst = max(worst, gap)
+      if gap > l.duration * 1.5 { late += 1 }
+    }
+    last = now
+  }
 }
 
 enum Keychain {

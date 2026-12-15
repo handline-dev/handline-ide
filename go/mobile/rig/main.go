@@ -71,6 +71,28 @@ func main() {
 		m := <-got
 		fmt.Println("chat.messages", len(m), "bytes", time.Since(t1).Round(time.Millisecond))
 		phone.Close(id)
+	case "listen": // rig listen <phone home>: prints what the master sends on the chat topic for 10 s
+		tok, _ := os.ReadFile(os.Args[2] + "/token")
+		got := make(chan string, 64)
+		r, err := phone.Connect(os.Args[2], string(tok), recv(got))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		var id int64
+		fmt.Sscan(r, &id)
+		_ = phone.Send(id, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"ios","protocol":1}}`)
+		<-got
+		_ = phone.Send(id, `{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["agents","chat"]}}`)
+		for end := time.After(10 * time.Second); ; {
+			select {
+			case m := <-got:
+				fmt.Println(m[:min(len(m), 300)])
+			case <-end:
+				phone.Close(id)
+				return
+			}
+		}
 	case "signin":
 		r, err := hlclient.New().Call("signin.start", map[string]any{"request_id": "rig-signin"})
 		fmt.Println(r, err)

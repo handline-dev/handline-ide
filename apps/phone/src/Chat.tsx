@@ -4,6 +4,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { useChat, useChatActions } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
+import { Link } from '../modules/handline-link';
 import type { ChatMessage } from '@handline/client';
 import { Markdown } from './Markdown';
 import { s } from './App';
@@ -44,6 +45,7 @@ export function Chat({ agent, back }: { agent: string; back: () => void }) {
   const chat = useChat(agent);
   const { send } = useChatActions(agent);
   const [text, setText] = useState('');
+  const [frames, setFrames] = useState('Frames');
   const rows = [...chat.messages].reverse();
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
@@ -51,6 +53,16 @@ export function Chat({ agent, back }: { agent: string; back: () => void }) {
         <Text style={s.meta}>
           ‹ Back · {chat.status} · {chat.messages.length} lines
         </Text>
+      </Pressable>
+      <Pressable
+        testID="frames"
+        onPress={() => {
+          if (frames === 'Counting') return setFrames(Link.frames());
+          Link.framesStart();
+          setFrames('Counting');
+        }}
+      >
+        <Text style={s.meta}>{frames}</Text>
       </Pressable>
       <FlashList
         testID="chat"

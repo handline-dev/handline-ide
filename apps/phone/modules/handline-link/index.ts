@@ -14,6 +14,8 @@ interface HandlineLink {
   ways(): string;
   setDirectDown(down: boolean): void;
   sinceStart(): number;
+  framesStart(): void;
+  frames(): string;
   addListener<E extends keyof Events>(event: E, listener: Events[E]): EventSubscription;
 }
 

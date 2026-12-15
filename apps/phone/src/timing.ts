@@ -6,7 +6,9 @@ import { useSelected, useStore } from '@handline/app-react';
 import { Link } from '../modules/handline-link';
 import { lastWay } from './link';
 
-export function useTimings(drawn: boolean, refetch: () => Promise<unknown>): string {
+type Read = { isSuccess: boolean; isError: boolean; dataUpdatedAt: number };
+
+export function useTimings(drawn: boolean, refetch: () => Promise<Read>): string {
   const store = useStore();
   const [cold, setCold] = useState<number | null>(null);
   const [back, setBack] = useState<string>('–');
@@ -32,9 +34,16 @@ export function useTimings(drawn: boolean, refetch: () => Promise<unknown>): str
                 }
               });
             });
-      void opened()
-        .then(refetch)
-        .then(() => requestAnimationFrame(() => setBack(`${Date.now() - t0} ms after ${gone} s`)));
+      // Current only when a read begun after the return succeeded: one sent on the connection that died in the background does not count.
+      const current = async () => {
+        for (;;) {
+          await opened();
+          const r = await refetch();
+          if (!r.isError && r.isSuccess && r.dataUpdatedAt >= t0 && store.conn === 'open') return;
+          await new Promise((next) => setTimeout(next, 10));
+        }
+      };
+      void current().then(() => requestAnimationFrame(() => setBack(`${Date.now() - t0} ms after ${gone} s`)));
     });
     return () => sub.remove();
   }, [store, refetch]);
