@@ -36,10 +36,17 @@ describe('steadied', () => {
     let { held } = steadied(new Map(), [person('a', 'resting', { cached: true })], 0);
     ({ held } = steadied(held, [person('a', 'waking', { cached: true })], 100));
     expect(shown(held, 'a')).toBe('turned');
-    ({ held } = steadied(held, [person('a', 'working', { cached: true })], 1100));
-    // Starting held it turned; working moves it to face its screen, after its own wait.
+    ({ held } = steadied(held, [person('a', 'resting', { cached: true })], 1100));
     expect(shown(held, 'a')).toBe('turned');
-    ({ held } = steadied(held, [person('a', 'working', { cached: true })], 1100 + SETTLE_MS));
+    expect(held.get('a')?.since).toBeUndefined();
+  });
+
+  it('takes one starting from its sofa to its desk in one move, its start and the work after it one wait', () => {
+    let { held } = steadied(new Map(), [person('a', 'resting')], 0);
+    ({ held } = steadied(held, [person('a', 'waking')], 100));
+    ({ held } = steadied(held, [person('a', 'working')], 2000));
+    expect(shown(held, 'a')).toBe('sofa');
+    ({ held } = steadied(held, [person('a', 'working')], 100 + SETTLE_MS));
     expect(shown(held, 'a')).toBe('desk');
   });
 

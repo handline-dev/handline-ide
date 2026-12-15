@@ -54,7 +54,7 @@ export type Block = {
 /** The floor a block takes: its own, or where it stands when it is drawn pulled back. */
 export const standsOn = (b: Block) => ({ x0: b.from[0], z0: b.from[2] + (b.pulled ?? 0), x1: b.to[0], z1: b.to[2] + (b.pulled ?? 0) });
 /** Where a person is: on a desk chair (its tag), on a sofa, at a table with a laptop (an agent's temp, drawn as its agent `of`), or
- *  standing (`door`, as one starting does inside the door); (x, z) on the floor. */
+ *  standing (`door`, as one come from another office does inside the door); (x, z) on the floor. */
 export type Place = {
   person: Person;
   x: number;
@@ -173,8 +173,8 @@ export const WALLS = 'walls';
 /** Whether a block is the front wall or its door, which an office draws over the people (Inside.tsx). */
 export const inFront = (b: Block) => b.part === FRONT_PART || b.tag === DOOR;
 
-/** Whose screens are lit: working, or waiting for the founder. */
-export const LIT: Activity[] = ['working', 'you'];
+/** Whose screens are lit: working, starting, or waiting for the founder. */
+export const LIT: Activity[] = ['working', 'waking', 'you'];
 
 /** Its people, the lead first. */
 export const crew = (house: House) => (house.lead ? [house.lead, ...house.people.filter((p) => p !== house.lead)] : house.people);
@@ -237,7 +237,7 @@ export function roomOf({
   // The two rooms share the column's depth half and half, the rest room more only when its sofas need it.
   const rest = Math.max(sofas, toEdge((d - FRONT) / 2));
   const places: Place[] = [];
-  const ctx: Context = { people, dark, places, decisions: house.turn, hq };
+  const ctx: Context = { people, dark, places, decisions: house.turn };
   // The HQ is not arranged by hand: its people sit where this room puts them, so it keeps no pieces.
   const { blocks, put } = pen(ctx, { record: !hq });
   // The HQ's people, whatever they are doing, each on a sofa of its own, halfway down a floor the rest room makes deeper; elsewhere a desk
@@ -249,7 +249,7 @@ export function roomOf({
 
   // The founder's desk ahead of the door, its left square the door's, in the middle of its room's depth, never nearer the door than MINE_D.
   const mine = { x: door + DOOR_W / 2 - CHAIR_MID / 2, z: Math.min(d - FRONT - MINE_D, toEdge((rest + d - FRONT) / 2) + sq(1)) };
-  D.founderDesk({ put, x: mine.x, z: mine.z, four: true, minZ: rest + sq(0.5) });
+  D.founderDesk({ put, x: mine.x, z: mine.z });
   if (!hq) D.teamBoard({ put, door: door, floor: d - FRONT });
 
   // The rest room: rows of pairs of sofas, a rug and a coffee table before each pair, SEATS to a pair; a coffee corner on its back wall.

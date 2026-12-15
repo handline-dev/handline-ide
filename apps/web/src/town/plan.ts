@@ -201,7 +201,7 @@ export function desks({
 }
 
 /** The founder's desk ahead of the `door`, its left square the door's, three squares before the front wall's `floor`, and the team's board
- *  inside the door; whoever is starting stands beside the desk, one on each side, a row further back for every two more. */
+ *  inside the door. */
 export function founderDesk({ put, at }: { put: Put; at: { door: number; floor: number } }) {
   D.founderDesk({ put, x: at.door + DOOR_W / 2 - CHAIR_MID / 2, z: at.floor - sq(3) });
   D.teamBoard({ put, door: at.door, floor: at.floor });

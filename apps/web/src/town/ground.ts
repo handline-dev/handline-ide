@@ -44,7 +44,7 @@ export function groundOf(
 /** How far round a standing person the founder keeps, in metres: enough to take its square. */
 const PERSON_R = 0.1;
 
-/** `room` with whoever stands (starting) on a free square's middle of its own, and each such person solid, so the founder
+/** `room` with whoever stands on a free square's middle of its own, and each such person solid, so the founder
  *  walks round them as round furniture. Those come from another office stand in a row along the front wall, as many as fit there:
  *  the rest are told on the first one's tag. */
 export function onSquares(room: Room, solid: readonly Rect[], tile: number): { room: Room; solid: Rect[] } {

@@ -8,9 +8,8 @@ import { HIRE_DESK, MY_DESK, seatName, SQUARE, WALLS, type Room } from '#src/tow
 import { footprints } from '#src/town/scene3d.ts';
 import { seatOf } from '#src/town/moves.ts';
 import { fittedRoom } from '#src/town/fit.ts';
-import { onSquares } from '#src/town/ground.ts';
 import { squareAt, squaresFrom } from '#src/town/squares.ts';
-import { squaresOf, tilePath, type Floor, type Spot } from '#src/town/walk.ts';
+import { squaresOf, type Spot } from '#src/town/walk.ts';
 
 const person = (key: string, activity: Activity, { cached = false } = {}): Person => ({
   key,
@@ -27,15 +26,10 @@ const team = (n: number, activity: Activity = 'working'): House => {
 const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, turn: 0 });
 const desks = (r: Room) => r.blocks.filter((b) => b.tag && b.part?.startsWith('desk:')).map((b) => b.tag);
 /** Asserts each place in `room` is reached on foot, square by square and never across a wall, from its door: the square one gets up to
- *  from it. Those starting stand on squares of their own and shut no floor off. */
-function walkable(plain: Room, label: string) {
-  const empty = squaresOf({ w: plain.w, d: plain.d, solid: footprints(plain.blocks), tile: SQUARE });
-  const { room, solid } = onSquares(plain, footprints(plain.blocks), SQUARE);
-  const floor = squaresOf({ w: room.w, d: room.d, solid, tile: SQUARE });
-  const free = (f: Floor) => new Set(squaresFrom(f, room.entry).filter((i) => f.free[i]));
-  const seen = free(floor);
-  const standing = room.places.filter((p) => p.how === 'door').map((p) => squareAt(floor, [p.x, p.z]));
-  expect(seen.size, `door, ${label}`).toBe([...free(empty)].filter((i) => !standing.includes(i)).length);
+ *  from it. */
+function walkable(room: Room, label: string) {
+  const floor = squaresOf({ w: room.w, d: room.d, solid: footprints(room.blocks), tile: SQUARE });
+  const seen = new Set(squaresFrom(floor, room.entry).filter((i) => floor.free[i]));
   for (const p of room.places) {
     const near = (up: Spot) => Math.hypot(up[0] - p.x, up[1] - p.z) < 0.6 && seen.has(squareAt(floor, up));
     expect(seatOf(p, floor).sides.some(near), `${p.person.key} (${p.how}), ${label}`).toBe(true);
@@ -45,25 +39,11 @@ function walkable(plain: Room, label: string) {
 describe('planOf', () => {
   it('lets everyone walk from the door to every desk and sofa seat, at any team size and density', () => {
     for (let n = 1; n <= 24; n++)
-      for (const activity of ['working', 'resting', 'waking'] as const)
+      for (const activity of ['working', 'resting'] as const)
         for (const density of ['roomy', 'compact', 'wide'] as const) {
           const people = team(n, activity);
           walkable(fittedRoom({ house: people, dark: new Set(), density }), `${density} team of ${n}`);
         }
-  });
-
-  it('stands those starting near the door on foot, never behind a wall, however many start at once', () => {
-    for (let n = 1; n <= 24; n++)
-      for (const density of ['roomy', 'compact', 'wide'] as const) {
-        const plain = fittedRoom({ house: team(n, 'waking'), dark: new Set(), density });
-        const { room } = onSquares(plain, footprints(plain.blocks), SQUARE);
-        const floor = squaresOf({ w: plain.w, d: plain.d, solid: footprints(plain.blocks), tile: SQUARE });
-        for (const p of room.places)
-          expect(
-            tilePath({ floor: floor, tile: SQUARE, from: room.entry, to: [p.x, p.z] })?.length ?? Infinity,
-            `${density} ${n} ${p.person.key}`,
-          ).toBeLessThanOrEqual(20 + n);
-      }
   });
 
   it('lays a compact office out as one box: a desk for each agent and one to hire at, a sofa seat for each one resting, no rooms', () => {
@@ -80,7 +60,7 @@ describe('planOf', () => {
   it('keeps every desk and sofa seat in reach in every roomy layout', () => {
     for (let k = 0; k < LAYOUTS; k++)
       for (const n of [1, 6, 8, 12])
-        for (const activity of ['working', 'resting', 'waking'] as const) {
+        for (const activity of ['working', 'resting'] as const) {
           const plan = planOf({ house: team(n, activity), dark: new Set(), layout: layoutOf(k) });
           walkable(plan, `layout ${k}, team of ${n}`);
         }
@@ -141,7 +121,7 @@ describe('planOf', () => {
     expect([count('papers:a'), count('papers:b'), count('papers:c'), count('papers:you')]).toEqual([3, 14, 0, 1]);
   });
 
-  it('puts each where its state says and lights only the working and the waiting', () => {
+  it('puts each where its state says and lights only the working, the starting and the waiting', () => {
     const r = planOf({
       house: house([
         person('a', 'working'),
@@ -153,11 +133,11 @@ describe('planOf', () => {
         person('g', 'resting', { cached: true }),
       ]),
     });
-    // At their desks: working, waiting for the founder, on hold, and the idle one whose prompt cache lives; the one whose cache ran
-    // out on a sofa; the starting one by the founder's desk, the asleep nowhere.
+    // At their desks: working, starting, waiting for the founder, on hold, and the idle one whose prompt cache lives; the one whose cache ran
+    // out on a sofa; the asleep nowhere.
     const where = Object.fromEntries(r.places.map((p) => [p.person.key, p.how]));
-    expect(where).toEqual({ a: 'desk', b: 'desk', f: 'desk', g: 'desk', d: 'sofa', e: 'door' });
-    expect(r.blocks.filter((b) => b.kind === 'lit')).toHaveLength(2);
+    expect(where).toEqual({ a: 'desk', b: 'desk', f: 'desk', g: 'desk', d: 'sofa', e: 'desk' });
+    expect(r.blocks.filter((b) => b.kind === 'lit').map((b) => b.tag ?? 'lit')).toEqual(['screen:a', 'lit', 'screen:e']);
   });
 
   it('keeps the screen of one still walking to its desk dark', () => {

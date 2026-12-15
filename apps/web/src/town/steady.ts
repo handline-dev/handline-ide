@@ -5,16 +5,15 @@ import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 
-/** Who sits at its desk: at work, waiting for the founder, on hold or stopped. */
-const AT_DESK: Activity[] = ['working', 'you', 'held', 'error'];
+/** Who sits at its desk: at work, starting, waiting for the founder, on hold or stopped. */
+const AT_DESK: Activity[] = ['working', 'waking', 'you', 'held', 'error'];
 
 /** Where an office puts a person: at its desk facing the screen, at its desk turned to the camera while resting with its prompt cache
- *  live, on a sofa once the cache is gone, beside the founder's desk while it starts; `away`, nowhere. */
-export type Placing = 'desk' | 'turned' | 'sofa' | 'door' | 'away';
+ *  live, on a sofa once the cache is gone; `away`, nowhere. */
+export type Placing = 'desk' | 'turned' | 'sofa' | 'away';
 
 export function placeOf(p: Pick<Person, 'activity' | 'cached'>): Placing {
   if (AT_DESK.includes(p.activity)) return 'desk';
-  if (p.activity === 'waking') return 'door';
   if (p.activity === 'resting') return p.cached ? 'turned' : 'sofa';
   return 'away';
 }
