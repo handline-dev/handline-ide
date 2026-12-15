@@ -121,18 +121,39 @@ function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string 
   return { ...r, value, default: r.value, differs: !same(value, r.value), differ: undefined };
 }
 
-function kindOK(r: Item, v: unknown): boolean {
+type Takes = Pick<SettingDef, 'kind' | 'choices' | 'min' | 'max'>;
+
+function typeOK(r: Takes, v: unknown): boolean {
   switch (r.kind) {
     case 'bool':
       return typeof v === 'boolean';
     case 'int':
-      return Number.isInteger(v) && (v as number) >= (r.min ?? -Infinity) && (v as number) <= (r.max ?? Infinity);
-    case 'choice':
-      return typeof v === 'string' && !!r.choices?.includes(v);
+      return Number.isInteger(v);
+    case 'number':
+      return typeof v === 'number';
     case 'list':
       return Array.isArray(v) && v.every((x) => typeof x === 'string');
   }
   return typeof v === 'string';
+}
+
+/** Whether v, of r's type, is one of its choices or within its bounds. */
+function inRange(r: Takes, v: unknown): boolean {
+  if (r.kind === 'choice') return !!r.choices?.includes(v as string);
+  if (r.kind === 'int' || r.kind === 'number') return (v as number) >= (r.min ?? -Infinity) && (v as number) <= (r.max ?? Infinity);
+  return true;
+}
+
+const kindOK = (r: Takes, v: unknown) => typeOK(r, v) && inRange(r, v);
+
+/** Refuses a config.yaml value the registry does not take for key, as the live daemon does: another type names the field value, a wrong
+ * choice or a number out of bounds names the key. */
+export function checkConfig(key: string, value: unknown): void {
+  if (!Object.hasOwn(SETTINGS, key)) return;
+  const d: SettingDef = SETTINGS[key as RegistryKey];
+  if (!typeOK(d, value)) throw invalidParams(`${key} takes a ${d.kind} value`, 'value');
+  const range = d.choices?.join(', ') ?? `${d.min} to ${d.max ?? 'any'}`;
+  if (!inRange(d, value)) throw invalidParams(`${key} takes ${range}`, key);
 }
 
 function set(k: Kept, p: Record<string, unknown>): string {
