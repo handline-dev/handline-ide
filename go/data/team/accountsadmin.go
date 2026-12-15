@@ -109,9 +109,8 @@ func (a Accounts) Add(acct, vendor string, extra ...Link) (string, error) {
 			return fail(err)
 		}
 	}
-	shared := filepath.Join(a.Home, "shared", ConfigDirName(vendor))
 	for _, item := range sharedItems(vendor) {
-		target := filepath.Join(shared, item)
+		target := sharedTarget(a.Home, vendor, item)
 		if _, err := os.Stat(target); err != nil {
 			continue // not made yet: the tick's relink adds it once it is
 		}

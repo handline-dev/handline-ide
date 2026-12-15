@@ -13,9 +13,18 @@ func sharedItems(vendor string) []string {
 		return []string{"settings.json", "CLAUDE.md", "skills", "agents", "commands", "plugins"}
 	}
 	if vendor == "codex" {
-		return []string{"hooks.json"}
+		return []string{"hooks.json", "skills"}
 	}
 	return nil // opencode's config is under XDG_DATA_HOME, which every account already shares
+}
+
+// sharedTarget is what an account of the vendor links item to. Codex reads skills of the same SKILL.md form from CODEX_HOME/skills, so
+// its accounts link the one skills folder every Claude account links: an agent keeps its skills whichever tool it runs on.
+func sharedTarget(home, vendor, item string) string {
+	if vendor == "codex" && item == "skills" {
+		vendor = DefaultVendor
+	}
+	return filepath.Join(home, "shared", ConfigDirName(vendor), item)
 }
 
 // RelinkAll links every registered account to the shared items that gained a target since the account was registered, and returns what it
@@ -33,11 +42,10 @@ func RelinkAll(home string, log func(string)) map[string][]string {
 		if st, err := os.Stat(cdir); err != nil || !st.IsDir() {
 			continue // not an account register ran on
 		}
-		shared := filepath.Join(home, "shared", ConfigDirName(vendor))
 		var linked []string
 		var failed error
 		for _, item := range sharedItems(vendor) {
-			target, link := filepath.Join(shared, item), filepath.Join(cdir, item)
+			target, link := sharedTarget(home, vendor, item), filepath.Join(cdir, item)
 			if _, err := os.Stat(target); err != nil {
 				continue
 			}
