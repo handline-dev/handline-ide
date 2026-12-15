@@ -5,7 +5,7 @@ import { listeners } from '#src/persist/store.ts';
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
-import { askedOn, awayEnded, guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
+import { askedOn, awayEnded, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
 import { heldHere, hereFailed, takeGiven } from '#src/tools/webHere.ts';
 import { setRemote, usePartition, type On } from '#src/tools/webSession.ts';
@@ -308,10 +308,6 @@ function tellShell(tab: string) {
       /* not ready yet: dom-ready tells */
     }
   };
-  // An agent's click moves the focus into the page: it goes back where it was, so the person's typing stays in the composer.
-  const guard = () => {
-    if (guardFocus(webAgents.get().tabs[tab], Date.now()) && had?.isConnected) had.focus();
-  };
   const title = (e: Event) => webTitles.title(tab, (e as Event & { title: string }).title);
   const moved = (e: Event) => {
     const n = e as Event & { url: string; isMainFrame?: boolean };
@@ -320,7 +316,6 @@ function tellShell(tab: string) {
   const on = [
     ['did-attach', tell],
     ['dom-ready', tell], // its id is readable only after dom-ready, which may come after did-attach
-    ['focus', guard],
     ['page-title-updated', title],
     ['did-navigate', moved],
     ['did-navigate-in-page', moved],
@@ -419,18 +414,10 @@ export function closeAway(tab: string) {
   dropWebPages(new Set(webPageTabs().filter((t) => t !== tab)), { byPerson: true });
 }
 
-/** The element that had the focus last outside a page: where an agent's click gives it back to. */
-let had: HTMLElement | null = null;
-
 /** Takes the daemon's web tab notices and says the window serves web tabs; the shell's webview only. */
 function serveAgents() {
   const sh = shell();
   if (!WEBVIEW || !sh?.onWebTabNotice || !sh.webTabsReady) return;
-  const keep = (e: FocusEvent) => {
-    const t = e.target as HTMLElement;
-    if (t.tagName !== 'WEBVIEW') had = t;
-  };
-  addEventListener('focusin', keep, { capture: true });
   const off = sh.onWebTabNotice((n) => {
     if (n.kind === 'webtab_go') goElsewhere(n);
     else if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
@@ -443,8 +430,5 @@ function serveAgents() {
     else webAgents.apply(n);
   });
   void sh.webTabsReady().catch(() => undefined); // background bookkeeping the person did not ask for: no toast
-  return () => {
-    off();
-    removeEventListener('focusin', keep, { capture: true });
-  };
+  return off;
 }

@@ -23,6 +23,7 @@ import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints, QUIET_MS } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
+import { COMPOSING, givingBack, givingPress, hostComposes, hostPointer } from '#src/web-focus.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, saveInto } from '#src/web-download.ts';
 import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
@@ -177,6 +178,19 @@ const masterSide = (client: DaemonClient, doors: DoorDeps) => ({
   node: () => masterOf(client.hello)?.node ?? '',
 });
 
+const clip = () => ({ text: clipboard.readText(), html: clipboard.readHTML() });
+
+/** Follows the app window: `left` as the person presses or types in it or goes to another app, `press` each of its input events. */
+function followWindow(w: WebContents, { left, press }: { left: () => void; press: (p: Electron.InputEvent) => void }): void {
+  followHost(w, BrowserWindow.fromWebContents(w), () => !givingBack() && left());
+  w.on('input-event', (_e, p) => {
+    if (givingPress()) return;
+    hostPointer(w, p);
+    press(p);
+  });
+  w.ipc.on(COMPOSING, (_e, said) => hostComposes(w, { on: (said as { on?: unknown } | null)?.on === true }));
+}
+
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
  * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
 export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
@@ -200,6 +214,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     sized: (page, size) => sized(page as WebContents, size),
     quiet: () => quiet,
     astray: (page, url) => tabs.astray(page, url),
+    clip,
   });
   const chrome = new ChromeFollower({
     acting: (p) => endpoints.acting(p) || tabs.watchInput(p),
@@ -229,6 +244,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     ...masterSide(client, doors),
     inSession,
     forward,
+    clip,
     shown: (tab, page) => {
       void sizes.show(tab, page as WebContents | null);
       chrome.shown(tab, page as WebContents | null);
@@ -265,11 +281,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     if (said.ok && window !== e.sender) {
       window = e.sender;
       const w = e.sender;
-      followHost(w, BrowserWindow.fromWebContents(w), () => {
-        tabs.outside(null);
-        tabs.used();
-      });
-      w.on('input-event', (_e, p) => chrome.press(w, p, { agent: false }));
+      followWindow(w, { left: () => tabs.windowUsed(), press: (p) => chrome.press(w, p, { agent: false }) });
       w.once('destroyed', () => {
         if (window !== w) return;
         window = null;

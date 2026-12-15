@@ -4,18 +4,25 @@ import http from 'node:http';
 import { WebSocket } from 'ws';
 import { DebugLeases } from '#src/debug-lease.ts';
 import { PageEndpoints, type EndpointPage } from '#src/web-endpoint.ts';
+import { fakeFrames } from '#test/fake-frames.ts';
 
-/** A web tab's page: its debugger answers every command with its name, and keeps what was asked of it. */
+/** A web tab's page: its debugger answers every command with its name, and keeps what was asked of it. `asFocused`: each word that it acts as if it had the focus. */
 function fakePage(id = 7) {
   const s = { attached: false, attaches: 0, detaches: 0, reloads: 0, destroyed: false, othersDebugger: false };
   const sent: string[] = [];
   const input: unknown[] = [];
+  const asFocused: boolean[] = [];
   const on = new Map<string, Set<(...a: never[]) => void>>();
   const listen = (ev: string, f: (...a: never[]) => void) => void (on.get(ev) ?? on.set(ev, new Set()).get(ev)!).add(f);
   const emit = (ev: string, ...a: unknown[]) => [...(on.get(ev) ?? [])].forEach((f) => (f as (...x: unknown[]) => void)(...a));
-  const page: EndpointPage = {
+  const frames = fakeFrames();
+  const page = {
     id,
     isDestroyed: () => s.destroyed,
+    focusedFrame: null,
+    hostWebContents: null,
+    sendInputEvent: (e: unknown) => void input.push(e),
+    insertText: async (text: string) => void input.push({ text }),
     getURL: () => 'https://example.com/',
     getTitle: () => 'Example',
     reload: () => void s.reloads++,
@@ -33,8 +40,11 @@ function fakePage(id = 7) {
         s.attached = false;
         s.detaches++;
       },
-      async sendCommand(method, params) {
+      async sendCommand(method: string, params?: object) {
         if (!s.attached) throw new Error('not attached');
+        if (method === 'Emulation.setFocusEmulationEnabled') return void asFocused.push((params as { enabled: boolean }).enabled);
+        if (method === 'Runtime.evaluate' ? 'contextId' in (params ?? {}) : /^Page\.(getFrameTree|createIso)/.test(method))
+          return frames.send(method, params);
         sent.push(method);
         if (method.startsWith('Input.')) input.push(params);
         return { did: method };
@@ -42,9 +52,9 @@ function fakePage(id = 7) {
       on: listen,
       removeListener: (ev: string, f: (...a: never[]) => void) => void on.get(ev)?.delete(f),
     },
-  };
+  } as unknown as EndpointPage;
   const listeners = (ev: string) => on.get(ev)?.size ?? 0;
-  return { page, s, sent, input, emit, listeners };
+  return { page, s, sent, input, asFocused, emit, listeners };
 }
 
 function get(url: string, headers: Record<string, string> = {}): Promise<{ status: number; body: unknown }> {
@@ -144,6 +154,7 @@ test('the page is driven over its websocket; what reaches past it is refused and
     'IndexedDB.requestDatabaseNames',
     'DOMStorage.getDOMStorageItems',
     'Page.close',
+    'Input.imeSetComposition',
   ])
     assert.match((await c.call(m)).error?.message ?? '', /reaches past this page/, m);
   assert.match((await c.call('Page.navigate', { url: 'file:///etc/passwd' })).error?.message ?? '', /http\(s\) addresses only/);
@@ -168,7 +179,7 @@ test('the page is driven over its websocket; what reaches past it is refused and
   c.ws.close();
 });
 
-test('a reload is the page’s own, and keys and text go to the page over DevTools, as a key the page knows', async (t) => {
+test('a reload is the page’s own, and keys and text too, as a key the page knows', async (t) => {
   const { endpoints, f, ws } = await served();
   t.after(() => endpoints.stop());
   const c = await connect(ws);
@@ -181,11 +192,10 @@ test('a reload is the page’s own, and keys and text go to the page over DevToo
   await c.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'a', modifiers: 4, commands: ['selectAll'] });
   assert.deepEqual(f.input, [
     { text: 'hi' },
-    { type: 'rawKeyDown', modifiers: 0, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
-    { type: 'char', modifiers: 0, text: '\r' },
-    { type: 'rawKeyDown', modifiers: 8, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
-    { type: 'rawKeyDown', modifiers: 0, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
-    { type: 'rawKeyDown', commands: ['selectAll'] },
+    { type: 'keyDown', keyCode: 'Enter', modifiers: [] },
+    { type: 'char', keyCode: 'Enter', modifiers: [] },
+    { type: 'keyDown', keyCode: 'Left', modifiers: ['shift'] },
+    { type: 'keyDown', keyCode: 'Backspace', modifiers: [] },
   ]);
   c.ws.close();
 });
@@ -221,6 +231,7 @@ test('the debugger is leased: the endpoint and the pick share one attach, and th
   await a.closed;
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual([f.s.attached, f.s.detaches, leases.count(f.page)], [true, 0, 1]);
+  assert.deepEqual(f.asFocused, [true, false], 'the page acts as if it had the focus only while the agent has it');
   pick.give();
   pick.give();
   assert.deepEqual([f.s.attached, f.s.detaches, f.listeners('message'), f.listeners('detach')], [false, 1, 0, 1]);
@@ -263,6 +274,7 @@ test('a page taken away runs nothing more of the connection it had, even a comma
   const send = f.page.debugger.sendCommand;
   const asked: string[] = []; // the fake refuses a detached page, so a command run after the drop shows only here
   f.page.debugger.sendCommand = async (m, p) => {
+    if (m.startsWith('Emulation.')) return {};
     asked.push(m);
     const answer = await send(m, p);
     if (asked.length === 1) {

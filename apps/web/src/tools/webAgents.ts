@@ -129,12 +129,6 @@ export function hiding({ shown, driven }: { shown: boolean; driven: boolean }): 
 export const LOOK_MS = 20_000;
 /** The agent's cursor dims after this long with no act. */
 export const IDLE_MS = 10_000;
-/** A page taking focus this soon after the agent acted on it took it from the agent's click, not the person. */
-export const GUARD_MS = 1500;
-
-/** Whether the focus the page just took goes back to where it was. */
-export const guardFocus = (d: Driven | undefined, now: number) => !!d?.agent && !d.held && !!d.look && now - d.look.at < GUARD_MS;
-
 let state = EMPTY;
 const { emit, subscribe } = listeners();
 export const webAgents = {

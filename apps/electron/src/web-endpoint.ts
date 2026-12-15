@@ -7,7 +7,8 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '#src/debug-lease.ts';
 import { sendKey, sendPress } from '#src/web-input.ts';
-import { devtoolsInput, InputMarks, type InputPage } from '#src/devtools-input.ts';
+import { devtoolsInput, InputMarks, type Clip, type InputPage } from '#src/devtools-input.ts';
+import { actFocused, handsFree, keepFocus, movesFocus } from '#src/web-focus.ts';
 import { attachable } from '#src/web-address.ts';
 import { sizeOf, type Size } from '#src/web-size.ts';
 
@@ -60,9 +61,15 @@ const REFUSED_METHODS = new Set([
   'Page.crash',
   'Page.setDownloadBehavior',
   'Page.bringToFront',
+  'Input.imeSetComposition', // composes in whatever has the window's focus, the person's composer too
 ]);
-/** Events not passed on: the raw Cookie and Set-Cookie headers, HttpOnly ones included. */
-const HELD_EVENTS = new Set(['Network.requestWillBeSentExtraInfo', 'Network.responseReceivedExtraInfo']);
+/** Events not passed on: the raw Cookie and Set-Cookie headers, HttpOnly ones included, and the frames web-frame.ts attaches to. */
+const HELD_EVENTS = new Set([
+  'Network.requestWillBeSentExtraInfo',
+  'Network.responseReceivedExtraInfo',
+  'Target.attachedToTarget',
+  'Target.detachedFromTarget',
+]);
 
 /** Why the method is refused, or null. */
 export function refusal(method: string, params: Record<string, unknown>): string | null {
@@ -121,18 +128,21 @@ export class PageEndpoints {
   private quiet: () => number;
   /** Why the agent driving the page may not go to this address in it, or null (web-tabs.ts). */
   private astray?: (page: EndpointPage, url: string) => Promise<string | null>;
+  private clip: Clip;
   constructor(
     d: {
       leases?: DebugLeases;
       sized?: (page: EndpointPage, size: Size | null) => Promise<void>;
       quiet?: () => number;
       astray?: (page: EndpointPage, url: string) => Promise<string | null>;
+      clip?: Clip;
     } = {},
   ) {
     this.astray = d.astray;
     this.leases = d.leases ?? appLeases;
     this.sized = d.sized;
     this.quiet = d.quiet ?? (() => QUIET_MS);
+    this.clip = d.clip ?? (() => ({ text: '', html: '' }));
   }
 
   /** The person pressed or typed on the page: the agent's next input waits for quiet. */
@@ -140,12 +150,16 @@ export class PageEndpoints {
     this.person.set(page.id, Date.now());
   }
 
-  /** Waits for the person's quiet; the page held, taken or moved on meanwhile refuses the input. */
-  private async waitQuiet(s: Served, check: () => void): Promise<void> {
+  /** Waits for the person's quiet, and before a press for their hands to be free elsewhere in the window; the page held, taken or moved
+   * on meanwhile refuses the input. */
+  private async waitQuiet(s: Served, check: () => void, { press }: { press: boolean }): Promise<void> {
     const url = s.page.getURL();
     s.quieting = true;
     try {
-      await this.untilQuiet(s.page);
+      do {
+        await this.untilQuiet(s.page);
+        if (press) await handsFree(s.page, this.pages);
+      } while (this.quietLeft(s.page) > 0);
     } finally {
       s.quieting = false;
     }
@@ -154,9 +168,12 @@ export class PageEndpoints {
     if (s.page.getURL() !== url) throw new Error('the page moved on while the person used it');
   }
 
+  private pages = () => this.served.keys();
+  private quietLeft = (page: EndpointPage) => (this.person.get(page.id) ?? 0) + this.quiet() - Date.now();
+
   private async untilQuiet(page: EndpointPage): Promise<void> {
     for (;;) {
-      const left = (this.person.get(page.id) ?? 0) + this.quiet() - Date.now();
+      const left = this.quietLeft(page);
       if (left <= 0) return;
       await new Promise((r) => setTimeout(r, left));
     }
@@ -291,6 +308,7 @@ export class PageEndpoints {
         ws.send(JSON.stringify({ method, params }));
     };
     page.debugger.on('message', onEvent);
+    const unfocus = actFocused(page, lease);
     // Commands are carried out in the order they came: a key sent the page's own way would otherwise pass a command still running.
     // An input waiting for the person's quiet holds the queue; a read meanwhile goes past it.
     let queue = Promise.resolve();
@@ -301,6 +319,7 @@ export class PageEndpoints {
     ws.once('close', () => {
       if (s.socket === ws) s.socket = null;
       if (!page.isDestroyed()) page.debugger.removeListener('message', onEvent);
+      unfocus();
       lease.give();
     });
   }
@@ -322,7 +341,7 @@ export class PageEndpoints {
     try {
       if (m.sessionId !== undefined) throw new Error('this endpoint has the page only');
       check();
-      if (m.method.startsWith('Input.')) await this.waitQuiet(s, check);
+      if (m.method.startsWith('Input.')) await this.waitQuiet(s, check, { press: movesFocus(m.method, params) });
       await this.keepOn(s.page, m.method, params);
       check(); // a person may have taken the page in either wait
       reply = { id: m.id, result: (await this.run(s.page, m.method, params)) ?? {} };
@@ -345,14 +364,16 @@ export class PageEndpoints {
     if (page.isDestroyed()) throw new Error('the page is gone');
     if (this.sized && SIZE_METHODS.has(method)) return this.sized(page, agentSize(method, params));
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
-    const own = devtoolsInput(page, (m, p) => page.debugger.sendCommand(m, p), this.marks);
+    const send = (m: string, p: Record<string, unknown>, session?: string) => page.debugger.sendCommand(m, p, session);
+    const own = devtoolsInput(page, { send, marks: this.marks, pages: this.pages, clip: this.clip });
     if (method === 'Input.insertText') return own.insertText(typeof params.text === 'string' ? params.text : '');
     if (method === 'Input.dispatchKeyEvent') {
       if (!(await sendKey(own, params))) throw new Error('not a key this page can be sent');
       return;
     }
     if (method === 'Input.dispatchMouseEvent' && (await sendPress(own, params))) return;
-    return page.debugger.sendCommand(method, params);
+    if (movesFocus(method, params)) return keepFocus(page, this.pages, () => send(method, params));
+    return send(method, params);
   }
 
   private closeSockets(page: EndpointPage): void {
