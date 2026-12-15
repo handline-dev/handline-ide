@@ -26,6 +26,7 @@ function setup() {
       goBack: () => void moves.push('back'),
       goForward: () => void moves.push('forward'),
     },
+    executeJavaScriptInIsolatedWorld: async () => false,
     reload: () => void moves.push('reload'),
     stop: () => void moves.push('stop'),
     loadURL: (url: string) => {
@@ -118,6 +119,7 @@ function setup() {
       notices.push(n);
     },
     scale: () => 1,
+    clip: () => ({ text: '', html: '' }),
   });
   const told = () => calls.map(([m, p]) => [m, p.tab, p.url, p.title, p.endpoint]);
   return {

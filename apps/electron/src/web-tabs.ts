@@ -8,12 +8,15 @@ import type { WebSocket } from 'ws';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
 import { followPerson, type HoldPage } from '#src/web-hold.ts';
+import { pageComposes } from '#src/web-focus.ts';
 import { TabWatches, type WatchPage } from '#src/web-watch.ts';
+import type { Clip } from '#src/devtools-input.ts';
 
 type PageEvent = 'destroyed' | 'did-navigate' | 'did-navigate-in-page' | 'page-title-updated' | 'did-start-loading' | 'did-stop-loading';
 /** The part of a web tab's page this follows. */
 export interface TabPage extends EndpointPage, HoldPage, WatchPage {
   readonly id: number;
+  isDestroyed(): boolean;
   hostWebContents: unknown;
   getType(): string;
   isLoading(): boolean;
@@ -52,6 +55,7 @@ export interface WebTabsDeps {
   shown?(tab: string, page: TabPage | null): void;
   /** Device pixels per unit of the page's input: the scale factor of the display its window is on. */
   scale(page: TabPage): number;
+  clip: Clip;
 }
 type Caller = Sender & { sender: unknown };
 type Held = { page: TabPage; endpoint: string; off: () => void; open?: string; here?: string };
@@ -92,6 +96,8 @@ export class WebTabs {
     this.watches = new TabWatches({
       send: (tab, f) => d.call('webtab.frame', { tab, ...f, request_id: rid() }),
       scale: (page) => d.scale(page as TabPage),
+      pages: () => [...this.tabs.values()].map((h) => h.page),
+      clip: d.clip,
       passkey: (tab, pending) => void d.call('webtab.passkey', { tab, pending, request_id: rid() }).catch(() => undefined),
     });
   }
@@ -163,6 +169,12 @@ export class WebTabs {
    * hold stays until the next press outside. A watch's hold is the watch's to end. */
   outside(page: { id: number } | null): void {
     for (const tab of this.mine) if (this.tabs.get(tab)?.page.id !== page?.id) void this.giveBack(tab);
+  }
+
+  /** The person pressed or typed in the app window itself, or left it. */
+  windowUsed(): void {
+    this.outside(null);
+    this.used();
   }
 
   private async giveBack(tab: string): Promise<void> {
@@ -313,7 +325,9 @@ export class WebTabs {
     const navigated = () => {
       if (this.typed.has(tab)) void this.giveBack(tab);
       tell();
+      void pageComposes(page);
     };
+    void pageComposes(page);
     const gone = () => {
       this.said.delete(tab);
       this.drop(tab);

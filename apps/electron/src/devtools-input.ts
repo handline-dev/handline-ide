@@ -1,15 +1,15 @@
-// Input given to a web tab's page through its debugger: Electron's own input calls reach only the top frame, so a field in a frame
-// from another site (a sign-in form) took no key, press or drag. A page fires DevTools input's event before or after the command's
-// answer, so the input stays marked as given until that event.
+// Input given to a web tab's page, wherever the person's focus is. Presses go through its debugger, as Electron's reach only the top
+// frame; keys and text go to the frame with the page's own focus (web-frame.ts), as DevTools gives them to the window's focus. A page
+// fires its event before or after the command's answer, so the input stays marked as given until then.
 import type { KeyPage } from '#src/web-input.ts';
+import { keepFocus, movesFocus, type FocusPage } from '#src/web-focus.ts';
+import { focusedFrame, keyArrives, textArrives, type FocusedFrame } from '#src/web-frame.ts';
 
 /** The part of a page (Electron's WebContents) whose input events tell given input from the person's. */
-export interface InputPage {
-  readonly id: number;
-  on(event: 'input-event', listener: (e: unknown, input: { type: string }) => void): unknown;
-  removeListener(event: 'input-event', listener: (e: unknown, input: { type: string }) => void): unknown;
-}
-export type Send = (method: string, params: Record<string, unknown>) => Promise<unknown>;
+export type InputPage = FocusPage;
+export type Send = (method: string, params: Record<string, unknown>, sessionId?: string) => Promise<unknown>;
+/** What the window's clipboard holds, for a paste. */
+export type Clip = () => { text: string; html: string };
 type Given = Parameters<KeyPage['sendInputEvent']>[0];
 
 /** How long a page's marks wait for its input events after the last input given: input that reaches a frame from another site fires
@@ -119,20 +119,87 @@ export function devtoolsEvent(e: Given): { method: string; params: Record<string
   return { method: 'Input.dispatchMouseEvent', params, fires };
 }
 
-/** The page's input calls carried out through its debugger, each marked until the page fires its event. */
-export function devtoolsInput(page: InputPage, send: Send, marks: InputMarks): KeyPage {
-  const give = (e: Given) => {
-    const { method, params, fires } = devtoolsEvent(e);
-    marks.expect(page, fires);
-    return send(method, params).then(() => undefined);
+/** Pastes as the browser does: the page's own paste first, which gets the markup too, else the text put in. The markup is never put in
+ * here: unlike the browser's own paste, that would run what it carries. A page may not read the clipboard itself. */
+const pasteScript = (clip: { text: string; html: string }) => `(() => {
+  const { text, html } = ${JSON.stringify(clip)};
+  let el = document.activeElement ?? document.body;
+  while (el.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', text);
+  if (html) clipboardData.setData('text/html', html);
+  const free = el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true, composed: true }));
+  return !free || document.execCommand('insertText', false, text);
+})()`;
+
+export interface InputDeps {
+  send: Send;
+  marks: InputMarks;
+  /** Every page open, one of which may have the person's focus. */
+  pages: () => Iterable<FocusPage>;
+  clip: Clip;
+  /** Throws once the input is given up: what waited on the page is not given after the next. */
+  check?: () => void;
+}
+
+/** The page's input calls, each marked until the page fires its event. A key or text the page did not take is an error. */
+export function devtoolsInput(page: InputPage, { send, marks, pages, clip, check = () => undefined }: InputDeps): KeyPage {
+  let gone = false; // a key moved the page on, or opened a dialog: the rest of it has nowhere to go
+  const inFrame = async (give: (frame: FocusedFrame) => Promise<void>) => {
+    const frame = await focusedFrame(send);
+    try {
+      check();
+      await give(frame);
+    } finally {
+      await frame.end();
+    }
   };
-  const command = (c: string) => {
-    marks.expect(page, 'rawKeyDown');
-    return send('Input.dispatchKeyEvent', { type: 'rawKeyDown', commands: [c] }).then(() => undefined);
+  const key = (e: Extract<Given, { keyCode: string }>) => {
+    if (gone) return;
+    const given = inFrame(async (frame) => {
+      const { method, params, fires } = devtoolsEvent(e);
+      const give = async () => {
+        marks.expect(page, fires);
+        if (frame.session) await send(method, params, frame.session);
+        else await page.sendInputEvent(e);
+      };
+      // only a keydown always fires its event: the page that took it may stop the rest
+      if (e.type !== 'keyDown') return give();
+      const arrived = await keyArrives(frame, give);
+      if (arrived === 'lost') throw new Error('the key did not reach the page');
+      gone = arrived === 'gone';
+    });
+    return e.type === 'keyUp' ? given.catch(() => undefined) : given; // its key may have moved the page on
   };
+  const command = (c: string) =>
+    inFrame(async (frame) => {
+      if (c === 'paste') {
+        if (!(await frame.run(pasteScript(clip())))) throw new Error('nothing in the page took the paste');
+      } else if (frame.session) {
+        marks.expect(page, 'rawKeyDown');
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', commands: [c] }, frame.session);
+      } else await frame.run(`document.execCommand(${JSON.stringify(c)})`);
+    });
   return {
-    sendInputEvent: give,
-    insertText: async (text) => void (await send('Input.insertText', { text })),
+    sendInputEvent(e) {
+      if ('keyCode' in e) return key(e);
+      const { method, params, fires } = devtoolsEvent(e);
+      const give = async () => {
+        marks.expect(page, fires);
+        await send(method, params);
+      };
+      return movesFocus(method, params) ? keepFocus(page, pages, give) : give();
+    },
+    insertText: (text) =>
+      inFrame(async (frame) => {
+        if (!text) return;
+        const give = async () => {
+          if (frame.session) await send('Input.insertText', { text }, frame.session);
+          else await page.insertText(text);
+        };
+        if ((await textArrives(frame, give)) === 'lost')
+          throw new Error('the text did not reach the page: nothing that takes text has the focus in it');
+      }),
     selectAll: () => command('selectAll'),
     copy: () => command('copy'),
     cut: () => command('cut'),

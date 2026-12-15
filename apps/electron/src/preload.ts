@@ -5,6 +5,9 @@ import { makeApi } from '#src/api.ts';
 import { CHANNELS } from '#src/bridge.ts';
 import type { Grant } from '#src/grant.ts';
 import { dropTokens } from '#src/page-tokens.ts';
+import { COMPOSING, keepTyping } from '#src/web-focus.ts';
+
+keepTyping(window, (composing) => ipcRenderer.send(COMPOSING, composing));
 
 let given: Grant | null = null;
 try {

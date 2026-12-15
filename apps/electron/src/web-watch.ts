@@ -8,14 +8,15 @@ import type { PasskeyPage } from '#src/web-passkey.ts';
 import { movePage, sendScreenInput, type KeyPage, type NavPage, type ScreenInput } from '#src/web-input.ts';
 import { leases as appLeases, type DebugLeases, type Lease } from '#src/debug-lease.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
-import { devtoolsInput, InputMarks, type InputPage } from '#src/devtools-input.ts';
+import { devtoolsInput, InputMarks, type Clip, type InputPage } from '#src/devtools-input.ts';
+import { actFocused, handsFree, type FocusPage } from '#src/web-focus.ts';
 
 export type WatchPage = CastPage &
   KeyPage &
   NavPage &
   PasskeyPage &
   InputPage &
-  Pick<EndpointPage, 'debugger'> & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
+  Pick<EndpointPage, 'debugger' | 'getURL'> & { readonly id: number; executeJavaScript(code: string): Promise<unknown> };
 type Ask = Extract<WebTabNotice, { kind: 'webtab_watch' | 'webtab_input' }>;
 type InputAsk = Extract<Ask, { kind: 'webtab_input' }>;
 export interface WatchDeps {
@@ -23,6 +24,9 @@ export interface WatchDeps {
   scale(page: WatchPage): number;
   /** Whether the watched page waits on a passkey request (web-passkey.ts). */
   passkey(tab: string, pending: boolean): void;
+  /** Every web tab's page. */
+  pages(): Iterable<FocusPage>;
+  clip: Clip;
   leases?: DebugLeases;
 }
 /** How long one input may wait on its page (a dialog open on it never answers) before the next goes on. */
@@ -66,21 +70,28 @@ export class TabWatches {
   private async give(n: InputAsk, page: WatchPage | undefined): Promise<void> {
     if (!page || page.isDestroyed()) return;
     const ev = n.event as ScreenInput;
+    const at = { over: false };
+    const given = (p: Promise<unknown>) => within(p, INPUT_MS).finally(() => (at.over = true));
     try {
       if (ev.kind === 'nav') return movePage(page, ev);
       // pasted text fires no input event, which marks the password field a key lands in (web-hold.ts)
-      const keys = this.keys(page);
+      const keys = this.keys(page, at);
       if (ev.kind === 'text') {
         await within(page.executeJavaScript(MARK_TYPED), INPUT_MS).catch(() => undefined);
-        await within(sendScreenInput(keys, ev), INPUT_MS);
+        await given(sendScreenInput(keys, ev));
         return;
       }
-      if (ev.kind === 'mouse' && ev.button && ev.action === 'down') this.pressed.set(page.id, ev.button);
+      if (ev.kind === 'mouse' && ev.action === 'down') {
+        const [url, cast] = [page.getURL(), this.casts.get(n.tab)];
+        await handsFree(page, this.d.pages);
+        if (page.isDestroyed() || page.getURL() !== url || this.casts.get(n.tab) !== cast) return;
+        if (ev.button) this.pressed.set(page.id, ev.button);
+      }
       const held = ev.kind === 'mouse' && ev.action === 'move' ? this.pressed.get(page.id) : undefined;
       if (ev.kind === 'mouse' && ev.action === 'up') this.pressed.delete(page.id);
       this.input.add(page.id);
       try {
-        await within(sendScreenInput(keys, ev, held), INPUT_MS);
+        await given(sendScreenInput(keys, ev, held));
       } finally {
         this.input.delete(page.id);
       }
@@ -90,11 +101,18 @@ export class TabWatches {
   }
 
   /** Where the page's input goes: its debugger, which reaches a frame from another site too, while the watch holds a lease on it. */
-  private keys(page: WatchPage): KeyPage {
+  private keys(page: WatchPage, at: { over: boolean }): KeyPage {
     const cast = [...this.casts.values()].find((c) => c.page === page);
-    if (cast && !cast.lease?.held()) cast.lease = this.lease(page); // its developer tools closed since
+    if (cast && !cast.lease?.held()) {
+      cast.lease?.give();
+      cast.lease = this.lease(page); // its developer tools closed since
+    }
     if (!cast?.lease) return page;
-    return devtoolsInput(page, (method, params) => page.debugger.sendCommand(method, params), this.marks);
+    const send = (method: string, params: object, session?: string) => page.debugger.sendCommand(method, params, session);
+    const check = () => {
+      if (at.over) throw new Error('the page was too slow to take it');
+    };
+    return devtoolsInput(page, { send, marks: this.marks, pages: this.d.pages, clip: this.d.clip, check });
   }
 
   /** The tab shows page now (undefined: none): its pictures follow it while it is watched. */
@@ -117,7 +135,13 @@ export class TabWatches {
 
   private lease(page: WatchPage): Lease | null {
     try {
-      return (this.d.leases ?? appLeases).take(page);
+      const lease = (this.d.leases ?? appLeases).take(page);
+      const unfocus = actFocused(page, lease);
+      const give = () => {
+        unfocus();
+        lease.give();
+      };
+      return { held: lease.held, give };
     } catch {
       return null; // the page's developer tools have it: input goes the page's own way, to its top frame
     }

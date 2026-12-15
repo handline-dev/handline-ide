@@ -4,8 +4,6 @@ import {
   awayEnded,
   EMPTY,
   forget,
-  GUARD_MS,
-  guardFocus,
   hasWebTab,
   hiding,
   keep,
@@ -65,14 +63,6 @@ describe('web tabs an agent uses', () => {
     expect(hiding({ shown: false, driven: true })).toEqual({ visibility: 'visible', opacity: '0.001' });
     expect(hiding({ shown: false, driven: false })).toEqual({ visibility: 'hidden', opacity: '1' });
     expect(hiding({ shown: true, driven: true })).toEqual({ visibility: 'visible', opacity: '1' });
-  });
-
-  it('gives the focus back only right after the agent acted, not while paused', () => {
-    const look = { act: 'click', box: null, at: 0 };
-    expect(guardFocus({ agent: 'bob', look, held: false, touched: null }, GUARD_MS - 1)).toBe(true);
-    expect(guardFocus({ agent: 'bob', look, held: false, touched: null }, GUARD_MS)).toBe(false);
-    expect(guardFocus({ agent: 'bob', look, held: true, touched: null }, 1)).toBe(false);
-    expect(guardFocus(undefined, 1)).toBe(false);
   });
 
   it('counts a tab opened for an agent as its Web tab until its page goes, and one it drives', () => {
