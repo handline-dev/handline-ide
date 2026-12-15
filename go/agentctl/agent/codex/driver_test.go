@@ -1,9 +1,11 @@
 package codex
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/agent"
@@ -140,5 +142,40 @@ func TestResumeFileIsTheSessionsRollout(t *testing.T) {
 	}
 	if got := (Driver{}).ResumeFile(home, "missing"); got != "" {
 		t.Fatalf("%q", got)
+	}
+}
+
+// The agent's memory reaches codex as Claude Code's own does: its folder writable in the sandbox, and the folder and its index in the
+// instructions after the rules. The index is read at the launch and bounded; none yet is said to be empty.
+func TestLaunchArgvCarriesTheMemory(t *testing.T) {
+	stubVersions(t, nil)
+	mem := t.TempDir()
+	var index []string
+	for i := range memoryIndexLines + 1 {
+		index = append(index, fmt.Sprintf("- [m%d](m%d.md) — hook", i, i))
+	}
+	if err := os.WriteFile(filepath.Join(mem, "MEMORY.md"), []byte(strings.Join(index, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := Driver{}.LaunchArgv("codex", agent.LaunchArgs{Preamble: "rules", MemoryDir: mem})
+	if i := slices.Index(got, mem); i < 1 || got[i-1] != "--add-dir" {
+		t.Errorf("the memory folder is not writable: %q", got)
+	}
+	last := got[len(got)-1]
+	for _, want := range []string{`developer_instructions="rules\n\n# Memory`, "Your persistent memory is the folder " + mem,
+		`MEMORY.md now:\n- [m0](m0.md)`, fmt.Sprintf(`- [m%d](m%d.md) — hook"`, memoryIndexLines-1, memoryIndexLines-1)} {
+		if !strings.Contains(last, want) {
+			t.Errorf("no %q in %s", want, last)
+		}
+	}
+	if strings.Contains(last, fmt.Sprintf("[m%d]", memoryIndexLines)) {
+		t.Error("the index is not bounded")
+	}
+	got = Driver{}.LaunchArgv("codex", agent.LaunchArgs{MemoryDir: filepath.Join(mem, "none"), SandboxOff: true})
+	if last := got[len(got)-1]; !strings.HasPrefix(last, `developer_instructions="# Memory`) || !strings.HasSuffix(last, `MEMORY.md now:\n(empty)"`) {
+		t.Errorf("%s", last)
+	}
+	if slices.Contains(got, "--add-dir") {
+		t.Errorf("sandbox off asks for no folder: %q", got)
 	}
 }

@@ -75,7 +75,8 @@ func (Driver) TranscriptDir(string, string) (string, bool) { return "", false }
 var efforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
 
 // LaunchArgv is the launch line. --no-daemon keeps each agent off codex's shared app-server; the inline projects table trusts the
-// worktree without saving it; the rules go in as developer_instructions, so nothing is written into the repo; the hooks are Handline's
+// worktree without saving it; the rules and the agent's memory go in as developer_instructions, so nothing is written into the repo, and a
+// sandboxed session may write its memory folder; the hooks are Handline's
 // own file, so their review is bypassed. On a codex with permission profiles the sandbox reaches the daemon's socket and AllowDomains
 // only; on an older one, or with WeakerNetwork, the whole network. Disallowed, Hide, NoWrite, ReadAllow, MCPArgs and LeanPrompt have no codex flag.
 func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
@@ -108,14 +109,23 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if o.CacheDir != "" && !o.SandboxOff {
 		dirs = append(dirs, o.CacheDir)
 	}
+	if o.MemoryDir != "" && !o.SandboxOff {
+		dirs = append(dirs, o.MemoryDir)
+	}
 	for _, d := range dirs {
 		argv = append(argv, "--add-dir", d)
 	}
 	if o.Cwd != "" {
 		argv = append(argv, "-c", fmt.Sprintf("projects={%s={trust_level=\"trusted\"}}", tomlString(o.Cwd)))
 	}
-	if o.Preamble != "" {
-		argv = append(argv, "-c", "developer_instructions="+tomlString(o.Preamble))
+	var instructions []string
+	for _, part := range []string{o.Preamble, memoryInstructions(o.MemoryDir)} {
+		if part != "" {
+			instructions = append(instructions, part)
+		}
+	}
+	if len(instructions) > 0 {
+		argv = append(argv, "-c", "developer_instructions="+tomlString(strings.Join(instructions, "\n\n")))
 	}
 	return argv
 }
