@@ -22,14 +22,14 @@ type Look = { variant: 'primary'; icon: ReactNode } | { variant?: Exclude<Varian
 export type ButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
   size?: keyof typeof sizes;
   busy?: boolean;
-  /** Busy with a share done (0..1): its words stay and an outline fills around it to that share. */
+  /** Busy with a share done (0..1): its words stay and it fills to that share: a primary button itself, any other an outline around it. */
   progress?: number;
   /** The icon after the words, as a Continue's arrow. */
   iconEnd?: boolean;
   children?: ReactNode;
 } & Look;
 
-/** Text button: sm 24px, md 28px, lg 40px. While `busy`, a spinner over its words at their width, and disabled; with `progress`, its words and a filling outline. */
+/** Text button: sm 24px, md 28px, lg 40px. While `busy`, a spinner over its words at their width, and disabled; with `progress`, its words over the fill. */
 export function Button({
   variant = 'secondary',
   size = 'md',

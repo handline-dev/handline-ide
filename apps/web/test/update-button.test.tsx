@@ -91,3 +91,16 @@ test('a ready update names no version and links its changes; the version shows w
   s.send(view('preparing', { version: '0.1.9', page, chain: 'mac' }));
   expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
 });
+
+test('an update through the master fills by both machines, and this Mac alone by its own download', () => {
+  const s = fakeShell();
+  const at = (over: Partial<ShellUpdate>) => {
+    s.send(view('preparing', { version: '0.1.9', ...over }));
+    return buttons().at(-1)?.textContent;
+  };
+  expect(at({ step: 'Updating the master', chain: 'master' })).toBe('Updating 0%');
+  expect(at({ step: 'Downloading', fraction: 0.24, chain: 'mac' })).toBe('Updating 62%');
+  expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
+  expect(at({ step: 'Restarting', fraction: 1, chain: 'mac' })).toBe('Updating 100%');
+  expect(at({ step: 'Downloading', fraction: 0.4 })).toBe('Updating 40%');
+});

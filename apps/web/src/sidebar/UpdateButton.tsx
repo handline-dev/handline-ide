@@ -60,29 +60,17 @@ function useFailedToast(u: ShellUpdate | null) {
 }
 
 /** The update in its popover: that agents keep running, its changes on GitHub behind a link, Skip this version and Update. Update stays,
- *  busy with the download's percent under the version it installs, until the app restarts. A build made under a running app has no version: Restart now. */
+ *  filling with the whole update's percent under the version it installs, until the app restarts. A build made under a running app has no version: Restart now. */
 export function UpdateRow({ u }: { u: ShellUpdate }) {
   const master = useMasterName().name || 'the master';
   const { busy: acting, act } = useUpdateAct();
   const ready = updateReady(u);
-  const cluster = useClusterUpdateStep();
+  const share = useUpdateShare(u);
   if (!u.version) return <BuildRow u={u} act={act} acting={acting} ready={ready} />;
   const busy = u.phase === 'preparing';
   const failed = u.phase === 'failed';
-  const step = busy ? (cluster ?? chainStep(u.chain)) : undefined;
-  const label = step
-    ? `Updating ${step.done}/${step.total}`
-    : busy && u.step === 'Downloading'
-      ? `Downloading ${Math.round(u.fraction * 100)}%`
-      : busy && u.chain === 'master'
-        ? `Updating ${master}`
-        : busy
-          ? u.step || 'Updating'
-          : failed
-            ? 'Try again'
-            : u.downloaded
-              ? 'Restart to update'
-              : 'Update';
+  const offer = u.downloaded ? 'Restart to update' : 'Update';
+  const label = busy ? updatingLabel('Updating', share) : failed ? 'Try again' : offer;
   return (
     <div className="flex w-72 flex-col gap-2.5 p-1">
       <h2 className="text-base font-semibold">{ready ? 'Update ready' : busy ? `Updating to ${u.version}` : `Update to ${u.version}`}</h2>
@@ -104,8 +92,8 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
           variant="primary"
           className="flex-1"
           busy={busy || acting === 'restart' || acting === 'retry'}
-          progress={step?.fraction}
-          icon={<RefreshCw />}
+          progress={busy ? share : undefined}
+          icon={busy ? null : <RefreshCw />}
           onClick={() => act(failed ? 'retry' : 'restart')}
         >
           <span className="tabular-nums">{label}</span>
@@ -126,11 +114,18 @@ function WhatChanged({ page }: { page: string | undefined }) {
   );
 }
 
-/** An update through the master counts its two machines: the master, then this Mac. */
-function chainStep(at: ShellUpdate['chain']): { done: number; total: number; fraction: number } | undefined {
-  const done = at === 'mac' ? 1 : 0;
-  return at ? { done, total: 2, fraction: done / 2 } : undefined;
+/** How far the whole update is, 0 to 1: (machines done + the share of the one under way) / machines; undefined while nothing says.
+ *  The popover's button and the status bar show this one number. */
+function useUpdateShare(u: ShellUpdate | null): number | undefined {
+  const cluster = useClusterUpdateStep();
+  if (u?.phase !== 'preparing') return undefined;
+  if (cluster) return cluster.fraction;
+  if (u.chain === 'master') return 0;
+  const mine = u.step === 'Downloading' ? u.fraction : u.step === 'Checking' || u.step === 'Restarting' ? 1 : undefined;
+  return u.chain === 'mac' ? (1 + (mine ?? 0)) / 2 : mine;
 }
+
+const updatingLabel = (what: string, share: number | undefined) => (share === undefined ? what : `${what} ${Math.round(share * 100)}%`);
 
 /** The two steps of an update through the master, in order, the finished one checked. */
 function ChainSteps({ at, master, failed }: { at: 'master' | 'mac'; master: string; failed: boolean }) {
@@ -156,11 +151,10 @@ function ChainSteps({ at, master, failed }: { at: 'master' | 'mac'; master: stri
   );
 }
 
-/** What the bar says while an update is under way: the master's step by its name, this Mac's with the download's percent. */
-function busyLabel(u: ShellUpdate, master: string): string {
-  if (u.chain === 'master') return `Updating ${master}`;
-  if (u.chain !== 'mac') return 'Updating';
-  return u.step === 'Downloading' ? `Updating this Mac ${Math.round(u.fraction * 100)}%` : 'Updating this Mac';
+/** What the bar says while an update is under way: the machine updating now, and how far the whole update is. */
+function busyLabel({ u, master, share }: { u: ShellUpdate; master: string; share: number | undefined }): string {
+  if (u.chain === 'master') return updatingLabel(`Updating ${master}`, share);
+  return updatingLabel(u.chain === 'mac' ? 'Updating this Mac' : 'Updating', share);
 }
 
 function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: UpdateAct) => void; acting: UpdateAct | null; ready: boolean }) {
@@ -201,6 +195,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const u = useShellUpdate();
   const [open, setOpen] = useState(false);
   const master = useMasterName().name || 'the master';
+  const share = useUpdateShare(u);
   useFailedToast(u);
   if (!u) return null;
   const ready = updateReady(u);
@@ -216,7 +211,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
         <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
           {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <UpdateMark />}
           {busy ? (
-            <span className="tabular-nums">{busyLabel(u, master)}</span>
+            <span className="tabular-nums">{busyLabel({ u, master, share })}</span>
           ) : (
             (ready || !!u.version) && <span>{ready && u.downloaded ? 'Restart to update' : 'Update'}</span>
           )}
