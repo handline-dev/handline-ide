@@ -2,8 +2,7 @@
 // founder's word carries its choice; decided, each row says how it ended.
 import { changeRows, refusedStep, stepRows, type StepIn, type StepRow } from '@handline/app-core/requests';
 import { plainRefs, runOutcome, textDiff } from '@handline/app-core/shared';
-import { RunMark } from '#src/chat/RunMark.tsx';
-import { RunRows } from '#src/chat/RunRows.tsx';
+import { RunCard } from '#src/chat/RunCard.tsx';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Minus, TriangleAlert, X } from 'lucide-react';
@@ -135,14 +134,11 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
     const end = ended ? runOutcome(p) : null;
     return (
       <div className="flex flex-col gap-1.5 py-1">
-        <CommandText text={command} folder={p.run?.cwd} />
-        {end && (
-          <span title={end.title} className="flex items-center gap-1.5 text-muted">
-            <RunMark mark={end.mark} />
-            {end.word}
-          </span>
+        {end ? (
+          <RunCard end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} folder={p.run?.cwd ?? ''} />
+        ) : (
+          <CommandText text={command} folder={p.run?.cwd} />
         )}
-        <RunRows rows={p.run?.output} command={command} className="rounded-md border border-border" />
       </div>
     );
   }
