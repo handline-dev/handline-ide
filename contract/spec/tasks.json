@@ -5931,7 +5931,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller with no comment, one that neither holds nor made the task Ready, a person other than the founder, and a comment that is not the founder's or came before the newest Ready; a ready that is not the newest Ready's comment (\"a newer result came: look again\")."
+   "description": "Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller with no comment, one that neither holds nor made the task Ready, a person who is not on the board, and a comment that is not from a person on the board or came before the newest Ready; a ready that is not the newest Ready's comment (\"a newer result came: look again\")."
   },
   {
    "name": "task.redo",
@@ -5984,7 +5984,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",

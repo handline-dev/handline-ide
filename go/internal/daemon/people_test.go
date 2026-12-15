@@ -41,8 +41,9 @@ func member(t *testing.T, d *Daemon, name string) (key, code string) {
 }
 
 // Kim, a member, pairs her first device; it acts as a member: it sees only Kim's devices, pairs and lends a machine of Kim's
-// own, and is refused what is the owner's. A role change closes her connections, the founder stays an owner, and removing Kim closes
-// her connections, ends her token, takes her machine out of the cluster, ends any code made for her, and keeps her in people.list as removed.
+// own, sends back a Ready task as anyone on the board may, and is refused what is the owner's. A role change closes her connections,
+// the founder stays an owner, and removing Kim closes her connections, ends her token, takes her machine out of the cluster, ends any
+// code made for her, and keeps her in people.list as removed.
 func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
@@ -64,11 +65,13 @@ func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 		{"person.invite", `{"request_id":"inv-lee"}`, "role"},
 		{"device.revoke", `{"device":"` + ownerDev["device"].(string) + `","request_id":"rv"}`, "person"},
 		{"shell.open", `{"request_id":"sh"}`, "role"},
-		{"task.redo", `{"task":1,"note":"again","request_id":"ok"}`, "role"},
 	} {
 		if r := rpcAs(kim, refused.method, refused.params); gate(r) != refused.gate {
 			t.Fatalf("%s as Kim: %v", refused.method, r)
 		}
+	}
+	if r := rpcAs(kim, "task.redo", `{"task":1,"note":"again","request_id":"ok"}`); gate(r) == "role" {
+		t.Fatalf("a member's Send back is refused by role: %v", r)
 	}
 
 	mine := rpcAs(kim, "device.pair", `{"request_id":"kim-pair"}`)["result"].(map[string]any)

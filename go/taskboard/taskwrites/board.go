@@ -148,6 +148,18 @@ func personRefusal(q db.Q, tid int64, by, act string) (string, error) {
 	return fmt.Sprintf("only the task's person or an owner can %s T%d", act, tid), nil
 }
 
+// confirmRefusal is why by, a person, may not confirm task tid, or "": a confirming act (Approve, Send back, Run, Pass, answering a
+// person's turn) is any person's on the board, whoever the task answers to, and the act records who did it. An agent is not refused here.
+func confirmRefusal(q db.Q, tid int64, by, act string) (string, error) {
+	if !actor.IsPerson(by) {
+		return "", nil
+	}
+	if role, err := addr.PersonRole(q, by); err != nil || role != "" {
+		return "", err
+	}
+	return fmt.Sprintf("only a person on the board can %s T%d", act, tid), nil
+}
+
 // refusePerson is personRefusal as a write's refusal error, nil when by may act.
 func refusePerson(q db.Q, tid int64, by, act string) error {
 	why, err := personRefusal(q, tid, by, act)

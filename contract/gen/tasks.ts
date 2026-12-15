@@ -1302,7 +1302,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "task.edit": { role: "agent", callers: null, write: true, since: 1 },
   "task.ok": { role: "agent", callers: null, write: true, since: 1 },
-  "task.redo": { role: "owner", callers: null, write: true, since: 1 },
+  "task.redo": { role: "member", callers: null, write: true, since: 1 },
   "lesson.add": { role: "agent", callers: ["agent"], write: true, since: 1 },
   "lesson.merge": { role: "agent", callers: ["agent"], write: true, since: 1 },
   "lessons.list": { role: "agent", callers: null, write: false, since: 1 },
