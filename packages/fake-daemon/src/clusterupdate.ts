@@ -2,7 +2,7 @@
 // waits for has come back on the master's build.
 import type { Timestamp } from '@handline/contract';
 import { refused } from '#src/errors.ts';
-import { MASTER_VERSION, type Lent } from '#src/nodelacks.ts';
+import { MASTER_NODE, MASTER_VERSION, type Lent } from '#src/nodelacks.ts';
 
 type Update = { to: string; started: Timestamp; ended: boolean; failed: { node: string; name: string; reason: string }[] };
 
@@ -16,17 +16,22 @@ export class FakeClusterUpdate {
   playStepMs = 0;
   private update: Update | null = null;
   private waits = new Map<string, () => void>();
-  /** Every machine the update waited for, and the most each told of its download since the press. */
+  /** Every machine the update counts (the master and each lent one online at the press), and the most each told of its download since
+   * the press. */
   private machines: string[] = [];
   private shares = new Map<string, number>();
+  private arrived = new Set<string>();
   private told = new Map<string, number>();
   private playing: ReturnType<typeof setInterval> | undefined;
   private now: () => Timestamp;
   private changed: () => void;
+  /** Each lent machine online now, and whether it runs the master's build. */
+  private online: () => { node: string; current: boolean }[];
 
-  constructor(now: () => Timestamp, changed: () => void) {
+  constructor(now: () => Timestamp, changed: () => void, online: () => { node: string; current: boolean }[]) {
     this.now = now;
     this.changed = changed;
+    this.online = online;
   }
 
   /** device.update of a lent node: refused while it is offline, on the master's build or starting again; else it goes to `to`. */
@@ -42,28 +47,33 @@ export class FakeClusterUpdate {
   press(to: string, node: string, arrive: () => void): void {
     if (!this.update || this.update.ended) {
       this.update = { to, started: this.now(), ended: false, failed: [] };
-      this.machines = [];
+      this.machines = [MASTER_NODE, ...this.online().map((n) => n.node)];
       this.shares.clear();
+      this.arrived.clear();
       this.told.clear();
     }
-    this.machines.push(node);
     this.waits.set(node, arrive);
     if (this.playStepMs > 0) this.playing ??= setInterval(this.step, this.playStepMs).unref();
     else setTimeout(() => this.back(node), this.restartMs).unref();
     this.changed();
   }
 
-  /** node.status update, with how far it is: a machine back counts whole, each other by the most of its download it told. */
+  /** node.status update, with how far it is: a machine on the master's build counts whole, each other by the most of its download it
+   * told. */
   status = (): (Update & { done: number; total: number; pct: number }) | null => {
     if (!this.update) return null;
+    const current = new Set(this.online().flatMap((n) => (n.current ? [n.node] : [])));
+    let done = 0;
     let sum = 0;
     for (const n of this.machines) {
-      const share = this.updating(n) ? Math.max(this.shares.get(n) ?? 0, this.updatePct(n) ?? 0) : 100;
+      if (n === MASTER_NODE || (!this.updating(n) && current.has(n))) this.arrived.add(n);
+      const share = this.arrived.has(n) ? 100 : Math.max(this.shares.get(n) ?? 0, this.updatePct(n) ?? 0);
       this.shares.set(n, share);
+      if (this.arrived.has(n)) done++;
       sum += share;
     }
     const total = this.machines.length;
-    return { ...structuredClone(this.update), done: total - this.waits.size, total, pct: Math.floor(sum / total) };
+    return { ...structuredClone(this.update), done, total, pct: Math.floor(sum / total) };
   };
   /** A node row's updating. */
   updating = (node: string): boolean => this.waits.has(node);

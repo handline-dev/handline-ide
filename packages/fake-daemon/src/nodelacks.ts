@@ -3,6 +3,8 @@ import type { Device, Timestamp } from '@handline/contract';
 
 /** The fake master's Handline version, on its own node.status row. */
 export const MASTER_VERSION = '5d6e7f8';
+/** The fake master's node id, on its own node.status row. */
+export const MASTER_NODE = 'm-fake';
 
 type Lack = { agent: string; why: string };
 

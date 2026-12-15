@@ -47,9 +47,9 @@ test("device.update has a Mac on another build take the master's: its lack goes,
     ended: false,
     failed: [],
     started: undefined,
-    done: 0,
-    total: 1,
-    pct: 40,
+    done: 4,
+    total: 5,
+    pct: 88,
   });
   assert.equal((await laptop()).updating, true);
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
@@ -151,10 +151,10 @@ test('an update of two Macs plays out from 0 to done, its pct never going back',
     seen.push({ done: u.done, total: u.total, pct: u.pct });
     await new Promise((r) => setTimeout(r, 2));
   }
-  assert.deepEqual(seen[0], { done: 0, total: 2, pct: seen[0].pct });
-  assert.ok(seen[0].pct < 50, 'it starts at the first download');
+  assert.deepEqual([seen[0].done, seen[0].total], [1, 3], 'the master counts as there from the press');
+  assert.ok(seen[0].pct >= 33 && seen[0].pct < 50, 'it starts at the master and the first download');
   assert.ok(
-    seen.some((u) => u.done === 1 && u.pct >= 50 && u.pct < 100),
+    seen.some((u) => u.done === 2 && u.total === 3 && u.pct >= 66 && u.pct < 100),
     'one Mac back, the other downloading',
   );
   for (let i = 1; i < seen.length; i++) assert.ok(seen[i].pct >= seen[i - 1].pct, `pct went back: ${JSON.stringify(seen)}`);
