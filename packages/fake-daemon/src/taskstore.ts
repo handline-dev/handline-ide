@@ -19,7 +19,7 @@ import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
 import type { SeedCommit } from '#src/taskchanges.ts';
 import { invalidParams } from '#src/errors.ts';
-import { FOUNDER } from '#src/founder.ts';
+import { OWNER } from '#src/names.ts';
 import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
@@ -78,7 +78,7 @@ export type Row = Task & {
 };
 
 /** The person a request opened by `from` is from; null for an agent's, whose row names the person itself (requested_by). */
-const personKey = (from: string) => (from === 'human' ? FOUNDER : /^p\d+$/.test(from) ? from : null);
+const personKey = (from: string) => (from === OWNER || /^p\d+$/.test(from) ? from : null);
 
 export class TaskStore {
   protected held: Row[] | null = null;

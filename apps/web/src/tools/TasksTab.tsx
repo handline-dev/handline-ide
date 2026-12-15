@@ -8,8 +8,9 @@ import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { Task } from '@handline/client';
-import { foundersTurn, turnChain } from '@handline/app-core/tasks';
-import { useGiveBack, useNameOf, useTasks } from '@handline/app-data';
+import { isPerson } from '@handline/app-core/shared';
+import { askedByViewer, foundersTurn, turnChain } from '@handline/app-core/tasks';
+import { useGiveBack, useNameOf, useRead, useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { ago, useNow } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
@@ -25,21 +26,25 @@ import { useTabState } from '#src/persist/tabState.ts';
 import { DayReport } from '#src/tools/DayReport.tsx';
 import { CostAbove, usd } from '#src/tools/taskCost.tsx';
 import { NewTaskButton } from '#src/tools/NewTask.tsx';
+import { PersonFace } from '#src/settings/PersonFace.tsx';
 
-type Show = 'mine' | 'own' | 'holds' | 'draft' | 'closed';
+type Show = 'mine' | 'all' | 'own' | 'holds' | 'draft' | 'closed';
 
 const SHOWS: { key: Show; label: string }[] = [
   { key: 'mine', label: 'Asked by me' },
+  { key: 'all', label: 'All' },
   { key: 'own', label: "Agents' own" },
   { key: 'draft', label: 'Drafts' },
   { key: 'closed', label: 'Closed' },
 ];
 /** A tab naming its agent lists all it holds in one, the founder's requests among them, as the papers on its desk count them. */
-const NAMED: typeof SHOWS = [{ key: 'holds', label: 'Open' }, ...SHOWS.slice(2)];
+const NAMED: typeof SHOWS = [{ key: 'holds', label: 'Open' }, ...SHOWS.slice(3)];
 
 /** A request nothing has moved for this long is on hold: folded under the ones in progress. */
 const HOLD_MS = 14 * 24 * 60 * 60 * 1000;
 const onHold = (t: Task, now: number) => t.state !== 'doing' && !t.turns?.length && now - Date.parse(t.delivered ?? t.created) > HOLD_MS;
+
+const isOpen = (s: Show) => s !== 'draft' && s !== 'closed';
 
 // What a new tab starts with.
 const ONLY_ITS_OWN = true;
@@ -54,12 +59,19 @@ export function TasksTab({ agent, named = false }: { agent: string | null; named
   const [only, setOnly] = useTabState('only', ONLY_ITS_OWN);
   const [held, setHeld] = useTabState('held', HELD_SHOWN);
   const owner = agent && only ? agent : undefined;
-  const open = show === 'mine' || show === 'own' || show === 'holds';
+  const open = isOpen(show);
   const params = show === 'closed' ? { state: 'closed', order: 'closed' as const, owner } : { state: open ? 'open' : show, owner };
-  const useListed = () => useTasks(params);
+  const useListed = () => {
+    const q = useTasks(params);
+    const asked = useTasks({ state: 'open', owner }).data?.items;
+    const read = useRead('people.list', {});
+    const people = read.data?.people.filter((p) => !p.removed && p.invited_until === null).length;
+    // A board whose people cannot be read lists every request, as one person's does, so none is out of sight.
+    return { q, asked, me: useMe(), people: people ?? (read.isError ? 1 : undefined) };
+  };
   // The Tasks page lists every cluster's; an agent's pane, its own cluster's.
   return (
-    <Across hook={useListed} alone={!!agent} sig={(q) => [q.isPending, q.isError, q.data]}>
+    <Across hook={useListed} alone={!!agent} sig={({ q, asked, me, people }) => [q.isPending, q.isError, q.data, asked, me, people]}>
       {(all) => (
         <Tasks
           agent={agent}
@@ -77,15 +89,24 @@ export function TasksTab({ agent, named = false }: { agent: string | null; named
   );
 }
 
-type Q = ReturnType<typeof useTasks>;
-/** A task and the cluster it is from ('' for this one). */
-type At = Task & { cluster: string };
+interface Listed {
+  q: ReturnType<typeof useTasks>;
+  /** The open tasks, whichever tab is shown. */
+  asked: Task[] | undefined;
+  me: string;
+  /** How many people are on the board; undefined until they are read. */
+  people: number | undefined;
+}
+/** The reader of a listed board. */
+const viewerOf = ({ me, people }: Listed) => ({ me, alone: people !== undefined && people < 2 });
+/** A task, the cluster it is from ('' for this one) and whether its reader asked for it. */
+type At = Task & { cluster: string; mine: boolean };
 
 function Tasks({
   agent,
   named,
   all: got,
-  show,
+  show: picked,
   setShow,
   only,
   setOnly,
@@ -94,7 +115,7 @@ function Tasks({
 }: {
   agent: string | null;
   named: boolean;
-  all: Of<Q>[];
+  all: Of<Listed>[];
   show: Show;
   setShow: (s: Show) => void;
   only: boolean;
@@ -105,33 +126,35 @@ function Tasks({
   const owner = agent && only ? agent : undefined;
   const nameOf = useNameOf();
   const keep = useKeepPlace(held);
-  const open = show === 'mine' || show === 'own' || show === 'holds';
-  const q = got.find((g) => g.cluster === '')?.data;
+  // With one person on every board there is no one else to ask.
+  const show = picked === 'all' && got.every((g) => viewerOf(g.data).alone) ? 'mine' : picked;
+  const shared = show === 'all' || got.some((g) => (g.data.people ?? 0) > 1);
+  const here = got.find((g) => g.cluster === '')?.data;
+  const q = here?.q;
   const several = got.length > 1;
-  const merged: At[] = got.flatMap((g) => (g.data.data?.items ?? []).map((t) => ({ ...t, cluster: g.cluster })));
+  const merged: At[] = got.flatMap((g) =>
+    (g.data.q.data?.items ?? []).map((t) => ({ ...t, cluster: g.cluster, mine: askedByViewer(t, viewerOf(g.data)) })),
+  );
   const all = several ? merged.sort((a, b) => (b.done ?? b.created).localeCompare(a.done ?? a.created)) : merged;
-  const items = open && show !== 'holds' ? all.filter((t) => !!t.my_request === (show === 'mine')) : all;
-  // The count is of this cluster's My requests rows, whichever tab is shown.
-  const openRead = useTasks({ state: 'open', owner }, { enabled: !open });
-  const openRows = open ? q?.data?.items : openRead.data?.items;
-  const mine = openRows?.filter((t) => t.my_request).length;
+  const items = all.filter((t) => (show === 'mine' ? t.mine : show === 'all' ? t.my_request : show === 'own' ? !t.my_request : true));
+  const mine = got.flatMap((g) => g.data.asked?.filter((t) => askedByViewer(t, viewerOf(g.data))) ?? []).length;
   const now = useNow(60_000 * 10);
-  const groups =
-    show === 'mine'
-      ? [{ title: 'Doing', items: items.filter((t) => !onHold(t, now)) }]
-      : show === 'own' || show === 'holds'
-        ? grouped(items)
-        : [{ title: '', items }];
-  const hold = show === 'mine' ? items.filter((t) => onHold(t, now)) : [];
+  const requests = show === 'mine' || show === 'all';
+  const groups = requests
+    ? [{ title: 'Doing', items: items.filter((t) => !onHold(t, now)) }]
+    : show === 'own' || show === 'holds'
+      ? grouped(items)
+      : [{ title: '', items }];
+  const hold = requests ? items.filter((t) => onHold(t, now)) : [];
   return (
     <ScrollFade keep={`tasks:${agent ?? ''}`} className="min-h-0 flex-1">
       <Page>
         <div className="flex flex-col gap-5 py-4">
           <div className="flex flex-wrap items-center gap-2">
-            {(named ? NAMED : SHOWS).map((x) => (
+            {(named ? NAMED : SHOWS.filter((x) => x.key !== 'all' || shared)).map((x) => (
               <Chip key={x.key} on={show === x.key} onClick={() => setShow(x.key)}>
                 {x.label}
-                {x.key === 'mine' && q?.data && mine !== undefined ? <span className="ml-1.5 text-accent">{mine}</span> : null}
+                {x.key === 'mine' && q?.data && here?.asked ? <span className="ml-1.5 text-accent">{mine}</span> : null}
               </Chip>
             ))}
             {agent && (
@@ -144,7 +167,9 @@ function Tasks({
           {!agent && show === 'mine' && <DayReport />}
           {(!q || q.isPending) && <ListLoading label="Loading tasks" />}
           {q?.isError && <LoadFailed what="Tasks" retry={q.refetch} error={q.error} busy={q.isFetching} />}
-          {q?.data && !items.length && <Empty text="No tasks here" onClear={owner ? () => setOnly(false) : undefined} />}
+          {q?.data && here?.people !== undefined && !items.length && (
+            <Empty text="No tasks here" onClear={owner ? () => setOnly(false) : undefined} />
+          )}
           {groups
             .filter((g) => g.items.length)
             .map((g) => (
@@ -161,6 +186,7 @@ function Tasks({
                         t={t}
                         ruled={i > 0}
                         owner={owner}
+                        asker={show === 'all'}
                         word={several && <HereWord />}
                         kids={all.filter((c) => c.cluster === t.cluster && c.parent === t.id).map((c) => c.id)}
                       />
@@ -185,7 +211,7 @@ function Tasks({
                 <div className="flex flex-col overflow-hidden rounded-lg border border-border">
                   {hold.map((t, i) => (
                     <InCluster key={`${t.cluster}/${t.id}`} id={t.cluster} dim>
-                      <Row t={t} ruled={i > 0} owner={owner} kids={[]} word={several && <HereWord />} />
+                      <Row t={t} ruled={i > 0} owner={owner} asker={show === 'all'} kids={[]} word={several && <HereWord />} />
                     </InCluster>
                   ))}
                 </div>
@@ -226,7 +252,36 @@ function waitWords(t: Task, kids: number[]): ReactNode {
   return text ? text.split(/[,;(]/)[0].trim() : null;
 }
 
-function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?: string; kids: number[]; word?: ReactNode }) {
+/** The person a request is from, in a column of its own at a row's right; a narrow pane shows the face alone. */
+function Asker({ person }: { person: string | null | undefined }) {
+  const nameOf = useNameOf();
+  const me = useMe();
+  if (!person) return <span className="mr-3 w-7 shrink-0 @md:w-28" />;
+  const name = nameOf(person);
+  return (
+    <span title={name} className="mr-3 flex w-7 shrink-0 items-center gap-2 text-sm @md:w-28">
+      <PersonFace name={name} />
+      <span className="sr-only @md:not-sr-only @md:truncate">{isPerson(person, me) ? 'You' : name}</span>
+    </span>
+  );
+}
+
+function Row({
+  t,
+  ruled,
+  owner,
+  asker,
+  kids,
+  word,
+}: {
+  t: Task;
+  ruled: boolean;
+  owner?: string;
+  /** Says who asked for it. */
+  asker: boolean;
+  kids: number[];
+  word?: ReactNode;
+}) {
   const nameOf = useNameOf();
   const me = useMe();
   const back = useGiveBack();
@@ -287,6 +342,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
           Give back
         </button>
       )}
+      {asker && <Asker person={t.requested_by} />}
     </div>
   );
 }

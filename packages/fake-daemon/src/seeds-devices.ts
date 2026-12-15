@@ -99,6 +99,11 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     });
     d.pairing.signin.signedIn = true;
     d.people.call('person.invite', { role: 'member' }, OWNER);
+    const agent = 'handline.architect'; // local-ref-ok: a fixture agent name
+    const asked = { my_request: true, to: agent, state: 'doing' as const, body: '' };
+    d.tasks.seed({ ...asked, id: 9601, from: OWNER, requested_by: OWNER, title: 'Group the bell by agent', created: ago(90) });
+    d.tasks.seed({ ...asked, id: 9602, from: mina, title: 'Print the weekly report as a PDF', created: ago(50) });
+    d.tasks.seed({ ...asked, id: 9603, from: agent, requested_by: mina, title: 'Keep the sidebar width', created: ago(20) });
   },
   /** A move off a machine that is offline, and the Move offer (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
    *  a while ago, site on a Mac mini On that runs full, which the offer marks. */
