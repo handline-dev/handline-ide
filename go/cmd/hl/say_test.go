@@ -21,6 +21,7 @@ func TestSaySendsItsParamsAndPrintsWhatTheDaemonSaid(t *testing.T) {
 		{"", []string{"say", "human", "ok", "--parent=7", "--no-task", "nothing to build"},
 			`say {"body":"ok","no_task":"nothing to build","parent":7,"target":"human"}`},
 		{"from stdin", []string{"say", "b.two", "-"}, `say {"body":"from stdin","target":"b.two"}`},
+		{"from stdin", []string{"say", "-", "b.two"}, `say {"body":"from stdin","target":"b.two"}`},
 		{"piped", []string{"say", "b.two"}, `say {"body":"piped","target":"b.two"}`},
 		{"heredoc\n", []string{"say", "b.two", "--file", "-"}, `say {"body":"heredoc\n","target":"b.two"}`},
 		{"", []string{"say", "human", "look", "--attach", "/tmp/a.png", "--attach", "/tmp/b.png"},

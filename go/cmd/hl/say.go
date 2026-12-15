@@ -37,6 +37,7 @@ func say(c *hlclient.Client, args []string) (int, bool) {
 	if len(p.pos) > 2 {
 		return wrongArgs("too many words: the target, then the whole text in one pair of quotes")
 	}
+	dashLast(p.pos)
 	parent, hasParent := p.opt("--parent")
 	var parentN any
 	ok1 := true

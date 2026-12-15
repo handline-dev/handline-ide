@@ -52,7 +52,7 @@ var usages = map[string][2]string{
 	"handoff":    {`hl handoff slow [--since <span>] [--agent <name>]`, `hl handoff slow --since 7d`},
 	"chat":       {`hl chat search "<text>" [--with <name>] [--since <span>] [--limit N]`, `hl chat search "nav order" --with handline --since 2d`},
 	"task":       {`hl task <new|show|list|board|done|handoff|pass|back|edit|comment|begin|start|reopen|release|discard|accept|reject|queue|draft|ok|merge|request|reason> ...`, `hl task show T12`}, // local-ref-ok: the usage example
-	"task new": {`hl task new --assign <agent> -t <span> "<title>" "<body>" [--owner <agent>] [--parent T<n> | --no-parent (while your task is a request, a new task hangs under it unless you say this)] [--request T<n> (serve T<n>'s founder request)] [--blocked-by T<n>] [--priority 1-5] [--estimate N] [--expects report|decision] [--tag T] [--file PATH] [--draft (nobody is asked until it is queued)] [--say "<text>" (tell the founder of it, on its card in your chat)] [--line "<text>" (a done line, numbered in order; repeat)] [--covers 1,3 (the parent's lines it carries)]`,
+	"task new": {`hl task new --assign <agent> -t <span> "<title>" "<body>" [--owner <agent>] [--parent T<n> | --no-parent (while your task is a request, a new task hangs under it unless you say this)] [--request T<n> (serve T<n>'s founder request)] [--blocked-by T<n>] [--priority 1-3] [--estimate N] [--expects report|decision] [--tag T] [--file PATH] [--draft (nobody is asked until it is queued)] [--say "<text>" (tell the founder of it, on its card in your chat)] [--line "<text>" (a done line, numbered in order; repeat)] [--covers 1,3 (the parent's lines it carries)]`,
 		`hl task new --assign pc -t 2h "Fix the sidebar" "The badge overlaps the name"`},
 	"task show":  {`hl task show T<n>`, `hl task show T12`},
 	"task list":  {`hl task list [--assign <agent>] [--owner <agent>] [--state <state>] [--tag T] [--all] [--everyone]`, `hl task list --state doing`},
@@ -67,12 +67,12 @@ var usages = map[string][2]string{
 		`hl task comment T12 add "Ship to beta now, or after the fix? I recommend now." --turn human`},
 	"task pass": {`hl task pass T<n> ["<note>"] (your turn is done; the task goes back to the one below)`, `hl task pass T12 "reviewed: fine"`},
 	"task back": {`hl task back T<n> "<why>" (sends the task back to the one below, with why)`, `hl task back T12 "the test misses the empty list"`},
-	"task edit": {`hl task edit T<n> [--assign <agent>] [--owner <agent>] [--title T] [--body B | --body-file PATH] [--priority 1-5] [--estimate N] [--blocked-by T<m>] [--unblock T<m>] [--timeout <span>] [--tag T] [--untag T] [--pr N [--repo owner/name]] [--parent T<m> | --no-parent] [--request T<m>|none] [--line "<text>" (adds the next number) | --line 3="<text>" (changes 3) | --line 3= (drops 3); repeat] [--covers 1,3|none (the parent's lines it carries)]`,
+	"task edit": {`hl task edit T<n> [--assign <agent>] [--owner <agent>] [--title T] [--body B | --body-file PATH] [--priority 1-3] [--estimate N] [--blocked-by T<m>] [--unblock T<m>] [--timeout <span>] [--tag T] [--untag T] [--pr N [--repo owner/name]] [--parent T<m> | --no-parent] [--request T<m>|none] [--line "<text>" (adds the next number) | --line 3="<text>" (changes 3) | --line 3= (drops 3); repeat] [--covers 1,3|none (the parent's lines it carries)]`,
 		`hl task edit T12 --blocked-by T13`},
 	"task comment": {`hl task comment T<n> add "<text>" [--turn <agent|human> [--done "<evidence>"] | --later human] [--reply <id>] [--revises <id>] [--attach FILE] [--now]   |   list   |   edit <id> "<text>"   |   delete <id>` +
 		` (--turn hands the task to them with this comment, your turn waiting below; --done: their pass closes the task; "@human ..." first is news for the founder, no turn)`,
 		`hl task comment T12 add "Ship to beta now, or after the fix? I recommend now." --turn human`},
-	"task begin":       {`hl task begin "<title>" --chat <msg> [--why W] [--priority 1-5] [--expects report|decision]`, `hl task begin "Answer the founder" --chat msg_1a2b3c4`},
+	"task begin":       {`hl task begin "<title>" --chat <msg> [--why W] [--priority 1-3] [--expects report|decision]`, `hl task begin "Answer the founder" --chat msg_1a2b3c4`}, // local-ref-ok: the usage example
 	"task start":       {`hl task start T<n>`, `hl task start T12`},
 	"task reopen":      {`hl task reopen T<n> "<why>"`, `hl task reopen T12 "the badge still overlaps on the phone"`},
 	"task release":     {`hl task release T<n> "<why>"`, `hl task release T12 "blocked on the founder"`},

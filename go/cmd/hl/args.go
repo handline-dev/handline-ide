@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/handline/handline/go/kit/policy"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -203,6 +204,14 @@ func textArg(inline *string, file, label string) (string, string) {
 		return text, ""
 	}
 	return *inline, ""
+}
+
+// dashLast moves a "-" among a command's words to the end, where its text goes: "-" is the text on stdin wherever it stands.
+func dashLast(words []string) {
+	if i := slices.Index(words, "-"); i >= 0 {
+		copy(words[i:], words[i+1:])
+		words[len(words)-1] = "-"
+	}
 }
 
 func readStdin() string {

@@ -38,6 +38,8 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 			[]string{`task.new {"owner":"b.two","request":9081,"time_box":"3600s","title":"x"}`}},
 		{"from stdin\n", []string{"task", "new", "--assign", "human", "-t", "2h", "x", "--file", "-"},
 			[]string{`task.new {"body":"from stdin","owner":"human","time_box":"7200s","title":"x"}`}},
+		{"from stdin\n", []string{"task", "new", "--assign", "b.two", "x", "-"}, []string{`task.new {"body":"from stdin","owner":"b.two","title":"x"}`}},
+		{"from stdin\n", []string{"task", "new", "--assign", "b.two", "-", "x"}, []string{`task.new {"body":"from stdin","owner":"b.two","title":"x"}`}},
 		{"", []string{"task", "new", "--assign", "b.two", "-t", "1h", "x", "--owner", "human"},
 			[]string{`task.new {"owner":"b.two","reporter":"human","time_box":"3600s","title":"x"}`}},
 		{"", []string{"task", "new", "--assign", "b.two", "-t", "1h", "x"},
@@ -60,6 +62,7 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"", []string{"task", "handoff", "T3", "b.two", "built", "--attach", "/x/a.png", "--attach", "/x/a.mp4"},
 			[]string{`task.handoff {"files":["/x/a.png","/x/a.mp4"],"note":"built","task":3,"to":"b.two"}`}},
 		{"piped note", []string{"task", "handoff", "T3", "b.two"}, []string{`task.handoff {"note":"piped note","task":3,"to":"b.two"}`}},
+		{"from stdin", []string{"task", "handoff", "T3", "-", "b.two"}, []string{`task.handoff {"note":"from stdin","task":3,"to":"b.two"}`}},
 		{"", []string{"task", "start", "T3"}, []string{`task.start {"task":3}`}},
 		{"", []string{"task", "note", "T3", "hi"}, []string{`task.comment.add {"task":3,"text":"hi"}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi", "--now"}, []string{`task.comment.add {"now":true,"task":3,"text":"hi"}`}},
@@ -68,6 +71,7 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"", []string{"task", "comment", "T3", "add", "hi", "--attach", "/x/a.png", "--attach", "/x/b.md"},
 			[]string{`task.comment.add {"files":["/x/a.png","/x/b.md"],"task":3,"text":"hi"}`}},
 		{"from stdin", []string{"task", "comment", "T3", "edit", "4", "-"}, []string{`task.comment.edit {"comment":4,"task":3,"text":"from stdin"}`}},
+		{"from stdin", []string{"task", "comment", "T3", "edit", "-", "4"}, []string{`task.comment.edit {"comment":4,"task":3,"text":"from stdin"}`}},
 		{"", []string{"task", "comment", "T3", "delete", "4"}, []string{`task.comment.delete {"comment":4,"task":3}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi"}, []string{`task.comment.add {"task":3,"text":"hi"}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi", "--reply", "7"}, []string{`task.comment.add {"reply":7,"task":3,"text":"hi"}`}},
@@ -99,6 +103,7 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"merged as abc\nall green\n", []string{"task", "done", "T3", "-", "--repo", "/r"},
 			[]string{`task.done {"evidence":"merged as abc\nall green","repo":"/r","task":3}`}},
 		{"abc1234\n", []string{"task", "done", "T3", "-", "--repo", "/r"}, []string{`task.done {"evidence":"abc1234","repo":"/r","task":3}`}},
+		{"abc1234\n", []string{"task", "done", "-", "T3", "--repo", "/r"}, []string{`task.done {"evidence":"abc1234","repo":"/r","task":3}`}},
 		{"", []string{"task", "done", "T3", "--request", "9"}, []string{`task.done {"repo":"` + real + `","request":9,"task":3}`}},
 		{"", []string{"task", "done", "T3", "--request", "3412789"}, []string{`task.done {"repo":"` + real + `","request":"3412789","task":3}`}},
 		{"", []string{"task", "done", "T3", "w", "--repo", "/r", "--commit", "abc1234", "--shot", "a/../b.png", "--shot=/s/c.png"},
@@ -164,6 +169,9 @@ func TestTaskRefusalsBeforeAnyCall(t *testing.T) {
 			"a task needs --assign: who works it (--owner is who answers for it, you when not given). Try:\n  hl task new --assign <agent> -t 60m x\n"},
 		{asAgent, []string{"task", "new", "--assign", "b.two", "-t", "90s", " ", "y"},
 			"a task needs a title. Try:\n  hl task new --assign b.two -t 90s '<title>' y\n"},
+		{asAgent, []string{"task", "new", "--assign", "b.two", "-"}, "a task needs a title. Try:\n  hl task new --assign b.two '<title>' -\n"},
+		{asAgent, []string{"task", "new", "-", "x"},
+			"a task needs --assign: who works it (--owner is who answers for it, you when not given). Try:\n  hl task new --assign <agent> x -\n"},
 		{asAgent, []string{"task", "done", "T3", "-"}, "evidence is required, and stdin (-) was empty\n"},
 		{asAgent, []string{"task", "handoff", "T3", "b.two", "n", "--file", "f"}, "give note inline or with --file, not both\n"},
 		{asAgent, []string{"task", "edit", "T3", "--owner", "b.two"}, "--owner is who answers for a task, not who works it, so it needs --assign too. To move the work:\n" +
@@ -207,6 +215,23 @@ func TestWhatTheTaskPortDoesNotParseIsRefused(t *testing.T) {
 	}
 	if got := calls(); len(got) != 0 {
 		t.Fatalf("calls %v", got)
+	}
+}
+
+func TestAPriorityIsOneToThree(t *testing.T) {
+	r := newRig(t)
+	calls := r.daemon(nil)
+	for _, p := range []string{"1", "2", "3"} {
+		if _, errs, code := r.run(asAgent, "task", "new", "--assign", "b.two", "--priority", p, "x"); code != 0 {
+			t.Errorf("--priority %s: %q %d", p, errs, code)
+		}
+	}
+	if got := len(calls()); got != 3 {
+		t.Errorf("%d tasks opened, want 3", got)
+	}
+	_, errs, code := r.run(asAgent, "task", "new", "--assign", "b.two", "--priority", "4", "x")
+	if code != 2 || !strings.Contains(errs, `--priority is 1 (high), 2 (default) or 3 (low), not "4"`) || !strings.Contains(errs, "[--priority 1-3]") {
+		t.Errorf("--priority 4: %q %d", errs, code)
 	}
 }
 

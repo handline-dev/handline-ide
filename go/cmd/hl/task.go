@@ -84,7 +84,7 @@ func optTask(p parsed, name string) (int, bool, bool) {
 	return optOf(p, name, "wants a task, T<n>", taskRef)
 }
 func optPriority(p parsed, name string) (int, bool, bool) {
-	return optOf(p, name, "is 1 to 5", priority)
+	return optOf(p, name, "is 1 (high), 2 (default) or 3 (low)", priority)
 }
 func optTimeout(p parsed, name string) (int64, bool, bool) {
 	return optOf(p, name, "is a span like 30m or 2h", taskTimeout)
@@ -152,6 +152,9 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 	if len(p.pos) < 1 || len(p.pos) > 2 {
 		return wrongArgs("it takes the title and the body, each in quotes, and got %d word(s)", len(p.pos))
 	}
+	if dashLast(p.pos); p.pos[0] == "-" { // the brief on stdin, and no title
+		p.pos = []string{"", "-"}
+	}
 	// --assign is who works the task; --owner is who answers for it, the opener when not given.
 	assignee, hasAssign := p.opt("--assign")
 	accountable, hasOwner := p.opt("--owner")
@@ -188,7 +191,7 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 		if hasOwner {
 			parts = append(parts, "--owner", accountable)
 		}
-		if body != nil && *body != "-" {
+		if body != nil && (*body != "-" || file == "") {
 			parts = append(parts, shQuote(*body))
 		}
 		if file != "" {
@@ -352,6 +355,7 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 	if !ok {
 		return 0, false
 	}
+	dashLast(p.pos)
 	tid, ok := taskRef(p.pos[0])
 	if !ok {
 		return 0, false
@@ -472,6 +476,7 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 	if !ok || len(p.pos) < 2 {
 		return 0, false
 	}
+	dashLast(p.pos)
 	tid, ok := taskRef(p.pos[0])
 	verb, rest := p.pos[1], slices.Clone(p.pos[2:])
 	now := p.flags["--now"]
@@ -741,6 +746,7 @@ func taskDone(c *hlclient.Client, args []string) (int, bool) {
 	if !ok {
 		return 0, false
 	}
+	dashLast(p.pos)
 	tid, ok := taskRef(p.pos[0])
 	if !ok {
 		return 0, false
