@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { decide, Follower, peekMain, watchMain, type Main, type Watch } from '#src/follow.ts';
+import { comparePage, decide, Follower, peekMain, watchMain, type Main, type Watch } from '#src/follow.ts';
 import { trayMenu } from '#src/tray.ts';
 
 test('a web-only change rebuilds the page and nothing of the app; an app change rebuilds it too', () => {
@@ -353,4 +353,19 @@ test('a watch that cannot start or breaks is reported, not thrown', async () => 
   f.watchFailed(new Error('EMFILE'));
   assert.equal(f.state, 'failed');
   assert.equal(f.reason, 'cannot watch main: EMFILE');
+});
+
+test('the commits an update brings have a page when the repo is on GitHub and both ends are known', () => {
+  const at = (remote: string, from = 'aaa', to = 'bbb') => comparePage({ remote, from, to });
+  const page = 'https://github.com/o/r.x/compare/aaa...bbb';
+  for (const remote of [
+    'https://github.com/o/r.x.git',
+    'https://github.com/o/r.x',
+    'git@github.com:o/r.x.git',
+    'ssh://git@github.com/o/r.x.git',
+  ])
+    assert.equal(at(remote), page);
+  assert.equal(at('/repos/r'), '');
+  assert.equal(at('https://github.com/o/r', ''), '');
+  assert.equal(at('https://github.com/o/r', 'aaa', ''), '');
 });

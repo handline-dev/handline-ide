@@ -91,6 +91,7 @@ function follower({
     },
     askMaster: async () => void masterAsked++,
     windowOpen: () => windowOpen,
+    page: (v) => `page of ${v}`,
     now: () => clock.now,
     kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
   });
@@ -110,6 +111,7 @@ test("a lent Mac's app offers the master's release, never its channel's newest, 
   assert.equal(f.following(), true);
   assert.equal(flow.view.phase, 'ready');
   assert.equal(flow.view.version, '0.1.45');
+  assert.equal(flow.view.page, 'page of 0.1.45');
   assert.deepEqual(installs, []);
   f.take(ask('0.1.45', 'idle')); // Auto waits while a window is open
   assert.deepEqual(installs, []);
@@ -167,6 +169,7 @@ test('an Update here wired to the real updater installs the master version once 
     install: (v) => u.installVersion(v),
     askMaster: async () => undefined,
     windowOpen: () => true,
+    page: (v) => `page of ${v}`,
   });
   f.take(ask('0.1.40', '', '0.1.48'));
   await f.press();
@@ -327,10 +330,19 @@ test("an Update through the master is one update in steps: the master's, through
     install: async () => 'none',
     askMaster: async () => undefined,
     windowOpen: () => true,
+    page: (v) => `page of ${v}`,
     kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
   });
   assert.equal(restarted.view.updated, '0.1.48');
   assert.equal(kept.v, '', 'said once');
   flow.idle();
   assert.equal(flow.view.chain, undefined);
+});
+
+test('a Mac behind a master that has an update of its own is offered the version its press goes to', async () => {
+  const { f, flow } = follower();
+  f.take(ask('0.1.45', '', '0.1.48'));
+  assert.deepEqual([flow.view.version, flow.view.page], ['0.1.48', 'page of 0.1.48']);
+  await f.press();
+  assert.deepEqual([flow.view.phase, flow.view.version], ['preparing', '0.1.48']);
 });

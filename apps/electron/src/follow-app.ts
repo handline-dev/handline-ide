@@ -6,7 +6,7 @@ import path from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { relaunchCommand } from '#src/relaunch.ts';
 import { quitQuietly } from '#src/ask.ts';
-import { BINS_NEXT, Follower, peekMain, watchMain, WEB_NEXT } from '#src/follow.ts';
+import { BINS_NEXT, comparePage, Follower, peekMain, watchMain, WEB_NEXT } from '#src/follow.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
 const sh = (file: string, args: string[], cwd: string): Promise<string> =>
@@ -21,6 +21,7 @@ export function followMain(o: { dir: string; window: () => BrowserWindow | null;
   start(): Promise<void>;
 } {
   let source = '';
+  let github = '';
   const web = path.join(o.dir, 'apps', 'web');
   const follower = new Follower({
     run: (file, args) => sh(file, args, o.dir),
@@ -56,7 +57,10 @@ export function followMain(o: { dir: string; window: () => BrowserWindow | null;
         flow.preparing(follower.step, follower.fraction);
         break;
       case 'ready':
-        flow.ready({ restart: () => void follower.restartNow() });
+        flow.ready({
+          restart: () => void follower.restartNow(),
+          page: comparePage({ remote: github, from: follower.sha, to: follower.built ?? '' }),
+        });
         break;
       case 'failed':
         flow.failed({ reason: follower.reason, retry: () => void follower.retry(), log: follower.log });
@@ -69,6 +73,10 @@ export function followMain(o: { dir: string; window: () => BrowserWindow | null;
     follower,
     async start() {
       source = (await sh('git', ['remote', 'get-url', 'origin'], o.dir)).trim();
+      github = await sh('git', ['-C', source, 'remote', 'get-url', 'origin'], o.dir).then(
+        (s) => s.trim(),
+        () => '',
+      );
       const common = (await sh('git', ['-C', source, 'rev-parse', '--git-common-dir'], o.dir)).trim();
       watchMain({ gitDir: path.resolve(source, common), onMove: () => void follower.look(), onError: (e) => follower.watchFailed(e) });
       // A fetch anywhere in the source repo moves the watched ref; a window coming to the front looks by itself too, at most once a minute.

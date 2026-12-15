@@ -16,7 +16,7 @@ export interface UpdateView {
   version: string;
   /** What the offered update changes, newest first; empty when the source does not say. */
   notes: string[];
-  /** The offered update's release page, '' when the source has none. */
+  /** Where GitHub shows what the offered update changes: its release, else the commits it brings; '' when the source has neither. */
   page: string;
   /** The offered update is downloaded: its restart installs it at once. */
   downloaded: boolean;

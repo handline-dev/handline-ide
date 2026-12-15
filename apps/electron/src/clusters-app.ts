@@ -14,6 +14,8 @@ import { Clusters } from '#src/clusters.ts';
 import { engineEnv } from '#src/engine-cmd.ts';
 import { downloadPct, pctToTell, type UpdateFlow } from '#src/update-flow.ts';
 import { Follow } from '#src/pkg-follow.ts';
+import { packagedRelease } from '#src/pkg-update-app.ts';
+import { versionPage } from '#src/update-channel.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
 import type { SettingsFile } from '#src/mode.ts';
 import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
@@ -223,11 +225,13 @@ function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
   a.channel.onChange(tell);
   tell();
   app.on('will-quit', () => clusters.tellApp({ version: a.version, ready: '', channel: '', own: '' }));
+  const repo = packagedRelease(app.getAppPath())?.repo;
   const follow = new Follow({
     current: a.version,
     flow: a.flow,
     install: a.install,
     windowOpen: a.windowOpen,
+    page: (version) => (repo ? versionPage(repo, version) : ''),
     askMaster: () => clusters.updateAll(),
     kept: keptFile(keptPath()),
   });

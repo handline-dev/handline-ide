@@ -479,8 +479,7 @@ body[data-layer='still'] .layer-drag {
 [data-spring] {
   position: relative;
 }
-[data-spring]::after,
-[data-progress]::after {
+[data-spring]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -493,18 +492,18 @@ body[data-layer='still'] .layer-drag {
     linear-gradient(#000 0 0);
   animation: spring-fill var(--spring-hold) linear forwards;
 }
-/* On an accent button the accent outline would not show: it fills just inside the edge, in the button's own text colour. */
-.bg-accent[data-progress]::after {
-  inset: 2px;
-  padding: 1.5px;
-  border-radius: 4px;
-  background: conic-gradient(var(--color-accent-fg) var(--spring), transparent 0);
-}
-/* A button whose work has a share done (Button progress): the same outline, filled to that share. */
-[data-progress]::after {
+/* A button whose work has a share done (Button progress) fills from left to right to that share: an accent one over a lighter accent,
+   any other with a tint over its own ground. */
+[data-progress] {
   --spring: var(--progress);
-  animation: none;
+  --fill: color-mix(in oklab, var(--color-accent) 30%, transparent);
+  --rest: transparent;
+  background-image: linear-gradient(to right, var(--fill) var(--spring), var(--rest) 0);
   transition: --spring 300ms ease-out;
+}
+.bg-accent[data-progress] {
+  --fill: var(--color-accent);
+  --rest: color-mix(in oklab, var(--color-accent), white 50%);
 }
 
 /* A usage bar whose reading is not current: its track is striped. */

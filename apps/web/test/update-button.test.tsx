@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { ShellUpdate } from '@handline/app-core/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 vi.mock('#src/settings/data/devices.ts', () => ({ useClusterUpdateStep: () => undefined }));
-import { UpdateRow, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { UpdateRow, useShellUpdate, useUpdateShare } from '#src/sidebar/UpdateButton.tsx';
 
 const view = (phase: ShellUpdate['phase'], over: Partial<ShellUpdate> = {}): ShellUpdate => ({
   phase,
@@ -20,7 +20,8 @@ let root: Root | null = null;
 let box: HTMLDivElement;
 function Probe() {
   const u = useShellUpdate();
-  return u ? <UpdateRow u={u} /> : null;
+  const share = useUpdateShare(u);
+  return u ? <UpdateRow u={u} share={share} /> : null;
 }
 const buttons = () => [...box.querySelectorAll('button')];
 const press = (label: string) => {
@@ -74,4 +75,33 @@ test('while it builds the row shows the step; a failure offers Try again; idle h
   expect(s.updateAct).toHaveBeenCalledWith('retry');
   s.send(view('idle'));
   expect(box.textContent).toBe('');
+});
+
+test('a ready update names no version and links its changes; the version shows while it installs', () => {
+  const s = fakeShell();
+  const page = 'https://github.com/o/r/releases/tag/v0.1.9';
+  s.send(view('ready', { version: '0.1.9', page, notes: ['a note'] }));
+  expect(box.querySelector('h2')?.textContent).toBe('Update ready');
+  expect(box.textContent).not.toContain('0.1.9');
+  expect(box.textContent).not.toContain('a note');
+  expect(box.querySelector('a')?.getAttribute('href')).toBe(page);
+  s.send(view('ready', { version: '0.1.9' }));
+  expect(box.querySelector('a')).toBeNull();
+  s.send(view('preparing', { version: '0.1.9', page }));
+  expect(box.querySelector('h2')?.textContent).toBe('Updating to 0.1.9');
+  s.send(view('preparing', { version: '0.1.9', page, chain: 'mac' }));
+  expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
+});
+
+test('an update through the master fills by both machines, and this Mac alone by its own download', () => {
+  const s = fakeShell();
+  const at = (over: Partial<ShellUpdate>) => {
+    s.send(view('preparing', { version: '0.1.9', ...over }));
+    return buttons().at(-1)?.textContent;
+  };
+  expect(at({ step: 'Updating the master', chain: 'master' })).toBe('Updating 0%');
+  expect(at({ step: 'Downloading', fraction: 0.24, chain: 'mac' })).toBe('Updating 62%');
+  expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
+  expect(at({ step: 'Restarting', fraction: 1, chain: 'mac' })).toBe('Updating 100%');
+  expect(at({ step: 'Downloading', fraction: 0.4 })).toBe('Updating 40%');
 });
