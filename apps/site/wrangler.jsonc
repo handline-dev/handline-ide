@@ -1,0 +1,11 @@
+{
+  // The built site (dist), served at the product's domain from Handline's own Cloudflare account.
+  "name": "handline-site",
+  "account_id": "46e787cc9aaa528c2d463c6091004c57",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "handline.dev", "custom_domain": true }], // local-ref-ok: the domain
+  // Every address serves index.html: the page reads /join/<ticket> itself.
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
+}

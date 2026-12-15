@@ -48,6 +48,7 @@ h1 {
   position: relative;
   display: inline-flex;
 }
+.button,
 .split-main,
 .split-more {
   display: inline-flex;
@@ -60,9 +61,15 @@ h1 {
   text-decoration: none;
   cursor: pointer;
 }
+.button,
 .split-main {
   gap: var(--sp-2);
   padding: 0 var(--sp-4);
+}
+.button {
+  border-radius: var(--r-s);
+}
+.split-main {
   border-radius: var(--r-s) 0 0 var(--r-s);
 }
 .split-more {
@@ -78,6 +85,16 @@ h1 {
 .split-more[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
+.secondary .split-main,
+.secondary .split-more {
+  background: var(--bg-0);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+.secondary .split-more {
+  border-left: 0;
+}
+.button:focus-visible,
 .split-main:focus-visible,
 .split-more:focus-visible,
 .menu a:focus-visible {
@@ -133,6 +150,75 @@ li {
 }
 li::marker {
   color: var(--ink-3);
+}
+
+.join {
+  max-width: none;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5) 20px;
+  background: var(--bg-1);
+}
+.join-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 380px;
+  padding: 36px var(--sp-6) 28px;
+  background: var(--bg-0);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: center;
+}
+.join h1 {
+  max-width: 100%;
+  margin: var(--sp-4) 0 0;
+  letter-spacing: normal;
+  /* A name breaks at a space or a hyphen; only a single word wider than the card breaks inside. */
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.join-from {
+  display: block;
+  font: 400 var(--fs-md)/22px var(--sans);
+  color: var(--ink-2);
+}
+.join-cluster {
+  display: block;
+  font: 600 22px/30px var(--sans);
+}
+.join-role {
+  margin: var(--sp-2) 0 0;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--ink-2);
+  font: 400 var(--fs-sm)/20px var(--sans);
+}
+.join-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 28px;
+}
+.join-actions .button {
+  justify-content: center;
+}
+.join-actions .download {
+  margin-top: 0;
+}
+.join-actions .split {
+  flex: 1;
+}
+/* The label is centred in the whole button, as the one above, not in the part left of the chevron. */
+.join-actions .split-main {
+  flex: 1;
+  justify-content: center;
+  padding-left: calc(var(--sp-4) + 36px);
 }
 
 footer {
