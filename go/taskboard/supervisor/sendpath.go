@@ -349,7 +349,7 @@ func (e *Env) tellStructured(q db.Q, row *db.Request, d delivery.Delivery) (what
 		}
 	}
 	if e.Temps != nil && must(db.FounderAuthored(q, rid)) {
-		if line := besideLine(q, agent, row); line != "" {
+		if line := e.besideLine(q, agent, row); line != "" {
 			text += "\n\n" + line
 		}
 	}

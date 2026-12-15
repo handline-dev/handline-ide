@@ -22,7 +22,7 @@ func TestQueueReasonInEachState(t *testing.T) {
 		{"not registered", func(e *Env) {}, nil, 1, "not registered", ""},
 		{"never started", func(e *Env) { addAgent(t, e, "bob", "") }, nil, 1, "never started", ""},
 		{"stalled", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "STALLED", nil); withTerminal(t, e) }, nil, 1, "stalled", ""},
-		{"a turn running", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "RUNNING", nil); withTerminal(t, e) }, nil, 1, "mid-turn", ""},
+		{"a turn running", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "RUNNING", nil); withTerminal(t, e) }, fakeDelivery{midTurn: true}, 1, "mid-turn", ""},
 		{"mid-handoff", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "HANDOFF", nil); withTerminal(t, e) }, nil, 1, "mid-handoff", ""},
 		{"nothing holds it", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "IDLE", nil); withTerminal(t, e) }, nil, 1, "waiting for the agent", ""},
 		{"closed, waking", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "IDLE", 5); withTerminal(t, e) }, fakeDelivery{cause: "work"}, 1, "closed, waking", ""},
@@ -47,7 +47,7 @@ func TestQueueReasonInEachState(t *testing.T) {
 			state(t, e, "RUNNING", nil)
 			withTerminal(t, e)
 			queue(t, e, 2, "say")
-		}, nil, 2, "mid-turn", ""},
+		}, fakeDelivery{midTurn: true}, 2, "mid-turn", ""},
 		{"a say with nothing in the way", func(e *Env) {
 			addAgent(t, e, "bob", "")
 			state(t, e, "IDLE", nil)

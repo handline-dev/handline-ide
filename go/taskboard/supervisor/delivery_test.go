@@ -398,3 +398,30 @@ func TestADeliveryNamesAgentsNotTheirKeys(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// Past its turn with its own subagents running, an agent is given no task, and the task's wait says so; once they end, or the
+// background grace since the Stop that listed them is over, it is told.
+func TestATaskWaitsForTheSubagentsItsOwnerRunsPastItsTurn(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	ts, err := db.TasksForRequest(r.DB, r.task(r.k("bob"), r.k("alice"), "job"))
+	r.must(err)
+	tid := ts[0].ID
+	running, since := 2, r.clock
+	r.Subagents = func(string) (int, int64) { return running, since }
+	if sent, _ := r.DeliverQueued(r.DB, r.k("bob")); sent || len(r.term.typed) != 0 {
+		t.Fatal("a task was given while its owner's subagents run")
+	}
+	r.must(r.SweepHolds(r.clock))
+	if rec := readHold(r.DB, tid); rec == nil || rec.Able || !strings.Contains(rec.Why, "waits for its 2 subagents") {
+		t.Fatalf("%+v", rec)
+	}
+	running, since = 1, r.clock-r.Idle.BgGraceS(r.k("bob"))
+	if r.SubagentWait(r.k("bob"), r.clock) != "" {
+		t.Fatal("a subagent whose end was never heard holds past the grace")
+	}
+	running, since = 0, r.clock
+	if sent, _ := r.DeliverQueued(r.DB, r.k("bob")); !sent {
+		t.Fatal("not told once its subagents ended")
+	}
+}

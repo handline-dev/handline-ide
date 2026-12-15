@@ -7,7 +7,6 @@ import (
 
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -115,11 +114,9 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 		e.NoteHold(agent, why, notContestable) // renewed each tick mid-turn, where DeliverQueued does not run
 		return why, nil
 	}
-	if e.Paused != nil && !actor.IsPerson(row.Requester) {
-		if st := stateOf(q, agent); st == nil || st.State != states.Running {
-			if why := e.Paused(); why != "" {
-				return "held: " + why, nil // stays undelivered; TellUndelivered tells it after the pause
-			}
+	if e.Paused != nil && !actor.IsPerson(row.Requester) && !e.midTurn(agent) {
+		if why := e.Paused(); why != "" {
+			return "held: " + why, nil // stays undelivered; TellUndelivered tells it after the pause
 		}
 	}
 	if e.structuredAgent(agent) {

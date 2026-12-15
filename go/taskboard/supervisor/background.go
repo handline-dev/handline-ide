@@ -124,10 +124,10 @@ func (e *Env) bgSilentS(q db.Q, agent string, now int64) (int64, bool) {
 }
 
 // BgStale: background work whose agent's prompt cache has the grace and a resume's margin or less left - by the session's own TTL, else
-// an hour from what the agent last showed beside the work - so the work ended one grace after the notice ends before the cache lapses. Never while the agent is RUNNING: one foreground step can run that long with no hook event, and a
+// an hour from what the agent last showed beside the work - so the work ended one grace after the notice ends before the cache lapses. Never mid-turn: one foreground step can run that long with no hook event, and a
 // turn stuck that long is reported elsewhere.
 func (e *Env) bgStale(q db.Q, agent string, now int64) bool {
-	if row := stateOf(q, agent); row != nil && row.State == states.Running {
+	if e.midTurn(agent) {
 		return false
 	}
 	silent, ok := e.bgSilentS(q, agent, now)

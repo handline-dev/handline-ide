@@ -173,6 +173,18 @@ func TestAnAgentAtTheWallIsNotClosedOrSentWork(t *testing.T) {
 	}
 }
 
+func TestAnAgentWaitingForItsSubagentsIsSentNoWorkUntilTheyEnd(t *testing.T) {
+	tk, w := newWorld(t)
+	w.subagents = "a waits for its 2 subagents"
+	if supervise(tk, "a"); w.did("queued") {
+		t.Fatalf("work was sent past the agent's subagents: %v", w.calls)
+	}
+	w.subagents = ""
+	if supervise(tk, "a"); !w.did("queued") {
+		t.Fatalf("not sent once they ended: %v", w.calls)
+	}
+}
+
 func TestAUsageParkEndsTheMomentTheReadingNoLongerFiresAndNotOnAGuess(t *testing.T) {
 	setup := func(source string) (*Tick, *world) {
 		tk, w := newWorld(t)

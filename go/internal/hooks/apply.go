@@ -206,7 +206,7 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 	}
 	if answers[event] && !late {
 		clearNotified(home, agent)
-		if err := noteToolUse(tx, agent); err != nil {
+		if err := noteToolUse(tx, agent, raw); err != nil {
 			return err
 		}
 		if err := closeHookQuestion(tx, agent, raw, at); err != nil {
@@ -397,9 +397,13 @@ func MarkInterrupted(db *sql.DB, home, agent string) error {
 	return tx.Commit()
 }
 
-// noteToolUse: a tool just ran, so the agent is mid-turn. Only a row the daemon is not steering (QUEUED not
-// moving, IDLE, session not closed) is moved; the turn's Stop sets IDLE again.
-func noteToolUse(tx *sql.Tx, agent string) error {
+// noteToolUse: a tool of the agent's own turn just ran, so the agent is mid-turn. A subagent's call names the subagent (agent_id) and
+// says nothing of the turn: a background one runs on after its agent's Stop. Only a row the daemon is not steering (QUEUED not moving,
+// IDLE, session not closed) is moved; the turn's Stop sets IDLE again.
+func noteToolUse(tx *sql.Tx, agent string, raw map[string]any) error {
+	if id, _ := raw["agent_id"].(string); id != "" {
+		return nil
+	}
 	row, err := getState(tx, agent)
 	if err != nil || !row.found || row.closedAt != 0 || (row.state != rowstate.Queued && row.state != rowstate.Idle) ||
 		verdict.ParseParkReason(row.parkReason) == verdict.ParkMoving {

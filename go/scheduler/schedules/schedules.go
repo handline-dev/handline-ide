@@ -24,6 +24,8 @@ type Runner struct {
 	Q         db.Q
 	Agents    func() []string
 	Schedules func(agent string) []cronspec.Schedule // cronspec.Of: none for an agent whose value cannot be read
+	// AtWork is whether agent is in a turn or waits for its own subagents; nil is never.
+	AtWork func(agent string) bool
 	// Say writes the message to the agent's inbox, calls recorded with its id and tells the agent only if recorded returns nil, so a cursor that
 	// was not written never leaves a message sent twice (supervisor.Env.SystemSayThen).
 	Say func(requester, target, body string, recorded func(rid int64) error) error
@@ -49,16 +51,12 @@ func (r *Runner) sweepAgent(agent string, now int64) (err error) {
 	return r.agent(agent, r.Schedules(agent), now)
 }
 
-// ready is whether there is somewhere to type it now: a session that is not mid-turn, or none (started or woken to read it).
-func ready(row *db.AgentState) bool {
-	if row == nil {
-		return true
-	}
-	switch row.State {
-	case states.Running, states.Handoff, states.Stalled:
+// ready is whether there is somewhere to type it now: a session that is not at work, or none (started or woken to read it).
+func (r *Runner) ready(agent string, row *db.AgentState) bool {
+	if row != nil && (row.State == states.Handoff || row.State == states.Stalled) {
 		return false
 	}
-	return true
+	return r.AtWork == nil || !r.AtWork(agent)
 }
 
 // forgetRemoved drops the cursors of schedules the agent no longer has, so one added back later is new.
@@ -134,7 +132,7 @@ func (r *Runner) agent(agent string, items []cronspec.Schedule, now int64) error
 		if err != nil {
 			return err
 		}
-		if !ready(row) {
+		if !r.ready(agent, row) {
 			continue // due, and stays due until the agent stops
 		}
 		err = r.Say(Requester, agent, Body(it), func(rid int64) error {

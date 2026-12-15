@@ -223,6 +223,34 @@ func TestStopSaysWhetherBackgroundWorkStillRuns(t *testing.T) {
 	}
 }
 
+func TestSubagentsCountsThoseAStopListedUntilEachEnds(t *testing.T) {
+	tr, _ := tracker(t)
+	told := 0
+	tr.OnChange(func(string) { told++ })
+	tr.Hook("amy", "UserPromptSubmit", nil, 10)
+	var tasks []any
+	for id, typ := range map[string]string{"a1": "subagent", "a2": "subagent", "b1": "shell"} {
+		tasks = append(tasks, map[string]any{"id": id, "type": typ, "status": "running"})
+	}
+	tr.Hook("amy", "Stop", map[string]any{"background_tasks": tasks}, 11)
+	if n, since := tr.Subagents("amy"); n != 2 || since != 11 {
+		t.Fatalf("%d since %d", n, since)
+	}
+	tr.Hook("amy", "PostToolUse", map[string]any{"agent_id": "a1", "tool_name": "Bash"}, 12)
+	before := told
+	tr.Hook("amy", "SubagentStop", map[string]any{"agent_id": "a1"}, 13)
+	if told != before+1 {
+		t.Fatal("a subagent's end was not told, so a runner's master would not hear it")
+	}
+	if n, _ := tr.Subagents("amy"); n != 1 {
+		t.Fatalf("one ended, %d left", n)
+	}
+	tr.Hook("amy", "UserPromptSubmit", nil, 14)
+	if n, _ := tr.Subagents("amy"); n != 0 {
+		t.Fatalf("mid-turn read as %d past the turn", n)
+	}
+}
+
 func TestAStopFailureLeavesTheBackgroundUnknown(t *testing.T) {
 	tr, _ := tracker(t)
 	tr.Hook("amy", "UserPromptSubmit", nil, 10)
@@ -610,5 +638,27 @@ func TestInterruptTurnClosesOnlyTheTurnItWasMarkedOn(t *testing.T) {
 		}
 	case <-time.After(wait):
 		t.Fatal("Interrupted was not told")
+	}
+}
+
+// A Stop answered with more to do goes on with no new prompt: the agent's own next call opens the turn again. A subagent's call does not,
+// nor one that comes late from an interrupted turn.
+func TestTheAgentsOwnCallAfterItsStopOpensTheTurnAgain(t *testing.T) {
+	tr, _ := tracker(t)
+	stop := map[string]any{"background_tasks": []any{}}
+	tr.Hook("amy", "UserPromptSubmit", nil, 10)
+	tr.Hook("amy", "Stop", stop, 11)
+	tr.Hook("amy", "PostToolUse", map[string]any{"agent_id": "a1"}, 12)
+	if tr.State("amy") != Idle {
+		t.Fatal("a subagent's call opened the turn")
+	}
+	tr.Hook("amy", "PostToolUse", map[string]any{}, 13)
+	if tr.State("amy") != Working {
+		t.Fatal("the turn goes on, read as idle")
+	}
+	tr.interrupt("amy")
+	tr.Hook("amy", "PostToolUse", map[string]any{}, 14)
+	if tr.State("amy") != Idle {
+		t.Fatal("an interrupted turn's last call opened it again")
 	}
 }

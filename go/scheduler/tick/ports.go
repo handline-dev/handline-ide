@@ -29,6 +29,8 @@ type Host interface {
 	// requires_action), so a restart will not cut a turn or an open permission prompt short.
 	SessionAlive(agent string) bool
 	SessionIdle(agent string) bool
+	// MidTurn is whether the agent's session is in a turn now.
+	MidTurn(agent string) bool
 	// RunningAccount is the account the agent's running process spends, "" when the sweep's snapshot has no process for it or its
 	// environment cannot be read: "I don't know", which never contradicts anything.
 	RunningAccount(agent string) string
@@ -56,6 +58,8 @@ type Delivery interface {
 	// SessionPresent is whether there is a session to type into, not only the shell it left behind.
 	SessionPresent(agent string) bool
 	HasBackgroundWork(q db.Q, agent string) bool
+	// SubagentWait is why the agent takes no new work: past its turn, its own subagents still run; "" when they do not.
+	SubagentWait(agent string, now int64) string
 }
 
 // Messaging is the retry of sends and landings: what could not be sent at once is tried again every tick.

@@ -33,6 +33,8 @@ type Delivery interface {
 	// BgSince is when the agent's current stretch of background work began; ok false when it runs none.
 	BgSince(q db.Q, agent string) (int64, bool, error)
 	BgMayStop(q db.Q, agent string, now int64) (bool, error)
+	// SubagentWait is why the agent takes no new task: its own subagents run past its turn; "" when none do.
+	SubagentWait(agent string, now int64) string
 	BgToldAt(q db.Q, agent string) (int64, error)
 	BgSilentS(q db.Q, agent string, now int64) (int64, bool, error)
 	HeadTaskBlocked(q db.Q, agent string, head *db.Request) (bool, error)

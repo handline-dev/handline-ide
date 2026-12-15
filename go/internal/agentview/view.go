@@ -103,6 +103,8 @@ type Env struct {
 	SeatWait func(agent string) (why string, login any)
 	// Doing is the running turn's newest tool call (its line and when it began), ok false for none. Nil is none.
 	Doing func(agent string) (text string, at int64, ok bool)
+	// Subagents names agent's own subagents still running past its turn ("its 2 subagents"), "" for none. Nil is none.
+	Subagents func(agent string, now int64) string
 	// Jobs is what runs behind agent's prompt now, oldest first (AgentView.background). Nil is nothing.
 	Jobs func(agent string, now int64) []Job
 	// Servers is the TCP servers agent's processes listen on, lowest port first (AgentView.servers). Nil is none.
@@ -313,6 +315,9 @@ func (e *Env) word(agent string, row *db.AgentState, now int64, needs *NeedsYou,
 		if e.Busy(agent) && e.Alive(agent) {
 			return "RUNNING", ""
 		}
+		if sub := e.subagents(agent, now); sub != "" {
+			return "RUNNING", sub
+		}
 		if must(e.HasBackgroundWork(e.Q, agent)) {
 			return e.backgroundWord(agent, now)
 		}
@@ -342,10 +347,21 @@ func (e *Env) word(agent string, row *db.AgentState, now int64, needs *NeedsYou,
 	if state == states.Idle && closed && must(e.WouldWake(row)) { // work waits for it: it is not off, its start is pending
 		return "PENDING", ""
 	}
+	if sub := e.subagents(agent, now); state == states.Idle && !closed && sub != "" {
+		return "RUNNING", sub
+	}
 	if state == states.Idle && must(e.HasBackgroundWork(e.Q, agent)) {
 		return e.backgroundWord(agent, now)
 	}
 	return "IDLE", ""
+}
+
+// subagents is the agent's own subagents running past its turn: it waits for them, whatever it owes.
+func (e *Env) subagents(agent string, now int64) string {
+	if e.Subagents == nil {
+		return ""
+	}
+	return e.Subagents(agent, now)
 }
 
 // backgroundWord is the screen word of an agent at its prompt with background work, with what runs: RUNNING while it owes something,
@@ -534,7 +550,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 	if !away { // what ran there is not known while its machine is not heard from
 		jobs = e.jobs(agent, now)
 	}
-	if st.Reason == status.Background && len(jobs) > 0 {
+	if st.Reason == status.Background && len(jobs) > 0 && e.subagents(agent, now) == "" { // a wait for its subagents is said as one
 		st.Text = jobsText(jobs)
 		if st.State == status.Running {
 			st.Text = "waiting for " + st.Text
@@ -789,7 +805,7 @@ func (e *Env) restartView(agent string, row *db.AgentState, now int64) (map[stri
 			return restartPhase(cause, "starting", at, settings), nil
 		}
 	}
-	if row.State != states.Running || row.ClosedAt.Int64 != 0 {
+	if row.State != states.Running && e.subagents(agent, now) == "" || row.ClosedAt.Int64 != 0 {
 		return nil, nil
 	}
 	o, err := db.GetSettingsOwed(e.Q, agent)

@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/tick"
+	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 // rowSessions is what the view knows of the sessions whose rows this daemon writes: with terminals, the terminal agents, whose session is
@@ -117,6 +118,12 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 			return p.limitDialogOwned(agent, tu, nowOf(cfg.Now)().Unix())
 		},
 		Jobs: func(agent string, now int64) []agentview.Job { return p.backgroundJobs(home, agent, now) },
+		Subagents: func(agent string, now int64) string {
+			if n := lc.Env.SubagentsRunning(agent, now); n > 0 {
+				return supervisor.Subagents(n)
+			}
+			return ""
+		},
 		Walled: func(agent string, row *db.AgentState) *agentview.Wall {
 			if yes, err := lc.Manager.WouldWake(row); err != nil || !yes {
 				return nil

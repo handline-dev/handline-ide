@@ -170,13 +170,17 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 }
 
 // ownerWait is the owner's own part of a task's wait, for the task's request req (nil when the task is queued with none): the daemon's
-// gates (agentReason), then a running owner, which is a queue unless req is send-now, the one kind typed mid-turn.
+// gates (agentReason), then its subagents running past its turn (SubagentWait) or a running owner, each a queue unless req is send-now,
+// the one kind typed mid-turn.
 func (e *Env) ownerWait(q db.Q, agent string, req *db.Request, now int64) (why, cause string, able bool) {
 	if why, able := e.agentReason(q, agent, now); why != "" {
 		return why, e.ownerCause(q, agent), able
 	}
 	sendNow := req != nil && req.SendNow.Valid
-	if row := stateOf(q, agent); !sendNow && row != nil && row.State == states.Running {
+	if why := e.SubagentWait(agent, now); why != "" && !sendNow {
+		return why + "; it is told when they end", "owner", false
+	}
+	if !sendNow && e.midTurn(agent) {
 		return addr.Ref(agent) + " is mid-turn; it is told when the turn ends", "owner", false
 	}
 	return states.Ready, "owner", true

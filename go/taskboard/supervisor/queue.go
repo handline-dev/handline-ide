@@ -80,6 +80,9 @@ func (e *Env) moveOffWaiting(q db.Q, agent string, now int64) {
 	if row := stateOf(q, agent); row == nil || (row.State != states.Idle && row.State != states.Queued) {
 		return
 	}
+	if e.SubagentWait(agent, now) != "" { // it is still at its current task
+		return
+	}
 	if !must(db.Overdue(q, cur, now)) {
 		return
 	}
@@ -102,7 +105,7 @@ func (e *Env) moveOffWaiting(q db.Q, agent string, now int64) {
 // HireRetryS is how long after a hire that did not happen the next is tried for the same agent.
 const HireRetryS = 60
 
-// hireTemps gives the first task waiting for agent while it is mid-turn on another, or while a seat of it still holds a task, to a seat
+// hireTemps gives the first task waiting for agent while it is at work on another, or while a seat of it still holds a task, to a seat
 // of it (Ports.Temps), so neither waits for the other and agent's turn is told nothing; the next waits until that seat's session is up, so
 // each hire meets the limits on its own. A task that stays agent's (ownTask) is not hired for, nor any of its workspace's land_by agent:
 // landing is serial, and a second lander only races the first onto the same branch.
@@ -110,7 +113,7 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 	if e.Temps == nil {
 		return
 	}
-	if row := stateOf(q, agent); (row == nil || row.State != states.Running) && !e.seatsBusy(q, agent) {
+	if !e.AtWork(agent) && !e.seatsBusy(q, agent) {
 		return
 	}
 	key := "temps:hire:" + agent

@@ -230,7 +230,10 @@ func (t *Tick) deliverWhileIdle(a *agentTurn) bool {
 	t.Delivery.TrackBackgroundWork(q, agent, a.row)
 	t.reread(a)
 	a.atWall = t.Usage.AtLimit(q, agent)
-	a.openIdle = a.state != states.Running && a.state != states.Handoff && !a.wokeNow && a.atWall == nil && !closedAt(a.row)
+	// Past its turn with its own subagents running, an agent is not idle: until they end it is given no task, and is neither moved early
+	// nor closed as cold.
+	a.openIdle = !t.Host.MidTurn(agent) && a.state != states.Handoff && !a.wokeNow && a.atWall == nil && !closedAt(a.row) &&
+		t.Delivery.SubagentWait(agent, now) == ""
 	// Short of the wall, an idle agent with work waiting is handed off to an account with room before that work starts a turn; while
 	// that handoff waits for its note the work waits too, and the trigger below carries it on.
 	if a.openIdle && !t.earlyMove(a) {

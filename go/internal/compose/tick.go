@@ -305,6 +305,8 @@ func (h tickHost) SessionIdle(agent string) bool {
 	return h.terminals && h.p.agentState(agent).Typeable()
 }
 
+func (h tickHost) MidTurn(agent string) bool { return h.terminals && h.p.midTurn(agent) }
+
 // RunningAccount is the account the terminal session runs under; "" when unknown, which never contradicts the recorded account.
 func (h tickHost) RunningAccount(agent string) string {
 	if p := h.p; h.terminals && p.LC != nil {
@@ -493,6 +495,9 @@ func (d tickDelivery) SessionPresent(agent string) bool {
 func (d tickDelivery) HasBackgroundWork(q db.Q, agent string) bool {
 	ok, _ := d.env.HasBackgroundWork(q, agent)
 	return ok
+}
+func (d tickDelivery) SubagentWait(agent string, now int64) string {
+	return d.env.SubagentWait(agent, now)
 }
 
 // tickMessaging is tick.Messaging over the supervisor's landing and messaging.

@@ -28,6 +28,10 @@ func newRig(t *testing.T) *rig {
 	g := &rig{t: t, q: d, items: []cronspec.Schedule{{Cron: "* * * * *", Message: "check the queue"}}}
 	g.r = &Runner{Q: d, Agents: func() []string { return []string{"bob"} }, Schedules: func(string) []cronspec.Schedule { return g.items },
 		Log: func(string) {},
+		AtWork: func(a string) bool {
+			row, _ := db.GetAgentState(d, a)
+			return row != nil && row.State == states.Running
+		},
 		Say: func(requester, target, body string, recorded func(int64) error) error {
 			rid, err := db.AddRequest(d, db.NewRequest{Requester: requester, Target: target, Body: body, Kind: "say"})
 			if err != nil {

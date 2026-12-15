@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
@@ -37,6 +36,8 @@ type Env struct {
 	Room func(agent string) string
 	// Session is whether agent has a session, and whether that session is at its prompt.
 	Session func(agent string) (present, idle bool)
+	// AtWork is whether agent is in a turn or waits for its own subagents; nil is never.
+	AtWork func(agent string) bool
 	// Close ends agent's session at its prompt.
 	Close func(agent string) (ok bool, why string)
 	// Stop ends agent's session now, mid-turn too; nil stops none.
@@ -271,7 +272,7 @@ func (e *Env) handBack(seat, origin string) {
 	if e.HandOff == nil {
 		return
 	}
-	if row, err := db.GetAgentState(e.DB, origin); err != nil || row != nil && row.State == states.Running {
+	if e.AtWork != nil && e.AtWork(origin) {
 		return
 	}
 	if asking, err := db.CurrentTaskStillAsking(e.DB, origin); err != nil || asking {

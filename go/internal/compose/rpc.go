@@ -185,7 +185,7 @@ func (c controls) Close(call sessionrpc.Call, agent string, fresh bool) (bool, s
 }
 
 func (c controls) Restart(call sessionrpc.Call, agent string, fresh, force bool) (bool, string, error) {
-	return c.lc.Manager.RestartAgent(agent, c.status(agent), lifecycle.RestartOpts{Fresh: fresh, Force: force, By: call.By, Cause: "restart"})
+	return c.lc.Manager.RestartAgent(agent, c.status(agent), lifecycle.RestartOpts{Fresh: fresh, Force: force, Person: call.Person, By: call.By, Cause: "restart"})
 }
 
 func (c controls) Compact(call sessionrpc.Call, agent string, stop func() error) (bool, string, error) {

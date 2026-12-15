@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"sync"
 	"time"
 )
@@ -135,15 +136,15 @@ func (tr *turn) stopWatch() {
 func (t *Tracker) Hook(agent, event string, raw map[string]any, at int64) {
 	t.mu.Lock()
 	tr := t.get(agent)
-	was, changed := tr.state, t.changed
+	was, jobs, changed := tr.state, len(tr.background), t.changed
 	t.hook(tr, agent, event, raw, at)
-	now := tr.state
+	now, ended := tr.state, event == "SubagentStop" && len(tr.background) != jobs // told, so a runner's master hears it too
 	if event == "SessionStart" {
 		tr.stopPid()
 	}
 	lookup := t.pid != nil && tr.pid == 0
 	t.mu.Unlock()
-	if (now != was || event == "SessionStart") && changed != nil { // a session's first hook also ends its launch's starting
+	if (now != was || ended || event == "SessionStart") && changed != nil { // a session's first hook also ends its launch's starting
 		changed(agent)
 	}
 	if lookup {
@@ -218,6 +219,16 @@ func (t *Tracker) exited(agent string, pid int) {
 	}
 }
 
+// open begins or takes up agent's turn, and watches its transcript for an Esc.
+func (t *Tracker) open(tr *turn, agent string, raw map[string]any, at int64) {
+	tr.at = at
+	tr.set(Working)
+	if path, _ := raw["transcript_path"].(string); path != "" && tr.unwatch == nil {
+		session, _ := raw["session_id"].(string)
+		tr.unwatch = t.watchTranscript(agent, session, path)
+	}
+}
+
 func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int64) {
 	if at < tr.at {
 		return
@@ -233,12 +244,13 @@ func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int
 		tr.at, tr.background, tr.bgKnown = at, nil, false
 		tr.set(Unknown)
 	case "UserPromptSubmit":
-		tr.at = at
 		tr.prompts++
-		tr.set(Working)
-		if path, _ := raw["transcript_path"].(string); path != "" && tr.unwatch == nil {
-			session, _ := raw["session_id"].(string)
-			tr.unwatch = t.watchTranscript(agent, session, path)
+		t.open(tr, agent, raw, at)
+	case "PostToolUse":
+		// The agent's own call after its Stop: the Stop was answered with more to do, and the turn goes on with no new prompt. One after an
+		// interrupt (bgKnown false) is the cut turn's last.
+		if id, _ := raw["agent_id"].(string); id == "" && tr.state == Idle && tr.bgKnown && at > tr.at {
+			t.open(tr, agent, raw, at)
 		}
 	case "Stop", "StopFailure":
 		tr.stopWatch()
@@ -247,6 +259,11 @@ func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int
 		tr.at, tr.background, tr.bgKnown = at, runningTasks(tasks), listed
 		tr.set(Idle)
 		tr.settled = event == "Stop" || raw["error"] != "rate_limit" // a usage limit may leave its dialog up
+	case "SubagentStop":
+		// A subagent that ends after its agent's turn is no longer what that turn's Stop listed as running.
+		if id, _ := raw["agent_id"].(string); id != "" {
+			tr.background = slices.DeleteFunc(tr.background, func(j Job) bool { return j.ID == id })
+		}
 	case "PermissionRequest":
 		tr.settled = false
 	case "Notification":
@@ -494,6 +511,23 @@ func (t *Tracker) Running(agent string) []Job {
 		return nil
 	}
 	return append([]Job(nil), tr.background...)
+}
+
+// Subagents is how many of agent's own subagents the last Stop said still run past its turn, and when that Stop was; 0 when none do or
+// a turn runs.
+func (t *Tracker) Subagents(agent string) (n int, since int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tr := t.get(agent)
+	if tr.state != Idle || !tr.bgKnown {
+		return 0, 0
+	}
+	for _, j := range tr.background {
+		if j.Type == "subagent" {
+			n++
+		}
+	}
+	return n, tr.at
 }
 
 // Background is the work the last Stop said still runs, as the footer would count it ("" is none).

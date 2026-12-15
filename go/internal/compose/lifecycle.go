@@ -200,6 +200,13 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		return tick.FreshHeld(q, agent, rid, lifecycle.TriggersApply)
 	}
 	lc.Env.ActNow = p.ActNow
+	lc.Env.Subagents = func(agent string) (int, int64) {
+		if p.turns == nil {
+			return 0, 0
+		}
+		return p.turns.Subagents(agent)
+	}
+	lc.Env.MidTurn = p.midTurn
 	desks := &worktreepool.Pool{DB: q, Setup: spawns.Prepare, Now: cfg.Now,
 		Base: func(g gitrun.Git, repo, branch string) (string, string, error) {
 			if branch == "" {

@@ -128,17 +128,27 @@ func TestRestartAgentRefusesAWorkingAgentAndRestartsAnIdleOneInPlace(t *testing.
 		t.Fatalf("%v %q", ok, said)
 	}
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetAgentState(m.Q, "a", states.Running, 0, "")
+	run := &fakeTermRun{pid: 4242, status: "busy"}
+	m.TermRun = run
 	if ok, said, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{}); ok || !strings.Contains(said, "mid-turn") {
 		t.Fatalf("%v %q", ok, said)
 	}
+	run.bgIdle = true // past its turn, its subagents running on
 	db.SetAgentState(m.Q, "a", states.Handoff, 0, "")
 	if ok, said, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{Force: true}); ok || said != "it is mid-handoff" {
 		t.Fatalf("%v %q", ok, said)
 	}
 	db.SetAgentState(m.Q, "a", states.Idle, 0, "")
 	db.AddEvent(m.Q, "a", "Stop")
-	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss"})
+	tm.bgWork = "2 background tasks"
+	if ok, said, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss", Person: true}); ok || !strings.Contains(said, "background work") {
+		t.Fatalf("a shell in the background was stopped: %v %q", ok, said)
+	}
+	d.subagents = "a waits for its 2 subagents"
+	if ok, said, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{}); ok {
+		t.Fatalf("the daemon's own restart stopped its subagents: %q", said)
+	}
+	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss", Person: true})
 	if err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -280,6 +290,7 @@ func TestRestartHungEndsABusyTurnWithoutWaitingAndWakesItInANewTerminal(t *testi
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetAgentState(m.Q, "a", states.Running, 0, "")
 	tm.busy = true // its screen stays mid-turn
+	m.TermRun = &fakeTermRun{pid: 4242, status: "busy"}
 	if ok, said, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{Force: true}); ok {
 		t.Fatalf("a forced restart waits for the busy turn and gives up: %q", said)
 	}

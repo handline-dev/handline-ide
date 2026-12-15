@@ -98,7 +98,7 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	if row == nil || closedAt(row) || !t.Host.SessionAlive(agent) {
 		return
 	}
-	busy := row.State == states.Running
+	busy := t.Host.MidTurn(agent)
 	if !busy && row.State != states.Idle && row.State != states.Queued {
 		return
 	}
@@ -145,9 +145,9 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	}
 	const restartWaits = true // the agent view says the restart waits; the restart clears it
 	waits := func() { check(db.SetSettingsOwed(t.Q, agent, names, now, restartWaits)) }
-	if busy || !t.Delivery.SessionPresent(agent) || !t.Host.SessionIdle(agent) {
+	if busy || !t.Delivery.SessionPresent(agent) || !t.Host.SessionIdle(agent) || t.Delivery.SubagentWait(agent, now) != "" {
 		waits()
-		return // mid-turn or waiting on a permission: the next tick asks again
+		return // mid-turn, waiting on a permission or for its subagents: the next tick asks again
 	}
 	st := t.Usage.ReadForAgent(agent, a.Ports.CurrentAccount(t.Q, agent))
 	if st.SessionID == "" {

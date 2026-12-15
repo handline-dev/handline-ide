@@ -2,7 +2,6 @@ package supervisor
 
 import (
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 )
@@ -190,13 +189,24 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		}
 		batch, head = going, going[0]
 	}
+	// Past its turn with its own subagents running, an agent is given nothing new until they end: only a send-now task is told.
+	if why := e.SubagentWait(agent, e.now()); why != "" {
+		var going []*db.Request
+		for _, r := range batch {
+			if r.SendNow.Valid {
+				going = append(going, r)
+			}
+		}
+		if len(going) == 0 {
+			return e.holdBack(agent, head, why), nil
+		}
+		batch, head = going, going[0]
+	}
 	// A task for an agent at its prompt waits while the gate holds it (the pause, a workspace hold, or its machine for a new session); one
 	// mid-turn is told.
-	if e.LoadHeld != nil {
-		if st := stateOf(q, agent); st == nil || st.State != states.Running {
-			if why := e.LoadHeld(agent); why != "" && why != paused {
-				return e.holdBack(agent, head, why), nil
-			}
+	if e.LoadHeld != nil && !e.midTurn(agent) {
+		if why := e.LoadHeld(agent); why != "" && why != paused {
+			return e.holdBack(agent, head, why), nil
 		}
 	}
 	depth := 0

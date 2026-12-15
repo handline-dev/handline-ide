@@ -839,3 +839,17 @@ func TestADraftWhoseBlockerIsDoneStaysADraft(t *testing.T) {
 		t.Fatalf("a late unblock after the queue: %q", r.term.typed)
 	}
 }
+
+// An agent waiting for its own subagents is still at its overdue task: it is neither pinged about it nor moved to the next.
+func TestSweepLeavesAnOverdueHolderWhoseSubagentsRun(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	cur := r.beginCurrent(r.k("bob"), r.k("alice"), "the long one")
+	r.overrun(cur)
+	r.newTask(r.k("bob"), r.k("alice"), "the next one")
+	r.Subagents = func(string) (int, int64) { return 1, r.clock }
+	r.idleSweeps(2)
+	if now, _, _ := db.CurrentTask(r.DB, r.k("bob")); now != cur || len(r.saysTo(r.k("bob"))) != 0 {
+		t.Fatalf("current is T%d, want T%d kept and nothing said: %q", now, cur, r.saysTo(r.k("bob")))
+	}
+}
