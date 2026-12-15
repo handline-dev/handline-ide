@@ -22,7 +22,7 @@ function SeatHeld({ agent, wait }: { agent: AgentView; wait: Exclude<SeatWaitWor
   const [Icon, label] =
     wait === 'machine_off'
       ? [PowerOff, `${device?.name ?? 'Device'} unavailable`]
-      : [Ban, `Your accounts not allowed ${ws ? `in ${ws.name}` : 'here'}`];
+      : [Ban, `None of your accounts allowed ${ws ? `in ${ws.name}` : 'here'}`];
   return (
     <div role="status" className="my-3 flex items-center justify-center gap-2 rounded-lg border border-border py-3 text-sm text-muted">
       <Icon size={16} />
