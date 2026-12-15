@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -51,6 +53,21 @@ func owns(t *testing.T, r *launchRig, person, agent string) {
 	}
 }
 
+// connects keeps login as person's GitHub on this machine.
+func connects(t *testing.T, r *launchRig, person, login string) {
+	t.Helper()
+	dir, err := github.Pending(r.l.Home, person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "hosts.yml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := github.Keep(r.l.Home, person, dir, github.Who{ID: 42, Login: login}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A member's agent on the owner's machine pushes as no one until the member connects GitHub, then commits and pushes as their account;
 // it may not read another person's GitHub folder. The owner's agent runs as the machine's own login, as before.
 func TestASeatRunsGitAsItsPersonsGitHub(t *testing.T) {
@@ -76,16 +93,7 @@ func TestASeatRunsGitAsItsPersonsGitHub(t *testing.T) {
 	}
 
 	for p, login := range map[string]string{"p2": "kim-gh", "p3": "lee-gh"} {
-		dir, err := github.Pending(r.l.Home, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "hosts.yml"), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := github.Keep(r.l.Home, p, dir, github.Who{ID: 42, Login: login}); err != nil {
-			t.Fatal(err)
-		}
+		connects(t, r, p, login)
 	}
 	_, env, err = r.build("ann", nil, force, "main")
 	if err != nil {
@@ -101,6 +109,47 @@ func TestASeatRunsGitAsItsPersonsGitHub(t *testing.T) {
 	}
 	if !slices.Contains(c.Hide, github.Dir(r.l.Home, "p3")) || slices.Contains(c.Hide, github.Dir(r.l.Home, "p2")) {
 		t.Fatalf("hidden: %v", c.Hide)
+	}
+}
+
+// A person's seat of another person's agent runs git as that person's GitHub and may not read the agent's owner's; a temp of the agent
+// runs as the agent's owner's.
+func TestAPersonsSeatRunsGitAsThatPersonAndATempAsItsAgentsOwner(t *testing.T) {
+	const force = true
+	r := newLaunchRig(t)
+	owns(t, r, "p2", "ann")
+	if _, err := r.l.Q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	connects(t, r, "p2", "kim-gh")
+	connects(t, r, "p3", "lee-gh")
+	ann := teamtest.Key(t, r.l.Home, "ann")
+	temp, err := team.NewSeat(r.l.Q, ann, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lees, err := team.SeatFor(r.l.Q, ann, "p3", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ seat, person, login, other string }{{temp, "p2", "kim-gh", "p3"}, {lees, "p3", "lee-gh", "p2"}} {
+		if _, err := r.l.Q.Exec("UPDATE accounts SET owner = ?", c.person); err != nil {
+			t.Fatal(err)
+		}
+		_, env, err := r.build(c.seat, nil, force, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if env["GH_CONFIG_DIR"] != github.Dir(r.l.Home, c.person) || env["GIT_AUTHOR_EMAIL"] != "42+"+c.login+"@users.noreply.github.com" {
+			t.Fatalf("%s's seat %s: GH_CONFIG_DIR=%q GIT_AUTHOR_EMAIL=%q", c.person, c.seat, env["GH_CONFIG_DIR"], env["GIT_AUTHOR_EMAIL"])
+		}
+		conf, err := r.l.Confinement(c.seat, "", fakeDriver{vendor: "claude"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(conf.Hide, github.Dir(r.l.Home, c.other)) || slices.Contains(conf.Hide, github.Dir(r.l.Home, c.person)) {
+			t.Fatalf("hidden from %s's seat %s: %v", c.person, c.seat, conf.Hide)
+		}
 	}
 }
 

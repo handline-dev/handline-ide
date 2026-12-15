@@ -40,13 +40,10 @@ func (l *Launcher) githubSeat(agent, node string) (github.Seat, error) {
 	return github.SeatAs(l.Home, person, machine, w, ok), nil
 }
 
-// ownerOf is the person agent works for, a temp's being the agent's it was hired from; "" for no agent.
+// ownerOf is the person agent works for: a person's seat's is that person, a temp's its agent's owner; "" for no agent.
 func (l *Launcher) ownerOf(agent string) (string, error) {
 	key, err := paths.AgentKeyIn(l.Q, agent)
 	if err != nil || key == "" {
-		return "", err
-	}
-	if key, err = paths.KnowsAs(l.Q, key); err != nil {
 		return "", err
 	}
 	return addr.OwnerOf(l.Q, key)
