@@ -1,6 +1,6 @@
-// The nearby window: what the founder stopped beside (near.ts), as a panel with no tab bar floating in the free place (a sheet on a
-// phone), and what opens inside it opens there. It follows the founder and closes as it walks off; its pin makes it a tab in a window that
-// stays. Enter while walking goes into its box, Esc there goes back to walking; Esc while walking, or ×, shuts it until the next stop.
+// The nearby window: what the founder stopped beside (near.ts), a panel with no tab bar in the free place (a sheet on a phone); what opens
+// in it takes its place, never moving it over the other window. It follows the founder and closes as it walks off; its pin makes it a tab
+// in a window that stays. Enter while walking goes into its box, Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
 import { chorded } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
 import { Footprints, Pin, X } from 'lucide-react';
@@ -85,6 +85,10 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
   useCloseKey(open && nearKeys, () => near && setShut(near.key));
   if (!open) return null;
   const p = near.person;
+  const openHere = (opens: string, title: string) => {
+    show(opens, title, nearBox.side);
+    setShut(near.key);
+  };
   const look = p && looks.get(p.key);
   const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: opensIn(here, near.opens) });
   const box = narrow
@@ -121,8 +125,8 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
             tab={tab}
             cluster={cluster}
             who={agentOf(near.opens)}
-            onOpen={(opens) => show(opens, labelOf(opens), nearBox.side)}
-            onChoose={(opens, title) => show(opens, title, nearBox.side)}
+            onOpen={(opens) => openHere(opens, labelOf(opens))}
+            onChoose={openHere}
           />
         </PaneFocused.Provider>
       </div>
