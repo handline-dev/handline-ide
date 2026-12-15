@@ -1,6 +1,6 @@
 // What a message carries besides its text: files go up as added (attachment.put; 10 MB each, 6 a message), kept per browser until sent
 // so a reload brings them back (keptFiles.ts). A folder is one attachment; a daemon without folders holds it as a chip and `sendable`
-// stays false meanwhile, so nothing is dropped unseen. `access` is the state an unreadable path will take (access_needed).
+// stays false meanwhile, so nothing is dropped unseen.
 import { keptState, uploadFolder, useImageDrafts, useServes, useWrite, type ImageDraft } from '@handline/app-data';
 import { FileKindIcon, formatSize } from '#src/chat/MessageImages.tsx';
 import { Folder, RotateCw, X } from 'lucide-react';
@@ -15,7 +15,7 @@ const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
 /** A folder with the message: going up (`progress` of its bytes), up (`id`), failed (`error`), or held back and why. */
 export type FolderDraft = Dropped & {
   key: number;
-  state: 'uploading' | 'up' | 'failed' | 'unsupported' | 'access';
+  state: 'uploading' | 'up' | 'failed' | 'unsupported';
   progress: number;
   id?: string;
   error?: string;
@@ -172,30 +172,16 @@ export function UploadChip({
   );
 }
 
-const why = { unsupported: 'Folders are not taken yet', access: 'Needs access', failed: 'Did not upload' };
+const why = { unsupported: 'Folders are not taken yet', failed: 'Did not upload' };
 
 /** A folder with the message: its name, its file count and size; faded with a bar while it goes up, and why when it failed or is held. */
-export function FolderChip({
-  draft,
-  onRemove,
-  onRetry,
-  onAllow,
-}: {
-  draft: FolderDraft;
-  onRemove: () => void;
-  onRetry: () => void;
-  onAllow?: () => void;
-}) {
+export function FolderChip({ draft, onRemove, onRetry }: { draft: FolderDraft; onRemove: () => void; onRetry: () => void }) {
   const bytes = draft.files.reduce((n, f) => n + f.file.size, 0);
   const facts = `${draft.files.length} files, ${formatSize(bytes)}`;
   return (
     <Card icon={<Folder size={20} />} name={draft.name} title={draft.error ?? draft.name} faded={draft.state !== 'up'}>
       {draft.state === 'up' || draft.state === 'uploading' ? (
         <span className="truncate text-xs text-muted">{facts}</span>
-      ) : draft.state === 'access' && onAllow ? (
-        <button type="button" onClick={onAllow} className="self-start text-xs text-accent hover:text-fg">
-          Allow access
-        </button>
       ) : (
         <span className="truncate text-xs text-warning">{why[draft.state]}</span>
       )}

@@ -1,16 +1,13 @@
 package chatwrites
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/access"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
@@ -249,34 +246,5 @@ func TestCheckPathRefs(t *testing.T) {
 	}
 	if refs, err := attachments.CheckPathRefs([]string{dir}); err != nil || !refs[0].Folder {
 		t.Fatalf("%v %v", refs, err)
-	}
-}
-
-// With chat_refs_need_grant on, a ref outside what the agent may read is refused, gate access_needed, naming the agent and the paths
-// outside, and nothing is written; a grant, or a ref in the agent's own folder, is sent. Off, any ref is sent.
-func TestSendRefsNeedAGrantWithTheSettingOn(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	s := r.server("")
-	dir, own := t.TempDir(), paths.AgentDir(r.home, "alice")
-	send := func(rid string, refs ...string) map[string]any {
-		b, _ := json.Marshal(refs)
-		return r.one(s, "chat.send", fmt.Sprintf(`{"agent":"alice","body":"see","refs":%s,"request_id":%q}`, b, rid))
-	}
-	if m := send("off", dir); m["error"] != nil {
-		t.Fatalf("setting off: %v", m)
-	}
-	os.WriteFile(filepath.Join(r.home, "config.yaml"), []byte("chat_refs_need_grant: true\n"), 0o644)
-	before := r.count("SELECT COUNT(*) FROM requests")
-	e, _ := send("on", own, dir)["error"].(map[string]any)
-	if d, _ := e["data"].(map[string]any); d == nil || d["gate"] != "access_needed" || d["agent"] != r.k("alice") || fmt.Sprint(d["paths"]) != fmt.Sprint([]any{dir}) {
-		t.Fatalf("%v", e)
-	}
-	if n := r.count("SELECT COUNT(*) FROM requests"); n != before {
-		t.Fatalf("a refused send wrote %d requests", n-before)
-	}
-	access.Put(r.db, r.k("alice"), dir, "once", 1)
-	if m := send("on", own, dir); m["error"] != nil {
-		t.Fatalf("granted: %v", m)
 	}
 }

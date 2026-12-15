@@ -3974,7 +3974,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words."
+      "description": "A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (at most 150 lines, in folders the agent knows) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words."
      }
     },
     {
@@ -5301,7 +5301,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The gate's deadline, a span like 4h, at most a task's longest time box. Default 24h, or for a watch until landed the setting landed_deadline_s (a week): a review can take days."
+      "description": "The gate's deadline, a span like 4h, at most a task's longest time box. Default 24h, or for a watch until landed a week: a review can take days."
      }
     },
     {

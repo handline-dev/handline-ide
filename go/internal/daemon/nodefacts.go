@@ -9,9 +9,7 @@ import (
 // nodeFacts is what node.status says of node from its newest heartbeat, the master's own as any other's, and the hour before.
 func (d *Daemon) nodeFacts(node string) reads.NodeFacts {
 	now := d.nodes.Now()
-	f := reads.NodeFacts{Online: d.nodes.State(node).Up, Updating: d.nodeUpdating(node), UpdateTo: d.updateTo(node),
-		OtherVersion: d.nodes.VersionWhy(node) != "",
-		MinutesOver:  func(pct float64) int { return d.nodes.MinutesAtOrOver(node, now, pct) }}
+	f := reads.NodeFacts{Online: d.nodes.State(node).Up, Updating: d.nodeUpdating(node), UpdateTo: d.updateTo(node)}
 	if pct, ok := d.nodes.BusyHour(node, now); ok {
 		f.CPUHour = percent(pct, 100)
 	}

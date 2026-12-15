@@ -18,7 +18,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/access"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 // Site is where a launch runs, as the caller's process knows it: the daemon builds the launch for a terminal that is not its own, so
@@ -310,10 +309,16 @@ func (l *Launcher) launchArgs(site *Site, drv cli.Agent, agent string, extra []s
 		LandPush:    landPush,
 		AllowWrite:  allowWrite, AllowDomains: allowDomains, CacheDir: cacheDir, AddDirs: l.addDirs(site, agent, granted),
 		WeakerNetwork: allowed.Cert, Excluded: allowed.Commands,
-		LeanPrompt: (&settings.Settings{Home: l.Home, Roster: l.Roster}).AgentFlag(agent, settings.LeanPromptKey, false),
+		LeanPrompt: leanPrompt,
 	})
 	return withMode(argv, b.mode, extra), confined, nil
 }
+
+// leanPrompt leaves the tools and skills no agent uses out of every session's fixed prompt, which each request pays for.
+const leanPrompt = true
+
+// noSilenceReminder keeps the CLI from asking a quiet session what it is doing: no person reads its text, so the answer is spent for nobody.
+const noSilenceReminder = true
 
 // withMode adds the permission mode, unless the caller passed its own, then the caller's own arguments.
 func withMode(argv, mode, extra []string) []string {
@@ -345,8 +350,7 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 	if site.Node != "" {
 		env[team.ConfigDirEnv(drv.Name())] = m.dirs[acct] // the runner's own folder for the account (checked above)
 	}
-	quiet := (&settings.Settings{Home: l.Home, Roster: l.Roster}).AgentFlag(agent, settings.NoSilenceReminderKey, false)
-	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: quiet}) {
+	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: noSilenceReminder}) {
 		env[k] = v
 	}
 	if site.Node == "" {

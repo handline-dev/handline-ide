@@ -15,7 +15,6 @@ import (
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 // hooksWanted is the events our hook is installed for: claudecode.Wanted, which a test keeps equal.
@@ -92,26 +91,19 @@ func (e *Env) declaredWorktrees() ([][2]string, error) {
 // DevMode is whether config turns dev mode on (dev_mode in config.yaml): the daemon restarts itself when its own code changed.
 func DevMode(cfg usage.Config) bool { return truthy(cfg["dev_mode"]) }
 
-// settingsGet is settings.get: timings, terminal host, listener, trust folders, hooks and every value.
+// settingsGet is settings.get: terminal host, listener, trust folders, hooks and every value.
 func (e *Env) settingsGet(_ *rpc.Conn, params map[string]any) (any, error) {
 	agent, err := e.chatAgent(params, false)
 	if err != nil {
 		return nil, err
 	}
 	values := settingsreg.ClusterValues(e.Home, e.DB)
-	values["token_prices"] = tokenPrices(usage.LoadConfig(e.Home))
 	declared, err := e.declaredWorktrees()
 	if err != nil {
 		return nil, err
 	}
 	installed := e.hooksInstalled()
 	names := paths.ListAccounts(e.Home)
-	timings := map[string]any{}
-	for k, v := range values {
-		if strings.HasSuffix(k, "_s") {
-			timings[k] = v
-		}
-	}
 	folders := []any{}
 	accounts := []any{}
 	for _, a := range names {
@@ -121,7 +113,6 @@ func (e *Env) settingsGet(_ *rpc.Conn, params map[string]any) (any, error) {
 		accounts = append(accounts, map[string]any{"account": a, "installed": installed})
 	}
 	out := map[string]any{
-		"timings": timings,
 		// This daemon drives no terminal host yet, as daemon.status says.
 		"terminal_host": map[string]any{"choice": "none", "available": []any{}, "health": "down"},
 		"listener":      map[string]any{"enabled": false, "bind": "loopback", "encryption": "none", "fingerprint": nil},
@@ -138,20 +129,6 @@ func (e *Env) settingsGet(_ *rpc.Conn, params map[string]any) (any, error) {
 			}
 		}
 		out["overrides"] = over
-	} else {
-		out["handoff_prompt_default"] = handoff.AskTemplate
-		out["handoff_prompt_own"] = handoff.OwnPrompts(e.Home)
 	}
 	return out, nil
-}
-
-// tokenPrices is config.yaml's token_prices, the prices a model is costed at where the built-in ones do not say.
-func tokenPrices(cfg usage.Config) map[string]any {
-	out := map[string]any{}
-	if m, ok := cfg["token_prices"].(map[string]any); ok {
-		for k, v := range m {
-			out[k] = v
-		}
-	}
-	return out
 }

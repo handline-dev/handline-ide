@@ -15,8 +15,6 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   repo: '',
   browser: 'off',
   context_k: '300',
-  idle_close: '',
-  handoff_note: 'default',
   sandbox: 'on',
   sandbox_allow: '',
   mode: 'default',
@@ -25,16 +23,15 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
 });
 
 /** The keys an agent may change on itself; the rest are the founder's. */
-export const OWN_KEYS = new Set(['model', 'effort', 'context_k', 'handoff_note', 'look']);
+export const OWN_KEYS = new Set(['model', 'effort', 'context_k', 'look']);
 const ONE_OF: Record<string, string[]> = {
   effort: ['low', 'medium', 'high', 'xhigh', 'max'],
   sandbox: ['on', 'off'],
   browser: ['off', 'chrome'],
-  handoff_note: ['default', 'on', 'off'],
   mode: ['default', 'auto', 'acceptEdits', 'plan'],
 };
 const SESSION_MODES = ['terminal', 'chat'];
-const WHOLE = new Set(['context_k', 'idle_close']);
+const WHOLE = new Set(['context_k']);
 /** One line of sandbox_allow: `<day> <kind> <value>`, as the daemon checks it (go/data/team/sandbox.go). */
 const LABEL = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?';
 const ENTRY = new RegExp(

@@ -20,12 +20,11 @@ func (e *Env) countEvents(kind string, since, until int64) (int64, error) {
 
 // statsUse is stats.get's use: a row per agent, machine and account, the account's weekly rise split by list-price cost.
 func (e *Env) statsUse(since, until int64) ([]any, error) {
-	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(until) }}
 	rows, err := usage.SamplesSince(e.DB, since-usage.OutlookMaxAgeS)
 	if err != nil {
 		return nil, err
 	}
-	uses, err := usage.PairUsesOf(e.DB, joined.NodeIDOf(e.Home), since, until, usage.PricesFromConfig(ue.CurrentConfig()), usage.WeekConsumed(rows, since, until))
+	uses, err := usage.PairUsesOf(e.DB, joined.NodeIDOf(e.Home), since, until, usage.InputPrices, usage.WeekConsumed(rows, since, until))
 	if err != nil {
 		return nil, err
 	}

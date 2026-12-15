@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -248,65 +247,9 @@ func TestARunnerOnAnotherVersionTakesNoWork(t *testing.T) {
 	if !strings.Contains(why, "update to take work") {
 		t.Fatalf("a runner on another version takes work: %q", why)
 	}
-	if !master.nodeFacts(node).OtherVersion || master.nodeFacts(master.nodes.Self).OtherVersion {
-		t.Fatal("node.status does not tell the runner on another version from the master")
-	}
 	rn, _ := master.nodes.Runner(node)
 	if _, err := rn.Open("bob", home, "true"); err == nil {
 		t.Fatal("a runner on another version opened a session")
-	}
-}
-
-// With the battery switch on, a runner that goes on battery is switched Off and back On once plugged in; one its person switched since
-// stays as they set it when plugged in.
-func TestTheBatterySwitchTurnsARunnerOffOnBatteryAndBackOnPower(t *testing.T) {
-	var battery atomic.Bool
-	master, node, _, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Battery = battery.Load })
-	var told atomic.Int32
-	master.nodes.BatterySwitched = func(bool) { told.Add(1) }
-	on := func() bool {
-		var on bool
-		if err := master.db.QueryRow("SELECT working FROM nodes WHERE id = ?", node).Scan(&on); err != nil {
-			t.Fatal(err)
-		}
-		return on
-	}
-	beat := func() {
-		t.Helper()
-		if err := r.SendBeat(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	battery.Store(true)
-	beat()
-	if !on() {
-		t.Fatal("the switch is off by default, yet unplugged it is Off")
-	}
-	battery.Store(false)
-	beat()
-	os.WriteFile(filepath.Join(master.cfg.Home, "config.yaml"), []byte(nodes.BatteryKey+": true\n"), 0o644)
-	battery.Store(true)
-	beat()
-	if on() {
-		t.Fatal("unplugged with the switch on, it is On")
-	}
-	battery.Store(false)
-	beat()
-	if !on() {
-		t.Fatal("plugged in again, it is Off")
-	}
-	if told.Load() != 2 {
-		t.Fatalf("the daemon was told %d switches, not Off and On", told.Load())
-	}
-	battery.Store(true)
-	beat()
-	if err := master.nodes.PersonSwitched(node); err != nil { // its person's own choice since: Off
-		t.Fatal(err)
-	}
-	battery.Store(false)
-	beat()
-	if on() {
-		t.Fatal("plugged in, its person's Off became On")
 	}
 }
 

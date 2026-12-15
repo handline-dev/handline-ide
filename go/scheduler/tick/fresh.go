@@ -26,7 +26,7 @@ func FreshDue(q db.Q, agent string, row *db.AgentState) bool {
 }
 
 // FreshOwed is FreshDue for a closed agent's wake: the wake starts the new session rather than resume the one that closed the task.
-// cacheGone is whether the closed session's prompt cache has run out (the wake's own reading, which honours ignore_cache_expiry).
+// cacheGone is whether the closed session's prompt cache has run out (the wake's own reading).
 func FreshOwed(q db.Q, agent string, cacheGone bool) (owed bool, err error) {
 	err = guard(func() { owed = freshOwed(q, agent, cacheGone) })
 	return owed, err

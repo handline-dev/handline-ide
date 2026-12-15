@@ -1,9 +1,7 @@
-// Settings > General: this app's version and updates, where new projects go, the undo time, and the least size of a pane.
+// Settings > General: this app's version and updates, where new projects go, and the least size of a pane.
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { UpdatesBlock } from '#src/settings/UpdatesBlock.tsx';
-import { undoSeconds } from '#src/ui/held.ts';
-import { useSetOne } from '#src/settings/data/setOne.ts';
 import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { paneMin, setPaneMin } from '#src/layout/paneMin.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
@@ -33,18 +31,11 @@ function ProjectsFolder() {
 }
 
 export function GeneralTab() {
-  const undo = undoSeconds.useValue();
-  const setOne = useSetOne();
   const min = paneMin.useValue();
   return (
     <SettingsPage keep="settings-general" title="General">
       <UpdatesBlock />
       <ProjectsFolder />
-      <Block title="Undo">
-        <Setting title="Seconds to undo">
-          <NumberStepper label="Seconds to undo" value={undo} max={30} zeroWord="Off" onCommit={(n) => setOne.set('undo_s', n)} />
-        </Setting>
-      </Block>
       <Block title="Panes">
         <Setting title="Minimum width">
           <NumberStepper

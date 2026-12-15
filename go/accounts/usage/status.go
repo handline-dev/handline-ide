@@ -103,10 +103,8 @@ type AccountStatus struct {
 	Clock func() float64
 	// RefusedAt is when the vendor refused a turn on the account at a usage limit since the reading, 0 for none: newer than any figure here.
 	RefusedAt int64
-	// SubEnd is when a one-month subscription stops being usable, 0 when none; LastWeekFirst spends the account first while its last
-	// week is short.
-	SubEnd        float64
-	LastWeekFirst bool
+	// SubEnd is when a one-month subscription stops being usable, 0 when none.
+	SubEnd float64
 }
 
 func (s *AccountStatus) now() float64 {

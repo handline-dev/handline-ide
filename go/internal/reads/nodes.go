@@ -24,10 +24,6 @@ type NodeFacts struct {
 	RAMTotal          int64       // its memory in bytes, 0 when not read
 	Agents            *NodeAgents // the agents with a session there
 	UpdateTo          string      // the version its Update installs, "" when it runs the newest it can take
-	// MinutesOver is how many minutes of the last hour it was at or over pct busy; nil counts none.
-	MinutesOver func(pct float64) int
-	// OtherVersion is whether it takes no session for being on another Handline version than the master's.
-	OtherVersion bool
 	// Updating is whether a cluster update under way waits for it.
 	Updating bool
 }
@@ -91,7 +87,6 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	}
 	defer rs.Close()
 	nodes := []any{}
-	var offer []offerMachine
 	number := int64(1)
 	for rs.Next() {
 		var id string
@@ -141,21 +136,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		if e.NodeBlockers != nil {
 			row["blockers"] = e.NodeBlockers(id, team)
 		}
-		m := offerMachine{id: id, takes: on && row["online"] == true && !f.OtherVersion}
-		if cpuLimit.Valid && cpuLimit.Int64 > 0 && f.MinutesOver != nil {
-			m.full = f.MinutesOver(float64(cpuLimit.Int64)) >= fullMinutes
-		}
-		offer = append(offer, m)
 		nodes = append(nodes, row)
-	}
-	offered := map[string]bool{}
-	if e.MoveOffer != nil && e.MoveOffer() {
-		offered = moveOffers(offer)
-	}
-	for _, n := range nodes {
-		row := n.(map[string]any)
-		id := row["id"].(string)
-		row["move_offer"] = offered[id]
 	}
 	newest := ""
 	if e.NodeNewest != nil {
@@ -185,32 +166,4 @@ func Machines(db *sql.DB) (int, error) {
 	var n int
 	err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM nodes").Scan(&n)
 	return n, err
-}
-
-// fullMinutes is how many minutes of the last hour a machine is at or over its CPU limit before its projects are offered a move.
-const fullMinutes = 30
-
-// offerMachine is a machine as the Move offer reads it: takes is whether a project may move to it (On, online and on the master's
-// version), full is at or over its CPU limit for fullMinutes of the last hour.
-type offerMachine struct {
-	id          string
-	takes, full bool
-}
-
-// moveOffers is the machines whose projects are offered a move (the move_offer setting): each one full while another that
-// takes one is not. The offer only shows; nothing moves by itself.
-func moveOffers(ms []offerMachine) map[string]bool {
-	out := map[string]bool{}
-	for _, m := range ms {
-		if !m.full {
-			continue
-		}
-		for _, o := range ms {
-			if o.id != m.id && o.takes && !o.full {
-				out[m.id] = true
-				break
-			}
-		}
-	}
-	return out
 }

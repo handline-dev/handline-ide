@@ -66,8 +66,6 @@ type Env struct {
 	Node func(node string) NodeFacts
 	// NodeCopy is how far a runner's copy of the board is (nodes.Registry.CopyOf), nil for one that keeps none; nil shows none.
 	NodeCopy func(node string) any
-	// MoveOffer is whether the Move offer is on (the move_offer setting).
-	MoveOffer func() bool
 	// ClusterUpdate is node.status's update: the cluster update under way or the last that gave up, nil for none; nil shows none.
 	ClusterUpdate func() any
 	// NodeNewest is the newest Handline version known in the cluster when newer than the master's build, "" otherwise; nil knows none.

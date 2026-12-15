@@ -4,14 +4,12 @@ import (
 	"database/sql"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/settings"
 )
 
@@ -28,13 +26,6 @@ func ClusterValues(home string, q *sql.DB) map[string]any {
 		out[d.ClusterKey()] = d.valueIn(cfg)
 	}
 	return out
-}
-
-// ClusterInt is the cluster value of key, an Int setting kept in config.yaml, as ClusterValues has it.
-func ClusterInt(home, key string) int64 {
-	d, _ := Lookup(key)
-	n, _ := asInt(d.valueIn(usage.LoadConfig(home)))
-	return n
 }
 
 // valueIn is d's cluster value in cfg, config.yaml as read: its own where it is a value of d, else d's Default.
@@ -81,11 +72,6 @@ func (d Def) Valid(v any) bool {
 		return team.ValidModelName(s)
 	case "folder":
 		return filepath.IsAbs(s) && !textsafe.HasUnsafe(s)
-	case "line":
-		return strings.TrimSpace(s) != "" // blank is the built-in prompt
-	case "lo-hi":
-		_, _, ok := leases.ParsePortRange(s)
-		return ok
 	}
 	return true
 }

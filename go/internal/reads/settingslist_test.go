@@ -17,11 +17,13 @@ func TestEverySettingShownIsInTheRegistryAndListedWithItsDefault(t *testing.T) {
 		keys = append(keys, d.ClusterKey())
 	}
 	for k := range settingsreg.ClusterValues(e.Home, e.DB) {
-		if k != "token_prices" && !slices.Contains(keys, k) {
+		if !slices.Contains(keys, k) {
 			t.Errorf("settings.get shows %s, the registry does not list it", k)
 		}
 	}
-	os.WriteFile(paths.ConfigFile(e.Home), []byte("push_sound: false\nbg_grace_s: 300\n"), 0o644)
+	if err := os.WriteFile(paths.ConfigFile(e.Home), []byte("push_sound: false\nusage_policy: pace\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	out, err := e.settingsList(nil, map[string]any{})
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +36,7 @@ func TestEverySettingShownIsInTheRegistryAndListedWithItsDefault(t *testing.T) {
 	if m := byKey["push_sound"]; m["value"] != false || m["default"] != true || m["differs"] != true {
 		t.Fatalf("a changed one: %v", m)
 	}
-	if m := byKey["bg_grace_s"]; m["differs"] != false || m["min"] != int64(1) {
+	if m := byKey["usage_policy"]; m["differs"] != false {
 		t.Fatalf("one set to its default: %v", m)
 	}
 	if _, err := e.settingsList(nil, map[string]any{"agent": "x", "workspace": "y"}); err == nil {

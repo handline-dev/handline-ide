@@ -1,19 +1,16 @@
 // A press that can be taken back: a toast offers Undo, and the press goes when the toast's time is over, or at once when the page closes.
-import { createStore } from '#src/persist/store.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { Undo2 } from 'lucide-react';
 import { createElement } from 'react';
 
-/** The undo time, the cluster's setting undo_s (settings.list); 5 until it answers (useUndoSeconds keeps it current). */
-export const undoSeconds = createStore(5);
+/** The undo time: long enough to see the toast and press Undo, short enough that the press still feels sent. */
+export const UNDO_MS = 5000;
 
 /** Ends the wait of each press held now, to be sent. */
 const held = new Set<() => void>();
 
 /** Holds a press for the undo time: true when it is to be sent, false when Undo took it back. */
 export function undoable(label: string): Promise<boolean> {
-  const ms = undoSeconds.get() * 1000;
-  if (!ms) return Promise.resolve(true);
   return new Promise((resolve) => {
     const end = (sent: boolean) => {
       clearTimeout(timer);
@@ -24,8 +21,8 @@ export function undoable(label: string): Promise<boolean> {
       close();
       end(true);
     };
-    const timer = setTimeout(send, ms);
-    const close = toast(label, { ms, action: { label: 'Undo', icon: createElement(Undo2), run: () => end(false) } });
+    const timer = setTimeout(send, UNDO_MS);
+    const close = toast(label, { ms: UNDO_MS, action: { label: 'Undo', icon: createElement(Undo2), run: () => end(false) } });
     held.add(send);
   });
 }

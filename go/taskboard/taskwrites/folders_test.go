@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 )
@@ -38,7 +37,7 @@ func (e *screenEnv) approved(id int, by, judge string) {
 }
 
 // A screen fix in a folder the worker's approved work touched takes its automatic OK; one in a folder new to it is Ready for the founder
-// with the folder named; with screen_fix_known_folders off, the folder does not matter.
+// with the folder named.
 func TestAScreenFixInAFolderNewToTheAgentIsReady(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -54,11 +53,6 @@ func TestAScreenFixInAFolderNewToTheAgentIsReady(t *testing.T) {
 	want := "a folder new to <@" + e.worker + ">: apps/web/src/town"
 	if g := e.gate(2, s, withRecord); g.kind != gateReady || g.why != want {
 		t.Fatalf("a new folder: %+v", g)
-	}
-	const anyFolder = false
-	teamtest.Set(t, e.home, "gp/worker", team.ScreenFixKnownFoldersKey, anyFolder)
-	if g := e.gate(2, e.read(2), withRecord); g.kind != gateAuto {
-		t.Fatalf("the setting off: %+v", g)
 	}
 }
 

@@ -572,19 +572,15 @@ func TestContextScheduleGlobalAndSettingsAreAppliedAsProposed(t *testing.T) {
 	if res := r.decide(id, "approve", p.subject(), "f2"); !strings.Contains(r.settingsText("alice"), "morning") {
 		t.Fatalf("scheduled: %v\n%s", res, r.settingsText("alice"))
 	}
-	p, id = r.propose("aaaa0009", "kind", "global", "agent", "idle-timeout", "set.value", "1800")
+	p, id = r.propose("aaaa0009", "kind", "global", "agent", "dev-mode", "set.value", "on")
 	r.decide(id, "approve", p.subject(), "f3")
-	if !strings.Contains(r.file("config.yaml"), "park_timeout_s: 1800") {
+	if !strings.Contains(r.file("config.yaml"), "dev_mode: true") {
 		t.Fatalf("%q", r.file("config.yaml"))
 	}
 	p, id = r.propose("aaaa000a", "kind", "settings", "agent", "alice", "scope", "agent", "name", "alice", "set.effort", "high", "was.effort", team.DefaultEffort)
 	res := r.decide(id, "approve", p.subject(), "f4")
 	if res["result"] == nil || !strings.Contains(r.settingsText("alice"), "effort: high") {
 		t.Fatalf("%v\n%s", res, r.settingsText("alice"))
-	}
-	p, id = r.propose("aaaa000c", "kind", "settings", "agent", "alice", "scope", "agent", "name", "alice", "set.park_timeout_s", "600", "was.park_timeout_s", "1800")
-	if res := r.decide(id, "approve", p.subject(), "f5"); !strings.Contains(r.settingsText("alice")+r.rosterText(), "park_timeout_s: 600") {
-		t.Fatalf("an agent's idle close is not set: %v\n%s", res, r.settingsText("alice"))
 	}
 }
 
@@ -633,7 +629,6 @@ func TestSettingSetTakesEveryFieldOfTheContractForTheFounder(t *testing.T) {
 		{"effort", "high", "effort: high"},
 		{"browser", "chrome", "chrome: true"},
 		{"context_k", "120", "120"},
-		{"handoff_note", "off", "handoff_note"},
 		{"sandbox", "on", "sandbox"},
 		{"mode", "plan", "plan"},
 		{"sandbox_allow", "2026-11-26 cert\n2026-11-26 host pypi.org\n2026-11-27 host pypi.org", "2026-11-26 host pypi.org"},

@@ -54,69 +54,6 @@ func NewAgentDefaults(home, vendor string) (model, effort string) {
 	return NewAgentDefaultsOf(config(home), vendor)
 }
 
-// LandedDeadlineKey is how long, in seconds, a gate that waits for a pull request to land watches when no time box is given. A pull
-// request can wait days for a review, and a gate that timed out every day would bring its task back to its holder each time, to no
-// use; so its own default is a week, where any other gate's is a day.
-const (
-	LandedDeadlineKey = "landed_deadline_s"
-	LandedDeadlineS   = 7 * 24 * 3600
-)
-
-// LandedDeadline is home's landed_deadline_s: a whole number of seconds above zero, else LandedDeadlineS.
-func LandedDeadline(home string) int64 {
-	switch n := config(home)[LandedDeadlineKey].(type) {
-	case int64:
-		if n > 0 {
-			return n
-		}
-	case int:
-		if n > 0 {
-			return int64(n)
-		}
-	}
-	return LandedDeadlineS
-}
-
-// ScreenFixLinesKey is how many lines a change may change and still be a fix to a screen: one that only edits existing non-test files
-// of the screen work goes to its land_by agent with an automatic OK when its finish carries a fresh-eyes record; any other screen change
-// waits for the founder. Global and per agent; 0 sends every screen change to the founder.
-const (
-	ScreenFixLinesKey = "screen_fix_lines"
-	ScreenFixLines    = 150
-)
-
-// ScreenFixLinesOf is the agent's own screen_fix_lines (agentCfg, as Roster.Read gives it), then home's, then ScreenFixLines.
-func ScreenFixLinesOf(home string, agentCfg map[string]any) int64 {
-	for _, m := range []map[string]any{agentCfg, config(home)} {
-		switch n := m[ScreenFixLinesKey].(type) {
-		case int64:
-			if n >= 0 {
-				return n
-			}
-		case int:
-			if n >= 0 {
-				return int64(n)
-			}
-		}
-	}
-	return ScreenFixLines
-}
-
-// ScreenFixKnownFoldersKey is whether a screen fix takes its automatic OK only when every folder its change touches is one the agent's own
-// work, approved by a person, touched before: a change in a new folder is Ready for the founder, with the folder named. Global and per
-// agent; on by default.
-const ScreenFixKnownFoldersKey = "screen_fix_known_folders"
-
-// ScreenFixKnownFoldersOf is the agent's own screen_fix_known_folders (agentCfg, as Roster.Read gives it), then home's, then on.
-func ScreenFixKnownFoldersOf(home string, agentCfg map[string]any) bool {
-	for _, m := range []map[string]any{agentCfg, config(home)} {
-		if on, ok := m[ScreenFixKnownFoldersKey].(bool); ok {
-			return on
-		}
-	}
-	return true
-}
-
 // config is home's config.yaml, nil when it cannot be read.
 func config(home string) map[string]any {
 	b, err := os.ReadFile(paths.ConfigFile(home))

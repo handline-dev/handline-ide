@@ -84,7 +84,7 @@ func TestBackgroundWorkGoesStaleBeforeThePromptCacheLapses(t *testing.T) {
 
 // staleLead is how long before its prompt cache lapses an agent's background work goes stale: its grace and a resume's margin.
 func staleLead(r *rig) int64 {
-	return r.Idle.BgGraceS(r.k("bob")) + int64(handoff.Margin(states.PromptCacheS))
+	return states.BgGraceS + int64(handoff.Margin(states.PromptCacheS))
 }
 
 // One notice, one clock: an agent that owes nothing may be stopped a grace after it was told with nothing shown since; one that owes
@@ -125,7 +125,7 @@ func TestBgMayStopAGraceAfterTheOneNotice(t *testing.T) {
 	if err := db.SetCursor(r.DB, "stale_bg_told:"+r.k("bob"), r.clock+states.PromptCacheS-staleLead(r)); err != nil {
 		t.Fatal(err)
 	}
-	if r.bgMayStop(r.DB, r.k("bob"), r.clock+states.PromptCacheS-staleLead(r)+r.Idle.BgGraceS(r.k("bob"))-1) {
+	if r.bgMayStop(r.DB, r.k("bob"), r.clock+states.PromptCacheS-staleLead(r)+states.BgGraceS-1) {
 		t.Fatal("stopped within its grace")
 	}
 	// The work ends: what was said about its stretch goes with it.
@@ -154,7 +154,7 @@ func TestBgMayStopAGraceAfterTheReply(t *testing.T) {
 	if err := r.TrackBackgroundWork(r.DB, r.k("bob"), row); err != nil {
 		t.Fatal(err)
 	}
-	reply, grace := r.clock+1000, r.Idle.BgGraceS(r.k("bob"))
+	reply, grace := r.clock+1000, states.BgGraceS
 	if err := db.SetCursor(r.DB, db.BgToldKey(r.k("bob")), r.clock); err != nil {
 		t.Fatal(err)
 	}

@@ -152,7 +152,7 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	}
 	if req == nil {
 		var kind, payload string
-		err := q.QueryRow("SELECT kind, payload FROM events WHERE CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ? AND kind NOT IN ('notice_untold', 'delivery_missed', 'queued_blocker_alarm', 'task_timeout_exceeded') ORDER BY id DESC LIMIT 1", tid).Scan(&kind, &payload)
+		err := q.QueryRow("SELECT kind, payload FROM events WHERE CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ? AND kind NOT IN ('notice_untold', 'delivery_missed', 'task_timeout_exceeded') ORDER BY id DESC LIMIT 1", tid).Scan(&kind, &payload)
 		if err == nil && kind == "task_deliver_refused" {
 			var p struct {
 				Why any `json:"why"`

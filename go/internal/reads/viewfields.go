@@ -9,7 +9,6 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 // Wall is what holds back a wake that is due: the account that would wake the agent.
@@ -21,7 +20,7 @@ type Wall struct {
 }
 
 // viewFields are the fields of an agent's view that are read from the board, the team files and the lifecycle, not stored with it
-// (AgentView kind, task_role, task_count, ready, waits_on, steps, wall, fire, cache_ignored, config_error). One builder for agents.list, agent.get and the working line.
+// (AgentView kind, task_role, task_count, ready, waits_on, steps, wall, fire, config_error). One builder for agents.list, agent.get and the working line.
 type viewFields struct {
 	taskCount map[string]int
 	// ready is the agents whose current task is queued and held by no open blocker.
@@ -147,7 +146,6 @@ type viewCtx struct {
 	nodes  map[string]string
 	// taskWaits is taskWaits, read at the first status line.
 	taskWaits map[string][]any
-	global    map[string]any // config.yaml
 }
 
 func (e *Env) viewCtx() (*viewCtx, error) {
@@ -155,7 +153,7 @@ func (e *Env) viewCtx() (*viewCtx, error) {
 	t, _ := team.LoadTeam(e.Home)
 	ids, idErr := Idents(e.DB)
 	x := &viewCtx{viewFields: f, roster: team.NewRoster(e.Home).Remembering(), team: t, ids: ids, states: map[string]*db.AgentState{},
-		nodes: map[string]string{}, global: (&settings.Settings{Home: e.Home}).Global()}
+		nodes: map[string]string{}}
 	states, stErr := db.AllAgentStates(e.DB)
 	for _, s := range states {
 		x.states[s.Agent] = s
@@ -177,11 +175,6 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 		view["kind"] = team.Kind(cfg)
 	}
 	view["task_role"] = x.team.TaskRole(name)
-	own := cfg
-	if cfgErr != nil {
-		own = nil // an agent row that cannot be read leaves config.yaml's
-	}
-	view["cache_ignored"] = settings.CacheExpiryIgnored(own, x.global)
 	view["task_count"] = x.taskCount[name]
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, x.founderUnread[name], x.founderSeen[name]
 	if m := x.lastToFounder[name]; m != nil {

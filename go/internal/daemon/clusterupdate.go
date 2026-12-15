@@ -25,7 +25,7 @@ const (
 	// clusterUpdateWait is how long a cluster update waits for every machine.
 	clusterUpdateWait  = 15 * time.Minute
 	clusterUpdateEvery = 5 * time.Second
-	// autoUpdateEvery spaces the master's own Auto installs, which its app refuses while a window is open.
+	// autoUpdateEvery spaces the installs the master's app makes by itself, which its app refuses while a window is open.
 	autoUpdateEvery = time.Minute
 )
 
@@ -403,13 +403,13 @@ func (d *Daemon) stepUpdate(now time.Time) {
 	d.nodesChanged()
 }
 
-// autoUpdate is Auto (node_build_auto) on the master: with a newer release in the cluster, its app installs it once no window is open
+// autoUpdate keeps the master's own app current: with a newer release in the cluster, its app installs it once no window is open
 // there, asked at most once each autoUpdateEvery and one ask at a time, off the step's own goroutine; the other machines follow as they
 // do the master's build. It returns once the ask is answered.
 func (d *Daemon) autoUpdate(now time.Time) <-chan struct{} {
 	done := make(chan struct{})
 	to := d.newestVersion()
-	if to == "" || d.nodes.BuildAuto == nil || !d.nodes.BuildAuto() {
+	if to == "" {
 		close(done)
 		return done
 	}

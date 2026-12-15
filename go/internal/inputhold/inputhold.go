@@ -10,8 +10,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 )
 
-// DefaultIdleS is how long a holder may go without typing when config.yaml's input_hold_idle_s does not say.
-const DefaultIdleS = 600
+// IdleS is how long a holder may go without typing before the hold ends: a person who walked away keeps no agent's terminal.
+const IdleS = 600
 
 // HeldBy is the words between an agent's terminal and who holds it, in a refusal.
 const HeldBy = " is held by "
@@ -29,7 +29,7 @@ type Row struct {
 // Store is the holds of one daemon.
 type Store struct {
 	DB *sql.DB
-	// IdleS is the idle limit in seconds; nil is DefaultIdleS.
+	// IdleS is the idle limit in seconds; nil is IdleS.
 	IdleS func() int64
 	// Changed is told the new holders wherever a hold is found to have changed, an idle expiry included.
 	Changed func(agent string, holders []map[string]any)
@@ -47,7 +47,7 @@ func (s *Store) idle() int64 {
 	if s.IdleS != nil {
 		return s.IdleS()
 	}
-	return DefaultIdleS
+	return IdleS
 }
 
 func stamp(t int64) any { return time.Unix(t, 0).UTC().Format("2006-01-02T15:04:05Z") }

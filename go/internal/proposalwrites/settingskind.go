@@ -270,7 +270,7 @@ func (e *Env) stepSettings(agent string, sets map[string]string) (set, was map[s
 
 // fieldTexts are the agent's own fields as values' text, read through r.
 func fieldTexts(r *team.Roster, e *Env, agent string) (map[string]string, error) {
-	form, err := r.SettingsOf(e.DB, agent, "", func(int64) string { return "" })
+	form, err := r.SettingsOf(e.DB, agent, "")
 	if err != nil {
 		return nil, err
 	}

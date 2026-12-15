@@ -49,20 +49,6 @@ func RaiseMasterNumber(q Q, node string, n int64) error {
 	return err
 }
 
-// TurnNode switches node, a machine with a device, to on (its On switch) from the other side; false when it was there already.
-func TurnNode(q Q, node string, on bool) (bool, error) {
-	from, to := 1, 0
-	if on {
-		from, to = 0, 1
-	}
-	r, err := q.Exec("UPDATE nodes SET working = ? WHERE id = ? AND working = ? AND device IS NOT NULL", to, node, from)
-	if err != nil {
-		return false, err
-	}
-	n, err := r.RowsAffected()
-	return n > 0, err
-}
-
 // TurnNodeOnIfNone switches node On when no machine is On; false when one was.
 func TurnNodeOnIfNone(q Q, node string) (bool, error) {
 	r, err := q.Exec("UPDATE nodes SET working = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM nodes WHERE working = 1)", node)

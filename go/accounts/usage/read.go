@@ -208,7 +208,6 @@ func (e *Env) ReadFile(acct, path string) *AccountStatus {
 	if end, ok := cfg.EndOf(acct); ok {
 		st.SubEnd = float64(end.Unix())
 	}
-	st.LastWeekFirst = cfg["cycle_last_week_first"] != false
 	if !e.metered(acct) {
 		st.Unmetered = true
 		return st

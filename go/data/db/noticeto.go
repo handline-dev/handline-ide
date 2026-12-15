@@ -127,7 +127,7 @@ func NoteFounderNotice(q Q, n FounderNotice) error {
 }
 
 // boardTellKinds are the events the board writes when it tells someone about a task: telling is not the task moving.
-const boardTellKinds = "('child_result_told', 'queued_blocker_alarm', 'task_deliver_refused', 'task_timeout_exceeded', 'delivery_missed', 'notice_untold')"
+const boardTellKinds = "('child_result_told', 'task_deliver_refused', 'task_timeout_exceeded', 'delivery_missed', 'notice_untold')"
 
 // TaskMovedSince is whether task tid has moved from the second after at: an event about it that is not the board telling, or a comment.
 func TaskMovedSince(q Q, tid, at int64) (bool, error) {

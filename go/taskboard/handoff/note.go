@@ -8,15 +8,13 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // The agent's own part of its handoff: a note file it is asked to write while its prompt cache is warm, carried into a fresh session.
 // It is asked once per stretch, just before a close or a move, or at 90% of an idle session's cache life (none for a five-minute
-// cache). handoff_note in an agent's row turns it off for that agent; config.yaml's is the global switch. The ask is never waited on
-// past AskWaitS. One cursor remembers the ask (the newest event id and the time); the next UserPromptSubmit answers it, and a second
+// cache). The ask is never waited on past AskWaitS. One cursor remembers the ask (the newest event id and the time); the next UserPromptSubmit answers it, and a second
 // one, a SessionStart or a record carrying the note ends the stretch. The file is removed before every ask, so one that exists is new.
 const (
 	// AskAt is the share of its cache's life an open idle session is asked at, and AskMarginS how close to the end the ask is still
@@ -28,18 +26,12 @@ const (
 	// NoteMax is what the record carries of the note; the ask names it so the agent keeps to it.
 	NoteMax = 3000
 
-	// NoteKey is the setting that turns it off.
-	NoteKey = "handoff_note"
-
 	// PromptCacheS is the life of the prompt cache, and ResumeWarmS how long after its last activity a resume still finds it warm.
 	PromptCacheS = 3600
 	ResumeWarmS  = PromptCacheS - 300
 )
 
-// PromptKey is the setting that replaces AskTemplate, globally (config.yaml) or for one agent (its row).
-const PromptKey = "handoff_prompt"
-
-// NoteItems is what a handoff note holds, in order: the agent's own ask (AskTemplate) and the note Handline writes from a transcript
+// NoteItems is what a handoff note holds, in order: the agent's own ask (askTemplate) and the note Handline writes from a transcript
 // when the agent cannot be asked both list exactly these, so the two never drift.
 var NoteItems = []string{
 	"the owner's words typed to you in the terminal this session that are on no task or message: verbatim, each with its time",
@@ -61,9 +53,8 @@ func NumberedItems(items []string) string {
 	return strings.Join(parts, "; ")
 }
 
-// AskTemplate is the built-in ask, and what an empty or unset handoff_prompt falls back to. {path} is the note's file and {max} its limit
-// in characters.
-var AskTemplate = "Write your handoff to {path} now, while your prompt cache is warm, with one Write " +
+// askTemplate is the ask: {path} is the note's file and {max} its limit in characters.
+var askTemplate = "Write your handoff to {path} now, while your prompt cache is warm, with one Write " +
 	"(replace what is there), then stop and run nothing else. The next session of you, if " +
 	"it starts fresh, reads it first: copy yourself into it. At most {max} characters, about " +
 	"30 lines, only what `hl` and your memory cannot tell it: " + NumberedItems(NoteItems) + ". " +
@@ -71,45 +62,9 @@ var AskTemplate = "Write your handoff to {path} now, while your prompt cache is 
 	"A lasting lesson goes to `hl lesson add`, not here. " +
 	"If there is nothing, write the single word: nothing."
 
-// OwnPrompts is the agents whose row sets a handoff prompt of their own, which the global one does not reach.
-func OwnPrompts(home string) []string {
-	roster := team.NewRoster(home)
-	own := []string{}
-	for _, a := range paths.ListAgents(home) {
-		cfg, _ := roster.Read(a) // a row that cannot be read sets no prompt of its own
-		if s, _ := cfg[PromptKey].(string); strings.TrimSpace(s) != "" {
-			own = append(own, a)
-		}
-	}
-	return own
-}
-
-// LogCustomPrompts says once, at the daemon's start, where a handoff prompt of its own replaces AskTemplate, so NoteItems do not reach
-// it. own is agent keys; the log names them.
-func LogCustomPrompts(home, global string, own []string, log func(format string, a ...any)) {
-	if strings.TrimSpace(global) != "" {
-		log("handoff: config.yaml sets its own handoff_prompt; the built-in ask's items do not reach it")
-	}
-	if len(own) > 0 {
-		names := make([]string, len(own))
-		for i, key := range own {
-			names[i] = paths.AgentHandle(home, key)
-		}
-		log("handoff: %s set their own handoff_prompt; the built-in ask's items do not reach them", strings.Join(names, ", "))
-	}
-}
-
-// AskText is the ask typed for a note at path, from template (AskTemplate when it is ""). The placeholders are replaced as plain text, so
-// nothing in a founder's text is read as a format verb. A template without {path} still names the file, on a line of its own.
-func AskText(template, path string) string {
-	if template == "" {
-		template = AskTemplate
-	}
-	text := strings.NewReplacer("{path}", path, "{max}", strconv.Itoa(NoteMax)).Replace(template)
-	if !strings.Contains(template, "{path}") {
-		text += "\nWrite it to " + path
-	}
-	return text
+// AskText is the ask typed for a note at path.
+func AskText(path string) string {
+	return strings.NewReplacer("{path}", path, "{max}", strconv.Itoa(NoteMax)).Replace(askTemplate)
 }
 
 // Telling is what the ask needs of the delivery layer (*supervisor.Env).
@@ -119,19 +74,8 @@ type Telling interface {
 	TypeNotice(q db.Q, agent, text string) (bool, error)
 }
 
-// Settings is config.yaml's global flags and its row's own booleans.
-type Settings interface {
-	Flag(key string, def bool) bool
-	SetFlag(key string, on bool) error
-	// AgentFlag is the agent's own boolean under key; ok is false when it sets none.
-	AgentFlag(agent, key string) (value, ok bool)
-	// TextSetting is the agent's own text under key, else config.yaml's, else "".
-	TextSetting(agent, key string) string
-}
-
 // NoteEnv is what the note asks and reads; it sits on the record's Env.
 type NoteEnv struct {
-	Settings
 	Telling
 	Log func(format string, a ...any)
 }
@@ -147,20 +91,6 @@ func (e *Env) NotePath(agent string) string { return paths.HandoffNoteFile(e.Hom
 
 func noteKey(agent string) string     { return "handoff_ask:" + agent }
 func noteKindKey(agent string) string { return "handoff_ask_kind:" + agent }
-
-// DefaultEnabled is the global switch: what an agent with no `handoff_note` of its own follows. On unless config.yaml says off.
-func (e *Env) DefaultEnabled() bool { return e.Note.Flag(NoteKey, true) }
-
-// SetDefaultEnabled turns the global switch on or off.
-func (e *Env) SetDefaultEnabled(on bool) error { return e.Note.SetFlag(NoteKey, on) }
-
-// Enabled is whether this agent writes a handoff note at all: its own handoff_note column, else the global switch.
-func (e *Env) Enabled(agent string) bool {
-	if mine, ok := e.Note.AgentFlag(agent, NoteKey); ok {
-		return mine
-	}
-	return e.DefaultEnabled()
-}
 
 func (e *Env) promptsSince(agent string, eventID int64) (n int, err error) {
 	err = e.DB.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = 'UserPromptSubmit' AND id > ?", agent, eventID).Scan(&n)
@@ -272,13 +202,10 @@ func (e *Env) CacheLeft(agent string, now float64) (left float64, ok bool, err e
 	return float64(last) + PromptCacheS - now, true, nil
 }
 
-// eligible is whether a close or move of this kind may ask now: the agent writes notes, nothing runs behind its prompt, and a turn
+// eligible is whether a close or move of this kind may ask now: nothing runs behind its prompt, and a turn
 // would still be cheap: its cache has a life over five minutes and it is not nearly over. An early move asks with background work
 // running: that work does not end with the turn, and the move starts the agent fresh anyway.
 func (e *Env) eligible(agent, kind string, now int64) (bool, error) {
-	if !e.Enabled(agent) {
-		return false, nil
-	}
 	if idle, err := e.skipIdle(agent); err != nil || idle {
 		return false, err
 	}
@@ -314,7 +241,7 @@ func (e *Env) Ask(agent, kind string) (bool, error) {
 	if err := db.SetMeta(e.DB, noteKindKey(agent), kind); err != nil {
 		return false, err
 	}
-	typed, err := e.Note.TypeNotice(e.DB, agent, AskText(e.Note.TextSetting(agent, PromptKey), path))
+	typed, err := e.Note.TypeNotice(e.DB, agent, AskText(path))
 	if err != nil {
 		return false, err
 	}
@@ -347,9 +274,6 @@ func (e *Env) AtCacheEdge(agent string, now int64, transcriptPath string) (bool,
 	}
 	if limit, err := AtLimit(e.DB, agent); err != nil || limit != nil {
 		return false, err // not an open, idle session that can take a turn
-	}
-	if !e.Enabled(agent) {
-		return false, nil
 	}
 	if _, _, asked, err := e.Asked(agent); err != nil || asked {
 		return false, err

@@ -78,29 +78,11 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `park_timeout_s` | 600 | Per agent. Seconds an agent may sit idle before its session is closed (parked). 0 never closes it. |
-| `handoff_note` | on | Whether closing an agent first asks it to write a handoff note. |
-| `handoff_prompt` | built in | Per agent. The text of that ask; blank or under 20 characters falls back to the built-in. |
-| `ignore_cache_expiry` | off | Per agent. Resume the old session even after the prompt cache has expired, instead of starting fresh. |
-| `bg_grace_s` | 300 | Per agent. The one clock for background work: when it holds something (the agent's idle close, its prompt cache running out, a context clear), the agent is told once, with what runs, and the work is stopped this long after if the agent shows nothing more. |
-| `move_background_wait_s` | 0 | Per agent. How long a usage move waits on the agent's background work before it goes past it, which ends the work; the agent's note says what ran. 0 waits as long as the work runs; a set time tells the agent once, as the clock's notice does. |
-| `notice_digest_s` | 300 | Per agent. Notices to an agent are held this long after the first, then typed once as a digest; an agent idle since they landed gets them with its next delivery instead, unless one asks it to act. |
-| `input_hold_idle_s` | 600 | A person who holds an agent's terminal loses the hold after this long without typing. |
-| `blocker_alarm` | off | A queued task other open tasks wait on tells its holder after `blocker_alarm_s` (3600) and its opener after `blocker_alarm_opener_s` (14400), once each. |
 | `account_split` | auto | `manual`: the daemon never places or moves an agent; it waits at its account's wall. |
 | `block_screen_capture` | off | On: `hl screen` refuses every agent. Per agent too, on over a global off. |
 | `compact_at_task_end` | off | Once the context passes the compact line, nothing more is typed into a running turn (it goes to the fresh session), and a task in progress closes before the compact runs. Per agent too. |
-| `compact_now_stops_turn` | off | Compact now stops the turn under way instead of waiting for it to end. Per agent too. |
-| `lean_prompt` | off | On: a Claude agent's session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, Claude Code's bundled skills, the claude.ai skills synced to the account); a running session takes it at its next start, a resume included. Per agent too. |
-| `no_silence_reminder` | off | On: a Claude agent's CLI does not remind it, after turns with no text, to say what it is doing; a running session takes it at its next start. Per agent too. |
 | `screencapture_via_handline` | off | On: an agent's shell `screencapture` is refused and the way through Handline named: `hl screen` for a window, the browser commands for a web page, the simulator commands for a phone app. |
 | `usage_policy` | pace | Whether extra hands (a subagent, a temp) start while an account is over its pace for the week: more than 10 points ahead of a line that ends at 98%. `pace`: they do not, and the agent does the work itself. `fast`: they start until the account's limit. An agent's own work and a subagent with a definition file always go. |
-| `screen_fix_lines` | 150 | Per agent. How many lines a screen change may change and still be a fix that goes on without the founder (see Review below). 0 sends every screen change to the founder. |
-| `screen_fix_known_folders` | on | Per agent. A screen fix goes on without the founder only when every folder its change touches is one the agent's own finished work, approved by a person, touched before (see Review below). Off: any folder. |
-| `landed_deadline_s` | 604800 | How long a gate that waits for a pull request to land (`hl task wait --until landed`) watches when no time box is given, before it times out and its task goes back to its holder. A week, where any other gate's is a day: a review can take days. Not in the Settings page: set it in `config.yaml` or with `hl settings set landed_deadline_s <seconds>`. |
-| `worktree_remove_on_sleep` | off | A closed agent's worktree is deleted after its tracked changes are committed on its branch; untracked files keep it. Its next wake makes it again at the same path and resumes. |
-| `port_range` | unset | Ports `hl use port` picks from, as `4000-4999` (1024 to 65535), given to the command as `$HL_PORT`; asks wait when all are held. Unset, any free port and none waits. |
-| `<kind>_max_hold_min` | 30 for a shared run, 0 otherwise | Minutes a lease of the kind may be held while the kind has a limit. At 80% the holder is told; past it, the lease is taken back once someone asks. `hl use --extend` adds a period. Set in `config.yaml` only. |
 | `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
 | `reap_orphans` | dry | Processes of ours left behind by a dead session: `dry` only logs what it would stop, `on` stops them, `off` does nothing. |
 | `dev_mode` | off | Developer switches in the app. |
@@ -134,10 +116,10 @@ With `review_flow` on, a finished task that serves the founder is Ready for thei
 
 A finish handed to the land_by agent whose change has screen work waits for an OK,
 whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and
-keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most `screen_fix_lines`
+keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most 150
 lines, goes on with an automatic approval when the finish carries its fresh-eyes record: the before and after pictures as
 files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.png --attach after.png --fresh-eyes FILE`).
-With `screen_fix_known_folders` on, a fix goes on so only when every folder its change touches is
+A fix goes on so only when every folder its change touches is
 known to the agent: a folder of a file changed by the commits of a task the agent (or a temp of it) finished that a person approved,
 the task being judged left out, the folders of its own approved change counted. A subfolder of a known folder is new, and an automatic
 approval never adds to what is known. Anything else is Ready for the founder, a new folder named. An OK holds only for the change it was given for: a rebase that leaves the change's own + and - lines as they were,

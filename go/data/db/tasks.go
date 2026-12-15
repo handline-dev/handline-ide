@@ -496,34 +496,24 @@ func FounderAsked(q Q, tid int64) (bool, error) {
 	return err == nil, err
 }
 
-// Waiter is an open task that waits on another, and since when: its block's creation, or its child's.
-type Waiter struct{ ID, Since int64 }
-
 // WaitersOn is the open tasks that wait on task tid, by id: those it blocks and its parent.
-func WaitersOn(q Q, tid int64) ([]Waiter, error) {
-	rows, err := q.Query("SELECT x.id, MIN(x.since) FROM (SELECT task_id AS id, created_at AS since FROM task_blocks WHERE blocks_on = ?1 AND task_id != ?1 "+
-		"UNION ALL SELECT parent_task, created_at FROM tasks WHERE id = ?1 AND parent_task IS NOT NULL) x JOIN tasks w ON w.id = x.id "+
-		"WHERE w.done_evidence IS NULL AND w.discarded_by IS NULL GROUP BY x.id ORDER BY x.id", tid)
+func WaitersOn(q Q, tid int64) ([]int64, error) {
+	rows, err := q.Query("SELECT DISTINCT x.id FROM (SELECT task_id AS id FROM task_blocks WHERE blocks_on = ?1 AND task_id != ?1 "+
+		"UNION ALL SELECT parent_task FROM tasks WHERE id = ?1 AND parent_task IS NOT NULL) x JOIN tasks w ON w.id = x.id "+
+		"WHERE w.done_evidence IS NULL AND w.discarded_by IS NULL ORDER BY x.id", tid)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Waiter
+	var out []int64
 	for rows.Next() {
-		var w Waiter
-		if err := rows.Scan(&w.ID, &w.Since); err != nil {
+		var w int64
+		if err := rows.Scan(&w); err != nil {
 			return nil, err
 		}
 		out = append(out, w)
 	}
 	return out, rows.Err()
-}
-
-// ReopenedAt is when task tid was last reopened, 0 for never.
-func ReopenedAt(q Q, tid int64) (int64, error) {
-	var at int64
-	err := q.QueryRow("SELECT COALESCE(MAX(ts), 0) FROM events WHERE kind = 'reopen_task' AND "+eventTask+" = ?", tid).Scan(&at)
-	return at, err
 }
 
 // ClearCursorsOfEndedTasks drops the cursors named prefix<task id> of tasks that are done or discarded.

@@ -61,21 +61,6 @@ func (w *world) longCache(agent, session string, ageS int64) string {
 	return p
 }
 
-func TestTheSwitchIsTheAgentsOwnElseTheGlobalOne(t *testing.T) {
-	w := newWorld(t)
-	if !w.Enabled("a") || !w.DefaultEnabled() {
-		t.Fatal("on by default")
-	}
-	w.SetDefaultEnabled(false)
-	if w.Enabled("a") {
-		t.Error("the global switch is off")
-	}
-	w.settings.agent["a/handoff_note"] = true
-	if !w.Enabled("a") || w.Enabled("b") {
-		t.Error("the agent's own setting wins, and only for itself")
-	}
-}
-
 func TestAnAskStandsUntilSomeoneElseTypesOrANewSessionBegins(t *testing.T) {
 	w := newWorld(t)
 	w.agent("a", "IDLE", "alpha", "")
@@ -229,11 +214,6 @@ func TestTheCloseDoesNotAskWhenNothingWouldBeCheap(t *testing.T) {
 		t.Error("asked an agent with background work")
 	}
 	w.telling.busy["a"] = false
-	w.settings.agent["a/handoff_note"] = false
-	if w.hold("a") {
-		t.Error("asked an agent that turned the note off")
-	}
-	w.settings.agent["a/handoff_note"] = true
 	if !w.hold("a") {
 		t.Error("did not ask a warm session")
 	}
@@ -331,7 +311,6 @@ func TestACacheEdgeAskNeedsAnOpenIdleSessionNotAtTheWall(t *testing.T) {
 		{"running", func(w *world) { w.exec("UPDATE agent_state SET state = 'RUNNING'") }},
 		{"closed", func(w *world) { w.exec("UPDATE agent_state SET closed_at = 5") }},
 		{"at the wall", func(w *world) { w.event("a", "StopFailure", `{"limit": "rate_limit"}`) }},
-		{"turned off", func(w *world) { w.settings.agent["a/handoff_note"] = false }},
 		{"background work", func(w *world) { w.telling.busy["a"] = true }},
 		{"an agent with no row", func(w *world) { w.exec("DELETE FROM agent_state") }},
 	}
@@ -478,15 +457,14 @@ func TestLastFailureIsTheCLIsOwnErrorTheLastTurnEndedOnOnThatAccount(t *testing.
 	}
 }
 
-func TestTheAskTypedIsTheHandoffPromptSettingWithItsPlaceholdersFilled(t *testing.T) {
+func TestTheAskTypedNamesTheNotesPath(t *testing.T) {
 	w := newWorld(t)
 	w.agent("a", "IDLE", "alpha", "")
 	w.telling.accept = true
-	w.settings.text = map[string]string{"a/" + PromptKey: "Hand off to {path}, at most {max}: %s %d"}
 	if ok, err := w.Ask("a", "close"); !ok || err != nil {
 		t.Fatalf("%v %v", ok, err)
 	}
-	if want := "a: Hand off to " + w.NotePath("a") + ", at most 3000: %s %d"; len(w.telling.typed) != 1 || w.telling.typed[0] != want {
+	if want := "a: " + AskText(w.NotePath("a")); len(w.telling.typed) != 1 || w.telling.typed[0] != want {
 		t.Fatalf("typed %q, want %q", w.telling.typed, want)
 	}
 }

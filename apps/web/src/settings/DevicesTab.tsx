@@ -1,5 +1,5 @@
-// Settings > Cluster: its name, then every device in one list with its load and version (ClusterList), this Mac first; a row opens its
-// page. Under it, where agents run; at the foot, the battery switch and Auto or Manual for a lent Mac taking the master's build.
+// Settings > Cluster: its name, then every device in one list with its load and version (ClusterList), this Mac first;
+// a row opens its page.
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -30,10 +30,8 @@ import {
   useUpdateFailures,
   type DeviceRow,
 } from '#src/settings/data/devices.ts';
-import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 
 type Devices = ReturnType<typeof useDevices>;
@@ -77,30 +75,6 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
       <ClusterRow r={r} open={open} busy={busy} updating={q.pending === `update:${r.id}`} lit={lit} update={() => q.update(r)} />
     </ContextMenu>
-  );
-}
-
-/** What holds for every lent device: the battery switch and Auto or Manual for the master's build. */
-function AllDevices({ q }: { q: Devices }) {
-  return (
-    <Block title="Every other device">
-      <Setting title="Turn off on battery" note="Back on when plugged in">
-        <Toggle
-          label="Turn off on battery"
-          on={q.battery}
-          disabled={q.pending !== null}
-          onChange={(on) => void q.setBattery(on).catch(refused)}
-        />
-      </Setting>
-      <Setting title="Same version as the master" note="Restarts on the master's version">
-        <Toggle
-          label="Same version as the master"
-          on={q.buildAuto}
-          disabled={q.pending !== null}
-          onChange={(on) => void q.setBuildAuto(on).catch(refused)}
-        />
-      </Setting>
-    </Block>
   );
 }
 
@@ -199,7 +173,6 @@ export function DevicesTab({ open: start }: { open?: string }) {
           <Unfold open={showOld}>{list(old)}</Unfold>
         </div>
       )}
-      {q.rows.filter((r) => r.runner).length > 1 && <AllDevices q={q} />}
     </SettingsPage>
   );
 }

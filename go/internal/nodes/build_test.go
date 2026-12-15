@@ -28,9 +28,9 @@ func buildOf(t *testing.T) *Build {
 	return b
 }
 
-// A runner of the master's platform on another version is offered the master's build with Auto on if it is the owner's; else only
+// A runner of the master's platform on another version is offered the master's build if it is the owner's, another person's only
 // once its Update was asked; another platform never, and keeps "update to take work".
-func TestTheMastersBuildIsOfferedOnAutoOrUpdate(t *testing.T) {
+func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
@@ -41,34 +41,27 @@ func TestTheMastersBuildIsOfferedOnAutoOrUpdate(t *testing.T) {
 		}
 	}
 	r.Build = buildOf(t)
-	auto := true
-	r.BuildAuto = func() bool { return auto }
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform()}}
 	r.links["n1"] = nil
 	o := r.offer("n1", r.beats["n1"].beat)
 	if o == nil || o.Version != "v1" || len(o.Files) != 2 || o.Files[0].Name != "handlined" || o.Files[0].Size != int64(len("the handlined")) {
-		t.Fatalf("auto: %+v", o)
+		t.Fatalf("the owner's: %+v", o)
 	}
 	if why := r.Takes("n1"); !strings.Contains(why, "starting again on the master's build") {
-		t.Fatalf("auto, taking it: %q", why)
+		t.Fatalf("the owner's, taking it: %q", why)
 	}
 	r.DB.Exec("UPDATE nodes SET person = 2 WHERE id = 'n1'")
 	if o := r.offer("n1", r.beats["n1"].beat); o != nil {
-		t.Fatalf("auto, another person's machine: %+v", o)
-	}
-	r.DB.Exec("UPDATE nodes SET person = 1 WHERE id = 'n1'")
-	auto = false
-	if o := r.offer("n1", r.beats["n1"].beat); o != nil {
-		t.Fatalf("manual: %+v", o)
+		t.Fatalf("another person's machine: %+v", o)
 	}
 	if why := r.Takes("n1"); !strings.Contains(why, "update to take work") {
-		t.Fatalf("manual: %q", why)
+		t.Fatalf("another person's machine: %q", why)
 	}
 	if err := r.AskUpdate("n1"); err != nil {
 		t.Fatal(err)
 	}
 	if o := r.offer("n1", r.beats["n1"].beat); o == nil {
-		t.Fatal("manual, Update asked: no offer")
+		t.Fatal("another person's, Update asked: no offer")
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: "plan9/mips"}}
 	if o := r.offer("n1", r.beats["n1"].beat); o != nil {
@@ -108,7 +101,7 @@ func TestWhatCannotTakeTheMastersBuild(t *testing.T) {
 }
 
 // A lent Mac's app is told the master's release, never its own channel's newest, and follows when the master moves: at once once its
-// Update was asked, on Auto when it is the owner's, else only told; the ask ends once it runs it. Each answer says the master's newer.
+// Update was asked, when idle if it is the owner's, else only told; the ask ends once it runs it. Each answer says the master's newer.
 func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
@@ -122,8 +115,6 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	r.Version, r.Build = "0.1.16+1a2b3c4", buildOf(t)
 	newer := "0.1.20"
 	r.AppNewer = func() string { return newer }
-	auto := true
-	r.BuildAuto = func() bool { return auto }
 	appUpdate := func(b runner.Beat) *runner.AppUpdate {
 		u, _ := r.appUpdate("n1", b)
 		return u
@@ -161,15 +152,11 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	}
 	r.DB.Exec("UPDATE nodes SET person = 1 WHERE id = 'n1'")
 	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "idle"}) {
-		t.Fatalf("the owner's Mac on Auto: %+v", u)
+		t.Fatalf("the owner's Mac: %+v", u)
 	}
 	r.Version = "0.1.17+5d6e7f8" // the master moved: its Mac follows
 	if u := appUpdate(installed); u == nil || *u != (runner.AppUpdate{Version: "0.1.17", Install: "idle"}) {
 		t.Fatalf("after the master moved: %+v", u)
-	}
-	auto = false
-	if u := appUpdate(installed); u == nil || u.Install != "" {
-		t.Fatalf("Manual: %+v", u)
 	}
 	if u := appUpdate(runner.Beat{App: &runner.App{Version: "0.1.15"}}); u != nil {
 		t.Fatalf("an app that reads no updates: %+v", u)
@@ -185,7 +172,7 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 }
 
 // An app ahead of the master is never taken back; a cluster update on the master's release has a lent Mac take the master's build and
-// release at once, Manual or another person's, and each answer names it; one on a release the master does not run yet only names it.
+// release at once, another person's too, and each answer names it; one on a release the master does not run yet only names it.
 func TestALentMacNeverGoesBackAndTakesAClusterUpdateAtOnce(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
@@ -197,7 +184,6 @@ func TestALentMacNeverGoesBackAndTakesAClusterUpdateAtOnce(t *testing.T) {
 		}
 	}
 	r.Version, r.Build = "0.1.16+1a2b3c4", buildOf(t)
-	r.BuildAuto = func() bool { return false }
 	updating := ""
 	r.Updating = func() string { return updating }
 	ahead := runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.18", Channel: "stable"}}
@@ -272,7 +258,6 @@ func TestAnAppOnlyUpdateIsHandedOverByInstallNowOrByTheAppOnTheRelease(t *testin
 func TestAnUpdateAnswersOnceAHeartbeatHandsItOver(t *testing.T) {
 	r := registry(t)
 	r.Build = buildOf(t)
-	r.BuildAuto = func() bool { return false }
 	link := &rpc.Conn{}
 	r.links["n1"] = link
 	r.Hear("n1", runner.Beat{Version: "v0", Platform: runner.Platform()}, time.Now())

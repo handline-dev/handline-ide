@@ -9,18 +9,14 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/settings"
-	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 // SettingsSet's keys: the founder's timings and switches, config.yaml's own names, written in one step so nothing is written if any key is refused.
@@ -28,9 +24,7 @@ import (
 
 const (
 	cname  = "cluster name"
-	line   = "line"
 	hosts  = "hosts"
-	ports  = "lo-hi"
 	model  = "model"
 	effort = "effort"
 	folder = "folder"
@@ -38,12 +32,6 @@ const (
 
 // HostsMax is how many hosts network_addresses may name.
 const HostsMax = 16
-
-// LineMax is how long a one-line text setting may be, in characters.
-const LineMax = 4000
-
-// PromptMin is the shortest handoff prompt kept, in characters; a blank one means the built-in.
-const PromptMin = 20
 
 // settingOf is the setting config.yaml keeps globally under key, as the registry lists it.
 func settingOf(key string) (settingsreg.Def, bool) {
@@ -57,17 +45,6 @@ func settingOf(key string) (settingsreg.Def, bool) {
 
 // perAgent is whether key has a per-agent value SettingsSet writes to the agent's row.
 func perAgent(key string) bool { return slices.Contains(settingsreg.AgentConfigKeys(), key) }
-
-// joinLines is a handoff prompt as one line: the line breaks typed in the box become one space, and the ends are trimmed.
-func joinLines(s string) string {
-	var parts []string
-	for _, l := range strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' }) {
-		if l = strings.TrimSpace(l); l != "" {
-			parts = append(parts, l)
-		}
-	}
-	return strings.Join(parts, " ")
-}
 
 // hostList is v as a list of hosts: at most HostsMax, each named once, none blank.
 func hostList(v any) ([]any, bool) {
@@ -90,13 +67,6 @@ func hostList(v any) ([]any, bool) {
 
 // settingValue is v if it is what key takes, as the value to write.
 func settingValue(key string, v any) (any, error) {
-	if s, ok := v.(string); ok && key == handoff.PromptKey {
-		s = joinLines(s)
-		if n := utf8.RuneCountInString(s); n > 0 && n < PromptMin {
-			return nil, badParam("Too short to guide a note. Leave it blank for the built-in.", key)
-		}
-		v = s
-	}
 	d, _ := settingOf(key)
 	kind := d.Check
 	if kind == "" {
@@ -115,12 +85,6 @@ func settingValue(key string, v any) (any, error) {
 		if l, ok := hostList(v); ok {
 			return l, nil
 		}
-	case ports:
-		if s, ok := v.(string); ok {
-			if lo, hi, ok := leases.ParsePortRange(s); ok {
-				return fmt.Sprintf("%d-%d", lo, hi), nil
-			}
-		}
 	case model:
 		if s, ok := v.(string); ok && team.ValidModelName(s) {
 			return s, nil
@@ -137,21 +101,15 @@ func settingValue(key string, v any) (any, error) {
 		if n, ok := clusterName(v); ok {
 			return n, nil
 		}
-	case line:
-		// config.yaml holds one line: a newline or another control character is refused, not written.
-		if s, ok := v.(string); ok && !textsafe.HasUnsafe(s) && utf8.RuneCountInString(s) <= LineMax {
-			return s, nil
-		}
 	case settingsreg.Int:
 		if n, ok := rpc.AsInt(v); ok && n >= d.Min && (d.Max == 0 || n <= d.Max) {
 			return n, nil
 		}
 	}
-	what := map[string]string{settingsreg.Bool: "true or false", line: fmt.Sprintf("one line of text, at most %d characters", LineMax),
+	what := map[string]string{settingsreg.Bool: "true or false",
 		cname:  fmt.Sprintf("a name of 1 to %d characters on one line", ClusterNameMax),
 		hosts:  fmt.Sprintf("a list of at most %d different hosts from connection.addresses", HostsMax),
 		folder: "an absolute folder path",
-		ports:  "a range of ports like 4000-4999, from 1 to 65535",
 		model:  fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
 		settingsreg.Choice: orList(d.Choices), settingsreg.Int: wholeNumber(d.Min, d.Max)}[kind]
 	if kind == cname { // a cluster always has a name
@@ -189,10 +147,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	values := map[string]any{}
 	for _, key := range keys {
 		v := changes[key]
-		if key == "token_prices" && v != nil {
-			return nil, badParam("token_prices is not served yet: config.yaml holds no nested value", key)
-		}
-		if _, known := settingOf(key); !known && key != "token_prices" {
+		if _, known := settingOf(key); !known {
 			return nil, badParam(key+" is not a setting", "changes")
 		}
 		if v != nil || key == settings.ClusterNameKey {
@@ -262,9 +217,8 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	if hasAgent {
 		out += " for " + agent
 	}
-	_, build := changes[nodes.BuildAutoKey]
 	_, named := changes[settings.ClusterNameKey]
-	if (build || named) && e.NodesChanged != nil {
+	if named && e.NodesChanged != nil {
 		e.NodesChanged()
 	}
 	var more map[string]any

@@ -30,7 +30,7 @@ Every 60 s the daemon reads each open gate, one at a time, on a clock of its own
   `watching <label> - last read failed: <why>` until a read works again.
 - **Past the deadline** (its time box): the gate is `timed out`, and its target is not read (a gate that had passed and
   was held for the close it makes opens with what it saw: see below). With no time box given the
-  deadline is 24 h, or for `landed` the setting `landed_deadline_s` (a week): a review can take days, and a gate that timed
+  deadline is 24 h, or for `landed` a week: a review can take days, and a gate that timed
   out daily would bring its task back to its holder each time, to no use. A time box an agent gives is at most a task's
   longest (4 h).
 

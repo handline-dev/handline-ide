@@ -138,23 +138,19 @@ func (e *Env) bgStale(q db.Q, agent string, now int64) bool {
 	if !known {
 		left = states.PromptCacheS - silent
 	}
-	return left <= e.Idle.BgGraceS(agent)+int64(handoff.Margin(states.PromptCacheS))
+	return left <= states.BgGraceS+int64(handoff.Margin(states.PromptCacheS))
 }
 
 // BgMayStop: the agent was told its work ends, and its grace is over: for one that owes nothing, a grace with nothing shown since the
-// notice; for any other, a grace since its supervisor was told, its work still stale. Never an agent whose close timeout is never, the veto.
+// notice; for any other, a grace since its supervisor was told, its work still stale.
 func (e *Env) bgMayStop(q db.Q, agent string, now int64) bool {
-	if e.Idle.CloseTimeoutS(agent) == e.Idle.Never() {
-		return false
-	}
-	grace := e.Idle.BgGraceS(agent)
 	if e.bgOwesNothing(q, agent) {
 		told := e.bgToldAt(q, agent)
 		last, _ := ok2(db.LastActivity(q, agent))
-		return told != 0 && e.hasBackgroundWork(q, agent) && now-max(told, last) >= grace
+		return told != 0 && e.hasBackgroundWork(q, agent) && now-max(told, last) >= states.BgGraceS
 	}
 	told := must(db.Cursor(q, "stale_bg_told:"+agent))
-	return told != 0 && now-told >= grace && e.bgStale(q, agent, now)
+	return told != 0 && now-told >= states.BgGraceS && e.bgStale(q, agent, now)
 }
 
 // BgHolds: does background work keep this agent from being closed or typed past?

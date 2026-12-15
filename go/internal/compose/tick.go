@@ -721,8 +721,7 @@ func (c tickConfig) AgentConfig(agent string) map[string]any {
 	}
 	return cfg
 }
-func (c tickConfig) Seconds(key string, def int64) int64 { return c.set.ConfigSeconds(key, def) }
-func (c tickConfig) Flag(key string, def bool) bool      { return c.set.Flag(key, def) }
+func (c tickConfig) Flag(key string, def bool) bool { return c.set.Flag(key, def) }
 
 // releaseWorktreeLocks lets go of every lock a session that is gone took (worktreelock.Sweep), over each linked worktree of the
 // repositories the agents work in, each repository listed once on the machine it is on (diskOf, nil for this one): a retired agent's is

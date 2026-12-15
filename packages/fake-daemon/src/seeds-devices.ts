@@ -135,8 +135,8 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.tasks.seed({ ...asked, id: 9602, from: mina, title: 'Print the weekly report as a PDF', created: ago(50) });
     d.tasks.seed({ ...asked, id: 9603, from: agent, requested_by: mina, title: 'Keep the sidebar width', created: ago(20) });
   },
-  /** A move off a machine that is offline, and the Move offer (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
-   *  a while ago, site on a Mac mini On that runs full, which the offer marks. */
+  /** A move off a machine that is offline (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
+   *  a while ago, site on a Mac mini On. */
   move: (d) => {
     d.admin.lend({
       id: 'd-mba',
@@ -146,8 +146,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       connected: false,
       lent: { online: false, last_seen: ago(12) },
     });
-    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true, lent: { move_offer: true } });
-    d.admin.set({ move_offer: true });
+    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true });
     d.spaces.putOn('handline', 'n-d-mba');
     d.spaces.putOn('site', 'n-d-mm');
   },

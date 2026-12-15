@@ -161,7 +161,7 @@ func (e *Env) SweepDigests(now int64) (err error) {
 	defer Catch(&err)
 	q := db.Q(e.DB)
 	for _, w := range must(db.AgentsWithNotices(q)) {
-		if !e.registered(w.Agent) || now-w.Since < e.Idle.NoticeDigestS(w.Agent) || !e.atPrompt(q, w.Agent) {
+		if !e.registered(w.Agent) || now-w.Since < states.NoticeDigestS || !e.atPrompt(q, w.Agent) {
 			continue
 		}
 		rows := must(db.PendingNotices(q, w.Agent))

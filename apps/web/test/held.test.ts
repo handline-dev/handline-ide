@@ -7,7 +7,7 @@ vi.mock('#src/ui/toast.tsx', () => ({
     return () => {};
   },
 }));
-const { undoable, sendHeld, undoSeconds } = await import('#src/ui/held.ts');
+const { undoable, sendHeld } = await import('#src/ui/held.ts');
 
 const press = () => {
   const ended = vi.fn();
@@ -17,7 +17,6 @@ const press = () => {
 beforeEach(() => {
   vi.useFakeTimers();
   toasts.length = 0;
-  undoSeconds.set(5);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -43,12 +42,4 @@ it('a closing page sends all of it, with no timer waited for', async () => {
   await Promise.resolve();
   expect(a).toHaveBeenCalledExactlyOnceWith(true);
   expect(b).toHaveBeenCalledExactlyOnceWith(true);
-});
-
-it('off goes at once with no toast', async () => {
-  undoSeconds.set(0);
-  const p = press();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(p).toHaveBeenCalledExactlyOnceWith(true);
-  expect(toasts).toEqual([]);
 });

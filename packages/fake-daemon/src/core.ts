@@ -99,7 +99,6 @@ function nodeStatus(d: CoreHost) {
     battery: null,
     version: MASTER_VERSION,
     updating: false,
-    move_offer: false,
   };
   const lent = d.admin.lentNodes(at);
   const newest = newestOf(lent);

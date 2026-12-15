@@ -122,7 +122,7 @@ func TestRefreshFactorsPricesTheCallsOfEachStretch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := 2 * Cost("claude-opus-5-5", tok, e.prices()) / 6
+	want := 2 * Cost("claude-opus-5-5", tok, InputPrices) / 6
 	if f := got["a"].Short; f.Source != FactorPooled || f.Samples != 1 || math.Abs(f.USDPerPct-want) > 1e-9 {
 		t.Fatalf("%+v, want %v pooled from 1", f, want)
 	}

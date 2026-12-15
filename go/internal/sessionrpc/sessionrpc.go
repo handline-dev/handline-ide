@@ -50,9 +50,8 @@ type Controls interface {
 	Restart(c Call, agent string, fresh, force bool) (ok bool, said string, err error)
 	// Park records a handoff and parks the agent until the window rolls over.
 	Park(c Call, agent string) (ok bool, said string, err error)
-	// Compact asks for the handoff a full context runs: note, record, a fresh session. It answers before any of it. stop ends a turn
-	// under way, for an agent whose Compact now does not wait for it.
-	Compact(c Call, agent string, stop func() error) (ok bool, said string, err error)
+	// Compact asks for the handoff a full context runs: note, record, a fresh session. It answers before any of it.
+	Compact(c Call, agent string) (ok bool, said string, err error)
 }
 
 // Env is what the methods run on.
@@ -354,15 +353,10 @@ func (e *Env) moveNow(c *rpc.Conn, params map[string]any) (any, error) {
 	})
 }
 
-// compact is session.compact; stop interrupts the turn as session.interrupt does.
+// compact is session.compact.
 func (e *Env) compact(c *rpc.Conn, params map[string]any) (any, error) {
 	return e.run(c, "session.compact", params, func(call Call, agent string) (map[string]any, error) {
-		return done(e.Controls.Compact(call, agent, func() error {
-			if e.InterruptTerminal == nil {
-				return errors.New("no terminal to stop it in")
-			}
-			return e.InterruptTerminal(c, agent)
-		}))
+		return done(e.Controls.Compact(call, agent))
 	})
 }
 

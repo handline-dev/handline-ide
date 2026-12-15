@@ -98,8 +98,8 @@ export function agentSize(method: string, params: Record<string, unknown>): Size
   return size;
 }
 
-/** How long the agent's input waits after the person's last press or key, until the setting is read. */
-export const QUIET_MS = 2000;
+/** How long the agent's input waits after the person's last press or key: past the pauses inside a person's own typing. */
+const QUIET_MS = 2000;
 
 type Served = {
   token: Buffer;

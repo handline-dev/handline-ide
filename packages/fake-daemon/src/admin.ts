@@ -14,7 +14,7 @@ import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
 import type { FakePairing } from '#src/pairing.ts';
-import { BUILTIN_HANDOFF, DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
+import { DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
 type Accepted = (said: string) => unknown;
 
@@ -167,8 +167,7 @@ export class FakeAdmin {
           ...loadOf(i + 1, { online }),
           ...n.row,
           online,
-          blockers: blockersOf(n.row, { auto: this.values.node_build_auto !== false, agents: this.agentsOn(n.node) }),
-          move_offer: this.values.move_offer === true && n.row.move_offer === true,
+          blockers: blockersOf(n.row, this.agentsOn(n.node)),
           version,
           update_to: version === MASTER_VERSION ? null : MASTER_VERSION,
           updating: this.clusterUpdate.updating(n.node),
@@ -382,44 +381,23 @@ export class FakeAdmin {
   reach = (machine: unknown): string | null => reachIn(machine, this.lentNodes(this.now()), this.devices);
   /** A machine a workspace.move names: its name and why it cannot take part now; undefined for an unknown node id. */
   moveSide = (node: string) =>
-    moveSideIn(node, {
-      rows: this.lentNodes(this.now()),
-      devices: this.devices,
-      masterOn: this.masterOn,
-      buildAuto: this.values.node_build_auto !== false,
-      now: Date.parse(this.now()),
-    });
+    moveSideIn(node, { rows: this.lentNodes(this.now()), devices: this.devices, masterOn: this.masterOn, now: Date.parse(this.now()) });
 
   settings(): Settings {
     const values = structuredClone(this.values) as Record<string, unknown>;
     return {
-      timings: Object.fromEntries(Object.entries(values).filter(([k]) => k.endsWith('_s'))),
       terminal_host: { choice: 'fake', available: ['fake'], health: 'ok' },
       trust_folders: [],
       hooks: { installed: true, accounts: [] },
       values,
-      handoff_prompt_default: BUILTIN_HANDOFF,
-      handoff_prompt_own: [...this.handoffOwn],
     } as unknown as Settings;
   }
-
-  /** Agents whose own agent.yaml sets a handoff prompt, which wins over this one. */
-  handoffOwn: string[] = [];
 
   set(changes: SettingsChanges): void {
     // As the real daemon does: a key the contract does not list is refused, so an app writing a key nobody listed fails its test.
     for (const key of Object.keys(changes)) if (!(key in DEFAULTS)) throw badRequest(`${key} is not a setting`, key);
-    // Auto turned on: the owner's machines on another build restart on the master's at once.
-    if (changes.node_build_auto === true)
-      for (const [id, n] of this.lent)
-        if (this.devices.find((d) => d.id === id)?.person === OWNER) n.row = { ...n.row, version: MASTER_VERSION };
     for (const [key, given] of Object.entries(changes)) {
       let value = given;
-      if (key === 'handoff_prompt' && typeof value === 'string') {
-        value = value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-        if (value && value.length < 20) throw badRequest('Too short to guide a note. Leave it blank for the built-in.', 'handoff_prompt');
-        if (!value) value = null;
-      }
       if (key === 'cluster_name') {
         // as the daemon: trimmed, 1 to 40 characters (not UTF-16 units), no control or line-break character
         value = typeof value === 'string' ? value.trim() : value;

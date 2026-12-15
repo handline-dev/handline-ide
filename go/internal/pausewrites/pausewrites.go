@@ -16,9 +16,9 @@ import (
 
 // Register adds daemon.pause and daemon.resume. changed runs after each one that changed the pause, lifted when it ended it: the daemon
 // tells the status topic, and has the work a lifted pause held go on at once. A resume while no machine is On also switches one On: the
-// caller's, or self (the master's own) for a caller that is no machine, such as a phone or a browser; switched is told its node.
+// caller's, or self (the master's own) for a caller that is no machine, such as a phone or a browser.
 // now is the clock; nil is time.Now.
-func Register(s *rpc.Server, now func() time.Time, self string, changed func(lifted bool), switched func(node string)) {
+func Register(s *rpc.Server, now func() time.Time, self string, changed func(lifted bool)) {
 	if now == nil {
 		now = time.Now
 	}
@@ -51,15 +51,14 @@ func Register(s *rpc.Server, now func() time.Time, self string, changed func(lif
 		return res, err
 	}})
 	s.Register("daemon.resume", rpc.Method{Handler: func(c *rpc.Conn, _ map[string]any) (any, error) {
-		was, node := false, ""
+		was := false
 		device, _ := c.Caller.Info["device"].(string)
 		res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			st, err := pause.Get(tx, now())
 			if err != nil {
 				return nil, err
 			}
-			var on string
-			node, on, err = switchOnIfNone(tx, device, self)
+			on, err := switchOnIfNone(tx, device, self)
 			if err != nil {
 				return nil, err
 			}
@@ -77,9 +76,6 @@ func Register(s *rpc.Server, now func() time.Time, self string, changed func(lif
 			}
 			return map[string]any{"accepted": true, "said": "New work goes on."}, nil
 		})
-		if err == nil && node != "" && switched != nil {
-			switched(node)
-		}
 		if err == nil && was && changed != nil {
 			changed(true)
 		}
@@ -87,19 +83,18 @@ func Register(s *rpc.Server, now func() time.Time, self string, changed func(lif
 	}})
 }
 
-// switchOnIfNone switches On the machine of device (self when device is no machine's) when no machine is On, and says its id and name;
+// switchOnIfNone switches On the machine of device (self when device is no machine's) when no machine is On, and says its name;
 // "" when one was On already, or the cluster has no machine.
-func switchOnIfNone(tx *sql.Tx, device, self string) (id, name string, err error) {
-	id = self
+func switchOnIfNone(tx *sql.Tx, device, self string) (string, error) {
+	id := self
 	var mine string
 	if err := tx.QueryRowContext(context.Background(), "SELECT id FROM nodes WHERE device = ? AND ? != ''", device, device).Scan(&mine); err == nil {
 		id = mine
 	} else if !errors.Is(err, sql.ErrNoRows) {
-		return "", "", err
+		return "", err
 	}
 	if turned, err := db.TurnNodeOnIfNone(tx, id); err != nil || !turned {
-		return "", "", err
+		return "", err
 	}
-	name, err = db.NodeName(tx, id, sysres.MachineName())
-	return id, name, err
+	return db.NodeName(tx, id, sysres.MachineName())
 }
