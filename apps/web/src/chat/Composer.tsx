@@ -56,8 +56,7 @@ export function Composer({
   trailing?: ReactNode;
   running?: boolean;
   onStop?: () => void;
-  /** Why the box takes no message now (a compaction under way), shown in its place; absent when it takes one. */
-  /** Enter and the send button wait while it is set (a compaction or a move under way); the box stays open to write in. */
+  /** Enter and the send button wait while it is set (a task's give-back under way); the box stays open to write in. */
   locked?: boolean;
   /** A row at the top of the box (what the message replies to); the box takes focus when it comes. */
   above?: ReactNode;
