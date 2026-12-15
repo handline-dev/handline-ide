@@ -71,10 +71,24 @@ export type ChatMessage = {
   request_task?: number | null;
   /** The runs of this message's command blocks, one per block, oldest start first. Absent when none was started. Phone and PC draw 'Running · 4s', 'Done · exit 0 · 3s', 'Failed · exit 1 · 3s' or 'Stopped' from it. */
   runs?: CommandRun[];
-  /** Only in chat.page and chat.locate: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
+  /** Only in chat.page, chat.locate and chat.line: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
   part?: number;
   /** The first 300 characters (Unicode code points, no ellipsis) of the message `parent` names. Absent with no parent, for one with no words, and for what another person and an agent said to each other. */
   parent_text?: string;
+};
+
+/** One line of an agent's chat that is new or reads otherwise than when it was last told, as chat.page gives it, its `part` included: exactly one of `message` and `item`. It takes the place of the line with its id, so a page read before with the events since applied is the page read again. A line can change its `part`: when a request is taken back before the agent had it, the lines it held are told again in the part before, and when one begins a part in the second of lines already told. Four things are not told: rows the daemon drops as a transcript grows long, an image or file removed (attachment.removed), a command typed at the terminal itself, save one read with a person's ! line, and what a ! line printed over 15 minutes after it landed. */
+export type ChatLine = {
+  message?: ChatMessage;
+  item?: TranscriptItem;
+  /** The rows of the tasks the line names, as chat.page's `tasks`; absent when it names none. A row that changes later is told by task.changed. */
+  tasks?: Task[];
+};
+
+/** A line the chat lists no more, by its id: exactly one of `message` and `item`. One the client does not hold is dropped. */
+export type ChatLineRemoved = {
+  message?: number;
+  item?: number;
 };
 
 export type TranscriptItem = {
@@ -234,7 +248,7 @@ export type TranscriptItem = {
     /** Phase ended only: how the task ended for the seat: done, handed on (to another, or back to the agent), or discarded. */
     ended?: "done" | "handed_off" | "discarded";
   };
-  /** Only in chat.page and chat.locate: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
+  /** Only in chat.page, chat.locate and chat.line: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
   part?: number;
 };
 

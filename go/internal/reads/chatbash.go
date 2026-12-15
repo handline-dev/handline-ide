@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"context"
 	"database/sql"
 	"sort"
 
@@ -18,9 +19,9 @@ type BashLine struct {
 	Landed bool
 }
 
-// BashLines are the founder's ! lines sent from second since on.
+// BashLines are the founder's ! lines sent or landed from second since on: one may wait in the queue long before it runs.
 func BashLines(q *sql.DB, since int64) ([]BashLine, error) {
-	rows, err := q.Query("SELECT id, target, landed_at IS NOT NULL FROM requests WHERE ts >= ? AND "+bashRowsSQL+" ORDER BY id", since)
+	rows, err := q.QueryContext(context.Background(), "SELECT id, target, landed_at IS NOT NULL FROM requests WHERE MAX(ts, COALESCE(landed_at, 0)) >= ? AND "+bashRowsSQL+" ORDER BY id", since)
 	if err != nil {
 		return nil, err
 	}

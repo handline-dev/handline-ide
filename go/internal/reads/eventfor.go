@@ -22,6 +22,8 @@ func (e *Env) EventFor(person string, ev *stream.Event) *stream.Event {
 	switch ev.Topic {
 	case "tasks":
 		mine = e.TaskEventFor(person, in)
+	case "chat":
+		mine = e.lineEventFor(person, in)
 	case "agents":
 		if ev.Agent != nil {
 			mine = e.agentEventFor(person, in, *ev.Agent)

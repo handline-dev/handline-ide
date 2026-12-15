@@ -272,8 +272,8 @@ func eventLineOf(ev row) (item map[string]any, agent string, ok bool) {
 	return item, who, true
 }
 
-// tasksNamed are the rows of the tasks messages and items name, as tasks.list gives them to c.
-func (e *Env) tasksNamed(c *rpc.Conn, messages, items []any) ([]any, error) {
+// namedTasks are the ids of the tasks messages and items name, in order.
+func namedTasks(messages, items []any) []int64 {
 	named := map[int64]bool{}
 	name := func(v any) {
 		if id, ok := v.(int64); ok && id != 0 {
@@ -301,8 +301,13 @@ func (e *Env) tasksNamed(c *rpc.Conn, messages, items []any) ([]any, error) {
 			}
 		}
 	}
+	return slices.Sorted(maps.Keys(named))
+}
+
+// tasksNamed are the rows of the tasks messages and items name, as tasks.list gives them to c.
+func (e *Env) tasksNamed(c *rpc.Conn, messages, items []any) ([]any, error) {
 	out := []any{}
-	for ids := range slices.Chunk(slices.Sorted(maps.Keys(named)), maxLimit) {
+	for ids := range slices.Chunk(namedTasks(messages, items), maxLimit) {
 		asked := make([]any, len(ids))
 		for i, id := range ids {
 			asked[i] = json.Number(strconv.FormatInt(id, 10))

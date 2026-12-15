@@ -145,6 +145,7 @@ func detectorsOver(t *testing.T) []struct {
 		func(e *reads.Env) Detector { return &Notifications{Reads: e} }, func(e *reads.Env) Detector { return &Inbox{Reads: e} },
 		func(e *reads.Env) Detector { return &ForYou{Reads: e} }, func(*reads.Env) Detector { return &Prefs{} },
 		func(e *reads.Env) Detector { return &Proposals{Reads: e} }, func(*reads.Env) Detector { return &Office{} },
+		func(e *reads.Env) Detector { return &ChatLines{Reads: e} },
 		func(e *reads.Env) Detector { return &Chat{Reads: e} }, // last: the chat pass test takes it from the end
 	} {
 		path := filepath.Join(t.TempDir(), "db.sqlite")
@@ -351,6 +352,9 @@ func TestEachChatPassTouchesOnlyTheTablesItNames(t *testing.T) {
 	}
 }
 
+// uncounted are the tables ChatLines reads that count no change: an agent's transcript, looked at once every linesEvery, and the stream's own log.
+var uncounted = []string{"transcript_events", "stream_log"}
+
 // countedTables is the tables the statements read whose changes are counted: a detector's own stream cursor moves no count.
 func countedTables(t *testing.T, d *sql.DB, qs []recorded) []string {
 	t.Helper()
@@ -360,7 +364,7 @@ func countedTables(t *testing.T, d *sql.DB, qs []recorded) []string {
 			continue
 		}
 		for _, tb := range tablesOf(t, d, q) {
-			if tb != "table_changes" && tb != "sqlite_sequence" {
+			if tb != "table_changes" && tb != "sqlite_sequence" && !slices.Contains(uncounted, tb) {
 				seen[tb] = true
 			}
 		}

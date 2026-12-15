@@ -79,6 +79,30 @@ func (e *Env) TaskEventFor(person string, ev *stream.Event) *stream.Event {
 	if !ok {
 		return nil
 	}
+	e.readAs(person, task)
+	return withData(ev, task)
+}
+
+// lineEventFor is TaskEventFor of the rows a chat.line event carries.
+func (e *Env) lineEventFor(person string, ev *stream.Event) *stream.Event {
+	if ev.Type != "chat.line" || person == e.person() {
+		return nil
+	}
+	line, ok := decoded(ev)
+	tasks, _ := line["tasks"].([]any)
+	if !ok || len(tasks) == 0 {
+		return nil
+	}
+	for _, t := range tasks {
+		if task, ok := t.(map[string]any); ok {
+			e.readAs(person, task)
+		}
+	}
+	return withData(ev, line)
+}
+
+// readAs puts the personal fields of a task's row as person reads them in it, none when they cannot be read.
+func (e *Env) readAs(person string, task map[string]any) {
 	var theirs map[string]any
 	if tid, ok := rpc.AsInt(task["id"]); ok {
 		if rows, err := e.For(person).Tasks([]int64{tid}); err == nil {
@@ -88,7 +112,6 @@ func (e *Env) TaskEventFor(person string, ev *stream.Event) *stream.Event {
 	for _, k := range personalTaskKeys {
 		task[k] = theirs[k]
 	}
-	return withData(ev, task)
 }
 
 func withUnread(task map[string]any, u unread) {
