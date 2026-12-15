@@ -74,6 +74,8 @@ test('while it builds the row shows the step; a failure offers Try again; idle h
   s.send(view('failed', { reason: 'Disk full' }));
   press('Try again');
   expect(s.updateAct).toHaveBeenCalledWith('retry');
+  s.send(view('failed', { version: '0.1.9', reason: 'Move Handline to Applications first', fix: 'move' }));
+  expect(box.textContent).toBe('Move Handline to Applications firstMove');
   s.send(view('idle'));
   expect(box.textContent).toBe('');
 });
