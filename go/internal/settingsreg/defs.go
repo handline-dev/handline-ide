@@ -10,13 +10,11 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/placement"
-	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/scheduler/keepawake"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 // The scopes a value is kept at. A cluster value is every agent's default; an agent's or a workspace's own beats it.
@@ -42,11 +40,11 @@ const (
 
 // Kinds of value. Int has Min and Max; Choice has Choices, weakest first where Widens is Raise.
 const (
-	Bool   = "bool"
+	Bool   = config.Bool
 	Int    = "int"
-	Choice = "choice"
-	Text   = "text"
-	List   = "list"
+	Choice = config.Choice
+	Text   = config.Text
+	List   = config.List
 	Number = "number" // Int's bounds, with a fraction
 )
 
@@ -76,9 +74,9 @@ type Def struct {
 	// Surface is whether the owner's screens show it; the rest stay reachable through hl and an agent.
 	Surface bool
 	// Check is the value check adminwrites applies to a config value of this kind (adminwrites.settingValue); "" checks by Kind.
-	Check      string
-	store      string
-	clusterKey string
+	Check string
+	store string
+	conf  config.Key // the config.yaml setting its cluster value is, none for one kept elsewhere
 }
 
 // Has is whether d is kept at scope.
@@ -86,8 +84,8 @@ func (d Def) Has(scope string) bool { return slices.Contains(d.Scopes, scope) }
 
 // ClusterKey is the config.yaml key of d's cluster value.
 func (d Def) ClusterKey() string {
-	if d.clusterKey != "" {
-		return d.clusterKey
+	if d.conf.Name != "" {
+		return d.conf.Name
 	}
 	return d.Key
 }
@@ -120,8 +118,17 @@ func account(key, label, kind string, def any) Def {
 // An account's defaults: usage recovery on, not paused, no month cycle.
 const recoverOn, pausedOff, cycleOff = true, false, false
 
-func cfg(key, label, group string, scopes []string, kind string, def any) Def {
-	return Def{Key: key, Label: label, Group: group, Scopes: scopes, Kind: kind, Default: def, store: storeConfig}
+// cfg is the setting config.yaml keeps as k.
+func cfg(k config.Key, label, group string, scopes []string) Def {
+	return Def{Key: k.Name, Label: label, Group: group, Scopes: scopes, Kind: k.Kind, Choices: k.Choices, Default: k.Default, Check: k.Check,
+		store: storeConfig, conf: k}
+}
+
+// newAgents is the agent field key whose cluster value is k, what a new agent starts with.
+func newAgents(key string, k config.Key, label, group string) Def {
+	d := cfg(k, label, group, both)
+	d.Key, d.store = key, storeField
+	return d
 }
 
 func choice(d Def, choices ...string) Def {
@@ -139,24 +146,14 @@ func widens(d Def, how string) Def {
 	return d
 }
 
-// defaultOff is a switch's default when it ships off.
-const defaultOff = false
-
 func surface(d Def) Def {
 	d.Surface = true
 	return d
 }
 
-func checked(d Def, check string) Def {
-	d.Check = check
-	return d
-}
-
 // The phone notifications are the founder's own: any change of one takes their OK.
-const notifyOn = true
-
-func push(key, label string, def bool) Def {
-	return widens(cfg(key, label, "Notifications", only, Bool, def), Any)
+func push(f config.Flag, label string) Def {
+	return widens(cfg(f.Key, label, "Notifications", only), Any)
 }
 
 func field(key, label, group string, kind string, def any) Def {
@@ -170,11 +167,11 @@ func rule(key, label, group, kind string) Def {
 // Defs is every setting, in the order the screens list them.
 var Defs = []Def{
 	// Cost
-	{Key: "model", Label: "Model", Group: "Cost", Scopes: both, Kind: Text, Default: team.DefaultModel, Check: "model", store: storeField, clusterKey: team.DefaultModelKey("claude"), Surface: true},
-	{Key: "effort", Label: "Effort", Group: "Cost", Scopes: both, Kind: Choice, Choices: team.ValidEffort, Default: team.DefaultEffort, Check: "effort", store: storeField, clusterKey: team.DefaultEffortKey("claude"), Surface: true},
+	surface(newAgents("model", config.NewModel["claude"].Key, "Model", "Cost")),
+	surface(newAgents("effort", config.NewEffort["claude"].Key, "Effort", "Cost")),
 	ranged(field("context_k", "Context limit", "Cost", Int, int64(team.ContextTokens/1000)), 1, 0),
-	checked(cfg(team.DefaultModelKey("codex"), "Codex model", "Cost", only, Text, ""), "model"),
-	checked(choice(cfg(team.DefaultEffortKey("codex"), "Codex effort", "Cost", only, Choice, team.DefaultEffort), team.ValidEffort...), "effort"),
+	cfg(config.NewModel["codex"].Key, "Codex model", "Cost", only),
+	cfg(config.NewEffort["codex"].Key, "Codex effort", "Cost", only),
 	// Review
 	surface(widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off)),
 	surface(widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off)),
@@ -185,8 +182,8 @@ var Defs = []Def{
 	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
 	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
 	// Screen capture
-	surface(widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, defaultOff), Off)),
-	surface(cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, defaultOff)),
+	surface(widens(cfg(config.BlockCaptures.Key, "Block captures", "Screen capture", both), Off)),
+	surface(cfg(config.CapturesVia.Key, "Captures go through Handline", "Screen capture", only)),
 	// Claude Code
 	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
 	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),
@@ -196,30 +193,30 @@ var Defs = []Def{
 	widens(field("sandbox", "Sandbox", "Sandbox", Bool, nil), Off),
 	widens(field("sandbox_allow", "Sandbox allows", "Sandbox", Text, ""), Add),
 	// Compaction
-	surface(cfg(settings.CompactAtTaskEndKey, "Compact at task end", "Compaction", both, Bool, defaultOff)),
+	surface(cfg(config.CompactAtTaskEnd.Key, "Compact at task end", "Compaction", both)),
 	// Sessions
 	{Key: "session_mode", Label: "Session mode", Group: "Sessions", Scopes: []string{Workspace, Agent}, Kind: Choice, Choices: team.SessionModes,
 		Default: "", store: storeField},
 	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
 	// Accounts
-	choice(cfg(usage.SplitKey, "Account split", "Accounts", both, Choice, usage.SplitAuto), usage.SplitAuto, usage.SplitManual),
-	choice(cfg(usage.PolicyKey, "Usage policy", "Accounts", only, Choice, usage.PolicyPace), usage.PolicyPace, usage.PolicyFast),
+	cfg(config.AccountSplit.Key, "Account split", "Accounts", both),
+	cfg(config.UsagePolicy.Key, "Usage policy", "Accounts", only),
 	widens(rule(team.RuleAccounts, "Accounts", "Accounts", List), Add),
 	// Load
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
 	// Cluster
-	{Key: settings.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
-	checked(cfg(usage.NetworkAddressesKey, "Network addresses", "Cluster", only, List, nil), "hosts"),
-	choice(cfg(keepawake.Key, "Keep awake", "Cluster", only, Choice, keepawake.Off), keepawake.Off, keepawake.On, keepawake.Working),
-	choice(cfg(housekeeping.OrphansKey, "Reap orphans", "Cluster", only, Choice, housekeeping.OrphansDry), housekeeping.OrphansDry, housekeeping.OrphansOn, housekeeping.OrphansOff),
-	cfg("dev_mode", "Dev mode", "Cluster", only, Bool, false),
+	{Key: db.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
+	cfg(config.NetworkAddresses.Key, "Network addresses", "Cluster", only),
+	cfg(config.KeepAwake.Key, "Keep awake", "Cluster", only),
+	cfg(config.ReapOrphans.Key, "Reap orphans", "Cluster", only),
+	cfg(config.DevMode.Key, "Dev mode", "Cluster", only),
 	// Notifications: one switch per notice kind (reads.NoticeKinds)
-	push("push_allow", "Allow", notifyOn),
-	push("push_decide", "Decide", notifyOn),
-	push("push_review", "Review", notifyOn),
-	push("push_done", "Done", notifyOn),
-	push("push_by_hand", "Do by hand", notifyOn),
-	push("push_sound", "Sound", notifyOn),
+	push(config.PushAllow, "Allow"),
+	push(config.PushDecide, "Decide"),
+	push(config.PushReview, "Review"),
+	push(config.PushDone, "Done"),
+	push(config.PushByHand, "Do by hand"),
+	push(config.PushSound, "Sound"),
 	// Workspace: how it is drawn
 	{Key: "icon", Label: "Icon", Group: "Workspace", Scopes: ws, Kind: Text, Default: "", store: storeWS},
 	{Key: "tint", Label: "Tint", Group: "Workspace", Scopes: ws, Kind: Int, Max: team.WorkspaceTints - 1, store: storeWS},
@@ -235,7 +232,7 @@ var Defs = []Def{
 	ranged(account("plan_fee", "Plan fee", Number, nil), 0, usage.MaxFee),
 	// General
 	field("look", "Look", "General", Text, nil),
-	checked(cfg(team.ProjectsKey, "New project folder", "General", only, Text, nil), "folder"),
+	cfg(config.ProjectsFolder.Key, "New project folder", "General", only),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
 
@@ -272,7 +269,7 @@ func AgentConfigKeys() []string {
 func ConfigKeys() []Def {
 	var out []Def
 	for _, d := range Defs {
-		if d.store == storeConfig || d.store == storeMeta || d.store == storeField && d.clusterKey != "" {
+		if d.store == storeConfig || d.store == storeMeta || d.store == storeField && d.conf.Name != "" {
 			out = append(out, d)
 		}
 	}

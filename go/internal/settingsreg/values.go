@@ -10,8 +10,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/joined"
@@ -52,6 +55,7 @@ type at struct {
 	cfgs     map[string]team.Config
 	forms    map[string]team.Settings
 	accounts map[string]map[string]any // the accounts' rows, read once per read
+	kept     bool                      // an agent's mode and effort as its row keeps them, not as a session starts with them
 }
 
 type change struct {
@@ -64,7 +68,9 @@ func (s Source) open() (*at, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &at{s: s, raw: usage.LoadConfig(s.Home), cluster: ClusterValues(s.Home, s.DB), roster: team.NewRoster(s.Home), changes: ch,
+	roster := team.NewRoster(s.Home)
+	roster.Models = sync.OnceValue(func() map[string][]agent.Model { return team.ToolModels(s.Home) })
+	return &at{s: s, raw: usage.LoadConfig(s.Home), cluster: ClusterValues(s.Home, s.DB), roster: roster, changes: ch,
 		cfgs: map[string]team.Config{}, forms: map[string]team.Settings{}}, nil
 }
 
@@ -200,12 +206,14 @@ func (s Source) Items(scope, target string) ([]Item, error) {
 	return out, nil
 }
 
-// Current is one setting at scope for target, without Differ: what a write judges its change by.
+// Current is one setting at scope for target as it is kept, without Differ: what a write judges its change by. An agent's mode and effort
+// are its row's here, where Items and Item have them as a session starts with them.
 func (s Source) Current(d Def, scope, target string) (Item, error) {
 	a, err := s.open()
 	if err != nil {
 		return Item{}, err
 	}
+	a.kept = true
 	return a.item(d, scope, target)
 }
 
@@ -288,9 +296,8 @@ func (a *at) agentValue(it *Item) error {
 	}
 	if d.store == storeConfig {
 		it.Default = a.cluster[d.Key]
-		own, set := cfg[d.Key]
 		it.Value = it.Default
-		if set && own != nil {
+		if own, ok := d.conf.Own(cfg); ok {
 			it.Value, it.Differs = own, !Same(own, it.Default)
 		}
 		return nil
@@ -304,11 +311,10 @@ func (a *at) agentValue(it *Item) error {
 	switch d.Key {
 	case "model", "effort":
 		vendor, _, _ := team.Parts(cfg)
-		key := team.DefaultModelKey(vendor)
+		it.Default = a.cluster[config.NewModel[vendor].Name]
 		if d.Key == "effort" {
-			key = team.DefaultEffortKey(vendor)
+			it.Default = a.cluster[config.NewEffort[vendor].Name]
 		}
-		it.Default = a.cluster[key]
 	case "sandbox":
 		it.Default = a.roster.SandboxOn("", team.Config{})
 	case "look": // no default: one the daemon gave, or none yet; a reset clears it and the daemon gives one again
@@ -319,6 +325,29 @@ func (a *at) agentValue(it *Item) error {
 		return nil
 	}
 	it.Differs = it.Default != nil && !Same(it.Value, it.Default)
+	if a.kept {
+		return nil
+	}
+	return a.inForce(it, cfg, form)
+}
+
+// inForce makes an agent's mode or effort the one a session starts with, its default too; Differs stays about what its row keeps, so a
+// value the workspace's mode_max or the model hides can still be reset.
+func (a *at) inForce(it *Item, cfg team.Config, form team.Settings) error {
+	switch it.Key {
+	case "mode":
+		held, err := a.roster.HeldOf(it.Target)
+		if err != nil {
+			return err
+		}
+		it.Value, it.Default = form["mode_in_force"], held.CapMode(team.DefaultMode)
+	case "effort":
+		it.Value = form["effort_in_force"]
+		if def, ok := it.Default.(string); ok {
+			vendor, _, _ := team.Parts(cfg)
+			it.Default = a.roster.LaunchEffort(vendor, team.Config{"model": cfg["model"], "effort": def})
+		}
+	}
 	return nil
 }
 

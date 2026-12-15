@@ -14,16 +14,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/config"
 )
 
-// Key is the config.yaml key, and the modes it takes: off (the default), on (held while the daemon runs) and working (held while an
-// agent is mid-turn, released when the last one stops).
+// The modes of config.KeepAwake: off, on (held while the daemon runs) and working (held while an agent is mid-turn, released when the last
+// one stops).
 const (
-	Key     = "keep_awake"
-	Off     = "off"
-	On      = "on"
-	Working = "working"
+	Off     = config.AwakeOff
+	On      = config.AwakeOn
+	Working = config.AwakeWorking
 )
 
 // Sync's working argument: whether an agent is mid-turn.
@@ -31,15 +30,6 @@ const (
 	AgentWorking = true
 	NoneWorking  = false
 )
-
-// ModeOf is the configured mode; anything else reads as off.
-func ModeOf(cfg usage.Config) string {
-	switch s, _ := cfg[Key].(string); s {
-	case On, Working:
-		return s
-	}
-	return Off
-}
 
 // Lock is a held sleep lock: Release gives it up, and Alive says whether the process holding it still runs.
 type Lock struct {

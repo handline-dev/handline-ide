@@ -132,8 +132,8 @@ func TestNoticeOfASwitchedOffKindIsNoneAndSoundOffIsSilent(t *testing.T) {
 	}
 	vals := settingsreg.ClusterValues(e.Home, e.DB)
 	for _, k := range NoticeKinds {
-		if want := k != NoticeReview && k != NoticeDone; vals[NoticeSetting(k)] != want {
-			t.Errorf("setting %s: %v", NoticeSetting(k), vals[NoticeSetting(k)])
+		if want := k != NoticeReview && k != NoticeDone; vals[noticeSwitch[k].Name] != want {
+			t.Errorf("setting %s: %v", noticeSwitch[k].Name, vals[noticeSwitch[k].Name])
 		}
 	}
 }

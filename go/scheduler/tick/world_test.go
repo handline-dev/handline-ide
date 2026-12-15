@@ -51,7 +51,6 @@ type world struct {
 	subagents   string // SubagentWait's answer
 	delivered   bool
 	cfg         map[string]any
-	global      map[string]any // config.yaml
 	restartOK   bool
 	restartSaid string
 	present     bool
@@ -196,13 +195,6 @@ func (h wHandoff) NoteAtCacheEdge(db.Q, string, int64, Status) { h.w.call("cache
 type wConfig struct{ w *world }
 
 func (c wConfig) AgentConfig(string) map[string]any { return c.w.cfg }
-func (c wConfig) Seconds(_ string, def int64) int64 { return def }
-func (c wConfig) Flag(key string, def bool) bool {
-	if b, ok := c.w.global[key].(bool); ok {
-		return b
-	}
-	return def
-}
 
 // newWorld is a tick over scripted ports at time 10_000 with one open agent, "a", in IDLE.
 func newWorld(t *testing.T) (*Tick, *world) {

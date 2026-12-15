@@ -17,18 +17,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/shrink"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 const (
-	// BlockKey is the setting that refuses every capture; it is also an agent's own setting, over the global one.
-	BlockKey = "block_screen_capture"
-	// ViaKey makes the PreToolUse hook refuse a shell screencapture and name the way through Handline.
-	ViaKey = "screencapture_via_handline"
 	// Event is the kind of the event each capture leaves.
 	Event = "screen.capture"
 )
@@ -105,11 +101,11 @@ func denied(access *bool) bool { return access != nil && !*access }
 
 // Blocked is why agent may not capture: the setting that says so, or "".
 func (e *Env) Blocked(agent string) string {
-	if (&settings.Settings{Home: e.Home}).Flag(BlockKey, false) {
+	if config.BlockCaptures.Of(e.Home) {
 		return "Block screen capture is on for every agent (Settings)"
 	}
 	if cfg, err := team.NewRoster(e.Home).Read(agent); err == nil {
-		if b, _ := cfg[BlockKey].(bool); b {
+		if config.BlockCaptures.In(cfg) {
 			return "Block screen capture is on for " + agent + " (its agent settings)"
 		}
 	}
@@ -117,7 +113,7 @@ func (e *Env) Blocked(agent string) string {
 }
 
 // Via is whether the shell screencapture is to be refused (the setting Send screenshot commands through Handline).
-func (e *Env) Via() bool { return (&settings.Settings{Home: e.Home}).Flag(ViaKey, false) }
+func (e *Env) Via() bool { return config.CapturesVia.Of(e.Home) }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 

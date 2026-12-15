@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -32,7 +33,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	w := &world{cwds: map[int]string{}, mode: OrphansOn}
+	w := &world{cwds: map[int]string{}, mode: config.OrphansOn}
 	w.o = &Orphans{Mode: func() string { return w.mode }, Log: func(string) {}, Scratch: scratch,
 		List: func() ([]Proc, error) { return w.procs, nil },
 		Cwd:  func(pid int) string { return w.cwds[pid] },
@@ -115,12 +116,12 @@ func TestDryModeOnlyRecordsWhatItWouldStopAndOffDoesNothing(t *testing.T) {
 	w := newWorld(t)
 	w.procs = []Proc{old(800, "yes")}
 	w.cwds[800] = wt
-	w.mode = OrphansDry
+	w.mode = config.OrphansDry
 	w.run(1000)
 	if len(w.stopped) != 0 || w.events("orphan_would_stop") != 1 || w.events("orphan_stopped") != 0 {
 		t.Fatalf("dry: %v", w.stopped)
 	}
-	w.mode = OrphansOff
+	w.mode = config.OrphansOff
 	w.run(1000 + OrphanEvery)
 	if len(w.stopped) != 0 || w.events("orphan_would_stop") != 1 {
 		t.Fatal("off looked")
@@ -139,14 +140,6 @@ func TestTheSweepLooksOnceEveryTenMinutes(t *testing.T) {
 	w.run(1000 + OrphanEvery)
 	if len(w.stopped) != 2 {
 		t.Fatalf("did not look when due: %v", w.stopped)
-	}
-}
-
-func TestTheModeIsDryUnlessOnOrOff(t *testing.T) {
-	for in, want := range map[any]string{nil: OrphansDry, "on": OrphansOn, "off": OrphansOff, "dry": OrphansDry, "yes": OrphansDry, 3: OrphansDry} {
-		if got := OrphansModeOf(map[string]any{OrphansKey: in}); got != want {
-			t.Errorf("%v: %q, want %q", in, got, want)
-		}
 	}
 }
 

@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/kit/yamlcompat"
 )
 
 // Config is config.yaml as the readers see it, with each account's settings from its row (AccountKeys); one that cannot be read
@@ -21,15 +21,8 @@ type Config map[string]any
 
 // LoadConfig reads <home>/config.yaml and the account rows.
 func LoadConfig(home string) Config {
-	m := Config{}
-	if b, err := os.ReadFile(paths.ConfigFile(home)); err == nil {
-		if v, err := yamlcompat.Parse(string(b)); err == nil {
-			if read, ok := v.(map[string]any); ok {
-				m = read
-			}
-		}
-	}
-	m, err := withAccountRows(home, m)
+	read, _ := config.Load(home)
+	m, err := withAccountRows(home, read)
 	if err != nil {
 		m[rowsUnreadableKey] = true
 	}
@@ -45,22 +38,11 @@ func (c Config) RowsUnreadable() bool { return c[rowsUnreadableKey] == true }
 // LoadConfigOrNil is LoadConfig, or ok false when config.yaml exists but is not a mapping (a parse error, a write caught half done)
 // or the account rows cannot be read. A missing file is empty.
 func LoadConfigOrNil(home string) (Config, bool) {
-	b, err := os.ReadFile(paths.ConfigFile(home))
-	if os.IsNotExist(err) {
-		return orNil(withAccountRows(home, Config{}))
-	}
-	if err != nil {
+	read, ok := config.Load(home)
+	if !ok {
 		return nil, false
 	}
-	v, err := yamlcompat.Parse(string(b))
-	m, isMap := v.(map[string]any)
-	if err != nil || !isMap {
-		return nil, false
-	}
-	return orNil(withAccountRows(home, m))
-}
-
-func orNil(m Config, err error) (Config, bool) {
+	m, err := withAccountRows(home, read)
 	if err != nil {
 		return nil, false
 	}

@@ -20,7 +20,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/procload"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
@@ -581,7 +580,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if asks := r.readAsks(meter, accounts); len(asks) > 0 {
 		reply["read"] = asks
 	}
-	if name, _, err := db.Meta(r.DB, settings.ClusterNameKey); err == nil && name != "" {
+	if name, _, err := db.Meta(r.DB, db.ClusterNameKey); err == nil && name != "" {
 		reply["cluster"] = name
 	}
 	if gone := r.goneAgents(b.Jobs); len(gone) > 0 {

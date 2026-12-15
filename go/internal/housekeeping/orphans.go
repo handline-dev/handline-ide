@@ -11,28 +11,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 )
 
 const (
-	// OrphansKey is the config.yaml key, and the modes it takes: dry (the default) only logs and records what it would stop, on stops it, off does nothing.
-	OrphansKey = "reap_orphans"
-	OrphansDry = "dry"
-	OrphansOn  = "on"
-	OrphansOff = "off"
 	// OrphanEvery is how often the sweep looks, and OrphanMinAge how long a process must have been an orphan of init to be one of ours left behind.
 	OrphanEvery  = int64(600)
 	OrphanMinAge = 30 * time.Minute
 )
-
-// OrphansModeOf is the configured mode; anything but on and off reads as dry, so nothing is stopped until the founder turns it on.
-func OrphansModeOf(cfg map[string]any) string {
-	switch s, _ := cfg[OrphansKey].(string); s {
-	case OrphansOn, OrphansOff:
-		return s
-	}
-	return OrphansDry
-}
 
 // Proc is one running process: its parent, how long it has run, and its whole command line.
 type Proc struct {
@@ -120,7 +107,7 @@ type Orphans struct {
 // Check runs the sweep at most every OrphanEvery seconds. Each process stopped, or in dry mode each that would be, is an event.
 func (o *Orphans) Check(q db.Q, now int64) error {
 	mode := o.Mode()
-	if mode == OrphansOff || (o.checked != 0 && now-o.checked < OrphanEvery) {
+	if mode == config.OrphansOff || (o.checked != 0 && now-o.checked < OrphanEvery) {
 		return nil
 	}
 	o.checked = now
@@ -149,7 +136,7 @@ func (o *Orphans) Check(q db.Q, now int64) error {
 			continue
 		}
 		event, verb := "orphan_would_stop", "would stop"
-		if mode == OrphansOn {
+		if mode == config.OrphansOn {
 			if err := stop(p.PID); err != nil {
 				o.Log(fmt.Sprintf("orphans: %s %d could not be stopped: %v", kind, p.PID, err))
 				continue

@@ -330,7 +330,8 @@ func (e *Env) AgentDetailExtra(name string, origin func(recorded string) string)
 var detailSettings = []string{"model", "effort", "repo", "browser", "context_k", "sandbox", "sandbox_allow",
 	"mode", "session_mode", "look"}
 
-// agentSettings is AgentDetail.settings: the keys the settings page edits, as the agent file holds them, and the session mode in force.
+// agentSettings is AgentDetail.settings: the keys the settings page edits, as the agent file holds them, but the mode and effort a session starts with; and the session mode in
+// force.
 func (e *Env) agentSettings(name string) (map[string]string, error) {
 	all, err := team.NewRoster(e.Home).SettingsOf(e.DB, name, "")
 	if err != nil {
@@ -341,6 +342,7 @@ func (e *Env) agentSettings(name string) (map[string]string, error) {
 		out[k] = all[k]
 	}
 	out["session_mode_in_force"] = all["session_mode_in_force"]
+	out["mode"], out["effort"] = all["mode_in_force"], all["effort_in_force"]
 	return out, nil
 }
 

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/config"
 )
 
 // The master makes a project's folder here: past a taken one, a checkout with a first commit, read back as a checkout, and taken back.
@@ -14,7 +14,7 @@ func TestProjectMakesTheFolderOnThisMachine(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	home := t.TempDir()
 	projects := t.TempDir()
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(team.ProjectsKey+": "+projects+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(config.ProjectsFolder.Name+": "+projects+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r := &Runner{cfg: Config{Home: home}, stop: make(chan struct{})}

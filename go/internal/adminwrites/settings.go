@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 // SettingsSet's keys: the founder's timings and switches, config.yaml's own names, written in one step so nothing is written if any key is refused.
@@ -24,10 +24,10 @@ import (
 
 const (
 	cname  = "cluster name"
-	hosts  = "hosts"
-	model  = "model"
-	effort = "effort"
-	folder = "folder"
+	hosts  = config.HostNames
+	model  = config.ModelName
+	effort = config.EffortName
+	folder = config.Folder
 )
 
 // HostsMax is how many hosts network_addresses may name.
@@ -86,7 +86,7 @@ func settingValue(key string, v any) (any, error) {
 			return l, nil
 		}
 	case model:
-		if s, ok := v.(string); ok && team.ValidModelName(s) {
+		if s, ok := v.(string); ok && config.ValidModel(s) {
 			return s, nil
 		}
 	case effort:
@@ -110,7 +110,7 @@ func settingValue(key string, v any) (any, error) {
 		cname:  fmt.Sprintf("a name of 1 to %d characters on one line", ClusterNameMax),
 		hosts:  fmt.Sprintf("a list of at most %d different hosts from connection.addresses", HostsMax),
 		folder: "an absolute folder path",
-		model:  fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
+		model:  fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", config.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
 		settingsreg.Choice: orList(d.Choices), settingsreg.Int: wholeNumber(d.Min, d.Max)}[kind]
 	if kind == cname { // a cluster always has a name
 		return nil, badParam(fmt.Sprintf("%s is %s", key, what), key)
@@ -150,7 +150,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 		if _, known := settingOf(key); !known {
 			return nil, badParam(key+" is not a setting", "changes")
 		}
-		if v != nil || key == settings.ClusterNameKey {
+		if v != nil || key == db.ClusterNameKey {
 			w, err := settingValue(key, v)
 			if err != nil {
 				return nil, err
@@ -161,7 +161,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, badParam(key+" has no per-agent value", "changes")
 		}
 	}
-	if l, ok := values[usage.NetworkAddressesKey].([]any); ok && e.Network != nil {
+	if l, ok := values[config.NetworkAddresses.Name].([]any); ok && e.Network != nil {
 		hs := make([]string, len(l))
 		for i, h := range l {
 			hs[i] = h.(string)
@@ -187,7 +187,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, refused(err.Error(), "state")
 		}
 	} else {
-		if name, ok := values[settings.ClusterNameKey].(string); ok { // the board's, not config.yaml's
+		if name, ok := values[db.ClusterNameKey].(string); ok { // the board's, not config.yaml's
 			if err := setClusterName(e.DB, name); err != nil {
 				return nil, err
 			}
@@ -197,7 +197,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, refused(err.Error(), "state")
 		}
 		for _, k := range keys {
-			if k != settings.ClusterNameKey {
+			if k != db.ClusterNameKey {
 				cfg.set(k, values[k])
 			}
 		}
@@ -217,12 +217,12 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	if hasAgent {
 		out += " for " + agent
 	}
-	_, named := changes[settings.ClusterNameKey]
+	_, named := changes[db.ClusterNameKey]
 	if named && e.NodesChanged != nil {
 		e.NodesChanged()
 	}
 	var more map[string]any
-	if _, moved := changes[usage.NetworkAddressesKey]; moved && e.Network != nil {
+	if _, moved := changes[config.NetworkAddresses.Name]; moved && e.Network != nil {
 		more = map[string]any{"unreachable_devices": e.Network.Relisten()}
 	}
 	scope, target := settingsreg.Cluster, ""

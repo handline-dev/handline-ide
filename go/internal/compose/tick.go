@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -19,7 +20,6 @@ import (
 	"github.com/handline/handline/go/scheduler/dangling"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/scheduler/worktreelock"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -141,7 +141,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			RelinkAccounts:  func() (map[string][]string, error) { return team.RelinkAll(home, logLine), nil },
 		},
 		Observe: tickObserve{u: uenv, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
-		Config:  tickConfig{roster: lc.roster, set: lc.Manager.Settings},
+		Config:  tickConfig{roster: lc.roster},
 	}
 	if cfg.Machine != nil {
 		t.Load = func() float64 {
@@ -161,7 +161,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		strays := &dangling.Sweep{Q: q, Home: home, Ports: danglingPorts{p: p}, Log: cfg.Log}
 		t.Passes = append(t.Passes, tick.NamedSweep{Name: "dangling-terminals", Run: func(_ db.Q, now int64) error { return strays.Run(now) }})
 	}
-	dev := &tick.DevMode{Enabled: func() bool { return lc.Manager.Settings.Flag("dev_mode", false) }, Log: logLine, Now: nowOf(cfg.Now)}
+	dev := &tick.DevMode{Enabled: func() bool { return config.DevMode.Of(home) }, Log: logLine, Now: nowOf(cfg.Now)}
 	dev.Exe, _ = os.Executable()
 	dev.Baseline()
 	fds := &housekeeping.FDs{Log: logLine}
@@ -179,7 +179,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		{Name: "login watch", Run: loginWatch(cfg).Check},
 		{Name: "worktree sizes", Run: (&housekeeping.WorktreeSizes{Log: logLine}).Check},
 		{Name: "orphans", Run: (&housekeeping.Orphans{Log: logLine, Scratch: paths.ScratchRoot(),
-			Mode: func() string { return housekeeping.OrphansModeOf(usage.LoadConfig(home)) }}).Check},
+			Mode: func() string { return config.ReapOrphans.Of(home) }}).Check},
 	}, Signalled: func() bool {
 		select {
 		case <-tc.Stop:
@@ -708,11 +708,8 @@ func (o tickObserve) RefreshFactors(q db.Q) error {
 	return o.u.RefreshFactors(q, o.now().Unix(), false)
 }
 
-// tickConfig is tick.Config over the agent rows and config.yaml.
-type tickConfig struct {
-	roster *team.Roster
-	set    *settings.Settings
-}
+// tickConfig is tick.Config over the agent rows.
+type tickConfig struct{ roster *team.Roster }
 
 func (c tickConfig) AgentConfig(agent string) map[string]any {
 	cfg, err := c.roster.Read(agent)
@@ -721,7 +718,6 @@ func (c tickConfig) AgentConfig(agent string) map[string]any {
 	}
 	return cfg
 }
-func (c tickConfig) Flag(key string, def bool) bool { return c.set.Flag(key, def) }
 
 // releaseWorktreeLocks lets go of every lock a session that is gone took (worktreelock.Sweep), over each linked worktree of the
 // repositories the agents work in, each repository listed once on the machine it is on (diskOf, nil for this one): a retired agent's is

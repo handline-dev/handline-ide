@@ -1,6 +1,10 @@
 package usage
 
-import "math"
+import (
+	"math"
+
+	"github.com/handline/handline/go/data/config"
+)
 
 // An account's weekly pace: a token bucket on the week, refilled linearly (the week's quota is spent as the week passes) with a 10% burst
 // on top. The tokens an account has order the accounts a move picks from; the pace line (PaceOf) is what the pace usage policy reads (OverPace).
@@ -33,40 +37,7 @@ func Headroom(st *AccountStatus, now int64) (float64, bool) {
 const (
 	PaceTarget   = 98
 	PaceAheadPts = 10
-	// SplitKey is how agents are spread over accounts: SplitAuto, the default, places and moves them; SplitManual never does, and an
-	// agent stays on the account it is on and waits at its wall (a person's move still goes).
-	SplitKey    = "account_split"
-	SplitAuto   = "auto"
-	SplitManual = "manual"
 )
-
-// PolicyKey is the cluster's usage policy, whether extra hands (a subagent, a seat) start while an account is over its pace: PolicyPace,
-// the default, starts them only while there is room on pace; PolicyFast starts them until an account's limit. Neither holds an agent's
-// own work or decides which account anything runs on.
-const (
-	PolicyKey  = "usage_policy"
-	PolicyPace = "pace"
-	PolicyFast = "fast"
-)
-
-// PolicyOf is usage_policy as config says it, PolicyPace when unset or unknown.
-func PolicyOf(cfg Config) string {
-	if cfg[PolicyKey] == PolicyFast {
-		return PolicyFast
-	}
-	return PolicyPace
-}
-
-// ManualSplit is whether config says account_split manual.
-func ManualSplit(cfg Config) bool { return cfg[SplitKey] == SplitManual }
-
-// SplitOf is account_split as config says it, SplitAuto when unset or unknown.
-func SplitOf(cfg Config) string {
-	if ManualSplit(cfg) {
-		return SplitManual
-	}
-	return SplitAuto
-}
 
 // The pace states (Account.pace.state).
 const (
@@ -120,7 +91,7 @@ func (e *Env) PaceNow(acct string) *Pace { return PaceOf(e.Read(acct), e.now()) 
 // OverPace is why no extra hands start on any of accts under the usage policy: each is over its pace for the week. "" when the policy
 // is fast, or one of them is behind, ahead or of unknown pace, or there are none.
 func (e *Env) OverPace(accts []string) string {
-	if len(accts) == 0 || PolicyOf(e.config()) == PolicyFast {
+	if len(accts) == 0 || config.UsagePolicy.In(e.config()) == config.PolicyFast {
 		return ""
 	}
 	for _, a := range accts {

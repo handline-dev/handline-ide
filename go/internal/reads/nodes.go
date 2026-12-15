@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
@@ -147,18 +147,8 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		update = e.ClusterUpdate()
 	}
 	out := map[string]any{"master": map[string]any{"id": self, "number": number}, "nodes": nodes,
-		"cluster": map[string]any{"name": ClusterName(e.DB), "machines": len(nodes)}, "newest": newest, "update": update}
+		"cluster": map[string]any{"name": settingsreg.ClusterName(e.DB), "machines": len(nodes)}, "newest": newest, "update": update}
 	return out, rs.Err()
-}
-
-// ClusterName is the cluster's name (cluster_name, the board's); "" with no board or before the daemon's start gave it one.
-func ClusterName(db *sql.DB) string {
-	var name sql.NullString
-	if db == nil {
-		return ""
-	}
-	db.QueryRow("SELECT value FROM meta WHERE name = ?", settings.ClusterNameKey).Scan(&name)
-	return name.String
 }
 
 // Machines is how many machines the cluster has, On or Off, as node.status lists them.

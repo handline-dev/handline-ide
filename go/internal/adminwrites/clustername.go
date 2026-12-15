@@ -8,7 +8,6 @@ import (
 
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 // ClusterNameMax is how long a cluster name may be, in characters.
@@ -29,11 +28,11 @@ func RandomClusterName() string {
 // EnsureClusterName gives the board a random cluster name when it has none. The name is the board's (meta), so the copy a new master
 // takes over carries it.
 func EnsureClusterName(db *sql.DB) error {
-	return dbpkg.SetMetaIfBlank(db, settings.ClusterNameKey, RandomClusterName())
+	return dbpkg.SetMetaIfBlank(db, dbpkg.ClusterNameKey, RandomClusterName())
 }
 
 func setClusterName(db *sql.DB, name string) error {
-	return dbpkg.SetMeta(db, settings.ClusterNameKey, name)
+	return dbpkg.SetMeta(db, dbpkg.ClusterNameKey, name)
 }
 
 // clusterName is v as a cluster name: trimmed, 1 to ClusterNameMax characters on one line.

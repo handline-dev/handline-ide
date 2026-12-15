@@ -29,7 +29,6 @@ import (
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/handoff"
@@ -122,18 +121,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			return team.Rules(q, agent, t, keptRules.Block)
 		},
 		Held: func(agent string) team.Held {
-			t := routing()
-			if t == nil {
-				return team.Held{}
-			}
-			id, ok, err := team.WorkspaceID(q, t.TeamOf(agent))
-			if err != nil || !ok {
-				if err != nil {
-					cfg.Log("  kept rules: not read for %s: %v", agent, err)
-				}
-				return team.Held{}
-			}
-			h, err := team.HeldFor(q, id)
+			h, err := roster.HeldOf(agent)
 			if err != nil {
 				cfg.Log("  kept rules: not read for %s: %v", agent, err)
 			}
@@ -147,7 +135,6 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			st := uenv.ReadForAgent(agent, account)
 			return st.SessionID, st.Transcript
 		}}
-	settings := &settings.Settings{Home: home, Roster: roster}
 	ho.Note = handoff.NoteEnv{Telling: lc.Env, Log: cfg.Log}
 	tm := cfg.Term
 	if tm == nil {
@@ -233,7 +220,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	spawns.Desks = desks
 	hp := &handoffPort{env: ho, q: q, now: nowOf(cfg.Now)}
-	m := &lifecycle.Manager{Q: q, Home: home, Log: cfg.Log, Settings: settings,
+	m := &lifecycle.Manager{Q: q, Home: home, Log: cfg.Log, Roster: roster,
 		Delivery: lc.Env, Handoff: hp, Term: termPort{tm}, Launch: launchPort, Spawn: spawns,
 		Agents: agentsPort{home: home, roster: roster, accounts: accounts, env: lc.Env, usage: uenv}, Status: &lifecycle.StatusAdapter{Env: uenv, Q: q},
 		Observe: observer{p: p}, Typing: terminalLock{home: p.home}, TermRun: termRun{p}, Desks: desks, Locks: p.Locks, OnLaunch: onLaunch,

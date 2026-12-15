@@ -9,7 +9,6 @@ import (
 
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 
-	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
@@ -87,9 +86,6 @@ func (e *Env) declaredWorktrees() ([][2]string, error) {
 	}
 	return out, nil
 }
-
-// DevMode is whether config turns dev mode on (dev_mode in config.yaml): the daemon restarts itself when its own code changed.
-func DevMode(cfg usage.Config) bool { return truthy(cfg["dev_mode"]) }
 
 // settingsGet is settings.get: terminal host, listener, trust folders, hooks and every value.
 func (e *Env) settingsGet(_ *rpc.Conn, params map[string]any) (any, error) {

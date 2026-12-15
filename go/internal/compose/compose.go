@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/subscriptions"
-	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/chatport"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/agentview"
@@ -170,7 +170,7 @@ func (p *Parts) RefreshSeatsOn(account string) {
 
 // HoldAwake takes the sleep lock at the daemon's start, before the first tick: an agent may be mid-turn, so working holds too until
 // the tick knows.
-func (p *Parts) HoldAwake() { p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(p.home)), keepawake.AgentWorking) }
+func (p *Parts) HoldAwake() { p.awake.Sync(config.KeepAwake.Of(p.home), keepawake.AgentWorking) }
 
 // ReleaseAwake lets the lock HoldAwake took go: the daemon runs no tick.
 func (p *Parts) ReleaseAwake() { p.awake.Sync(keepawake.Off, keepawake.NoneWorking) }

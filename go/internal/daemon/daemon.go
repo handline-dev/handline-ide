@@ -47,6 +47,7 @@ import (
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sessionrpc"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/internal/webtab"
@@ -580,7 +581,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 			d.cfg.Log("hello: the machines could not be counted: %v", err)
 		}
 		return map[string]any{"master": map[string]any{"node": d.nodes.Self, "number": d.number()},
-			"cluster": map[string]any{"name": reads.ClusterName(d.db), "machines": machines}}
+			"cluster": map[string]any{"name": settingsreg.ClusterName(d.db), "machines": machines}}
 	})
 	nodes.Register(s, func() *rpc.Server { return d.local }, d.nodes)
 	devices.Register(s, d.dev, d.hub.Emit)

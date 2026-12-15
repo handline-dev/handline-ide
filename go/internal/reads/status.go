@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -138,7 +137,7 @@ func (e *Env) resources() map[string]any {
 
 // KeepAwakeView is DaemonStatus.keep_awake: the mode config.yaml sets, whether the sleep lock is held now, and since when while it is.
 func (e *Env) KeepAwakeView() map[string]any {
-	out := map[string]any{"mode": keepawake.ModeOf(usage.LoadConfig(e.Home)), "held": false}
+	out := map[string]any{"mode": config.KeepAwake.Of(e.Home), "held": false}
 	if e.KeepAwake != nil {
 		if held, since := e.KeepAwake(); held {
 			out["held"], out["since"] = true, ts(since.Unix())

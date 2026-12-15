@@ -7,8 +7,8 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/scheduler/pause"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -184,10 +184,10 @@ type Desks interface {
 
 // Manager is the session lifecycle: closing and waking an agent's session, and the folder-trust prompt a wake can meet.
 type Manager struct {
-	Q        db.Q
-	Home     string
-	Log      func(format string, args ...any)
-	Settings *settings.Settings
+	Q      db.Q
+	Home   string
+	Log    func(format string, args ...any)
+	Roster *team.Roster
 
 	Delivery Delivery
 	Handoff  HandoffPort

@@ -7,6 +7,9 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 )
 
+// ClusterNameKey is the cluster's name: two random words given at the first start without one, changed by the owner.
+const ClusterNameKey = "cluster_name"
+
 // machineIDKey is the meta row the machine's id was kept in before it had its own file; NodeID seeds the file from it.
 const machineIDKey = "machine_id"
 
