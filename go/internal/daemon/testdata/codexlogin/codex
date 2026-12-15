@@ -1,0 +1,15 @@
+#!/bin/sh
+# codex as a login uses it: the device login holds until $CODEX_HOME/release is there, then writes auth.json; login status reads it.
+case "$*" in
+"login --device-auth")
+  echo "https://auth.example/codex/device"
+  echo "Enter this one-time code AB12-CD3EF"
+  while [ ! -e "$CODEX_HOME/release" ]; do sleep 0.05; done
+  echo '{}' > "$CODEX_HOME/auth.json"
+  ;;
+"login status")
+  [ -e "$CODEX_HOME/auth.json" ] || { echo "Not logged in"; exit 1; }
+  ;;
+"logout") rm "$CODEX_HOME/auth.json" ;;
+*) exit 2 ;;
+esac

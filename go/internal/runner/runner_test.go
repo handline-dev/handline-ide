@@ -248,9 +248,9 @@ func TestARunnerReadsTheWallOfACodexRolloutUnderAnAccountsFolder(t *testing.T) {
 	if _, err := d.Exec("INSERT INTO accounts(id, name, owner, created_at, folder) VALUES(4, 'cx', 'p1', 0, '9f3e0b')"); err != nil {
 		t.Fatal(err)
 	}
-	for home, rollout := range map[string]string{lent: place(lent, "cx"), kept: place(kept, "9f3e0b")} {
-		if _, ok := (runnerLimits{team.HooklessLimits{Home: home}}).LimitStop("", rollout); !ok {
-			t.Errorf("%s: the wall in %s not read", home, rollout)
+	for _, c := range [][2]string{{lent, place(lent, "cx")}, {lent, place(lent, filepath.Join(paths.Unregistered, "cx-5"))}, {kept, place(kept, "9f3e0b")}} {
+		if _, ok := (runnerLimits{team.HooklessLimits{Home: c[0]}}).LimitStop("", c[1]); !ok {
+			t.Errorf("%s: the wall in %s not read", c[0], c[1])
 		}
 	}
 	if _, ok := (runnerLimits{team.HooklessLimits{Home: lent}}).LimitStop("", filepath.Join(lent, "elsewhere", "rollout-1.jsonl")); ok {

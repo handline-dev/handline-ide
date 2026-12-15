@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/accounts/usagepoll"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -193,5 +194,23 @@ func TestARunnerSpendsATurnOnlyOnARefusedLogin(t *testing.T) {
 	}
 	if _, failed := r.reading("b", "b@example.com"); !failed {
 		t.Fatal("a refused login whose turn did not run is not marked")
+	}
+}
+
+// A login of another vendor than Claude earns no turn: the turn is Claude's.
+func TestARunnerSpendsNoTurnOnAnotherVendorsAccount(t *testing.T) {
+	r, m, home := meteredRunner(t, nil)
+	dir := filepath.Join(paths.AccountsDir(home), paths.Unregistered, "cx")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte("codex\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := r.meters.Recover(t.Context(), "cx", usagepoll.WindowEnded); ok {
+		t.Fatal("recovered")
+	}
+	if _, turns := m.took(); len(turns) != 0 {
+		t.Fatalf("turns %v", turns)
 	}
 }

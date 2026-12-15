@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/usagepoll"
+	"github.com/handline/handline/go/data/team"
 )
 
 // Meter asks an account's CLI for its plan limits, and spends one real turn on it (usagepoll.Meter): only this machine holds the logins
@@ -202,11 +203,14 @@ func (m *meters) SetPinged(acct, label string, reset int64) {
 func (m *meters) LoggedIn(string) bool { return true }
 
 // Recover spends one real turn on a refused login or an ended window, which makes the CLI renew its token or roll the window over, and
-// asks again; a read that failed with no refusal is only backed off. A refused login whose turn did not run, or that is still refused
+// asks again; a read that failed with no refusal is only backed off, and another vendor's account than Claude's takes no such turn. A refused login whose turn did not run, or that is still refused
 // after it, is marked so until a reading comes.
 func (m *meters) Recover(ctx context.Context, acct string, why usagepoll.Lost) (bool, string) {
 	if why == usagepoll.Unreadable {
 		return false, ""
+	}
+	if v := team.AccountVendor(m.home, acct); v != team.DefaultVendor {
+		return false, "a " + v + " account takes none"
 	}
 	mark := func() {
 		if why == usagepoll.Refused {

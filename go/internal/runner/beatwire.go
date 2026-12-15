@@ -75,10 +75,12 @@ type BeatSession struct {
 	Servers []procload.Server `json:"servers,omitempty"`
 }
 
-// BeatAccount is a Claude account folder on the runner, with the email it is logged in as, its config dir (relative to the home whose
-// logins it uses, Config.AccountsHome), its newest usage reading, and whether its login was refused even after a real turn.
+// BeatAccount is a logged-in account folder on the runner, with its vendor ("" for Claude), the email it is logged in as (Claude's only:
+// another vendor's is not read), its config dir (relative to the home whose logins it uses, Config.AccountsHome), its newest usage
+// reading, and whether its login was refused even after a real turn.
 type BeatAccount struct {
 	Name        string       `json:"name"`
+	Vendor      string       `json:"vendor,omitempty"`
 	Email       string       `json:"email"`
 	Dir         string       `json:"dir"`
 	Reading     *BeatReading `json:"reading,omitempty"`

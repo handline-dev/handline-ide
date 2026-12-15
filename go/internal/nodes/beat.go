@@ -100,7 +100,8 @@ func (r *Registry) MinutesAtOrOver(node string, now time.Time, pct float64) int 
 
 // boardAccounts is, by account folder, the board's account for each one b names (AccountFor): an email is one account on every machine.
 // A folder a login the master started made keeps the account it was made for, and its owner (loginOf); one logged in as an email the
-// board has no account for gets one, kept for the person whose machine node is; where that person or an account cannot be found or made, it is left out. A folder named as in node's heartbeat before keeps its account.
+// board has no account for gets one, kept for the person whose machine node is; where that person or an account cannot be found or made, it is left out. A folder named as in node's heartbeat before keeps its account,
+// but one with no email (another vendor's than Claude), whose account may be gone and its name another's.
 func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 	r.mu.Lock()
 	before := r.beats[node]
@@ -118,14 +119,14 @@ func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 	}
 	out := make(map[string]string, len(b.Accounts))
 	for _, a := range b.Accounts {
-		if board := before.accounts[a.Name]; board != "" && was[a.Name] == a.Email {
+		if board := before.accounts[a.Name]; board != "" && a.Email != "" && was[a.Name] == a.Email {
 			out[a.Name] = board
 			continue
 		}
 		board := a.Name
 		var err error
 		if r.AccountFor != nil {
-			board, err = r.AccountFor(team.MachineFolder{Email: a.Email, Folder: a.Name, Person: person, LoginOf: r.loginOf(node, person, a)})
+			board, err = r.AccountFor(team.MachineFolder{Email: a.Email, Folder: a.Name, Vendor: a.Vendor, Person: person, LoginOf: r.loginOf(node, person, a)})
 		}
 		if err != nil {
 			r.log("nodes: %s: no account for its folder %s: %v", node, a.Name, err)
@@ -139,8 +140,16 @@ func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 
 // loginOf is the board account a login the master started on node made folder a for, "" for none. The runner marks such a folder
 // (BeatAccount.MasterLogin), and the master knows the login when it began it since it started, or the account is kept for the machine's
-// person: a folder of the right name alone, which any machine can make, claims no one's account.
+// person: a folder of the right name alone, which any machine can make, claims no one's account. A folder of another vendor than Claude
+// has no email to tell whose login it holds: it is the account's whose login folder there it is (team.LoginFolder).
 func (r *Registry) loginOf(node, person string, a runner.BeatAccount) string {
+	if a.Vendor != "" {
+		acct, err := team.AccountOfLoginFolder(r.DB, node, a.Name)
+		if err != nil {
+			r.log("nodes: %s: the account its folder %s was logged in for cannot be read: %v", node, a.Name, err)
+		}
+		return acct
+	}
 	if !a.MasterLogin {
 		return ""
 	}
@@ -210,7 +219,7 @@ func (r *Registry) AccountsWhy(agent, node string) string {
 	r.mu.Lock()
 	h, heard := r.beats[node]
 	r.mu.Unlock()
-	if heard && len(h.beat.Accounts) == 0 {
+	if heard && !claudeLogin(h.beat) {
 		return NoLogin(r.nodeName(node))
 	}
 	return "none of its accounts can start there"
