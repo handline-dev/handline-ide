@@ -52,7 +52,7 @@ test('agent.open_terminal moves a Chat agent between turns into its terminal, st
   assert.deepEqual([d.structured ?? false, d.terminal !== null, d.session_open], [false, true, true]);
   assert.match((await client.call('agent.open_terminal', { agent: AUD, request_id: 'o2' })).said ?? '', /already/);
   await client.call('session.stop', { agent: AUD, mode: 'close', request_id: 'o3' });
-  await client.call('session.wake', { agent: AUD, request_id: 'o3w' });
+  await client.call('session.start', { agent: AUD, request_id: 'o3w' });
   assert.equal((await get()).structured, true, 'the next session follows session_mode again');
   await client.call('session.stop', { agent: AUD, mode: 'close', request_id: 'o3s' });
   assert.match((await client.call('agent.open_terminal', { agent: AUD, request_id: 'o4' })).said ?? '', /started in its terminal/);

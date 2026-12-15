@@ -217,7 +217,7 @@ function inbox({ qc, d }: Ctx, e: WireEvent) {
   }
 }
 
-/** Applies a daemon event to the cache; one no rule names (a notifications stall) changes nothing. */
+/** Applies a daemon event to the cache; one no rule names changes nothing. */
 export function applyEvent(c: BridgeCtx, e: WireEvent): void {
   // An event that lacks a field the contract requires is not trusted: the daemon is asked again instead.
   const data = (e.data ?? {}) as Record<string, unknown>;

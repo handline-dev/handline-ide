@@ -45,17 +45,14 @@ func (r *rig) reason(m map[string]any) string {
 	return d["reason"].(string)
 }
 
-func TestFolderInitCommitsWhatTheFolderHoldsButSecrets(t *testing.T) {
+func TestInitCommitsWhatTheFolderHoldsButSecrets(t *testing.T) {
 	noGitConfig(t)
-	r := newRig(t)
 	dir := t.TempDir()
 	for name, body := range map[string]string{"main.go": "package main\n", ".env": "KEY=1\n", ".env.example": "KEY=\n", "deploy.pem": "x"} {
 		os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644)
 	}
-	call := fmt.Sprintf(`{"path":%q,"request_id":"i1"}`, dir)
-	res := r.result(r.one("folder.init", call))
-	if res["path"] != dir || res["said"] != dir+" is a git repository on main with a first commit" {
-		t.Fatalf("%v", res)
+	if branch, why := projectdir.Init(t.Context(), dir); branch != "main" || why != "" {
+		t.Fatalf("%q %q", branch, why)
 	}
 	if got := git(t, dir, "ls-files"); got != ".env.example\nmain.go" {
 		t.Fatalf("committed %q", got)
@@ -66,22 +63,26 @@ func TestFolderInitCommitsWhatTheFolderHoldsButSecrets(t *testing.T) {
 	if git(t, dir, "status", "--porcelain") != "" {
 		t.Fatal("the secrets stay ignored after the commit")
 	}
-	if r.result(r.one("folder.init", call))["replayed"] != true {
-		t.Fatal("a retry replays")
-	}
-	if why := r.reason(r.one("folder.init", fmt.Sprintf(`{"path":%q,"request_id":"i2"}`, dir))); why != dir+" is already a git repository" {
+	if _, why := projectdir.Init(t.Context(), dir); !strings.Contains(why, "holds a .git already") {
 		t.Fatal(why)
+	}
+	home := paths.UserHome()
+	for _, p := range []string{home, filepath.Dir(home)} {
+		if _, why := projectdir.Init(t.Context(), p); !strings.Contains(why, "holds the home folder") {
+			t.Fatal(why)
+		}
 	}
 }
 
-func TestFolderInitOfAnEmptyFolderKeepsTheConfiguredBranch(t *testing.T) {
+func TestInitOfAnEmptyFolderKeepsTheConfiguredBranch(t *testing.T) {
 	noGitConfig(t)
 	git(t, "", "config", "--global", "init.defaultBranch", "trunk")
 	git(t, "", "config", "--global", "user.name", "Pat")
 	git(t, "", "config", "--global", "user.email", "pat@example.com")
-	r := newRig(t)
 	dir := t.TempDir()
-	r.result(r.one("folder.init", fmt.Sprintf(`{"path":%q,"request_id":"i1"}`, dir)))
+	if _, why := projectdir.Init(t.Context(), dir); why != "" {
+		t.Fatal(why)
+	}
 	if b := git(t, dir, "branch", "--show-current"); b != "trunk" {
 		t.Fatalf("branch %s", b)
 	}
@@ -90,40 +91,16 @@ func TestFolderInitOfAnEmptyFolderKeepsTheConfiguredBranch(t *testing.T) {
 	}
 }
 
-func TestFolderInitRefusesWhatItMustNotTouch(t *testing.T) {
-	noGitConfig(t)
-	r := newRig(t)
-	outer := t.TempDir()
-	git(t, outer, "init", "-q")
-	inner := filepath.Join(outer, "sub")
-	os.Mkdir(inner, 0o755)
-	if why := r.reason(r.one("folder.init", fmt.Sprintf(`{"path":%q,"request_id":"i1"}`, inner))); !strings.Contains(why, "is inside the git repository") {
-		t.Fatal(why)
-	}
-	home := paths.UserHome()
-	for i, p := range []string{home, filepath.Dir(home)} {
-		if why := r.reason(r.one("folder.init", fmt.Sprintf(`{"path":%q,"request_id":"h%d"}`, p, i))); !strings.Contains(why, "holds the home folder") {
-			t.Fatal(why)
-		}
-	}
-	for i, p := range []string{"rel/dir", filepath.Join(outer, "missing")} {
-		if c := r.code(r.one("folder.init", fmt.Sprintf(`{"path":%q,"request_id":"n%d"}`, p, i))); c != "not_found" {
-			t.Fatalf("%s: %s", p, c)
-		}
-	}
-}
-
-func TestFolderInitLeavesNoGitWhenTheCommitFails(t *testing.T) {
+func TestInitLeavesNoGitWhenTheCommitFails(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads any file")
 	}
 	noGitConfig(t)
-	r := newRig(t)
 	dir := t.TempDir()
 	locked := filepath.Join(dir, "locked.txt")
 	os.WriteFile(locked, []byte("x"), 0o000)
 	t.Cleanup(func() { os.Chmod(locked, 0o644) })
-	if why := r.reason(r.one("folder.init", fmt.Sprintf(`{"path":%q,"request_id":"i1"}`, dir))); !strings.Contains(why, "git add failed") {
+	if _, why := projectdir.Init(t.Context(), dir); !strings.Contains(why, "git add failed") {
 		t.Fatal(why)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
@@ -208,9 +185,7 @@ func TestFolderCloneRunsNoCommandAUrlNames(t *testing.T) {
 }
 
 func TestGitIsStoppedBeforeHlStopsWaiting(t *testing.T) {
-	for _, m := range []string{"folder.init", "folder.clone"} {
-		if limit := max(projectdir.InitLimit, projectdir.CloneLimit); hlclient.DeadlineOf(m) <= limit+30*time.Second {
-			t.Errorf("%s: hl waits %v, git may run %v", m, hlclient.DeadlineOf(m), limit)
-		}
+	if got := hlclient.DeadlineOf("folder.clone"); got <= projectdir.CloneLimit+30*time.Second {
+		t.Errorf("hl waits %v, git may run %v", got, projectdir.CloneLimit)
 	}
 }

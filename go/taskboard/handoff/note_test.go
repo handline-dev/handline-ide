@@ -449,13 +449,6 @@ func TestLastFailureIsTheCLIsOwnErrorTheLastTurnEndedOnOnThatAccount(t *testing.
 	if _, ok, _ := LastFailure(w.DB, "a", "A"); !ok {
 		t.Fatal("a failure after the Stop is the account's")
 	}
-	on("A", "account_woken", `{"account": "A"}`)
-	if _, ok, _ := LastFailure(w.DB, "a", "A"); ok {
-		t.Error("a failure before hl account wake stalled A again")
-	}
-	if got, _ := Failures(w.DB, "A", "oauth_org_not_allowed"); len(got) != 0 {
-		t.Errorf("a failure before the wake counted: %v", got)
-	}
 	w.event("a", "UserPromptSubmit", "")
 	if _, ok, _ := LastFailure(w.DB, "a", "A"); ok {
 		t.Error("a prompt after the failure means it works again")

@@ -584,65 +584,6 @@ func promptKind(detail map[string]any) string {
 	return term.DialogKind(labels)
 }
 
-func (e *Env) agentTimeline(c *rpc.Conn, params map[string]any) (any, error) {
-	limit := int64(defaultLimit)
-	if v, has := params["limit"]; has {
-		n, ok := rpc.AsInt(v)
-		if !ok || n < 1 {
-			return nil, badParam("limit is a positive integer", "limit")
-		}
-		limit = n
-	}
-	before, err := optInt(params, "before")
-	if err != nil {
-		return nil, badParam("before is an event id", "before")
-	}
-	if limit > maxLimit {
-		limit = maxLimit
-	}
-	name, err := e.named(params)
-	if err != nil {
-		return nil, err
-	}
-	var b any
-	if before != nil {
-		b = *before
-	}
-	rows, err := query(e.DB, "SELECT * FROM events WHERE agent = ? AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
-		name, b, b, limit+1)
-	if err != nil {
-		return nil, err
-	}
-	items := []any{}
-	for i, r := range rows {
-		if int64(i) >= limit {
-			break
-		}
-		items = append(items, timelineEntry(r))
-	}
-	return map[string]any{"items": items, "more": int64(len(rows)) > limit}, nil
-}
-
-func timelineEntry(r row) map[string]any {
-	payload := map[string]any{}
-	if p := r.str("payload"); strings.HasPrefix(p, "{") {
-		payload = decodeObject(p)
-	}
-	var actor any
-	if a, ok := payload["actor"].(map[string]any); ok {
-		actor = a
-	}
-	kind := r.str("kind")
-	text := kind
-	for _, k := range []string{"text", "detail", "method"} {
-		if s := setText(payload[k]); s != "" {
-			text = s
-			break
-		}
-	}
-	return map[string]any{"id": r.i("id"), "at": ts(r["ts"]), "kind": kind, "actor": actor, "text": text, "data": payload}
-}
-
 // setText is v as text, "" when it is not set (null, "", 0, false, an empty array or object); true is "True", any other array or object its JSON.
 func setText(v any) string {
 	switch t := v.(type) {

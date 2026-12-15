@@ -184,22 +184,15 @@ func TestARefusalNamesItsGateFromItsWords(t *testing.T) {
 			t.Fatalf("%q: gate %q, want %q", said, g, gate)
 		}
 	}
-	r.ctl.said = "late"
-	m := c.call("session.wake", map[string]any{"agent": "ann", "request_id": rid("w2")})
-	if msg := m["error"].(map[string]any)["message"]; msg != r.ann+": not woken - late" {
-		t.Fatalf("%v", msg)
-	}
 }
 
-func TestWakeOfAStalledAgentClearsTheStall(t *testing.T) {
+func TestUnstallClearsTheStall(t *testing.T) {
 	r := newRig(t)
-	c := r.dial(false)
 	if _, err := r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED', failures = 3 WHERE agent = ?", r.ann); err != nil {
 		t.Fatal(err)
 	}
-	got := result(t, c.call("session.wake", map[string]any{"agent": "ann", "request_id": rid("1")}))
-	if got["said"] != r.ann+": STALLED -> QUEUED" || len(r.ctl.calls) != 0 {
-		t.Fatalf("%v %v", got, r.ctl.calls)
+	if cleared, said, err := r.e.Unstall(r.ann); err != nil || !cleared || said != r.ann+": STALLED -> QUEUED" || len(r.ctl.calls) != 0 {
+		t.Fatalf("%v %q %v %v", cleared, said, err, r.ctl.calls)
 	}
 	row, _ := db.GetAgentState(r.e.DB, r.ann)
 	if row.State != "QUEUED" || row.Failures != 0 {
@@ -290,7 +283,7 @@ func TestAnAgentActsAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
 		method string
 		params map[string]any
 	}{
-		{"session.start", map[string]any{"repo": "/r"}}, {"session.wake", nil}, {"session.restart", nil},
+		{"session.start", map[string]any{"repo": "/r"}}, {"session.restart", nil},
 		{"session.compact", nil}, {"session.park", nil}, {"session.stop", map[string]any{"mode": "close"}},
 	}
 	n := 0
@@ -382,10 +375,12 @@ func seedStall(t *testing.T, d *sql.DB, ann, state string) {
 	}
 }
 
-func TestWakeOfAStalledAgentDropsItsDialogMarkAndNobodyElses(t *testing.T) {
+func TestUnstallDropsTheAgentsDialogMarkAndNobodyElses(t *testing.T) {
 	r := newRig(t)
 	seedStall(t, r.e.DB, r.ann, "STALLED")
-	result(t, r.dial(false).call("session.wake", map[string]any{"agent": "ann", "request_id": rid("1")}))
+	if _, _, err := r.e.Unstall(r.ann); err != nil {
+		t.Fatal(err)
+	}
 	if got := cursorNames(t, r.e.DB); got != "dialog_since:bob" {
 		t.Fatalf("cursors left: %s", got)
 	}

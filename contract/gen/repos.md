@@ -9,7 +9,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `repos.recent` | member |  | none | `{folders}` |  |  | `recent_repos`, snapshot |
 | `repo.facts` | member |  | `path` | `RepoFacts` | `not_found` |  | `repo_facts`, snapshot |
 | `repo.set` | owner | yes | `path`, `script?`, `copy?`, `request_id` | `Accepted` | `not_found`, `bad_request`, `refused` | state | decided: save project setup |
-| `folder.init` | owner | yes | `path`, `request_id` | `Accepted & {path}` | `refused`, `not_found`, `bad_request` | state | decided: start git |
 | `folder.clone` | owner | yes | `url`, `path?`, `machine?`, `request_id` | `Accepted & {path}` | `refused`, `bad_request` | state | decided: clone |
 | `worktrees.list` | member |  | `repo?`, `owner?` | `{worktrees, prs_unavailable}` |  |  | `worktrees`, snapshot |
 | `worktree.diff` | member |  | `path`, `file?`, `against?` | `{path, file, diff, truncated, against, base_ref, files}` | `not_found`, `bad_request`, `refused` |  | `worktree-diff`, snapshot |
@@ -39,10 +38,6 @@ Facts of a git folder for the first-run cards, within 4 s: a part not done by th
 ### `repo.set`
 
 Set a repo's worktree setup (Repo.setup): the files copied into each new worktree and the script run there. Owner only. An omitted field is kept, null or empty clears it; naming neither is bad_request. Takes effect for worktrees made after it, never one already made. Kept in the protected store, which no agent can write.
-
-### `folder.init`
-
-Make a folder on this Mac a git repository, for the first-run folder pick: git init, then a first commit of everything it holds but secrets. The call answers once git is done; hanging up stops it. Owner only. The branch is git's init.defaultBranch, main when none is set. Common secret files (.env, keys, certificates) are left out through .git/info/exclude, never a file of the folder. With no user.name or user.email set, the commit is the Mac user's. All or nothing: when the commit fails the .git made is removed. Refused (gate state), with the reason: the folder already holds a .git, sits inside another repository, is the home folder or above it, or git failed.
 
 ### `folder.clone`
 

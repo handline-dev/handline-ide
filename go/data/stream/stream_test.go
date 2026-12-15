@@ -235,15 +235,13 @@ func TestAnAgentFilterKeepsItsEventsAndThoseOfNoAgent(t *testing.T) {
 
 func TestAnAgentSessionIsSentWhatItsRoleMayRead(t *testing.T) {
 	h, _ := rig(t)
-	w, _ := subscribe(t, h, []string{"inbox", "tasks", "agents", "chat", "notifications"}, "", nil, agentView("bob"))
+	w, _ := subscribe(t, h, []string{"inbox", "tasks", "agents", "chat"}, "", nil, agentView("bob"))
 	add(t, h, "inbox", "inbox.added", "alice") // another's inbox
 	i := add(t, h, "inbox", "inbox.added", "bob")
 	add(t, h, "tasks", "task.changed", "dave") // another's task
 	k := add(t, h, "tasks", "task.changed", "bob")
-	add(t, h, "chat", "chat.message", "bob")       // a member's topic
-	add(t, h, "notifications", "task_done", "bob") // a kind the topic no longer carries
-	add(t, h, "notifications", "stall", "carol")
-	n := add(t, h, "notifications", "stall", "bob")
+	add(t, h, "chat", "chat.message", "bob") // a member's topic
+	n := add(t, h, "agents", "agent.changed", "carol")
 	if err := h.poll(); err != nil {
 		t.Fatal(err)
 	}

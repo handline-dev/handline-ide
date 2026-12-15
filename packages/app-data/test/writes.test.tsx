@@ -410,30 +410,26 @@ describe('writes', () => {
     expect(stub.count('inbox.mark_read')).toBe(1);
   });
 
-  it('never sends a structured agent a terminal write: the four are refused before the wire, a terminal agent is not', async () => {
+  it('never sends a structured agent a terminal write: both are refused before the wire, a terminal agent is not', async () => {
     const stub = stubClient();
     const qc = makeQueryClient();
     const row = (name: string) => ({ key: name, name, structured: false });
     qc.setQueryData(qk.agents(D), { agents: [{ ...row('s.one'), structured: true }, row('t.one')] });
-    const four = NOT_FOR_STRUCTURED;
-    expect(four).toEqual(['session.input', 'session.keys', 'input.take', 'input.release']);
+    const both = NOT_FOR_STRUCTURED;
+    expect(both).toEqual(['input.take', 'input.release']);
     const w = probe(() => ({
-      input: useWrite('session.input', 's.one'),
-      keys: useWrite('session.keys', 's.one'),
       take: useWrite('input.take', 's.one'),
       release: useWrite('input.release', 's.one'),
       mine: useWrite('input.take', 't.one'),
     }));
     await mount(openStore(stub), w.node, qc);
     act(() => {
-      w.get().input.mutate({ agent: 's.one', text: 'x' });
-      w.get().keys.mutate({ agent: 's.one', keys: ['Esc'] });
       w.get().take.mutate({ agent: 's.one' });
       w.get().release.mutate({ agent: 's.one' });
       w.get().mine.mutate({ agent: 't.one' });
     });
     await until(() => w.get().release.isError && w.get().mine.isSuccess, 'the guard');
-    for (const m of four) expect(stub.count(m)).toBe(m === 'input.take' ? 1 : 0); // the one take is the terminal agent's
+    for (const m of both) expect(stub.count(m)).toBe(m === 'input.take' ? 1 : 0); // the one take is the terminal agent's
     expect(w.get().take.isError).toBe(true);
   });
 
@@ -445,8 +441,8 @@ describe('writes', () => {
       log.push(`end ${p.agent}${p.n}`);
       return {};
     });
-    const a = probe(() => useWrite('session.input', 'a'));
-    const b = probe(() => useWrite('session.input', 'b'));
+    const a = probe(() => useWrite('input.take', 'a'));
+    const b = probe(() => useWrite('input.take', 'b'));
     await mount(
       openStore(stub),
       <>

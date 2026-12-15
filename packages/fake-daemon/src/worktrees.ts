@@ -10,7 +10,7 @@ import { fileGet, MEDIA, placeOf } from '#src/fileget.ts';
 
 /** The methods this answers. */
 const WORKTREES =
-  /^(repos\.list|repos\.recent|repo\.facts|repo\.set|folder\.init|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
+  /^(repos\.list|repos\.recent|repo\.facts|repo\.set|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
 
 const REPOS: Repo[] = [
   {
@@ -294,16 +294,6 @@ export class FakeWorktrees {
           script: p.script === undefined ? repo.setup.script : (p.script ?? '').trim(),
         };
         return { accepted: true, said: `setup set for ${repo.path}` };
-      }
-      case 'folder.init': {
-        // The fake makes no repository: the home folder and above are refused, a known repo is one already, anything else is not there.
-        if (typeof p.path !== 'string' || !p.path.startsWith('/'))
-          throw new Failure('not_found', `${String(p.path)} is not a folder`, { what: 'path', path: p.path });
-        if ('/Users'.startsWith(p.path))
-          throw refused({ gate: 'state', reason: `${p.path} holds the home folder: choose a project folder inside it` });
-        if ([...this.repos, ...this.recent].some((r) => r.path === p.path))
-          throw refused({ gate: 'state', reason: `${p.path} is already a git repository` });
-        throw new Failure('not_found', `${p.path} is not a folder`, { what: 'path', path: p.path });
       }
       case 'folder.clone': {
         const url = typeof p.url === 'string' ? p.url.trim() : '';
