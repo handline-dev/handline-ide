@@ -1358,6 +1358,9 @@ const LaunchedInstructions = "instructions"
 // LaunchedValues is beside the setting hashes too: the settings whose value a person can read, for saying what a later launch changed.
 const LaunchedValues = "values"
 
+// LaunchedModel is beside the setting hashes too: the model the launch's model setting named then, as its tool's list had it (modelID).
+const LaunchedModel = "model_id"
+
 // LaunchedTexts is beside the setting hashes too: the text of the role, the standing context and the team instructions, for saying which lines a later
 // launch adds and removes. The team rules text is under LaunchedRules, which RulesNote also rewrites once a session is told.
 const LaunchedTexts = "texts"
@@ -1410,7 +1413,33 @@ func (l *Launcher) partsSince(agent string, old map[string]json.RawMessage, text
 			parts[k] = h
 		}
 	}
+	// The menu saves a model's id where the agent started on its family (opus, claude-opus-5-5): one model by another name is no change.
+	var was, h string
+	if json.Unmarshal(old[LaunchedModel], &was) == nil && was != "" && json.Unmarshal(old["model"], &h) == nil && h != parts["model"] {
+		if cfg, err := l.Roster.Read(agent); err == nil && l.modelID(cfg) == was {
+			parts["model"] = h
+		}
+	}
 	return parts, nil
+}
+
+// modelID is the model cfg names as its tool's list has it now, with the tool and any context suffix ("claude:claude-opus-5-5[1m]");
+// "" for no model or one of no known tool. A family resolves to its short model, which a newer one in the list moves on.
+func (l *Launcher) modelID(cfg team.Config) string {
+	name := modelOf(cfg)
+	if name == "" {
+		return ""
+	}
+	vendor, _, _ := team.Parts(cfg)
+	v, m, ok := team.ModelTool(team.ToolModels(l.Home), vendor, name)
+	if !ok {
+		return ""
+	}
+	id := v + ":" + m.ID
+	if _, ctx, found := strings.Cut(strings.TrimSpace(name), "["); found {
+		id += "[" + ctx
+	}
+	return id
 }
 
 // launchedTexts is the part texts a launch record keeps (LaunchedTexts, and the team rules under LaunchedRules), by part.
@@ -1556,6 +1585,10 @@ func (l *Launcher) launchRecord(agent, was string) (string, error) {
 	}
 	v, _ := json.Marshal(values)
 	items = append(items, `"`+LaunchedValues+`": `+string(v))
+	if cfg, err := l.Roster.Read(agent); err == nil {
+		id, _ := json.Marshal(l.modelID(cfg))
+		items = append(items, `"`+LaunchedModel+`": `+string(id))
+	}
 	r, _ := json.Marshal(texts[rulesPart])
 	items = append(items, `"`+LaunchedRules+`": `+string(r))
 	delete(texts, rulesPart)

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -144,5 +145,60 @@ func TestALaunchHandsTheModelAnEffortItTakes(t *testing.T) {
 		if !slices.Contains(want, got.Effort) {
 			t.Errorf("effort %s on a model taking low to high launched as %q, want one of %v", effort, got.Effort, want)
 		}
+	}
+}
+
+// A model set back by another of its names (the menu saves claude-opus-5-5 where the agent started on opus) is no change, so the
+// running conversation is not restarted for it; another context or another model is.
+func TestAModelByAnotherOfItsNamesIsNoChange(t *testing.T) {
+	r := newLaunchRig(t)
+	if err := os.MkdirAll(teamtest.AccountDir(t, r.l.Home, "main"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := team.AccountConfigDir(r.l.Home, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := filepath.Join(dir, "cache", "model-catalog", "x-cc.json")
+	if err := os.MkdirAll(filepath.Dir(catalog), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(catalog, []byte(`{"fetchedAt":1,"catalog":{"config":{"models":[{"id":"claude-opus-5-5","section":"main",`+
+		`"runtime":{"family":"opus","effort_levels":["low","medium","high"],"default_effort":"medium"}}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	teamtest.Set(t, r.l.Home, "ann", "vendor", "claude", "model", "opus")
+	rec, err := r.l.LaunchRecord("ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetLaunchParts(r.l.Q, "ann", rec); err != nil {
+		t.Fatal(err)
+	}
+	var launched string
+	if err := json.Unmarshal(db.LaunchPartsOf(rec)["model"], &launched); err != nil {
+		t.Fatal(err)
+	}
+	for model, same := range map[string]bool{"claude-opus-5-5": true, "opus": true, "claude-opus-5-5[1m]": false, "sonnet": false} {
+		teamtest.Set(t, r.l.Home, "ann", "model", model)
+		parts, err := r.l.PartsSince("ann")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (parts["model"] == launched) != same {
+			t.Errorf("%s after a launch on opus: counted as the same model %v, want %v", model, !same, same)
+		}
+	}
+	// A newer opus in the list moves the family on, but the session still runs the opus it launched on.
+	if err := os.WriteFile(catalog, []byte(`{"fetchedAt":2,"catalog":{"config":{"models":[{"id":"claude-opus-6","section":"main",`+
+		`"runtime":{"family":"opus"}},{"id":"claude-opus-5-5","section":"main","runtime":{"family":"opus"}}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, m, _ := team.ModelTool(team.ToolModels(r.l.Home), "claude", "opus"); m.ID != "claude-opus-6" {
+		t.Fatalf("opus is %s, want the newer claude-opus-6", m.ID)
+	}
+	teamtest.Set(t, r.l.Home, "ann", "model", "claude-opus-6")
+	if parts, err := r.l.PartsSince("ann"); err != nil || parts["model"] == launched {
+		t.Errorf("the newer opus after a launch on opus 5.5 counted as the same model (%v)", err)
 	}
 }
