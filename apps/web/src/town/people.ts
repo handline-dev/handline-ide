@@ -1,6 +1,6 @@
 // The people in the 3D room as pixel-art layers (poses.ts), drawn at screen resolution over the room. At its desk, typing while it works
 // and sitting while it waits; resting with a live cache, sitting in its chair sipping coffee now and then; with it gone, on a sofa;
-// starting, standing by the founder's desk. Nearer room parts hide them (cover.ts).
+// starting, at its desk as if at work. Nearer room parts hide them (cover.ts).
 import type { AgentLook } from '@handline/client';
 import type { Person } from '#src/town/model.ts';
 import {
@@ -20,6 +20,7 @@ import {
   type Place,
   type Room,
 } from '#src/town/room.ts';
+import { atWork } from '#src/town/motion.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
 import { PEOPLE } from '#src/town/figures.gen.ts';
@@ -156,7 +157,7 @@ function facingUs(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, l
     return { name: 'chair', pose: posed('chair', 'front'), at, rule };
   }
   const act = place.person.activity;
-  const name = act === 'working' ? 'type' : act === 'resting' ? 'sip' : 'sit';
+  const name = atWork(act) ? 'type' : act === 'resting' ? 'sip' : 'sit';
   const pose = posed(name, 'front');
   const [cx, edge] = toPixel(place.x, DESK_TOP, z + ACROSS_SEAT);
   return { name, pose, at: [cx, edge - DESK_EDGE + pose.sheet.cell[1] - 1], rule };
@@ -255,7 +256,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       const chair = boxAt(place.chair);
       if (!chair) continue;
       // Head and shoulders show over the chair's back, the head's top 17 px above the chair's top: low enough to leave the screen in view.
-      const name = p.activity === 'working' ? 'type' : 'sit';
+      const name = atWork(p.activity) ? 'type' : 'sit';
       const pose = posed(name, 'back');
       const tall = headOver(pose);
       // Only the sitter's own chair covers it, and anything nearer than that chair: the desk and screen behind it never do.

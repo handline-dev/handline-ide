@@ -32,9 +32,13 @@ describe('motionOf', () => {
     expect(motionOf('working', 'Edit the file', { background: true })).toBe('writing');
   });
 
+  it('reads while its session starts, as one thinking', () => {
+    expect(motionOf('waking', null)).toBe('reading');
+  });
+
   it('waits for the founder, and sits still in every other state', () => {
     expect(motionOf('you', 'Read the file')).toBe('waiting');
-    for (const a of ['waking', 'asleep', 'held', 'error', 'resting'] satisfies Activity[]) expect(motionOf(a, 'Bash x'), a).toBeNull();
+    for (const a of ['asleep', 'held', 'error', 'resting'] satisfies Activity[]) expect(motionOf(a, 'Bash x'), a).toBeNull();
   });
 });
 

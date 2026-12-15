@@ -1,9 +1,9 @@
 // The pieces that seat or name someone: a desk with its papers, a person's desk (whoever sits there in seat order, else the desk the
-// founder hires at), the founder's desk with who starts standing by it, and the team's board inside the door. Each reads the office's
+// founder hires at), the founder's desk, and the team's board inside the door. Each reads the office's
 // people from its pen (pieces.ts), so a kept layout seats whoever is in the team now.
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
-import type { Person } from '#src/town/model.ts';
+import { atWork } from '#src/town/motion.ts';
 import { piece } from '#src/town/pieces.ts';
 import {
   ACROSS_SEAT,
@@ -101,7 +101,7 @@ export const workDesk = piece(
       return;
     }
     const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);
-    F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit, tag: lit && p.activity === 'working' ? screenOf(p.key) : undefined });
+    F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit, tag: lit && atWork(p.activity) ? screenOf(p.key) : undefined });
     F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP, mouse: 0.34 });
     if (deco === 'plant') F.plant({ put, x: x + 0.07, z: z - 0.3, y: F.DESK_TOP, size: 0.24 });
     if (deco === 'mug') G.mug({ put, x: x + 0.06 + (seat % 2) * 0.03, z: z - 0.14, y: F.DESK_TOP, n: seat });
@@ -124,24 +124,10 @@ function emptyDesk({ put, x, z, down, tag }: { put: Put; x: number; z: number; d
   F.chair({ put, x: x + 0.225, z: z + 0.3, tag });
 }
 
-/** The founder's desk at (x, z), with a paper for every decision waiting and an empty chair; whoever is starting stands beside it, one
- *  each side a row (`four`: two each side, a row further back for every four), never nearer the back than `minZ`. The HQ's people sit
- *  where its room puts them. */
-export const founderDesk = piece(
-  'founderDesk',
-  function founderDesk({ put, x, z, four = false, minZ }: { put: Put; x: number; z: number; four?: boolean; minZ?: number }) {
-    const ctx = put.ctx;
-    paperDesk({ put, x, z, tag: MY_DESK, n: ctx?.decisions ?? 0 });
-    F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit: false });
-    F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP });
-    F.chair({ put, x: x + 0.225, z: z + 0.3, tag: MY_CHAIR });
-    if (!ctx || ctx.hq) return;
-    const stand = four ? [x - sq(0.5), x - sq(1.5), x + sq(2.5), x + sq(3.5)] : [x - sq(0.5), x + sq(2.5)];
-    ctx.people
-      .filter((p: Person) => placeOf(p) === 'door')
-      .forEach((p, i) => {
-        const back = z + sq(0.5) - Math.floor(i / stand.length) * sq(1);
-        ctx.places.push({ person: p, x: stand[i % stand.length], z: minZ === undefined ? back : Math.max(minZ, back), how: 'door' });
-      });
-  },
-);
+/** The founder's desk at (x, z), with a paper for every decision waiting and an empty chair. */
+export const founderDesk = piece('founderDesk', function founderDesk({ put, x, z }: { put: Put; x: number; z: number }) {
+  paperDesk({ put, x, z, tag: MY_DESK, n: put.ctx?.decisions ?? 0 });
+  F.screen({ put, x: x + 0.17, z: z - 0.2, y: F.DESK_TOP, lit: false });
+  F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP });
+  F.chair({ put, x: x + 0.225, z: z + 0.3, tag: MY_CHAIR });
+});

@@ -23,7 +23,6 @@ export type Context = {
   dark: ReadonlySet<string>;
   places: Place[];
   decisions: number;
-  hq?: boolean;
   seats?: Seat[];
   vacant?: boolean;
 };

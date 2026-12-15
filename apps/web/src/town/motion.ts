@@ -3,6 +3,9 @@
 // founder.
 import type { Activity } from '#src/layout/agentList.ts';
 
+/** At work, or its session starting: it will be in a moment, so an office shows it at its desk working already. */
+export const atWork = (activity: Activity) => activity === 'working' || activity === 'waking';
+
 export type Motion = 'reading' | 'writing' | 'running' | 'waiting';
 
 /** Tools that look at things without changing them. */
@@ -15,7 +18,7 @@ const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
  *  subagent), is running. */
 export function motionOf(activity: Activity, doing: string | null | undefined, { background = false } = {}): Motion | null {
   if (activity === 'you') return 'waiting';
-  if (activity !== 'working') return null;
+  if (!atWork(activity)) return null;
   if (!doing && background) return 'running';
   const tool = doing?.trim().split(/\s/, 1)[0] ?? '';
   // An MCP tool's name says which server: mcp__<server>__<tool>; its own name is what it does.

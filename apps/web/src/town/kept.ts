@@ -50,7 +50,7 @@ export function keptRoom({
   const people = crew(house);
   const places: Place[] = [];
   const seats: Seat[] = [];
-  const { put } = pen({ people, dark, places, decisions: house.turn, hq: house.hq === true, seats, vacant });
+  const { put } = pen({ people, dark, places, decisions: house.turn, seats, vacant });
   const spans = redraw(put, kept, SQUARE);
   spans.forEach(([from, to], i) => {
     for (let j = from; ids && j < to; j++) put.blocks[j] = { ...put.blocks[j], piece: ids[i] };
