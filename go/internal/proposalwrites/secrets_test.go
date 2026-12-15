@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/secrets"
 )
 
@@ -86,5 +87,29 @@ func TestASecretIsTheFoundersToSetAndItsValueIsInNoReplyEventOrRow(t *testing.T)
 	accepted(t, r.call("secret.remove", `{"name":"TOKEN","agent":"bob","request_id":"r1"}`))
 	if v, _ := secrets.New(r.home).Values(r.who("bob"), ""); v["TOKEN"] != value {
 		t.Fatalf("after the agent's goes, the cluster's: %v", v)
+	}
+}
+
+// A secret set, listed or removed on a helper is its agent's, which the helper's sessions are given.
+func TestASecretSetOnAHelperIsItsAgents(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	r := newRig(t)
+	bob := r.who("bob")
+	seat, err := team.NewSeat(r.db, bob, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, r.call("secret.set", fmt.Sprintf(`{"name":"TOKEN","agent":%q,"value":"v","request_id":"h1"}`, seat)))
+	if v, err := secrets.New(r.home).Values(bob, ""); err != nil || v["TOKEN"] != "v" {
+		t.Fatalf("kept for the agent: %v %v", v, err)
+	}
+	m := r.call("secrets.list", fmt.Sprintf(`{"agent":%q}`, seat))
+	if list, _ := m["result"].(map[string]any)["secrets"].([]any); len(list) != 1 || list[0].(map[string]any)["target"] != bob {
+		t.Fatalf("the helper's list: %v", m)
+	}
+	accepted(t, r.call("secret.remove", fmt.Sprintf(`{"name":"TOKEN","agent":%q,"request_id":"h2"}`, seat)))
+	if v, err := secrets.New(r.home).Values(bob, ""); err != nil || len(v) != 0 {
+		t.Fatalf("after a remove on the helper: %v %v", v, err)
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 // secrets.list, secret.set and secret.remove: the founder's secrets by name, never a value (kit/secrets).
 
+// secretScope is the scope p names and the target that keeps its secrets (team.EnvTarget).
 func (e *Env) secretScope(p map[string]any) (scope, target string, err error) {
 	for _, s := range []string{settingsreg.Device, settingsreg.Account} {
 		if _, has := p[s]; has {
@@ -30,7 +31,8 @@ func (e *Env) secretScope(p map[string]any) (scope, target string, err error) {
 	if err != nil {
 		return "", "", settingsreg.CallError(err)
 	}
-	return scope, target, nil
+	target, err = team.EnvTarget(e.DB, scope, target)
+	return scope, target, err
 }
 
 func (e *Env) secretsListMethod(_ *rpc.Conn, p map[string]any) (any, error) {

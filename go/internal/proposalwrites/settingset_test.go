@@ -303,6 +303,41 @@ func TestAnEnvironmentVariableTakesItsNarrowestValueAndResetFallsBackToTheWiderO
 	}
 }
 
+// A variable set, listed or reset on a helper is its agent's, which the helper's sessions are given, and so is who changed it.
+func TestAVariableSetOnAHelperIsItsAgents(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bob := r.who("bob")
+	seat, err := team.NewSeat(r.db, bob, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, r.settingSet("", `"key":"env.AGENTS","agent":"bob","value":"x"`, "h1"))
+	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"env.SEATS","agent":%q,"value":"3"`, seat), "h2"))
+	for _, who := range []string{bob, seat} {
+		items, err := r.e.Settings.Items(settingsreg.Agent, who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]any{}
+		for _, it := range items {
+			if it.Group == settingsreg.EnvGroup && it.Differs && it.ChangedBy != "" {
+				got[it.Label] = it.Value
+			}
+		}
+		if len(got) != 2 || got["AGENTS"] != "x" || got["SEATS"] != "3" {
+			t.Errorf("%s lists %v: want AGENTS=x and SEATS=3, each with who set it", who, got)
+		}
+	}
+	if own, err := team.EnvAt(r.db, settingsreg.Agent, bob); err != nil || own["SEATS"] != "3" {
+		t.Errorf("kept for the agent: %v %v", own, err)
+	}
+	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"env.AGENTS","agent":%q,"reset":true`, seat), "h3"))
+	if own, err := team.EnvAt(r.db, settingsreg.Agent, bob); err != nil || len(own) != 1 {
+		t.Errorf("after a reset on the helper the agent keeps %v %v: want SEATS alone", own, err)
+	}
+}
+
 // An agent sets its own look, of the parts there are only, and a reset takes it away for the daemon to give one again.
 func TestAnAgentSetsItsLookAndResetClearsIt(t *testing.T) {
 	t.Parallel()
