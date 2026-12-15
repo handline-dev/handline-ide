@@ -11,8 +11,16 @@ export class FakeClusterUpdate {
   restartMs = 3000;
   /** How much of its update download the first machine pressed has done (a node row's update_pct); every later one has told none. */
   downloadPct = 40;
+  /** Above 0, an update plays out (the update2 seed): the machines it waits for download one after another, 10 points each stepMs, and
+   * each starts again on the master's build once its download is done, telling none meanwhile. */
+  playStepMs = 0;
   private update: Update | null = null;
   private waits = new Map<string, () => void>();
+  /** Every machine the update waited for, and the most each told of its download since the press. */
+  private machines: string[] = [];
+  private shares = new Map<string, number>();
+  private told = new Map<string, number>();
+  private playing: ReturnType<typeof setInterval> | undefined;
   private now: () => Timestamp;
   private changed: () => void;
 
@@ -32,18 +40,57 @@ export class FakeClusterUpdate {
 
   /** An Update that took `node` to `to`: `arrive` runs once it starts again on it. */
   press(to: string, node: string, arrive: () => void): void {
-    if (!this.update || this.update.ended) this.update = { to, started: this.now(), ended: false, failed: [] };
+    if (!this.update || this.update.ended) {
+      this.update = { to, started: this.now(), ended: false, failed: [] };
+      this.machines = [];
+      this.shares.clear();
+      this.told.clear();
+    }
+    this.machines.push(node);
     this.waits.set(node, arrive);
-    setTimeout(() => this.back(node), this.restartMs).unref();
+    if (this.playStepMs > 0) this.playing ??= setInterval(this.step, this.playStepMs).unref();
+    else setTimeout(() => this.back(node), this.restartMs).unref();
     this.changed();
   }
 
-  /** node.status update. */
-  status = (): Update | null => (this.update ? structuredClone(this.update) : null);
+  /** node.status update, with how far it is: a machine back counts whole, each other by the most of its download it told. */
+  status = (): (Update & { done: number; total: number; pct: number }) | null => {
+    if (!this.update) return null;
+    let sum = 0;
+    for (const n of this.machines) {
+      const share = this.updating(n) ? Math.max(this.shares.get(n) ?? 0, this.updatePct(n) ?? 0) : 100;
+      this.shares.set(n, share);
+      sum += share;
+    }
+    const total = this.machines.length;
+    return { ...structuredClone(this.update), done: total - this.waits.size, total, pct: Math.floor(sum / total) };
+  };
   /** A node row's updating. */
   updating = (node: string): boolean => this.waits.has(node);
-  /** A node row's update_pct: the first machine waited for is mid-download, the others have told none. */
-  updatePct = (node: string): number | null => (this.waits.keys().next().value === node ? this.downloadPct : null);
+  /** A node row's update_pct: the download a playing machine tells; else the first machine waited for is mid-download, the others have
+   * told none. */
+  updatePct = (node: string): number | null => {
+    if (this.playStepMs > 0) return this.told.get(node) ?? null;
+    return this.waits.keys().next().value === node ? this.downloadPct : null;
+  };
+
+  /** One step of a playing update: the first machine waited for downloads 10 points more, or starts again once it has all of it. */
+  private step = (): void => {
+    const node = this.waits.keys().next().value;
+    if (node === undefined) {
+      clearInterval(this.playing);
+      this.playing = undefined;
+      return;
+    }
+    const pct = (this.told.get(node) ?? -10) + 10;
+    if (pct > 100) {
+      this.told.delete(node);
+      this.back(node);
+      return;
+    }
+    this.told.set(node, pct);
+    this.changed();
+  };
 
   /** `node` runs the master's build again: at restartMs, or at once from a test. */
   back(node: string): void {

@@ -29,6 +29,12 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   'account-hold': (d) => {
     d.admin.health = { level: 'held', text: '2 agents wait for an account: a usage limit', since: ago(2), kind: 'account', count: 2 };
   },
+  /** Two Macs on another build whose Update all plays out from 0 to done, one download after the other (HANDLINE_FAKE_SEEDS=update2). */
+  update2: (d) => {
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4' } });
+    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true, lent: { version: '1a2b3c4' } });
+    d.admin.clusterUpdate.playStepMs = 400;
+  },
   devices: (d) => {
     d.admin.lend({
       id: 'd-studio',

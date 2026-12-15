@@ -455,3 +455,71 @@ func TestAMasterRefusingItsUpdateKeepsTheClusterUpdateOnItsRelease(t *testing.T)
 		t.Fatal("an undo dropped a later press")
 	}
 }
+
+// A cluster update's pct never goes back: a machine's share is the most it told since the press, kept through its app quitting to
+// install, a heartbeat that tells none and the master starting again, and a machine that got there counts whole.
+func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
+	d, _, _, app := clusterOf(t)
+	state := func(progress string) {
+		t.Helper()
+		if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"`+progress+`}}`); r["result"] == nil {
+			t.Fatalf("app.state: %v", r)
+		}
+	}
+	state("")
+	hear := func(version string, progress *int) { // a fresh App each time: the registry keeps the one it hears
+		d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: version, Channel: "stable", Progress: progress}},
+			time.Now())
+	}
+	hear("0.42.0", nil)
+	d.pressUpdate()
+	last := -1
+	step := func(what string, wantDone, wantPct int) {
+		t.Helper()
+		u, _ := founderOn(t, d).raw(t, `{"jsonrpc":"2.0","id":6,"method":"node.status","params":{}}`)["result"].(map[string]any)["update"].(map[string]any)
+		if u == nil || u["done"] != float64(wantDone) || u["total"] != float64(2) || u["pct"] != float64(wantPct) {
+			t.Fatalf("%s: %v, want %d of 2 done at %d%%", what, u, wantDone, wantPct)
+		}
+		if p := int(u["pct"].(float64)); p < last {
+			t.Fatalf("%s: pct went back from %d to %d", what, last, p)
+		} else {
+			last = p
+		}
+	}
+	step("pressed", 0, 0)
+	state(`,"progress":10`)
+	var kept string
+	if err := d.db.QueryRow("SELECT value FROM meta WHERE name = ?", clusterUpdateKey).Scan(&kept); err != nil ||
+		!strings.Contains(kept, `"shares":{"`+d.nodes.Self+`":10}`) {
+		t.Fatalf("app.state's percent kept with the update at once: %q %v", kept, err)
+	}
+	step("the master's download at 10", 0, 5)
+	state(`,"progress":100`)
+	step("the master's download done", 0, 50)
+	hear("0.42.0", new(20))
+	step("the box's download at 20", 0, 60)
+	hear("0.42.0", new(5))
+	step("the box's download begun again", 0, 60)
+	app.c.Close() // the master's app quits to install
+	deadline := time.Now().Add(hangWait)
+	for d.app.downloadPct() != nil && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	step("the master's app gone", 0, 60)
+
+	cfg := d.cfg
+	d.Close()
+	var err error
+	if d, err = Start(cfg); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	d.nodes.Version = "0.43.0+5d6e7f8" // the master started again on it, the box not heard since
+	step("the master replaced", 1, 60)
+	hear("0.42.0", nil)
+	step("a heartbeat that tells no download", 1, 60)
+	hear("0.42.0", new(80))
+	step("the box's download at 80", 1, 90)
+	hear("0.43.0", nil)
+	step("the box on it", 2, 100)
+}

@@ -21,19 +21,40 @@ import (
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// heartbeats sends node.heartbeat while the master is reached: at once when the link comes up or the sessions here change, then
-// BeatEvery after each answer, so one is in flight at a time and a slow network delays the next instead of stacking them.
+// heartbeats sends node.heartbeat while the master is reached: at once when the link comes up, the sessions here change or the Mac
+// app's download percent moves (a cluster update's progress), then BeatEvery after each answer, so one is in flight at a time and a
+// slow network delays the next instead of stacking them.
 func (r *Runner) heartbeats() {
 	defer r.wg.Done()
+	watch := time.NewTicker(appWatchEvery)
+	defer watch.Stop()
+	told := appProgressOf(r.cfg.Home)
+	for {
+		if !r.beatDue(time.After(BeatEvery), watch.C, told) {
+			return
+		}
+		told = appProgressOf(r.cfg.Home)
+		if err := r.SendBeat(); err != nil {
+			r.cfg.Log("runner: the heartbeat did not reach the master: %v", err)
+		}
+	}
+}
+
+// beatDue waits for the next heartbeat: next, beatSoon, or a look at watch finding the app's download percent moved from told; false
+// once the runner stops.
+func (r *Runner) beatDue(next, watch <-chan time.Time, told int) bool {
 	for {
 		select {
 		case <-r.stop:
-			return
+			return false
 		case <-r.beatNow:
-		case <-time.After(BeatEvery):
-		}
-		if err := r.SendBeat(); err != nil {
-			r.cfg.Log("runner: the heartbeat did not reach the master: %v", err)
+			return true
+		case <-next:
+			return true
+		case <-watch:
+			if appProgressOf(r.cfg.Home) != told {
+				return true
+			}
 		}
 	}
 }

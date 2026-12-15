@@ -47,6 +47,9 @@ test("device.update has a Mac on another build take the master's: its lack goes,
     ended: false,
     failed: [],
     started: undefined,
+    done: 0,
+    total: 1,
+    pct: 40,
   });
   assert.equal((await laptop()).updating, true);
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
@@ -131,5 +134,29 @@ test('device.rename gives a device the one name node.status shows, and refuses a
     (e: RpcError) => e.data?.gate === 'name',
   );
   await assert.rejects(client.call('device.rename', { device: 'd-mini', name: ' ', request_id: 'dr-3' }));
+  client.close();
+});
+
+test('an update of two Macs plays out from 0 to done, its pct never going back', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'update2');
+  daemon.admin.clusterUpdate.playStepMs = 5;
+  await client.start();
+  await client.call('devices.update_all', {});
+  const seen: { done: number; total: number; pct: number }[] = [];
+  for (let i = 0; ; i++) {
+    assert.ok(i < 400, 'the update did not end');
+    const u = ((await client.call('node.status', {})) as { update: { done: number; total: number; pct: number } | null }).update;
+    if (!u) break;
+    seen.push({ done: u.done, total: u.total, pct: u.pct });
+    await new Promise((r) => setTimeout(r, 2));
+  }
+  assert.deepEqual(seen[0], { done: 0, total: 2, pct: seen[0].pct });
+  assert.ok(seen[0].pct < 50, 'it starts at the first download');
+  assert.ok(
+    seen.some((u) => u.done === 1 && u.pct >= 50 && u.pct < 100),
+    'one Mac back, the other downloading',
+  );
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i].pct >= seen[i - 1].pct, `pct went back: ${JSON.stringify(seen)}`);
   client.close();
 });

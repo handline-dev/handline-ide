@@ -61,6 +61,8 @@ type Registry struct {
 	dropping map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
 	// GitHubChanged, when set, is told a runner's heartbeat named other GitHub connections than its last.
 	GitHubChanged func()
+	// AppProgressed, when set, is told a runner's heartbeat named another download percent of its Mac app than its last.
+	AppProgressed func()
 	// Self is the master's own node id; Version the master's Handline version, which a runner's must be to take work ("" takes any).
 	Self, Version string
 	// Build, when set, is the master's own build, which a runner of its platform on another version is offered (node.build.read).
