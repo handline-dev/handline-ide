@@ -128,7 +128,7 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 	if t == nil {
 		return queuedSet{}, refusal(fmt.Sprintf("no task T%d", tid))
 	}
-	if err := refusePerson(tx, tid, by, "queue or park"); err != nil {
+	if err := queueRefusal(tx, tid, by, queued); err != nil {
 		return queuedSet{}, err
 	}
 	st, err := state(tx, t)
@@ -369,4 +369,17 @@ func AskFounder(d *sql.DB, tell Teller, title, body string, tags ...string) (int
 		asked.After()
 	}
 	return tid, nil
+}
+
+// queueRefusal refuses by queueing or parking task tid: Run (queued) is a confirming act, any person's on the board; parking it as a
+// draft is the task's person's or an owner's.
+func queueRefusal(q db.Q, tid int64, by string, queued bool) error {
+	if !queued {
+		return refusePerson(q, tid, by, "park")
+	}
+	why, err := confirmRefusal(q, tid, by, "run")
+	if err != nil || why == "" {
+		return err
+	}
+	return refusal(why)
 }

@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// On a board with several people a finish waits for the person the task answers to, and their OK, or an owner's, approves it; another
-// member's comment does not. A removed person's task waits for an owner instead.
+// On a board with several people a finish waits for the person the task answers to, and any person's OK on the board approves it, kept
+// as theirs; a removed person's comment does not. A removed person's task waits for an owner instead.
 func TestATaskWaitsForItsOwnPersonsApproval(t *testing.T) {
 	e := newScreenEnv(t)
 	exec(t, e.d, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Lee', 'member', 0, NULL), (4, 'Gone', 'member', 0, 5)")
@@ -39,14 +40,14 @@ func TestATaskWaitsForItsOwnPersonsApproval(t *testing.T) {
 	if e.holder(1) != "p2" {
 		t.Fatalf("the Ready waits for %s, not the person who asked", e.holder(1))
 	}
-	if got := ok(1, comment(1, "p3")); !strings.Contains(got, "is not an approval") {
-		t.Fatalf("another member's comment: %q", got)
+	if got := ok(1, comment(1, "p4")); !strings.Contains(got, "is not an approval") {
+		t.Fatalf("a removed person's comment: %q", got)
 	}
-	if got := ok(1, comment(1, "p2")); got != "" {
+	if got := ok(1, comment(1, "p3")); got != "" {
 		t.Fatal(got)
 	}
-	if e.holder(1) != e.lander || count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = 'p2'") != 1 {
-		t.Fatalf("approved by the person who asked: held by %s", e.holder(1))
+	if e.holder(1) != e.lander || count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = 'p3'") != 1 {
+		t.Fatalf("approved by another member: held by %s", e.holder(1))
 	}
 
 	e.git("checkout", "-q", "main")
@@ -88,8 +89,8 @@ func TestAnyPersonOnTheBoardTakesTasks(t *testing.T) {
 	}
 }
 
-// A write on a task is its person's or an owner's: another member reads the task and comments, and is refused each write, saying the
-// rule. A person's message to an agent is acted on by its author only. On a one-person board the owner is both, so nothing changes.
+// A write on a task that confirms nothing is its person's or an owner's: another member reads the task and comments, and is refused each
+// such write, saying the rule. A person's message to an agent is acted on by its author only. On a one-person board the owner is both, so nothing changes.
 func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	d, home, _ := discardEnvHome(t)
 	worker := as(t, home, "worker")
@@ -172,5 +173,86 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 		if (err != nil) != (by != "p2") {
 			t.Fatalf("%s acts on p2's message: %v", by, err)
 		}
+	}
+}
+
+// memberAs calls the task writes as key, a member on the board, as a paired device of theirs would.
+func memberAs(t *testing.T, e *screenEnv, key string) func(method, params string) map[string]any {
+	n := 0
+	return func(method, params string) map[string]any {
+		t.Helper()
+		n++
+		s := writesServer("", e.d, e.home, e.tell)
+		s.Wrap(method, func(next func(*rpc.Conn, map[string]any) (any, error)) func(*rpc.Conn, map[string]any) (any, error) {
+			return func(c *rpc.Conn, p map[string]any) (any, error) {
+				c.Caller = rpc.Caller{Kind: "person", Key: key, Role: "member", Info: map[string]any{"kind": "person", "key": key, "name": key}}
+				return next(c, p)
+			}
+		})
+		return call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":%q,"params":{%s"request_id":"m%d"}}`, method, params, n))[0]
+	}
+}
+
+// Confirming is anyone's on the board: a member who is not the task's person approves it, sends it back, runs it, and passes a turn on
+// another person, each kept as theirs, and still may not pass or release an agent's turn, park, edit or discard it.
+func TestAnyPersonOnTheBoardConfirmsATask(t *testing.T) {
+	e := newScreenEnv(t)
+	exec(t, e.d, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Lee', 'member', 0, NULL)")
+	lee := memberAs(t, e, "p3")
+	ready := func(id int) {
+		t.Helper()
+		exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'part', %q, 'p2', 1)", id, e.worker))
+		e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
+		e.write(fmt.Sprintf("apps/web/src/new%d.tsx", id), 3)
+		e.commit(id)
+		if got := e.finish(id, withRecord); !strings.HasPrefix(got, fmt.Sprintf("T%d is Ready", id)) || e.holder(id) != "p2" {
+			t.Fatalf("%q, held by %s", got, e.holder(id))
+		}
+		e.git("checkout", "-q", "main")
+	}
+	verdict := func(id int, v string) int {
+		return count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = 'p3' "+
+			"AND json_extract(payload, '$.task_id') = %d AND json_extract(payload, '$.verdict') = %q", id, v))
+	}
+
+	ready(1)
+	if got := errText(lee("task.ok", `"task":1,`)); got != "" || e.holder(1) != e.lander || verdict(1, db.VerdictOK) != 1 {
+		t.Fatalf("Approve: %q, held by %s", got, e.holder(1))
+	}
+	ready(2)
+	if got := errText(lee("task.redo", `"task":2,"note":"one more change",`)); got != "" || e.holder(2) != e.worker || verdict(2, db.VerdictRedo) != 1 ||
+		count(t, e.d, "SELECT COUNT(*) FROM task_comments WHERE task_id = 2 AND author = 'p3' AND body = 'one more change'") != 1 {
+		t.Fatalf("Send back: %q, held by %s", got, e.holder(2))
+	}
+
+	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'later', %q, 'p2', 1)", e.worker))
+	if got := errText(lee("task.queue", `"tasks":[3],`)); got != "" || count(t, e.d, "SELECT COUNT(*) FROM tasks WHERE id = 3 AND queued_by = 'p3'") != 1 {
+		t.Fatalf("Run: %q", got)
+	}
+	if got := errText(lee("task.draft", `"tasks":[3],`)); !strings.Contains(got, "only the task's person or an owner can park T3") {
+		t.Fatalf("park: %q", got)
+	}
+
+	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(4, 'ask', %q, 'p2', 1, 'p2')", e.worker))
+	okSaid(t, e.as(e.worker, "task.comment.add", `"task":4,"text":"A or B?","turn":"p2",`))
+	if got := errText(lee("task.turn.pop", `"task":4,"outcome":"pass",`)); got != "" || e.holder(4) != e.worker ||
+		count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_turn_pop' AND agent = 'p3' AND json_extract(payload, '$.task_id') = 4") != 1 {
+		t.Fatalf("Pass: %q, held by %s", got, e.holder(4))
+	}
+
+	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(6, 'review', %q, 'p2', 1, 'p2')", e.worker))
+	okSaid(t, e.as(e.worker, "task.comment.add", fmt.Sprintf(`"task":6,"text":"look","turn":%q,`, e.lander)))
+	for _, w := range []string{`"task.turn.pop", "task":6,"outcome":"pass",`, `"task.release", "task":6,"reason":"x",`} {
+		m, params, _ := strings.Cut(w, ", ")
+		if got := errText(lee(strings.Trim(m, `"`), params)); !strings.Contains(got, "only the task's person or an owner can") || e.holder(6) != e.lander {
+			t.Fatalf("%s of an agent's turn: %q, held by %s", m, got, e.holder(6))
+		}
+	}
+
+	if got := errText(lee("task.edit", `"task":4,"title":"mine now",`)); !strings.Contains(got, "only the task's person or an owner can edit T4") {
+		t.Fatalf("edit: %q", got)
+	}
+	if got := errText(lee("task.discard", `"task":4,"reason":"no",`)); !strings.Contains(got, "only the task's person or an owner can discard T4") {
+		t.Fatalf("discard: %q", got)
 	}
 }

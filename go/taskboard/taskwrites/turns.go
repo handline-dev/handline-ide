@@ -164,11 +164,15 @@ func turnRefusal(q db.Q, t *task, tid int64, by string) (string, error) {
 }
 
 // takeBackRefusal is turnRefusal of a pop, which also lets the agent that put a person's turn on take it back while it is unanswered: a
-// pass with a note saying why, of a turn that runs nothing on its pass and is not a Ready's (which only the founder's verdict ends).
+// pass with a note saying why, of a turn that runs nothing on its pass and is not a Ready's (which only the founder's verdict ends). A
+// person's turn is passed or sent back as a confirming act, so any person on the board pops it on an open task (confirmRefusal).
 func takeBackRefusal(tx *sql.Tx, t *task, tid int64, by, outcome, note string, turns []db.Turn) (string, error) {
 	why, err := turnRefusal(tx, t, tid, by)
 	if err != nil {
 		return "", err
+	}
+	if why != "" && actor.IsPerson(by) && openRefusal(t, tid) == "" && len(turns) > 0 && actor.IsPerson(turns[len(turns)-1].Agent) {
+		return confirmRefusal(tx, tid, by, "pass the turn of")
 	}
 	if why == "" || t == nil || t.done() || t.DiscardedBy.String != "" || len(turns) == 0 {
 		return why, nil

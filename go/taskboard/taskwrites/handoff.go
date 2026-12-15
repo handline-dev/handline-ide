@@ -252,6 +252,13 @@ func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, 
 			return Handover{}, nil, err
 		}
 	}
+	return handOn(tx, tell, t, by, to, note, told, agents, system, more...)
+}
+
+// handOn is handOffTold past its person check.
+func handOn(tx *sql.Tx, tell Teller, t *task, by, to, note, told string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
+	tid := t.ID
+	var err error
 	if to, agents, err = handoffSeat(tx, to, tid, agents); err != nil {
 		return Handover{}, nil, err
 	}

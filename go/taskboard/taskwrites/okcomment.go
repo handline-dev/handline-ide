@@ -6,12 +6,11 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // An agent records a person's "OK, merge" on a Ready task only from a comment of theirs it names as the evidence: the daemon checks
-// the comment, never its words. The OK is the task's person's (its Decider), or any owner's.
+// the comment, never its words. The OK is any person's on the board.
 
 // okEvidence is the comment an agent's task.ok names as a person's OK; 0 for a person's own, who names none.
 func okEvidence(p map[string]any, by string) (int64, error) {
@@ -65,16 +64,12 @@ func readyFromComment(tx *sql.Tx, tid int64, by string, mid int64) (*db.Review, 
 	return r, author, nil
 }
 
-// approveRefusal is why who may not approve task tid, or "": the task's person (its Decider) approves it, and so does any owner.
+// approveRefusal is why who may not approve task tid, or "": any person on the board approves it, not only the one its turn is on.
 func approveRefusal(tx *sql.Tx, tid int64, who string) (string, error) {
-	decider, err := addr.Decider(tx, tid)
-	if err != nil || who == decider {
-		return "", err
+	if !actor.IsPerson(who) {
+		return fmt.Sprintf("Approve on T%d is a person's", tid), nil
 	}
-	if owner, err := addr.IsOwner(tx, who); err != nil || owner {
-		return "", err
-	}
-	return fmt.Sprintf("Approve on T%d is %s's or an owner's", tid, addr.Ref(decider)), nil
+	return confirmRefusal(tx, tid, who, "approve")
 }
 
 // okFields are what an OK keeps beside the change it was given for: for an agent's, who recorded it and the founder's comment it named.
@@ -84,4 +79,17 @@ func okFields(r *db.Review, by string, evidence int64) []db.KV {
 		out = append(out, db.KV{K: "by", V: by}, db.KV{K: "evidence", V: evidence})
 	}
 	return out
+}
+
+// confirmedHandOff is handOffTold for the hand-on of a confirming act (Approve, Send back), whose caller its own check let through: any
+// person on the board, not only the task's person or an owner.
+func confirmedHandOff(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
+	t, err := getTask(tx, tid)
+	if err != nil {
+		return Handover{}, nil, err
+	}
+	if t == nil {
+		return Handover{}, nil, refusal(fmt.Sprintf("no task T%d", tid))
+	}
+	return handOn(tx, tell, t, by, to, note, told, agents, system, more...)
 }

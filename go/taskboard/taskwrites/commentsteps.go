@@ -302,7 +302,7 @@ func (e *commentRun) personTurn(tx *sql.Tx) (out map[string]any, err error) {
 	if err := db.AnswerLater(tx, e.tid, e.me, e.added); err != nil {
 		return nil, err
 	}
-	if e.owner != "" && e.to == "" && e.c.Caller.Role == "owner" {
+	if e.owner != "" && e.to == "" && e.c.Caller.Allows("member") {
 		if out, err := e.sendBack(tx); err != nil || out != nil {
 			return out, err
 		}

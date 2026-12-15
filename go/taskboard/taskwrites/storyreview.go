@@ -135,7 +135,8 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if err := db.AddVerdict(tx, tid, approver, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {
 				return nil, err
 			}
-			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, okNote(r, evidence)+result+r.Delivery, paths.ListAgents(home), false); err != nil {
+			note := okNote(r, evidence) + result + r.Delivery
+			if h, asked, err = confirmedHandOff(tx, tell, tid, me, r.LandBy, note, note, paths.ListAgents(home), teamRouted); err != nil {
 				return nil, err
 			}
 			if !asked.OK { // all of it rolls back: the task stays Ready
@@ -303,7 +304,7 @@ func (in redoIn) toFinisher() (*sentBack, string, error) {
 		"now on: `hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to the "+
 		"founder first again.", in.tid, n, in.comment, in.note, in.tid, addr.Ref(r.LandBy))
 	if in.skipped {
-		h, asked, err := handOff(in.tx, in.tell, in.tid, in.me, r.By, told, paths.ListAgents(in.home), teamRouted)
+		h, asked, err := confirmedHandOff(in.tx, in.tell, in.tid, in.me, r.By, told, told, paths.ListAgents(in.home), teamRouted)
 		if err != nil {
 			return nil, "", err
 		}
@@ -342,7 +343,7 @@ func (in redoIn) toOther(pick, finisher string) (*sentBack, string, error) {
 	}
 	toNew := fmt.Sprintf("Sent back by the founder, %d× (comment %d), from %s's work: %s%s\n\nContinue on it or start over, as the note says, and hand it "+
 		"to %s as before: it comes to the founder first again.", n, in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy))
-	h, asked, err := handOffTold(tx, in.tell, in.tid, in.me, pick, in.note, toNew, paths.ListAgents(in.home), teamRouted)
+	h, asked, err := confirmedHandOff(tx, in.tell, in.tid, in.me, pick, in.note, toNew, paths.ListAgents(in.home), teamRouted)
 	if err != nil {
 		return nil, "", err
 	}
