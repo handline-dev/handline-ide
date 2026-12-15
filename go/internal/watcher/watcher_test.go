@@ -84,6 +84,29 @@ func TestAnEndedTaskLeavesTheWatchAfterADayWithoutAnEvent(t *testing.T) {
 	}
 }
 
+func TestACommentOnATaskThatEndedLongAgoIsAChange(t *testing.T) {
+	d, l := rig(t)
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES(1, 't', 'bob', 'p1', 1, 'e', 2)")
+	exec(t, d, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'bob', 'said before', 2)")
+	tk := &Tasks{Reads: &reads.Env{DB: d}}
+	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
+	if err := tk.Scan(d, emit); err != nil || len(rows(t, l)) != 0 {
+		t.Fatalf("the first look said something: %v %v", err, rows(t, l))
+	}
+	exec(t, d, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'bob', 'put back', 1)")
+	for range 2 { // told once
+		if err := tk.Scan(d, emit); err != nil || len(rows(t, l)) != 1 || string(rows(t, l)[0].Target) != `{"id":"1","screen":"tasks"}` {
+			t.Fatalf("%v %v", err, rows(t, l))
+		}
+	}
+	exec(t, d, "DELETE FROM task_comments")
+	for range 2 {
+		if err := tk.Scan(d, emit); err != nil || len(rows(t, l)) != 2 {
+			t.Fatalf("its last comment deleted: %v %v", err, rows(t, l))
+		}
+	}
+}
+
 // scanned counts its Scan calls: the first one is the watcher's first look.
 type scanned struct{ n atomic.Int32 }
 
