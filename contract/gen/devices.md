@@ -19,6 +19,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.rename` | owner | yes | `device`, `name`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | network, name | authored: rename |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
+| `device.notices` | member | yes | `waiting?`, `replies?`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | device | authored: save |
 | `node.status` | agent |  | none | `{master, nodes, cluster, newest, update}` |  |  | `nodes`, fed by nodes |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
@@ -88,6 +89,10 @@ Give one of the cluster's devices a new name: the one name the device list, node
 ### `device.push_token`
 
 A paired device gives the push token its OS gave it. Called by the paired device itself, after pairing and whenever its OS gives it a new token; the token is kept on that device's row in place of the one before. A connection that is no paired device (the local socket) is refused, gate `device`. The token is dropped when the device is revoked. devices.list shows whether a device has one (`push`).
+
+### `device.notices`
+
+A paired phone turns its own two notice switches. Called by the paired phone itself, with one switch or both; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices and the push_* settings stay as they are, and a kind off there goes to no phone either. A connection that is no paired device is refused, gate `device`. Sends device.changed.
 
 ### `node.status`
 

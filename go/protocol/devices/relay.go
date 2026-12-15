@@ -76,6 +76,11 @@ func registerRelay(s *rpc.Server, m *Manager) {
 		if !ok || d.ID != id {
 			return nil, rpc.NotFoundError("no such device: " + id)
 		}
+		if d.EncPub != pub {
+			if err := m.store.SetEncPub(id, pub); err != nil {
+				return nil, err
+			}
+		}
 		r, err := m.enroll(d, pub, renew)
 		if e := (*rpc.Error)(nil); err != nil && !errors.As(err, &e) { // said to the runner, which logs it once, not here each minute
 			return nil, &rpc.Error{RPCCode: rpc.Internal, Code: "internal", Message: err.Error()}

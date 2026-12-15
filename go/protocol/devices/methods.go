@@ -43,7 +43,7 @@ func PersonOf(c *rpc.Conn) string {
 	return ""
 }
 
-// maxPushToken bounds a push token: an APNs token is 64 hex characters and an FCM one a few hundred, so this is room, not a format.
+// maxPushToken bounds a push token: an APNs token is 64 hex characters, so this is room, not a format.
 const maxPushToken = 4096
 
 // Emit puts an event on the devices topic; actor is nil for none. A nil Emit sends none.
@@ -105,8 +105,9 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, err
 		}
 		replaces, _ := p["replaces"].(string)
+		pub, _ := p["enc_pub"].(string)
 		token, d, pairing, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: kind, Node: node, Machine: machine,
-			Remote: c.Remote, Door: c.Door, Replaces: replaces, CloseOld: func(closeAll func()) {
+			Remote: c.Remote, Door: c.Door, Replaces: replaces, EncPub: pub, CloseOld: func(closeAll func()) {
 				closeOnce := sync.OnceFunc(closeAll)
 				c.AfterReply(closeOnce)
 				c.OnClose(closeOnce) // the answer could not be sent: the old token is dead either way
@@ -124,7 +125,6 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if d.Node != "" && c.Door != rpc.RelayDoor {
 			return res, nil // its runner asks for its place on the relay on each link (device.relay), so its token waits on no account server
 		}
-		pub, _ := p["enc_pub"].(string)
 		// The device is paired whatever the account server says: one not registered now is on its next connection (device.relay).
 		if r, err := m.enroll(d, pub, renewKey); err != nil && m.Log != nil {
 			m.Log("devices: %s was not registered at the account server: %v", d.Name, err)
@@ -179,8 +179,8 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, rpc.Refused("device.push_token is a paired device's own call: this connection is no device", "device", "")
 		}
 		platform, _ := p["platform"].(string)
-		if platform != "apns" && platform != "fcm" {
-			return nil, rpc.BadRequestError("platform is apns or fcm", "platform", rpc.InvalidParams)
+		if platform != "apns" {
+			return nil, rpc.BadRequestError("platform is apns", "platform", rpc.InvalidParams)
 		}
 		token, _ := p["token"].(string)
 		if token == "" || len(token) > maxPushToken {
@@ -202,6 +202,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		}
 		return map[string]any{"accepted": true}, nil
 	}})
+	registerNotices(s, m, emit)
 	s.Register("devices.list", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		list, platforms := []map[string]any{}, []string{}
 		if m != nil {
@@ -215,7 +216,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 				return nil, err
 			}
 			if m.PushPlatforms != nil {
-				platforms = m.PushPlatforms
+				platforms = m.PushPlatforms()
 			}
 		}
 		return map[string]any{"devices": list, "push_platforms": platforms}, nil

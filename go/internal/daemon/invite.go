@@ -159,7 +159,7 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 			return nil, err
 		}
 		token, dv, replaced, err := d.dev.JoinAs(person, devices.Redeeming{Name: device, Kind: kind, Node: node, Machine: machine,
-			Remote: c.Remote, Replaces: was})
+			Remote: c.Remote, Replaces: was, EncPub: c.PeerKey})
 		if err != nil {
 			return nil, err
 		}

@@ -20,13 +20,13 @@ func TestTheMemStoreKeepsAPushTokenOnAPairedDeviceOnly(t *testing.T) {
 	if found, err := m.SetPush(d.ID, Push{Platform: "apns", Token: "old", Sandbox: true}); !found || err != nil {
 		t.Fatal(found, err)
 	}
-	if found, err := m.SetPush(d.ID, Push{Platform: "fcm", Token: "new"}); !found || err != nil {
+	if found, err := m.SetPush(d.ID, Push{Platform: "apns", Token: "new"}); !found || err != nil {
 		t.Fatal(found, err)
 	}
-	if got, _, _ := s.ByTokenHash(hashOf(token)); got.Push == nil || *got.Push != (Push{Platform: "fcm", Token: "new"}) {
+	if got, _, _ := s.ByTokenHash(hashOf(token)); got.Push == nil || *got.Push != (Push{Platform: "apns", Token: "new"}) {
 		t.Fatalf("the newest token replaces the one before: %+v", got.Push)
 	}
-	if found, err := m.SetPush("dev_gone", Push{Platform: "fcm", Token: "x"}); found || err != nil {
+	if found, err := m.SetPush("dev_gone", Push{Platform: "apns", Token: "x"}); found || err != nil {
 		t.Fatal("a device that is not paired keeps no token", found, err)
 	}
 }
@@ -41,14 +41,14 @@ func TestAPushTokenFromADeviceNotPairedIsNotFound(t *testing.T) {
 		return next
 	})
 	c := &rpc.Conn{Caller: rpc.Caller{Role: "owner", Kind: "device", Info: map[string]any{"kind": "device", "device": "dev_gone"}}}
-	_, err := call(c, map[string]any{"platform": "fcm", "token": "x"})
+	_, err := call(c, map[string]any{"platform": "apns", "token": "x"})
 	var e *rpc.Error
 	if !errors.As(err, &e) || e.Code != "not_found" {
 		t.Fatalf("got %v", err)
 	}
 }
 
-// A token Apple or Google no longer takes is dropped, but only while it is still the device's: one the device gave since stays.
+// A token Apple no longer takes is dropped, but only while it is still the device's: one the device gave since stays.
 func TestTheMemStoreDropsAPushTokenOnlyWhileItIsTheDevices(t *testing.T) {
 	s := NewMemStore()
 	m := New(s)

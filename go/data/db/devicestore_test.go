@@ -34,10 +34,10 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 	if push() != false {
 		t.Fatal("a device that gave no token has push")
 	}
-	if found, err := m.SetPush(d.ID, devices.Push{Platform: "fcm", Token: "old"}); !found || err != nil {
+	if found, err := m.SetPush(d.ID, devices.Push{Platform: "apns", Token: "old"}); !found || err != nil {
 		t.Fatal(found, err)
 	}
-	if got, _ := m.ByToken(token); got.Push == nil || *got.Push != (devices.Push{Platform: "fcm", Token: "old"}) {
+	if got, _ := m.ByToken(token); got.Push == nil || *got.Push != (devices.Push{Platform: "apns", Token: "old"}) {
 		t.Fatalf("the token is read back with its platform: %+v", got.Push)
 	}
 	if found, err := m.SetPush(d.ID, devices.Push{Platform: "apns", Token: "new", Sandbox: true}); !found || err != nil {
@@ -50,7 +50,7 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 	if got.Push == nil || *got.Push != (devices.Push{Platform: "apns", Token: "new", Sandbox: true}) {
 		t.Fatalf("the newest token replaces the one before: %+v", got.Push)
 	}
-	if found, err := m.SetPush("dev_gone", devices.Push{Platform: "fcm", Token: "x"}); found || err != nil {
+	if found, err := m.SetPush("dev_gone", devices.Push{Platform: "apns", Token: "x"}); found || err != nil {
 		t.Fatal("a device that is not paired keeps no token", found, err)
 	}
 	if _, err := m.Revoke(d.ID); err != nil {
@@ -62,7 +62,43 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 	}
 }
 
-// A token Apple or Google no longer takes is dropped, but only while it is still the device's: one the device gave since stays.
+// A phone's public key is kept from its pairing and replaced by a later one; its notice switches are on until it turns one off.
+func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
+	m := devices.New(DeviceStore{DB: storetest.Open(t)})
+	code, _, _ := m.Pair(devices.DefaultTTL)
+	token, d, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := func() devices.Device {
+		got, _ := m.ByToken(token)
+		return got
+	}
+	if got := kept(); got.EncPub != "K1" || got.TokenHash == "" || got.Notices != (devices.Notices{Waiting: true, Replies: true}) || d.Notices != got.Notices {
+		t.Fatalf("%+v", got)
+	}
+	s := DeviceStore{DB: storetest.Open(t)}
+	if ok, err := s.SetNotices("dev_gone", devices.Notices{}); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	off := false
+	told := 0
+	emit := func(string, map[string]any, map[string]any, string) { told++ }
+	if err := m.SetNotices(d.ID, nil, &off, nil, emit); err != nil {
+		t.Fatal(err)
+	}
+	if got := kept(); got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K1" || told != 1 {
+		t.Fatalf("%+v told %d", got, told)
+	}
+	code, _, _ = m.Pair(devices.DefaultTTL)
+	var replaced bool
+	token, _, _, replaced, err = m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K2", Replaces: d.ID})
+	if got := kept(); err != nil || !replaced || got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K2" {
+		t.Fatalf("paired again: %+v %v %v", got, replaced, err)
+	}
+}
+
+// A token Apple no longer takes is dropped, but only while it is still the device's: one the device gave since stays.
 func TestDroppingAPushTokenSparesANewerOne(t *testing.T) {
 	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {

@@ -27,7 +27,7 @@ func (s DeviceStore) Add(d devices.Device, tokenHash string) error {
 }
 
 // AddReplacing is Add that also deletes replaces, in the same write, when it is a device of the new one's person that is no machine's:
-// the client paired again, so its old token dies as the new one is made. Any other id is left as it is; replaced says whether it went.
+// the client paired again, so its old token dies as the new one is made, and its notice switches stay. Any other id is left as it is; replaced says whether it went.
 func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) (replaced bool, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -38,8 +38,8 @@ func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) 
 	if err != nil {
 		return false, err
 	}
-	if _, err = tx.Exec("INSERT INTO devices(id, person, name, token_hash, created, last_seen, address, kind) VALUES(?,?,?,?,?,NULL,NULLIF(?,''),NULLIF(?,''))",
-		d.ID, person, d.Name, tokenHash, d.Created, d.Address, d.Kind); err != nil {
+	if _, err = tx.ExecContext(context.Background(), "INSERT INTO devices(id, person, name, token_hash, created, last_seen, address, kind, enc_pub) VALUES(?,?,?,?,?,NULL,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''))",
+		d.ID, person, d.Name, tokenHash, d.Created, d.Address, d.Kind, d.EncPub); err != nil {
 		return false, err
 	}
 	if d.Node != "" {
@@ -62,6 +62,10 @@ func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) 
 	// Only another plain device of the same person goes: a machine's (a nodes row, the master's own among them) never does, so this needs
 	// neither Manager.Revoke's own-machine guard nor its BeforeRevoke, which are about machines.
 	if replaces != "" && replaces != d.ID {
+		if _, err := tx.ExecContext(context.Background(), `UPDATE devices SET (notice_waiting, notice_replies) = (SELECT notice_waiting, notice_replies FROM devices WHERE id = ?)
+			WHERE id = ? AND EXISTS (SELECT 1 FROM devices WHERE id = ? AND person = ?)`, replaces, d.ID, replaces, person); err != nil {
+			return false, err
+		}
 		r, err := tx.Exec("DELETE FROM devices WHERE id = ? AND person = ? AND NOT EXISTS (SELECT 1 FROM nodes WHERE nodes.device = devices.id)",
 			replaces, person)
 		if err != nil {
@@ -134,7 +138,7 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 // deviceColumns is a device with its node's id and switch, from devices LEFT JOIN nodes.
 const deviceColumns = "d.id, d.name, d.created, d.last_seen, d.push_platform, d.push_token, d.push_sandbox, COALESCE(d.address, ''), " +
 	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), COALESCE(n.working, 0), " +
-	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), '')"
+	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), ''), COALESCE(d.enc_pub, ''), d.token_hash, d.notice_waiting, d.notice_replies"
 
 const deviceFrom = " FROM devices d LEFT JOIN nodes n ON n.device = d.id"
 
@@ -142,7 +146,8 @@ func scanDevice(r scanner) (devices.Device, error) {
 	var d devices.Device
 	var seen, sandbox sql.NullInt64
 	var platform, token sql.NullString
-	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.On, &d.Role); err != nil {
+	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.On, &d.Role,
+		&d.EncPub, &d.TokenHash, &d.Notices.Waiting, &d.Notices.Replies); err != nil {
 		return devices.Device{}, err
 	}
 	if seen.Valid {
@@ -277,6 +282,20 @@ func (s DeviceStore) SetPush(id string, p devices.Push) (bool, error) {
 	}
 	n, err := r.RowsAffected()
 	return n > 0, err
+}
+
+func (s DeviceStore) SetEncPub(id, encPub string) error {
+	_, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET enc_pub = ? WHERE id = ?", encPub, id)
+	return err
+}
+
+func (s DeviceStore) SetNotices(id string, n devices.Notices) (bool, error) {
+	r, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET notice_waiting = ?, notice_replies = ? WHERE id = ?", n.Waiting, n.Replies, id)
+	if err != nil {
+		return false, err
+	}
+	k, err := r.RowsAffected()
+	return k > 0, err
 }
 
 func (s DeviceStore) DropPush(id, token string) error {

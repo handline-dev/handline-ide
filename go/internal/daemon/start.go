@@ -86,12 +86,12 @@ func Start(cfg Config) (*Daemon, error) {
 	d.wirePush()
 	d.wireDevices()
 	d.wireStream()
-	w, notes := d.firstLook()
+	w := d.firstLook()
 	if err := d.listen(); err != nil {
 		return nil, err
 	}
 	d.runLoops()
-	d.runWatch(w, notes)
+	d.runWatch(w)
 	d.runMastership()
 	cfg.Log("handlined %s serving %q", version.Sha, cfg.SocketFile)
 	return d, nil

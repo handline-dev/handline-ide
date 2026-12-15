@@ -1,103 +1,88 @@
-// Package push sends a phone notification to each paired device that gave a push token (device.push_token): straight to Apple's APNs
-// and Google's FCM from the founder's machine, outbound only, with no relay. The credentials are files config.yaml names; with none
-// named, push is off.
+// Package push sends a notice to each paired phone that gave a push token (device.push_token), through the account server, which has
+// the push key (docs/account-server.md, Notices). A notice is sealed for the phone's own key: the account server and Apple learn
+// only that there is one.
 package push
 
 import (
-	"context"
-	"crypto"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/url"
-	"os"
+	"sync"
 	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/devices"
 )
 
-// The config.yaml keys. APNs needs the .p8 key with its key id and team id; FCM needs the service account JSON.
-const (
-	KeyAPNsKey    = "push_apns_key"
-	KeyAPNsKeyID  = "push_apns_key_id"
-	KeyAPNsTeamID = "push_apns_team_id"
-	KeyAPNsTopic  = "push_apns_topic" // the app's bundle id
-	KeyFCM        = "push_fcm_credentials"
+// APNs is the one platform a notice is sent to.
+const APNs = "apns"
 
-	defaultTopic = "dev.handline.mobile"
-	sendTimeout  = 15 * time.Second
-)
-
-// Note is one notification. Silent is a badge update alone: nothing is shown.
+// Note is one notification. Silent shows nothing: it moves the icon's number, and with Withdraw takes a notice down.
 type Note struct {
 	Title, Body string
-	Data        map[string]string // what a tap opens
-	Collapse    string            // a later note with the same id takes this one's place
+	Data        map[string]string // what a tap opens: its kind and id
+	ID          string            // the notice's id: a later note with the same id takes this one's place
+	Withdraw    string            // the id of the notice a silent note takes down
 	Badge       int
 	Silent      bool
-	Quiet       bool   // shown with no sound
-	Person      string // whose devices it goes to: the person the item waits on; "" is every device
+	Quiet       bool         // shown with no sound
+	Person      string       // whose devices it goes to: the person the item waits on; "" is every device
+	Reply       bool         // of an agent's chat message, under the phone's own switch for those and not in the icon's number
+	Sent        func() error // called once n has gone to every phone it is for, or cannot; nil is nothing to do
 }
 
-// ErrGone is Apple or Google saying a token is no longer valid: APNs 410, FCM UNREGISTERED.
-var ErrGone = errors.New("the push token is no longer valid")
-
-type sender interface {
-	send(ctx context.Context, p devices.Push, n Note) error
-}
-
-// Sender sends to the devices of the platforms it has credentials for.
+// Sender sends notes to the phones while this master is signed in at the account server.
 type Sender struct {
-	store     devices.Store
-	platforms map[string]sender
-	Log       func(format string, args ...any)
-	Owner     func() (string, error) // the install's owner, whose a device with no person is; nil is the first owner
+	store   devices.Store
+	account func() (accountsrv.Kept, bool)
+	notes   chan Note
+	retry   time.Duration // between tries while the account server does not answer
+	Log     func(format string, args ...any)
+	Owner   func() (string, error) // the install's owner, whose a device with no person is; nil is the first owner
 }
 
-// FromConfig is the sender config.yaml's credentials make, nil when none are named (push is off). A named file that cannot be read,
-// or a platform named without the rest of its keys, is an error.
-func FromConfig(cfg usage.Config, store devices.Store) (*Sender, error) {
-	s := &Sender{store: store, platforms: map[string]sender{}}
-	str := func(k string) string { v, _ := cfg[k].(string); return v }
-	if path := str(KeyAPNsKey); path != "" {
-		keyID, teamID, topic := str(KeyAPNsKeyID), str(KeyAPNsTeamID), str(KeyAPNsTopic)
-		if keyID == "" || teamID == "" {
-			return nil, fmt.Errorf("%s needs %s and %s too", KeyAPNsKey, KeyAPNsKeyID, KeyAPNsTeamID)
-		}
-		if topic == "" {
-			topic = defaultTopic
-		}
-		a, err := newAPNs(path, keyID, teamID, topic)
-		if err != nil {
-			return nil, err
-		}
-		s.platforms["apns"] = a
-	}
-	if path := str(KeyFCM); path != "" {
-		f, err := newFCM(path)
-		if err != nil {
-			return nil, err
-		}
-		s.platforms["fcm"] = f
-	}
-	if len(s.platforms) == 0 {
-		return nil, nil
-	}
-	return s, nil
+// queued is how many notes wait for Run before more are dropped.
+const queued = 256
+
+// New is a sender to store's phones as the owner machine account names; account is false while this master is not signed in as one.
+func New(store devices.Store, account func() (accountsrv.Kept, bool)) *Sender {
+	return &Sender{store: store, account: account, notes: make(chan Note, queued), retry: 15 * time.Second}
 }
 
-// On is whether s sends to platform's devices.
-func (s *Sender) On(platform string) bool { return s != nil && s.platforms[platform] != nil }
+// Platforms is the platforms a notice can be sent to now: none while this master is not signed in.
+func (s *Sender) Platforms() []string {
+	if _, ok := s.account(); !ok {
+		return []string{}
+	}
+	return []string{APNs}
+}
 
-// Notify sends n to every device with a push token of a platform s has credentials for. A token Apple or Google says is no longer
-// valid is dropped; another failure is logged and the rest are still sent. The error is only the store's.
-func (s *Sender) Notify(ctx context.Context, n Note) error {
+// Put leaves n for Run. It never waits: with the queue full n is logged and dropped, so a slow account server does not hold the caller.
+func (s *Sender) Put(n Note) {
+	select {
+	case s.notes <- n:
+	default:
+		s.log("push: the queue is full, a note was dropped")
+	}
+}
+
+// Run sends each note left by Put, one at a time and in order, until stop.
+func (s *Sender) Run(stop <-chan struct{}) {
+	for {
+		select {
+		case <-stop:
+			return
+		case n := <-s.notes:
+			if err := s.Notify(stop, n); err != nil {
+				s.log("push: %v", err)
+			}
+		}
+	}
+}
+
+// Notify sends n to every phone it is for, as that phone's switches have it. A token Apple says is no longer valid is dropped; another
+// refusal is logged and the rest are still sent. While the account server does not answer n waits, as after a sleep the network is back
+// later than the daemon; a stop then leaves it unsent. The error is the store's, or n.Sent's.
+func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 	ds, err := s.store.List()
 	if err != nil {
 		return err
@@ -108,15 +93,28 @@ func (s *Sender) Notify(ctx context.Context, n Note) error {
 			return err
 		}
 	}
+	account := sync.OnceValues(s.account)
 	for _, d := range ds {
-		if d.Push == nil || s.platforms[d.Push.Platform] == nil || n.Person != "" && personOf(d, owner) != n.Person {
+		if d.Push == nil || d.EncPub == "" || n.Person != "" && personOf(d, owner) != n.Person {
 			continue
 		}
-		sctx, cancel := context.WithTimeout(ctx, sendTimeout)
-		err := s.platforms[d.Push.Platform].send(sctx, *d.Push, n)
-		cancel()
+		toPhone, send := n.under(d.Notices)
+		if !send {
+			continue
+		}
+		k, ok := account()
+		if !ok {
+			break
+		}
+		p, err := toPhone.sealedFor(d)
+		if err == nil {
+			var stopped bool
+			if stopped, err = s.push(stop, k, p, d.Name); stopped {
+				return nil
+			}
+		}
 		switch {
-		case errors.Is(err, ErrGone):
+		case accountsrv.Is(err, "gone"):
 			if err := s.store.DropPush(d.ID, d.Push.Token); err != nil {
 				return err
 			}
@@ -125,7 +123,47 @@ func (s *Sender) Notify(ctx context.Context, n Note) error {
 			s.log("push: to %s: %v", d.Name, err)
 		}
 	}
+	if n.Sent != nil {
+		return n.Sent()
+	}
 	return nil
+}
+
+// push sends p until the account server answers; stopped is true when stop came first.
+func (s *Sender) push(stop <-chan struct{}, k accountsrv.Kept, p accountsrv.Push, phone string) (stopped bool, err error) {
+	for told := false; ; told = true {
+		select {
+		case <-stop:
+			return true, nil
+		default:
+		}
+		err := accountsrv.New(k.Server).Push(k.Key, p)
+		var answer *accountsrv.Error
+		if err == nil || errors.As(err, &answer) && answer.Code != "rate_limited" {
+			return false, err
+		}
+		if !told {
+			s.log("push: to %s: %v, trying again", phone, err)
+		}
+		select {
+		case <-stop:
+			return true, nil
+		case <-time.After(s.retry):
+		}
+	}
+}
+
+// under is n as a phone with the switches on gets it: with what waits off, the icon's number still follows; false is nothing to send.
+func (n Note) under(on devices.Notices) (Note, bool) {
+	switch {
+	case n.Silent:
+		return n, true
+	case n.Reply:
+		return n, on.Replies
+	case !on.Waiting:
+		return Note{Badge: n.Badge, Silent: true}, true
+	}
+	return n, true
 }
 
 // personOf is whose a device is: "" is owner's.
@@ -140,65 +178,4 @@ func (s *Sender) log(format string, args ...any) {
 	if s.Log != nil {
 		s.Log(format, args...)
 	}
-}
-
-// privateKey is the PKCS#8 key in the PEM text pem.
-func privateKey(text []byte) (crypto.Signer, error) {
-	b, _ := pem.Decode(text)
-	if b == nil {
-		return nil, errors.New("no PEM key in it")
-	}
-	k, err := x509.ParsePKCS8PrivateKey(b.Bytes)
-	if err != nil {
-		return nil, err
-	}
-	signer, ok := k.(crypto.Signer)
-	if !ok {
-		return nil, errors.New("not a signing key")
-	}
-	return signer, nil
-}
-
-func readKey(path string) (crypto.Signer, error) {
-	text, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	k, err := privateKey(text)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %v", path, err)
-	}
-	return k, nil
-}
-
-// jwt is the signed token of header and claims; sign signs its first two parts.
-func jwt(header, claims map[string]any, sign func([]byte) ([]byte, error)) (string, error) {
-	h, _ := json.Marshal(header)
-	c, _ := json.Marshal(claims)
-	enc := base64.RawURLEncoding
-	input := enc.EncodeToString(h) + "." + enc.EncodeToString(c)
-	sig, err := sign([]byte(input))
-	if err != nil {
-		return "", err
-	}
-	return input + "." + enc.EncodeToString(sig), nil
-}
-
-// answered is the error a push service's reply makes: what its body says, cut to a line.
-func answered(service string, r *http.Response, body []byte) error {
-	const most = 200
-	s := string(body)
-	if len(s) > most {
-		s = s[:most]
-	}
-	return fmt.Errorf("%s answered %d: %s", service, r.StatusCode, s)
-}
-
-// unsent is the error of a request that got no answer, without its URL: an APNs URL ends in the device's token.
-func unsent(service string, err error) error {
-	var u *url.Error
-	if errors.As(err, &u) {
-		err = u.Err
-	}
-	return fmt.Errorf("%s: %v", service, err)
 }

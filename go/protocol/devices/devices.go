@@ -46,6 +46,16 @@ type Device struct {
 	Node     string // a mac's or a server's node id, the machine it lends; "" for a phone or a browser
 	On       bool   // its machine's switch: On takes new work, Off starts nothing new there; false with no node
 	Machine  string // the hardware fingerprint a joining machine named (sysres.MachineID); kept on its node, not listed
+	EncPub   string // its public key (X25519, base64url), which its notices are sealed for; "" until it gave one
+	// TokenHash is the hash of its token as the store keeps it: what the device and this daemon share and the account server does not.
+	TokenHash string
+	Notices   Notices
+}
+
+// Notices is which notices a phone is sent, its own two switches.
+type Notices struct {
+	Waiting bool // what waits for its person
+	Replies bool // an agent's chat message they have not read
 }
 
 // alreadyJoined refuses a join of a machine the master has already, by the name it gave itself, so whoever reads it knows which machine is meant.
@@ -65,9 +75,9 @@ var ErrAlreadyJoined = errors.New("the machine has already joined")
 // ErrNameTaken is a rename to the name another device of the cluster has.
 var ErrNameTaken = errors.New("another device has that name")
 
-// Push is where a notification for a device goes: the token its OS gave, for APNs or FCM.
+// Push is where a notification for a device goes: the token its OS gave.
 type Push struct {
-	Platform string // apns or fcm
+	Platform string // apns
 	Token    string
 	Sandbox  bool // an APNs token of a development build, sent to the sandbox host
 }
@@ -87,6 +97,8 @@ type Store interface {
 	Rename(id, name string) (bool, error)               // ErrNameTaken when another device has name
 	SetPush(id string, p Push) (bool, error)
 	DropPush(id, token string) error // only while token is still the device's: a newer one it gave since stays
+	SetEncPub(id, encPub string) error
+	SetNotices(id string, n Notices) (bool, error)
 }
 
 type code struct {
@@ -128,8 +140,8 @@ type Manager struct {
 	MakeMaster func(id string) error
 	// BeforeRevoke, when set, is told of a device about to be revoked, while its machine's node row is still there.
 	BeforeRevoke func(id string)
-	// PushPlatforms is the platforms the daemon has push credentials for; none is push off.
-	PushPlatforms []string
+	// PushPlatforms is the platforms a notice can be sent to now; nil or none is push off.
+	PushPlatforms func() []string
 	// DefaultHost is the host a pairing names when it names none, Handline's pick. The daemon sets it.
 	DefaultHost func() string
 	// DoorFor is the door that serves host, one of connection.addresses, opened for it when none is; ok is false when none can be. A
@@ -297,7 +309,7 @@ func (m *Manager) Redeem(c, name, kind, node, remote string) (token string, d De
 // Redeeming is one device.redeem: the code and what the client says it is, the caller's host, and the IP of the door it came through
 // ("" on the local socket, where any code redeems). Replaces is the device id the client held for this daemon before.
 type Redeeming struct {
-	Code, Name, Kind, Node, Machine, Remote, Door, Replaces string
+	Code, Name, Kind, Node, Machine, Remote, Door, Replaces, EncPub string
 	// CloseOld, when set, is given what closes the old token's connections, to run once the new token is answered: a machine whose link
 	// drops before it keeps the new token reads the refusal of the old one as having been removed. nil closes them at once.
 	CloseOld func(closeAll func())
@@ -396,7 +408,7 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 	}
 	token = "hld_" + random(32)
 	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node,
-		Machine: r.Machine}
+		Machine: r.Machine, EncPub: r.EncPub, Notices: Notices{Waiting: true, Replies: true}}
 	d.On = r.Node != "" // a machine joins On
 	if r.Node != "" && r.Node == m.Self {
 		return "", Device{}, "", false, alreadyJoined(r.Name)
@@ -624,6 +636,31 @@ func (m *Manager) SetMachine(node, person string, n NodeSet, actor map[string]an
 // SetPush keeps the push token a device gave, in place of any it gave before. false when it is not paired.
 func (m *Manager) SetPush(id string, p Push) (bool, error) { return m.store.SetPush(id, p) }
 
+// SetNotices turns the phone's own switches: waiting and replies, nil for one left as it is. It is told as device.changed.
+func (m *Manager) SetNotices(id string, waiting, replies *bool, actor map[string]any, emit Emit) error {
+	d, found, err := m.device(id)
+	if err != nil {
+		return err
+	}
+	if found {
+		if waiting != nil {
+			d.Notices.Waiting = *waiting
+		}
+		if replies != nil {
+			d.Notices.Replies = *replies
+		}
+		found, err = m.store.SetNotices(d.ID, d.Notices)
+	}
+	if err != nil {
+		return err
+	}
+	if !found {
+		return rpc.NotFoundError("no such device: " + id)
+	}
+	emit("device.changed", m.Row(d), actor, d.Name+"'s notices changed")
+	return nil
+}
+
 // List is the paired devices, each with whether it has a connection open; self, the caller's own device ("" for none), is current.
 // person keeps only that person's devices; "" keeps all.
 func (m *Manager) List(self, person string) ([]map[string]any, error) {
@@ -666,7 +703,8 @@ func (m *Manager) row(d Device) map[string]any {
 	}
 	return map[string]any{"id": d.ID, "name": d.Name, "role": role, "person": orNil(d.Person),
 		"created": time.Unix(d.Created, 0).UTC().Format("2006-01-02T15:04:05Z"), "last_seen": seen, "connected": len(m.conns[d.ID]) > 0,
-		"push": d.Push != nil, "kind": orNil(d.Kind), "client": orNil(d.Client), "current": false, "master": m.Self != "" && d.Node == m.Self}
+		"push": d.Push != nil, "kind": orNil(d.Kind), "client": orNil(d.Client), "current": false,
+		"notices": map[string]any{"waiting": d.Notices.Waiting, "replies": d.Notices.Replies}, "master": m.Self != "" && d.Node == m.Self}
 }
 
 func orNil(s string) any {

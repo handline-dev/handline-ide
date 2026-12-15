@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
-	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/chatrelay"
 	"github.com/handline/handline/go/internal/chatterm"
@@ -155,18 +155,14 @@ func (d *Daemon) catchUp() {
 	}
 }
 
-// wirePush makes the push sender, when config.yaml has its credentials.
+// wirePush makes the push sender, which sends while this master is signed in as an owner machine.
 func (d *Daemon) wirePush() {
-	cfg := d.cfg
-	sender, err := push.FromConfig(usage.LoadConfig(cfg.Home), dbpkg.DeviceStore{DB: d.db})
-	if err != nil {
-		cfg.Log("push: %v - push is off", err)
-	}
-	if sender != nil {
-		sender.Log = cfg.Log
-		sender.Owner = func() (string, error) { return actor.Owner(d.db) }
-		d.push = sender
-	}
+	d.push = push.New(dbpkg.DeviceStore{DB: d.db}, func() (accountsrv.Kept, bool) {
+		k, ok := accountsrv.Load(d.cfg.Home)
+		return k, ok && k.Owner
+	})
+	d.push.Log = d.cfg.Log
+	d.push.Owner = func() (string, error) { return actor.Owner(d.db) }
 }
 
 // wireDevices makes the paired devices, with the network listener only.
@@ -187,7 +183,7 @@ func (d *Daemon) wireDevices() {
 	d.dev.Update, d.dev.UpdateTo, d.dev.Press, d.dev.Renamed = d.updateDevice, d.updateTo, d.pressUpdate, d.nodesChanged
 	d.dev.Switched = func(string) { d.pauseChanged(true) } // a machine switched On lets what no device On held go at once
 	d.dev.MakeMaster = d.makeMaster
-	d.dev.PushPlatforms = d.push.Platforms()
+	d.dev.PushPlatforms = d.push.Platforms
 	d.wireRelay()
 	d.leaveRemoved()
 	d.logOutRemoved()
@@ -247,29 +243,24 @@ func (d *Daemon) wireStream() {
 	d.armPause() // a pause kept across a restart still ends at its until
 }
 
-// firstLook builds the watcher and takes its first look, a silent baseline, with Watch on; notes is the push notes it feeds.
-func (d *Daemon) firstLook() (*watcher.Watcher, chan stream.Entry) {
+// firstLook builds the watcher and takes its first look, a silent baseline, with Watch on.
+func (d *Daemon) firstLook() *watcher.Watcher {
 	cfg, db := d.cfg, d.db
 	if !cfg.Watch {
-		return nil, nil
+		return nil
 	}
 	// The watcher's first look is a silent baseline, so it is taken before anything serves: else a client's write before it is in the
 	// baseline and never sent.
-	var notes chan stream.Entry
 	proposalSignature := watcher.ProposalSignature(cfg.Home)
-	emit := d.hub.Append
-	if d.push != nil { // each for_you event is also a note
-		notes = make(chan stream.Entry, 256)
-		emit = d.push.Tee(emit, notes)
-	}
-	w := &watcher.Watcher{DB: db, Emit: emit, Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
+	w := &watcher.Watcher{DB: db, Emit: d.push.Tee(d.hub.Append), Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
 		Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home, AgentAway: d.agentAway}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, &watcher.AgentDetails{Reads: &reads.Env{DB: db, Home: cfg.Home}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 			&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 			&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
 			&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log},
-			&watcher.ChatLines{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, AgentAway: d.agentAway}}}}
+			&watcher.ChatLines{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, AgentAway: d.agentAway}},
+			&watcher.Replies{Reads: &reads.Env{DB: db, Home: cfg.Home}, Put: d.push.Put}}}
 	w.Scan()
-	return w, notes
+	return w
 }
 
 // listen opens the network listener, then the local socket; a failure has let go of everything Start took.
@@ -356,15 +347,13 @@ func (d *Daemon) runLoops() {
 }
 
 // runWatch starts the watcher and its push notes, the process tracker, and the check that frees the leases of gone processes.
-func (d *Daemon) runWatch(w *watcher.Watcher, notes chan stream.Entry) {
+func (d *Daemon) runWatch(w *watcher.Watcher) {
 	if w != nil {
-		if notes != nil {
-			d.wg.Add(1)
-			go func() {
-				defer d.wg.Done()
-				d.push.Watch(d.stop, notes)
-			}()
-		}
+		d.wg.Add(1)
+		go func() {
+			defer d.wg.Done()
+			d.push.Run(d.stop)
+		}()
 		d.wg.Add(1)
 		go func() {
 			defer d.wg.Done()

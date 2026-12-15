@@ -207,6 +207,19 @@ func (c *Client) RemoveDevice(key, id string) error {
 	return err
 }
 
+// Push is one notice for a phone as the account server passes it to Apple: what is in the clear, and the rest sealed for the phone.
+type Push struct {
+	Token    string `json:"token"`
+	Sandbox  bool   `json:"sandbox"`
+	Badge    *int   `json:"badge,omitempty"` // the icon's number; nil leaves it as it is
+	Silent   bool   `json:"silent"`
+	Sealed   string `json:"sealed,omitempty"`
+	Collapse string `json:"collapse,omitempty"`
+}
+
+// Push sends p to a phone, from an owner machine: an *Error with code gone when Apple says the address is dead.
+func (c *Client) Push(key string, p Push) error { return c.call("POST", "/v1/push", key, p, nil) }
+
 // Ticket is a one-time ticket a joining machine redeems for a guest relay token, for 15 minutes.
 func (c *Client) Ticket(key string) (string, error) {
 	var out struct {

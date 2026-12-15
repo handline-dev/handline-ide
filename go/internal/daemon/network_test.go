@@ -147,7 +147,7 @@ func TestPairingMakesAFounderDeviceWhoseRevocationClosesTheConnection(t *testing
 	if r["role"] != "owner" || r["transport"] != "network" || r["caller"].(map[string]any)["device"] != id {
 		t.Fatalf("%v", r)
 	}
-	// a paired device is the founder: what is the founder's is its own. No push credentials: push is off.
+	// a paired device is the founder: what is the founder's is its own. Not signed in at an account server: no notice can be sent.
 	if r, _ := c.ask(`{"jsonrpc":"2.0","id":2,"method":"devices.list"}`)["result"].(map[string]any); r == nil || !reflect.DeepEqual(r["push_platforms"], []any{}) {
 		t.Fatalf("%v", r)
 	}

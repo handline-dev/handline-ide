@@ -24,6 +24,11 @@ export type Device = {
   pairing?: string;
   /** The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it. */
   master?: boolean;
+  /** Which notices the device is sent as a phone, its own two switches (device.notices), both on until it turns one off: waiting, what waits for its person and a finished task; replies, an agent's chat message they have not read. Absent on a daemon that does not serve it. */
+  notices?: {
+    waiting: boolean;
+    replies: boolean;
+  };
 };
 
 /** A machine of this master: its own, and the ones people lend it. */
@@ -118,8 +123,8 @@ export type Node = {
 export interface DevicesMethods {
   "devices.list": { params: { [key: string]: unknown }; result: {
     devices: Device[];
-    /** The platforms the daemon has push credentials for (config.yaml). Empty is push off: no device is sent a notification, whatever token it gave. */
-    push_platforms: ("apns" | "fcm")[];
+    /** The platforms a notice can be sent to now: apns while this master is signed in at the account server, which sends them. Empty is push off: no device is sent a notice, whatever token it gave. */
+    push_platforms: "apns"[];
   } };
   "device.pair": { params: {
   name?: string;
@@ -246,10 +251,15 @@ export interface DevicesMethods {
   request_id: RequestId;
 }; result: Accepted };
   "device.push_token": { params: {
-  platform: "apns" | "fcm";
+  platform: "apns";
   token: string;
   /** An APNs token of a development build, which goes to Apple's sandbox host. Default false. */
   sandbox?: boolean;
+  request_id: RequestId;
+}; result: Accepted };
+  "device.notices": { params: {
+  waiting?: boolean;
+  replies?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "node.status": { params: { [key: string]: unknown }; result: {
@@ -455,6 +465,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.make_master": { role: "owner", callers: null, write: true, since: 1 },
   "device.rename": { role: "owner", callers: null, write: true, since: 1 },
   "device.push_token": { role: "member", callers: null, write: true, since: 1 },
+  "device.notices": { role: "member", callers: null, write: true, since: 1 },
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
   "node.forward": { role: "member", callers: null, write: false, since: 1 },
   "node.turn": { role: "member", callers: null, write: false, since: 1 },
@@ -491,7 +502,7 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.rename" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "signin.start" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "signin.start": {"kind": "decided", "label": "sign in"},
@@ -503,4 +514,5 @@ export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "sign
   "device.make_master": {"kind": "decided", "label": "make master"},
   "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,
+  "device.notices": {"kind": "authored", "label": "save"},
 };

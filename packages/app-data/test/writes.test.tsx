@@ -163,6 +163,12 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
     ],
     true,
   ],
+  [
+    'device.notices',
+    { replies: false },
+    [[qk.resource(D, 'devices.list'), { devices: [{ id: 'd-1', current: true, notices: { waiting: true, replies: true } }] }]],
+    true,
+  ],
   ['workspace.set', { workspace: 'w1', name: 'new' }, workspaceSeed, true],
   ['workspace.set', { workspace: 'w1', remove_folder: '/a' }, workspaceSeed, true],
   ['workspace.set', { workspace: 'w1', add_folder: '/c' }, workspaceSeed, false],

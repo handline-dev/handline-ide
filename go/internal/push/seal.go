@@ -1,0 +1,76 @@
+package push
+
+import (
+	"crypto/ecdh"
+	"crypto/hmac"
+	"crypto/hpke"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/protocol/devices"
+)
+
+// sealInfo starts the HPKE info of a notice; the phone's token hash follows it.
+const sealInfo = "handline notice v1 "
+
+// content is what is sealed for the phone: a notice, or the one to take down.
+type content struct {
+	Title    string `json:"title,omitempty"`
+	Body     string `json:"body,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Quiet    bool   `json:"quiet,omitempty"`
+	Withdraw string `json:"withdraw,omitempty"`
+}
+
+// sealedFor is n for d's phone as the account server takes it.
+func (n Note) sealedFor(d devices.Device) (accountsrv.Push, error) {
+	p := accountsrv.Push{Token: d.Push.Token, Sandbox: d.Push.Sandbox, Silent: n.Silent}
+	if !n.Reply {
+		p.Badge = &n.Badge
+	}
+	c := content{Title: n.Title, Body: n.Body, Kind: n.Data["kind"], ID: n.Data["id"], Quiet: n.Quiet}
+	if n.Silent {
+		if n.Withdraw == "" {
+			return p, nil
+		}
+		c = content{Withdraw: collapseID(n.Withdraw, d)}
+	} else {
+		p.Collapse = collapseID(n.ID, d)
+	}
+	text, err := json.Marshal(c)
+	if err != nil {
+		return p, err
+	}
+	p.Sealed, err = seal(text, d)
+	return p, err
+}
+
+// collapseID is a notice's id as Apple sees it, which says nothing of the notice: one id is one collapse id for a phone.
+func collapseID(id string, d devices.Device) string {
+	mac := hmac.New(sha256.New, []byte(d.TokenHash))
+	mac.Write([]byte(id))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// seal is text sealed with HPKE for d's public key, the encapsulated key first. The info holds the hash of the phone's token, which the
+// account server does not know, so it cannot make up a notice the phone would open.
+func seal(text []byte, d devices.Device) (string, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(d.EncPub)
+	if err != nil {
+		return "", fmt.Errorf("its public key: %w", err)
+	}
+	key, err := ecdh.X25519().NewPublicKey(raw)
+	if err != nil {
+		return "", fmt.Errorf("its public key: %w", err)
+	}
+	pub, err := hpke.NewDHKEMPublicKey(key)
+	if err != nil {
+		return "", err
+	}
+	sealed, err := hpke.Seal(pub, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(sealInfo+d.TokenHash), text)
+	return base64.RawURLEncoding.EncodeToString(sealed), err
+}

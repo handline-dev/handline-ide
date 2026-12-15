@@ -97,23 +97,25 @@ func (s *MemStore) List() ([]Device, error) {
 	return out, nil
 }
 
-func (s *MemStore) Touch(id string, ts int64) error {
+// change edits the device id names, and says whether there is one.
+func (s *MemStore) change(id string, edit func(*Device)) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if d, ok := s.byID[id]; ok {
-		d.LastSeen = &ts
+	d, ok := s.byID[id]
+	if ok {
+		edit(&d)
 		s.byID[id] = d
 	}
+	return ok
+}
+
+func (s *MemStore) Touch(id string, ts int64) error {
+	s.change(id, func(d *Device) { d.LastSeen = &ts })
 	return nil
 }
 
 func (s *MemStore) SetClient(id, client string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if d, ok := s.byID[id]; ok {
-		d.Client = client
-		s.byID[id] = d
-	}
+	s.change(id, func(d *Device) { d.Client = client })
 	return nil
 }
 
@@ -146,14 +148,16 @@ func (s *MemStore) Rename(id, name string) (bool, error) {
 }
 
 func (s *MemStore) SetPush(id string, p Push) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d, ok := s.byID[id]
-	if ok {
-		d.Push = &p
-		s.byID[id] = d
-	}
-	return ok, nil
+	return s.change(id, func(d *Device) { d.Push = &p }), nil
+}
+
+func (s *MemStore) SetEncPub(id, encPub string) error {
+	s.change(id, func(d *Device) { d.EncPub = encPub })
+	return nil
+}
+
+func (s *MemStore) SetNotices(id string, n Notices) (bool, error) {
+	return s.change(id, func(d *Device) { d.Notices = n }), nil
 }
 
 func (s *MemStore) DropPush(id, token string) error {

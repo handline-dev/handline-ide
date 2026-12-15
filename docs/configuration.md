@@ -88,9 +88,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `push_allow`, `push_decide`, `push_review`, `push_done`, `push_by_hand` | on | Whether the founder gets a notification of each kind (see Notifications below). |
 | `push_sound` | on | Whether a notification plays a sound; off, every one is silent. |
 
-The push keys for sending (`push_apns_*`, `push_fcm_credentials`) hold the credentials for
-notifications; they are not in the Settings page.
-
 ## Notifications
 
 The daemon writes every notification, the same for the desktop and the phone, in English, and only for what only the
@@ -108,6 +105,14 @@ A body is one line of plain words, cut near 180 characters, with names written o
 task number. A proposal with no task says why it asks. One notification stands per task: a newer one takes the older
 one's place, and once the item is answered, closed or deferred the notification is withdrawn. Nothing else notifies: not
 a stall, a settled proposal, a sub-task's done, or a finish that lands on its own approval.
+
+A phone gets these while the master is signed in at the account server, sealed so that only the phone reads them
+([account-server.md](account-server.md), Notices). Each phone has two switches of its own, on until it turns one off:
+
+- What waits for its person: the kinds above. A kind turned off in the settings goes to no phone either. With the switch
+  off the icon's number still follows what waits.
+- Chat replies: an agent's chat message its person has not read 30 seconds after it came, one for each agent, the newest in place of
+  the older, withdrawn once the chat is read. They are not in the icon's number, and the desktop shows none of them.
 
 ## Review
 

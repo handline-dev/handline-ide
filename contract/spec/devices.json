@@ -91,6 +91,22 @@
      "master": {
       "type": "boolean",
       "description": "The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it."
+     },
+     "notices": {
+      "type": "object",
+      "description": "Which notices the device is sent as a phone, its own two switches (device.notices), both on until it turns one off: waiting, what waits for its person and a finished task; replies, an agent's chat message they have not read. Absent on a daemon that does not serve it.",
+      "properties": {
+       "waiting": {
+        "type": "boolean"
+       },
+       "replies": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "waiting",
+       "replies"
+      ]
      }
     },
     "required": [
@@ -488,11 +504,10 @@
        "items": {
         "type": "string",
         "enum": [
-         "apns",
-         "fcm"
+         "apns"
         ]
        },
-       "description": "The platforms the daemon has push credentials for (config.yaml). Empty is push off: no device is sent a notification, whatever token it gave."
+       "description": "The platforms a notice can be sent to now: apns while this master is signed in at the account server, which sends them. Empty is push off: no device is sent a notice, whatever token it gave."
       }
      },
      "required": [
@@ -672,7 +687,7 @@
      "schema": {
       "type": "string"
      },
-     "description": "The joining device's public key (X25519, base64url): with it a master signed in at the account server registers the device there and answers relay. A machine (node) is registered here only when it joins over the relay; at the master's own door it calls device.relay once it has its token."
+     "description": "The joining device's public key (X25519, base64url): with it a master signed in at the account server registers the device there and answers relay. A machine (node) is registered here only when it joins over the relay; at the master's own door it calls device.relay once it has its token. A phone's notices are sealed for it."
     },
     {
      "name": "request_id",
@@ -1423,8 +1438,7 @@
      "schema": {
       "type": "string",
       "enum": [
-       "apns",
-       "fcm"
+       "apns"
       ]
      }
     },
@@ -1475,6 +1489,64 @@
     "device"
    ],
    "description": "Called by the paired device itself, after pairing and whenever its OS gives it a new token; the token is kept on that device's row in place of the one before. A connection that is no paired device (the local socket) is refused, gate `device`. The token is dropped when the device is revoked. devices.list shows whether a device has one (`push`)."
+  },
+  {
+   "name": "device.notices",
+   "summary": "A paired phone turns its own two notice switches.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "waiting",
+     "required": false,
+     "schema": {
+      "type": "boolean"
+     },
+     "description": "What waits for its person, and a finished task. Off, the icon's number still follows."
+    },
+    {
+     "name": "replies",
+     "required": false,
+     "schema": {
+      "type": "boolean"
+     },
+     "description": "An agent's chat message its person has not read 30 seconds after it came: one notice for each agent, taken back once the chat is read."
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "authored",
+    "label": "save"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "device"
+   ],
+   "description": "Called by the paired phone itself, with one switch or both; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices and the push_* settings stay as they are, and a kind off there goes to no phone either. A connection that is no paired device is refused, gate `device`. Sends device.changed."
   },
   {
    "name": "node.status",

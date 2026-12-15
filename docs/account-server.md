@@ -1,7 +1,8 @@
 # The account server
 
-The account server knows accounts, their clusters, devices and plans, and sells relay tokens. Nothing of the
-work passes it: devices talk end to end through the relay. It runs as a Cloudflare Worker with D1 from the private
+The account server knows accounts, their clusters, devices and plans, sells relay tokens, and passes a phone's notices
+to Apple. Nothing of the work passes it in the clear: devices talk end to end through the relay, and a notice is sealed
+for its phone. It runs as a Cloudflare Worker with D1 from the private
 server repository; the daemon, the app and the relay are built against this page.
 
 - Production: `https://api.handline.dev`. Staging is a separate worker with its own database; its address is kept in the server repository.
@@ -27,7 +28,8 @@ server repository; the daemon, the app and the relay are built against this page
 - Sign-ins in flight: a browser's session (15 minutes, with no IP or browser string), a hashed one-time code
   (3 minutes), a device code (15 minutes).
 
-No person, device or cluster names, no IP log, no work, no code, no model account.
+No person, device or cluster names, no IP log, no work, no code, no model account, and nothing of a notice: not the
+phone's push address, nor what was sent or when.
 
 ## Sign-in
 
@@ -147,3 +149,54 @@ period as the renewal date; a plan a newer subscription keeps active is not ende
 checkout whose billing country is not one where Stripe files the tax is cancelled at once and refunded.
 
 The plan sets the allowance a relay token carries (see Allowance).
+
+## Notices
+
+A phone's notice goes from its master to the account server, which alone holds the push key, and on to Apple. Only
+iPhones get notices.
+
+`POST /v1/push` with an owner machine's device key sends one:
+
+| Field | |
+|---|---|
+| `token` | the phone's push address, as Apple gave it (hex) |
+| `sandbox` | `true` for an address of a development build |
+| `silent` | `true` shows nothing: it moves the icon's number, wakes the app with `sealed`, or both |
+| `badge`? | the icon's number; without it the number stays as it is |
+| `sealed`? | what the notice says, for the phone alone (below), at most 3,500 characters; a push that shows something has it |
+| `collapse`? | 1 to 64 of `A-Z a-z 0-9 _ -`: a later push with the same one takes this one's place on the phone |
+
+It answers `204` once Apple has taken it. Refusals:
+
+| Answer | When |
+|---|---|
+| `400 invalid_request` | a field is missing or wrong, or a silent push has neither `badge` nor `sealed` |
+| `403 forbidden` | the device is not an owner machine |
+| `410 gone` | Apple says the address is dead or no address of this build; the master forgets it |
+| `429 rate_limited` | the owner's account sent more than about 300 in a minute; the master tries again |
+| `502 push_failed` | Apple refused it or did not answer |
+| `503 not_configured` | the server has no push key |
+
+What Apple shows when the phone cannot open the notice is fixed: the title `Handline` and the body `Something is
+waiting for you.` A push that shows something reaches the phone with `mutable-content` and `sealed` beside `aps`, so the
+app's notice extension puts the sealed words in place of these. A silent push with `sealed` is a background push, which
+wakes the app.
+
+### What is sealed
+
+`sealed` is base64url, no padding, of an HPKE message (RFC 9180, base mode) for the public key the phone gave when it
+paired (`enc_pub`): DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, no associated data. The first 32 bytes
+are the encapsulated key and the rest is the ciphertext. The info is `handline notice v1 ` (with the space at its end)
+followed by the lowercase hex SHA-256 of the phone's token at its master. The account server has never seen that
+token, so it cannot make up a notice that opens. The master seals only for the key it was given itself, never one from
+`GET /v1/devices`.
+
+Inside is JSON, one of two shapes:
+
+- A notice: `{"title", "body", "kind", "id", "quiet"?}`. `kind` and `id` are what a tap opens: `task`, `comment`,
+  `prompt`, `proposal`, `machine`, or `chat` with the agent's key. `quiet` is `true` for one that makes no sound, which the
+  extension takes off.
+- One to take down: `{"withdraw": "<collapse>"}`, the `collapse` the notice was sent with, which iOS keeps as the
+  delivered notice's identifier.
+
+`collapse` is base64url, no padding, of HMAC-SHA256 over the notice's id, keyed with the same hex hash, so it says nothing of the notice.

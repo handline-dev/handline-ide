@@ -1,21 +1,13 @@
 package push
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"errors"
 	"fmt"
-	"github.com/handline/handline/go/kit/storetest"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
-	"github.com/handline/handline/go/protocol/devices"
 )
 
 func opened(kind, id, asks string, agent any, title string, count int) stream.Entry {
@@ -44,11 +36,11 @@ func TestForYouNoteOfEachEvent(t *testing.T) {
 		ok   bool
 	}{
 		"opened": {opened("task", "7", "decide", "bob", "Ship the build?", 3),
-			Note{Title: "Decide · harbor", Body: "bob: Ship the build?", Data: map[string]string{"kind": "task", "id": "7"}, Collapse: "task:7", Badge: 3}, true},
+			Note{Title: "Decide · harbor", Body: "bob: Ship the build?", Data: map[string]string{"kind": "task", "id": "7"}, ID: "task:7", Badge: 3}, true},
 		"switched off": {off, Note{Badge: 3, Silent: true}, true},
 		"closed":       {closed("task", "7", 2), Note{Badge: 2, Silent: true}, true},
-		"withdrawn":    {withdrawn, Note{Badge: 2, Silent: true, Data: map[string]string{"withdraw": "task:7"}}, true},
-		"done": {done, Note{Title: "Done · handline", Body: "ui: One board", Data: map[string]string{"kind": "task", "id": "9"}, Collapse: "task:9",
+		"withdrawn":    {withdrawn, Note{Badge: 2, Silent: true, Withdraw: "task:7"}, true},
+		"done": {done, Note{Title: "Done · handline", Body: "ui: One board", Data: map[string]string{"kind": "task", "id": "9"}, ID: "task:9",
 			Badge: 2, Quiet: true, Person: "p1"}, true},
 		"other": {stream.Entry{Topic: "tasks", Type: "task.created", Data: map[string]any{"count": 1}}, Note{}, false},
 	} {
@@ -58,127 +50,42 @@ func TestForYouNoteOfEachEvent(t *testing.T) {
 	}
 }
 
-// Watch sends each note in order: an item that opens is shown; deferring it to Later closes it (a silent badge); its return from Later
-// opens it again and is shown; an event of another topic sends nothing.
-func TestWatchSendsTheNoteOfEachForYouEvent(t *testing.T) {
-	prod := newFake(t)
-	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	s, err := FromConfig(usage.Config{KeyAPNsKey: writeFile(t, "key.p8", writePEM(t, ec)), KeyAPNsKeyID: "KID", KeyAPNsTeamID: "TEAM"}, phones(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := s.Platforms(); !reflect.DeepEqual(got, []string{"apns"}) {
-		t.Fatalf("platforms: %v", got)
-	}
-	a := s.platforms["apns"].(*apns)
-	a.client, a.host, a.sandboxHost = prod.Client(), prod.URL, prod.URL
-
-	events, done := make(chan stream.Entry, 8), make(chan struct{})
-	for _, e := range []stream.Entry{opened("task", "7", "decide", "bob", "Ship the build?", 1), closed("task", "7", 0),
-		{Topic: "tasks", Type: "task.created"}, opened("task", "7", "decide", "bob", "Ship the build?", 1)} {
-		events <- e
-	}
-	close(events)
-	go func() { s.Watch(make(chan struct{}), events); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("Watch did not return when events closed")
-	}
-	got := prod.take()
-	if len(got) != 6 { // two APNs devices, three notes
-		t.Fatalf("got %d sends: %+v", len(got), got)
-	}
-	for i, want := range []string{"10", "10", "5", "5", "10", "10"} { // 5 is a silent note
-		if p := got[i].header.Get("apns-priority"); p != want {
-			t.Errorf("send %d: priority %s, want %s", i, p, want)
-		}
-	}
-	if aps, _ := got[2].body["aps"].(map[string]any); aps["badge"] != float64(0) || aps["alert"] != nil {
-		t.Errorf("the deferred item is a silent badge update: %v", got[2].body)
-	}
-	if aps, _ := got[4].body["aps"].(map[string]any); got[4].header.Get("apns-collapse-id") != "task:7" || aps["badge"] != float64(1) {
-		t.Errorf("the returned item is shown again: %v %v", got[4].header, got[4].body)
-	}
-}
-
-// Tee appends every event and queues only the for_you ones it appended; with the queue full it logs and the append still succeeds.
+// Tee appends every event and leaves the note of only the for_you ones it appended; with the queue full it logs and the append still
+// succeeds.
 func TestTeeQueuesOnlyAppendedForYouEventsAndNeverWaits(t *testing.T) {
 	var logged []string
-	s := &Sender{Log: func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }}
-	var appended []string
-	fail := false
-	emit := func(e stream.Entry) (*stream.Event, error) {
+	s := New(nil, nil)
+	s.Log = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	appended, fail := 0, false
+	tee := s.Tee(func(stream.Entry) (*stream.Event, error) {
 		if fail {
 			return nil, errors.New("disk full")
 		}
-		appended = append(appended, e.Type)
+		appended++
 		return &stream.Event{}, nil
-	}
-	notes := make(chan stream.Entry, 1)
-	tee := s.Tee(emit, notes)
-	for _, e := range []stream.Entry{{Topic: "tasks", Type: "task.created"}, closed("task", "7", 0)} {
+	})
+	for _, e := range []stream.Entry{{Topic: "tasks", Type: "task.created"}, {Topic: "for_you", Type: "for_you.changed"}, closed("task", "7", 4)} {
 		if _, err := tee(e); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(notes) != 1 || (<-notes).Type != "for_you.closed" {
-		t.Fatal("only the for_you event is queued")
+	if len(s.notes) != 1 || (<-s.notes).Badge != 4 {
+		t.Fatal("only the for_you event with a note is queued")
 	}
 	fail = true
-	if _, err := tee(closed("task", "8", 0)); err == nil || len(notes) != 0 {
+	if _, err := tee(closed("task", "8", 0)); err == nil || len(s.notes) != 0 {
 		t.Fatalf("an event that was not appended is not queued: %v", err)
 	}
 	fail = false
-	tee(closed("task", "9", 0))
-	if _, err := tee(closed("task", "10", 0)); err != nil || len(notes) != 1 || len(appended) != 4 {
-		t.Fatalf("a full queue still appends: %v %d %v", err, len(notes), appended)
+	for range queued + 1 {
+		if _, err := tee(closed("task", "9", 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(s.notes) != queued || appended != 3+queued+1 {
+		t.Fatalf("a full queue still appends: %d %d", len(s.notes), appended)
 	}
 	if len(logged) != 1 || !strings.Contains(logged[0], "queue is full") {
 		t.Errorf("logged: %q", logged)
-	}
-}
-
-// With push off there is no sender, and it sends to no platform.
-func TestNoSenderHasNoPlatforms(t *testing.T) {
-	var s *Sender
-	if got := s.Platforms(); len(got) != 0 {
-		t.Fatalf("%v", got)
-	}
-}
-
-// A note of a person's item goes to that person's devices only: Kim's turn to her phone, the founder's to theirs.
-func TestANoteGoesToItsPersonsDevicesOnly(t *testing.T) {
-	prod := newFake(t)
-	store := db.DeviceStore{DB: storetest.Open(t)}
-	if _, err := store.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range []struct{ id, person, token string }{{"founder", "", "aaa"}, {"kim", "p2", "kkk"}} {
-		if err := store.Add(devices.Device{ID: d.id, Name: d.id, Person: d.person}, "hash"+d.id); err != nil {
-			t.Fatal(err)
-		}
-		store.SetPush(d.id, devices.Push{Platform: "apns", Token: d.token})
-	}
-	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	s, err := FromConfig(usage.Config{KeyAPNsKey: writeFile(t, "key.p8", writePEM(t, ec)), KeyAPNsKeyID: "KID", KeyAPNsTeamID: "TEAM"}, store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := s.platforms["apns"].(*apns)
-	a.client, a.host, a.sandboxHost = prod.Client(), prod.URL, prod.URL
-	hers, mine := opened("task", "7", "decide", "bob", "Kim's", 1), opened("task", "8", "decide", "bob", "the founder's", 1)
-	hers.Agent, mine.Agent = "p2", "p1"
-	events := make(chan stream.Entry, 2)
-	events <- hers
-	events <- mine
-	close(events)
-	s.Watch(make(chan struct{}), events)
-	var to []string
-	for _, g := range prod.take() {
-		to = append(to, g.path[strings.LastIndex(g.path, "/")+1:])
-	}
-	if !reflect.DeepEqual(to, []string{"kkk", "aaa"}) {
-		t.Fatalf("sent to %v", to)
 	}
 }

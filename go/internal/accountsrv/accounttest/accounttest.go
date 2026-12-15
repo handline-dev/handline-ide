@@ -34,13 +34,25 @@ type Server struct {
 	Relay *relaytest.Relay
 	// Fail, when it holds a func, is asked of each call: one it says true of is answered 503.
 	Fail atomic.Pointer[func(*http.Request) bool]
-	srv  *httptest.Server
+	// RefusePush, when it holds a func, is asked of each push: the status and error code it is refused with, 0 for none.
+	RefusePush atomic.Pointer[func(push map[string]any) (int, string)]
+	srv        *httptest.Server
 
 	mu      sync.Mutex
 	next    int
 	devices map[string]*Device // by id
 	tickets map[string]bool
 	invites map[string]string // person invite ticket -> person key
+	pushes  []map[string]any
+}
+
+// Pushes is each push it was sent since the last call, refused ones too, as its body says it.
+func (s *Server) Pushes() []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	got := s.pushes
+	s.pushes = nil
+	return got
 }
 
 // Start serves an account server until Close.
@@ -111,6 +123,20 @@ func Start() *Server {
 		s.tickets[t] = true
 		s.mu.Unlock()
 		reply(w, 201, map[string]any{"ticket": t, "expires_at": time.Now().Add(15 * time.Minute).Unix()})
+	}))
+	mux.HandleFunc("POST /v1/push", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
+		var p map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&p) // a body it cannot read leaves the fields empty
+		s.mu.Lock()
+		s.pushes = append(s.pushes, p)
+		s.mu.Unlock()
+		if f := s.RefusePush.Load(); f != nil {
+			if status, code := (*f)(p); status != 0 {
+				reply(w, status, map[string]any{"error": code})
+				return
+			}
+		}
+		w.WriteHeader(204)
 	}))
 	s.people(mux)
 	mux.HandleFunc("POST /v1/tickets/redeem", func(w http.ResponseWriter, r *http.Request) {

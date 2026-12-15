@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/store"
 )
@@ -146,6 +147,7 @@ func detectorsOver(t *testing.T) []struct {
 		func(e *reads.Env) Detector { return &ForYou{Reads: e} }, func(*reads.Env) Detector { return &Prefs{} },
 		func(e *reads.Env) Detector { return &Proposals{Reads: e} }, func(*reads.Env) Detector { return &Office{} },
 		func(e *reads.Env) Detector { return &ChatLines{Reads: e} },
+		func(e *reads.Env) Detector { return &Replies{Reads: e, Put: func(push.Note) {}} },
 		func(e *reads.Env) Detector { return &Chat{Reads: e} }, // last: the chat pass test takes it from the end
 	} {
 		path := filepath.Join(t.TempDir(), "db.sqlite")
