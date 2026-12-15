@@ -225,25 +225,57 @@ func (l *Launcher) mayStartAccounts(agent string) []string {
 
 // StartsOn is whether the launch could choose an account for agent on node ("" is this machine), room aside: its pin or held account
 // when it has one, else any it may start on there (its vendor's, allowed, logged in there, not paused). A runner's starts and what
-// node.status says stops agents on a machine read it.
-func (l *Launcher) StartsOn(agent, node string) bool {
+// node.status says stops agents on a machine read it. With none, why is what keeps acct, the account nearest to starting there, from it;
+// both are "" when no account of its vendor is logged in there.
+func (l *Launcher) StartsOn(agent, node string) (ok bool, why, acct string) {
 	if node != "" && l.Ports.Devices == nil {
-		return false
+		return false, "", ""
 	}
 	m := l.machineAt(node)
 	if node == "" && l.Ports.OwnLogins != nil {
 		m.logins = l.Ports.OwnLogins()
 	}
 	if pin := l.heldTo(m, agent, ForTheDaemon); pin != "" {
-		return l.usableWhy(m, agent, pin) == ""
+		if out := l.usableWhy(m, agent, pin); out != "" {
+			return false, l.heldWhy(agent, pin, out), pin
+		}
+		return true, "", ""
 	}
 	vendor := l.Ports.Vendors.AgentVendor(agent)
 	for _, a := range l.mayStartOn(m, agent) { // usableWhy of each would ask mayStartOn again
 		if l.Ports.Vendors.AccountVendor(a) == vendor && !l.Ports.Usage.Read(a).Paused {
-			return true
+			return true, "", ""
 		}
 	}
-	return false
+	why, acct = l.nearest(m, agent, vendor)
+	return false, why, acct
+}
+
+// nearest is, of vendor's accounts logged in on m when agent may start on none, the one a person frees with the least, and what keeps agent
+// off it: paused, then its model's credits, then the workspace's rule, then being another person's.
+func (l *Launcher) nearest(m machine, agent, vendor string) (why, acct string) {
+	allowed, _ := l.accountsRule(agent)
+	refused, _ := l.modelRefused(agent)
+	others := l.othersAccounts(agent)
+	best := math.MaxInt
+	for _, a := range paths.ListAccounts(l.Home) {
+		if l.Ports.Vendors.AccountVendor(a) != vendor || !l.loggedInOn(m, a) {
+			continue
+		}
+		rank, out := 0, "Paused"
+		switch {
+		case others[a]:
+			rank, out = 3, "Another person's account"
+		case allowed != nil && !slices.Contains(allowed, a):
+			rank, out = 2, "Not in the workspace's accounts rule"
+		case refused[a]:
+			rank, out = 1, "No usage credits for the model"
+		}
+		if rank < best {
+			best, why, acct = rank, out+": "+l.Ports.Usage.Label(a), a
+		}
+	}
+	return why, acct
 }
 
 // loggedInOn is whether acct is logged in on m, the one machine of team.Logins a start asks: on a runner, its heartbeat names the login

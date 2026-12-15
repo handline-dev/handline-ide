@@ -90,8 +90,8 @@ type Registry struct {
 		Next(agent string) string
 	}
 	// StartsOn, when set, is whether agent has an account it may start on that is logged in on node: the launch's own answer, which
-	// placement and a wake read too. node is "" for this machine.
-	StartsOn func(agent, node string) bool
+	// placement and a wake read too. node is "" for this machine. With none, why is what keeps acct, the one nearest to it, from starting.
+	StartsOn func(agent, node string) (ok bool, why, acct string)
 	// OwnLogins, when set, is whether each account may start on this machine by its login, as last looked at with Own.
 	OwnLogins func() map[string]bool
 	// VendorOf, when set, is the vendor of agent's tool, whose login it starts on; nil takes each as the default one's.

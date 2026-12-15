@@ -16,18 +16,18 @@ func mixed(t *testing.T, p *Placer) []string {
 	t.Helper()
 	storetest.Exec(t, p.DB, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(2, 'plans', '/plans', 1, 'm0')")
 	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at, vendor) VALUES(2, 2, 'codie', 'p1', 1, 'codex')")
-	p.Reg.StartsOn = func(agent, node string) bool {
+	p.Reg.StartsOn = func(agent, node string) (bool, string, string) {
 		if node == "" {
-			return true
+			return true, "", ""
 		}
 		want := map[string]string{"a1": "", "a2": "codex"}[agent]
 		b, _, _ := p.Reg.Heard(node)
 		for _, a := range b.Accounts {
 			if a.Vendor == want && !a.LoginFailed {
-				return true
+				return true, "", ""
 			}
 		}
-		return false
+		return false, "", ""
 	}
 	return []string{"a1", "a2"}
 }
@@ -67,7 +67,7 @@ func TestBlockersAreWhatStopsEachAgentsStart(t *testing.T) {
 	beat(p, both)
 	blocks(t, "no login at all", p.Blockers("r1", all), Blocker{Kind: nodes.WhyLogin, Text: "No Claude login", Vendor: "claude", Agents: none, All: true})
 	beat(p, nil, claude, codex)
-	blocks(t, "no CLI at all", p.Blockers("r1", all), Blocker{Kind: BlockCLI, Text: "claude not installed", Agents: none, All: true})
+	blocks(t, "no CLI at all", p.Blockers("r1", all), Blocker{Kind: BlockCLI, Text: "claude not installed", Vendor: "claude", Agents: none, All: true})
 
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 2")
 	beat(p, both, codex)
@@ -97,9 +97,22 @@ func TestBlockersSayVersionAccountLoadMoveAndPush(t *testing.T) {
 		Blocker{Kind: BlockPush, Text: "Can't push to shop", Detail: "[rejected] (fetch first)", Agents: []string{}})
 
 	beat(p, both, claude, codex)
-	p.Reg.StartsOn = func(agent, _ string) bool { return agent != "a1" }
-	blocks(t, "logged in, but on no account of the agent's", p.Blockers("r1", all),
-		Blocker{Kind: nodes.WhyAccount, Text: "None of their accounts can start here", Agents: []string{"a1"}})
+	stops := map[string][2]string{"a1": {"Paused: Work", "k1"}}
+	p.Reg.StartsOn = func(agent, _ string) (bool, string, string) {
+		s, stopped := stops[agent]
+		return !stopped, s[0], s[1]
+	}
+	none := "None of their accounts can start here"
+	paused := Blocker{Kind: nodes.WhyAccount, Text: none, Detail: "Paused: Work", Account: "k1", Agents: []string{"a1"}}
+	blocks(t, "logged in, but on no account of the agent's", p.Blockers("r1", all), paused)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+	stops["a2"] = [2]string{"it is pinned to Own, which is paused", "c1"}
+	paused.All = true
+	blocks(t, "a row for each account", p.Blockers("r1", all), paused,
+		Blocker{Kind: nodes.WhyAccount, Text: none, Detail: "Pinned to Own, which is paused", Account: "c1", Agents: []string{"a2"}})
+	stops["a2"] = stops["a1"]
+	paused.Agents = []string{"a1", "a2"}
+	blocks(t, "one row for one account", p.Blockers("r1", all), paused)
 
 	p.Reg.StartsOn = nil
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
@@ -121,4 +134,17 @@ func TestTheRowThatStopsEveryAgentIsOfTheAgentsThere(t *testing.T) {
 	beat(p, both, refused)
 	blocks(t, "no Codex login for the agent there", p.Blockers("r1", all),
 		Blocker{Kind: nodes.WhyLogin, Text: "No Codex login", Vendor: "codex", Agents: []string{"a2"}, All: true})
+}
+
+// An agent with a session open is not stopped, so its reason, though more of the team have it, is not the row said to stop them all while
+// another agent is stopped there.
+func TestTheRowThatStopsEveryAgentStopsOneNow(t *testing.T) {
+	p, _, _ := rig(t)
+	all := append(mixed(t, p), "a3")
+	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at, vendor) VALUES(3, 2, 'cora', 'p1', 1, 'codex')")
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a2', 'IDLE', 1, 'r1:%1'), ('a3', 'IDLE', 1, 'r1:%2')")
+	beat(p, both)
+	blocks(t, "no login at all, the Codex agents running", p.Blockers("r1", all),
+		Blocker{Kind: nodes.WhyLogin, Text: "No Claude login", Vendor: "claude", Agents: []string{"a1"}, All: true})
 }

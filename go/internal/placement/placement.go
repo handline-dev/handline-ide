@@ -288,7 +288,7 @@ func (p *Placer) lacking(node string, n need, b runner.Beat, heard bool) nodes.W
 		return nodes.Why{Kind: nodes.WhyVersion, Text: why}
 	}
 	if !slices.Contains(b.Has.CLIs, n.cli) {
-		return nodes.Why{Kind: BlockCLI, Text: n.cli + notInstalled}
+		return nodes.Why{Kind: BlockCLI, Text: n.cli + notInstalled, Vendor: n.cli}
 	}
 	if n.anyLogin {
 		return nodes.Why{}
