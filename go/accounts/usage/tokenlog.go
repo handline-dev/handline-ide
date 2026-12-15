@@ -19,8 +19,8 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 )
 
-// What each API call spent, per account, kept beside the percentages: one token_calls row per call, read
-// from the conversation logs under the account's own .claude/projects - never anything else under the account directory. Nothing in
+// What each API call spent, per account, kept beside the percentages: one token_calls row per call, read from the conversation logs
+// under the account's own .claude/projects, or a codex account's sessions - never anything else under the account directory. Nothing in
 // the picking rules reads these rows.
 
 const (
@@ -203,20 +203,25 @@ func (e *Env) SaveCalls(q db.Q, acct, node string, calls []Call) error {
 	return saveCalls(q, acct, node, calls, ch.At)
 }
 
-// NewCalls is what the account's transcripts gained since the read positions kept (by file, relative to its projects tree), up to
-// budget bytes, and the positions after it; ok is false for an account with no Claude transcripts here. It needs no board: a runner
-// reads its own accounts with it and keeps the positions itself. A file is read from where it stopped, and only up to its last whole
-// line. Only regular files are read: a link is not followed out of the projects tree. The position of a file that is gone is dropped,
-// unless part of the tree could not be read.
+// NewCalls is what the account's transcripts gained since the read positions kept (by file, relative to its tree: a Claude account's
+// projects, a codex account's sessions), up to budget bytes, and the positions after it; ok is false for an account with no transcripts
+// here. It needs no board: a runner reads its own accounts with it and keeps the positions itself. A file is read from where it stopped,
+// and only up to its last whole line. Only regular files are read: a link is not followed out of the tree. The position of a file that
+// is gone is dropped, unless part of the tree could not be read.
 func (e *Env) NewCalls(acct string, kept map[string]any, budget int) (calls []Call, moved map[string]any, ok bool) {
-	if team.AccountVendor(e.Home, acct) != team.DefaultVendor {
+	sub, parse := "projects", claudeCalls
+	switch team.AccountVendor(e.Home, acct) {
+	case team.DefaultVendor:
+	case "codex":
+		sub, parse = "sessions", codexCalls
+	default:
 		return nil, kept, false
 	}
 	dir, err := team.AccountConfigDir(e.Home, acct)
 	if err != nil {
 		return nil, kept, false
 	}
-	root := filepath.Join(dir, "projects")
+	root := filepath.Join(dir, sub)
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return nil, kept, false
 	}
@@ -277,14 +282,21 @@ func (e *Env) NewCalls(acct string, kept map[string]any, budget int) (calls []Ca
 			continue
 		}
 		budget -= end
-		for _, line := range bytes.Split(chunk[:end], []byte("\n")) {
-			if c, ok := ParseCall(line); ok {
-				calls = append(calls, c)
-			}
-		}
+		calls = append(calls, parse(t.path, chunk[:end])...)
 		moved[t.key] = t.done + int64(end)
 	}
 	return calls, moved, true
+}
+
+// claudeCalls are the calls whole lines of a Claude Code transcript carry.
+func claudeCalls(_ string, lines []byte) []Call {
+	var calls []Call
+	for _, line := range bytes.Split(lines, []byte("\n")) {
+		if c, ok := ParseCall(line); ok {
+			calls = append(calls, c)
+		}
+	}
+	return calls
 }
 
 // readWhole reads up to budget bytes of the file from off and answers them with the length of the whole lines among them. A record

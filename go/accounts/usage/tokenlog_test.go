@@ -218,3 +218,57 @@ func TestACopiedTranscriptReadByASecondAccountFilesNothingNew(t *testing.T) {
 		t.Fatalf("rows %d account %s out %d", rows, acct, out)
 	}
 }
+
+// codexRollout is what codex 0.174 wrote for two responses, cut to what is read: the session's first line, each response's
+// token_usage_record, and the token_count event after the first, which repeats its usage.
+const codexRollout = `{"timestamp":"2026-12-12T14:29:32.000Z","type":"session_meta","payload":{"id":"cx1","session_id":"cx1","cwd":"/w/cx","cli_version":"0.174.0-alpha.17"}}
+{"timestamp":"2026-12-12T14:29:37.212Z","type":"token_usage_record","payload":{"session_id":"cx1","response_id":"resp_1","model":"gpt-6-luna","usage":{"input_tokens":14882,"cached_input_tokens":10624,"cache_write_input_tokens":0,"output_tokens":78,"reasoning_output_tokens":0,"total_tokens":14960}}}
+{"timestamp":"2026-12-12T14:29:37.609Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":14882,"cached_input_tokens":10624,"output_tokens":78}}}}
+{"timestamp":"2026-12-12T14:29:40.149Z","type":"token_usage_record","payload":{"session_id":"cx1","response_id":"resp_2","model":"gpt-6-luna","usage":{"input_tokens":15431,"cached_input_tokens":14720,"cache_write_input_tokens":100,"output_tokens":102,"reasoning_output_tokens":27,"total_tokens":15533}}}
+`
+
+// A codex account's rollouts are read from its sessions tree, one call per response: cached input is a cache read, reasoning a part
+// of the output, and the folder is the session's.
+func TestIngestReadsACodexAccountsRollouts(t *testing.T) {
+	e, q, _ := burnEnv(t)
+	e.Now = func() float64 { return float64(time.Now().Unix()) }
+	acct := teamtest.AccountDir(t, e.Home, "cx")
+	if err := os.MkdirAll(acct, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(acct, "vendor"), []byte("codex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	day := filepath.Join(acct, ".codex", "sessions", "2026", "12", "12")
+	if err := os.MkdirAll(day, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(day, "rollout-2026-12-12T23-29-32-cx1.jsonl")
+	if err := os.WriteFile(f, []byte(codexRollout), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.IngestTokens(q, "cx", BytesPerTick); err != nil || n != 2 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if tot, _ := TokenTotals(q, "cx", 0, 1<<40); tot != (Tokens{Inp: 4258 + 611, CC: 100, CR: 10624 + 14720, Out: 78 + 102, Thinking: 27}) {
+		t.Fatalf("%+v", tot)
+	}
+	var cwd, model string
+	if err := q.QueryRow("SELECT cwd, model FROM token_calls WHERE req = 'resp_2' AND session = 'cx1'").Scan(&cwd, &model); err != nil ||
+		cwd != "/w/cx" || model != "gpt-6-luna" {
+		t.Fatalf("%q %q %v", cwd, model, err)
+	}
+	if n, _ := e.IngestTokens(q, "cx", BytesPerTick); n != 0 {
+		t.Fatalf("nothing new: %d", n)
+	}
+	for name, line := range map[string]string{
+		"no response": `{"timestamp":"2026-12-12T14:29:37.212Z","type":"token_usage_record","payload":{"session_id":"s","model":"m","usage":{}}}`,
+		"no usage":    `{"timestamp":"2026-12-12T14:29:37.212Z","type":"token_usage_record","payload":{"session_id":"s","response_id":"r","model":"m"}}`,
+		"no stamp":    `{"type":"token_usage_record","payload":{"session_id":"s","response_id":"r","model":"m","usage":{}}}`,
+		"not record":  `{"timestamp":"2026-12-12T14:29:37.212Z","type":"event_msg","payload":{"type":"token_usage_record"}}`,
+	} {
+		if _, ok := ParseCodexCall([]byte(line), ""); ok {
+			t.Errorf("%s was taken for a call", name)
+		}
+	}
+}
