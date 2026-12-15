@@ -53,6 +53,15 @@ SHEETS = {
 SWEATER = [(86, 141, 164), (63, 107, 131), (43, 77, 98), (31, 52, 64)]
 TROUSERS = [(72, 72, 72), (54, 54, 54), (34, 34, 35)]
 SKIN = [(253, 210, 161), (213, 153, 97)]
+# The shoes' colours, the same on everyone.
+SHOES = {(92, 61, 40), (61, 38, 22), (38, 25, 17)}
+# A head's own colours a person's take the place of: its skin, light to dark, and its eyes, brows and mouth lines, dark to light (people.json's
+# `features`, in this order).
+FACE = [*SKIN, (157, 100, 75)]
+FEATURES = [(58, 37, 29), (95, 60, 45), (121, 71, 47)]
+# On a skin darker than DIM (luma), the features are INK and the skin's darkest shade, the mouth's, is DEEPER times itself, or they sink
+# into the face.
+DIM, INK, DEEPER = 115, (26, 16, 14), 0.72
 
 
 def squat(cell, neck):
@@ -97,10 +106,27 @@ def column(body, tops, col):
     return cell, tops[col]
 
 
+def hanging(cell, waist):
+    """What hangs below a body's waist besides its legs (a bag, an apron, a coat's skirts), with the outline round it, else clear."""
+    ramps = SHOES.union(SWEATER, TROUSERS, SKIN)
+    drawn, dark = cell[:, :, 3] > 0, cell[:, :, :3].sum(axis=2) <= 9
+    own = np.array([[tuple(int(v) for v in p[:3]) not in ramps for p in row] for row in cell]) & drawn & ~dark
+    own[:waist] = False
+    near = np.pad(own, 1)
+    near = np.any([np.roll(near, (y, x), (0, 1)) for y in (-1, 0, 1) for x in (-1, 0, 1)], axis=0)[1:-1, 1:-1]
+    near[:waist] = False
+    out = cell.copy()
+    out[~(own | near & drawn & dark)] = 0
+    return out
+
+
 def on_chair(body, col):
-    """Body column `col` seated on a chair toward us: its upper body over the chair's legs."""
-    legs = body[:, BW * LEGS:BW * LEGS + BW]
-    return np.concatenate([body[:WAIST[col], BW * col:BW * col + BW], legs[:last_row(legs) + 1]])
+    """Body column `col` seated on a chair toward us: its upper body over the chair's legs, what hangs from it over them."""
+    cell, legs = body[:, BW * col:BW * col + BW], body[:, BW * LEGS:BW * LEGS + BW]
+    out = np.concatenate([cell[:WAIST[col]], legs[:last_row(legs) + 1]])
+    hung = hanging(cell, WAIST[col])[:out.shape[0]]
+    out[:hung.shape[0]] = over(out[:hung.shape[0]], hung)
+    return out
 
 
 def frame(body, tops, col, chair):
@@ -126,16 +152,28 @@ def worn(cell, hy, cover, head, face):
 
 def ramp(gen, colour):
     """`colour` shaded as `gen` is from its first, by brightness."""
-    luma = lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
     return [tuple(int(min(255, round(v * luma(g) / luma(gen[0])))) for v in colour) for g in gen]
 
 
-def skin(head):
-    """The face's own skin, the colour most of the middle of the head toward us is, and its shade as the body's hands shade theirs."""
-    cell = head[30:40, 16:32]
-    px = [tuple(int(v) for v in p[:3]) for p in cell[cell[:, :, 3] > 0]]
-    light = max(set(p for p in px if sum(p) > 150 and p[0] >= p[2]), key=px.count)
-    return [light, tuple(int(round(v * s / l)) for v, s, l in zip(light, SKIN[1], SKIN[0]))]
+def luma(c):
+    return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+
+
+def skinned(colour):
+    """A skin of colour `colour`, shaded as FACE is; its first two are the hands' SKIN."""
+    return [tuple(int(round(v * s / l)) for v, s, l in zip(colour, shade, FACE[0])) for shade in FACE]
+
+
+def faced(head, colour, features):
+    """`head` in skin `colour`, its eyes and lines in `features`' colours."""
+    tones = skinned(colour)
+    if luma(colour) < DIM:
+        tones[2] = tuple(int(v * DEEPER) for v in tones[2])
+        features = [INK] * len(features)
+    out = head.copy()
+    for own, theirs in [*zip(FACE, tones), *zip(FEATURES, features)]:
+        out[(head[:, :, :3] == own).all(axis=2) & (head[:, :, 3] > 0), :3] = theirs
+    return out
 
 
 def swaps(body, theirs):
@@ -156,7 +194,8 @@ def hexed(c):
 def main():
     meta = json.load(open(os.path.join(HERE, 'people.json')))
     body = np.array(Image.open(os.path.join(HERE, 'body.png')).convert('RGBA'))
-    heads = {k: np.array(Image.open(os.path.join(HERE, f'{k}-head.png')).convert('RGBA')) for k in meta['order']}
+    heads = {k: faced(np.array(Image.open(os.path.join(HERE, f'{k}-head.png')).convert('RGBA')), who['skin'], who['features'])
+             for k, who in meta['people'].items()}
     out = os.path.join(WEB, 'public', 'town', 'agents')
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, 'body'))
@@ -165,7 +204,7 @@ def main():
     for k in kinds:
         os.makedirs(os.path.join(out, 'body', k))
     for k in meta['order']:
-        shutil.copyfile(os.path.join(HERE, f'{k}-head.png'), os.path.join(out, 'heads', f'{k}.png'))
+        Image.fromarray(heads[k]).save(os.path.join(out, 'heads', f'{k}.png'), optimize=True)
     placing, figures = [], {name: [] for name in SHEETS}
     for name, (cells, right) in SHEETS.items():
         frames = [(col, face, *frame(body, meta['tops'], col, chair=name == 'chair-front')) for col, face in cells]
@@ -188,7 +227,7 @@ def main():
         ys, xs = np.nonzero(placed(heads[k][:, :HW], hy)[:, :, 3])
         boxes.append(f'[{xs.min()}, {ys.min()}, {xs.max() + 1}, {ys.max() + 1}]')
         who = meta['people'][k]
-        people.append(f"  {{ head: '{k}', top: '{who['sweater']}', bottom: '{who['trousers']}', skin: {swaps(SKIN, skin(heads[k]))} }},")
+        people.append(f"  {{ head: '{k}', top: '{who['sweater']}', bottom: '{who['trousers']}', skin: {swaps(SKIN, skinned(who['skin']))} }},")
     rows = '\n'.join(f"  '{name}': [{', '.join(f)}]," for name, f in figures.items())
     with open(os.path.join(WEB, 'src', 'town', 'figures.gen.ts'), 'w') as gen:
         gen.write(
