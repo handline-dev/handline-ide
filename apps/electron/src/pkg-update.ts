@@ -352,9 +352,10 @@ export class SelfUpdater implements PkgUpdater {
     this.going = true;
     this.goingTo = offered.version;
     try {
-      const say = (step: string, f: number) => this.flow.preparing(step, f);
+      const about = { version: offered.version, page: releasePage(offered.base ?? this.base()) };
+      const say = (step: string, f: number) => this.flow.preparing(step, f, about);
       const { staged } = (await this.ahead.take(offered, say)) ?? (await this.prepare(offered, say));
-      this.flow.preparing('Restarting', 1);
+      say('Restarting', 1);
       await this.ports.swapAndRestart(staged);
     } catch (e) {
       this.going = false;

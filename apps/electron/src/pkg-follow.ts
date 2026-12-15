@@ -170,8 +170,10 @@ export class Follow {
   /** While the master gets there first, the update shows as under way here. */
   private showGoal(): void {
     const { flow } = this.o;
-    if (this.installing || flow.view.phase === 'failed' || (flow.view.phase === 'preparing' && flow.view.step === MASTER_STEP)) return;
-    flow.preparing(MASTER_STEP, 0);
+    const { phase, step, version } = flow.view;
+    const shown = phase === 'preparing' && step === MASTER_STEP && version === this.goal;
+    if (this.installing || phase === 'failed' || shown) return;
+    flow.preparing(MASTER_STEP, 0, { version: this.goal, page: this.o.page(this.goal) });
     flow.chained('master');
   }
 

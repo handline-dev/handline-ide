@@ -12,7 +12,7 @@ export interface UpdateView {
   reason: string;
   /** Failed only: 'move' when the app must move to Applications first; its retry moves it. */
   fix?: 'move';
-  /** The version an offered update installs, '' when none is offered or the source does not say. */
+  /** The version an offered or running update installs, '' when there is none or the source does not say. */
   version: string;
   /** What the offered update changes, newest first; empty when the source does not say. */
   notes: string[];
@@ -139,7 +139,9 @@ export class UpdateFlow {
     this.failures = 0;
     if (this.view.phase !== 'idle') this.set({ phase: 'idle', step: '', fraction: 0, reason: '' });
   }
-  preparing(step: string, fraction: number): void {
+  /** `version` is what is being installed and `page` where its changes are, for an update that was not offered here first; a build has none. */
+  preparing(step: string, fraction: number, { version = '', page = '' }: { version?: string; page?: string } = {}): void {
+    if (version && version !== this.view.version) this.view = { ...this.view, version, notes: [], page };
     this.set({ phase: 'preparing', step, fraction, reason: '' });
   }
   /** The update can be installed: the restart button runs `restart`, which installs `version`; `notes` say what it changes. */

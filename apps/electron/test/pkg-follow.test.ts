@@ -132,6 +132,24 @@ test("a lent Mac's app offers the master's release, never its channel's newest, 
   assert.equal(same.flow.view.phase, 'idle', 'no master asks: its own channel offers again');
 });
 
+test('an update that was never offered here names its version and page while it runs, however it began', async () => {
+  const pressed = follower(); // Update all on another machine
+  const master = ask('0.1.40');
+  pressed.f.take(during(master, '0.1.48'));
+  const shown = () => [pressed.flow.view.phase, pressed.flow.view.version, pressed.flow.view.page, pressed.flow.view.chain];
+  assert.deepEqual(shown(), ['preparing', '0.1.48', 'page of 0.1.48', 'master']);
+  pressed.f.take(during(master, '0.1.49'));
+  assert.deepEqual(shown(), ['preparing', '0.1.49', 'page of 0.1.49', 'master']);
+  const asked = updater(); // the master has this Mac install
+  await asked.u.installVersion('0.1.44');
+  await tick();
+  assert.deepEqual([asked.flow.view.phase, asked.flow.view.version], ['preparing', '0.1.44']);
+  const looked = updater(); // Settings, Updates
+  await looked.u.lookNow();
+  await tick();
+  assert.deepEqual([looked.flow.view.phase, looked.flow.view.version], ['preparing', '0.1.50']);
+});
+
 test("an Update on a lent Mac asks the master first, and installs the master's version once the master runs it", async () => {
   const { f, flow, installs, asked } = follower();
   f.take(ask('0.1.40', '', '0.1.48'));

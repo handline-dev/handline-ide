@@ -65,7 +65,8 @@ export function UpdateRow({ u, share }: { u: ShellUpdate; share: number | undefi
   const master = useMasterName().name || 'the master';
   const { busy: acting, act } = useUpdateAct();
   const ready = updateReady(u);
-  if (!u.version) return <BuildRow u={u} act={act} acting={acting} ready={ready} />;
+  // An app outside Applications has one thing to do first: its row says so, with Move.
+  if (!u.version || u.fix) return <BuildRow u={u} act={act} acting={acting} ready={ready} />;
   const busy = u.phase === 'preparing';
   const failed = u.phase === 'failed';
   const offer = u.downloaded ? 'Restart to update' : 'Update';
