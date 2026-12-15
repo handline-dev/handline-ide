@@ -1,5 +1,5 @@
-// The installed app's own update: reads its channel's update file for its architecture and the notes on the channel's newest release,
-// offers a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
+// The installed app's own update: reads its channel's update file for its architecture on the channel's newest release, offers
+// a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
 // electron-updater can replace it once there is a Developer ID (Squirrel.Mac refuses an ad-hoc signed update).
 import type { UpdateLooked } from '@handline/app-core/shared';
 import { Ahead } from '#src/pkg-ahead.ts';
@@ -90,30 +90,7 @@ export interface PkgPorts {
   swapAndRestart(staged: string): Promise<void>;
 }
 
-/** Beside the yml on each release: what each build changed, newest first ({ builds: [{ version, notes: [...] }] }), written by the release workflow. */
-export const NOTES_FILE = 'release-notes.json';
-
-/** What updating from `current` to `next` changes: the notes of every build after `current` up to `next`, newest first. On a channel the person
- * switched to the versions are not ordered with the running one's, so only `next`'s own notes are told. Empty when the file says nothing usable. */
-export function notesBetween(json: string, { current, next, switched }: { current: string; next: string; switched: boolean }): string[] {
-  let builds: unknown;
-  try {
-    builds = (JSON.parse(json) as { builds?: unknown }).builds;
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(builds)) return [];
-  const out: string[] = [];
-  for (const b of builds as { version?: unknown; notes?: unknown }[]) {
-    const v = typeof b?.version === 'string' ? b.version : '';
-    const take = switched ? v === next : v && isNewer(v, current) && !isNewer(v, next);
-    if (take && Array.isArray(b.notes))
-      for (const n of b.notes) if (typeof n === 'string' && n.trim() !== '' && !out.includes(n)) out.push(n);
-  }
-  return out;
-}
-
-/** Offers a newer build when the app is idle, with what it changes; the check reads only the yml and the notes. Nothing is downloaded until the
+/** Offers a newer build when the app is idle, with a link to what it changes; the check reads only the yml. Nothing is downloaded until the
  * person presses the button: then it is downloaded, checked, unpacked, swapped in and started, in one go. With `ahead` on (Settings), what can be done before the restart is done as soon as a release is found,
  * offered or not: the press only swaps and starts. */
 export class SelfUpdater implements PkgUpdater {
@@ -277,7 +254,7 @@ export class SelfUpdater implements PkgUpdater {
       if (auto) return await this.install(latest);
       this.ahead.start(latest);
       if (latest.version === this.flow.readyVersion || !(await this.ports.idle())) return; // owed: the next check offers again
-      await this.offer(latest);
+      this.offer(latest);
     } catch {
       /* offline, or the release is being replaced: the next check tries again */
     } finally {
@@ -299,22 +276,11 @@ export class SelfUpdater implements PkgUpdater {
     return this.switched() ? latest.version !== current : isNewer(latest.version, current);
   }
 
-  /** The notes are told when they can be read; an update with none is still offered. */
-  private async offer(latest: Latest): Promise<void> {
-    let notes: string[] = [];
-    try {
-      notes = notesBetween(await this.ports.text(`${this.base()}/${NOTES_FILE}`), {
-        current: this.ports.current(),
-        next: latest.version,
-        switched: this.switched(),
-      });
-    } catch {
-      /* a release from before the notes, or offline between the two reads */
-    }
-    if (this.going) return; // pressed while the notes were read: the install's own view stands
+  private offer(latest: Latest): void {
+    if (this.going) return; // pressed while the check read: the install's own view stands
     this.offered = latest;
     const restart = () => void (this.press ? this.pressed(latest) : this.install(latest));
-    this.flow.ready({ restart, version: latest.version, notes, page: releasePage(this.base()) });
+    this.flow.ready({ restart, version: latest.version, page: releasePage(this.base()) });
   }
 
   /** The offered update's button: the master's cluster update when it takes it, else this app alone. */

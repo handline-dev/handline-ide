@@ -1,6 +1,6 @@
 # The Mac app on GitHub Releases: every build is its own release, tagged v0.1.N at its commit, with an Apple silicon and an Intel dmg and zip, the
 # update file each architecture's app reads under its channel's name (canary-mac.yml and canary-x64-mac.yml, nightly-..., latest-... for Stable), and
-# release-notes.json, what each build on the channel changed (tools/release_notes.py), which the app shows before it updates.
+# release-notes.json, what each build on the channel changed (tools/release_notes.py), which the release's text is made from and older installed apps read.
 # N is one above the highest v0.1.* tag, so it never goes back. Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
 #   a push to main builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual

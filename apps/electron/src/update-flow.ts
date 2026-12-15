@@ -14,8 +14,6 @@ export interface UpdateView {
   fix?: 'move';
   /** The version an offered update installs, '' when none is offered or the source does not say. */
   version: string;
-  /** What the offered update changes, newest first; empty when the source does not say. */
-  notes: string[];
   /** Where GitHub shows what the offered update changes: its release, else the commits it brings; '' when the source has neither. */
   page: string;
   /** The offered update is downloaded: its restart installs it at once. */
@@ -60,7 +58,7 @@ export const RETRY_MS = 10 * 60_000;
 export const RETRY_MAX_MS = 60 * 60_000;
 
 export class UpdateFlow {
-  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [], page: '', downloaded: false, updated: '' };
+  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', page: '', downloaded: false, updated: '' };
   /** The version a ready (or put-off) update installs, '' when none is or the updater does not say. */
   readyVersion = '';
   private gotVersion = '';
@@ -93,13 +91,10 @@ export class UpdateFlow {
     this.listeners.push(f);
   }
   /** The offer stays on the view while it is being installed or failed, so what it changes can still be read. */
-  private set(view: Omit<UpdateView, 'version' | 'notes' | 'page' | 'downloaded' | 'chain' | 'updated'>): void {
+  private set(view: Omit<UpdateView, 'version' | 'page' | 'downloaded' | 'chain' | 'updated'>): void {
     this.cancelRetry();
     if (view.phase !== 'ready' && view.phase !== 'later') this.readyVersion = '';
-    const offer =
-      view.phase === 'idle'
-        ? { version: '', notes: [], page: '' }
-        : { version: this.view.version, notes: this.view.notes, page: this.view.page };
+    const offer = view.phase === 'idle' ? { version: '', page: '' } : { version: this.view.version, page: this.view.page };
     const next = { ...offer, ...view };
     const chain = view.phase === 'idle' ? undefined : this.view.chain;
     this.view = { ...next, downloaded: this.got(next.version), chain, updated: this.view.updated };
@@ -142,23 +137,13 @@ export class UpdateFlow {
   preparing(step: string, fraction: number): void {
     this.set({ phase: 'preparing', step, fraction, reason: '' });
   }
-  /** The update can be installed: the restart button runs `restart`, which installs `version`; `notes` say what it changes. */
-  ready({
-    restart,
-    version = '',
-    notes = [],
-    page = '',
-  }: {
-    restart: () => void;
-    version?: string;
-    notes?: string[];
-    page?: string;
-  }): void {
+  /** The update can be installed: the restart button runs `restart`, which installs `version`; `page` shows what it changes. */
+  ready({ restart, version = '', page = '' }: { restart: () => void; version?: string; page?: string }): void {
     if (version && version === this.skipped) return this.idle();
     this.failures = 0;
     this.restartFn = restart;
     this.readyVersion = version;
-    this.view = { ...this.view, version, notes, page };
+    this.view = { ...this.view, version, page };
     this.set({ phase: 'ready', step: '', fraction: 0, reason: '' });
   }
   /** Try again runs `retry`. The timer runs `again`, `retry` by default: a source whose Try again restarts the app gives one that only checks again. */

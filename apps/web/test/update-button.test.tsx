@@ -12,7 +12,6 @@ const view = (phase: ShellUpdate['phase'], over: Partial<ShellUpdate> = {}): She
   fraction: 0,
   reason: '',
   version: '',
-  notes: [],
   downloaded: false,
   ...over,
 });
@@ -81,10 +80,9 @@ test('while it builds the row shows the step; a failure offers Try again; idle h
 test('a ready update names no version and links its changes; the version shows while it installs', () => {
   const s = fakeShell();
   const page = 'https://github.com/o/r/releases/tag/v0.1.9';
-  s.send(view('ready', { version: '0.1.9', page, notes: ['a note'] }));
+  s.send(view('ready', { version: '0.1.9', page }));
   expect(box.querySelector('h2')?.textContent).toBe('Update ready');
   expect(box.textContent).not.toContain('0.1.9');
-  expect(box.textContent).not.toContain('a note');
   expect(box.querySelector('a')?.getAttribute('href')).toBe(page);
   s.send(view('ready', { version: '0.1.9' }));
   expect(box.querySelector('a')).toBeNull();

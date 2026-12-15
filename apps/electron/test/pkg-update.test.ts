@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isNewer, misplaced, moveAtStart, notesBetween, parseLatest, releasePage, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import { isNewer, misplaced, moveAtStart, parseLatest, releasePage, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { leftovers, STAGING, swapBundle } from '#src/swap.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
@@ -118,12 +118,12 @@ test('right after a move the update goes in at once, with no second press', asyn
   assert.deepEqual(r.calls.slice(-1), ['swap /stage/Handline.app']);
 });
 
-test('the check reads only the yml and the notes; the button downloads, checks, unpacks, swaps and restarts', async () => {
+test('the check reads only the yml; the button downloads, checks, unpacks, swaps and restarts', async () => {
   const r = rig();
   const phases: string[] = [];
   r.flow.onChange(() => phases.push(`${r.flow.view.phase}:${r.flow.view.step}`));
   await r.u.check();
-  assert.deepEqual(r.calls, ['text https://example.org/dl/latest-mac.yml', 'text https://example.org/dl/release-notes.json']);
+  assert.deepEqual(r.calls, ['text https://example.org/dl/latest-mac.yml']);
   assert.equal(r.flow.view.phase, 'ready');
   assert.equal(r.flow.view.version, '0.1.42');
   await r.u.check(); // offered already: nothing is downloaded
@@ -136,64 +136,6 @@ test('the check reads only the yml and the notes; the button downloads, checks, 
     'swap /stage/Handline.app',
   ]);
   assert.ok(phases.includes('preparing:Downloading') && phases.includes('preparing:Checking'));
-});
-
-test('the notes of every build after the running one up to the offered one are told, newest first', async () => {
-  const notes = JSON.stringify({
-    builds: [
-      { version: '0.1.43', notes: ['too new'] },
-      { version: '0.1.42', notes: ['Chat scrolls to the end'] },
-      { version: '0.1.41', notes: ['Fixes a crash'] },
-      { version: '0.1.40', notes: ['already running'] },
-    ],
-  });
-  const calls: string[] = [];
-  const ports = { ...rigPorts({ current: '0.1.40' }, calls), text: async (url: string) => (url.endsWith('.json') ? notes : YML) };
-  const flow = new UpdateFlow();
-  await new SelfUpdater({
-    ports,
-    flow,
-    where: () => ({ channel: 'https://e.org', switched: false }),
-    find: async (base) => ({ base, file: 'latest-mac.yml' }),
-  }).check();
-  assert.deepEqual(flow.view.notes, ['Chat scrolls to the end', 'Fixes a crash']);
-  flow.act('restart');
-  flow.preparing('Downloading', 0.5);
-  assert.deepEqual(flow.view.notes, ['Chat scrolls to the end', 'Fixes a crash'], 'the notes stay while it installs');
-});
-
-test('notes a release does not have, or cannot be read, still offer the update with none', async () => {
-  for (const notes of ['', 'not json', '{"builds":3}']) {
-    const ports = { ...rigPorts(), text: async (url: string) => (url.endsWith('.json') ? notes : YML) };
-    const flow = new UpdateFlow();
-    await new SelfUpdater({
-      ports,
-      flow,
-      where: () => ({ channel: 'https://e.org', switched: false }),
-      find: async (base) => ({ base, file: 'latest-mac.yml' }),
-    }).check();
-    assert.deepEqual([flow.view.phase, flow.view.notes], ['ready', []]);
-  }
-  const gone = { ...rigPorts(), text: async (url: string) => (url.endsWith('.json') ? Promise.reject(new Error('404')) : YML) };
-  const flow = new UpdateFlow();
-  await new SelfUpdater({
-    ports: gone,
-    flow,
-    where: () => ({ channel: 'https://e.org', switched: false }),
-    find: async (base) => ({ base, file: 'latest-mac.yml' }),
-  }).check();
-  assert.equal(flow.view.phase, 'ready');
-});
-
-test('notes on a switched channel are the offered build’s own', () => {
-  const json = JSON.stringify({
-    builds: [
-      { version: '0.1.30', notes: ['own'] },
-      { version: '0.1.29', notes: ['older'] },
-    ],
-  });
-  assert.deepEqual(notesBetween(json, { current: '0.1.50', next: '0.1.30', switched: true }), ['own']);
-  assert.deepEqual(notesBetween(json, { current: '0.1.50', next: '0.1.30', switched: false }), []);
 });
 
 test('the button pressed twice installs once; after a failure Try again installs again, and the timer only offers again', async () => {

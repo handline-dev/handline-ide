@@ -94,13 +94,13 @@ test('skip keeps the offered version, goes idle, and that version is not offered
   const kept: string[] = [];
   f.skipping('', (v) => kept.push(v));
   f.act('skip'); // nothing offered: nothing to skip
-  f.ready({ restart: () => undefined, version: '0.42.0', notes: ['a'] });
+  f.ready({ restart: () => undefined, version: '0.42.0' });
   f.act('skip');
   assert.deepEqual(kept, ['0.42.0']);
   assert.equal(f.view.phase, 'idle');
-  f.ready({ restart: () => undefined, version: '0.42.0', notes: ['a'] });
+  f.ready({ restart: () => undefined, version: '0.42.0' });
   assert.equal(f.view.phase, 'idle');
-  f.ready({ restart: () => undefined, version: '0.43.0', notes: ['b'] });
+  f.ready({ restart: () => undefined, version: '0.43.0' });
   assert.equal(f.view.phase, 'ready');
   assert.equal(f.view.version, '0.43.0');
 });
