@@ -70,15 +70,25 @@ export function StatusRow() {
         <button
           type="button"
           {...usage}
-          title={wait ? wait.text : s.weekLeft === null ? undefined : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
+          title={
+            wait
+              ? wait.text
+              : s.weekShort
+                ? 'At this rate the week runs out before it resets' // copy-ok: the hover says what "Runs short" means
+                : s.weekLeft === null
+                  ? undefined
+                  : `All accounts · Week ${shownLeft(s.weekLeft)}% left`
+          }
           className={`flex items-center gap-1 tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning' : ''}`}
         >
           <Gauge size={14} />
           {wait
             ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
-            : s.weekLeft === null || pace === null
-              ? 'Usage'
-              : `Usage · ${pace}`}
+            : s.weekShort
+              ? 'Usage · Runs short'
+              : s.weekLeft === null || pace === null
+                ? 'Usage'
+                : `Usage · ${pace}`}
         </button>
       </span>
       <BackgroundButton bar={bar} />
