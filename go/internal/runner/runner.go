@@ -144,7 +144,7 @@ type Runner struct {
 	runLogout   func(argv []string, env map[string]string) int // a test's stand-in for the vendor's logout (team.RunLogout)
 	pushers     map[string]*pusher                             // a worktree's push running now
 	sessionless map[string]time.Time                           // by agent with a device booted here, when a sweep first saw it with no session here
-	pushFail    map[string]string                              // by repo: git's reason its last push failed; none once a push to it goes through
+	pushFail    map[string]pushFailure                         // by worktree folder: its last push that failed; none once a push of its repo goes through
 	folders     []string                                       // the folders of the workspaces on this machine, as the master's last heartbeat answer listed them
 	originsRead struct {                                       // origins of folders as last read (originsNow): the list read, what it said, when
 		of  []string
@@ -192,6 +192,9 @@ type session struct {
 	// GitHub is the GitHub folder here its launch named as its gh's (GH_CONFIG_DIR), which its worktree is pushed as; "" for this
 	// machine's own git.
 	GitHub string `json:"github,omitempty"`
+	// Person is who its agent works for, by key, whose GitHub connected here after its launch its worktree is pushed as; "" when its
+	// launch named none.
+	Person string `json:"person,omitempty"`
 }
 
 // Client is the client a runner's hello names on its link: the master takes only that connection for the runner's link.
@@ -242,7 +245,7 @@ func Start(cfg Config) (*Runner, error) {
 		return nil, fmt.Errorf("hooks: %w", err)
 	}
 	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
-		pushers: map[string]*pusher{}, pushFail: map[string]string{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
+		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
@@ -997,7 +1000,7 @@ func (r *Runner) respawn(handle string) (any, error) {
 		delete(r.sessions, agent)
 		return nil, errors.Join(fmt.Errorf("the new shell of %s could not be recorded, so its terminal is closed", agent), r.save())
 	}
-	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder, GitHub: s.GitHub}
+	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder, GitHub: s.GitHub, Person: s.Person}
 	return map[string]any{"accepted": true}, r.save()
 }
 
@@ -1050,6 +1053,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	s, ok := r.sessions[agent]
 	if ok {
 		s.Agent, s.Memory, s.GitHub = dir, memory, githubDir(r.cfg.Home, got["env"])
+		s.Person, _ = got["person"].(string)
 		r.sessions[agent] = s
 		err = r.save()
 	}

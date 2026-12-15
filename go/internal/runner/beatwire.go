@@ -39,10 +39,13 @@ type Beat struct {
 	GitHub []BeatGitHub `json:"github,omitempty"`
 }
 
-// PushFailure is a repo a push to failed: its name and git's one-line reason.
+// PushFailure is a repo a push to failed: its name and git's one-line reason. ConnectGitHub is the person, by key, whose GitHub
+// connected on this machine would clear it, "" when that changes nothing.
 type PushFailure struct {
 	Repo   string `json:"repo"`
 	Reason string `json:"reason"`
+
+	ConnectGitHub string `json:"connect_github,omitempty"`
 }
 
 // Door is an address a master serves (host:port) and its certificate's fingerprint, "" for a plain door.

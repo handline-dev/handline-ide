@@ -5,7 +5,10 @@ import { Failure, refused } from '#src/errors.ts';
 import { SELF_NODE } from '#src/usage.ts';
 
 type Login = { login_id: string; state: 'waiting' | 'done' | 'failed' | 'cancelled'; machine: string; account?: string };
-type Host = { emit(topic: Topic, type: string, f?: { data?: Record<string, unknown> }): void };
+type Host = {
+  emit(topic: Topic, type: string, f?: { data?: Record<string, unknown> }): void;
+  admin: { githubConnected(node: string, person: string): boolean };
+};
 
 export class FakeGithub {
   connections: { person: string; login: string; name: string; machine: string }[] = [];
@@ -67,6 +70,7 @@ export class FakeGithub {
         { person: caller, login: 'octo-fake', name: 'Octo Fake', machine },
       ];
       this.move(caller, { login_id, state: 'done', machine, account: 'octo-fake' });
+      if (this.host.admin.githubConnected(machine, caller)) this.host.emit('nodes', 'nodes.changed');
     };
     setTimeout(end, this.loginMs).unref();
     return ok('Login started.', { login_id, state: 'waiting', url: 'https://github.com/login/device', device_code: DEVICE_CODE });

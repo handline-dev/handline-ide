@@ -190,6 +190,14 @@ export class FakeAdmin {
     });
     this.lent.set(d.id, { node: `n-${d.id}`, on: d.on, row: d.lent ?? {} });
   }
+  /** The pushes from `node` that waited for `person`'s GitHub go through once it is connected there; whether any did. */
+  githubConnected(node: string, person: string): boolean {
+    const row = [...this.lent.values()].find((n) => n.node === node)?.row;
+    const left = row?.blockers?.filter((b) => b.connect_github !== person);
+    if (!row || !left || left.length === row.blockers?.length) return false;
+    row.blockers = left;
+    return true;
+  }
   /** A device that just redeemed a code. */
   join = (d: Device) => void this.devices.push(d);
   owns = (name: string): boolean => ADMIN.test(name) || this.worktrees.owns(name) || this.prefs.owns(name);

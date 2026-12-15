@@ -64,6 +64,8 @@ type Registry struct {
 	dropping map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
 	// GitHubChanged, when set, is told a runner's heartbeat named other GitHub connections than its last.
 	GitHubChanged func()
+	// PushesChanged, when set, is told a runner's heartbeat named other failed pushes than its last.
+	PushesChanged func()
 	// AppProgressed, when set, is told a runner's heartbeat named another download percent of its Mac app than its last.
 	AppProgressed func()
 	// Own, when set, is the master's own heartbeat, made when asked (Heard) and never among the runners' kept ones. It is asked with no

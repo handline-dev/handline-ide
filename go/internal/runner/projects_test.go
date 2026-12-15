@@ -3,7 +3,6 @@ package runner
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,8 +192,8 @@ func TestASessionsWorktreeHasTheHooksAndEachCommitIsPushed(t *testing.T) {
 		t.Fatal("the push went over a branch that moved on the remote")
 	}
 	name := repoName(bare)
-	if why := r.pushFailed()[name]; !strings.Contains(why, "rejected") {
-		t.Fatalf("the rejected push is not in the heartbeat: %q of %v", why, r.pushFailed())
+	if why := r.whyFailed()[name]; !strings.Contains(why, "rejected") {
+		t.Fatalf("the rejected push is not in the heartbeat: %q of %v", why, r.whyFailed())
 	}
 	gitT(t, "-C", wt, "fetch", "-q", "origin")
 	gitT(t, "-C", wt, "reset", "-q", "--hard", "origin/bob")
@@ -203,24 +202,29 @@ func TestASessionsWorktreeHasTheHooksAndEachCommitIsPushed(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
-	for end := time.Now().Add(15 * time.Second); len(r.pushFailed()) != 0; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(15 * time.Second); len(r.whyFailed()) != 0; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("a push that went through left the failure")
 		}
 	}
 }
 
-func (r *Runner) pushFailed() map[string]string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return maps.Clone(r.pushFail)
+// whyFailed is why each repo's last push failed, as the heartbeat tells it.
+func (r *Runner) whyFailed() map[string]string {
+	out := map[string]string{}
+	for _, f := range r.failedPushes() {
+		out[f.Repo] = f.Reason
+	}
+	return out
 }
 
 // git's one-line reason, with no credentials; a remote's repo as a person names it.
 func TestAPushFailureIsGitsOneLineReason(t *testing.T) {
 	for out, want := range map[string]string{
-		"To x\n!\trefs/heads/b:refs/heads/b\t[rejected] (stale info)\nDone":                  "[rejected] (stale info)",
-		"remote: nope\nfatal: unable to access 'https://u:secret@example.com/o/r.git/': 403": "unable to access 'https://example.com/o/r.git/': 403",
+		"To x\n!\trefs/heads/b:refs/heads/b\t[rejected] (stale info)\nDone":                                                 "[rejected] (stale info)",
+		"remote: nope\nfatal: unable to access 'https://u:secret@example.com/o/r.git/': 403":                                "unable to access 'https://example.com/o/r.git/': 403",
+		"git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n\nPlease make sure": "git@github.com: Permission denied (publickey).",
+		"fatal: Could not read from remote repository.":                                                                     "Could not read from remote repository.",
 		"something odd": "something odd",
 		"":              "git push failed",
 	} {
@@ -287,7 +291,7 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 		t.Fatal("a push was tried in a project with no remote")
 	}
 
-	if where, err := r.rescueBranch("bob", wt, ""); where != "" || err != nil {
+	if where, err := r.rescueBranch("bob", wt, seatRef{}); where != "" || err != nil {
 		t.Fatalf("a worktree with nothing uncommitted was rescued: %q %v", where, err)
 	}
 	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("not committed\n"), 0o644); err != nil {
@@ -319,7 +323,7 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 	gitT(t, "-C", wt, "checkout", "-q", "--detach")
 	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "on no branch")
 	detached := gitT(t, "-C", wt, "rev-parse", "HEAD")
-	where, err := r.rescueBranch("bob", wt, "")
+	where, err := r.rescueBranch("bob", wt, seatRef{})
 	if err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
 		t.Fatalf("a detached HEAD's commit was not rescued: %q %v", where, err)
 	}
@@ -384,16 +388,7 @@ func TestASeatsWorktreeIsPushedAsItsPersonsGitHub(t *testing.T) {
 	}
 
 	home := r.cfg.Home
-	mine := github.Dir(home, "p2")
-	who, _ := json.Marshal(github.Who{ID: 7, Login: "member"})
-	if err := os.MkdirAll(mine, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for f, b := range map[string][]byte{"hosts.yml": []byte("github.com:\n    oauth_token: x\n"), "who.json": who} {
-		if err := os.WriteFile(filepath.Join(mine, f), b, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	mine := connect(t, home, "p2")
 	pushAs(mine)
 	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
 	if got := carried(); !strings.HasPrefix(got, mine+"|") || !strings.Contains(got, github.SSHLine) {
@@ -406,9 +401,9 @@ func TestASeatsWorktreeIsPushedAsItsPersonsGitHub(t *testing.T) {
 		clear(r.pushFail)
 		r.mu.Unlock()
 		pushAs(gh)
-		for end := time.Now().Add(15 * time.Second); r.pushFailed()[repoName(bare)] != github.NotConnectedLine || r.pushing(wt); time.Sleep(50 * time.Millisecond) {
+		for end := time.Now().Add(15 * time.Second); r.whyFailed()[repoName(bare)] != github.NotConnectedLine || r.pushing(wt); time.Sleep(50 * time.Millisecond) {
 			if time.Now().After(end) {
-				t.Fatalf("%s: a push of a person not connected here was not refused: %v", gh, r.pushFailed())
+				t.Fatalf("%s: a push of a person not connected here was not refused: %v", gh, r.whyFailed())
 			}
 		}
 		if remoteSha(t, bare, "bob") != was || !saw("is not pushed") {
@@ -420,19 +415,146 @@ func TestASeatsWorktreeIsPushedAsItsPersonsGitHub(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("left\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if where, err := r.rescueBranch("bob", wt, github.NotConnected(home)); err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
+	if where, err := r.rescueBranch("bob", wt, seatRef{dir: github.NotConnected(home)}); err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
 		t.Fatalf("a not-connected person's work was not kept here: %q %v", where, err)
 	}
 	if up := gitT(t, "-C", bare, "for-each-ref", "refs/heads/rescue/"); up != "" {
 		t.Fatalf("a not-connected person's rescue went up: %s", up)
 	}
 	time.Sleep(time.Second) // a rescue within the same second would take the local one's name
-	if where, err := r.rescueBranch("bob", wt, mine); err != nil || !strings.HasSuffix(where, " on origin") {
+	if where, err := r.rescueBranch("bob", wt, seatRef{dir: mine}); err != nil || !strings.HasSuffix(where, " on origin") {
 		t.Fatalf("the member's rescue: %q %v", where, err)
 	}
 	if got := carried(); !strings.HasPrefix(got, mine+"|") {
 		t.Fatalf("the member's rescue did not carry their GitHub folder: %q", got)
 	}
+}
+
+// A push GitHub refused this machine's ssh key for names the person whose GitHub, connected here, clears it; one to another host, through
+// a host alias, or refused for another cause names none. Once they connect, it is pushed again as them and its failure is gone, the
+// session open since before.
+func TestAPushRefusedForTheKeyGoesUpOnceItsPersonConnects(t *testing.T) {
+	r, wt, bare, _, _ := hookedWorktree(t)
+	seen := filepath.Join(t.TempDir(), "seen")
+	if err := os.WriteFile(filepath.Join(bare, "hooks", "pre-receive"), []byte("#!/bin/sh\necho \"$GH_CONFIG_DIR\" > "+seen+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_SSH_COMMAND", `f() { echo "git@host: Permission denied (publickey)." >&2; exit 255; }; f`)
+	as := seatRef{person: "p2"}
+	r.mu.Lock()
+	s := r.sessions["bob"]
+	s.Person, s.Agent = "p2", filepath.Join("agents", "a1")
+	r.sessions["bob"] = s
+	r.mu.Unlock()
+	env, ran := r.pushEnv(as)
+	if ran != asMachine {
+		t.Fatal("the machine owner's session does not push as this machine's git")
+	}
+	for url, want := range map[string]string{
+		"git@gitlab.com:o/shop.git": "", "git@github-work:o/shop.git": "",
+		"git@github.com:o/shop.git": "p2", "ssh://git@github.com/o/shop.git": "p2",
+	} {
+		gitT(t, "-C", wt, "remote", "set-url", "origin", url)
+		out, err := r.gitIn(env, "-C", wt, "push", "--porcelain", "-u", "origin", "HEAD")
+		if err == nil {
+			t.Fatalf("%s: pushed", url)
+		}
+		r.pushFailed(wt, as, asMachine, out)
+		if got := r.failedPushes(); len(got) != 1 || got[0] != (PushFailure{Repo: "shop", Reason: "git@host: Permission denied (publickey).", ConnectGitHub: want}) {
+			t.Fatalf("%s: %+v", url, got)
+		}
+	}
+	gitT(t, "-C", wt, "remote", "set-url", "origin", "git@github.com:o/shop.git")
+	r.pushFailed(wt, as, asMachine, "ERROR: Repository not found.\nfatal: Could not read from remote repository.")
+	if got := r.failedPushes(); len(got) != 1 || got[0] != (PushFailure{Repo: "shop", Reason: "ERROR: Repository not found."}) {
+		t.Fatalf("another cause: %+v", got)
+	}
+	r.pushFailed(wt, as, asNoOne, github.NotConnectedLine)
+	r.pushConnected()
+	if got := r.failedPushes(); len(got) != 1 || got[0].ConnectGitHub != "p2" {
+		t.Fatalf("not connected yet: %+v", got)
+	}
+
+	gitT(t, "-C", wt, "remote", "set-url", "origin", bare) // what GitHub over https would be
+	mine := connect(t, r.cfg.Home, "p2")
+	r.pushConnected()
+	if got := r.failedPushes(); len(got) != 0 {
+		t.Fatalf("the failure stayed once connected: %+v", got)
+	}
+	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
+	if b, _ := os.ReadFile(seen); strings.TrimSpace(string(b)) != mine {
+		t.Fatalf("pushed as %q, not as the person connected", b)
+	}
+}
+
+// A push waiting for its person's GitHub outlives another's push to its repo, waits for its worktree's session to be launched, and with no
+// session there goes only on top of the remote's branch. One that ran as its person connected waits for no one.
+func TestAWaitingPushIsMadeOnlyAsItsPersonAndOverNothingNewer(t *testing.T) {
+	r, wt, bare, _, _ := hookedWorktree(t)
+	gitT(t, "-C", wt, "push", "-q", "-u", "origin", "HEAD")
+	stale := gitT(t, "-C", wt, "rev-parse", "HEAD")
+	as, repo := seatRef{dir: github.NotConnected(r.cfg.Home), person: "p2"}, repoName(bare)
+	r.pushFailed(wt, as, asNoOne, github.NotConnectedLine)
+	r.mu.Lock()
+	r.pushFail["/other"] = pushFailure{PushFailure{Repo: repo, Reason: "[rejected]"}, seatRef{}, time.Now().Add(time.Hour)}
+	r.mu.Unlock()
+	if got := r.failedPushes(); len(got) != 1 || got[0].ConnectGitHub != "p2" {
+		t.Fatalf("a later rejection hides the one connecting clears: %+v", got)
+	}
+	src := filepath.Join(filepath.Dir(bare), "src")
+	r.pushWent(src, seatRef{person: "p1"})
+	if got := r.failedPushes(); len(got) != 1 || got[0].ConnectGitHub != "p2" {
+		t.Fatalf("another person's push dropped the one that waits: %+v", got)
+	}
+
+	connect(t, r.cfg.Home, "p2")
+	r.pushConnected() // bob's session is open and not launched: whose it is now is not known
+	if got := r.failedPushes(); len(got) != 1 || r.pushing(wt) {
+		t.Fatalf("pushed for a session not launched yet: %+v", got)
+	}
+
+	// The branch went on elsewhere, and a fetch here saw it.
+	gitT(t, "-C", src, "fetch", "-q", "origin")
+	gitT(t, "-C", src, "checkout", "-q", "-B", "bob", "origin/bob")
+	gitT(t, "-C", src, "commit", "-q", "--allow-empty", "-m", "elsewhere")
+	gitT(t, "-C", src, "push", "-q", "origin", "bob")
+	newer := remoteSha(t, bare, "bob")
+	gitT(t, "-C", wt, "fetch", "-q", "origin")
+	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "left here")
+	r.mu.Lock()
+	delete(r.sessions, "bob")
+	r.mu.Unlock()
+	r.pushConnected()
+	for end := time.Now().Add(15 * time.Second); !strings.Contains(r.whyFailed()[repo], "rejected") || r.pushing(wt); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the stale worktree's push was not rejected: %v", r.whyFailed())
+		}
+	}
+	if got := remoteSha(t, bare, "bob"); got != newer || newer == stale {
+		t.Fatalf("the remote's bob is %s, not the newer %s", got, newer)
+	}
+
+	gitT(t, "-C", wt, "remote", "set-url", "origin", "git@github.com:o/shop.git")
+	r.pushFailed(wt, as, asPerson, "git@host: Permission denied (publickey).\n"+unread)
+	if got := r.whyFailed()["shop"]; got == "" || r.failedPushes()[len(r.failedPushes())-1].ConnectGitHub != "" {
+		t.Fatalf("a push made as its person waits for them: %+v", r.failedPushes())
+	}
+}
+
+// connect has person connected to GitHub in home, and is their GitHub folder there.
+func connect(t *testing.T, home, person string) string {
+	t.Helper()
+	dir := github.Dir(home, person)
+	who, _ := json.Marshal(github.Who{ID: 7, Login: "member"})
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for f, b := range map[string][]byte{"hosts.yml": []byte("github.com:\n    oauth_token: x\n"), "who.json": who} {
+		if err := os.WriteFile(filepath.Join(dir, f), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
 }
 
 func TestALaunchsGitHubFolderIsOneOfTheHomes(t *testing.T) {
@@ -496,14 +618,16 @@ func TestALaunchKeepsItsGitHubFolderForThePush(t *testing.T) {
 	}
 	mine := github.Dir(home, "p2")
 	m := &launchMaster{answers: make(chan []byte, 1), launch: map[string]any{
-		"files": []any{}, "agent_dir": filepath.Join("agents", "a1"), "argv": []any{"claude"}, "env": []any{"A=1", "GH_CONFIG_DIR=" + mine}}}
+		"files": []any{}, "agent_dir": filepath.Join("agents", "a1"), "argv": []any{"claude"}, "env": []any{"A=1", "GH_CONFIG_DIR=" + mine}, "person": "p2"}}
 	l := rpc.NewLink(m, nil)
 	go func() { _ = l.Run(time.Minute) }()
 	defer close(m.answers)
 	if _, err := r.launch(l, "bob", map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.githubOf(home); got != mine {
-		t.Fatalf("the session's GitHub: %q", got)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if got := r.sessions["bob"].as(); got != (seatRef{dir: mine, person: "p2"}) {
+		t.Fatalf("the session's GitHub: %+v", got)
 	}
 }

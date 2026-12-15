@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/internal/homefiles"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -69,6 +70,15 @@ func (r *Registry) agentFiles(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	return map[string]any{"accepted": true}, nil
+}
+
+// personOf is the person agent works for, by key, "" for no agent.
+func (r *Registry) personOf(agent string) (string, error) {
+	key := paths.AgentKey(r.Home, agent)
+	if key == "" {
+		return "", nil
+	}
+	return addr.OwnerOf(r.DB, key)
 }
 
 // memoryDir is the memory folder agent's sessions work with: its own (a person's seat's too), or for a temp the agent's it was hired from
