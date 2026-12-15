@@ -16,7 +16,7 @@ import (
 // them back under it.
 const LessonsCap = 3072
 
-// PersonCap is the most bytes a person's rules keep, counted as a section: room for more than a launch prompt shows (ShowCap), so a rule
+// PersonCap is the most bytes a person's rules keep, counted as a section: room for more than a launch prompt shows (showCap), so a rule
 // said less often can still rise.
 const PersonCap = 24 << 10
 
@@ -80,8 +80,8 @@ func Section(agent string, lessons []Lesson) string {
 	return LessonsSection(lessons)
 }
 
-// ShowCap is the most bytes of a person's rules a launch prompt shows: the most said first, a rule without a count as said once.
-const ShowCap = 11 << 10
+// showCap is the most bytes of a person's rules a launch prompt shows: the most said first, a rule without a count as said once.
+const showCap = 11 << 10
 
 var (
 	saidTimes = regexp.MustCompile(` \(said (\d+) times`)
@@ -98,7 +98,7 @@ func saidCount(text string) int {
 }
 
 // PromptSection is the launch prompt's section of agent's lessons: all of an agent's own; of a person's, the most said rules up to
-// ShowCap, in the order they were kept, each only its rule: how often it was said and where are for ranking, not for agents. Every agent
+// showCap, in the order they were kept, each only its rule: how often it was said and where are for ranking, not for agents. Every agent
 // reads the same list.
 func PromptSection(agent string, lessons []Lesson) string {
 	if !actor.IsPerson(agent) {
@@ -118,7 +118,7 @@ func PromptSection(agent string, lessons []Lesson) string {
 	used, shown := 0, map[int64]bool{}
 	for _, l := range byCount {
 		n := len(section("", []Lesson{{Text: saidTail.ReplaceAllString(l.Text, "")}}))
-		if used+n > ShowCap {
+		if used+n > showCap {
 			continue
 		}
 		used += n

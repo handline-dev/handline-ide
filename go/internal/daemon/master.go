@@ -87,7 +87,7 @@ func machineKind() string {
 // ensureOwn keeps the master's own device in the board and its token in the protected store.
 func (d *Daemon) ensureOwn() error {
 	own, _ := joined.OwnOf(d.cfg.Home)
-	token, device, err := devices.EnsureOwn(d.db, d.nodes.Self, sysres.MachineName(), machineKind(), own.Token, time.Now())
+	token, device, err := devices.EnsureOwn(dbpkg.DeviceStore{DB: d.db}, d.nodes.Self, sysres.MachineName(), machineKind(), own.Token, time.Now())
 	if err != nil {
 		return err
 	}
@@ -104,8 +104,7 @@ func (d *Daemon) keepOwnDoor() error {
 	if !ok {
 		return nil
 	}
-	_, err := d.db.Exec("UPDATE nodes SET door = ?, door_fp = ? WHERE id = ?", door.Addr, door.Fingerprint, d.nodes.Self)
-	return err
+	return dbpkg.SetNodeDoor(d.db, d.nodes.Self, door.Addr, door.Fingerprint)
 }
 
 // OwnDoor is the door this machine would serve as master with cfg, without opening it: the one a pairing names by default, its
@@ -183,7 +182,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(context.Background(), "UPDATE nodes SET master_number = MAX(master_number, ?) WHERE id = ?", p.Number, self); err != nil {
+	if err := dbpkg.RaiseMasterNumber(tx, self, p.Number); err != nil {
 		return err
 	}
 	type held struct{ agent, handle string }

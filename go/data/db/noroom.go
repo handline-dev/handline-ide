@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// NoRoomPrefix keys, per account, that no other account can take its agents (founder_noroom:<acct>). The tick keeps it while the
+// noRoomPrefix keys, per account, that no other account can take its agents (founder_noroom:<acct>). The tick keeps it while the
 // account's stall, end or pause leaves them nowhere to go and clears it once that is over; the founder reads it on the account's warning.
-const NoRoomPrefix = "founder_noroom:"
+const noRoomPrefix = "founder_noroom:"
 
 // NoRoom is since when acct's agents have had nowhere to go, why (login, ended or paused), and why no other account has room.
 type NoRoom struct {
@@ -23,7 +23,7 @@ func readNoRoom(value string) (n NoRoom, ok bool) {
 
 // SetNoRoom keeps n for acct, writing only when it changed. A row of the same kind keeps its since: the room changes as windows move.
 func SetNoRoom(q Q, acct string, n NoRoom) error {
-	v, _, err := Meta(q, NoRoomPrefix+acct)
+	v, _, err := Meta(q, noRoomPrefix+acct)
 	if err != nil {
 		return err
 	}
@@ -34,12 +34,12 @@ func SetNoRoom(q Q, acct string, n NoRoom) error {
 	if err != nil || v == string(raw) {
 		return err
 	}
-	return SetMeta(q, NoRoomPrefix+acct, string(raw))
+	return SetMeta(q, noRoomPrefix+acct, string(raw))
 }
 
 // NoRooms is each account's NoRoom, by account.
 func NoRooms(q Q) (map[string]NoRoom, error) {
-	names, err := MetaNames(q, NoRoomPrefix)
+	names, err := MetaNames(q, noRoomPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -50,11 +50,11 @@ func NoRooms(q Q) (map[string]NoRoom, error) {
 			return nil, err
 		}
 		if n, ok := readNoRoom(v); ok {
-			out[strings.TrimPrefix(name, NoRoomPrefix)] = n
+			out[strings.TrimPrefix(name, noRoomPrefix)] = n
 		}
 	}
 	return out, nil
 }
 
 // ClearNoRoom drops acct's NoRoom.
-func ClearNoRoom(q Q, acct string) error { return ClearMeta(q, NoRoomPrefix+acct) }
+func ClearNoRoom(q Q, acct string) error { return ClearMeta(q, noRoomPrefix+acct) }

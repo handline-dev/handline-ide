@@ -88,8 +88,8 @@ func handoffRow(q Q, where string, args ...any) (*HandoffRow, error) {
 
 // Session starts kept per agent, and the window in which a fresh session's first hook claims one.
 const (
-	SessionTextMaxChars = 20000
-	SessionStartsKept   = 50
+	sessionTextMaxChars = 20000
+	sessionStartsKept   = 50
 	BindWindowS         = 600
 )
 
@@ -101,7 +101,7 @@ func clip(s string, n int) string {
 }
 
 // NoteSessionStart keeps that a session was started, why and what it was given; only the oldest beyond
-// SessionStartsKept go. A fresh launch has no session id yet (BindSessionStart). changed says in words what its settings changed, and
+// sessionStartsKept go. A fresh launch has no session id yet (BindSessionStart). changed says in words what its settings changed, and
 // changedLines (JSON, "" for none) which lines of its text parts.
 func NoteSessionStart(q Q, agent, cause string, resumed bool, sessionID, text, prompt, actor, changed, changedLines string) (int64, error) {
 	r := 0
@@ -109,12 +109,12 @@ func NoteSessionStart(q Q, agent, cause string, resumed bool, sessionID, text, p
 		r = 1
 	}
 	res, err := q.Exec("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines) VALUES(?,?,?,?,?,?,?,?,?,?)",
-		agent, Now(), nullStr(sessionID), cause, r, clip(text, SessionTextMaxChars), clip(prompt, SessionTextMaxChars), clip(actor, 80), changed, changedLines)
+		agent, Now(), nullStr(sessionID), cause, r, clip(text, sessionTextMaxChars), clip(prompt, sessionTextMaxChars), clip(actor, 80), changed, changedLines)
 	if err != nil {
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
-	_, err = q.Exec("DELETE FROM session_starts WHERE agent = ? AND id NOT IN (SELECT id FROM session_starts WHERE agent = ? ORDER BY id DESC LIMIT ?)", agent, agent, SessionStartsKept)
+	_, err = q.Exec("DELETE FROM session_starts WHERE agent = ? AND id NOT IN (SELECT id FROM session_starts WHERE agent = ? ORDER BY id DESC LIMIT ?)", agent, agent, sessionStartsKept)
 	return id, err
 }
 

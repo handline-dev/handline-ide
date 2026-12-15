@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
@@ -88,7 +89,7 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	if startsHeld(owner) != nil {
 		t.Fatal("starts held while the master's own machine is On")
 	}
-	if _, _, err := devices.EnsureOwn(d.db, d.nodes.Self, "main", "mac", "", time.Now()); err != nil {
+	if _, _, err := devices.EnsureOwn(dbpkg.DeviceStore{DB: d.db}, d.nodes.Self, "main", "mac", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if r := set(owner, d.nodes.Self, switchOff); r["result"] == nil {

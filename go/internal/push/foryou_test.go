@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/protocol/devices"
 )
@@ -149,7 +150,7 @@ func TestNoSenderHasNoPlatforms(t *testing.T) {
 // A note of a person's item goes to that person's devices only: Kim's turn to her phone, the founder's to theirs.
 func TestANoteGoesToItsPersonsDevicesOnly(t *testing.T) {
 	prod := newFake(t)
-	store := devices.SQLStore{DB: storetest.Open(t)}
+	store := db.DeviceStore{DB: storetest.Open(t)}
 	if _, err := store.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}

@@ -24,7 +24,7 @@ func (s *MemStore) Add(d Device, tokenHash string) error {
 	return nil
 }
 
-// AddReplacing is SQLStore.AddReplacing in memory, in one hold of the lock: replaces goes when it is the same person's device and no
+// AddReplacing is db.DeviceStore.AddReplacing in memory, in one hold of the lock: replaces goes when it is the same person's device and no
 // machine's.
 func (s *MemStore) AddReplacing(d Device, tokenHash, replaces string) (bool, error) {
 	s.mu.Lock()
@@ -43,7 +43,7 @@ func (s *MemStore) AddReplacing(d Device, tokenHash, replaces string) (bool, err
 	return true, nil
 }
 
-// Rejoin is SQLStore.Rejoin in memory: the same person's device with d.Node, else d.Machine.
+// Rejoin is db.DeviceStore.Rejoin in memory: the same person's device with d.Node, else d.Machine.
 func (s *MemStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

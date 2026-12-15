@@ -97,12 +97,8 @@ func switchOnIfNone(tx *sql.Tx, device, self string) (id, name string, err error
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return "", "", err
 	}
-	r, err := tx.ExecContext(context.Background(), "UPDATE nodes SET working = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM nodes WHERE working = 1)", id)
-	if err != nil {
+	if turned, err := db.TurnNodeOnIfNone(tx, id); err != nil || !turned {
 		return "", "", err
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		return "", "", nil
 	}
 	name, err = db.NodeName(tx, id, sysres.MachineName())
 	return id, name, err

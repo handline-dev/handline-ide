@@ -21,11 +21,13 @@ func TestANodeIDIsMadeOnceKeptInItsFileAndSeededFromTheOldMetaRow(t *testing.T) 
 	}
 
 	home = t.TempDir()
-	SetMeta(q, MachineIDKey, "abababababababab")
+	if err := SetMeta(q, machineIDKey, "abababababababab"); err != nil {
+		t.Fatal(err)
+	}
 	if id, _ := NodeID(home, q); id != "abababababababab" {
 		t.Fatalf("the id daemon.status showed changed: %q", id)
 	}
-	if _, ok, _ := Meta(q, MachineIDKey); ok {
+	if _, ok, _ := Meta(q, machineIDKey); ok {
 		t.Fatal("the meta row that seeded it is still there")
 	}
 	if id := joined.NodeIDOf(home); id != "abababababababab" {

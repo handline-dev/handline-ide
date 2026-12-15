@@ -120,7 +120,7 @@ func TestALaunchShowsAPersonsMostSaidRules(t *testing.T) {
 	if !strings.Contains(s, long+"89\n") || strings.Contains(s, long+"0\n") || strings.Contains(s, "##") || strings.Contains(s, "(said") {
 		t.Fatal("the most said must show, only as its rule, in one list, and the least said fall past the cap:\n" + s)
 	}
-	if len(s) > ShowCap+200 {
+	if len(s) > showCap+200 {
 		t.Fatal(len(s))
 	}
 	if PromptSection("a1", []Lesson{{Text: "x"}}) != LessonsSection([]Lesson{{Text: "x"}}) {

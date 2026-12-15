@@ -410,11 +410,11 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		opening[a] = true
 	}
 	r.mu.Unlock()
-	var addr, fp any
+	var addr, fp *string
 	if b.Door != nil {
-		addr, fp = b.Door.Addr, b.Door.FP
+		addr, fp = &b.Door.Addr, &b.Door.FP
 	}
-	if _, err := r.DB.Exec("UPDATE nodes SET last_seen = ?, door = ?, door_fp = ? WHERE id = ?", now.Unix(), addr, fp, node); err != nil {
+	if err := db.KeepNodeBeat(r.DB, node, now.Unix(), addr, fp); err != nil {
 		return nil, err
 	}
 	for _, a := range b.Accounts {
@@ -726,29 +726,26 @@ func (r *Registry) battery(node string, on bool) error {
 		return nil
 	}
 	mark := batteryMark + node
-	from, to := 1, 0
 	if !on {
 		switched, err := db.Cursor(r.DB, mark)
 		if err != nil || switched == 0 {
 			return err
 		}
-		from, to = 0, 1
 	}
-	res, err := r.DB.ExecContext(context.Background(), "UPDATE nodes SET working = ? WHERE id = ? AND working = ? AND device IS NOT NULL", to, node, from)
+	turned, err := db.TurnNode(r.DB, node, !on)
 	if err != nil {
 		return err
 	}
-	n, _ := res.RowsAffected()
 	switch {
-	case on && n > 0:
+	case on && turned:
 		err = db.SetCursor(r.DB, mark, r.Now().Unix())
 	case !on:
 		err = db.ClearCursor(r.DB, mark)
 	}
-	if n > 0 {
-		r.log("nodes: %s: on %s, so switched %s", node, map[bool]string{true: "battery", false: "power"}[on], map[int]string{0: "Off", 1: "On"}[to])
+	if turned {
+		r.log("nodes: %s: on %s, so switched %s", node, map[bool]string{true: "battery", false: "power"}[on], map[bool]string{true: "Off", false: "On"}[on])
 		if r.BatterySwitched != nil {
-			r.BatterySwitched(to == 1)
+			r.BatterySwitched(!on)
 		}
 	}
 	return err
