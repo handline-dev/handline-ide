@@ -50,8 +50,12 @@ func runsOut(st *usage.AccountStatus, now int64, ld *usage.Load) any {
 }
 
 // wallOf is when the account reaches a limit, in seconds from now (0: it is at one), and when that limit's window resets; ok false when
-// there is no reading, no burn to go by, or the window resets first.
+// there is no reading, no burn to go by, or the window resets first. Whether it is at one now is AtWall's answer, which a start and a wake
+// ask too; the pace says only when it gets there.
 func wallOf(st *usage.AccountStatus, now int64, ld *usage.Load) (in, reset int64, ok bool) {
+	if w := st.AtWall(); w != nil {
+		return 0, max(w.Reset, w.Until), true
+	}
 	var burn *float64
 	if ld != nil {
 		burn = ld.Burn
@@ -185,7 +189,7 @@ func (e *Env) samplesSince(since int64) (usage.Samples, error) {
 
 func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (any, error) {
 	now := clock.Unix()
-	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }}
+	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }, Refused: e.limitRefused}
 	cfg := ue.CurrentConfig()
 	ue.Config = func() usage.Config { return cfg }
 	span := int64(hours) * 3600

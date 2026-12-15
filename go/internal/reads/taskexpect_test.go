@@ -1,8 +1,14 @@
 package reads
 
 import (
+	"fmt"
+	"os"
 	"testing"
 	"time"
+
+	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 func expectedOf(t *testing.T, e *Env, tid, now int64) map[string]any {
@@ -84,6 +90,35 @@ func TestAnAccountAtItsLimitPushesTheStartToItsReset(t *testing.T) {
 	e.AccountWall = func(string, int64) (int64, int64, int64) { return 0, now + 5000, now + 6000 }
 	if x := expectedOf(t, e, 1, now); x["end"] != at(now+600) || x["wall_until"] != nil {
 		t.Fatalf("a runout after the end changes nothing: %v", x)
+	}
+}
+
+// The owner's account read from its usage file: room by its reading, at its limit once a turn was refused there since, until the reset.
+func TestAnAccountThatRefusedATurnHoldsTheStartToItsReset(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	now := time.Now().Unix()
+	listAccount(t, e, "main")
+	p := paths.StatusFile(e.Home, teamtest.Account(t, e.Home, "main"))
+	body := fmt.Sprintf(`{"collected_at": %d, "windows": [{"minutes": 300, "used_percent": 20, "resets_at": %d, "observed_at": %d},`+
+		`{"minutes": 10080, "used_percent": 40, "resets_at": %d, "observed_at": %d}]}`, now-600, now+3600, now-600, now+86400, now-600)
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if blocked, _, _ := e.accountWall("main", now); blocked != 0 {
+		t.Fatalf("room by its reading: blocked until %d", blocked)
+	}
+	run(t, e, `INSERT INTO events(ts, agent, account, kind, payload) VALUES(?, 'bob', 'main', 'StopFailure', '{"limit":"rate_limit"}')`, now-60)
+	if blocked, _, _ := e.accountWall("main", now); blocked != now+3600 {
+		t.Fatalf("a turn refused at its limit since: blocked until %d, want its reset %d", blocked, now+3600)
+	}
+	body = fmt.Sprintf(`{"collected_at": %d, "windows": [{"minutes": 300, "used_percent": 20, "resets_at": %d, "observed_at": %d},`+
+		`{"minutes": 10080, "used_percent": 40, "resets_at": %d, "observed_at": %d}]}`, now-600, now-120, now-600, now+86400, now-600)
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if blocked, _, _ := e.accountWall("main", now); blocked != now-60+usage.StaleAfterS {
+		t.Fatalf("with its 5-hour window reset before the refusal it holds for %ds: blocked until %d", usage.StaleAfterS, blocked)
 	}
 }
 

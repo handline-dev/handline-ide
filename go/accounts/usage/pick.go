@@ -308,6 +308,8 @@ type Wall struct {
 	Long  bool
 	// Refused: the vendor refused a turn at the limit, and no reading has come since.
 	Refused bool
+	// Until is when a refusal with no known reset stops holding the account, 0 otherwise.
+	Until int64
 }
 
 // Words is the wall as the reason an account is not started on.
@@ -369,6 +371,7 @@ func (s *AccountStatus) refusedWall() *Wall {
 	until := wall.Reset
 	if until == 0 {
 		until = s.RefusedAt + StaleAfterS
+		wall.Until = until
 	}
 	if float64(until) <= s.now() {
 		return nil

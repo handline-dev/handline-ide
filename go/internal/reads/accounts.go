@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
@@ -261,7 +262,13 @@ type accountView struct {
 // usageEnv is the usage package over this daemon's home and its config as it reads now.
 func (e *Env) usageEnv() *usage.Env {
 	cfg := usage.LoadConfig(e.Home)
-	return &usage.Env{Home: e.Home, LoginState: e.loginState, Config: func() usage.Config { return cfg }}
+	return &usage.Env{Home: e.Home, LoginState: e.loginState, Config: func() usage.Config { return cfg }, Refused: e.limitRefused}
+}
+
+// limitRefused is usage.Env.Refused: when a turn on the account was last refused at a usage limit since since, 0 for none or unread.
+func (e *Env) limitRefused(acct string, since int64) int64 {
+	at, _ := db.LimitRefusedSince(e.DB, acct, since)
+	return at
 }
 
 func (e *Env) accountView() *accountView {

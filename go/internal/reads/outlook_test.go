@@ -75,6 +75,21 @@ func TestOutlookStatesTheRunwayTheCostAndKeepsTheFutureApart(t *testing.T) {
 		out.Runway[1].Runs_out != nil || out.Runway[0].Week_resets_at != time.Unix(now+86400, 0).UTC().Format("2006-01-02T15:04:05Z") {
 		t.Fatalf("an account at the wall runs out now, one with no burn does not: %s", b)
 	}
+	// a turn refused at its limit since quiet's reading: it is at the wall now, as a start and a wake read it
+	quiet := paths.StatusFile(e.Home, teamtest.Account(t, e.Home, "quiet"))
+	body := fmt.Sprintf(`{"collected_at": %d, "windows": [{"minutes": 300, "used_percent": 20, "resets_at": %d, "observed_at": %d},`+
+		`{"minutes": 10080, "used_percent": 40, "resets_at": %d, "observed_at": %d}]}`, now-600, now+3600, now-600, now+86400, now-600)
+	if err := os.WriteFile(quiet, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, `INSERT INTO events(ts, agent, account, kind, payload) VALUES(?, 'w', 'quiet', 'StopFailure', '{"limit":"rate_limit"}')`, now-60)
+	again, err := e.outlookAt("24h", 24, clock, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ = json.Marshal(again); json.Unmarshal(b, &out) != nil || out.Runway[1].Account != "quiet" || out.Runway[1].Runs_out == nil || *out.Runway[1].Runs_out != 0 {
+		t.Fatalf("an account that refused a turn at its limit runs out now: %s", b)
+	}
 	if len(out.Cost) != 1 || out.Cost[0].Day != "2026-10-08" || out.Cost[0].Agents["(unattributed)"] != 2.4691 {
 		t.Fatalf("1.234567 M sonnet-5 input tokens at $2, rounded to four places: %s", b)
 	}
