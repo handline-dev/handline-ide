@@ -35,7 +35,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `devices.list`
 
-Paired devices with last seen and whether each is connected, and each machine's agents, load and version. The owner sees every person's devices, a member only their own. The master's own machine is listed too, marked master.
+Paired devices with last seen and whether each is connected. What a machine runs, its load and its version are node.status's. The owner sees every person's devices, a member only their own. The master's own machine is listed too, marked master.
 
 ### `device.pair`
 
@@ -91,7 +91,7 @@ A paired device gives the push token its OS gave it. Called by the paired device
 
 ### `node.status`
 
-The machines of this master, its own first. Read only. Every machine of the cluster, On or Off (the on setting), the master's own first.
+The machines of this master, its own first: each one's switch, link, version, load, agents and what stops work there. Read only. Every machine of the cluster, On or Off (the on setting), the master's own first.
 
 ### `node.forward`
 

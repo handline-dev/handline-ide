@@ -263,6 +263,13 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		cfg.Nodes.Launch = p.LC.runnerLaunch
 		p.LC.Launch.Ports.Devices = cfg.Nodes
 		cfg.Nodes.StartsOn = p.LC.Launch.StartsOn
+		p.LC.Launch.Ports.OwnLogins = func() map[string]bool {
+			if cfg.Nodes.OwnLogins == nil {
+				return nil
+			}
+			return cfg.Nodes.OwnLogins()
+		}
+		cfg.Nodes.VendorOf = vendors{home: home, roster: roster}.AgentVendor
 		m.Runners = cfg.Nodes
 		ho.Fetch = cfg.Nodes.Flush
 	}

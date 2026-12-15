@@ -1,10 +1,9 @@
-// The fake daemon's devices.list rows with the load and version a real daemon fills in.
+// The load and agents of the fake daemon's node.status rows, its newest release, and the master's own device.
+import type { Device } from '@handline/contract';
 import { AGENTS } from '#src/fixtures.ts';
+import { MASTER_VERSION } from '#src/lentnode.ts';
 
 const GB = 2 ** 30;
-
-/** The fake master's release, on its own devices.list row. */
-export const MASTER_RELEASE = '0.43.0';
 
 const nums = (v: string) => (v.split('+')[0] ?? '').split('.').map(Number);
 const newer = (a: string, b: string) => {
@@ -13,13 +12,13 @@ const newer = (a: string, b: string) => {
   return false;
 };
 
-/** node.status newest: the highest version a lent row's app runs or has ready when newer than the master's release, '' otherwise. */
+/** node.status newest: the highest version a lent row's app runs or has ready when newer than the master's, '' otherwise. */
 export function newestOf(nodes: Record<string, unknown>[]): string {
   const known = nodes.flatMap((n) => {
     const app = n.app as { version: string; ready: string } | null | undefined;
     return app ? [app.version, app.ready].filter((v) => /^\d+(\.\d+)+$/.test(v)) : [];
   });
-  return known.reduce((top, v) => (newer(v, top || MASTER_RELEASE) ? v : top), '');
+  return known.reduce((top, v) => (newer(v, top || MASTER_VERSION) ? v : top), '');
 }
 
 /** The i-th machine's agents: a few of the fixtures, each machine its own. */
@@ -30,43 +29,31 @@ const agentsOn = (i: number) => {
   return { working: Math.min(keys.length, [2, 1, 0, 1][i % 4]), total: keys.length, keys };
 };
 
-/** What an offline machine's row says: no agents and nothing measured. */
-const OFFLINE = { online: false, agents: null, cpu_pct: null, mem_pct: null, cores: null, ram_total: null };
-
-/** devices.list: the master's own machine first, and each machine's agents, load and version as the daemon fills them in; the master's
- * Update installs newest. */
-export function listed(devices: Record<string, unknown>[], newest = ''): Record<string, unknown>[] {
-  const load = (i: number, version: string, update_to: string | null) => ({
-    online: true,
+/** The load and agents of the i-th machine's node.status row: none of them while it is offline. */
+export function loadOf(i: number, { online }: { online: boolean }) {
+  if (!online) return { agents: null, cpu_pct: null, mem_pct: null, cores: null, ram_total: null };
+  return {
     agents: agentsOn(i),
     cpu_pct: [44, 92, 18, 35][i % 4],
     mem_pct: [58, 71, 35, 40][i % 4],
     cores: [10, 12, 32, 8][i % 4],
     ram_total: ([32, 64, 128, 16][i % 4] ?? 0) * GB,
-    version,
-    update_to,
-  });
-  const master = {
-    id: 'd-master',
-    name: 'mac',
-    role: 'owner',
-    person: null,
-    created: new Date().toISOString(),
-    last_seen: null,
-    connected: true,
-    kind: 'mac',
-    master: true,
-    ...load(0, MASTER_RELEASE, newest || null),
   };
-  return [
-    master,
-    ...devices.map((d, i) =>
-      d.kind === 'mac' || d.kind === 'server'
-        ? { ...d, ...load(i + 1, i % 2 ? '0.43.0' : '0.42.1', i % 2 ? null : '0.43.0'), ...(d.connected === false && OFFLINE) }
-        : { ...d },
-    ),
-  ];
 }
+
+/** The master's own machine's device, which no one paired. */
+export const masterDevice = (at: string): Device => ({
+  id: 'd-master',
+  name: 'mac',
+  role: 'owner',
+  person: null,
+  created: at,
+  last_seen: null,
+  connected: true,
+  push: false,
+  kind: 'mac',
+  master: true,
+});
 
 /** devices.update_all's answer: update each lent machine (never the fake master), a refusal kept with its name and reason. */
 export function updateEach(devices: { id: string; name: string }[], update: (id: string) => unknown) {

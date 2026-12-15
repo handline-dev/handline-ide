@@ -64,12 +64,6 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	mia := joinAs(t, d, miaCode, "mia-mac", "mac", "n-mia")["result"].(map[string]any)
 
 	owner := helloAs(t, d, box["token"].(string))
-	list := owner.ask(`{"jsonrpc":"2.0","id":2,"method":"devices.list","params":{}}`)["result"].(map[string]any)["devices"].([]any)
-	for _, v := range list {
-		if dev := v.(map[string]any); dev["on"] != true && dev["master"] != true {
-			t.Fatalf("a joined machine is not On: %v", dev)
-		}
-	}
 	if got := machines(t, owner); got["n-box"] != "p1 true" || got["n-mia"] != "p2 true" {
 		t.Fatalf("joined On: %v", got)
 	}
@@ -187,8 +181,8 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	}
 }
 
-// node.status names the device each lent machine joined as, null on the master's own row, and its CPU limit setting;
-// load and battery are null before a heartbeat. The battery switch is a setting.
+// node.status names the device each lent machine joined as, null on a master with no device of its own, and its CPU limit setting;
+// cores and battery are null before a heartbeat. The battery switch is a setting.
 func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
@@ -212,26 +206,15 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 		return c.ask(`{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"cpu_limit_pct","device":"n-box",` + value +
 			`,"request_id":"cpu-` + v + `"}}`)
 	}
-	if r := row("n-box"); r["device"] != dev || r["cpu_limit_pct"] != nil || r["load"] != nil || r["battery"] != nil {
+	if r := row("n-box"); r["device"] != dev || r["cpu_limit_pct"] != nil || r["cores"] != nil || r["battery"] != nil {
 		t.Fatalf("the lent machine's row: %v", r)
 	}
 	if r := row(joined.NodeIDOf(d.cfg.Home)); r["device"] != nil {
 		t.Fatalf("the master's own row names a device: %v", r)
 	}
 	d.nodes.Hear("n-box", runner.Beat{Battery: true, Load: runner.Load{Cores: 8, CPU: new(37.6), RAMTotal: 16 << 30, RAMFree: 4 << 30, AgentsRSS: 2 << 30}}, time.Now())
-	if r := row("n-box"); r["battery"] != true {
-		t.Fatalf("after a heartbeat: battery %v", r["battery"])
-	} else if _, has := r["load"]; has {
-		t.Fatalf("node.status still carries load: %v", r)
-	}
-	var listed map[string]any
-	for _, v := range c.ask(`{"jsonrpc":"2.0","id":6,"method":"devices.list","params":{}}`)["result"].(map[string]any)["devices"].([]any) {
-		if r := v.(map[string]any); r["id"] == dev {
-			listed = r
-		}
-	}
-	if listed == nil || listed["cores"] != float64(8) || listed["ram_total"] != float64(16<<30) || listed["cpu_pct"] != float64(38) {
-		t.Fatalf("the lent machine's devices.list row reads its heartbeat: %v", listed)
+	if r := row("n-box"); r["battery"] != true || r["cores"] != float64(8) || r["ram_total"] != float64(16<<30) || r["cpu_pct"] != float64(38) {
+		t.Fatalf("after a heartbeat: %v", r)
 	}
 	if r := setCPU("50"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != float64(50) || row("n-box")["on"] != true {
 		t.Fatalf("cpu_limit_pct 50: %v %v", r, row("n-box"))

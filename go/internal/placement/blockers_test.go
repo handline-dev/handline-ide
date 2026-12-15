@@ -1,0 +1,124 @@
+package placement
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/storetest"
+)
+
+// mixed is bob of shop, and codie of plans, a Codex agent; bob's account is the Claude one, codie's the Codex one, each starting where a
+// login of its vendor is not refused.
+func mixed(t *testing.T, p *Placer) []string {
+	t.Helper()
+	storetest.Exec(t, p.DB, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(2, 'plans', '/plans', 1, 'm0')")
+	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at, vendor) VALUES(2, 2, 'codie', 'p1', 1, 'codex')")
+	p.Reg.StartsOn = func(agent, node string) bool {
+		if node == "" {
+			return true
+		}
+		want := map[string]string{"a1": "", "a2": "codex"}[agent]
+		b, _, _ := p.Reg.Heard(node)
+		for _, a := range b.Accounts {
+			if a.Vendor == want && !a.LoginFailed {
+				return true
+			}
+		}
+		return false
+	}
+	return []string{"a1", "a2"}
+}
+
+// beat is r1's heartbeat with the CLIs and the logins given.
+func beat(p *Placer, clis []string, accounts ...runner.BeatAccount) {
+	p.Reg.Hear("r1", runner.Beat{Version: "v1", Has: runner.Has{CLIs: clis}, Accounts: accounts}, p.Reg.Now())
+}
+
+func blocks(t *testing.T, what string, got []Blocker, want ...Blocker) {
+	t.Helper()
+	if want == nil {
+		want = []Blocker{}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s:\n got %+v\nwant %+v", what, got, want)
+	}
+}
+
+var (
+	both    = []string{"claude", "codex"}
+	claude  = runner.BeatAccount{Name: "k1", Email: "a@x", Dir: "accounts/k1"}
+	refused = runner.BeatAccount{Name: "k1", Email: "a@x", Dir: "accounts/k1", LoginFailed: true}
+	codex   = runner.BeatAccount{Name: "c1", Vendor: "codex", Dir: "accounts/c1"}
+)
+
+// A machine is stopped by what stops the agents whose workspace is there, and by what stops every agent of the team when none could
+// start there.
+func TestBlockersAreWhatStopsEachAgentsStart(t *testing.T) {
+	p, _, _ := rig(t)
+	all := mixed(t, p)
+	none := []string{}
+	beat(p, both, codex)
+	blocks(t, "a Codex login alone, none of its agents' workspaces there", p.Blockers("r1", all))
+	beat(p, []string{"claude"}, claude)
+	blocks(t, "no codex, the Codex agent elsewhere", p.Blockers("r1", all))
+	beat(p, both)
+	blocks(t, "no login at all", p.Blockers("r1", all), Blocker{Kind: nodes.WhyLogin, Text: "No Claude login", Vendor: "claude", Agents: none, All: true})
+	beat(p, nil, claude, codex)
+	blocks(t, "no CLI at all", p.Blockers("r1", all), Blocker{Kind: BlockCLI, Text: "claude not installed", Agents: none, All: true})
+
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 2")
+	beat(p, both, codex)
+	blocks(t, "a Codex login alone, the Codex agent there", p.Blockers("r1", all))
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+	beat(p, both, refused, codex)
+	refusedRow := Blocker{Kind: nodes.WhyLogin, Text: "Claude login refused", Vendor: "claude", Agents: []string{"a1"}}
+	blocks(t, "the Claude login refused", p.Blockers("r1", all), refusedRow)
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
+	blocks(t, "set to Off, read as if it were On", p.Blockers("r1", all), refusedRow)
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'r1:%1')")
+	blocks(t, "with a session open the agent is not stopped", p.Blockers("r1", all))
+}
+
+// Another version stops every agent and says which; a failed push stops no start. Neither an account an agent may not use nor the CPU limit
+// reads as a login to make.
+func TestBlockersSayVersionAccountLoadMoveAndPush(t *testing.T) {
+	p, here, _ := rig(t)
+	all := mixed(t, p)
+	if got := p.Blockers("r9", all); len(got) != 0 {
+		t.Fatalf("a machine never heard: %v", got)
+	}
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 1")
+	p.Reg.Hear("r1", runner.Beat{Version: "v0", PushFailed: []runner.PushFailure{{Repo: "shop", Reason: "[rejected] (fetch first)"}}}, time.Now())
+	blocks(t, "another version", p.Blockers("r1", all),
+		Blocker{Kind: nodes.WhyVersion, Text: "Other version", Detail: "Runs Handline v0, not the master's v1: update to take work", Agents: []string{"a1"}, All: true},
+		Blocker{Kind: BlockPush, Text: "Can't push to shop", Detail: "[rejected] (fetch first)", Agents: []string{}})
+
+	beat(p, both, claude, codex)
+	p.Reg.StartsOn = func(agent, _ string) bool { return agent != "a1" }
+	blocks(t, "logged in, but on no account of the agent's", p.Blockers("r1", all),
+		Blocker{Kind: nodes.WhyAccount, Text: "None of their accounts can start here", Agents: []string{"a1"}})
+
+	p.Reg.StartsOn = nil
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	limit(t, p, "m0", 50)
+	here.CPU = 60
+	working(t, p, "m0")
+	p.Hold("w2", "plans is moving to MacBook Air")
+	storetest.Exec(t, p.DB, "UPDATE agents SET vendor = 'claude'")
+	blocks(t, "the master's own, at its CPU limit with plans moving", p.Blockers("m0", all),
+		Blocker{Kind: BlockLoad, Text: "At its CPU limit", Agents: []string{"a1"}},
+		Blocker{Kind: BlockMoving, Text: "plans is moving to MacBook Air", Agents: []string{"a2"}})
+}
+
+// With no agent able to start, the row said to stop them all is of an agent whose workspace is there, not of one elsewhere.
+func TestTheRowThatStopsEveryAgentIsOfTheAgentsThere(t *testing.T) {
+	p, _, _ := rig(t)
+	all := mixed(t, p)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 2")
+	beat(p, both, refused)
+	blocks(t, "no Codex login for the agent there", p.Blockers("r1", all),
+		Blocker{Kind: nodes.WhyLogin, Text: "No Codex login", Vendor: "codex", Agents: []string{"a2"}, All: true})
+}

@@ -20,11 +20,11 @@ export function DeviceAgents({ row, use, stop }: { row: DeviceRow; use?: Readonl
   const nameOf = useNameOf();
   // A new reading does not reorder the rows under the pointer, where it would put another agent's Stop.
   const [held, setHeld] = useState<string[] | null>(null);
-  const keys = row.load?.agents?.keys ?? [];
+  const keys = row.node?.agents?.keys ?? [];
   const groups = agentGroups({ directory, keys, use: use ?? NO_USE, nameOf, held });
   const total = sumUse(keys.map((k) => ({ use: use?.get(k) })));
-  // Null for an offline device: what runs there is not known.
-  if (!row.load?.agents) return null;
+  // Null for an offline device, or one whose agents the caller may not see.
+  if (!row.node?.agents) return null;
   return (
     <section className="flex flex-col gap-4">
       <h2 className="flex items-center justify-between gap-4 text-xs font-medium text-muted tabular-nums">

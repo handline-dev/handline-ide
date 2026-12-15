@@ -16,11 +16,11 @@ export function MachineSections({ row }: { row: DeviceRow }) {
   const run = (go: () => Promise<unknown>) => void go().catch((e: unknown) => toastFailed('Not saved', e));
   const stopping = m.pending?.startsWith('stop:') ? m.pending.slice('stop:'.length) : null;
   // The daemon counts 100 for each core; the page says every CPU as a share of the Mac, as its own number at the top is.
-  const cores = row.load?.cores;
+  const cores = row.node?.cores;
   const use = m.resources && cores ? new Map(m.agents.map((a) => [a.name, { ...a, cpu_pct: a.cpu_pct / cores }])) : undefined;
   return (
     <>
-      <DeviceResources load={row.load} disk={m.resources?.machine} />
+      <DeviceResources node={row.node} disk={m.resources?.machine} />
       {m.startHold && <p className="text-xs text-muted">Starts are paused: {m.startHold}</p>}
       <DeviceAgents row={row} use={use} stop={{ run: (key) => run(() => m.stop(key)), pending: stopping, busy: m.pending !== null }} />
       <SharedRuns />

@@ -20,27 +20,31 @@ test("held_on names the lent machine an agent's workspace is on, and since when 
   client.close();
 });
 
-test("a lent machine's node.status row lists lacks only for agents whose workspace is on it, its name first", async () => {
+test("a lent machine's blockers name the agents whose workspace is on it", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
   await client.start();
-  const rows = (await client.call('node.status', {})).nodes;
-  const lacks = (name: string) => rows.find((n) => n.name === name)?.lacks;
-  assert.deepEqual(lacks('Studio'), [{ agent: DOCS, why: 'Studio: none of its accounts can start there' }]);
-  assert.deepEqual(lacks('MacBook'), [], 'on another build, but no workspace is there');
-  daemon.spaces.putOn('handline', 'n-d-mini');
-  const mini = (await client.call('node.status', {})).nodes.find((n) => n.name === 'old-mini')?.lacks ?? [];
-  assert.deepEqual(new Set(mini.map((l) => l.why)), new Set(['old-mini is offline']));
-  assert.equal(mini.length, 3);
+  const blockers = async (name: string) => (await client.call('node.status', {})).nodes.find((n) => n.name === name)?.blockers ?? [];
+  assert.deepEqual(
+    (await blockers('Studio')).map((b) => [b.kind, b.agents, b.all]),
+    [['account', [DOCS], false]],
+  );
+  assert.deepEqual(
+    (await blockers('MacBook')).map((b) => [b.kind, b.agents, b.all]),
+    [['version', [], true]],
+    'on another build, and no workspace is there',
+  );
+  daemon.spaces.putOn('handline', 'n-d-laptop');
+  assert.equal((await blockers('MacBook'))[0]?.agents?.length, 3);
   const ws = (await client.call('workspaces.list', {})).workspaces;
   assert.deepEqual(ws.map((w) => [w.name, w.machine]).sort(), [
-    ['handline', 'n-d-mini'],
+    ['handline', 'n-d-laptop'],
     ['site', 'n-d-studio'],
   ]);
   client.close();
 });
 
-test("a lent machine's node.status row carries mem_pct: a number when On and online, null when Off or offline, the seed's when it sets one", async () => {
+test("a lent machine's node.status row carries mem_pct: a number while online, null offline, the seed's when it sets one", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
   daemon.admin.lend({ id: 'd-full', name: 'full', kind: 'mac', on: true, lent: { mem_pct: 97 } });
@@ -48,7 +52,7 @@ test("a lent machine's node.status row carries mem_pct: a number when On and onl
   const rows = (await client.call('node.status', {})).nodes;
   const mem = (name: string) => rows.find((n) => n.name === name)?.mem_pct;
   assert.equal(typeof mem('Studio'), 'number');
-  assert.equal(mem('Air'), null);
+  assert.equal(typeof mem('Air'), 'number', 'Off but online');
   assert.equal(mem('old-mini'), null, 'On but offline');
   assert.equal(mem('full'), 97);
   client.close();

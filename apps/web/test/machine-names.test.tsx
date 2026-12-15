@@ -41,18 +41,8 @@ vi.mock('#src/settings/data/machine.ts', () => ({
 import { MachineSections } from '#src/settings/MachineSections.tsx';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
 
-const LOAD = {
-  device: 'd',
-  online: true,
-  agents: { working: 1, total: 1, keys: ['a-7'] },
-  cpu: 40,
-  mem: 50,
-  cores: 10,
-  ramTotal: 32 * 2 ** 30,
-  version: null,
-  updateTo: null,
-};
-const ROW = { load: LOAD, node: { id: 'n-1' } } as unknown as DeviceRow;
+const NODE = { id: 'n-1', agents: { working: 1, total: 1, keys: ['a-7'] }, cpu_pct: 40, mem_pct: 50, cores: 10, ram_total: 32 * 2 ** 30 };
+const ROW = { node: NODE } as unknown as DeviceRow;
 let root: Root;
 afterEach(() => act(() => root.unmount()));
 

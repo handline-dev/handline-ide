@@ -117,7 +117,7 @@ func TestTheMasterLogsOutAFolderHere(t *testing.T) {
 	}
 	cdir, _ := folder("kims", marked), folder("own", unmarked)
 	marks := map[string]bool{}
-	for _, a := range loggedInAccounts(home) {
+	for _, a := range LoggedInAccounts(home) {
 		marks[a.Name] = a.MasterLogin
 	}
 	if !maps.Equal(marks, map[string]bool{"kims": true, "own": false}) {

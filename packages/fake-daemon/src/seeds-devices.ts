@@ -13,6 +13,13 @@ type Seed = (d: FakeDaemon) => void;
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
+/** The site workspace on a machine, with its agents. */
+function siteOn(d: FakeDaemon, node: string, agents: string[]) {
+  for (const name of agents)
+    d.sessions.set(name, newSession({ ...AGENTS[0], name, task: null, session: null, worktree: `/work/${name}`, branch: name }, d.iso()));
+  d.spaces.putOn('site', node);
+}
+
 export const DEVICE_SEEDS: Record<string, Seed> = {
   /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
   'machine-hold': (d) => {
@@ -37,8 +44,8 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   },
   /** Two Macs on another build whose Update all plays out from 0 to done, one download after the other (HANDLINE_FAKE_SEEDS=update2). */
   update2: (d) => {
-    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4' } });
-    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true, lent: { version: '1a2b3c4' } });
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.42.1' } });
+    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true, lent: { version: '0.42.1' } });
     d.admin.clusterUpdate.playStepMs = 400;
   },
   devices: (d) => {
@@ -49,7 +56,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: true,
       lent: {
         battery: false,
-        lacks: [{ agent: 'site.docs', why: 'Studio: none of its accounts can start there' }],
+        blockers: [{ kind: 'account', text: 'None of their accounts can start here', agents: ['site.docs'] }],
         app: { version: '0.44.0', ready: '' },
       },
     });
@@ -59,7 +66,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       kind: 'server',
       on: false,
     });
-    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4', mem_pct: 94 } });
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.42.1', mem_pct: 94 } });
     d.admin.lend({
       id: 'd-mini',
       name: 'old-mini',
@@ -69,27 +76,38 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: { online: false, last_seen: ago(48) },
     });
     d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
-    for (const name of ['site', 'site.docs'])
-      d.sessions.set(name, newSession({ ...AGENTS[0], name, task: null, session: null, worktree: `/work/${name}`, branch: name }, d.iso()));
-    d.spaces.putOn('site', RUNNER_NODE);
+    siteOn(d, RUNNER_NODE, ['site', 'site.docs']);
     holdPlaced(d);
   },
-  /** Three computers for the device list: this Mac On, an Air On whose last push failed, a Pro Off with no Claude login
+  /** Three computers for the device list: this Mac On, an Air On where some agents cannot start, a Pro Off where none can
    *  (HANDLINE_FAKE_SEEDS=cluster3). */
   cluster3: (d) => {
+    const site = ['site', 'site.docs', 'site.web', 'site.copy', 'site.api', 'site.test'];
+    siteOn(d, 'n-d-air', site);
     d.admin.lend({
       id: 'd-air',
       name: 'MacBook Air',
       kind: 'mac',
       on: true,
-      lent: { blockers: [{ kind: 'push', text: "Can't push to handline-ide: Permission denied (publickey)" }] },
+      lent: {
+        blockers: [
+          { kind: 'account', text: 'None of their accounts can start here', agents: site.slice(0, 5) },
+          { kind: 'push', text: "Can't push to handline-ide", detail: 'Permission denied (publickey)' },
+          { kind: 'load', text: 'At its CPU limit', agents: site.slice(5) },
+        ],
+      },
     });
     d.admin.lend({
       id: 'd-pro',
       name: 'MacBook Pro',
       kind: 'mac',
       on: false,
-      lent: { blockers: [{ kind: 'login', text: 'No Claude login' }] },
+      lent: {
+        blockers: [
+          { kind: 'login', text: 'No Claude login', vendor: 'claude', all: true, agents: AGENTS.slice(0, 2).map((a) => a.name) },
+          { kind: 'cli', text: 'codex not installed', agents: AGENTS.slice(2).map((a) => a.name) },
+        ],
+      },
     });
     d.spaces.putOn('handline', 'n-d-pro');
   },

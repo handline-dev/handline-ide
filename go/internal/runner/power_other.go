@@ -13,5 +13,5 @@ func bootID() string {
 	return strings.TrimSpace(string(b))
 }
 
-// machineOnBattery is false: only a Mac's power source is read.
-func machineOnBattery() bool { return false }
+// OnBattery is false: only a Mac's power source is read.
+func OnBattery() bool { return false }

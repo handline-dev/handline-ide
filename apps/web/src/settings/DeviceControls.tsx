@@ -4,7 +4,7 @@ import { Circle, CircleDot, Globe, Laptop, Loader, Server, Smartphone, TriangleA
 import type { ReactNode } from 'react';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { ago } from '@handline/app-core/shared';
-import type { DeviceRow, State } from '#src/settings/data/devices.ts';
+import { isPaired, type DeviceRow, type State } from '#src/settings/data/devices.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -79,7 +79,7 @@ export function confirmOff({ name, last, run }: { name: string; last: boolean; r
   });
 }
 
-/** A device's On/Off switch: only its own person sets it; one that cannot work, or the master's before devices.list names it, is disabled. */
+/** A device's On/Off switch: only its own person sets it; one that cannot work, or the master's before it has a device, is disabled. */
 export function OnSwitch({
   row,
   setOn,
@@ -97,7 +97,7 @@ export function OnSwitch({
     <Toggle
       on={!!row.on}
       label={`${row.name}: On or Off`}
-      disabled={busy || !row.mine || (!row.on && blocksTurnOn(row.blockers)) || (row.master && !row.load)}
+      disabled={busy || !row.mine || (!row.on && blocksTurnOn(row.blockers)) || !isPaired(row)}
       onChange={flip}
     />
   );

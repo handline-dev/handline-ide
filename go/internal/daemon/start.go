@@ -186,6 +186,9 @@ func (d *Daemon) wireNodes() error {
 	d.nodes = nodes.New(db, cfg.Home)
 	d.nodes.Log = cfg.Log
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
+	d.looks.stale = make(chan struct{}, 1)
+	d.nodes.Own, d.nodes.OwnLoad = d.ownBeat, d.ownLoad
+	d.nodes.OwnLogins = func() map[string]bool { return d.ownLook().logins }
 	d.nodes.Gate = &d.master.writes
 	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
 	d.app.machine, d.app.readyChanged, d.app.progressed = d.ownName, d.nodesChanged, d.updateMoved
@@ -206,7 +209,7 @@ func (d *Daemon) wireNodes() error {
 		}
 	}
 	d.wireNodeReports()
-	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room}
+	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log}
 	d.nodes.Placer = placer
 	d.placer = placer
 	d.nodes.Turns = cfg.Turns

@@ -2,7 +2,7 @@
 import { useServes } from '@handline/app-data';
 import { Layers, MoreHorizontal, Plus, Server, TriangleAlert } from 'lucide-react';
 import { KIND_ICON, OnSwitch, refused } from '#src/settings/DeviceControls.tsx';
-import { useDevices, useHold, useStartsHeld, type CpuLimit, type DeviceRow } from '#src/settings/data/devices.ts';
+import { useDevices, useHold, useStartsHeld, toFix, type CpuLimit, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Menu, MenuItem, MenuLabel } from '#src/ui/Menu.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
@@ -83,6 +83,7 @@ type MachineProps = { r: DeviceRow; q: ReturnType<typeof useDevices>; dim: boole
 function Machine({ r, q, dim, alone, open }: MachineProps) {
   const Icon = KIND_ICON[r.kind ?? 'mac'];
   const limit = r.node?.cpu_limit_pct ?? null;
+  const fix = toFix(r);
   const busy = r.node?.cpu_hour_pct ?? null;
   return (
     <div className={`flex flex-col px-2 py-1.5 ${dim ? 'opacity-50' : ''}`}>
@@ -90,7 +91,7 @@ function Machine({ r, q, dim, alone, open }: MachineProps) {
         <button type="button" onClick={open} className="flex min-w-0 items-center gap-2 text-left text-fg hover:underline">
           <Icon size={14} className="shrink-0 text-muted" />
           <span className="truncate">{r.name}</span>
-          {r.blockers.length > 0 && <TriangleAlert size={12} aria-label={r.blockers[0]?.text} className="shrink-0 text-warning" />}
+          {fix && <TriangleAlert size={12} aria-label={fix.text} className="shrink-0 text-warning" />}
         </button>
         {r.here && !alone && <span className="shrink-0 rounded border border-border px-1 text-xs text-muted">This Mac</span>}
         <span className="flex-1" />

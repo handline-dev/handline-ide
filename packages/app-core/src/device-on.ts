@@ -1,4 +1,7 @@
-// A push blocker clears only by a push going through, which an Off machine never does.
-export function blocksTurnOn(blockers: readonly { kind: string }[]): boolean {
-  return blockers.some((b) => b.kind !== 'push');
-}
+type Blocker = { kind: string; all?: boolean };
+
+/** A machine no agent could start on is not turned on. */
+export const blocksTurnOn = (blockers: readonly Blocker[]): boolean => blockers.some((b) => b.all);
+
+/** What ends without anyone's doing: its CPU limit, a workspace on its way to another machine. */
+export const passesByItself = (b: Blocker): boolean => b.kind === 'load' || b.kind === 'moving';

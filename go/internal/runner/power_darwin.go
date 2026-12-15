@@ -17,8 +17,8 @@ func bootID() string {
 	return fmt.Sprint(tv.Sec)
 }
 
-// machineOnBattery is whether this Mac draws from its battery now (pmset -g ps).
-func machineOnBattery() bool {
+// OnBattery is whether this Mac draws from its battery now (pmset -g ps).
+func OnBattery() bool {
 	out, err := exec.Command("pmset", "-g", "ps").Output()
 	return err == nil && strings.Contains(string(out), "'Battery Power'")
 }
