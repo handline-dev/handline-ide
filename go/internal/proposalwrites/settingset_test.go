@@ -376,6 +376,28 @@ func TestWhoChangedASettingOnAHelperIsKeptWhereItsValueIs(t *testing.T) {
 	}
 }
 
+// The agents that differ at the cluster leave out a helper for a value that is its agent's, and list one whose own model differs.
+func TestTheClusterDifferListsAHelperOnlyForItsOwnValue(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bob := r.who("bob")
+	seat, err := team.NewSeat(r.db, bob, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, r.settingSet("", `"key":"compact_at_task_end","agent":"bob","value":true`, "d1"))
+	accepted(t, r.settingSet("", `"key":"env.X","agent":"bob","value":"1"`, "d2"))
+	for _, key := range []string{"compact_at_task_end", "env.X"} {
+		if got := r.item(key, settingsreg.Cluster, "").Differ; len(got) != 1 || got[0] != bob {
+			t.Errorf("%s differs at %v: want the agent alone", key, got)
+		}
+	}
+	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"model","agent":%q,"value":"claude-sonnet-4-5"`, seat), "d3"))
+	if got := r.item("model", settingsreg.Cluster, "").Differ; len(got) != 1 || got[0] != seat {
+		t.Errorf("model differs at %v: want the helper alone", got)
+	}
+}
+
 // An agent sets its own look, of the parts there are only, and a reset takes it away for the daemon to give one again.
 func TestAnAgentSetsItsLookAndResetClearsIt(t *testing.T) {
 	t.Parallel()

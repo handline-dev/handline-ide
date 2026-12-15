@@ -488,7 +488,8 @@ func (a *at) appValue(it *Item) {
 	}
 }
 
-// differs fills each cluster item's Differ: the agents whose own value differs, or for a rule the workspaces with their own.
+// differs fills each cluster item's Differ: the agents whose own value differs, a helper only for a value kept on its own row, or for a
+// rule the workspaces with their own.
 func (a *at) differs(items []Item) error {
 	agents := paths.ListAgents(a.s.Home)
 	for i := range items {
@@ -513,6 +514,13 @@ func (a *at) differs(items []Item) error {
 			}
 		case d.Has(Agent):
 			for _, ag := range agents {
+				at, err := changeTarget(a.s.DB, Agent, ag, d.Key)
+				if err != nil {
+					return err
+				}
+				if at != ag {
+					continue
+				}
 				it, err := a.item(d, Agent, ag)
 				var gone *team.NotRegistered
 				if errors.As(err, &gone) {
