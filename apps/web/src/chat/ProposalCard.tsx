@@ -4,7 +4,7 @@
 import { Refs } from '#src/ui/refs.tsx';
 import { byCreated, groupSameChange } from '@handline/app-core/chat';
 import { proposalTitle } from '@handline/app-core/requests';
-import { useNameOf, useProposals, useRead } from '@handline/app-data';
+import { useNameOf, useProposals } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
 import {
@@ -29,6 +29,7 @@ import { Grow } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { instant, spring } from '#src/motion.ts';
+import { useRequests } from '#src/requests/data.ts';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 
@@ -37,7 +38,7 @@ import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 export function useProposalCards(agent: string, since: number): { at: string | null; node: ReactNode } {
   const listed = useProposals().data?.proposals ?? [];
   const asked = (id: string) => listed.find((x) => String(x.id) === id && x.requested_by === agent);
-  const turns = useRead('requests.pending', {}).data?.answer.filter((x) => x.source === 'proposal' && x.id && asked(x.id)) ?? [];
+  const turns = useRequests().turn.filter((x) => x.source === 'proposal' && x.id && asked(x.id));
   const nameOf = useNameOf();
   // A command to run is drawn where it was asked, among the chat's lines (Rows).
   const { left, toggle } = useLeftOut();

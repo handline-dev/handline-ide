@@ -204,14 +204,13 @@ describe('tasks and inbox', () => {
   });
   it('an inbox event leaves the agent list and Requests alone: agent.changed and for_you bring what they show', () => {
     qc.setQueryData(qk.agents(D), { agents: [] });
-    qc.setQueryData(qk.resource(D, 'requests.pending'), { items: [] });
+    qc.setQueryData(qk.resource(D, 'requests.view'), { turn: [] });
     apply('inbox.changed', item(1), { topic: 'inbox' });
     expect(stale(qk.agents(D))).toBe(false);
-    expect(stale(qk.resource(D, 'requests.pending'))).toBe(false);
+    expect(stale(qk.resource(D, 'requests.view'))).toBe(false);
   });
   it('task.changed leaves Requests to for_you, and reads again only a chat with a message that names the task', () => {
     qc.setQueryData(qk.resource(D, 'requests.view'), { turn: [] });
-    qc.setQueryData(qk.resource(D, 'requests.pending'), { answer: [] });
     const chat = (tasks: number[]) => ({
       pages: [{ messages: [{ id: 1, tasks: tasks.map((id) => ({ id, title: '' })) }], more: false }],
       pageParams: [undefined],
@@ -220,7 +219,6 @@ describe('tasks and inbox', () => {
     qc.setQueryData(qk.chatMessages(D, 'b'), chat([8]));
     apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
     expect(stale(qk.resource(D, 'requests.view'))).toBe(false);
-    expect(stale(qk.resource(D, 'requests.pending'))).toBe(false);
     expect(stale(qk.chatMessages(D, 'a'))).toBe(true);
     expect(stale(qk.chatMessages(D, 'b'))).toBe(false);
   });
@@ -274,13 +272,11 @@ describe('accounts, status, operations, devices, prompts', () => {
   });
   it('a for_you event without requests reads Requests again only from a daemon that does not carry them', () => {
     const view = keyOf(D, 'requests.view', { decided_limit: 10 });
-    const pending = qk.resource(D, 'requests.pending');
     for (const rereads of [false, true]) {
       for (const type of ['for_you.opened', 'for_you.closed', 'for_you.changed']) {
         qc.setQueryData(view, { turn: [], cursor: 0 });
-        qc.setQueryData(pending, { answer: [], cursor: 0 });
         applyEvent({ ...c, rereads }, ev(type, { item: { kind: 'task', id: '7', agent: 'a' }, count: 1 }, { topic: 'for_you' }));
-        expect([stale(view), stale(pending)]).toEqual([rereads, rereads]);
+        expect(stale(view)).toBe(rereads);
       }
     }
   });

@@ -26,6 +26,6 @@ describe('where a request row opens', () => {
     expect(turnOpens(warn({ kind: 'delivery', agent: 'ada' }))).toBe('chat:ada');
     expect(turnOpens(warn({ kind: 'disk' }))).toBeNull();
     expect(turnOpens(row({ kind: 'allow', agent: 'ada', warning: null }))).toBe('chat:ada');
-    expect(turnOpens(row({ kind: 'note', warning: null }))).toBe('requests');
+    expect(turnOpens(row({ kind: 'ask', warning: null }))).toBe('requests');
   });
 });

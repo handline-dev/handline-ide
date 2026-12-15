@@ -206,23 +206,6 @@ func TestForYouTellsAViewChangeThatOpensNothingOnce(t *testing.T) {
 	}
 }
 
-// A note (a comment that opens with the person, on a task with no row of theirs) is in requests.pending only, not in requests.view: its
-// coming and its going on a read are each one for_you.changed, since the clients read requests.pending again only on that.
-func TestForYouTellsANoteComingAndGoing(t *testing.T) {
-	d, l := rig(t)
-	scan := scanner(t, d, l)
-	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'news', 'w', 'boss', 1, 'boss')")
-	scan()
-	exec(t, d, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'w', '<@p1> it shipped', 30)")
-	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
-		t.Fatalf("a note came: %q", got)
-	}
-	exec(t, d, "INSERT INTO cursors(name, row_id, updated) VALUES('task_seen:p1:1', 7, 31)")
-	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
-		t.Fatalf("a note was read: %q", got)
-	}
-}
-
 // scanner scans a fresh ForYou watch on each call and gives the types of the for_you events that scan told.
 func scanner(t *testing.T, d *sql.DB, l *stream.Log) func() []string {
 	w := &ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}
@@ -304,7 +287,7 @@ func TestForYouOpenedNamesItsAgentAndRefs(t *testing.T) {
 	}
 }
 
-// The last event of a change carries what changed in requests.view and requests.pending: each section's keys in order, and only the
+// The last event of a change carries what changed in requests.view: each section's keys in order, and only the
 // rows that are new or changed; the decided page only when it changed.
 func TestForYouCarriesOnlyTheRowsThatChanged(t *testing.T) {
 	d, l := rig(t)
@@ -338,7 +321,7 @@ func TestForYouCarriesOnlyTheRowsThatChanged(t *testing.T) {
 		t.Fatalf("a row's title changed: %q", got)
 	}
 	r := carried()
-	v, p := r["view"].(map[string]any), r["pending"].(map[string]any)
+	v := r["view"].(map[string]any)
 	turn := v["rows"].(map[string]any)["turn"].(map[string]any)
 	if len(turn) != 1 || turn["t1"].(map[string]any)["title"] != "pick one" {
 		t.Fatalf("only the changed row: %v", turn)
@@ -348,8 +331,5 @@ func TestForYouCarriesOnlyTheRowsThatChanged(t *testing.T) {
 	}
 	if _, ok := v["decided"]; ok || v["counts"].(map[string]any)["turn"] != float64(2) {
 		t.Fatalf("decided did not change, the counts are whole: %v", v)
-	}
-	if a := p["rows"].(map[string]any)["answer"].(map[string]any); len(a) != 1 || a["t1"] == nil {
-		t.Fatalf("requests.pending's changed row: %v", a)
 	}
 }

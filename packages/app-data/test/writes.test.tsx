@@ -169,10 +169,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   [
     'warning.dismiss',
     { id: 'disk' },
-    [
-      [[...qk.resource(D, 'requests.view'), { decided_limit: 10 }], { alerts: [{ source: 'machine', id: 'disk' }] }],
-      [qk.resource(D, 'requests.pending'), { answer: [{ source: 'machine', id: 'disk' }] }],
-    ],
+    [[[...qk.resource(D, 'requests.view'), { decided_limit: 10 }], { alerts: [{ source: 'machine', id: 'disk' }] }]],
     true,
   ],
 ];

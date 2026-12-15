@@ -31,7 +31,6 @@ const workspaceAfter = (w: Workspace, { name, remove_folder }: { name?: string; 
 
 type Desk = Methods['desks.list']['result']['desks'][number];
 type Note = Methods['agent.memory']['result']['notes'][number];
-const ALERT_READS = ['requests.view', 'requests.pending'] as const;
 
 export const rowWrites: Record<string, Patch> = {
   'chat.seen': {
@@ -107,12 +106,11 @@ export const rowWrites: Record<string, Patch> = {
     },
   },
   'warning.dismiss': {
-    touches: (d) => ALERT_READS.map((r) => qk.resource(d, r)),
+    touches: (d) => [qk.resource(d, 'requests.view')],
     patch: (c, p) => {
       const { id } = as<{ id: string }>(p);
       const row = (x: { source?: string; id?: string }) => (x.source === 'machine' && x.id === id ? null : x);
       editList({ c, key: qk.resource(c.d, 'requests.view'), name: 'alerts', row });
-      editList({ c, key: qk.resource(c.d, 'requests.pending'), name: 'answer', row });
     },
   },
 };

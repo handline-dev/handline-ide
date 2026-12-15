@@ -7,14 +7,14 @@ import (
 	"github.com/handline/handline/go/data/db"
 )
 
-// warning.dismiss, served by the daemon, hides the warning from requests.pending: its warnings are the reads' own.
+// warning.dismiss, served by the daemon, hides the warning from requests.view: its warnings are the reads' own.
 func TestTheDaemonDismissesAWarningItHas(t *testing.T) {
 	d, c := startDoors(t, false)
 	if err := db.SetLoginNeed(d.db, "alpha", db.LoginNeed{Since: 100}); err != nil {
 		t.Fatal(err)
 	}
 	has := func() bool {
-		rows := call(t, c, "requests.pending", "{}")["result"].(map[string]any)["answer"].([]any)
+		rows := call(t, c, "requests.view", "{}")["result"].(map[string]any)["alerts"].([]any)
 		for _, r := range rows {
 			if r := r.(map[string]any); r["source"] == "machine" && r["id"] == "login:alpha" {
 				return true

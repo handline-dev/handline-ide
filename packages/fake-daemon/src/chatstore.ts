@@ -235,11 +235,6 @@ export class ChatStore {
     const newest = Math.max(0, ...this.messages.map((m) => m.id));
     for (const m of this.messages) if (m.to === OWNER && m.from !== OWNER) this.seen({ agent: m.from, up_to: newest });
   }
-  /** When the newest message the person has seen in an agent's chat was sent; null for a chat not seen. */
-  seenAt(agent: string): string | null {
-    const id = this.seenUpTo.get(agent);
-    return this.messages.find((m) => m.id === id)?.at ?? null;
-  }
   private parts(agent: string) {
     const sent = this.messages.filter((m) => m.agent === agent);
     const listed = sent.filter((m) => this.listed(m)).map((m) => this.view(m));

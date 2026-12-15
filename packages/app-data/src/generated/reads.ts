@@ -58,7 +58,6 @@ export const reads = {
   "task.time": { resource: "task-time", id: "task", feed: "tasks" },
   "task.pr": { resource: "task-pr", id: "task" },
   "task.changes": { resource: "task-changes" },
-  "requests.pending": { resource: "requests-pending", feed: "for_you" },
   "requests.view": { resource: "requests-view", feed: "for_you" },
   "task.comment.recipients": { resource: "comment-recipients", feed: "tasks" },
   "task.board": { resource: "board", feed: "tasks" },

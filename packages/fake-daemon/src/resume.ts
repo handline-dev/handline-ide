@@ -19,7 +19,6 @@ const STAMPED = new Set([
   'operation.get',
   'prefs.get',
   'prompt.list',
-  'requests.pending',
   'requests.view',
   'task.get',
   'task.time',

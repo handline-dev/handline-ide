@@ -160,7 +160,7 @@ Delete a secret at its scope (on a helper, its agent's); none there is no error.
 
 ### `warning.dismiss`
 
-Dismiss one of the daemon's warnings to the founder (a requests.pending row whose source is machine) for as long as its cause lasts. requests.pending leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A warning the founder does not have now is not_found, data.what `warning`.
+Dismiss one of the daemon's warnings to the founder (a requests.view alert, a row whose source is machine) for as long as its cause lasts. requests.view leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A warning the founder does not have now is not_found, data.what `warning`.
 
 ### `screen.list`
 

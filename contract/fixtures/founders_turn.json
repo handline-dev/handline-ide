@@ -1,8 +1,8 @@
 {
  "fixtures": [
   {
-   "name": "requests.pending.a_turn_stays_through_task_seen_and_leaves_when_passed",
-   "spec": "requests.pending",
+   "name": "requests.view.a_turn_stays_through_task_seen_and_leaves_when_passed",
+   "spec": "requests.view",
    "as": "agent",
    "with": {
     "boss": "founder"
@@ -99,11 +99,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
-      "answer": {
+      "turn": {
        "$contains": {
         "task": "{{tid}}",
         "kind": "decide",
@@ -151,11 +151,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 6,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
-      "answer": {
+      "turn": {
        "$contains": {
         "task": "{{tid}}"
        }
@@ -326,11 +326,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 5,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
-      "answer": {
+      "turn": {
        "$contains": {
         "task": "{{tid}}",
         "source": "task",
@@ -402,13 +402,13 @@
    ]
   },
   {
-   "name": "requests.pending.an_unread_comment_is_not_the_founders_turn",
-   "spec": "requests.pending",
+   "name": "requests.view.an_unread_comment_is_not_the_founders_turn",
+   "spec": "requests.view",
    "as": "agent",
    "with": {
     "boss": "founder"
    },
-   "about": "A plain comment on the founder's task is a comments row and does not move requests.view's count; task.seen removes the row.",
+   "about": "A plain comment on the founder's task does not move requests.view's count.",
    "steps": [
     {
      "send": {
@@ -494,23 +494,6 @@
      "result": {
       "accepted": true
      }
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 4,
-      "method": "requests.pending",
-      "params": {}
-     },
-     "result": {
-      "comments": {
-       "$contains": {
-        "task": "{{tid}}",
-        "kind": "comment"
-       }
-      }
-     },
-     "on": "boss"
     },
     {
      "send": {
@@ -643,8 +626,8 @@
    ]
   },
   {
-   "name": "requests.pending.each_turn_row_says_what_it_is",
-   "spec": "requests.pending",
+   "name": "requests.view.each_turn_row_says_what_it_is",
+   "spec": "requests.view",
    "as": "founder",
    "about": "Each row of the founder's turn says what it is.",
    "steps": [
@@ -665,11 +648,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 3,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
-      "answer": {
+      "turn": {
        "$each": {
         "source": {
          "$type": "string"

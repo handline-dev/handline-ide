@@ -41,8 +41,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
     );
   }
   const later = laterKey(p);
-  // A note is not put off: opening its task reads it.
-  if (!later || p.kind === 'note') return null;
+  if (!later) return null;
   return (
     <IconButton
       label="Dismiss until tomorrow 09:00"

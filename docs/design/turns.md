@@ -10,7 +10,7 @@ Waiting on the founder or on a reviewer therefore frees the owner's slot, and a 
   `task_turn_push`, `task_turn_pop` and `task_turn_ask` events are its history, written in the same transaction. At most three
   (`db.MaxTurns`). One agent appears once in the stack and the owner.
 - **acting** (`db.ActingSQL`): the top turn's agent, or the owner when there is none. Every rule that asks who works the task now
-  (delivery, the doing slot, the time box, the idle nudge, `requests.pending`, who a comment tells) reads acting, not the owner.
+  (delivery, the doing slot, the time box, the idle nudge, `requests.view`, who a comment tells) reads acting, not the owner.
 - An agent below the top acts on nothing: its slot is free and its next queued task starts. When the founder is on top, no agent is
   alarmed and the time box restarts when the turn ends.
 
@@ -27,8 +27,8 @@ Waiting on the founder or on a reviewer therefore frees the owner's slot, and a 
 - **The founder's turn** ends when the founder comments on the task (a pass, the comment its note). Reading it ends nothing. A founder
   comment while an agent is on top is a comment only.
 - The founder's turn is the task's one question slot: a new `--turn human` comment while it is on top moves the turn to that comment
-  (`task_turn_ask` keeps the old text). A comment whose first word is `@human` is news: it moves no turn, and `requests.pending` lists it
-  as a note until the founder reads the task.
+  (`task_turn_ask` keeps the old text). A comment whose first word is `@human` is news: it moves no turn, and shows on the
+  task and in its author's chat.
 - `task.handoff` and `task.edit owner` replace acting: the top turn if there is one, else the owner. An agent's handoff to `human` is a
   push of the founder's turn; `task.new` with owner `human` stays refused for agents.
 - `task.release` by the top agent is a send-back with its reason; by anyone else with turns open it is refused.

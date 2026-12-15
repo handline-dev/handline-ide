@@ -8,7 +8,6 @@ import {
   Lightbulb,
   MailWarning,
   MessageCircleQuestion,
-  MessageSquare,
   ShieldQuestion,
   Signpost,
   SquareArrowOutUpRight,
@@ -38,9 +37,7 @@ import { OpenPage } from '#src/tools/OpenPage.tsx';
 const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
   allow: ShieldQuestion,
   ask: MessageCircleQuestion,
-  comment: MessageSquare,
   decide: Signpost,
-  note: MessageSquare,
   warning: MailWarning,
 };
 
@@ -66,9 +63,7 @@ function subjectIcon(p: PendingRequest): ReactNode {
 const ASK: Record<PendingRequest['kind'], string> = {
   allow: 'Allow?',
   ask: 'Question',
-  comment: 'New comments',
   decide: 'Decide',
-  note: 'Note',
   warning: 'Warning',
 };
 
@@ -330,8 +325,8 @@ export function TurnLine({
   };
   const openLine = () => {
     if (notice) dismiss.mutate({ id: notice });
-    // The task opens at what it asks of the founder, as the Your turn click does; a note opens it where it was read last.
-    if (p.task !== null && p.kind !== 'warning' && p.kind !== 'note') goToTurnOf(p.task);
+    // The task opens at what it asks of the founder, as the Your turn click does.
+    if (p.task !== null && p.kind !== 'warning') goToTurnOf(p.task);
     onOpened?.();
   };
   return (

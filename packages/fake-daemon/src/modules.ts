@@ -1,6 +1,6 @@
 // Which area of the fake daemon answers a method: the first module that owns it. A new method goes in its area's file and, if it is a new
 // area, in the list here; daemon.ts is not touched.
-import { dayReport, pendingNow, requestsView } from '#src/requestsview.ts';
+import { dayReport, requestsView } from '#src/requestsview.ts';
 import { reportNumbers } from '#src/reportnumbers.ts';
 import type { Actor, Outlook, Role, Topic } from '@handline/contract';
 import { outlookOf, statsOf } from '#src/usage.ts';
@@ -195,7 +195,6 @@ const AREAS: Area[] = [
   ({ d, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p) } : null),
   ({ d, method }) => (method === 'report.day' ? { value: dayReport(d) } : null),
   ({ d, method, p }) => (method === 'report.numbers' ? { value: reportNumbers(d, p) } : null),
-  ({ d, method }) => (method === 'requests.pending' ? { value: pendingNow(d) } : null),
   ({ d, method, p, ok }) => (d.requests.owns(method) ? { value: d.requests.call(method, p, ok) } : null),
   ({ d, method, p, ok }) => (method === 'attachment.remove' ? { value: removeAttachment(d, p, ok) } : null),
   ({ d, method, p, ok }) => (method.startsWith('attachment.') ? { value: d.uploads.call(method, p, ok) } : null),

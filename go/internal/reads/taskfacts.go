@@ -14,7 +14,7 @@ type taskFacts struct {
 	holds    map[int64]map[string]any // holdRec
 	notices  map[int64]db.Notices     // the clock's overrun notices
 	kids     map[int64]bool           // has an open child: read for a task whose clock runs
-	founders map[int64]string         // the sender of the first request a person sent that is linked (askerOf)
+	founders map[int64]string         // the sender of the first request a person sent that is linked (askerFrom)
 	origins  map[int64]string         // the person whose message made it a request (requestedBy)
 	reqs     map[int64][]row          // the linked requests, with touched
 	names    map[string]string        // each linked request's msg name, by ref

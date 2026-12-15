@@ -2,23 +2,15 @@ package watcher
 
 import "fmt"
 
-// requestsChange is RequestsChange: what turns the answers of requests.view and requests.pending in before (reads.Env.RequestsNow;
-// nil: none) into those in now. Each section is its rows' keys in order and the rows new to it or changed; the view adds its counts, and
-// its decided page when that changed.
+// requestsChange is RequestsChange: what turns the answer of requests.view in before (reads.Env.RequestsNow; nil: none) into the one in
+// now. Each section is its rows' keys in order and the rows new to it or changed, with the counts, and the decided page when that changed.
 func requestsChange(before, now map[string]any) map[string]any {
-	var bv, bp map[string]any
-	if before != nil {
-		bv, bp = before["view"].(map[string]any), before["pending"].(map[string]any)
+	v := map[string]any{"counts": now["counts"]}
+	v["order"], v["rows"] = sectionsChange(before, now, "turn", "alerts", "later")
+	if before == nil || encoded(before["decided"]) != encoded(now["decided"]) || before["decided_more"] != now["decided_more"] {
+		v["decided"], v["decided_more"] = now["decided"], now["decided_more"]
 	}
-	view, pending := now["view"].(map[string]any), now["pending"].(map[string]any)
-	v := map[string]any{"counts": view["counts"]}
-	v["order"], v["rows"] = sectionsChange(bv, view, "turn", "alerts", "later")
-	if bv == nil || encoded(bv["decided"]) != encoded(view["decided"]) || bv["decided_more"] != view["decided_more"] {
-		v["decided"], v["decided_more"] = view["decided"], view["decided_more"]
-	}
-	p := map[string]any{}
-	p["order"], p["rows"] = sectionsChange(bp, pending, "answer", "comments")
-	return map[string]any{"view": v, "pending": p}
+	return map[string]any{"view": v}
 }
 
 // sectionsChange is, for each named section of now, its rows' keys in order and, by key, the rows that are not as they were in before.

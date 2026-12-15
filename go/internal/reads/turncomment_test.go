@@ -35,56 +35,6 @@ func TestATurnReadsTheCommentItWasHandedOverWith(t *testing.T) {
 	}
 }
 
-// An agent's unread comment that opens with the founder is a note row on whatever task: listed in answer, counted in notes and not in answer, gone once the
-// founder reads the task. A comment that only mentions the founder later is no note.
-func TestAnUnreadCommentToTheFounderIsANoteNotTheirTurn(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'ship', 'amy', 'lead', 1, 'lead'), (3, 'other', 'amy', 'lead', 1, 'lead')")
-	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES"+
-		"(8, 2, 'amy', '<@p1> shipped to beta', 20), (9, 3, 'amy', 'told <@p1> already', 21)")
-	pending := func() map[string]any {
-		t.Helper()
-		got, err := e.requestsPending(nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got.(map[string]any)
-	}
-	p := pending()
-	answer := p["answer"].([]map[string]any)
-	if len(answer) != 1 || answer[0]["kind"] != "note" || answer[0]["task"] != int64(2) || answer[0]["id"] != "8" || answer[0]["agent"] != "amy" ||
-		answer[0]["ask"] != "shipped to beta" || answer[0]["source"] != "comment" {
-		t.Fatalf("%v", answer)
-	}
-	if turn, notes := turnAndNotes(p); turn != 0 || notes != 1 {
-		t.Fatalf("a note is not the founder's turn: %d, %d", turn, notes)
-	}
-	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('task_seen:p1:2', 8, 1)")
-	if p := pending(); len(p["answer"].([]map[string]any)) != 0 {
-		t.Fatalf("read, the note is gone: %v", p)
-	}
-}
-
-// A note the founder saw as a card in its author's chat is read: the chat seen up to a message at or after the comment.
-func TestANoteSeenInItsAuthorsChatIsRead(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'ship', 'amy', 'lead', 1, 'lead')")
-	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(8, 2, 'amy', '<@p1> shipped to beta', 20)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(30, 10, 'amy', 'human', 'before', 'landed', 'say'), "+
-		"(31, 25, 'amy', 'human', 'after', 'landed', 'say')")
-	notes := func() int { _, n := turnAndNotes(pending(t, e)); return n }
-	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:amy', 30, 1)")
-	if n := notes(); n != 1 {
-		t.Fatalf("the chat seen only before the comment: %v", n)
-	}
-	run(t, e, "UPDATE cursors SET row_id = 31 WHERE name = 'for_you_seen:p1:amy'")
-	if n := notes(); n != 0 {
-		t.Fatalf("the chat seen past the comment: %v", n)
-	}
-}
-
 // The founder's part in a task is a task_comment card in the chat it concerns: the turn put on them in the chat of the agent below, their
 // comment that gave it back in the chat of the agent it went back to, a comment to the founder in its author's. Each reads the comment as it is now.
 // A comment to the founder that a turn on the founder hangs on is one card, the turn's, and a question asked again is a turn card too.

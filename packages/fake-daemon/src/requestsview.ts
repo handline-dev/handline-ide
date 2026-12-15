@@ -1,4 +1,4 @@
-// requests.view on the fake: requests.pending's rows in the sections the daemon decides (turn, alerts, later), the founder's decisions, the counts.
+// requests.view on the fake: what waits on the founder in the sections the daemon decides (turn, alerts, later), the founder's decisions, the counts.
 import type { Prefs, Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
@@ -17,27 +17,19 @@ const holds = (l: Later, now: string, open: (task: number) => boolean): boolean 
 
 const openOf = (tasks: Task[]) => (id: number) => tasks.some((t) => t.id === id && t.state !== 'done' && t.state !== 'discarded');
 
-/** requests.pending's rows split as the daemon splits them: a row put off while its later holds leaves the answer for `later`; a note is
- * news and is never put off. */
+/** What waits split as the daemon splits it: a row put off while its later holds leaves the answer for `later`. */
 function split(d: ModuleHost) {
   const later = ((d.admin.prefs.call('prefs.get', {}, () => ({})) as Prefs).nav.later ?? {}) as unknown as Record<string, Later>;
   const open = openOf(d.tasks.list({ all: true, limit: 500 }).items);
   const now = d.iso();
-  const p = d.tasks.pending();
   const answer: Pending[] = [];
   const put: (Pending & { later: Later })[] = [];
-  for (const r of p.answer) {
-    const back = r.kind !== 'note' && r.source && r.id ? later[`${r.source}:${r.id}`] : undefined;
+  for (const r of d.tasks.pending()) {
+    const back = r.source && r.id ? later[`${r.source}:${r.id}`] : undefined;
     if (back && holds(back, now, open)) put.push({ ...r, later: back });
     else answer.push(r);
   }
-  return { ...p, answer, later: put };
-}
-
-/** requests.pending: the split's answer, without the later rows requests.view alone shows. */
-export function pendingNow(d: ModuleHost): unknown {
-  const { later: _, ...p } = split(d);
-  return p;
+  return { answer, later: put };
 }
 
 export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown {
@@ -63,7 +55,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
     };
   };
   const pending = split(d);
-  const rows = pending.answer.filter((r) => r.kind !== 'note').map((r) => row(r));
+  const rows = pending.answer.map((r) => row(r));
   // a draft he parked is not his turn: its question shows when he opens it
   const turn = rows.filter((r) => r.need !== 'alert' && r.state !== 'draft');
   const alerts = rows.filter((r) => r.need === 'alert');

@@ -1,4 +1,4 @@
-// Later: the person puts an item of Requests off until a time or until a task is done (NavPrefs.later, by the `source:id` of its requests.pending row). Pure.
+// Later: the person puts an item of Requests off until a time or until a task is done (NavPrefs.later, by the `source:id` of its requests.view row). Pure.
 import type { PendingRequest } from '@handline/client';
 import { taskRef } from '#src/tasks.ts';
 import { APP_LOCALE } from '#src/time.ts';
@@ -6,7 +6,7 @@ import { APP_LOCALE } from '#src/time.ts';
 /** Why an item is out of its group and when it returns: at `until` (ISO time), or when the task `after_task` ends. */
 export type LaterAt = { until: string } | { after_task: number };
 
-/** The key of a row of the founder's turn (a row of requests.pending), or null for one that cannot be put off. */
+/** The key of a row of the founder's turn (a row of requests.view), or null for one that cannot be put off. */
 export const laterKey = (p: PendingRequest): string | null =>
   p.source && p.id && p.source !== 'prompt' && p.source !== 'proposal' ? `${p.source}:${p.id}` : null;
 

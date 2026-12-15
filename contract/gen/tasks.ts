@@ -23,7 +23,7 @@ export type Task = {
   id: number;
   from: string;
   to: string;
-  /** Who acts on the task now: the key of the agent or person of its top turn, else its owner (to). Every rule that asks who works the task now (delivery, the doing slot, the time box and whom it tells, my_turn, requests.pending, the board's holder, whom a comment tells) reads this. Absent from a daemon that does not send it. */
+  /** Who acts on the task now: the key of the agent or person of its top turn, else its owner (to). Every rule that asks who works the task now (delivery, the doing slot, the time box and whom it tells, my_turn, requests.view, the board's holder, whom a comment tells) reads this. Absent from a daemon that does not send it. */
   acting?: string;
   /** The turns above the owner, bottom first; empty for most tasks, at most 3. The top acts now (acting); an agent below it acts on nothing, so its next task starts. Absent from a daemon that does not send it. */
   turns?: Turn[];
@@ -573,15 +573,15 @@ export type PendingRequest = {
   task: number | null;
   /** The task's title; for an item with no task, its own line (a prompt's command or tool, a proposal's title, a warning in plain words). */
   title: string;
-  /** The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), warning (the daemon needs the founder to act: see warning), or comment (unread comments only). note: an `@human` comment the founder has not read, on a task no other row stands for (news, no turn): source comment, id the comment, ask its first line, agent its author; it leaves when the founder reads the task (task.seen). */
-  kind: "allow" | "decide" | "ask" | "warning" | "comment" | "note";
-  /** The inbox ids of the answer-needed items; empty for a comment row. */
+  /** The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), or warning (the daemon needs the founder to act: see warning). */
+  kind: "allow" | "decide" | "ask" | "warning";
+  /** The inbox ids of the answer-needed items. */
   items: number[];
   /** The task's unread comments (Task.unread); 0 for a row without a task. */
   unread: number;
   /** Task.first_unread. */
   first_unread: number | null;
-  /** When the row's newest item began to wait on the founder (for a comment row, its newest unread comment): the row's age and its place, newest first. */
+  /** When the row's newest item began to wait on the founder: the row's age and its place, newest first. */
   last_at: Timestamp;
   /** What the row was made from, as ForYouItem.kind: with id it names the item for NavPrefs.later. A row of a task that holds several takes the one kind says. Absent from a daemon that does not send it. */
   source?: "task" | "comment" | "prompt" | "proposal" | "machine";
@@ -667,7 +667,7 @@ export type Lesson = {
   };
 };
 
-/** A row of requests.view: a requests.pending row with what its line, menu and Run draw. */
+/** A row of requests.view: a PendingRequest with what its line, menu and Run draw. */
 export type RequestsViewRow = PendingRequest & {
   /** The row's task's state; null for a row with no task. */
   state: ("draft" | "queued" | "doing" | "done" | "discarded") | null;
@@ -716,7 +716,7 @@ export type RequestsDecision = {
 
 /** The founder's answer to a warning on their turn, kept with what it was when they answered. */
 export type WarningAnswer = {
-  /** The warning's id as requests.pending gave it. */
+  /** The warning's id as requests.view gave it. */
   id: string;
   /** The warning's title as the founder read it. */
   title: string;
@@ -727,9 +727,9 @@ export type WarningAnswer = {
 
 /** What requests.view answers at decided_limit 10. */
 export type RequestsView = {
-  /** What waits on the founder, in display order: requests.pending answer without its notes and its alerts, newest first by last_at. */
+  /** What waits on the founder, newest first by last_at: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), and an item with no task (a permission request, a proposal) as its own row. A row leaves when it is resolved (answered, passed, delivered, its time gone) or put off (NavPrefs.later), never by being read. */
   turn: RequestsViewRow[];
-  /** The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
+  /** The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
   alerts: RequestsViewRow[];
   /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
   later: RequestsViewRow[];
@@ -738,13 +738,6 @@ export type RequestsView = {
   /** Older decisions are left: a larger decided_limit reads them. */
   decided_more: boolean;
   counts: RequestsCounts;
-};
-
-export type RequestsPending = {
-  /** The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn. */
-  answer: PendingRequest[];
-  /** Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row. */
-  comments: PendingRequest[];
 };
 
 /** requests.view's counts. */
@@ -1047,7 +1040,6 @@ export interface TasksMethods {
   upto?: number;
   request_id: RequestId;
 }; result: Accepted };
-  "requests.pending": { params: { [key: string]: unknown }; result: RequestsPending & ReadCursor };
   "requests.view": { params: {
   decided_limit?: number;
 }; result: RequestsView & ReadCursor };
@@ -1286,7 +1278,6 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.begin": { role: "agent", callers: null, write: true, since: 1 },
   "task.start": { role: "agent", callers: null, write: true, since: 1 },
   "task.seen": { role: "member", callers: null, write: true, since: 1 },
-  "requests.pending": { role: "member", callers: null, write: false, since: 1 },
   "requests.view": { role: "member", callers: null, write: false, since: 1 },
   "task.comment.add": { role: "agent", callers: null, write: true, since: 1 },
   "task.comment.recipients": { role: "agent", callers: null, write: false, since: 1 },
@@ -1312,14 +1303,13 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "requests.pending" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "tasks.list": {"resource": "tasks", "feed": "tasks"},
   "task.get": {"resource": "task", "id": "task", "feed": "tasks"},
   "task.history": {"resource": "task-history", "id": "task", "feed": null},
   "task.time": {"resource": "task-time", "id": "task", "feed": "tasks"},
   "task.pr": {"resource": "task-pr", "id": "task", "feed": null},
   "task.changes": {"resource": "task-changes", "feed": null},
-  "requests.pending": {"resource": "requests-pending", "feed": "for_you"},
   "requests.view": {"resource": "requests-view", "feed": "for_you"},
   "task.comment.recipients": {"resource": "comment-recipients", "feed": "tasks"},
   "task.board": {"resource": "board", "feed": "tasks"},

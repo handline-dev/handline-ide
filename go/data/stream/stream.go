@@ -45,8 +45,8 @@ type Hub struct {
 	mu       sync.Mutex
 	subs     map[*sub]struct{}
 	rendered map[string]renderedEvent // each person's newest logged event as Render made it, so their several connections render it once
-	top  int64 // the newest cursor handed to the subscribers
-	wake chan struct{}
+	top      int64                    // the newest cursor handed to the subscribers
+	wake     chan struct{}
 }
 
 func NewHub() *Hub {
@@ -599,7 +599,7 @@ func Register(srv *rpc.Server, h *Hub) {
 
 // Stamped are the reads that the events of a stream_log topic keep current (app-data's reads with a feed).
 var Stamped = []string{"accounts.list", "agent.get", "agent.strip", "agent.timeline", "agents.list", "chat.messages", "chat.page", "chat.transcript",
-	"daemon.status", "proposal.list", "inbox.get", "inbox.list", "operation.get", "prefs.get", "prompt.list", "requests.pending", "requests.view", "task.get",
+	"daemon.status", "proposal.list", "inbox.get", "inbox.list", "operation.get", "prefs.get", "prompt.list", "requests.view", "task.get",
 	"task.time", "tasks.list"}
 
 // StampCursor gives each Stamped read of s a cursor: the newest when the read began, so an event after it may be in the answer already

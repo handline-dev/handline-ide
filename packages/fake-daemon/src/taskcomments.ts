@@ -3,7 +3,6 @@ import type { Comment, CommentFile, CommentReader, WarningAnswer } from '@handli
 import { refs } from '#src/attachments.ts';
 import { TaskFailure, TaskStore, type Row } from '#src/taskstore.ts';
 import { FOUNDER } from '#src/founder.ts';
-import { tempComment } from '#src/tempview.ts';
 
 /** Why task.comment.recipients names an agent. */
 type Why = 'asked' | 'assignee' | 'owner' | 'last_writer';
@@ -20,7 +19,7 @@ export type CommentCall = { p: Record<string, unknown>; op: 'add' | 'edit' | 'de
 export interface Pending {
   task: number | null;
   title: string;
-  kind: 'allow' | 'decide' | 'ask' | 'warning' | 'comment' | 'note';
+  kind: 'allow' | 'decide' | 'ask' | 'warning';
   source?: 'task' | 'comment' | 'prompt' | 'proposal' | 'machine';
   id?: string;
   agent?: string | null;
@@ -40,7 +39,7 @@ export interface Pending {
 }
 
 export class TaskComments extends TaskStore {
-  /** The daemon's own warnings in requests.pending (a login gone, weekly use about to be lost); a seed puts them in. */
+  /** The daemon's own warnings in Requests (a login gone, weekly use about to be lost); a seed puts them in. */
   readonly warnings: Pending[] = [];
   /** What waits on a task, by task: a seed puts it in, and a founder's turn row on that task carries it. */
   readonly holds = new Map<number, number[]>();
@@ -112,7 +111,7 @@ export class TaskComments extends TaskStore {
     this.host.requests.markSeen(t.id);
   }
 
-  /** warning.dismiss: the warning leaves requests.pending and the dismissal is kept; false when there is no warning by that id. A
+  /** warning.dismiss: the warning leaves requests.view and the dismissal is kept; false when there is no warning by that id. A
    *  second dismissal is accepted and keeps nothing. */
   dismissWarning(id: string): boolean {
     const w = this.warnings.find((x) => x.id === id);
@@ -125,9 +124,9 @@ export class TaskComments extends TaskStore {
     return true;
   }
 
-  /** requests.pending: what waits on the founder by task. */
-  pending(): { answer: Pending[]; comments: Pending[] } {
-    const strength = { note: 0, comment: 0, run: 0, warning: 1, ask: 2, decide: 3, allow: 4 };
+  /** What waits on the founder, by task, newest first. */
+  pending(): Pending[] {
+    const strength = { warning: 1, ask: 2, decide: 3, allow: 4 };
     const answer = new Map<string, Pending>();
     for (const i of this.host.inbox.list({ unread: true, limit: 500 }).items) {
       const kind = i.kind === 'ask' ? 'ask' : i.kind === 'decision' ? 'decide' : i.kind === 'prompt' ? 'allow' : null;
@@ -196,75 +195,14 @@ export class TaskComments extends TaskStore {
           last_at: top.since,
         });
     }
-    const notes = this.notes(answer);
-    const noted = new Set(notes.map((n) => n.task));
-    const comments: Pending[] = [];
-    for (const t of this.rows) {
-      if (noted.has(t.id)) continue;
-      const v = this.view(t);
-      const mine = t.from === 'human' || t.to === 'human';
-      if (mine && (v.unread ?? 0) > 0 && !answer.has(`task:${t.id}`) && t.state !== 'discarded')
-        comments.push({
-          task: t.id,
-          title: t.title,
-          kind: 'comment',
-          items: [],
-          unread: v.unread ?? 0,
-          first_unread: v.first_unread ?? null,
-          last_at: this.lastComment(t),
-        });
-    }
     const newest = (a: Pending, b: Pending) => b.last_at.localeCompare(a.last_at);
     const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
-    return {
-      answer: [...answer.values(), ...shown, ...notes].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest),
-      comments: comments.sort(newest),
-    };
+    return [...answer.values(), ...shown].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest);
   }
 
   /** A draft's items wait on the draft, as the daemon leaves them out. */
   private isDraft(task: number | null | undefined): boolean {
     return task != null && this.rows.some((r) => r.id === task && r.state === 'draft');
-  }
-
-  /** As the daemon: the newest comment to the founder by anyone but the founder, unread on its task and in its author's chat, on a task no row
-   * stands for, is a note. */
-  private notes(answer: Map<string, Pending>): Pending[] {
-    const notes: Pending[] = [];
-    for (const t of this.rows) {
-      if (answer.has(`task:${t.id}`) || t.state === 'discarded' || t.state === 'draft') continue;
-      const v = this.view(t);
-      const m = (t.comments ?? [])
-        .filter(
-          (x) =>
-            x.author !== 'human' &&
-            x.id > (this.seenUpto.get(t.id) ?? 0) &&
-            TO_FOUNDER.test(x.text) &&
-            !tempComment(this.host.sessions, t, x),
-        )
-        .at(-1);
-      const seen = m && this.host.chat.seenAt(m.author);
-      if (!m || (seen && seen >= m.at)) continue; // seen as a card in its author's chat
-      notes.push({
-        task: t.id,
-        title: t.title,
-        kind: 'note',
-        source: 'comment',
-        id: String(m.id),
-        agent: m.author,
-        ask: m.text.replace(TO_FOUNDER, '').trim().split('\n')[0],
-        warning: null,
-        items: [],
-        unread: v.unread ?? 0,
-        first_unread: v.first_unread ?? null,
-        last_at: m.at,
-      });
-    }
-    return notes;
-  }
-
-  private lastComment(t: Row): string {
-    return (t.comments ?? []).reduce((at, m) => (m.at > at ? m.at : at), t.created);
   }
 
   comment({ p, op, person, agent = false }: CommentCall): number {
