@@ -476,6 +476,7 @@ test('a 404 mid-download reads the release once more and goes on with what it na
   flow.act('restart');
   await tick();
   assert.deepEqual(s.calls, ['https://e.org/Handline-0.1.42-mac.zip', 'https://e.org/Handline-0.1.43-mac.zip']);
+  assert.equal(flow.view.version, '0.1.43');
 });
 
 test('an offer is replaced by a newer release found by the next check', async () => {

@@ -141,8 +141,12 @@ export class UpdateFlow {
   }
   /** `version` is what is being installed and `page` where its changes are, for an update that was not offered here first; a build has none. */
   preparing(step: string, fraction: number, { version = '', page = '' }: { version?: string; page?: string } = {}): void {
-    if (version && version !== this.view.version) this.view = { ...this.view, version, notes: [], page };
+    this.about(version, page);
     this.set({ phase: 'preparing', step, fraction, reason: '' });
+  }
+  /** What the view is about from now on; '' keeps what it has. */
+  private about(version: string, page: string): void {
+    if (version && version !== this.view.version) this.view = { ...this.view, version, notes: [], page };
   }
   /** The update can be installed: the restart button runs `restart`, which installs `version`; `notes` say what it changes. */
   ready({
@@ -163,8 +167,24 @@ export class UpdateFlow {
     this.view = { ...this.view, version, notes, page };
     this.set({ phase: 'ready', step: '', fraction: 0, reason: '' });
   }
-  /** Try again runs `retry`. The timer runs `again`, `retry` by default: a source whose Try again restarts the app gives one that only checks again. */
-  failed({ reason, retry, log = '', again = retry }: { reason: string; retry: () => void; log?: string; again?: () => void }): void {
+  /** Try again runs `retry`. The timer runs `again`, `retry` by default: a source whose Try again restarts the app gives one that only checks again.
+   * `version` and `page` are what failed, for a failure of something other than what the view shows. */
+  failed({
+    reason,
+    retry,
+    log = '',
+    again = retry,
+    version = '',
+    page = '',
+  }: {
+    reason: string;
+    retry: () => void;
+    log?: string;
+    again?: () => void;
+    version?: string;
+    page?: string;
+  }): void {
+    this.about(version, page);
     this.retryFn = retry;
     this.log = log || reason;
     this.set({ phase: 'failed', step: '', fraction: 0, reason: plainReason(reason) });

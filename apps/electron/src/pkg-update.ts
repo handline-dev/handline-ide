@@ -2,7 +2,7 @@
 // offers a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
 // electron-updater can replace it once there is a Developer ID (Squirrel.Mac refuses an ad-hoc signed update).
 import type { UpdateLooked } from '@handline/app-core/shared';
-import { Ahead } from '#src/pkg-ahead.ts';
+import { Ahead, type Prepared, type Say, type Taken } from '#src/pkg-ahead.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
 export interface PkgUpdater {
@@ -120,7 +120,7 @@ export class SelfUpdater implements PkgUpdater {
   private busy = false;
   /** The button was pressed and the update has not failed: a second press must not start another, whose swap would remove the only copy of the old app. */
   private going = false;
-  /** The version the press installs. */
+  /** The version being installed. */
   private goingTo = '';
   private ports: PkgPorts;
   private flow: UpdateFlow;
@@ -221,16 +221,22 @@ export class SelfUpdater implements PkgUpdater {
   async installVersion(version: string): Promise<UpdateLooked> {
     if (this.going) return this.goingTo === version ? 'installing' : 'failed';
     if (version === this.ports.current()) return 'none';
+    const latest = await this.readVersion(version);
+    if (!latest) return 'failed';
+    void this.install(latest);
+    return 'installing';
+  }
+
+  /** `version`'s own release, null when it cannot be read. */
+  private async readVersion(version: string): Promise<Latest | null> {
     try {
       const at = await this.findVersion(version);
-      if (!at) return 'failed';
+      if (!at) return null;
       const base = at.base.replace(/\/+$/, '');
       const latest = parseLatest(await this.ports.text(`${base}/${at.file}`));
-      if (latest?.version !== version) return 'failed';
-      void this.install({ ...latest, base });
-      return 'installing';
+      return latest?.version === version ? { ...latest, base } : null;
     } catch {
-      return 'failed';
+      return null;
     }
   }
 
@@ -351,41 +357,52 @@ export class SelfUpdater implements PkgUpdater {
     if (this.going) return;
     this.going = true;
     this.goingTo = offered.version;
+    let taken: Taken | undefined;
     try {
-      const about = { version: offered.version, page: releasePage(offered.base ?? this.base()) };
-      const say = (step: string, f: number) => this.flow.preparing(step, f, about);
-      const { staged } = (await this.ahead.take(offered, say)) ?? (await this.prepare(offered, say));
-      say('Restarting', 1);
-      await this.ports.swapAndRestart(staged);
+      const say: Say = (step, f, now) => {
+        taken = now;
+        this.goingTo = now.version;
+        this.flow.preparing(step, f, now);
+      };
+      const ready = (await this.ahead.take(offered, say)) ?? (await this.prepare(offered, say));
+      say('Restarting', 1, ready);
+      await this.ports.swapAndRestart(ready.staged);
     } catch (e) {
       this.going = false;
-      const asked = offered.base ? () => void this.installVersion(offered.version) : null; // the version asked for, again
+      const asked = offered.base ? () => void this.installAgain(offered.version) : null;
       this.flow.failed({
         reason: e instanceof Error ? e.message : String(e),
         retry: asked ?? (() => void this.tryAgain()),
         log: '',
-        again: asked ?? (() => void this.check()),
+        again: asked ?? (() => this.checkAgain()),
+        ...taken,
       });
     }
   }
 
+  /** The retry of a version asked for by its number. One that cannot be read fails again, so its timer runs again. Nothing
+   * once the failure was put aside, or another version failed, while it was read. */
+  private async installAgain(version: string): Promise<void> {
+    const latest = await this.readVersion(version);
+    const { phase, version: shown } = this.flow.view;
+    if (phase !== 'failed' || shown !== version) return;
+    if (latest) return this.install(latest);
+    this.flow.failed({ reason: `Release ${version} unreadable`, retry: () => void this.installAgain(version) });
+  }
+
   /** Downloads, checks and unpacks. One unpacking at a time: they share a folder. `live` false by then: what came is dropped. */
-  private async prepare(
-    offered: Latest,
-    say: (step: string, fraction: number) => void,
-    live: () => boolean = () => true,
-  ): Promise<{ version: string; staged: string; zip: string }> {
+  private async prepare(offered: Latest, say: Say, live: () => boolean = () => true): Promise<Prepared> {
     const latest = await this.fetch(offered, say, { reread: true });
     try {
       if (!live()) throw new Error('no longer wanted');
-      say('Checking', 1);
+      say('Checking', 1, latest);
       if ((await this.ports.sha512(latest.zip)) !== latest.sha512) throw new Error('the download does not match its checksum');
       const stage = this.staging.then(() => {
         if (!live()) throw new Error('no longer wanted');
         return this.ports.stage(latest.zip);
       });
       this.staging = stage.catch(() => undefined);
-      return { version: latest.version, staged: await stage, zip: latest.zip };
+      return { version: latest.version, page: latest.page, staged: await stage, zip: latest.zip };
     } catch (e) {
       this.ports.discard(latest.zip);
       throw e;
@@ -393,21 +410,24 @@ export class SelfUpdater implements PkgUpdater {
   }
 
   /** `reread`: a zip gone from the release (its channel moved on) reads the release once more and takes what it names. */
-  private async fetch(
-    latest: Latest,
-    say: (step: string, fraction: number) => void,
-    { reread }: { reread: boolean },
-  ): Promise<Latest & { zip: string }> {
-    say('Downloading', 0);
+  private async fetch(latest: Latest, say: Say, { reread }: { reread: boolean }): Promise<Latest & Taken & { zip: string }> {
+    const taken = { version: latest.version, page: releasePage(latest.base ?? this.base()) };
+    say('Downloading', 0, taken);
     try {
       if (!latest.base) await this.release();
       const base = latest.base ?? this.base();
-      return { ...latest, zip: await this.ports.download(`${base}/${latest.path}`, (f) => say('Downloading', f)) };
+      return { ...latest, ...taken, zip: await this.ports.download(`${base}/${latest.path}`, (f) => say('Downloading', f, taken)) };
     } catch (e) {
       const now = reread && !latest.base && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
       if (!now || now.path === latest.path) throw e;
       return this.fetch(now, say, { reread: false });
     }
+  }
+
+  /** A channel failure's timer. Following a master since: put aside, so that the master's version goes in. */
+  private checkAgain(): void {
+    if (this.following()) this.flow.idle();
+    else void this.check();
   }
 
   private async tryAgain(): Promise<void> {
@@ -422,7 +442,7 @@ export class SelfUpdater implements PkgUpdater {
         reason: e instanceof Error ? e.message : String(e),
         retry: () => void this.tryAgain(),
         log: '',
-        again: () => void this.check(),
+        again: () => this.checkAgain(),
       });
     }
   }
