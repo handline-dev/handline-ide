@@ -92,7 +92,12 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: {
         blockers: [
           { kind: 'account', text: 'None of their accounts can start here', agents: site.slice(0, 5) },
-          { kind: 'push', text: "Can't push to handline-ide", detail: 'Permission denied (publickey)' },
+          {
+            kind: 'push',
+            text: "Can't push to handline-ide",
+            detail: 'git@github.com: Permission denied (publickey).',
+            connect_github: OWNER,
+          },
           { kind: 'load', text: 'At its CPU limit', agents: site.slice(5) },
         ],
       },

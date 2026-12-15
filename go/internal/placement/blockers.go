@@ -17,6 +17,8 @@ type Blocker struct {
 	Detail string `json:"detail,omitempty"`
 	// Vendor is the vendor whose login is missing, on a login only.
 	Vendor string `json:"vendor,omitempty"`
+	// ConnectGitHub is the person, by key, whose GitHub connected on the machine would clear it, on a push only; "" when that changes nothing.
+	ConnectGitHub string `json:"connect_github,omitempty"`
 	// Agents is each agent whose workspace is on the machine that it stops, by key; one with a session open is not stopped.
 	Agents []string `json:"agents"`
 	// All is that no agent of the team could start there if it were On: only then is turning it On of no use.
@@ -75,7 +77,7 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 	}
 	p.markAll(rows, node, needs, whys, lacking)
 	for _, f := range b.PushFailed {
-		rows.list = append(rows.list, Blocker{Kind: BlockPush, Text: "Can't push to " + f.Repo, Detail: f.Reason, Agents: []string{}})
+		rows.list = append(rows.list, Blocker{Kind: BlockPush, Text: "Can't push to " + f.Repo, Detail: f.Reason, ConnectGitHub: f.ConnectGitHub, Agents: []string{}})
 	}
 	slices.SortStableFunc(rows.list, func(a, b Blocker) int { return cmp.Compare(a.order(), b.order()) })
 	return rows.list

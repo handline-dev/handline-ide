@@ -190,6 +190,10 @@
          "type": "string",
          "description": "The vendor whose login is missing or refused; on a login row only."
         },
+        "connect_github": {
+         "type": "string",
+         "description": "The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing."
+        },
         "agents": {
          "type": "array",
          "items": {

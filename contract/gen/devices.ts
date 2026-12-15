@@ -57,6 +57,8 @@ export type Node = {
     detail?: string;
     /** The vendor whose login is missing or refused; on a login row only. */
     vendor?: string;
+    /** The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing. */
+    connect_github?: string;
     /** The keys of the agents it stops; empty for push, which is told by repo. */
     agents?: string[];
     /** No agent of the team can start there. At most one row has it, the first. */

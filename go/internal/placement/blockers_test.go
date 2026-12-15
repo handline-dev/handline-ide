@@ -91,10 +91,10 @@ func TestBlockersSayVersionAccountLoadMoveAndPush(t *testing.T) {
 		t.Fatalf("a machine never heard: %v", got)
 	}
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 1")
-	p.Reg.Hear("r1", runner.Beat{Version: "v0", PushFailed: []runner.PushFailure{{Repo: "shop", Reason: "[rejected] (fetch first)"}}}, time.Now())
+	p.Reg.Hear("r1", runner.Beat{Version: "v0", PushFailed: []runner.PushFailure{{Repo: "shop", Reason: "[rejected] (fetch first)", ConnectGitHub: "p2"}}}, time.Now())
 	blocks(t, "another version", p.Blockers("r1", all),
 		Blocker{Kind: nodes.WhyVersion, Text: "Other version", Detail: "Runs Handline v0, not the master's v1: update to take work", Agents: []string{"a1"}, All: true},
-		Blocker{Kind: BlockPush, Text: "Can't push to shop", Detail: "[rejected] (fetch first)", Agents: []string{}})
+		Blocker{Kind: BlockPush, Text: "Can't push to shop", Detail: "[rejected] (fetch first)", ConnectGitHub: "p2", Agents: []string{}})
 
 	beat(p, both, claude, codex)
 	p.Reg.StartsOn = func(agent, _ string) bool { return agent != "a1" }

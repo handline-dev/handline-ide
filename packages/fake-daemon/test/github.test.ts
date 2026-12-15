@@ -4,11 +4,12 @@ import { FakeGithub } from '#src/github.ts';
 import { SELF_NODE } from '#src/usage.ts';
 
 const ok = (said: string, extra?: object) => ({ accepted: true, said, ...extra });
+const admin = { githubConnected: () => false };
 const by = { caller: 'p2', ok };
 
 test('github.connect waits, then connects the caller and says people.changed at each move; a cancel ends a waiting login', async () => {
   const told: string[] = [];
-  const g = new FakeGithub({ emit: (_t, type) => void told.push(type) });
+  const g = new FakeGithub({ emit: (_t, type) => void told.push(type), admin });
   g.loginMs = 5;
   const started = g.call('github.connect', {}, by) as { login_id: string; device_code: string };
   assert.ok(started.device_code);
@@ -30,7 +31,7 @@ test('github.connect waits, then connects the caller and says people.changed at 
 });
 
 test('github.connect_cancel: an unknown login is not found, another person’s is refused, and an ended one of the caller’s is accepted', () => {
-  const g = new FakeGithub({ emit: () => {} });
+  const g = new FakeGithub({ emit: () => {}, admin });
   const connect = () => (g.call('github.connect', {}, by) as { login_id: string }).login_id;
   const cancel = (login_id: string, caller = 'p2') => g.call('github.connect_cancel', { login_id }, { caller, ok });
   const state = () => (g.call('github.list', {}, by) as { login: { state: string } }).login.state;
@@ -51,7 +52,7 @@ test('github.connect_cancel: an unknown login is not found, another person’s i
 });
 
 test('github.disconnect: forgets the caller’s connection on that machine alone, and refuses another person’s', () => {
-  const g = new FakeGithub({ emit: () => {} });
+  const g = new FakeGithub({ emit: () => {}, admin });
   const at = (person: string, machine: string) => ({ person, login: 'octo', name: '', machine });
   g.connections = [at('p2', 'm-1'), at('p2', 'm-2'), at('p3', 'm-3')];
   const disconnect = (machine: string) => g.call('github.disconnect', { login: 'octo', machine }, { caller: 'p2', ok });

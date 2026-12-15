@@ -70,6 +70,7 @@ func (r *Runner) SendBeat() error {
 		return nil
 	}
 	r.endGone()
+	r.pushConnected()
 	got, err := l.Call("node.heartbeat", r.Beat(), r.cfg.Waits.Beat)
 	if err != nil {
 		if e := (*rpc.Error)(nil); !errors.As(err, &e) { // no answer: the network is gone with no word, or the master hangs
@@ -188,7 +189,7 @@ func (r *Runner) beatSoon() {
 // Beat is this runner's heartbeat now, as node.heartbeat's params.
 func (r *Runner) Beat() map[string]any {
 	b := Beat{Version: r.cfg.Sha, Platform: Platform(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door(),
-		GitHub: r.githubConnections()}
+		GitHub: r.githubConnections(), PushFailed: r.failedPushes()}
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
 		b.SetAside = &s
 	}
@@ -199,10 +200,6 @@ func (r *Runner) Beat() map[string]any {
 	}
 	r.mu.Lock()
 	b.BuildRefused = r.refusedBuild[r.cfg.Master.Version]
-	for repo, why := range r.pushFail {
-		b.PushFailed = append(b.PushFailed, PushFailure{Repo: repo, Reason: why})
-	}
-	sort.Slice(b.PushFailed, func(i, j int) bool { return b.PushFailed[i].Repo < b.PushFailed[j].Repo })
 	sessions := make(map[string]session, len(r.sessions))
 	for a, s := range r.sessions {
 		sessions[a] = s
@@ -326,7 +323,7 @@ func (r *Runner) rescue(agent string) (left string) {
 		return ""
 	}
 	if s.Folder != "" && !s.Rescued {
-		where, err := r.rescueBranch(agent, s.Folder, s.GitHub)
+		where, err := r.rescueBranch(agent, s.Folder, s.as())
 		r.mu.Lock()
 		if err != nil {
 			r.rescueFails[agent]++
@@ -368,8 +365,8 @@ func (r *Runner) rescue(agent string) (left string) {
 // rescueBranch is where rescue put folder's leftover work, "" when it had none: no change in the tree and no commit its upstream lacks.
 // A repo with no origin keeps it on a local branch, with the tree's changes and the commits no branch here holds (a detached HEAD's). The
 // rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were. It is pushed as
-// the session's GitHub (gh, pushEnv), and kept on a local branch while its person has not connected GitHub here.
-func (r *Runner) rescueBranch(agent, folder, gh string) (string, error) {
+// the session's GitHub (as, pushEnv), and kept on a local branch while its person has not connected GitHub here.
+func (r *Runner) rescueBranch(agent, folder string, as seatRef) (string, error) {
 	if _, err := os.Stat(folder); err != nil {
 		return "", nil // the worktree is gone with what it held
 	}
@@ -399,8 +396,8 @@ func (r *Runner) rescueBranch(agent, folder, gh string) (string, error) {
 		}
 	}
 	branch := "rescue/" + agent + "-" + time.Now().Format("20060102-150405")
-	env, connected := r.pushEnv(gh)
-	if local || !connected {
+	env, ran := r.pushEnv(as)
+	if local || ran == asNoOne {
 		return "the local branch " + branch, r.git("-C", folder, "branch", "--no-track", branch, commit)
 	}
 	if out, err := r.gitIn(env, "-C", folder, "push", "-q", "--no-verify", "origin", commit+":refs/heads/"+branch); err != nil {
