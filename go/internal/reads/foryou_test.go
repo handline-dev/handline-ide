@@ -166,8 +166,8 @@ func TestAFoundersTurnRowIsDatedWhenTheTurnCame(t *testing.T) {
 	}
 }
 
-// A member sees none of the founder's items, and no prompt, proposal or machine need: those are an owner's. An owner sees the
-// owner's items, not the founder's own asks.
+// A member sees none of the founder's items, and no proposal or machine need: those are an owner's. An owner sees the owner's items,
+// not the founder's own asks, nor a prompt of an agent of the founder's.
 func TestAMembersForYouHoldsOnlyTheirOwn(t *testing.T) {
 	e := testEnv(t)
 	seedForYou(t, e)
@@ -178,7 +178,30 @@ func TestAMembersForYouHoldsOnlyTheirOwn(t *testing.T) {
 	}
 	run(t, e, "UPDATE people SET role = 'owner' WHERE id = 2")
 	got, _ := forYou(t, e.For("p2"))
-	if len(got) != 4 || got["prompt\x00fp1"] == nil || got["proposal\x0011"] == nil || got["proposal\x0012"] == nil || got["machine\x00disk"] == nil {
+	if len(got) != 3 || got["proposal\x0011"] == nil || got["proposal\x0012"] == nil || got["machine\x00disk"] == nil {
 		t.Fatalf("Kim the owner sees %v", got)
+	}
+}
+
+// A prompt is the turn of the person whose seat its agent is, an owner's or a member's: each is asked for their own agents' prompts
+// only, and a prompt that no longer stands leaves the one it was for.
+func TestEachPersonIsAskedForTheirOwnAgentsPrompts(t *testing.T) {
+	e := testEnv(t)
+	now := time.Now().Unix()
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(5, 1, 'ui', 'p1', 0)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(6, 1, 'ui-2', 'p2', 0, 'a5')")
+	run(t, e, fmt.Sprintf("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES"+
+		"('a5', 'permission', 'mine', 't', '[]', '{}', %[1]d, %[1]d), ('a6', 'permission', 'kims', 't', '[]', '{}', %[1]d, %[1]d)", now))
+	for person, want := range map[string]string{"p1": "prompt\x00mine", "p2": "prompt\x00kims"} {
+		got, count := forYou(t, e.For(person))
+		if len(got) != 1 || got[want] == nil || count != 1 {
+			t.Errorf("%s is asked %v (count %d), want only %q", person, got, count, want)
+		}
+	}
+	run(t, e, "UPDATE prompt_blocks SET gone_at = 1 WHERE fingerprint = 'kims'")
+	if got, count := forYou(t, e.For("p2")); len(got) != 0 || count != 0 {
+		t.Errorf("an answered prompt is still asked of Kim: %v", got)
 	}
 }

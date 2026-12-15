@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/prefs"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 func forYouItem(kind, id string, task int64, agent any, title, need string, since any) map[string]any {
@@ -124,14 +125,19 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		return nil, 0, err
 	}
 
-	// The prompts agents wait on, while the screen watch still sees them; an owner answers them, as an owner types into terminals.
-	var prompts []row
-	if owner {
-		if prompts, err = query(e.DB, "SELECT * FROM prompt_blocks WHERE gone_at IS NULL AND last_seen >= ? ORDER BY id", time.Now().Unix()-promptStaleS); err != nil {
-			return nil, 0, err
-		}
+	// The prompts agents wait on, while they stand, each for the person whose turn it is.
+	prompts, err := query(e.DB, "SELECT * FROM prompt_blocks WHERE gone_at IS NULL AND last_seen >= ? ORDER BY id", time.Now().Unix()-promptStaleS)
+	if err != nil {
+		return nil, 0, err
 	}
 	for _, r := range prompts {
+		whose, err := requestref.PromptPerson(e.DB, r.str("agent"))
+		if err != nil {
+			return nil, 0, err
+		}
+		if whose != e.person() {
+			continue
+		}
 		p := promptOf(r.str("agent"), r)
 		title := "needs your answer"
 		for _, k := range []string{"command", "tool", "reason"} {
@@ -227,7 +233,7 @@ func withoutLead(text string) string {
 	return strings.TrimSpace(t)
 }
 
-// personIsOwner is whether the person the reads are for is an owner: the prompts, proposals and machine needs are theirs.
+// personIsOwner is whether the person the reads are for is an owner: the proposals and machine needs are theirs.
 func (e *Env) personIsOwner() (bool, error) {
 	_, id, _ := actor.Parse(e.person())
 	var role string

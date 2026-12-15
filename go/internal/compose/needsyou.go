@@ -120,6 +120,12 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 	}
 }
 
+// atDialog is whether agent's row says it waits on a person at its own prompt: its session or a hook says so, not the daemon's own cards.
+func (p *Parts) atDialog(agent string) bool {
+	n := p.needsYou()(agent)
+	return n != nil && (n.Source == "hook" || n.Source == "session" || n.Source == "notification")
+}
+
 // streamNeed is a Chat agent's need of a person: the ask its session made on its stream, while that prompt is open. Its hooks' wait file
 // and Notification say the same ask again, so they are not read.
 func streamNeed(q db.Q, agent string, row *db.AgentState) *agentview.NeedsYou {
