@@ -1,5 +1,5 @@
 import { shownLeftOfUsed } from '@handline/app-core/usage';
-import type { Window } from '@handline/client';
+import type { Account, Window } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { ago } from '#src/format/time.ts';
 import { useAccounts, usePending, useServes, useWrite } from '@handline/app-data';
@@ -11,12 +11,13 @@ import { focusIn } from '#src/layout/focus.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { FIVE_HOURS, UsageBar, WEEK, outlookTone } from '#src/usage/UsageBar.tsx';
+import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
+import { UsageBar, outlookTone } from '#src/usage/UsageBar.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { AccountName } from '#src/usage/AccountName.tsx';
 import { openSettings } from '#src/settings/open.ts';
 
-/** The account the agent runs on: its name, with a mark when its 5-hour window runs out before its reset at its pace, the login is gone, or the daemon is
+/** The account the agent runs on: its name, with a mark when its short window runs out before its reset at its pace, the login is gone, or the daemon is
  * about to move the agent off it. Resting on it shows the account's windows, who shares it, and this agent's last moves, with a
  * move to another account and a way to the Usage tab. A click keeps that card open. */
 export function AccountItem({ agent, account, fire }: { agent: string; account: string; fire: string | null }) {
@@ -42,7 +43,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
           ) : moving ? (
             <ArrowLeftRight size={12} className="shrink-0 text-warning" aria-label="moves to another account soon" />
           ) : (
-            high && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="5-hour runs short" />
+            high && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="usage runs short" />
           )}
         </button>
       }
@@ -50,8 +51,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
       <div className="flex min-w-64 flex-col gap-2 px-2 pt-1 pb-2">
         {login && <p className="text-xs text-danger">Needs login</p>}
         {moving && <p className="text-xs text-warning">Near limit · switching account soon</p>}
-        <UsageBar name="5-hour" span={FIVE_HOURS} w={mine?.five_hour ?? null} age={mine?.age_s} />
-        <UsageBar name="Week" span={WEEK} w={mine?.weekly ?? null} age={mine?.age_s} />
+        {mine && <Windows account={mine} />}
       </div>
       {mine?.email && <MenuFact name="Email">{mine.email}</MenuFact>}
       {mine && <MenuFact name="Agents on it">{mine.agents.length}</MenuFact>}
@@ -79,6 +79,12 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
   );
 }
 
+function Windows({ account }: { account: Account }) {
+  return useAccountWindows(account).map((b) => (
+    <UsageBar key={b.name} name={b.name} span={b.spanMs} w={b.w} age={account.age_s} none={b.none} />
+  ));
+}
+
 /** "Move to another account", unfolding the other accounts in place with the room each has left. */
 function MoveTo({ agent, account }: { agent: string; account: string }) {
   const [open, setOpen] = useState(false);
@@ -86,7 +92,9 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
   const move = useWrite('agent.move', agent);
   const moving = usePending('agent.move').find((w) => w.agent === agent);
   const served = useServes('agent.move').served;
-  const others = accounts.filter((a) => a.name !== account && a.login_state !== 'needs_login');
+  // Only its own tool's: another tool's account is reached by picking a model of that tool.
+  const vendor = accounts.find((a) => a.name === account)?.vendor;
+  const others = accounts.filter((a) => a.name !== account && a.vendor === vendor && a.login_state !== 'needs_login');
   if (!served || !others.length) return null;
   const toggleOpen = () => {
     setOpen(!open);

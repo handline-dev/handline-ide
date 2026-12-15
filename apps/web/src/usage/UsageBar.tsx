@@ -18,9 +18,6 @@ export function until(iso: string | null, now = Date.now()): string | null {
 export const outlookTone = (w: Pick<Window, 'outlook'> | null | undefined): Tone =>
   w?.outlook === 'out' ? 'bad' : w?.outlook === 'short' ? 'warn' : 'ok';
 
-export const FIVE_HOURS = 5 * 3600_000;
-export const WEEK = 7 * 86400_000;
-
 /** One usage window as a bar: its name, how much is used, and when it resets (under the bar when `stacked`). A thin mark on it is where now stands in the
  * window (`span` long, ending at its reset): use left of the mark is ahead of time, right of it is room. */
 export function UsageBar({

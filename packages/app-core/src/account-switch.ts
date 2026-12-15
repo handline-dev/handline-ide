@@ -62,7 +62,7 @@ export const waitLine = (from: string, until: string | null, now = Date.now()): 
     ? `${from} resets · ${shortSpan(Math.max(60, (Date.parse(until) - now) / 1000))} left`
     : `${from} resets`;
 
-type Acct = { name: string; five_hour: Window | null; weekly: Window | null };
+type Acct = { name: string; vendor?: string; five_hour: Window | null; weekly: Window | null };
 
 /** One account in the switch list: room left in each window, the tighter of the two, and when the tighter one resets. */
 export type RoomRow = {
@@ -93,11 +93,13 @@ export function roomRow(a: Acct, current: string): RoomRow {
   return { name: a.name, five, week, room, tight, resets, current: a.name === current };
 }
 
-/** The accounts an agent on `current` may switch to: `first` (the daemon's pick) at the top, then most room first, then those not
+/** The accounts an agent on `current` may switch to, all of its tool: `first` (the daemon's pick) at the top, then most room first, then those not
  * read yet, with the current one last. */
 export const roomRows = (accounts: Acct[], current: string, first?: string): RoomRow[] => {
   const rank = (r: RoomRow) => (r.current ? 3 : r.name === first ? 0 : r.room === null ? 2 : 1);
+  const own = accounts.find((a) => a.name === current);
   return accounts
+    .filter((a) => !own || a.vendor === own.vendor)
     .map((a) => roomRow(a, current))
     .sort((x, y) => rank(x) - rank(y) || (y.room ?? 0) - (x.room ?? 0) || x.name.localeCompare(y.name));
 };

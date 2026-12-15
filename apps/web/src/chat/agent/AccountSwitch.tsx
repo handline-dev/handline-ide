@@ -269,7 +269,9 @@ function MoveFailed({ agent, at, failed }: { agent: string; at: string; failed?:
   const accounts = useAccounts().data?.accounts ?? [];
   const label = useAccountLabel();
   const run = useVerbRun(agent);
-  const rows = roomRows(accounts, a?.account ?? '');
+  // At rest the agent has no account to tell its tool by; the one it did not move to has the same.
+  const tool = accounts.find((x) => x.name === failed?.to)?.vendor;
+  const rows = roomRows(tool ? accounts.filter((x) => x.vendor === tool) : accounts, a?.account ?? '');
   const go = (account: string) => run(VERBS.move, account);
   return (
     <div role="status" title={clock(at)} className="my-3 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">

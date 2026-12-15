@@ -1,5 +1,6 @@
 export { type RoomRow, accountLabel, labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine } from '#src/account-switch.ts';
 export { loginRunning, shownLeft, shownLeftOfUsed, windowRead } from '#src/accounts.ts';
+export { type AccountWindow, accountWindows } from '#src/account-windows.ts';
 export { type Verdict, accountPlot, topLabels } from '#src/account-plot.ts';
 export {
   axisTicks,
