@@ -23,7 +23,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `attachment.remove` | owner | yes | `id`, `dry_run?`, `request_id` | `Accepted & {removed_from}` | `refused`, `not_found`, `bad_request` | role | decided: delete the photo |
 | `inbox.list` | agent |  | `unread?`, `kind?`, `agent?`, `before?`, `limit?`, `wait_s?` | `{items, more} & ReadCursor` |  |  | `inbox`, fed by inbox |
 | `inbox.queue` | agent |  | `whose?`, `all?`, `since?`, `wait_s?` | `{whose, newest, head, fresh_held, on_hold, history, waiting, lines, dealt}` | `refused`, `bad_request` | listing | not cached |
-| `inbox.get` | agent |  | `id`, `wait_s?` | `InboxItem & ReadCursor` | `not_found`, `bad_request` |  | `inbox-item` by id, fed by inbox |
 | `request.read` | agent |  | `id`, `wait_s?` | `{id, ref, requester, target, kind, state, created, chain_depth, parent, body, answer, parts, refs}` | `not_found`, `bad_request` |  | not cached |
 | `request.withdraw` | agent | yes | `id`, `reason?`, `request_id` | `{ok, said}` | `bad_request` |  | not from the app |
 | `inbox.mark_read` | agent | yes | `ids`, `request_id` | `Accepted` | `not_found`, `refused`, `bad_request` |  | authored: mark read |
@@ -100,10 +99,6 @@ Inbox items; an agent sees its own.
 ### `inbox.queue`
 
 An inbox as hl inbox prints it. An agent's inbox is the one request at the head of its queue (the oldest queued one whose routing was checked; a say is never the head), and with `all` every request ever sent to it. The founder's is the mailbox folded to one line per agent, a decision keeping its own line, and with `all` the 20 most recent requests to or from the founder that are no longer queued. An agent may list its own inbox and those of the agents it supervises; the founder any. Nothing is marked read: the caller sends inbox.mark_read for the head it showed.
-
-### `inbox.get`
-
-One item.
 
 ### `request.read`
 

@@ -2858,59 +2858,6 @@
    ]
   },
   {
-   "name": "inbox.get",
-   "summary": "One item.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestName"
-     }
-    },
-    {
-     "name": "wait_s",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 600,
-      "description": "Hold the call up to this many seconds until the request settles. Default 0, at most 600."
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "allOf": [
-      {
-       "$ref": "#/components/schemas/InboxItem"
-      },
-      {
-       "$ref": "#/components/schemas/ReadCursor"
-      }
-     ]
-    }
-   },
-   "x-role": "agent",
-   "x-write": false,
-   "x-app-cache": {
-    "resource": "inbox-item",
-    "id": "id",
-    "feed": "inbox"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/not_found"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ]
-  },
-  {
    "name": "request.read",
    "summary": "One request whole, as hl read prints it.",
    "description": "Any caller may read any request, with both of its ends named; a request to an agent that the routing table has not passed yet is not_found to that agent. The founder reading one opens it: it is marked read, and when it is one the founder asked, its answer is marked told. A member's device reading it opens nothing. With `wait_s` the call holds while the request is queued; `state` says whether it settled, and a wait that ends with it still queued opens nothing.",

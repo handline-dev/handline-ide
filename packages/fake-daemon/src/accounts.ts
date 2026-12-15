@@ -200,9 +200,6 @@ export class FakeAccounts {
         return accepted('Cancelled.');
       case 'account.remove':
         return this.remove(p, accepted);
-      case 'account.wake':
-        this.wake(p);
-        return accepted('Woke.');
       case 'account.read_usage':
         this.readUsage(p);
         return accepted('Usage is read at the next tick.');
@@ -383,19 +380,11 @@ export class FakeAccounts {
     this.emit(this.view(r));
   }
 
-  /** Ends a stall; an account that is not stalled is refused, gate state. */
-  private wake(p: Record<string, unknown>): void {
-    const r = this.find(p.account);
-    if (!r.stalled) throw new Failure('refused', `${r.name} is not stalled`, { reason: 'not_stalled', gate: 'state' });
-    r.stalled = null;
-    this.emit(this.view(r));
-  }
-
   /** The fake has no reading to refresh: it refuses as the daemon does, an account not logged in or STALLED. */
   private readUsage(p: Record<string, unknown>): void {
     const r = this.find(p.account);
     if (r.login_state !== 'ok' || r.stalled)
-      throw new Failure('refused', `${r.name}: not logged in, or STALLED (account.wake)`, { reason: 'not_usable', gate: 'state' });
+      throw new Failure('refused', `${r.name}: not logged in, or STALLED`, { reason: 'not_usable', gate: 'state' });
   }
 
   loggedIn(name: string): void {

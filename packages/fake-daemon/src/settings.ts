@@ -1,8 +1,6 @@
 // An agent's settings, as setting.set writes them at an agent.
 import { badRequest, refused } from '#src/errors.ts';
-import type { Actor } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
-import type { Script } from '#src/script.ts';
 import type { Session } from '#src/session.ts';
 import { regDefault } from '#src/settingsreg.ts';
 import { HELD, hiredFrom } from '#src/tempview.ts';
@@ -69,14 +67,12 @@ export function setAgentField(h: {
   /** Whose settings keep it: s, or the agent s was hired from (keeperOf). */
   keeper: Session;
   caller: Conn['caller'];
-  actor: Actor;
-  script: Script;
   key: string;
   value: unknown;
   /** The tools the agent may move to (agent.options tools); a model of another refuses. */
   tools?: string[];
 }): void {
-  const { s, keeper, caller, actor, script, key } = h;
+  const { s, keeper, caller, key } = h;
   if (caller.kind === 'agent' && !OWN_KEYS.has(key))
     throw refused({
       gate: 'founder',
@@ -94,7 +90,6 @@ export function setAgentField(h: {
   }
   keeper.settings = { ...keeper.settings, [key]: checked };
   if (key === 'model' && s.state !== 'running') s.fx.model = text; // a working agent takes it when the work ends
-  script.control({ s, actor, kind: 'setting.set', text: `${actor.name} set ${key}` });
 }
 
 /** An agent's own field, as setting.set takes it at an agent. */

@@ -1,4 +1,4 @@
-// What differs for an agent played as a structured session (x-structured-controls): it has no terminal and no input holder, the typing
+// What differs for an agent played as a structured session (x-structured-controls): it has no terminal and no input holder, the input
 // and terminal methods are refused for it (unless a test asked for the old shape with a terminal), and interrupt and close look at whether a turn runs.
 import { Failure, refused } from '#src/errors.ts';
 import type { Call } from '#src/handlers.ts';
@@ -6,7 +6,7 @@ import type { Call } from '#src/handlers.ts';
 type Handler = (h: Call) => unknown;
 
 /** Agent-addressed methods that need a terminal to type at. */
-const NO_TERMINAL = new Set(['session.input', 'session.keys', 'input.take', 'input.release']);
+const NO_TERMINAL = new Set(['input.take', 'input.release']);
 const turnRuns = (state: string) => state === 'running' || state === 'waiting';
 
 function structuredHandler(method: string, fn: Handler): Handler {
@@ -32,7 +32,6 @@ function structuredHandler(method: string, fn: Handler): Handler {
       const s = h.agent();
       if (!s.structured) return fn(h);
       if (!turnRuns(s.state)) throw refused({ gate: 'state', reason: `${s.fx.name} has no turn running` });
-      h.script.control({ s, actor: h.actor, kind: 'interrupt', text: `${h.actor.name} interrupted` });
       h.script.interruptTurn(s, h.actor);
       return h.script.accepted('Interrupted.');
     };

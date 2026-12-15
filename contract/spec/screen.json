@@ -313,7 +313,7 @@
     }
    ],
    "x-gates": [],
-   "description": "Nothing to end is not an error. The holder's last watch ending gives the source back (screen.give_back)."
+   "description": "Nothing to end is not an error. The holder's last watch ending gives the source back."
   },
   {
    "name": "screen.take",
@@ -391,76 +391,7 @@
     "input_holder",
     "state"
    ],
-   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends with screen.give_back, or when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here."
-  },
-  {
-   "name": "screen.give_back",
-   "summary": "Return the source to the agent. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "source",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/ScreenSource"
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "allOf": [
-      {
-       "$ref": "#/components/schemas/Accepted"
-      },
-      {
-       "type": "object",
-       "properties": {
-        "holder": {
-         "$ref": "#/components/schemas/ScreenHolder"
-        }
-       },
-       "required": [
-        "holder"
-       ]
-      }
-     ]
-    }
-   },
-   "x-role": "member",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "decided",
-    "label": "return control"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "x-gates": [
-    "role",
-    "input_holder"
-   ],
-   "description": "From the holder only; with no holder it is accepted and changes nothing. Before the agent may use the source again the daemon empties each password field the holder typed into and did not submit, since the agent can read the page. An agent whose use was refused while it was held is told one line: `<holder> gave the page back`."
+   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here."
   },
   {
    "name": "screen.close",

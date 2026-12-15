@@ -212,20 +212,15 @@ func TestRequestReadIsForTheEndsTheTaskAndTheFounder(t *testing.T) {
 		if got, err := e.requestRead(conn, map[string]any{"id": num64(1)}); err != nil || got.(map[string]any)["body"] != "private" {
 			t.Errorf("%s: %v %v", who, got, err)
 		}
-		if _, err := e.inboxGet(conn, map[string]any{"id": num64(1)}); err != nil {
-			t.Errorf("%s: inbox.get: %v", who, err)
-		}
 	}
 	// a stranger, and the requester's parent agent too, is told what a missing number is told
 	_, missing := e.requestRead(agent("cat"), map[string]any{"id": num64(99)})
-	for _, f := range []func(*rpc.Conn, map[string]any) (any, error){e.requestRead, e.inboxGet} {
-		for _, who := range []string{"cat", "amy"} {
-			_, err := f(agent(who), map[string]any{"id": num64(1)})
-			var nf, want *rpc.Error
-			if !errors.As(err, &nf) || !errors.As(missing, &want) || nf.Code != "not_found" || nf.Code != want.Code ||
-				strings.ReplaceAll(nf.Message, "1", "9") != strings.ReplaceAll(want.Message, "99", "9") {
-				t.Errorf("%s: %v, a missing number: %v", who, err, missing)
-			}
+	for _, who := range []string{"cat", "amy"} {
+		_, err := e.requestRead(agent(who), map[string]any{"id": num64(1)})
+		var nf, want *rpc.Error
+		if !errors.As(err, &nf) || !errors.As(missing, &want) || nf.Code != "not_found" || nf.Code != want.Code ||
+			strings.ReplaceAll(nf.Message, "1", "9") != strings.ReplaceAll(want.Message, "99", "9") {
+			t.Errorf("%s: %v, a missing number: %v", who, err, missing)
 		}
 	}
 }

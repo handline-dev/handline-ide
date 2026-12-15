@@ -184,6 +184,13 @@ func dialHello(t *testing.T, s *rpc.Server, hello string) *client {
 	return c
 }
 
+// giveBack ends c's hold of on, as a holder does: it stops watching; then it watches again.
+func (c *client) giveBack(on string) {
+	c.t.Helper()
+	result(c.t, c.call("screen.detach", on))
+	result(c.t, c.call("screen.attach", on))
+}
+
 // call sends method and waits for its reply.
 func (c *client) call(method, params string) map[string]any {
 	c.t.Helper()
@@ -348,9 +355,6 @@ func TestInputIsRefusedUnlessTheCallerHoldsTheSource(t *testing.T) {
 	if got := refusal(c.call("screen.input", page+click+req())); got != "someone else has the page" {
 		t.Errorf("input while another holds it: %q", got)
 	}
-	if got := refusal(c.call("screen.give_back", page+req())); got != "someone else has the page" {
-		t.Errorf("a give back by who does not hold it: %q", got)
-	}
 	if got := refusal(c.call("screen.input", page+`,"event":{"kind":"key","action":"down"}`+req())); got == "" {
 		t.Error("a key with no key was taken")
 	}
@@ -362,7 +366,7 @@ func TestEveryPageVerbIsRefusedWhileHeldAndGivingBackReleasesAndTellsTheAgentOnc
 	a := dial(t, w.agent, "")
 	result(t, a.call("screen.act", `"source":"browser","kind":"open"`))
 	result(t, c.call("screen.attach", page))
-	result(t, c.call("screen.give_back", page+req())) // nobody held it: nothing to say
+	c.giveBack(page) // nobody held it: nothing to say
 	result(t, c.call("screen.take", page+req()))
 	name := result(t, c.call("screen.take", page+req()))["holder"].(map[string]any)["name"].(string)
 	for _, kind := range append(append([]string{}, acting...), reading...) {
@@ -373,10 +377,7 @@ func TestEveryPageVerbIsRefusedWhileHeldAndGivingBackReleasesAndTellsTheAgentOnc
 	if got := w.heard(); len(got) != 0 {
 		t.Fatalf("the agent was told %v before the give back", got)
 	}
-	back := result(t, c.call("screen.give_back", page+req()))
-	if back["holder"].(map[string]any)["kind"] != "agent" {
-		t.Errorf("after give back: %v", back)
-	}
+	c.giveBack(page)
 	if _, _, released := w.src.counts(); released != 1 {
 		t.Errorf("the give back released the source %d times", released)
 	}
@@ -510,16 +511,14 @@ func TestAHoldWhosePasswordsCannotBeEmptiedStaysHeld(t *testing.T) {
 	w.src.mu.Lock()
 	w.src.releaseErr = errors.New("the page did not answer")
 	w.src.mu.Unlock()
-	if got := refusal(c.call("screen.give_back", page+req())); !strings.Contains(got, "could not be emptied") {
-		t.Errorf("a give back that could not clear the page: %q", got)
-	}
+	c.giveBack(page)
 	if got := refusal(a.call("screen.act", `"source":"browser","kind":"eval"`)); got != name+" has the page" {
 		t.Errorf("the agent after a failed give back: %q", got)
 	}
 	w.src.mu.Lock()
 	w.src.releaseErr = nil
 	w.src.mu.Unlock()
-	result(t, c.call("screen.give_back", page+req()))
+	c.giveBack(page)
 	result(t, a.call("screen.act", `"source":"browser","kind":"eval"`))
 }
 
@@ -630,7 +629,7 @@ func TestADeviceIsHeldAndShownAsThePageIsUnderItsOwnWords(t *testing.T) {
 		}
 	}
 	result(t, c.call("screen.input", dev+`,"event":{"kind":"text","text":"hi"}`+req()))
-	result(t, c.call("screen.give_back", dev+req()))
+	c.giveBack(dev)
 	if got := w.heard(); len(got) != 1 || got[0] != "a1: "+name+" gave the device back" {
 		t.Errorf("the agent was told %v", got)
 	}
@@ -736,9 +735,6 @@ func TestAWebTabsHoldAndTheOwnBrowsersEndApart(t *testing.T) {
 	if got := refusal(a.call("screen.act", `"source":"browser","kind":"read"`)); got != "Ron has the page" {
 		t.Fatalf("the watch's end gave the tab back: %q", got)
 	}
-	if got := refusal(p.call("screen.give_back", page+req())); got == "" {
-		t.Fatal("a watch gave the tab back")
-	}
 }
 
 // An agent's browser that is the app's web tab has one holder wherever it is taken: a Take over in a watch holds the tab, as the person's
@@ -773,7 +769,7 @@ func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
 		t.Fatal("the agent read a page taken in a watch")
 	}
 	result(t, p.call("screen.input", page+click+req()))
-	result(t, p.call("screen.give_back", page+req()))
+	p.giveBack(page)
 	if _, _, released := w.src.counts(); released != 1 {
 		t.Errorf("released %d times", released)
 	}
@@ -786,16 +782,12 @@ func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
 	if got := refusal(p.call("screen.input", page+click+req())); got != "" {
 		t.Fatalf("the holder's input from a watch: %q", got)
 	}
-	result(t, p.call("screen.give_back", page+req()))
-	if w.hub.HeldTab("a1") != "" {
-		t.Fatal("a give back from a watch left the app's hold")
+	if err := w.hub.GiveBackTab("a1", nil); err != nil {
+		t.Fatal(err)
 	}
 	w.hub.HoldTab("a1", "Someone")
 	if got := refusal(p.call("screen.input", page+click+req())); got != "Someone has the page" {
 		t.Fatalf("input while another holds the tab: %q", got)
-	}
-	if got := refusal(p.call("screen.give_back", page+req())); got != "Someone has the page" {
-		t.Fatalf("a give back of another's hold: %q", got)
 	}
 	result(t, p.call("screen.detach", page))
 	if w.hub.HeldTab("a1") != "Someone" {
@@ -818,7 +810,7 @@ func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
 	}
 }
 
-// A tab taken in a watch and then let go of can still be given back from the watch; a watch whose source is no longer what the agent
+// A tab taken in a watch and then let go of still goes back when the watch is left; a watch whose source is no longer what the agent
 // drives ends, and with it a tab hold taken in it.
 func TestATakenTabLetGoOfIsGivenBackAndAWatchFollowsTheAgentsBrowser(t *testing.T) {
 	w := newWorld(t)
@@ -831,12 +823,15 @@ func TestATakenTabLetGoOfIsGivenBackAndAWatchFollowsTheAgentsBrowser(t *testing.
 	result(t, p.call("screen.attach", page))
 	result(t, p.call("screen.take", page+req()))
 	setTab("") // let go of without the hub's word
-	result(t, p.call("screen.give_back", page+req()))
+	result(t, p.call("screen.detach", page))
 	if who := w.hub.HeldTab("a1"); who != "" {
 		t.Fatalf("still held by %q", who)
 	}
 	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
 
+	setTab("t1")
+	result(t, p.call("screen.attach", page))
+	setTab("")
 	w.hub.Follow("a1") // its watch began on the tab
 	p.notice("screen_ended", 0)
 	result(t, p.call("screen.attach", page))

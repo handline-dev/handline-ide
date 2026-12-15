@@ -50,7 +50,7 @@ func TestAHoldWithNoInputForItsIdleTimeGoesBack(t *testing.T) {
 	mu.Lock()
 	idle = 30 * time.Second
 	mu.Unlock()
-	result(t, c.call("screen.give_back", page+req()))
+	c.giveBack(page)
 	result(t, c.call("screen.take", page+req()))
 	w.src.mu.Lock()
 	w.src.typedPw = true
@@ -68,7 +68,7 @@ func TestAHoldWithNoInputForItsIdleTimeGoesBack(t *testing.T) {
 	if held() {
 		t.Fatal("still held after 30 s with no input")
 	}
-	if c.notice("screen_holder", 3)["holder"].(map[string]any)["kind"] != "agent" {
+	if c.notice("screen_holder", 2)["holder"].(map[string]any)["kind"] != "agent" {
 		t.Error("watchers were not told it went back")
 	}
 	if _, _, released := w.src.counts(); released != 2 {
@@ -186,9 +186,9 @@ func TestAPagesHoldThatEndsIsToldWithItsHolder(t *testing.T) {
 	w.hub.GaveBack = func(agent, name string) { gave <- agent + " " + name }
 	c := dial(t, w.founder, "founder")
 	result(t, c.call("screen.attach", page))
-	result(t, c.call("screen.give_back", page+req()))
+	c.giveBack(page)
 	name := result(t, c.call("screen.take", page+req()))["holder"].(map[string]any)["name"].(string)
-	result(t, c.call("screen.give_back", page+req()))
+	c.giveBack(page)
 	select {
 	case got := <-gave:
 		if got != "a1 "+name {

@@ -238,8 +238,8 @@ func TestEachMethodHasItsDeadline(t *testing.T) {
 	for method, want := range map[string]time.Duration{
 		"hello": Quick, "progress.get": Quick, "tasks.list": Quick, "task.get": Quick, "chat.search": Quick, "settings.get": Quick,
 		"task.done": Quick, "task.new": Quick, "task.comment.add": Quick, "inbox.queue": Quick, "hook.record": Quick, "a.method.not.yet.known": Quick,
-		"session.wake": Timeout, "session.start": Timeout, "session.restart": Timeout, "session.stop": Timeout, "session.park": Timeout,
-		"agent.move": Timeout, "agent.switch_now": Timeout, "account.wake": Timeout, "say": Timeout, "folder.init": Timeout, "folder.clone": Timeout,
+		"session.start": Timeout, "session.restart": Timeout, "session.stop": Timeout, "session.park": Timeout,
+		"agent.move": Timeout, "agent.switch_now": Timeout, "say": Timeout, "folder.clone": Timeout,
 		"agent.create": Held, "agent.retire": Held, "agent.rename": Held, "agent.unstall": Held, "agent.force_start": Held, "chat.send": Held,
 		"chat.send_now": Held, "workspace.create": Held, "workspace.delete": Held, "proposal.decide": Held, "proposal.apply_now": Held,
 	} {
@@ -267,7 +267,7 @@ func TestACallIsGivenItsMethodsDeadlineAndAClientsOwnWins(t *testing.T) {
 		conn, err := to()
 		return deadlined{conn, &set}, err
 	})
-	for method, want := range map[string]time.Duration{"progress.get": Quick, "session.wake": Timeout} {
+	for method, want := range map[string]time.Duration{"progress.get": Quick, "session.start": Timeout} {
 		if _, err := c.Call(method, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +276,7 @@ func TestACallIsGivenItsMethodsDeadlineAndAClientsOwnWins(t *testing.T) {
 		}
 	}
 	c.Deadline = 2 * time.Second
-	if _, err := c.Call("session.wake", nil); err != nil {
+	if _, err := c.Call("session.start", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := time.Duration(set.Load()); got > 2*time.Second {

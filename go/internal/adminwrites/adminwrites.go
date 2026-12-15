@@ -58,10 +58,8 @@ type Network interface {
 
 // Register adds the writes to the server's table.
 func Register(s *rpc.Server, e *Env) {
-	s.Register("folder.init", rpc.Method{Waits: true, Handler: e.folderInit})
 	s.Register("folder.clone", rpc.Method{Waits: true, Handler: e.folderClone})
 	s.Register("repo.set", rpc.Method{Handler: e.repoSet})
-	s.Register("account.wake", rpc.Method{Handler: e.accountWake})
 	s.Register("account.read_usage", rpc.Method{Handler: e.accountReadUsage})
 	s.Register("account.add", rpc.Method{Handler: e.accountAdd})
 	s.Register("accounts.discover", rpc.Method{Read: true, Handler: e.accountsDiscover})

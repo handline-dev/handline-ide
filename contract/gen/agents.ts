@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, Actor, InputHolder, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, InputHolder, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 
 /** The stored per-agent view; the daemon decided every field. */
@@ -209,18 +209,6 @@ export type AgentLook = {
 };
 
 export type AgentDetail = AgentView & AgentDetailExtra;
-
-export type TimelineEntry = {
-  id: number;
-  at: Timestamp;
-  /** The recorded event kind; open set. state, task_delivered, handoff, key, input, interrupt, start and stop are expected once those are recorded. */
-  kind: string;
-  actor: Actor | null;
-  /** One line to show; falls back to the kind. */
-  text: string;
-  /** The event's whole payload. */
-  data?: { [key: string]: unknown };
-};
 
 export type AgentOptions = {
   repos: Repo[];
@@ -493,16 +481,6 @@ export interface AgentsMethods {
   "agent.get": { params: {
   agent: Who;
 }; result: AgentDetail & ReadCursor };
-  "agent.timeline": { params: {
-  agent: Who;
-  /** Return rows older than this id. */
-  before?: number;
-  /** Default 50, at most 200. */
-  limit?: number;
-}; result: {
-    items: TimelineEntry[];
-    more: boolean;
-  } & ReadCursor };
   "agent.options": { params: {
   agent?: Who;
 }; result: AgentOptions };
@@ -570,10 +548,6 @@ export interface AgentsMethods {
   base?: string;
   request_id: RequestId;
 }; result: Accepted };
-  "session.wake": { params: {
-  agent: Who;
-  request_id: RequestId;
-}; result: Accepted };
   "session.stop": { params: {
   agent: Who;
   mode: "exit" | "close" | "kill";
@@ -593,19 +567,6 @@ export interface AgentsMethods {
 }; result: Accepted };
   "session.park": { params: {
   agent: Who;
-  request_id: RequestId;
-}; result: Accepted };
-  "session.input": { params: {
-  agent: Who;
-  text: string;
-  /** Default true. */
-  enter?: boolean;
-  request_id: RequestId;
-}; result: Accepted };
-  "session.keys": { params: {
-  agent: Who;
-  /** esc, enter, up, down, tab, shift-tab, ctrl-c, 0-9. */
-  keys: string[];
   request_id: RequestId;
 }; result: Accepted };
   "agent.jobs": { params: {
@@ -867,7 +828,6 @@ export interface AgentsMethods {
 export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "agents.list": { role: "agent", callers: null, write: false, since: 1 },
   "agent.get": { role: "agent", callers: null, write: false, since: 1 },
-  "agent.timeline": { role: "member", callers: null, write: false, since: 1 },
   "agent.options": { role: "member", callers: null, write: false, since: 1 },
   "agent.move": { role: "agent", callers: null, write: true, since: 1 },
   "agent.move_cancel": { role: "owner", callers: null, write: true, since: 1 },
@@ -879,13 +839,10 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.rename": { role: "owner", callers: null, write: true, since: 1 },
   "agent.create": { role: "member", callers: null, write: true, since: 1 },
   "session.start": { role: "agent", callers: null, write: true, since: 1 },
-  "session.wake": { role: "agent", callers: null, write: true, since: 1 },
   "session.stop": { role: "agent", callers: null, write: true, since: 1 },
   "session.restart": { role: "agent", callers: null, write: true, since: 1 },
   "session.compact": { role: "agent", callers: null, write: true, since: 1 },
   "session.park": { role: "agent", callers: null, write: true, since: 1 },
-  "session.input": { role: "member", callers: null, write: true, since: 1 },
-  "session.keys": { role: "member", callers: null, write: true, since: 1 },
   "agent.jobs": { role: "member", callers: null, write: false, since: 1 },
   "agent.job.stop": { role: "member", callers: null, write: true, since: 1 },
   "agent.jobs.stop": { role: "member", callers: null, write: true, since: 1 },
@@ -913,10 +870,9 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.timeline" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "agents.list": {"resource": "agents", "feed": "agents"},
   "agent.get": {"resource": "agent", "id": "agent", "feed": "agents"},
-  "agent.timeline": {"resource": "timeline", "feed": "agents"},
   "agent.options": {"resource": "agent-options", "feed": null},
   "agent.jobs": {"resource": "agent_jobs", "feed": "agents"},
   "session.launch_prepare": false,
@@ -932,7 +888,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.time
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.wake" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "session.input" | "session.keys" | "agent.job.stop" | "agent.jobs.stop" | "agent.open_terminal" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.revoke" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.open_terminal" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.revoke" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},
@@ -943,13 +899,10 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "agent.rename": {"kind": "decided", "label": "rename an agent"},
   "agent.create": {"kind": "decided", "label": "create"},
   "session.start": {"kind": "decided", "label": "start"},
-  "session.wake": false,
   "session.stop": {"kind": "decided", "label": "stop"},
   "session.restart": {"kind": "decided", "label": "restart"},
   "session.compact": {"kind": "decided", "label": "compact"},
   "session.park": {"kind": "decided", "label": "park"},
-  "session.input": {"kind": "uncached", "label": "type"},
-  "session.keys": {"kind": "uncached", "label": "key"},
   "agent.job.stop": {"kind": "uncached", "label": "stop job"},
   "agent.jobs.stop": {"kind": "uncached", "label": "stop all jobs"},
   "agent.open_terminal": {"kind": "decided", "label": "open terminal"},
