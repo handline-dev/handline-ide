@@ -1,6 +1,6 @@
 // The event bridge: what each pushed event does to the cache. The daemon's event is the truth and
 // always wins over an optimistic value, so every rule here replaces by identity and never merges a guess.
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient } from '@tanstack/react-query';
 import type {
   Proposal,
   Account,
@@ -87,10 +87,10 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: qk.taskHistory(d, t.id) });
     // Its commits are read from the repository, which sends no event: a change to the task is when a new one is likeliest, so what
     // is open of its code (all of its changes and any one commit's) is read again.
-    reread(qc, {
-      queryKey: qk.taskChanges(d),
-      predicate: (q) => (q.queryKey[3] as { task?: number } | undefined)?.task === t.id,
-    });
+    const itsOwn = (q: Query) => (q.queryKey[3] as { task?: number } | undefined)?.task === t.id;
+    reread(qc, { queryKey: qk.taskChanges(d), predicate: itsOwn });
+    // Who a comment on it reaches follows its turn and its assignee.
+    reread(qc, { queryKey: qk.resource(d, 'task.comment.recipients'), predicate: itsOwn });
     placeTask({ qc, d, t, cursor: e.cursor, again: true });
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
     // A message's one-tap actions and the title of a task it names follow that task, so a chat that holds such a message is read again.
