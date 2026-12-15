@@ -28,6 +28,7 @@ import { usePersisted } from '#src/persist/kv.ts';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import { UsePolicy } from '#src/usage/UsePolicy.tsx';
 
 /** Whether the daemon places and moves agents across the accounts (auto, the default) or leaves them where the person put them, waiting
  * at a wall for its reset (manual): the daemon's account_split setting. */
@@ -116,9 +117,11 @@ export function AccountsTab({ focus }: { focus?: string }) {
               />
             ))}
             <GithubRows />
-            <div className="border-b border-border">
-              <SplitSetting />
-            </div>
+          </div>
+          <h2 className="pt-6 text-base font-semibold text-fg">Settings</h2>
+          <div className="flex flex-col divide-y divide-border border-y border-border">
+            <UsePolicy />
+            <SplitSetting />
           </div>
         </div>
       </Page>
