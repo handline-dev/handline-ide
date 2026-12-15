@@ -147,6 +147,13 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 			return queuedSet{}, err
 		}
 	}
+	if !queued && !actor.IsPerson(by) {
+		if ready, err := readyNow(tx, tid); err != nil {
+			return queuedSet{}, err
+		} else if ready {
+			return queuedSet{}, refusal(fmt.Sprintf("task T%d is Ready for the founder: only they can make it a draft, Approve it or Send it back", tid))
+		}
+	}
 	if st != other && (queued || st != "doing") {
 		only := other
 		if !queued {
@@ -162,6 +169,9 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 		res, err = tx.Exec("UPDATE tasks SET queued_by = ?, queued_at = ? WHERE id = ? AND "+openSQL+" AND queued_by IS NULL", by, time.Now().Unix(), tid)
 	} else {
 		if closed, err = withdrawDelivery(tx, t, by); err != nil {
+			return queuedSet{}, err
+		}
+		if err = takeFromPerson(tx, tid, by); err != nil {
 			return queuedSet{}, err
 		}
 		res, err = tx.Exec("UPDATE tasks SET queued_by = NULL, queued_at = NULL WHERE id = ? AND "+openSQL, tid)
@@ -278,6 +288,22 @@ func withdrawDelivery(tx *sql.Tx, t *task, by string) ([]Retired, error) {
 		return closed, db.RefreshSent(tx, t.ID)
 	}
 	return nil, nil
+}
+
+// takeFromPerson ends what still reads as doing on a task whose top turn is a person's: that turn ended its delivery, so no request is left
+// to withdraw, but the task stays sent, and begun when it was begun without one.
+func takeFromPerson(tx *sql.Tx, tid int64, by string) error {
+	turns, err := db.Turns(tx, tid)
+	if err != nil || len(turns) == 0 || !actor.IsPerson(turns[len(turns)-1].Agent) {
+		return err
+	}
+	if err := db.RefreshSent(tx, tid); err != nil {
+		return err
+	}
+	if begun, err := db.Begun(tx, tid); err != nil || !begun {
+		return err
+	}
+	return addEvent(tx, by, "release_task", kv{"task_id", tid}, kv{"retired", []any{}}, kv{"reason", draftWhy(tid, by)})
 }
 
 // worksOn is whether agent's current task is tid (the founder holds no current task).

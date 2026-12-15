@@ -175,6 +175,42 @@ func TestTurnsUnderAHandoffAReleaseADraftAndTheLimit(t *testing.T) {
 	}
 }
 
+// A task waiting on the founder's answer can be made a draft, whether its agent was delivered it or began it: nobody holds it, and its
+// opener is told.
+func TestATaskOnTheFoundersTurnCanBeMadeADraft(t *testing.T) {
+	for how, start := range map[string]func(*rig) int64{
+		"delivered": func(r *rig) int64 {
+			tid := r.newTask("bob", "alice", "ship it")
+			_, _, err := r.AdvanceCurrentTask(r.DB, r.k("bob"))
+			r.must(err)
+			return tid
+		},
+		"begun": func(r *rig) int64 { return r.beginCurrent("bob", "alice", "ship it") },
+	} {
+		t.Run(how, func(t *testing.T) {
+			r := newRig(t)
+			r.agentUp("bob")
+			tid := start(r)
+			r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"beta now?","turn":"human","request_id":"p1"}`, tid))
+			r.turnCall(r.k("bob"), "task.draft", fmt.Sprintf(`{"tasks":[%d],"request_id":"d1"}`, tid))
+			task, err := db.GetTask(r.DB, tid)
+			r.must(err)
+			st, err := db.TaskState(r.DB, task)
+			r.must(err)
+			turns, err := db.Turns(r.DB, tid)
+			r.must(err)
+			if st != "draft" || len(turns) != 0 || r.acting(tid) != r.k("bob") {
+				t.Fatalf("state %s, turns %+v, acting %q", st, turns, r.acting(tid))
+			}
+			var told int
+			r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND body LIKE '%is draft%'", r.k("alice")).Scan(&told))
+			if told != 1 {
+				t.Fatalf("the opener was told %d times", told)
+			}
+		})
+	}
+}
+
 // The founder ending their own turn tells the holder the question it answers: with the pass's note as the answer, or that they passed it.
 func TestTheFoundersPassTellsTheHolderTheQuestion(t *testing.T) {
 	r := newRig(t)
