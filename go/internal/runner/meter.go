@@ -44,6 +44,11 @@ type meters struct {
 	// only is the folders the master's last heartbeat answer named for this machine to read (nodes.Registry.meterFolders); nil when
 	// it named none (an older master): every folder.
 	only []string
+	// asks is, by folder, when the master's last heartbeat answer said a person asked to read it; answered is the ask each folder's
+	// last read answered, so an ask is read once whatever the two clocks say.
+	asks, answered map[string]int64
+	// reading is, by folder, the ask a read under way answers (Asked to Answered): a newer ask told meanwhile is read again.
+	reading map[string]int64
 }
 
 var _ usagepoll.State = (*meters)(nil)
@@ -96,6 +101,20 @@ func (r *Runner) keepMeter(raw any) {
 	}
 	r.meters.Lock()
 	r.meters.only = only
+	r.meters.Unlock()
+}
+
+// keepAsks keeps the folders a heartbeat's answer named asked to be read now, with when.
+func (r *Runner) keepAsks(raw any) {
+	got, _ := raw.(map[string]any)
+	asks := map[string]int64{}
+	for f, v := range got {
+		if at, ok := v.(float64); ok && at > 0 {
+			asks[f] = int64(at)
+		}
+	}
+	r.meters.Lock()
+	r.meters.asks = asks
 	r.meters.Unlock()
 }
 
@@ -155,9 +174,29 @@ func (m *meters) Status(acct string) *usage.AccountStatus {
 // TurnSince is always true: a runner keeps no record of the turns taken, so each cadence may have had one.
 func (m *meters) TurnSince(string, int64) bool { return true }
 
-// Asked is false: an ask to read from the app reaches the master's poller only.
-func (m *meters) Asked(string) bool { return false }
-func (m *meters) Answered(string)   {}
+// Asked is whether the master named the folder asked to be read and no read here answered that ask yet.
+func (m *meters) Asked(acct string) bool {
+	m.Lock()
+	defer m.Unlock()
+	at := m.asks[acct]
+	if at == 0 || m.answered[acct] == at {
+		return false
+	}
+	if m.reading == nil {
+		m.reading = map[string]int64{}
+	}
+	m.reading[acct] = at
+	return true
+}
+
+func (m *meters) Answered(acct string) {
+	m.Lock()
+	defer m.Unlock()
+	if m.answered == nil {
+		m.answered = map[string]int64{}
+	}
+	m.answered[acct] = m.reading[acct]
+}
 
 func (m *meters) Next(acct string) (int64, error) {
 	m.Lock()

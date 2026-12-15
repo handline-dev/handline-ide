@@ -299,27 +299,51 @@ func ShortFit(st *AccountStatus, ld *Load, pct *int, agent string, line int) (st
 	return "", &lasts
 }
 
-// wallFact is what Fit asks of what is known: a reading at the wall (a stale one too, while its window lasts). A missing or stale reading
-// is the account nobody has run on lately, and the session about to start writes a fresh one.
-func wallFact(st *AccountStatus) string {
-	pct, week := st.ShortTrusted(), st.LongTrusted()
-	full := pct != nil && *pct >= ShortBlock
-	// A stale reading at the wall is still a floor until its window has rolled over, but one older than the window cannot describe it.
-	if !full && st.Short.Pct != nil && *st.Short.Pct >= ShortBlock {
-		if st.Short.Reset != 0 {
-			full = float64(st.Short.Reset) > st.NowS()
+// Wall is the window an account is at its limit in: its figure, its name ("5h"), when it rolls over (0 unknown) and whether it is the
+// longest window.
+type Wall struct {
+	Pct   int
+	Label string
+	Reset int64
+	Long  bool
+}
+
+// AtWall is the one answer to whether an account is at its limit, nil when it is not; the shortest window first. A reading at the wall
+// counts, a stale one too while its window lasts: one older than the window cannot describe it. A missing or stale reading below the
+// wall is the account nobody has run on lately, and the session about to start writes a fresh one. The start, the wake's wait, the
+// pick and a launch by hand all ask it.
+func (s *AccountStatus) AtWall() *Wall {
+	if pct := s.ShortTrusted(); pct != nil && *pct >= ShortBlock {
+		return &Wall{Pct: *pct, Label: s.Short.Label(), Reset: s.Short.Reset}
+	}
+	if s.Short.Pct != nil && *s.Short.Pct >= ShortBlock {
+		full := false
+		if s.Short.Reset != 0 {
+			full = float64(s.Short.Reset) > s.NowS()
 		} else {
-			age := st.AgeS()
-			full = age != nil && *age < float64(st.Short.Minutes*60)
+			age := s.AgeS()
+			full = age != nil && *age < float64(s.Short.Minutes*60)
+		}
+		if full {
+			return &Wall{Pct: *s.Short.Pct, Label: s.Short.Label(), Reset: s.Short.Reset}
 		}
 	}
-	if full {
-		return fmt.Sprintf("%s usage at the wall (%d%%)", st.Short.Label(), *st.Short.Pct)
+	if week := s.LongTrusted(); week != nil && *week >= LongBlock {
+		return &Wall{Pct: *week, Label: s.Long.Label(), Reset: s.Long.Reset, Long: true}
 	}
-	if week != nil && *week >= LongBlock {
-		return fmt.Sprintf("%s usage %d%% at the wall", st.Long.Label(), *week)
+	return nil
+}
+
+// wallFact is AtWall in the pick's words, "" when the account is not at its limit.
+func wallFact(st *AccountStatus) string {
+	w := st.AtWall()
+	switch {
+	case w == nil:
+		return ""
+	case w.Long:
+		return fmt.Sprintf("%s usage %d%% at the wall", w.Label, w.Pct)
 	}
-	return ""
+	return fmt.Sprintf("%s usage at the wall (%d%%)", w.Label, w.Pct)
 }
 
 // Unfit is why a session should not be started here, when what is known says so ("" otherwise): its wall.

@@ -291,7 +291,7 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
 		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
 	if d.nodes != nil {
-		env.Machine, env.GitHubOn = d.nodes.Project, d.nodes.GitHub
+		env.Machine, env.GitHubOn, env.NodeLoggedIn = d.nodes.Project, d.nodes.GitHub, d.nodes.LoggedIn
 		logins := nodes.Logins{R: d.nodes}
 		env.LogOutElsewhere, env.LoginsElsewhere, env.LogOutLeft = logins.LogOut, logins.Of, logins.LogOutLeft
 	}

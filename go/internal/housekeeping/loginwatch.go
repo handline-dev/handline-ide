@@ -13,11 +13,14 @@ import (
 // LoginCheckEveryS is how often the logins are looked at: asking takes the machine's keychain, which what reads the warning must not.
 const LoginCheckEveryS = 60
 
-// LoginWatch keeps a db.LoginNeed for each account that wants a login or stands stalled, but one past its last day, which is over.
+// LoginWatch keeps a db.LoginNeed for each account that wants a login or stands stalled, but one past its last day, which is over. An
+// account logged in on a runner wants none (team.Logins.State).
 type LoginWatch struct {
 	Home string
-	// State is the login check; nil asks the account's vendor.
-	State   func(acct string) (loggedIn, known bool)
+	// State is the login check on this machine; nil asks the account's vendor.
+	State func(acct string) (loggedIn, known bool)
+	// Runners is, by account, the runners it is logged in on (nodes.Registry.LoggedIn); nil is none.
+	Runners func() map[string][]string
 	checked int64
 }
 
@@ -26,12 +29,13 @@ func (w *LoginWatch) Check(q db.Q, now int64) error {
 	if now-w.checked < LoginCheckEveryS {
 		return nil
 	}
+	first := w.checked == 0
 	w.checked = now
-	accounts := team.Accounts{Home: w.Home}
-	state := w.State
-	if state == nil {
-		state = accounts.LoginState
+	if first && w.Runners != nil {
+		return nil // the runners' logins are known only once each has beaten since this daemon started
 	}
+	accounts := team.Accounts{Home: w.Home}
+	state := team.Logins{Home: w.Home, Here: w.State, Runners: w.Runners}.State
 	cfg := usage.LoadConfig(w.Home)
 	today := time.Unix(now, 0).Format("2006-01-02")
 	wanted := map[string]bool{}

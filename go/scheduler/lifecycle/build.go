@@ -73,7 +73,7 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 		return nil, nil, err
 	}
 	l.prepareSite(site, drv, acct, resumeID(own), resuming)
-	if err := l.mayRun(site, m, acct, force); err != nil {
+	if err := l.mayRun(site, m, agent, acct, force); err != nil {
 		return nil, nil, err
 	}
 	argv, confined, err := l.launchArgs(site, drv, agent, extra, resuming)
@@ -172,33 +172,30 @@ func (l *Launcher) prepareSite(site *Site, drv cli.Agent, acct, session string, 
 	}
 }
 
-// mayRun refuses an account that is not logged in where the launch runs, or is at its usage wall without force.
-func (l *Launcher) mayRun(site *Site, m machine, acct string, force bool) error {
+// mayRun refuses an account that is not logged in where the launch runs, or is at its limit for agent without force (UsagePort.Wall).
+func (l *Launcher) mayRun(site *Site, m machine, agent, acct string, force bool) error {
 	p := l.Ports
-	switch {
-	case site.Node != "" && m.dirs[acct] == "":
-		return refuse("account '%s' is not logged in on node %s.\nA human logs in there once (Handline never touches credentials).", acct, site.Node)
-	case site.Node == "" && !p.Accounts.MayStart(acct):
+	if !l.loggedInOn(m, acct) {
+		if site.Node != "" {
+			return refuse("account '%s' is not logged in on node %s.\nA human logs in there once (Handline never touches credentials).", acct, site.Node)
+		}
 		login, _ := p.Accounts.LoginCommand(acct)
 		return refuse("account '%s' is not logged in.\nA human has to do this once (Handline never touches credentials):\n\n  %s\n", acct, login)
 	}
-
-	// Only a current reading may block a launch. Neither a missing nor a stale snapshot can: the session about to start is the only thing
-	// that writes one. Staleness still gates assignment, in the usage port.
-	st := p.Usage.Read(acct)
-	if st.Exists && st.Stale {
+	if w := p.Usage.Wall(acct, agent); w != nil && !force {
+		reset := "None"
+		if w.Reset != 0 {
+			reset = fmt.Sprint(w.Reset)
+		}
+		return refuse("account '%s' is at %d%% of the %s limit - refusing to start.\nresets at %s; use --force to override", acct, w.Pct, w.Label, reset)
+	}
+	// A stale reading not at the wall does not block a launch: the session about to start is the only thing that writes a fresh one.
+	if st := p.Usage.Read(acct); st.Exists && st.Stale {
 		age := "unknown age"
 		if st.AgeS != nil {
 			age = fmt.Sprintf("%ds", int(*st.AgeS))
 		}
 		site.warn("warning: account '%s' usage is %s old and may be out of date; the daemon will ask the endpoint about it on its next tick.", acct, age)
-	} else if !force && st.Exists && st.ShortTrusted != nil && *st.ShortTrusted >= p.Usage.ShortBlock() {
-		reset := "None"
-		if st.ShortReset != 0 {
-			reset = fmt.Sprint(st.ShortReset)
-		}
-		return refuse("account '%s' is at %d%% of the %s limit (>= %d%%) - refusing to start.\nresets at %s; use --force to override",
-			acct, *st.ShortTrusted, st.ShortLabel, p.Usage.ShortBlock(), reset)
 	}
 	return nil
 }

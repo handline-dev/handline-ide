@@ -16,15 +16,17 @@ type UsageAdapter struct {
 
 var _ UsagePort = (*UsageAdapter)(nil)
 
-func (u *UsageAdapter) ShortBlock() int { return usage.ShortBlock }
-func (u *UsageAdapter) LongBlock() int  { return usage.LongBlock }
-
 // Read is the account's usage status as launch uses it.
 func (u *UsageAdapter) Read(acct string) AccountStatus { return u.statusOf(acct, u.Env.Read(acct)) }
 
 // ReadAs is Read as it applies to agent's model.
 func (u *UsageAdapter) ReadAs(acct, agent string) AccountStatus {
 	return u.statusOf(acct, u.Env.ReadAs(acct, agent))
+}
+
+// Wall is usage's one answer to whether the account is at its limit for agent's model.
+func (u *UsageAdapter) Wall(acct, agent string) *usage.Wall {
+	return u.Env.ReadAs(acct, agent).AtWall()
 }
 
 func (u *UsageAdapter) statusOf(acct string, st *usage.AccountStatus) AccountStatus {

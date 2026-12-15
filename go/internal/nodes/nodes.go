@@ -58,6 +58,9 @@ type Registry struct {
 	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too, but one
 	// whose limits each machine keeps its own figures of (meterFolders).
 	Polled func(account string) bool
+	// AskedAt, when set, is when a person asked the board account's usage read now (usagepoll.AskRead), 0 for no ask: the runner that
+	// reads it is told with its heartbeat's answer.
+	AskedAt  func(account string) int64
 	dropping map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
 	// GitHubChanged, when set, is told a runner's heartbeat named other GitHub connections than its last.
 	GitHubChanged func()

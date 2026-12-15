@@ -7,7 +7,6 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/timefmt"
@@ -194,14 +193,14 @@ func (v *Mover) livePhase(row *db.AgentState) string {
 	return fmt.Sprintf("%s is already switching accounts (%s %s -> %s)", addr.Ref(row.Agent), s.Phase, m.name(s.From), m.name(s.To))
 }
 
-// moveRefused is why a person's move of the agent to dest cannot happen now, "" when it can: an account that is not there or not logged
-// in, the one it is on, a pin, another vendor or no room (forcedPlan), no session, a handoff under way or a stall.
+// moveRefused is why a person's move of the agent to dest cannot happen now, "" when it can: an account that is not there, the one it
+// is on, no session, a handoff under way or a stall, or what CanChoose refuses (forcedPlan): not logged in on the agent's machine, a
+// pin, another vendor or no room.
 func (v *Mover) moveRefused(agent, dest string, row *db.AgentState) string {
 	m := v.M
-	accts := team.Accounts{Home: m.Home}
 	switch {
-	case !slices.Contains(paths.ListAccounts(m.Home), dest) || !accts.LoggedIn(dest):
-		return fmt.Sprintf("account '%s' does not exist or is not logged in", dest)
+	case !slices.Contains(paths.ListAccounts(m.Home), dest):
+		return fmt.Sprintf("account '%s' does not exist", dest)
 	case m.Agents.CurrentAccount(m.Q, agent) == dest:
 		return fmt.Sprintf("%s is already on %s", addr.Ref(agent), m.name(dest))
 	case row == nil || !(isClosed(row) || m.sessionAlive(agent)):

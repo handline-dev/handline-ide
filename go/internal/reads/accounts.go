@@ -175,19 +175,21 @@ func (e *Env) accounts(withUsage, withRoster, withEmail bool) ([]map[string]any,
 }
 
 // machines is Account.machines of an account: this daemon's own node when the account's login here is good, then the runners whose
-// newest heartbeat names it logged in.
+// newest heartbeat names it logged in (team.Logins.Where).
 func (e *Env) machines() func(account string) []string {
 	self := joined.NodeIDOf(e.Home)
-	var runners map[string][]string
+	logins := e.logins()
 	if e.NodeLoggedIn != nil {
-		runners = e.NodeLoggedIn()
+		runners := e.NodeLoggedIn()
+		logins.Runners = func() map[string][]string { return runners }
 	}
 	return func(a string) []string {
 		out := []string{}
-		if in, known := e.loginState(a); in && known && self != "" {
+		in, known, runners := logins.Where(a)
+		if in && known && self != "" {
 			out = append(out, self)
 		}
-		for _, n := range runners[a] {
+		for _, n := range runners {
 			if n != self {
 				out = append(out, n)
 			}
@@ -259,7 +261,7 @@ type accountView struct {
 // usageEnv is the usage package over this daemon's home and its config as it reads now.
 func (e *Env) usageEnv() *usage.Env {
 	cfg := usage.LoadConfig(e.Home)
-	return &usage.Env{Home: e.Home, LoginState: e.LoginState, Config: func() usage.Config { return cfg }}
+	return &usage.Env{Home: e.Home, LoginState: e.loginState, Config: func() usage.Config { return cfg }}
 }
 
 func (e *Env) accountView() *accountView {
