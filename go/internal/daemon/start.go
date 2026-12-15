@@ -310,7 +310,7 @@ func (d *Daemon) wireHooks() {
 	}
 	d.hooks.Subagent = func(agent, session string, c hooks.SubagentCall) (string, error) {
 		m := dbpkg.SubagentMeta{Description: c.Description, Type: c.Type, Background: c.Background}
-		return (&usage.Env{Home: cfg.Home}).StartSubagent(db, agent, session, time.Now().Unix(), m)
+		return (&usage.Env{Home: cfg.Home}).StartSubagent(db, agent, session, time.Now().Unix(), m, c.Defined)
 	}
 	d.hooks.TurnEnded = func(agent, kind string) {
 		proposalwrites.TurnEnded(agent)

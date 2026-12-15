@@ -174,14 +174,6 @@ func (s *Settings) ConfigSeconds(key string, def int64) int64 {
 	return def
 }
 
-// PercentOr is a whole percent from 0 to 100 from config.yaml, or def when it is absent or not one.
-func (s *Settings) PercentOr(key string, def int) int {
-	if n, ok := nonNegative(s.config()[key]); ok && n <= 100 {
-		return int(n)
-	}
-	return def
-}
-
 // WholeUpTo is a whole number from 0 to max from config.yaml, or def when it is absent or not one.
 func (s *Settings) WholeUpTo(key string, def, max int64) int64 {
 	if n, ok := nonNegative(s.config()[key]); ok && n <= max {

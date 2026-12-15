@@ -106,14 +106,14 @@ func TestAnAgentWorksOnAnAccountWhileItsTurnOrItsCallsAreRecent(t *testing.T) {
 	now := clock
 	e := opusEnv(home, &now)
 	setAgent(t, q, "stuck", "RUNNING", "a") // at a permission prompt: its turn and its last call are older than the window
-	event(t, q, now-RecentTurnDefault-60, "stuck", "UserPromptSubmit", "")
-	tokenCall(t, q, "stuck", "s1", now-RecentTurnDefault-30, 0, 1000, 10)
+	event(t, q, now-RecentTurnS-60, "stuck", "UserPromptSubmit", "")
+	tokenCall(t, q, "stuck", "s1", now-RecentTurnS-30, 0, 1000, 10)
 	setAgent(t, q, "ended", "IDLE", "a") // its turn ended moments ago
 	tokenCall(t, q, "ended", "s2", now-100, 0, 1000, 10)
 	setAgent(t, q, "begun", "RUNNING", "a") // its turn began, no call filed yet
 	event(t, q, now-20, "begun", "UserPromptSubmit", "")
 	setAgent(t, q, "away", "IDLE", "a")
-	tokenCall(t, q, "away", "s3", now-RecentTurnDefault-1, 0, 1000, 10)
+	tokenCall(t, q, "away", "s3", now-RecentTurnS-1, 0, 1000, 10)
 	working := func() []string {
 		by, err := e.WorkingByAccount(q)
 		if err != nil {
@@ -127,13 +127,6 @@ func TestAnAgentWorksOnAnAccountWhileItsTurnOrItsCallsAreRecent(t *testing.T) {
 	}
 	if got := working(); strings.Join(got, ",") != "ended,begun" && strings.Join(got, ",") != "begun,ended" {
 		t.Fatalf("%v", got)
-	}
-	writeConfig(t, home, map[string]any{RecentTurnKey: StaleAfterS})
-	if got := working(); len(got) != 4 {
-		t.Fatalf("a longer window counts all four: %v", got)
-	}
-	if got := RecentTurnOf(Config{RecentTurnKey: StaleAfterS + 1}); got != RecentTurnDefault {
-		t.Fatalf("a window past the stale age reads %d, not the default", got)
 	}
 }
 
@@ -150,7 +143,7 @@ func TestStartsAfterTheReadingCountAtTheContextTheyReadAgain(t *testing.T) {
 		event(t, q, now-10, a, "UserPromptSubmit", "")
 	}
 	event(t, q, now-200, "before", "wake_reserved", "a") // in the reading already
-	setAgent(t, q, "failed", "IDLE", "a") // works there by its recent call, but its wake failed: no start
+	setAgent(t, q, "failed", "IDLE", "a")                // works there by its recent call, but its wake failed: no start
 	tokenCall(t, q, "failed", "f", now-150, 0, 1000, 10)
 	event(t, q, now-60, "failed", "wake_reserved", "a")
 	event(t, q, now-55, "failed", "wake_failed", "")

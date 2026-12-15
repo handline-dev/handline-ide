@@ -57,7 +57,6 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		}
 		return lc.Launch.RoomBeside(lc.Env.DB, a)
 	}, Log: cfg.Log, Now: cfg.Now,
-		Mode:    func() string { return temps.ModeOf(usage.LoadConfig(cfg.Home)) },
 		Session: func(a string) (bool, bool) { return tk.Delivery.SessionPresent(a), tk.Host.SessionIdle(a) },
 		Close: func(a string) (bool, string) {
 			acct, _ := team.CurrentAccount(lc.Env.DB, a)

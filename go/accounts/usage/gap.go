@@ -140,6 +140,6 @@ func activeOf(ld *Load) int {
 // Standing is the account's Standing for agent's start, at load ld.
 func (e *Env) Standing(acct, agent string, ld *Load) Standing {
 	st := e.ReadAs(acct, agent)
-	_, lasts := startUnfit(st, ld, startFill(st, activeOf(ld)), agent, MoveBeforeOf(e.config()))
+	_, lasts := startUnfit(st, ld, startFill(st, activeOf(ld)), agent)
 	return standingOf(st, ld, lasts, agent)
 }

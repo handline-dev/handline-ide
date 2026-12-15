@@ -57,6 +57,9 @@ func (u *UsageAdapter) pick(candidates []string, agent, exclude string) string {
 	return picked
 }
 
+// OverPace is why the usage policy starts no extra hands on any of accts.
+func (u *UsageAdapter) OverPace(accts []string) string { return u.Env.OverPace(accts) }
+
 // NotFor is whether no agent of vendor is ever placed on the account (another vendor's, its cycle ended, paused, or unreadable).
 func (u *UsageAdapter) NotFor(acct, vendor string) bool { return u.Env.NotFor(acct, vendor) != "" }
 

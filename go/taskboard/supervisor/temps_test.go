@@ -12,16 +12,15 @@ import (
 )
 
 // fakeTemps puts a task on a seat as go/internal/temps does (the lowest idle seat or a new one, marked at work, then the handoff) and gives
-// it a session, or takes none when manual.
+// it a session, or takes none with noRoom.
 type fakeTemps struct {
 	r      *rig
-	manual bool
 	noRoom bool // no further seat could start
 	hired  []string
 }
 
 func (f *fakeTemps) Hire(agent string, tid int64, note string) string {
-	if f.manual {
+	if f.noRoom {
 		return ""
 	}
 	seat := f.r.seat(agent, tid)
@@ -57,10 +56,10 @@ func (f *fakeTemps) Waiting(string) bool { return false }
 
 // Placement is as go/internal/temps reads it: a seat of agent at work still holds an open task; Room unless noRoom.
 func (f *fakeTemps) Placement(agent string) team.Placement {
-	if f.manual {
-		return team.Placement{}
-	}
 	p := team.Placement{Auto: true, Room: !f.noRoom}
+	if f.noRoom {
+		p.NoRoom = "every account it may run on is over its pace for the week"
+	}
 	seats, err := team.TempsOf(f.r.DB, agent)
 	f.r.must(err)
 	for _, s := range seats {
@@ -76,11 +75,11 @@ func (f *fakeTemps) Placement(agent string) team.Placement {
 }
 
 // tempRig is alice mid-turn on T<first>, carol's, with T<second> from carol queued to her behind it.
-func tempRig(t *testing.T, manual bool) (r *rig, temps *fakeTemps, first, second int64) {
+func tempRig(t *testing.T, noRoom bool) (r *rig, temps *fakeTemps, first, second int64) {
 	r = newRig(t)
 	r.bigTeam()
 	r.agentUp(r.k("alice"))
-	temps = &fakeTemps{r: r, manual: manual}
+	temps = &fakeTemps{r: r, noRoom: noRoom}
 	r.Temps = temps
 	first = r.newTask("alice", "carol", "the screen")
 	r.beginOnTop(first)
@@ -131,7 +130,7 @@ func TestATaskForAnAgentMidTurnGoesToASeatOfIt(t *testing.T) {
 	}
 }
 
-// Manual, or no room: the task waits for the agent as it always did, and nobody else is given it.
+// With no room for a seat the task waits for the agent as it always did, and nobody else is given it.
 func TestWithNoSeatTheTaskWaitsForTheBusyAgent(t *testing.T) {
 	r, _, first, second := tempRig(t, true)
 	r.must(r.SweepTaskQueue(r.clock))

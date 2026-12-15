@@ -60,12 +60,12 @@ func TestWhileASeatWorksTheIdleAgentOnlyCoordinates(t *testing.T) {
 	}
 }
 
-// Manual keeps the old way: an idle agent takes its next task itself, whatever its seats hold.
-func TestManualTempsLeaveTheIdleAgentItsTasks(t *testing.T) {
+// With no room for one more seat (every account over its pace), an idle agent takes its next task itself, whatever its seats hold.
+func TestWithNoRoomForASeatTheIdleAgentTakesItsTasksItself(t *testing.T) {
 	r, temps, first, _ := tempRig(t, false)
 	alice := r.k("alice")
 	r.must(r.SweepTaskQueue(r.clock))
-	temps.manual = true
+	temps.noRoom = true
 	r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d1"}`, first))
 	third := r.newTask("alice", "carol", "the footer")
 	r.clock += HireRetryS

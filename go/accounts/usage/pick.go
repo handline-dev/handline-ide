@@ -461,7 +461,6 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 		unfit string // why it is not a first choice for a new start (startUnfit), "" when it is
 		room  int    // points left under its nearer wall: with every account past a line, the runways tie at 0
 	}
-	moveBefore := MoveBeforeOf(e.config())
 	var usable []cand
 	var blank []string
 	refreshLeft := LiveRefreshMaxPerCall
@@ -503,7 +502,7 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 		var unfit string
 		if facts.Assignable {
 			fill = startFill(st, active)
-			unfit, lasts = startUnfit(st, ld, fill, o.Agent, moveBefore)
+			unfit, lasts = startUnfit(st, ld, fill, o.Agent)
 		}
 		switch a := verdict.Admit(facts); {
 		case a.Best:
@@ -591,16 +590,12 @@ func sortedByCandidate(reasons []Reason, names []string) []Reason {
 }
 
 // startUnfit is why an account that may take work is not a first choice for a new start, "" when it is: at or past the lines an agent
-// moves off early (moveBefore of the 5-hour window, 0 off; MoveBeforeWeekPct of the week), or its 5-hour window would not last MinStretchS
-// before its line with one more agent (ShortFit), the line being moveBefore or, when that is off, the wall. Also how long that window would last.
-func startUnfit(st *AccountStatus, ld *Load, pct *int, agent string, moveBefore int) (string, *float64) {
-	line := moveBefore
-	if line <= 0 {
-		line = ShortBlock
-	}
-	why, lasts := ShortFit(st, ld, pct, agent, line)
-	if pct != nil && moveBefore > 0 && *pct >= moveBefore {
-		why = fmt.Sprintf("%s %d%%, at or past %d%%, where agents move off", st.Short.Label(), *pct, moveBefore)
+// moves off early (states.MoveBeforePct of the 5-hour window, MoveBeforeWeekPct of the week), or its 5-hour window would not last MinStretchS
+// before its line with one more agent (ShortFit). Also how long that window would last.
+func startUnfit(st *AccountStatus, ld *Load, pct *int, agent string) (string, *float64) {
+	why, lasts := ShortFit(st, ld, pct, agent, states.MoveBeforePct)
+	if pct != nil && *pct >= states.MoveBeforePct {
+		why = fmt.Sprintf("%s %d%%, at or past %d%%, where agents move off", st.Short.Label(), *pct, states.MoveBeforePct)
 	} else if week := st.LongTrusted(); week != nil && *week >= states.MoveBeforeWeekPct {
 		why = fmt.Sprintf("%s %d%%, at or past %d%%, where agents move off", st.Long.Label(), *week, states.MoveBeforeWeekPct)
 	}
@@ -641,6 +636,6 @@ func (e *Env) StartFit(acct, agent string, ld *Load) string {
 	if ld != nil {
 		active = ld.Active
 	}
-	unfit, _ := startUnfit(st, ld, startFill(st, active), agent, MoveBeforeOf(e.config()))
+	unfit, _ := startUnfit(st, ld, startFill(st, active), agent)
 	return unfit
 }

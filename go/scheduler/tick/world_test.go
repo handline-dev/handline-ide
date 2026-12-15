@@ -51,7 +51,6 @@ type world struct {
 	restartOK   bool
 	restartSaid string
 	present     bool
-	moveBefore  int               // usage_move_before_pct
 	statusOf    map[string]Status // ReadForAgent by account, status when absent
 }
 
@@ -186,7 +185,6 @@ type wConfig struct{ w *world }
 
 func (c wConfig) AgentConfig(string) map[string]any { return c.w.cfg }
 func (c wConfig) Seconds(_ string, def int64) int64 { return def }
-func (c wConfig) MoveBeforePct() int                { return c.w.moveBefore }
 func (c wConfig) Flag(key string, def bool) bool {
 	if b, ok := c.w.global[key].(bool); ok {
 		return b

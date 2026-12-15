@@ -212,6 +212,28 @@ func TestRoomBesideAnAgentCountsTheAgent(t *testing.T) {
 	}
 }
 
+// Every account an agent's seat may run on being over its pace is no room for it; one on pace is, unless it is at its wall.
+func TestRoomBesideAnAgentIsHeldWhileItsAccountsAreOverTheirPace(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	shop := keys["shop"]
+	walled := 99
+	u := fakeUsage{st: AccountStatus{Exists: true}, pick: "a", over: map[string]bool{"a": true, "b": true}}
+	r.l.Ports.Usage = u
+	if why := r.l.RoomBeside(r.l.Q, shop); why != "" {
+		t.Fatalf("c is on pace: %q", why)
+	}
+	u.by = map[string]AccountStatus{"c": {Exists: true, ShortTrusted: &walled}}
+	r.l.Ports.Usage = u
+	if why := r.l.RoomBeside(r.l.Q, shop); why != "over its pace" {
+		t.Fatalf("the only account on pace is at its wall: %q", why)
+	}
+	u.over["c"], u.by = true, nil
+	r.l.Ports.Usage = u
+	if why := r.l.RoomBeside(r.l.Q, shop); why != "over its pace" {
+		t.Fatalf("all over: %q", why)
+	}
+}
+
 // An account that refused the agent's model for want of usage credits is no place for it: every pick leaves it out, with that reason.
 func TestAnAccountThatCannotRunTheAgentsModelIsLeftOutOfEveryPick(t *testing.T) {
 	r, keys, _ := keptRig(t)

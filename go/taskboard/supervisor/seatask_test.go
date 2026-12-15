@@ -10,7 +10,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 )
 
-// tempsStart is tempRig's manual off: a hired temp's session starts.
+// tempsStart is tempRig's noRoom off: a hired temp's session starts.
 const tempsStart = false
 
 // The founder's question on a task Ready for them that a temp holds is the agent's to answer: its tell says so and closes with how; it

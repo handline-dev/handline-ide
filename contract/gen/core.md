@@ -26,7 +26,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `prefs.get` | member (only member, owner) |  | none | `Prefs & ReadCursor` | `refused` |  | `prefs`, fed by prefs |
 | `prefs.set` | member (only member, owner) | yes | `changes`, `request_id` | `Accepted` | `bad_request`, `refused` |  | authored: save view preferences |
 | `hook.record` | agent (only agent) | yes | `agent`, `kind`, `at`, `data`, `request_id` | `Accepted & {nudge}` | `refused` | not_self | not from the app |
-| `subagent.start` | agent (only agent) | yes | `agent`, `session_id?`, `description?`, `subagent_type?`, `run_in_background?`, `request_id` | `{deny}` | `refused`, `bad_request` | not_self | not from the app |
+| `subagent.start` | agent (only agent) | yes | `agent`, `session_id?`, `description?`, `subagent_type?`, `run_in_background?`, `defined?`, `request_id` | `{deny}` | `refused`, `bad_request` | not_self | not from the app |
 | `connection.addresses` | owner |  | none | `ConnectionAddresses` |  |  | `addresses`, snapshot |
 | `settings.get` | owner |  | `agent?` | `Settings` | `bad_request`, `not_found` |  | `settings`, snapshot |
 | `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?`, `account?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
@@ -128,7 +128,7 @@ A hook records an event; the spool replays it with the same request_id. A PostTo
 
 ### `subagent.start`
 
-The PreToolUse guard asks before an Agent call: refused when one more subagent would take the agent's account to its 5-hour or weekly limit before that window resets, else the start is recorded. The account's recorded burn plus the agent's own measured cost stands for the subagent's. Unread, stale or unmeasured figures refuse nothing. A start runs until a SubagentStop of the same session or until that session ends. A hook the daemon does not answer in time lets the call through, unrecorded.
+The PreToolUse guard asks before an Agent call: refused under the pace usage policy while the agent's account is over its pace for the week, else the start is recorded. A subagent of a defined type (defined) always starts, and so does any under the fast policy or while the account's pace is unknown. A start runs until a SubagentStop of the same session or until that session ends. A hook the daemon does not answer in time lets the call through, unrecorded.
 
 ### `connection.addresses`
 

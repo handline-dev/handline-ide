@@ -148,7 +148,7 @@ agent from the daemon's database; this file does not repeat them.
   open a second task to land it. Where the workspace's land_check runs `hl land check`,
   a push with screen work is refused unless an OK was given for exactly that change (a rebase that moves no line of it keeps
   the OK); screen work that reaches main without one is told to the founder and its task reopened.
-- A new limit, hold or refusal merges off by default, behind a setting the app can change; its default becomes on only when the founder asks for that change.
+- A new limit, hold or refusal falls under a policy that exists (`usage_policy`) or has a fixed value; a setting of its own only when the founder asks for it.
 - UI: don't design a screen alone. Agree on its shape with the human first,
   and after you build it, the human checks it by eye. Passing tests do not
   finish UI work. When the founder must look, write the review memo (above).

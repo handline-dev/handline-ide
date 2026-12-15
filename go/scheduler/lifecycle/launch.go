@@ -36,7 +36,7 @@ import (
 
 // DisallowedTools is the tools a session may not use. Work for another agent goes through `hl task new`, where the bridge can see it:
 // SendMessage reaches another agent's own session directly, bypassing the bridge. A subagent (Agent) is allowed for research or review
-// inside the session's own task; the PreToolUse guard records it and refuses it when the account's pace says it would reach a limit. ScheduleWakeup and CronCreate: a self-scheduled wakeup survives the park's /clear and fires into a session at the usage
+// inside the session's own task; the PreToolUse guard records it and refuses it as the usage policy says (usage.Env.StartSubagent). ScheduleWakeup and CronCreate: a self-scheduled wakeup survives the park's /clear and fires into a session at the usage
 // wall, and Handline types the answer into the session when it comes, so nothing an agent schedules is needed. Build and the launch record name
 // the same tools, or a change to one reads as a launch that never drifted to the other.
 const DisallowedTools = "SendMessage,ScheduleWakeup,CronCreate"
@@ -66,6 +66,8 @@ type UsagePort interface {
 	PickAccount(candidates []string, agent string) string
 	// PickBeside is PickAccount for one more session like agent's beside the one it has: agent's own load counts.
 	PickBeside(candidates []string, agent string) string
+	// OverPace is why the usage policy starts no extra hands on any of the accounts (usage.Env.OverPace), "" when it does.
+	OverPace(accts []string) string
 	// PickReasons is each candidate's line in the same pick, asked without a live refresh: why it was refused, or where it ranks.
 	PickReasons(candidates []string, agent string) []usage.Reason
 	// NotFor is whether the account is another vendor's than vendor.
@@ -785,7 +787,8 @@ func (l *Launcher) WorkspaceWait(q db.Q, agent string) *WakeWait {
 }
 
 // RoomBeside is why one more session like agent's, beside the one it runs (a temp of it, go/internal/temps), could not start on this
-// machine now: its workspace at its agent_cap with agent counted, or no account with room for it with agent's own load counted. ""
+// machine now: its workspace at its agent_cap with agent counted, no account with room for it with agent's own load counted, or every
+// account that could take it over its pace under the usage policy (one at its wall offers no room). ""
 // when it could. The machine's load is the caller's to ask (loadgate.Gate.Held).
 func (l *Launcher) RoomBeside(q db.Q, agent string) string {
 	if w := l.workspaceWait(q, agent, ""); w != nil {
@@ -799,7 +802,9 @@ func (l *Launcher) RoomBeside(q db.Q, agent string) string {
 	if l.Ports.Usage.PickBeside(candidates, agent) == "" {
 		return l.noRoom(m, agent)
 	}
-	return ""
+	vendor := l.Ports.Vendors.AgentVendor(agent)
+	candidates = slices.DeleteFunc(candidates, func(a string) bool { return !l.Ports.Usage.Admit(a, agent, vendor).Fits })
+	return l.Ports.Usage.OverPace(candidates)
 }
 
 // workspaceWait is WorkspaceWait counting every agent of the workspace mid-turn but left ("" counts all).

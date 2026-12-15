@@ -27,7 +27,6 @@ type rig struct {
 	db      *sql.DB
 	env     *Env
 	room    string
-	mode    string
 	present map[string]bool
 	idle    map[string]bool
 	closed  []string
@@ -52,7 +51,6 @@ func newRig(t *testing.T) *rig {
 			_, err := d.Exec("UPDATE tasks SET owner = ? WHERE id = ?", agent, tid)
 			return err
 		},
-		Mode:    func() string { return r.mode },
 		Room:    func(string) string { return r.room },
 		Session: func(a string) (bool, bool) { return r.present[a], r.idle[a] },
 		Close: func(a string) (bool, string) {
@@ -162,8 +160,8 @@ func TestAHireTakesASeatWithTheAgentsSettings(t *testing.T) {
 	}
 }
 
-// With no room to start one, with temps Manual, or when the handoff fails, no seat is at work and nothing else is left behind.
-func TestNoRoomManualOrAFailedHandoffPutsNoSeatToWork(t *testing.T) {
+// With no room to start one, or when the handoff fails, no seat is at work and nothing else is left behind.
+func TestNoRoomOrAFailedHandoffPutsNoSeatToWork(t *testing.T) {
 	r := newRig(t)
 	ui := r.key("team/ui")
 	before := len(r.agents())
@@ -174,17 +172,13 @@ func TestNoRoomManualOrAFailedHandoffPutsNoSeatToWork(t *testing.T) {
 	if seat := r.env.Hire(ui, tid, ""); seat != "" {
 		t.Fatalf("hired %s with no room", seat)
 	}
-	r.room, r.mode = "", Manual
-	if seat := r.env.Hire(ui, tid, ""); seat != "" {
-		t.Fatalf("hired %s on manual", seat)
-	}
 	if after := len(r.agents()); after != before {
 		t.Fatalf("%d agents, were %d", after, before)
 	}
 	if len(asked) != 1 || asked[0] != ui {
 		t.Fatalf("room asked for %v, want the agent the seat would be of", asked)
 	}
-	r.mode, r.handOffErr = "", errors.New("refused")
+	r.room, r.handOffErr = "", errors.New("refused")
 	if seat := r.env.Hire(ui, tid, ""); seat != "" {
 		t.Fatalf("a failed handoff left %s at work", seat)
 	}
@@ -376,7 +370,7 @@ func TestATaskReopenedOnAnIdleSeatGoesToItsAgent(t *testing.T) {
 	}
 }
 
-// An agent's tasks go to a seat while a seat of it at work holds an open task, not once that task is over, nor when temps are Manual; a seat
+// An agent's tasks go to a seat while a seat of it at work holds an open task, not once that task is over; a seat
 // places nothing; Room says whether one more seat could start.
 func TestPlacementReadsTheSeatsAtWorkAndTheRoom(t *testing.T) {
 	r := newRig(t)
@@ -392,14 +386,10 @@ func TestPlacementReadsTheSeatsAtWorkAndTheRoom(t *testing.T) {
 		t.Fatalf("for the seat itself: %+v", p)
 	}
 	r.room = "the machine is loaded"
-	if p := r.env.Placement(ui); !p.Seated || p.Room {
+	if p := r.env.Placement(ui); !p.Seated || p.Room || p.NoRoom != r.room {
 		t.Fatalf("no room: %+v", p)
 	}
-	r.room, r.mode = "", Manual
-	if p := r.env.Placement(ui); p.Auto || p.Seated {
-		t.Fatalf("Manual: %+v", p)
-	}
-	r.mode = ""
+	r.room = ""
 	_, err := r.db.Exec("UPDATE tasks SET done_evidence = 'fixed', done_at = 1 WHERE id = ?", tid)
 	r.must(err)
 	if p := r.env.Placement(ui); p.Seated {

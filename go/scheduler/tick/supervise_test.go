@@ -223,14 +223,13 @@ func TestAParkedAgentAtTheWallWithRoomElsewhereMovesOffItsAccount(t *testing.T) 
 	}
 }
 
-func TestAnIdleAgentPastUsageMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t *testing.T) {
+func TestAnIdleAgentPastMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t *testing.T) {
 	pct := func(n int) *int { return &n }
 	setup := func(here Status) (*Tick, *world) {
 		tk, w := newWorld(t)
 		w.reading = &AccountReading{Account: "acct", Source: "recorded"}
 		w.movable[states.EarlyUsageTrigger] = true
 		w.movePlan, w.performOK = "other", true
-		w.moveBefore = 90
 		w.status = here
 		w.statusOf = map[string]Status{"other": {ShortTrusted: pct(20), LongTrusted: pct(30)}}
 		return tk, w
@@ -247,7 +246,7 @@ func TestAnIdleAgentPastUsageMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t 
 	}
 	tk, w = setup(Status{ShortTrusted: pct(90)})
 	if actions := supervise(tk, "a"); !w.did("handoff a usage_early other") {
-		t.Fatalf("the 5-hour window at the setting did not hand it off: %v %v", actions, w.calls)
+		t.Fatalf("the 5-hour window at the line did not hand it off: %v %v", actions, w.calls)
 	}
 	tk, w = setup(Status{ShortTrusted: pct(10), LongTrusted: pct(states.MoveBeforeWeekPct)})
 	if actions := supervise(tk, "a"); !w.did("handoff a usage_early other") {
@@ -262,7 +261,7 @@ func TestAnIdleAgentPastUsageMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t 
 	if actions := supervise(tk, "a"); w.did("handoff") || w.did("queued") {
 		t.Fatalf("%v %v", actions, w.calls)
 	}
-	// The note is in: the move goes to an account still under the setting, or, with none, the wait is dropped and the work delivered next.
+	// The note is in: the move goes to an account still under the line, or, with none, the wait is dropped and the work delivered next.
 	noteIn := func(change func(*world)) (*Tick, *world, []string) {
 		tk, w := setup(Status{ShortTrusted: pct(92)})
 		if err := db.MarkNoteWait(tk.Q, "a", states.EarlyUsageTrigger, 10_000); err != nil {
@@ -277,7 +276,6 @@ func TestAnIdleAgentPastUsageMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t 
 	for name, change := range map[string]func(*world){
 		"dest now full": func(w *world) { w.statusOf["other"] = Status{ShortTrusted: pct(95)} },
 		"no room":       func(w *world) { w.movePlan = "" },
-		"turned off":    func(w *world) { w.moveBefore = 0 },
 	} {
 		tk, w, actions := noteIn(change)
 		if _, _, kept, _ := db.NoteWaitKept(tk.Q, "a", 10_000); w.did("handoff") || kept {
@@ -287,9 +285,8 @@ func TestAnIdleAgentPastUsageMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t 
 			t.Fatalf("%s: the work was not delivered after the wait was dropped: %v", name, w.calls)
 		}
 	}
-	// Off, under the setting, on a guessed account, nowhere to go, or a destination as full: it stays and its work is delivered.
+	// Under the line, on a guessed account, nowhere to go, or a destination as full: it stays and its work is delivered.
 	cases := map[string]func(*world){
-		"off":   func(w *world) { w.moveBefore = 0 },
 		"under": func(w *world) { w.status = Status{ShortTrusted: pct(89), LongTrusted: pct(40)} },
 		"week under": func(w *world) {
 			w.status = Status{ShortTrusted: pct(89), LongTrusted: pct(states.MoveBeforeWeekPct - 1)}
@@ -418,4 +415,3 @@ func TestADeferredTriggerThatNoLongerFiresIsForgotten(t *testing.T) {
 		t.Fatal("the deferred mark is kept with no trigger firing")
 	}
 }
-

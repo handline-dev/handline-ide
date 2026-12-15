@@ -366,7 +366,7 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 	}
 }
 
-// ForTemps is whether a task by opens now for agent waits, queued and unsent, for a temp of it, with temps Auto and the ask routed as any
+// ForTemps is whether a task by opens now for agent waits, queued and unsent, for a temp of it, with agent no temp itself and the ask routed as any
 // would be: while a temp of agent holds a task and another can start, or while agent is mid-turn on a current task still asking. where says
 // whether a temp takes it or, with none able to start, it waits for agent.
 func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
@@ -393,7 +393,7 @@ func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
 	if p.Room {
 		return true, fmt.Sprintf("queued for %s; a temp of %s takes it", addr.Ref(agent), addr.Ref(agent))
 	}
-	return true, fmt.Sprintf("queued for %s; it waits for %s, as no temp of it can start now", addr.Ref(agent), addr.Ref(agent))
+	return true, fmt.Sprintf("queued for %s; it waits for %s, as no temp of it can start now: %s", addr.Ref(agent), addr.Ref(agent), p.NoRoom)
 }
 
 // SeatNote is a seat's note to the agent it stands in for: a say, typed once the write commits.

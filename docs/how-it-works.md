@@ -23,7 +23,7 @@ those numbers carefully (`go/accounts/usage`).
 
 An agent has a preferred account. A new session starts there unless the account is a bad place to
 start: it is at its wall, it is past the line where agents move off early
-(`usage_move_before_pct`, 90% of the five-hour window by default), or its five-hour window would not
+(90% of the five-hour window), or its five-hour window would not
 last to its reset with one more agent on it.
 
 Among the accounts that can take one more agent, the one with the largest week gap goes first: the

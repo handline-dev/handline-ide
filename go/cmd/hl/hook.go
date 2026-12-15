@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -207,6 +209,9 @@ func subagentStart(c *hlclient.Client, agent string, raw map[string]any) string 
 				params[k] = v
 			}
 		}
+		typ, _ := in["subagent_type"].(string)
+		cwd, _ := raw["cwd"].(string)
+		params["defined"] = subagentDefined(typ, agentDefDirs(c.Home, os.Getenv("CLAUDE_CONFIG_DIR"), cwd))
 	}
 	res, err := quick.Call("subagent.start", params)
 	if err != nil {
@@ -214,6 +219,64 @@ func subagentStart(c *hlclient.Client, agent string, raw map[string]any) string 
 	}
 	why, _ := res["deny"].(string)
 	return why
+}
+
+// agentDefDirs are the folders Claude Code reads subagent definitions from: the account's own, the shared one every account sees, and
+// each .claude/agents from cwd up to its repository's root.
+func agentDefDirs(home, configDir, cwd string) []string {
+	var dirs []string
+	if configDir != "" {
+		dirs = append(dirs, filepath.Join(configDir, "agents"))
+	}
+	dirs = append(dirs, filepath.Join(home, "shared", ".claude", "agents"))
+	for d := cwd; d != ""; d = filepath.Dir(d) {
+		dirs = append(dirs, filepath.Join(d, ".claude", "agents"))
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil || d == filepath.Dir(d) {
+			break
+		}
+	}
+	return dirs
+}
+
+// subagentDefined is whether typ has a definition file in dirs or a folder inside one, as Claude Code reads them: a Markdown file whose front matter names it. The file decides, never the
+// name, so a built-in type or a made-up one has none.
+func subagentDefined(typ string, dirs []string) bool {
+	if typ == "" {
+		return false
+	}
+	found := false
+	for _, dir := range dirs {
+		// The trailing separator follows a dir that is a link, which WalkDir does not.
+		_ = filepath.WalkDir(dir+string(filepath.Separator), func(f string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || filepath.Ext(f) != ".md" {
+				return nil
+			}
+			if b, err := os.ReadFile(f); err == nil && frontName(string(b)) == typ {
+				found = true
+				return fs.SkipAll
+			}
+			return nil
+		})
+	}
+	return found
+}
+
+// frontName is the name: line of a Markdown file's front matter, "" with none.
+func frontName(text string) string {
+	lines := strings.Split(text, "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return ""
+	}
+	for _, l := range lines[1:] {
+		l = strings.TrimSpace(l)
+		if l == "---" {
+			break
+		}
+		if v, ok := strings.CutPrefix(l, "name:"); ok {
+			return strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return ""
 }
 
 // sharedRuns are the shared runs agent takes turns at, asked within 2s for a Bash call only; a daemon that does not answer says none.

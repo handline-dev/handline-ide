@@ -38,10 +38,11 @@ const (
 	MovingMark = "moving"
 	// ByHandMark is the trigger kind of a park a person started by hand.
 	ByHandMark = "by hand"
-	// EarlyUsageTrigger is a handoff short of the wall, at usage_move_before_pct: a move to an account with room, never a wait for a reset.
+	// EarlyUsageTrigger is a handoff short of the wall, at MoveBeforePct: a move to an account with room, never a wait for a reset.
 	EarlyUsageTrigger = "usage_early"
-	// MoveBeforeWeekPct is the percent of its week at which an idle agent with work waiting moves early (while usage_move_before_pct is
-	// on), and past which a new start goes elsewhere when another account fits.
+	// MoveBeforePct is the percent of its account's 5-hour window at which an idle agent with work waiting moves to an account with room
+	// before it reaches the wall, and past which a new start goes elsewhere when another account fits; MoveBeforeWeekPct is its week's.
+	MoveBeforePct     = 90
 	MoveBeforeWeekPct = 98
 	// CompactAskedKind is the event session.compact writes: the tick hands the agent off as for a full context until a handoff or a new
 	// session comes after it.

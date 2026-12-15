@@ -385,10 +385,10 @@ func TestASubagentStartPassesOnWhatTheAgentCallSaid(t *testing.T) {
 	var got SubagentCall
 	h.Subagent = func(_, _ string, m SubagentCall) (string, error) { got = m; return "", nil }
 	if _, err := h.subagentStart(&rpc.Conn{}, map[string]any{"agent": "w", "session_id": "s", "description": "review the diff",
-		"subagent_type": "general-purpose", "run_in_background": true}); err != nil {
+		"subagent_type": "general-purpose", "run_in_background": true, "defined": true}); err != nil {
 		t.Fatal(err)
 	}
-	if got != (SubagentCall{Description: "review the diff", Type: "general-purpose", Background: true}) {
+	if got != (SubagentCall{Description: "review the diff", Type: "general-purpose", Background: true, Defined: true}) {
 		t.Fatalf("%+v", got)
 	}
 }

@@ -13,21 +13,11 @@ const (
 	// FreshStartTokens is the starting value for what a fresh session's first call reads, before MinSamples of them are measured.
 	FreshStartTokens = 40000
 
-	// RecentTurnKey is how long after its last turn start or its last token call an agent still counts as working on its account
-	// (WorkingByAccount), seconds; RecentTurnDefault when unset. At most StaleAfterS: an agent counted as working on an account whose
-	// reading is stale has spent since that reading, so its floor is refused rather than refreshed, which holds only while the window
-	// is no longer than the stale age.
-	RecentTurnKey     = "usage_recent_turn_s"
-	RecentTurnDefault = 600
+	// RecentTurnS is how long after its last turn start or its last token call an agent still counts as working on its account
+	// (WorkingByAccount), seconds. At most StaleAfterS: an agent counted as working on an account whose reading is stale has spent since
+	// that reading, so its floor is refused rather than refreshed, which holds only while the window is no longer than the stale age.
+	RecentTurnS = 600
 )
-
-// RecentTurnOf is usage_recent_turn_s from config, RecentTurnDefault when unset or out of range.
-func RecentTurnOf(cfg Config) int64 {
-	if n, ok := wholeIn(cfg[RecentTurnKey], 60, StaleAfterS); ok {
-		return int64(n)
-	}
-	return RecentTurnDefault
-}
 
 // StartTokens is what agent's start reads again as a cache write: the context of the session it resumes, else a fresh session's first
 // call as measured.
@@ -84,12 +74,12 @@ type Worker struct {
 }
 
 // WorkingByAccount is the agents working on each account. An agent works on an account while a wake reserved there is not answered
-// yet; and on the account it is on when it moved there, began a turn, or made a token call within usage_recent_turn_s
-// (RecentTurnOf). A turn that ended moments ago counts, as the agent's next wake comes soon, and a session RUNNING with neither a turn
-// nor a call in that window (waiting at a prompt) spends nothing and does not.
+// yet; and on the account it is on when it moved there, began a turn, or made a token call within RecentTurnS. A turn that ended moments ago
+// counts, as the agent's next wake comes soon, and a session RUNNING with neither a turn nor a call in that window (waiting at a
+// prompt) spends nothing and does not.
 func (e *Env) WorkingByAccount(q db.Q) (map[string][]Worker, error) {
 	now := int64(e.now())
-	since := now - RecentTurnOf(e.config())
+	since := now - RecentTurnS
 	called, err := workrows.Callers(q, since)
 	if err != nil {
 		return nil, err

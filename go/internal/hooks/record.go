@@ -49,14 +49,14 @@ func (h *Recorder) Register(s *rpc.Server) {
 	s.Register("subagent.start", rpc.Method{Handler: h.subagentStart, OwnEvent: true})
 }
 
-// SubagentCall is what the Agent call said of the subagent it starts.
+// SubagentCall is what the Agent call said of the subagent it starts, and whether its type has a definition file where the session runs.
 type SubagentCall struct {
-	Description, Type string
-	Background        bool
+	Description, Type   string
+	Background, Defined bool
 }
 
-// subagentStart is the PreToolUse guard's question before an Agent call: {"deny": why} when one more subagent would take the agent's
-// account to a limit before it resets, else the start is recorded (usage.Env.StartSubagent) and {} lets it through.
+// subagentStart is the PreToolUse guard's question before an Agent call: {"deny": why} when the usage policy holds it, else the start is
+// recorded (usage.Env.StartSubagent) and {} lets it through.
 func (h *Recorder) subagentStart(c *rpc.Conn, params map[string]any) (any, error) {
 	agent, ok := params["agent"].(string)
 	if !ok || agent == "" {
@@ -67,6 +67,7 @@ func (h *Recorder) subagentStart(c *rpc.Conn, params map[string]any) (any, error
 	m.Description, _ = params["description"].(string)
 	m.Type, _ = params["subagent_type"].(string)
 	m.Background, _ = params["run_in_background"].(bool)
+	m.Defined, _ = params["defined"].(bool)
 	if err := c.RequireSelf(agent); err != nil {
 		return nil, err
 	}

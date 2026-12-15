@@ -33,8 +33,7 @@ const KEYS = [
   'screen_fix_lines',
   'screen_fix_known_folders',
   'landed_deadline_s',
-  'pace_target_pct',
-  'pace_burst_pct',
+  'usage_policy',
   'worktree_remove_on_sleep',
   'node_battery_switch',
   'move_offer',
@@ -57,12 +56,12 @@ test('settings.get serves every SettingsValues key, a setting reads back, and nu
   const first = await client.call('settings.get', {});
   assert.deepEqual(Object.keys(first.values).sort(), [...KEYS].sort());
   assert.equal(first.timings.bg_grace_s, 300);
-  await client.call('setting.set', { key: 'pace_burst_pct', value: 20, request_id: 'l1-a' });
+  await client.call('setting.set', { key: 'usage_policy', value: 'fast', request_id: 'l1-a' });
   await client.call('setting.set', { key: 'push_done', value: false, request_id: 'l1-a2' });
   const set = await client.call('settings.get', {});
-  assert.deepEqual([set.values.pace_burst_pct, set.values.push_done], [20, false]);
-  await client.call('setting.set', { key: 'pace_burst_pct', reset: true, request_id: 'l1-b' });
-  assert.equal((await client.call('settings.get', {})).values.pace_burst_pct, 10);
+  assert.deepEqual([set.values.usage_policy, set.values.push_done], ['fast', false]);
+  await client.call('setting.set', { key: 'usage_policy', reset: true, request_id: 'l1-b' });
+  assert.equal((await client.call('settings.get', {})).values.usage_policy, 'pace');
   // how long a gate waits for a pull request to land: a week, until it is set
   assert.equal(first.values.landed_deadline_s, 604800);
   await client.call('setting.set', { key: 'landed_deadline_s', value: 172800, request_id: 'l1-f' });

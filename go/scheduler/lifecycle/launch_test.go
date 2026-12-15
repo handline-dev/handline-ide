@@ -95,6 +95,7 @@ type fakeUsage struct {
 	asked   *[]string                 // the candidates PickAccount was given
 	names   map[string]string         // Label by account; unlisted is its key
 	refuse  map[string]bool           // accounts the pick refuses whatever their wall (a stale or unknown reading)
+	over    map[string]bool           // the accounts over their pace
 }
 
 func (u fakeUsage) ManualSplit() bool { return u.manual }
@@ -158,6 +159,14 @@ func (u fakeUsage) PickAccount(c []string, a string) string {
 func (u fakeUsage) PickBeside(c []string, a string) string      { return u.PickAccount(c, a) }
 func (u fakeUsage) PickReasons([]string, string) []usage.Reason { return u.reasons }
 func (fakeUsage) NotFor(string, string) bool                    { return false }
+func (u fakeUsage) OverPace(accts []string) string {
+	for _, a := range accts {
+		if !u.over[a] {
+			return ""
+		}
+	}
+	return "over its pace"
+}
 
 // Admit hands verdict.Admit the facts the fixtures stand for: a trusted fill at the block is the wall.
 func (u fakeUsage) Admit(acct, _, _ string) verdict.Admission {

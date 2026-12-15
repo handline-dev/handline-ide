@@ -22,21 +22,6 @@ import (
 	"github.com/handline/handline/go/scheduler/worktreepool"
 )
 
-// The config.yaml key that turns hiring on or off: Auto, the default, hires; Manual keeps a task waiting for its busy agent.
-const (
-	Key    = "temp_workers"
-	Auto   = "auto"
-	Manual = "manual"
-)
-
-// ModeOf is temp_workers as config.yaml says it, Auto when unset or unknown.
-func ModeOf(cfg map[string]any) string {
-	if cfg[Key] == Manual {
-		return Manual
-	}
-	return Auto
-}
-
 // The events a hire and a leave add, under the key of the agent the seat is of: lines in its chat.
 const (
 	HiredEvent = db.HiredEventKind
@@ -47,10 +32,8 @@ const (
 type Env struct {
 	DB   *sql.DB
 	Home string
-	// Mode is temp_workers now (ModeOf).
-	Mode func() string
 	// Room is why one more session like agent's, beside its own, could not start now (the machine's load, then
-	// lifecycle.Launcher.RoomBeside), "" when it could. It is asked before any row is written.
+	// lifecycle.Launcher.RoomBeside, the usage policy's pace among them), "" when it could. It is asked before any row is written.
 	Room func(agent string) string
 	// Session is whether agent has a session, and whether that session is at its prompt.
 	Session func(agent string) (present, idle bool)
@@ -79,12 +62,9 @@ func (e *Env) log(f string, a ...any) {
 	}
 }
 
-// Hire hands task tid, waiting for agent, to a seat of agent with note, and is the seat's key; "" when temps are Manual, a session of it
-// could not start now, or the handoff failed (then no seat is at work for it).
+// Hire hands task tid, waiting for agent, to a seat of agent with note, and is the seat's key; "" when a session of it could not start
+// now, or the handoff failed (then no seat is at work for it).
 func (e *Env) Hire(agent string, tid int64, note string) string {
-	if e.Mode != nil && e.Mode() == Manual {
-		return ""
-	}
 	origin, err := paths.AgentKeyIn(e.DB, agent)
 	if err != nil || origin == "" {
 		return ""
@@ -211,13 +191,10 @@ func (e *Env) starting(seat string) (bool, error) {
 	return yes, err
 }
 
-// Placement is where a new task for agent can go now: Auto, temps are on and agent is no seat itself; Seated, a seat of agent at work holds
-// an open task (then the agent only coordinates); Room, one more seat could start (Env.Room).
+// Placement is where a new task for agent can go now: Auto, agent is no seat itself; Seated, a seat of agent at work holds an open task
+// (then the agent only coordinates); Room, one more seat could start (Env.Room), else NoRoom says why not.
 func (e *Env) Placement(agent string) team.Placement {
 	var p team.Placement
-	if e.Mode != nil && e.Mode() == Manual {
-		return p
-	}
 	origin, err := paths.AgentKeyIn(e.DB, agent)
 	if err != nil || origin == "" {
 		return p
@@ -225,7 +202,8 @@ func (e *Env) Placement(agent string) team.Placement {
 	if from, err := paths.SeatOf(e.DB, origin); err != nil || from != "" {
 		return p
 	}
-	p.Auto, p.Room = true, e.Room(origin) == ""
+	p.NoRoom = e.Room(origin)
+	p.Auto, p.Room = true, p.NoRoom == ""
 	seats, err := team.TempsOf(e.DB, origin)
 	if err != nil {
 		return p

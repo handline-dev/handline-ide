@@ -103,15 +103,15 @@ export type Account = {
     detail: string;
     since: Timestamp;
   } | null;
-  /** Only with accounts.list `usage: true`. The account's weekly pace (settings pace_target_pct, pace_burst_pct), shown only: it holds no start. Judged on its last weekly reading, which is kept until its weekly reset even when it is stale. null when it has no weekly reading or its reset is not known. */
+  /** Only with accounts.list `usage: true`. The account's weekly pace: its line ends at 98% of the week. Under the pace usage policy an account over it starts no extra hands (a subagent, a seat); it holds no agent's own start. Judged on its last weekly reading, which is kept until its weekly reset even when it is stale. null when it has no weekly reading or its reset is not known. */
   pace?: {
-    /** behind: used_pct is at or under line_pct. ahead: over the line by at most pace_burst_pct points. over: further ahead. The pace holds no start. */
+    /** behind: used_pct is at or under line_pct. ahead: over the line by at most 10 points. over: further ahead, where the pace usage policy (usage_policy) starts no subagent or seat on it. */
     state: "behind" | "ahead" | "over";
-    /** Where the line is now: pace_target_pct x (now - start) / (end - start), where start is its weekly reset less 7 days and end is that reset or the subscription end, whichever comes first. */
+    /** Where the line is now: 98 x (now - start) / (end - start), where start is its weekly reset less 7 days and end is that reset or the subscription end, whichever comes first. */
     line_pct: number;
     /** The weekly window's used percent the pace is judged on: the last weekly reading, kept until its reset. */
     used_pct: number;
-    /** Points of the week per hour the account may use from now to reach pace_target_pct at the end of its week: (pace_target_pct - used_pct) / hours left; 0 at or past the target. */
+    /** Points of the week per hour the account may use from now to reach 98% at the end of its week: (98 - used_pct) / hours left; 0 at or past it. */
     rate_pct_h: number;
   } | null;
   /** Only with accounts.list `usage: true`. What a point of each window costs on this account in API-equivalent dollars, learned from stretches of live readings over which the figure rose 5 points or more: the account's priced token calls in the stretch over the rise. Recomputed every 10 minutes from the last 7 days. null before the daemon has read the account. */

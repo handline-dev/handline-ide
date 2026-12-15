@@ -18,18 +18,6 @@ test('accounts.list gives alpha ahead of its pace line, beta behind it and gamma
   client.close();
 });
 
-test('settings.get gives the Go pace defaults and pace_target_pct reads back after setting.set', async () => {
-  const { client } = setup();
-  await client.start();
-  const v = (await client.call('settings.get', {})).values;
-  assert.deepEqual([v.pace_target_pct, v.pace_burst_pct], [98, 10]);
-  await client.call('setting.set', { key: 'pace_target_pct', value: 90, request_id: 'm1-a' });
-  assert.equal((await client.call('settings.get', {})).values.pace_target_pct, 90);
-  await client.call('setting.set', { key: 'pace_target_pct', reset: true, request_id: 'm1-b' });
-  assert.equal((await client.call('settings.get', {})).values.pace_target_pct, 98);
-  client.close();
-});
-
 test('the proposal-held seed lists an applying proposal with waiting_on and one the founder asked for, and refuses to approve the applying one', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'proposal-held');

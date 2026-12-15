@@ -42,36 +42,6 @@ func TestTheBucketHoldsTheWeeksElapsedShareAndABurstLessWhatIsSpent(t *testing.T
 	}
 }
 
-func TestWeekShareJudgesTheWeekAndFiveHourShareTheShortestWindow(t *testing.T) {
-	home := t.TempDir()
-	e := testEnv(home, clock)
-	accountAt(t, home, 50, 60, 90, 86400)
-	st, now := e.Read("a"), float64(clock)
-	if got, _ := WeekShare(st, 0, 0, false, now); got != 1 {
-		t.Fatalf("no burn, no risk: %v", got)
-	}
-	// 50 points over an hour: 0.5/60 %/s lasts 100 minutes, past the reset: share 100/60.
-	if got, ok := FiveHourShare(st, 0.5/60, 0, now); !ok || got < 1.66 || got > 1.67 {
-		t.Fatalf("a burn that outlasts its reset: %v %v", got, ok)
-	}
-	// One more agent at 1%/min on top: 50 points last 50/1.5 = 33 of the 60 minutes.
-	if got, _ := FiveHourShare(st, 0.5/60, 1.0/60, now); got < 0.55 || got > 0.56 {
-		t.Fatalf("the newcomer takes it past the wall: %v", got)
-	}
-	if got, ok := FiveHourShare(st, 0, 0, now); !ok || got != 1 {
-		t.Fatalf("no burn, no risk: %v %v", got, ok)
-	}
-	stale := *st
-	stale.Short.Reset = 0
-	if _, ok := FiveHourShare(&stale, 1, 1, now); ok {
-		t.Fatal("no reset is no projection")
-	}
-	// The week: 10 points over a day, at a tenth of the shortest window's burn: 0.05%/min runs out in 200 minutes.
-	if got, _ := WeekShare(st, 0.5/60, 0.1, true, now); got < 0.138 || got > 0.139 {
-		t.Fatalf("the week cut off first: %v", got)
-	}
-}
-
 func TestHeadroomIsTheTighterOfThe5hAndTheWeeklyBucket(t *testing.T) {
 	home := t.TempDir()
 	e := testEnv(home, clock)
@@ -129,24 +99,14 @@ func TestAnAccountsRateEndsAtTheTarget(t *testing.T) {
 	}
 }
 
-func TestPaceSettingsOutOfRangeFallBackToTheirDefaults(t *testing.T) {
-	if ps := PaceSettingsOf(Config{}); ps != (PaceSettings{Target: 98, Burst: 10}) {
-		t.Errorf("defaults: %+v", ps)
-	}
-	if ps := PaceSettingsOf(Config{"pace_target_pct": 120, "pace_burst_pct": 5}); ps != (PaceSettings{Target: 98, Burst: 5}) {
-		t.Errorf("set: %+v", ps)
-	}
-}
-
 func TestAWeekPastItsResetOrItsSubscriptionsEndIsPacedAsSuch(t *testing.T) {
 	now, used := float64(clock), 60
-	ps := PaceSettings{Target: 98, Burst: 10}
 	st := &AccountStatus{AsOf: &now, Long: AcctWindow{Minutes: 10080, Pct: &used, Reset: int64(now) - 10}}
-	if p := PaceOf(st, now, ps); p != nil {
+	if p := PaceOf(st, now); p != nil {
 		t.Errorf("a reading whose reset has passed: %+v, want none", p)
 	}
 	st.Long.Reset, st.SubEnd = int64(now)+86400, now-3600
-	if p := PaceOf(st, now, ps); p == nil || p.Line != 98 || p.RateH != 0 {
+	if p := PaceOf(st, now); p == nil || p.Line != 98 || p.RateH != 0 {
 		t.Errorf("past its subscription's end the line is at the target: %+v", p)
 	}
 }
@@ -190,31 +150,5 @@ func TestAStartFailsTheFiveHourTestWhenTheWindowWouldNotLastAStretchBeforeItsLin
 	burn, pct := 0.2/60, 80
 	if why, _ := ShortFit(e.Read("a"), &Load{Account: "a", Burn: &burn, Starts: 10, Costs: measured}, &pct, "", 100); why == "" {
 		t.Error("the starts since the reading leave 10 points for 28 minutes")
-	}
-}
-
-func TestPredictReadsTheAgentsMidTurnAndTheNewcomersMeasuredCostAndHoldsNothingOnAGuess(t *testing.T) {
-	q := openDB(t)
-	home := t.TempDir()
-	e := testEnv(home, clock)
-	os.MkdirAll(teamtest.AccountDir(t, home, "a"), 0o755)
-	accountAt(t, home, 0, 280, 5, WeekS/2)
-	for _, x := range []string{"x", "y", "z"} {
-		setAgent(t, q, x, "RUNNING", "a")
-	}
-	if p := e.Predict(q, "a", "", ""); p.ShortKnown || p.LongKnown {
-		t.Fatalf("no pace, no factor: nothing is predicted, %+v", p)
-	}
-	seedCosts(t, q, 0.159, MinSamples, map[string]AccountFactors{"a": {Short: Factor{USDPerPct: 1, Source: FactorOwn}}})
-	p := e.Predict(q, "a", "", "")
-	// Three agents at 0.159 %/min and one more: 100 / (0.636 x 280) = 0.56. No week factor: the week is not judged.
-	if share, ok := p.Share(); !ok || !p.ShortKnown || p.LongKnown || share < 0.55 || share > 0.57 {
-		t.Fatalf("%+v", p)
-	}
-	putMeta(t, q, factorMeta, map[string]any{"at": 1, "accounts": map[string]AccountFactors{
-		"a": {Short: Factor{USDPerPct: 1, Source: FactorOwn}, Long: Factor{USDPerPct: 100, Source: FactorOwn}}}})
-	// The week: 95 points left for half a week at 0.636 %/min x 0.01 week points per 5-hour point.
-	if p := e.Predict(q, "a", "", ""); !p.LongKnown || p.Long < 1 {
-		t.Fatalf("the week outlasts its end: %+v", p)
 	}
 }

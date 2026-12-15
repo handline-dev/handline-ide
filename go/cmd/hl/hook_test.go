@@ -354,6 +354,45 @@ func TestAnAgentCallsStartCarriesItsDescriptionTypeAndBackground(t *testing.T) {
 	}
 }
 
+// A subagent's type is defined when an agents folder the session reads has a file naming it: the shared one, the account's, or the
+// repository's, from a folder inside it too. A folder inside one and a linked one are read; the file's name says nothing, and a folder above the repository is not read.
+func TestASubagentsTypeIsDefinedByItsFile(t *testing.T) {
+	root := t.TempDir()
+	home, account, repo := filepath.Join(root, "home"), filepath.Join(root, "account"), filepath.Join(root, "repo")
+	put := func(dir, file, name string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, file), []byte("---\nname: "+name+"\ndescription: x\n---\nname: body\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(filepath.Join(home, "shared", ".claude", "agents"), "shared.md", "go-reviewer")
+	put(filepath.Join(root, "linked", "review"), "own.md", `"mine"`)
+	if err := os.Mkdir(account, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "linked"), filepath.Join(account, "agents")); err != nil {
+		t.Fatal(err)
+	}
+	put(filepath.Join(repo, ".claude", "agents"), "file-name.md", "repo-reviewer")
+	put(filepath.Join(root, ".claude", "agents"), "above.md", "above")
+	in := filepath.Join(repo, "pkg", "deep")
+	for _, d := range []string{in, filepath.Join(repo, ".git")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirs := agentDefDirs(home, account, in)
+	for typ, want := range map[string]bool{"go-reviewer": true, "mine": true, "repo-reviewer": true,
+		"file-name": false, "body": false, "above": false, "general-purpose": false, "": false} {
+		if got := subagentDefined(typ, dirs); got != want {
+			t.Errorf("%q: defined %v, want %v", typ, got, want)
+		}
+	}
+}
+
 // Only a dropped connection asks again: a refusal, a daemon that is not there, the call's own deadline or an unreadable reply end the
 // question.
 func TestOnlyADroppedConnectionAsksAgain(t *testing.T) {

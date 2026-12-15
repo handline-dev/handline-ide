@@ -2603,25 +2603,6 @@
       "default": true,
       "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this."
      },
-     "pace_target_pct": {
-      "type": "integer",
-      "minimum": 50,
-      "maximum": 100,
-      "default": 98,
-      "description": "Where each account's pace line ends: its weekly usage, in percent, at the end of its week (its weekly reset, or its subscription end when that comes first). Under 100 because a reading lags by minutes."
-     },
-     "pace_burst_pct": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 50,
-      "default": 10,
-      "description": "How far, in points of the week, an account may run ahead of its pace line and read as ahead rather than over (Account.pace.state). It holds no start."
-     },
-     "subagent_pace_guard": {
-      "type": "boolean",
-      "description": "Refuse a subagent (the Agent tool) when one more would take the agent's account to its 5-hour or weekly limit before that window resets (subagent.start). Off: every start is recorded and none is refused. Off by default until the founder turns it on.",
-      "default": false
-     },
      "account_split": {
       "type": "string",
       "enum": [
@@ -2631,14 +2612,14 @@
       "default": "auto",
       "description": "How agents are spread over the accounts: auto, the default, places each new start and moves an agent off an account near its wall; manual never does: an agent stays on the account it is on, waits at its wall for the reset and goes on with the same conversation. A person's move (agent.move) goes in both. Applied at the next start or move, without a restart. Per agent with `agent`: that agent's own value, over the global one; manual keeps it on the account it is on, wherever a person moves it."
      },
-     "temp_workers": {
+     "usage_policy": {
       "type": "string",
       "enum": [
-       "auto",
-       "manual"
+       "pace",
+       "fast"
       ],
-      "default": "auto",
-      "description": "Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold."
+      "default": "pace",
+      "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing."
      },
      "screen_fix_known_folders": {
       "type": "boolean",
@@ -2650,20 +2631,6 @@
       "minimum": 0,
       "default": 150,
       "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent."
-     },
-     "usage_recent_turn_s": {
-      "type": "integer",
-      "minimum": 60,
-      "maximum": 900,
-      "default": 600,
-      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default, 900 at most: an account whose reading is older than that is read again before it is used, and a longer window would refuse it instead for an agent that worked long ago."
-     },
-     "usage_move_before_pct": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 100,
-      "default": 90,
-      "description": "When an idle agent's account reaches this percent of its 5-hour window, or 98% of its week, and work is waiting for it, the agent moves to an account under both that has room, before the work starts a turn; 90 by default; 0 is off, and an agent moves only at the wall."
      },
      "context_clear_past_background": {
       "type": "boolean",
@@ -3094,36 +3061,6 @@
       ],
       "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default)."
      },
-     "pace_target_pct": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 50,
-        "maximum": 100
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Where each account's pace line ends: its weekly usage, in percent, at the end of its week (its weekly reset, or its subscription end when that comes first). Under 100 because a reading lags by minutes. null removes the key (back to the default)."
-     },
-     "pace_burst_pct": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 50
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "How far, in points of the week, an account may run ahead of its pace line and read as ahead rather than over (Account.pace.state). It holds no start. null removes the key (back to the default)."
-     },
-     "subagent_pace_guard": {
-      "type": "boolean",
-      "description": "Refuse a subagent (the Agent tool) when one more would take the agent's account to its 5-hour or weekly limit before that window resets (subagent.start). Off: every start is recorded and none is refused. Off by default until the founder turns it on."
-     },
      "account_split": {
       "oneOf": [
        {
@@ -3139,20 +3076,20 @@
       ],
       "description": "How agents are spread over the accounts: auto, the default, places each new start and moves an agent off an account near its wall; manual never does: an agent stays on the account it is on, waits at its wall for the reset and goes on with the same conversation. A person's move (agent.move) goes in both. Applied at the next start or move, without a restart. Per agent with `agent`: that agent's own value, over the global one; manual keeps it on the account it is on, wherever a person moves it. null removes the key (back to the default)."
      },
-     "temp_workers": {
+     "usage_policy": {
       "oneOf": [
        {
         "type": "string",
         "enum": [
-         "auto",
-         "manual"
+         "pace",
+         "fast"
         ]
        },
        {
         "type": "null"
        }
       ],
-      "description": "Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold. null removes the key (back to the default)."
+      "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default)."
      },
      "screen_fix_known_folders": {
       "oneOf": [
@@ -3176,32 +3113,6 @@
        }
       ],
       "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default)."
-     },
-     "usage_recent_turn_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 60,
-        "maximum": 900
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default, 900 at most: an account whose reading is older than that is read again before it is used, and a longer window would refuse it instead for an agent that worked long ago. null removes the key (back to the default)."
-     },
-     "usage_move_before_pct": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 100
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "When an idle agent's account reaches this percent of its 5-hour window, or 98% of its week, and work is waiting for it, the agent moves to an account under both that has room, before the work starts a turn; 90 by default; 0 is off, and an agent moves only at the wall. null removes the key (back to the default)."
      },
      "context_clear_past_background": {
       "type": "boolean",
@@ -6746,8 +6657,8 @@
   },
   {
    "name": "subagent.start",
-   "summary": "The PreToolUse guard asks before an Agent call: refused when one more subagent would take the agent's account to its 5-hour or weekly limit before that window resets, else the start is recorded.",
-   "description": "The account's recorded burn plus the agent's own measured cost stands for the subagent's. Unread, stale or unmeasured figures refuse nothing. A start runs until a SubagentStop of the same session or until that session ends. A hook the daemon does not answer in time lets the call through, unrecorded.",
+   "summary": "The PreToolUse guard asks before an Agent call: refused under the pace usage policy while the agent's account is over its pace for the week, else the start is recorded.",
+   "description": "A subagent of a defined type (defined) always starts, and so does any under the fast policy or while the account's pace is unknown. A start runs until a SubagentStop of the same session or until that session ends. A hook the daemon does not answer in time lets the call through, unrecorded.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6789,6 +6700,14 @@
      "description": "True when the call runs the subagent in the background; absent or false, the turn waits on it (BackgroundJob.foreground)."
     },
     {
+     "name": "defined",
+     "required": false,
+     "schema": {
+      "type": "boolean"
+     },
+     "description": "True when the subagent's type has a definition file where the session runs (the account's or shared agents folder, or the repository's .claude/agents): such a subagent always starts."
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -6803,7 +6722,7 @@
      "properties": {
       "deny": {
        "type": "string",
-       "description": "Why the subagent may not start, in plain words with the times; the hook denies the call with it. Absent when it may start, and then its start is recorded."
+       "description": "Why the subagent may not start, in plain words; the hook denies the call with it. Absent when it may start, and then its start is recorded."
       }
      }
     }

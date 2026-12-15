@@ -1,13 +1,9 @@
 package usage
 
-import (
-	"math"
-
-	"github.com/handline/handline/go/data/db"
-)
+import "math"
 
 // An account's weekly pace: a token bucket on the week, refilled linearly (the week's quota is spent as the week passes) with a 10% burst
-// on top. The tokens an account has order the accounts a move picks from; the pace line (PaceOf) is shown, and holds nothing.
+// on top. The tokens an account has order the accounts a move picks from; the pace line (PaceOf) is what the pace usage policy reads (OverPace).
 const (
 	WeekS     = 7 * 86400
 	PaceBurst = 0.10 // the share of the week's quota that may be spent ahead of the clock
@@ -33,44 +29,10 @@ func Headroom(st *AccountStatus, now int64) (float64, bool) {
 	return most, true
 }
 
-// FiveHourShare is how many times over the account's shortest window lasts to its reset at its burn (percent of that window per second)
-// plus extra, one more agent's: 1 or more outlasts the reset, less hits the wall first. ok false where nothing trusted says so (a stale or
-// unread figure, no reset), which holds and moves nothing: a start is never held on a guess.
-func FiveHourShare(st *AccountStatus, burn, extra, now float64) (share float64, ok bool) {
-	used, resetIn := st.ShortTrusted(), float64(st.Short.Reset)-now
-	if used == nil || st.Short.Reset == 0 || resetIn <= 0 {
-		return 1, false
-	}
-	if rate := burn + extra; rate > 0 {
-		return float64(max(0, ShortBlock-*used)) / rate / resetIn, true
-	}
-	return 1, true
-}
-
-// WeekShare is how many times over the week's room lasts to the week's end at burn (percent of the 5-hour window per second) turned into
-// week points by longPerShort: 1 or more outlasts it. ok false where the week, its end or the ratio is unknown; 1 with no burn.
-func WeekShare(st *AccountStatus, burn, longPerShort float64, haveRatio bool, now float64) (float64, bool) {
-	left, ok := WeekEndsIn(st, now)
-	used := st.LongTrusted()
-	if !ok || !haveRatio || used == nil || left <= 0 {
-		return 1, false
-	}
-	if rate := burn * longPerShort; rate > 0 {
-		return float64(max(0, LongBlock-*used)) / rate / left, true
-	}
-	return 1, true
-}
-
-// The pace line's config.yaml keys and defaults (setting.set): where the line ends in the week, and how far ahead of it is "ahead".
+// The pace line: it ends at PaceTarget percent of the week, and up to PaceAheadPts points ahead of it is still on it.
 const (
-	PaceTargetKey     = "pace_target_pct"
-	PaceBurstKey      = "pace_burst_pct"
-	DefaultPaceTarget = 98
-	DefaultPaceBurst  = 10
-	// MoveBeforeKey is the percent of the 5-hour window at which an idle agent with work waiting moves to an account with room before it
-	// reaches the wall (tick.earlyTrigger), MoveBeforeDefault when unset; its week moves at states.MoveBeforeWeekPct. 0 moves only at the wall.
-	MoveBeforeKey     = "usage_move_before_pct"
-	MoveBeforeDefault = 90
+	PaceTarget   = 98
+	PaceAheadPts = 10
 	// SplitKey is how agents are spread over accounts: SplitAuto, the default, places and moves them; SplitManual never does, and an
 	// agent stays on the account it is on and waits at its wall (a person's move still goes).
 	SplitKey    = "account_split"
@@ -78,12 +40,21 @@ const (
 	SplitManual = "manual"
 )
 
-// MoveBeforeOf is usage_move_before_pct from config, a whole percent 0 to 100, MoveBeforeDefault when unset or not one.
-func MoveBeforeOf(cfg Config) int {
-	if n, ok := wholeIn(cfg[MoveBeforeKey], 0, 100); ok {
-		return n
+// PolicyKey is the cluster's usage policy, whether extra hands (a subagent, a seat) start while an account is over its pace: PolicyPace,
+// the default, starts them only while there is room on pace; PolicyFast starts them until an account's limit. Neither holds an agent's
+// own work or decides which account anything runs on.
+const (
+	PolicyKey  = "usage_policy"
+	PolicyPace = "pace"
+	PolicyFast = "fast"
+)
+
+// PolicyOf is usage_policy as config says it, PolicyPace when unset or unknown.
+func PolicyOf(cfg Config) string {
+	if cfg[PolicyKey] == PolicyFast {
+		return PolicyFast
 	}
-	return MoveBeforeDefault
+	return PolicyPace
 }
 
 // ManualSplit is whether config says account_split manual.
@@ -95,37 +66,6 @@ func SplitOf(cfg Config) string {
 		return SplitManual
 	}
 	return SplitAuto
-}
-
-// PaceSettings is the pace line: it ends at Target percent of the week; Burst is how many points ahead of it is still on it. Neither
-// holds a start.
-type PaceSettings struct {
-	Target, Burst int
-}
-
-// PaceSettingsOf reads them from config, each at its default when unset or out of range.
-func PaceSettingsOf(cfg Config) PaceSettings {
-	ps := PaceSettings{Target: DefaultPaceTarget, Burst: DefaultPaceBurst}
-	if n, ok := wholeIn(cfg[PaceTargetKey], 50, 100); ok {
-		ps.Target = n
-	}
-	if n, ok := wholeIn(cfg[PaceBurstKey], 0, 50); ok {
-		ps.Burst = n
-	}
-	return ps
-}
-
-func wholeIn(v any, lo, hi int) (int, bool) {
-	var n int
-	switch x := v.(type) {
-	case int:
-		n = x
-	case int64:
-		n = int(x)
-	default:
-		return 0, false
-	}
-	return n, n >= lo && n <= hi
 }
 
 // The pace states (Account.pace.state).
@@ -145,8 +85,8 @@ type Pace struct {
 
 // PaceOf is the account's pace now, judged on its last weekly reading, which holds until its reset even when stale; nil with no reading
 // or no reset. The week runs from its reset less 7 days to its end: the reset, or the subscription end when that comes first. The line
-// is Target times the share of that week passed.
-func PaceOf(st *AccountStatus, now float64, ps PaceSettings) *Pace {
+// is PaceTarget times the share of that week passed.
+func PaceOf(st *AccountStatus, now float64) *Pace {
 	used := st.Long.Pct
 	if used == nil || st.Long.Reset == 0 || float64(st.Long.Reset) <= now {
 		return nil
@@ -157,7 +97,7 @@ func PaceOf(st *AccountStatus, now float64, ps PaceSettings) *Pace {
 	if end <= start {
 		return nil
 	}
-	target := float64(ps.Target)
+	target := float64(PaceTarget)
 	p := &Pace{Used: *used, Line: target * math.Min(1, math.Max(0, (now-start)/(end-start)))}
 	if hours := left / 3600; hours > 0 && float64(*used) < target {
 		p.RateH = (target - float64(*used)) / hours
@@ -166,7 +106,7 @@ func PaceOf(st *AccountStatus, now float64, ps PaceSettings) *Pace {
 	switch {
 	case ahead <= 0:
 		p.State = PaceBehind
-	case ahead <= float64(ps.Burst):
+	case ahead <= PaceAheadPts:
 		p.State = PaceAhead
 	default:
 		p.State = PaceOver
@@ -174,58 +114,24 @@ func PaceOf(st *AccountStatus, now float64, ps PaceSettings) *Pace {
 	return p
 }
 
-// Prediction is whether an account's windows outlast their resets with one more agent on it: how many times over each lasts to its reset
-// (FiveHourShare, WeekShare), at Burn, the cost of the agents mid-turn on it, plus Extra, the added agent's (percent of the 5-hour
-// window per second). A window nothing trusted judges (an unread or carried figure, no reset, no factor, an unmeasured cost) is not
-// Known, and holds nothing.
-type Prediction struct {
-	Short, Long           float64
-	ShortKnown, LongKnown bool
-	Burn, Extra           float64
-}
+// PaceNow is the account's pace now.
+func (e *Env) PaceNow(acct string) *Pace { return PaceOf(e.Read(acct), e.now()) }
 
-// Share is the shorter-lasting known window's share, ok false when neither is known: below 1, the start runs a window out first.
-func (p Prediction) Share() (float64, bool) {
-	switch {
-	case p.ShortKnown && p.LongKnown:
-		return math.Min(p.Short, p.Long), true
-	case p.ShortKnown:
-		return p.Short, true
-	case p.LongKnown:
-		return p.Long, true
+// OverPace is why no extra hands start on any of accts under the usage policy: each is over its pace for the week. "" when the policy
+// is fast, or one of them is behind, ahead or of unknown pace, or there are none.
+func (e *Env) OverPace(accts []string) string {
+	if len(accts) == 0 || PolicyOf(e.config()) == PolicyFast {
+		return ""
 	}
-	return 1, false
-}
-
-// Predict is acct's Prediction with one more agent of agent's kind: the agents mid-turn on it at their models' dollar pace over the
-// account's factors, plus agent's. A launch leaves agent out of those mid-turn (it is the one being added); a subagent's parent stays in
-// (exclude ""). Launches and the subagent guard both judge a start by it.
-func (e *Env) Predict(q db.Q, acct, agent, exclude string) Prediction {
-	p := Prediction{Short: 1, Long: 1}
-	costs, err := e.LoadCosts(q)
-	if err != nil {
-		return p
+	for _, a := range accts {
+		if p := e.PaceNow(a); p == nil || p.State != PaceOver {
+			return ""
+		}
 	}
-	by, err := e.ActiveByAccount(q)
-	if err != nil {
-		return p
+	if len(accts) == 1 {
+		return "its account is over its pace for the week"
 	}
-	burn, ok := costs.Burn(acct, without(by[acct], exclude))
-	extra, measured := costs.Measured(acct, agent)
-	if !ok || !measured {
-		return p
-	}
-	st, now := e.Read(acct), e.now()
-	p.Burn, p.Extra = burn, extra
-	p.Short, p.ShortKnown = FiveHourShare(st, burn, extra, now)
-	ratio, haveRatio := costs.LongPerShort(acct)
-	p.Long, p.LongKnown = WeekShare(st, burn+extra, ratio, haveRatio, now)
-	return p
-}
-
-// PaceNow is the account's pace now under config's settings.
-func (e *Env) PaceNow(acct string) *Pace {
-	return PaceOf(e.Read(acct), e.now(), PaceSettingsOf(e.config()))
+	return "every account it may run on is over its pace for the week"
 }
 
 // Headroom is the account's headroom now, for ordering accounts by pace: the larger, the slower-paced.

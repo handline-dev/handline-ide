@@ -325,24 +325,18 @@ func TestScenarioDNewStart(t *testing.T) {
 			t.Fatalf("picked %q (%v)", picked, err)
 		}
 	})
-	t.Run("D5 the lines: the 5-hour window's at usage_move_before_pct (0 off), the week's at 98", func(t *testing.T) {
+	t.Run("D5 the lines: the 5-hour window's at states.MoveBeforePct, the week's at 98", func(t *testing.T) {
 		for _, c := range []struct {
 			name        string
-			config      map[string]any
 			short, week int
 			over        bool
 		}{
-			{"5h one under the default", nil, 89, 10, false},
-			{"5h at the default", nil, 90, 10, true},
-			{"5h at a line set to 50", map[string]any{MoveBeforeKey: 50}, 60, 10, true},
-			{"5h line off", map[string]any{MoveBeforeKey: 0}, 95, 10, false},
-			{"week one under", nil, 10, 97, false},
-			{"week at 98", nil, 10, 98, true},
+			{"5h one under", 89, 10, false},
+			{"5h at it", 90, 10, true},
+			{"week one under", 10, 97, false},
+			{"week at 98", 10, 98, true},
 		} {
 			w := newWorld(t, map[string]acct{"a": {short: c.short, week: c.week}})
-			if c.config != nil {
-				writeConfig(t, w.home, c.config)
-			}
 			if _, why := w.pick([]string{"a"}, nil, ""); strings.Contains(why["a"], "where agents move off") != c.over {
 				t.Errorf("%s: %q", c.name, why["a"])
 			}

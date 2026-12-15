@@ -71,8 +71,8 @@ func TestATaskOpenedForAnIdleAgentWhoseTempWorksGoesToATemp(t *testing.T) {
 	}
 }
 
-// An idle agent with no temp at work is asked at once, as before; so is a busy one with temps Manual.
-func TestATaskOpenedForAFreeAgentOrWithManualTempsIsAskedAtOnce(t *testing.T) {
+// An idle agent with no temp at work is asked at once, as before.
+func TestATaskOpenedForAFreeAgentIsAskedAtOnce(t *testing.T) {
 	r := newRig(t)
 	r.bigTeam()
 	r.agentUp(r.k("alice"))
@@ -80,11 +80,6 @@ func TestATaskOpenedForAFreeAgentOrWithManualTempsIsAskedAtOnce(t *testing.T) {
 	tid, said := r.openFor("a typo")
 	if !r.sent(tid) || strings.Contains(said, "temp") {
 		t.Fatalf("idle: sent %v, said %q", r.sent(tid), said)
-	}
-	r, _, _, _ = tempRig(t, true)
-	tid, said = r.openFor("the footer")
-	if !r.sent(tid) || strings.Contains(said, "temp") {
-		t.Fatalf("Manual: sent %v, said %q", r.sent(tid), said)
 	}
 }
 
@@ -95,7 +90,7 @@ func TestATaskHeldWhenNoTempCanStartReachesTheAgentOnceFree(t *testing.T) {
 	alice := r.k("alice")
 	temps.noRoom = true
 	tid, said := r.openFor("the footer")
-	if r.sent(tid) || !strings.Contains(said, "it waits for alice") {
+	if r.sent(tid) || !strings.Contains(said, "it waits for alice, as no temp of it can start now: every account it may run on is over its pace") {
 		t.Fatalf("sent %v, said %q", r.sent(tid), said)
 	}
 	for _, done := range []int64{first, second} { // the task queued before it goes first

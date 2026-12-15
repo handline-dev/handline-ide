@@ -16,7 +16,6 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/screen"
-	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/leases"
@@ -233,15 +232,10 @@ var Defs = []Def{
 	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
 	// Accounts
 	choice(cfg(usage.SplitKey, "Account split", "Accounts", both, Choice, usage.SplitAuto), usage.SplitAuto, usage.SplitManual),
-	ranged(cfg(usage.MoveBeforeKey, "Move before", "Accounts", only, Int, int64(usage.MoveBeforeDefault)), 0, 100),
-	ranged(cfg(usage.RecentTurnKey, "Counts as working for", "Accounts", only, Int, int64(usage.RecentTurnDefault)), 60, usage.StaleAfterS),
-	ranged(cfg(usage.PaceTargetKey, "Pace target", "Accounts", only, Int, int64(usage.DefaultPaceTarget)), 50, 100),
-	ranged(cfg(usage.PaceBurstKey, "Pace burst", "Accounts", only, Int, int64(usage.DefaultPaceBurst)), 0, 50),
-	cfg(usage.SubagentGuardKey, "Subagent pace guard", "Accounts", only, Bool, false),
+	choice(cfg(usage.PolicyKey, "Usage policy", "Accounts", only, Choice, usage.PolicyPace), usage.PolicyPace, usage.PolicyFast),
 	widens(rule(team.RuleAccounts, "Accounts", "Accounts", List), Add),
 	// Load
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
-	choice(cfg(temps.Key, "Seats", "Load", only, Choice, temps.Auto), temps.Auto, temps.Manual),
 	// Cluster
 	{Key: settings.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
 	cfg(nodes.BuildAutoKey, "Update lent machines", "Cluster", only, Bool, true),

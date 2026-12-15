@@ -93,13 +93,6 @@ func (c *Costs) Describe(acct, agent string) (float64, string, int) {
 // PerS is what one agent of agent's kind costs acct, percent of its 5-hour window per second.
 func (c *Costs) PerS(acct, agent string) float64 { p, _, _ := c.Describe(acct, agent); return p }
 
-// Measured is PerS when samples and the account's factor stand behind it; ok false for a starting value, which is a guess and holds
-// nothing back.
-func (c *Costs) Measured(acct, agent string) (float64, bool) {
-	p, _, n := c.Describe(acct, agent)
-	return p, n > 0
-}
-
 // Burn is how fast acct's 5-hour window fills with agents mid-turn on it, percent per second: the sum of their costs. ok false when the
 // account has no factor or no agent's pace is measured yet, so nothing is guessed.
 func (c *Costs) Burn(acct string, agents []string) (float64, bool) {
@@ -136,16 +129,6 @@ func (e *Env) LoadCosts(q db.Q) (*Costs, error) {
 		return nil, err
 	}
 	return &Costs{pace: pace, factors: factors, kindOf: e.kindOf, now: now, prices: e.prices(), resume: resume, fresh: fresh}, nil
-}
-
-func without(names []string, exclude string) []string {
-	var out []string
-	for _, n := range names {
-		if n != exclude {
-			out = append(out, n)
-		}
-	}
-	return out
 }
 
 func median(v []float64) float64 {

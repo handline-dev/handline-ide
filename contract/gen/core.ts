@@ -433,24 +433,14 @@ export type SettingsValues = {
   push_by_hand?: boolean;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. */
   push_sound?: boolean;
-  /** Where each account's pace line ends: its weekly usage, in percent, at the end of its week (its weekly reset, or its subscription end when that comes first). Under 100 because a reading lags by minutes. */
-  pace_target_pct?: number;
-  /** How far, in points of the week, an account may run ahead of its pace line and read as ahead rather than over (Account.pace.state). It holds no start. */
-  pace_burst_pct?: number;
-  /** Refuse a subagent (the Agent tool) when one more would take the agent's account to its 5-hour or weekly limit before that window resets (subagent.start). Off: every start is recorded and none is refused. Off by default until the founder turns it on. */
-  subagent_pace_guard?: boolean;
   /** How agents are spread over the accounts: auto, the default, places each new start and moves an agent off an account near its wall; manual never does: an agent stays on the account it is on, waits at its wall for the reset and goes on with the same conversation. A person's move (agent.move) goes in both. Applied at the next start or move, without a restart. Per agent with `agent`: that agent's own value, over the global one; manual keeps it on the account it is on, wherever a person moves it. */
   account_split?: "auto" | "manual";
-  /** Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold. */
-  temp_workers?: "auto" | "manual";
+  /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. */
+  usage_policy?: "pace" | "fast";
   /** Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent. */
   screen_fix_known_folders?: boolean;
   /** How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. */
   screen_fix_lines?: number;
-  /** Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default, 900 at most: an account whose reading is older than that is read again before it is used, and a longer window would refuse it instead for an agent that worked long ago. */
-  usage_recent_turn_s?: number;
-  /** When an idle agent's account reaches this percent of its 5-hour window, or 98% of its week, and work is waiting for it, the agent moves to an account under both that has room, before the work starts a turn; 90 by default; 0 is off, and an agent moves only at the wall. */
-  usage_move_before_pct?: number;
   /** Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit. */
   context_clear_past_background?: boolean;
   /** Store each running turn's replies, tool calls and tool output (cut to 16 KiB) from the session transcript, so chat.transcript serves them as reply and tool items; only what is written while a turn runs is stored. One database write per entry. Off: nothing is stored. */
@@ -549,24 +539,14 @@ export type SettingsChanges = {
   push_by_hand?: boolean | null;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default). */
   push_sound?: boolean | null;
-  /** Where each account's pace line ends: its weekly usage, in percent, at the end of its week (its weekly reset, or its subscription end when that comes first). Under 100 because a reading lags by minutes. null removes the key (back to the default). */
-  pace_target_pct?: number | null;
-  /** How far, in points of the week, an account may run ahead of its pace line and read as ahead rather than over (Account.pace.state). It holds no start. null removes the key (back to the default). */
-  pace_burst_pct?: number | null;
-  /** Refuse a subagent (the Agent tool) when one more would take the agent's account to its 5-hour or weekly limit before that window resets (subagent.start). Off: every start is recorded and none is refused. Off by default until the founder turns it on. */
-  subagent_pace_guard?: boolean;
   /** How agents are spread over the accounts: auto, the default, places each new start and moves an agent off an account near its wall; manual never does: an agent stays on the account it is on, waits at its wall for the reset and goes on with the same conversation. A person's move (agent.move) goes in both. Applied at the next start or move, without a restart. Per agent with `agent`: that agent's own value, over the global one; manual keeps it on the account it is on, wherever a person moves it. null removes the key (back to the default). */
   account_split?: ("auto" | "manual") | null;
-  /** Whether a task that comes to an agent mid-turn on another goes to a seat of it: auto, the default, gives it to the agent's lowest idle seat, or a new one (the agent's name and a number, with its settings, role, lessons and memory folder, in a desk of its own), on a fresh conversation; the seat stays, idle, once the task is over. manual keeps the task waiting for the agent. A seat starts only where a start would: the load, agent_cap and account limits hold. null removes the key (back to the default). */
-  temp_workers?: ("auto" | "manual") | null;
+  /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default). */
+  usage_policy?: ("pace" | "fast") | null;
   /** Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent. null removes the key (back to the default). */
   screen_fix_known_folders?: boolean | null;
   /** How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default). */
   screen_fix_lines?: number | null;
-  /** Seconds after an agent's last turn start or token call that it still counts as working on its account when the next agent is placed: a turn that ended moments ago counts, as its next wake comes soon. 600 by default, 900 at most: an account whose reading is older than that is read again before it is used, and a longer window would refuse it instead for an agent that worked long ago. null removes the key (back to the default). */
-  usage_recent_turn_s?: number | null;
-  /** When an idle agent's account reaches this percent of its 5-hour window, or 98% of its week, and work is waiting for it, the agent moves to an account under both that has room, before the work starts a turn; 90 by default; 0 is off, and an agent moves only at the wall. null removes the key (back to the default). */
-  usage_move_before_pct?: number | null;
   /** Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit. */
   context_clear_past_background?: boolean;
   /** Store each running turn's replies, tool calls and tool output (cut to 16 KiB) from the session transcript, so chat.transcript serves them as reply and tool items; only what is written while a turn runs is stored. One database write per entry. Off: nothing is stored. */
@@ -1390,9 +1370,10 @@ export interface CoreMethods {
   description?: string;
   subagent_type?: string;
   run_in_background?: boolean;
+  defined?: boolean;
   request_id: RequestId;
 }; result: {
-    /** Why the subagent may not start, in plain words with the times; the hook denies the call with it. Absent when it may start, and then its start is recorded. */
+    /** Why the subagent may not start, in plain words; the hook denies the call with it. Absent when it may start, and then its start is recorded. */
     deny?: string;
   } };
   "connection.addresses": { params: { [key: string]: unknown }; result: ConnectionAddresses };
