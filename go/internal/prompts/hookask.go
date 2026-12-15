@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
 
 	agentpkg "github.com/handline/handline/go/agentctl/agent"
@@ -32,71 +31,6 @@ type Decision struct {
 	Rule  string // an always-allowed rule the running session applies from now (Tool(content)), "" for none
 	// Answer is a question's answer: the picked labels or the typed text.
 	Answer string
-}
-
-// hookWaits are the calls waiting now, by their prompt row, each with the rule its Always allow keeps ("" for none) and a question's
-// option labels: held here, from the call's own input, since the row's detail is in a database every agent can write.
-type hookWaits struct {
-	mu     sync.Mutex
-	by     map[int64]chan Decision
-	rules  map[int64]string
-	labels map[int64][]string
-}
-
-// open runs insert, which opens a row or takes one back and gives its id (0 when none), and holds the row's wait in the same lock: an
-// answer that finds the row finds its wait too. insert is told which rows a call waits on now.
-func (w *hookWaits) open(insert func(waited func(int64) bool) (int64, error), rule string, labels []string) (int64, chan Decision, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	id, err := insert(func(id int64) bool { return w.by[id] != nil })
-	if err != nil || id == 0 {
-		return 0, nil, err
-	}
-	if w.by == nil {
-		w.by, w.rules, w.labels = map[int64]chan Decision{}, map[int64]string{}, map[int64][]string{}
-	}
-	ch := make(chan Decision, 1)
-	w.by[id], w.rules[id], w.labels[id] = ch, rule, labels
-	return id, ch, nil
-}
-
-// optionLabels are the labels of the question the waiting call on id asked.
-func (w *hookWaits) optionLabels(id int64) []string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.labels[id]
-}
-
-// rule is the rule the waiting call on id offers, "" for none or no call.
-func (w *hookWaits) rule(id int64) string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.rules[id]
-}
-
-func (w *hookWaits) waiting(id int64) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.by[id] != nil
-}
-
-// unlessWaited runs fn on row id under the lock, unless a call waits on it: a call that takes the row back takes the lock too.
-func (w *hookWaits) unlessWaited(id int64, fn func()) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.by[id] == nil {
-		fn()
-	}
-}
-
-func (w *hookWaits) take(id int64) chan Decision {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	ch := w.by[id]
-	delete(w.by, id)
-	delete(w.rules, id)
-	delete(w.labels, id)
-	return ch
 }
 
 // keepGrants keeps each of grant as agent's always grant, all or none, as the founder's settings change: a kept grant lifts a hide only
@@ -203,6 +137,7 @@ func (e *Env) permissionQuestion(agent, source, tool string, input map[string]an
 // with how it ended. An open row of the same ask that no call waits on is taken back: the same row, its text from q. With movedOn, a
 // turn's end or a new prompt of the agent's after the row opened ends the wait too: it was answered at its own dialog. A wait that ends
 // because this daemon stops, or because the Chat reader went while the CLI still waits, leaves the row open for the call that asks again.
+// One whose hour ran out leaves it standing while the agent waits at its own dialog (callOver).
 func (e *Env) raise(ctx context.Context, q question, movedOn bool) (d Decision, answered bool, err error) {
 	agent := q.agent
 	var since int64 // the agent's latest event now: a turn event after it means the agent has moved on from this question
@@ -246,6 +181,9 @@ func (e *Env) raise(ctx context.Context, q question, movedOn bool) (d Decision, 
 	e.changed(agent)
 	ended, cut := Withdrawn, false // cut: the wait ended on ctx
 	defer func() {
+		if cut && movedOn && !e.stopping() && e.outlives(ctx, id) && e.callOver(id, agent) {
+			return
+		}
 		e.hooks.take(id)
 		now := e.now().Unix()
 		if cut && (e.stopping() || errors.Is(context.Cause(ctx), agentpkg.ErrAskHeld)) {
@@ -270,7 +208,7 @@ func (e *Env) raise(ctx context.Context, q question, movedOn bool) (d Decision, 
 			cut = true
 			return d, false, nil
 		case <-tick.C:
-			seen, err := e.touch(id, e.now().Unix(), nil)
+			seen, err := e.touch(id, e.now().Unix(), nil, callWaits)
 			if err != nil {
 				return d, false, err
 			}
@@ -303,23 +241,23 @@ func (e *Env) takeBack(q question, now int64, waited func(int64) bool) (int64, e
 	if id == 0 || err != nil || waited(id) {
 		return 0, err
 	}
-	if ok, err := e.touch(id, now, &q); !ok || err != nil {
+	if ok, err := e.touch(id, now, &q, callWaits); !ok || err != nil {
 		return 0, err
 	}
 	return id, nil
 }
 
-// touch marks open row id seen at now, false when it is closed; with q, it takes the row back for q: q's text, and no answer.
-func (e *Env) touch(id, now int64, q *question) (bool, error) {
+// touch marks open row id seen at now and answerable as call says, false when it is closed; with q, it takes the row back for q: q's text, and no answer.
+func (e *Env) touch(id, now int64, q *question, call callState) (bool, error) {
 	var title, panel, detail any
 	if q != nil {
 		title, panel, detail = q.title, jsonText(q.panel), jsonText(q.detail)
 	}
-	res, err := e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET last_seen = ?1, title = COALESCE(?2, title), "+
+	res, err := e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET last_seen = ?1, answerable = ?6, title = COALESCE(?2, title), "+
 		"panel = COALESCE(?3, panel), detail = COALESCE(?4, detail), answered_at = CASE WHEN ?2 IS NULL THEN answered_at END, "+
 		"answer_ok = CASE WHEN ?2 IS NULL THEN answer_ok END, answer_said = CASE WHEN ?2 IS NULL THEN answer_said END, "+
 		"answer_label = CASE WHEN ?2 IS NULL THEN answer_label END, answer_note = CASE WHEN ?2 IS NULL THEN answer_note END, "+
-		"answer_by = CASE WHEN ?2 IS NULL THEN answer_by END WHERE id = ?5 AND gone_at IS NULL", now, title, panel, detail, id)
+		"answer_by = CASE WHEN ?2 IS NULL THEN answer_by END WHERE id = ?5 AND gone_at IS NULL", now, title, panel, detail, id, call)
 	if err != nil {
 		return false, err
 	}
@@ -411,41 +349,28 @@ func (e *Env) permissionAsk(c *rpc.Conn, params map[string]any) (any, error) {
 
 func jsonText(v any) string { return jsontext.Spaced(v, true, true) }
 
-// Withdrawn is how a row ends that nobody answered and whose call went: cancelled, its turn or session ended, the hour passed, or no call
+// Withdrawn is how a row ends that nobody answered and whose call went: cancelled, its turn or session ended, or no call
 // took it back after a daemon restart.
 const Withdrawn = "Withdrawn"
 
-// closeOrphans closes agent's open hook and stream questions no call of this daemon waits on, as Withdrawn: their call went with a
-// daemon that stopped, or with a Chat reader. Each is left StaleS from this daemon's start or the reader's return to be taken back;
-// one of ask itself (another of its questions) closes at once, since that call is asking again. "" for agent is every agent.
+// closeOrphans settles agent's open hook and stream questions no call of this daemon waits on: their call went with a daemon that
+// stopped, with a Chat reader, or with its hour. ask is the question asking now, "" for the sweep; "" for agent is every agent.
 func (e *Env) closeOrphans(agent, ask string, now int64) error {
 	open, err := promptrows.OpenAsks(context.Background(), e.DB, agent, HookSource, StreamSource)
 	if err != nil {
 		return err
 	}
-	for a, rows := range open {
-		over, closed := e.graceOver(a, now), false
+	for _, rows := range open {
 		for _, r := range rows {
-			if !over && (ask == "" || r.Ask != ask) {
-				continue
-			}
-			e.hooks.unlessWaited(r.ID, func() {
-				if err = e.closeRow(r.ID, now, Withdrawn); err == nil {
-					closed = true
-				}
-			})
-			if err != nil {
+			if err := e.settle(r, ask, now); err != nil {
 				return err
 			}
-		}
-		if closed {
-			e.changed(a)
 		}
 	}
 	return nil
 }
 
-// SweepOrphans closes, as Withdrawn, every agent's open hook and stream questions that no call took back in time (closeOrphans).
+// SweepOrphans settles every agent's open hook and stream questions that no call waits on (closeOrphans).
 func (e *Env) SweepOrphans() error { return e.closeOrphans("", "", e.now().Unix()) }
 
 // closeRow closes row id with how it ended, label, unless an answer already wrote one; "" writes none.

@@ -20,7 +20,8 @@ func numbersDays(t *testing.T, e *Env, now time.Time, days int) []map[string]any
 }
 
 // Each wait put on the person is one decision on the day it was put, by its need: a turn on a Ready is an approval, any other turn a
-// decision, an ask in a comment a question unless a turn of that comment counted it, a prompt and an agent's proposal the owner's. A Ready
+// decision, an ask in a comment a question unless a turn of that comment counted it, a prompt its agent's
+// person's and an agent's proposal the owner's. A Ready
 // the land gate approved itself, a turn to an agent, a say, the person's own todo and their own proposal are none; every need the turn
 // counts by has a source.
 func TestDecisionsAreTheWaitsPutOnThePersonByNeed(t *testing.T) {
@@ -45,7 +46,10 @@ func TestDecisionsAreTheWaitsPutOnThePersonByNeed(t *testing.T) {
 		"(%[1]d, 'a1', 'p1', 'same as the turn', NULL, 11), (%[1]d, 'a1', 'p1', 'fyi', 'say', NULL), (%[1]d, 'p1', 'p1', 'my todo', 'task', NULL), "+
 		"(%[1]d, 'a1', 'p1', 'a task for you', 'task', NULL)", at))
 	run(t, e, fmt.Sprintf("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES"+
-		"('a1', 'permission', 'f1', 'Bash', '[]', '{}', %[1]d, %[1]d), ('a2', 'question', 'f2', 'Pick', '[]', '{}', %[1]d, %[1]d)", at))
+		"('a1', 'permission', 'f1', 'Bash', '[]', '{}', %[1]d, %[1]d), ('a2', 'question', 'f2', 'Pick', '[]', '{}', %[1]d, %[1]d), ('a9', 'permission', 'f9', 'Bash', '[]', '{}', %[1]d, %[1]d)", at))
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(9, 'Kim', 'member', 0)")
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(9, 'shop', '', 0)")
+	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(9, 9, 'ui', 'p9', 0)")
 	days := numbersDays(t, e, day.Add(15*time.Hour), 1)
 	want := map[string]any{NeedApproval: 1, NeedDecision: 3, NeedQuestion: 1, NeedPermission: 1, NeedProposal: 1}
 	if d := days[0]; fmt.Sprint(d["by"]) != fmt.Sprint(want) || d["decisions"] != 7 || d["day"] != "2026-12-03" {
@@ -56,9 +60,9 @@ func TestDecisionsAreTheWaitsPutOnThePersonByNeed(t *testing.T) {
 			t.Fatalf("need %s has no source of decisions", n)
 		}
 	}
-	// prompts and proposals reach only the owner
-	other := numbersDays(t, e.For("pe9"), day.Add(15*time.Hour), 1)
-	if fmt.Sprint(other[0]["by"]) != fmt.Sprint(map[string]any{NeedApproval: 0, NeedDecision: 0, NeedQuestion: 0, NeedPermission: 0, NeedProposal: 0}) {
+	// a prompt reaches its agent's person, a proposal only the owner
+	other := numbersDays(t, e.For("p9"), day.Add(15*time.Hour), 1)
+	if fmt.Sprint(other[0]["by"]) != fmt.Sprint(map[string]any{NeedApproval: 0, NeedDecision: 0, NeedQuestion: 0, NeedPermission: 1, NeedProposal: 0}) {
 		t.Fatalf("%v", other[0])
 	}
 }

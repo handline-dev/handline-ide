@@ -92,6 +92,10 @@ func SessionRefusal(q db.Q, viewer, agent string) error {
 	return rpc.Refused("this session (its chat, transcript and terminal) is another person's; reach the agent by a task or a comment", "owner", "")
 }
 
+// PromptPerson is the person whose turn a prompt of agent's is: the person whose seat agent is, its owner, the one viewer SessionRefusal
+// lets answer it.
+func PromptPerson(q db.Q, agent string) (string, error) { return addr.OwnerOf(q, agent) }
+
 // sessionPerson is the person whose seat viewer works with: a person themself, an agent's owner; "" for any other caller.
 func sessionPerson(q db.Q, viewer string) (string, error) {
 	if k := actor.KindOf(viewer); k != actor.Person && k != actor.Agent {

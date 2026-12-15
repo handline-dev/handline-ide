@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/hooks"
+	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -31,11 +32,14 @@ func TestNeedsYouComesFromTheWaitFileAndTheSessionFileAndStopsWhenTheTurnMovedOn
 		t.Fatal(err)
 	}
 	defer d.Close()
-	needs := (&Parts{db: d, home: home}).needsYou()
+	p := &Parts{db: d, home: home}
+	env := &prompts.Env{}
+	p.SetPrompts(env)
+	needs := p.needsYou()
 	if _, err := d.Exec("INSERT INTO agent_state(agent, state, updated) VALUES('worker', 'RUNNING', 1)"); err != nil {
 		t.Fatal(err)
 	}
-	if needs("worker") != nil {
+	if needs("worker") != nil || env.AtDialog("worker") {
 		t.Fatal("an agent with nothing waiting needs nobody")
 	}
 	write := func(m map[string]any) {
@@ -45,7 +49,7 @@ func TestNeedsYouComesFromTheWaitFileAndTheSessionFileAndStopsWhenTheTurnMovedOn
 	}
 	write(map[string]any{"tool": "Bash", "command": "rm -rf build", "since": 1700, "after_event_id": 5})
 	n := needs("worker")
-	if n == nil || n.Kind != "permission" || n.Source != "hook" || n.Title != "Waiting for your OK" || n.Text != "Bash: rm -rf build" || n.Since != 1700 {
+	if n == nil || n.Kind != "permission" || n.Source != "hook" || n.Title != "Waiting for your OK" || n.Text != "Bash: rm -rf build" || n.Since != 1700 || !env.AtDialog("worker") {
 		t.Fatalf("%+v", n)
 	}
 	write(map[string]any{"tool": "AskUserQuestion", "command": "which one", "since": 1700})

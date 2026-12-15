@@ -38,6 +38,8 @@ type Env struct {
 	Changed func(agent string)
 	// Chat is whether agent's session runs in Chat mode now, so its asks come on its stream and the hook's are not raised. Nil knows none.
 	Chat func(agent string) bool
+	// AtDialog is whether agent waits on a person at its own dialog now, as its row says it. Nil knows none.
+	AtDialog func(agent string) bool
 	// Emit puts an event on a topic: access.changed once a rule is kept. Nil emits nothing.
 	Emit func(topic, typ string, data map[string]any) error
 	// Started is when this daemon started, and Stopping is closed once it stops: a wait that ends then leaves its row open for the

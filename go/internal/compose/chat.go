@@ -57,7 +57,10 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 }
 
 // SetPrompts gives the parts the daemon's prompt code.
-func (p *Parts) SetPrompts(e *prompts.Env) { p.prompts.Store(e) }
+func (p *Parts) SetPrompts(e *prompts.Env) {
+	e.AtDialog = p.atDialog
+	p.prompts.Store(e)
+}
 
 // ChatPort is the port that reads the Chat holders' streams, nil until the parts are bound.
 func (p *Parts) ChatPort() *chatport.Port { return p.chatBuilt.Load() }

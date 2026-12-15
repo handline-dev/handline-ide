@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 const (
@@ -23,7 +24,7 @@ var waitSources = map[string]string{
 	NeedApproval:   "a turn pushed to the person on a Ready, its comment the Ready's",
 	NeedDecision:   "any other turn pushed to the person, and an ask to them that names no comment",
 	NeedQuestion:   "an ask to the person in a comment",
-	NeedPermission: "a permission prompt raised while they own the machine",
+	NeedPermission: "a permission prompt raised by an agent of theirs",
 	NeedProposal:   "a proposal an agent raised while they own the machine",
 }
 
@@ -203,20 +204,27 @@ func (e *Env) waitsByDay(bounds []int64) ([]map[string]int, error) {
 			add(r.i("ts"), NeedQuestion)
 		}
 	}
-	owner, err := e.personIsOwner()
-	if err != nil || !owner {
-		return out, err // prompts and proposals reach only the owner (ForYou)
-	}
-	prompts, err := query(e.DB, "SELECT first_seen, kind FROM prompt_blocks WHERE first_seen >= ? AND first_seen < ?", from, to)
+	prompts, err := query(e.DB, "SELECT agent, first_seen, kind FROM prompt_blocks WHERE first_seen >= ? AND first_seen < ?", from, to)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range prompts {
+		whose, err := requestref.PromptPerson(e.DB, p.str("agent"))
+		if err != nil {
+			return nil, err
+		}
+		if whose != person {
+			continue
+		}
 		need := NeedDecision
 		if p.str("kind") == "permission" {
 			need = NeedPermission
 		}
 		add(p.i("first_seen"), need)
+	}
+	owner, err := e.personIsOwner()
+	if err != nil || !owner {
+		return out, err // proposals reach only the owner (ForYou)
 	}
 	// An agent's proposal waits for the owner from the call that raised it; the owner's own is applied at once and asks nothing.
 	// A write's event is kept at once, so its ids run with its times: the walk back from the newest stops at the first before from.

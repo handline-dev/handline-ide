@@ -138,7 +138,8 @@ func (e *Env) deliver(block *Block, pick Choice) (res any, err error, again bool
 
 // awaited is agent's row named prompt once a call waits on it. A row open with no call yet (this daemon just started, and the call
 // that asks again has not taken it back) is waited for, TakeBack at most; a row no call takes back by then closes as Withdrawn. A row
-// answered or gone is the prompt_settled refusal, and one never raised not_found.
+// answered or gone is the prompt_settled refusal, one whose call's hour ran out is refused (its terminal answers it), and one never raised
+// is not_found.
 func (e *Env) awaited(c *rpc.Conn, agent, prompt string) (*Block, error) {
 	wait := e.TakeBack
 	if wait == 0 {
@@ -154,6 +155,8 @@ func (e *Env) awaited(c *rpc.Conn, agent, prompt string) (*Block, error) {
 			return nil, rpc.NotFoundError("no prompt " + prompt + " of " + agent)
 		case b.Settled():
 			return nil, settledError(b)
+		case !b.Answerable:
+			return nil, rpc.Refused(agent+": its call no longer waits - answer it in its terminal", "", "")
 		case !b.Waits() || e.hooks.waiting(b.ID):
 			return b, nil
 		case !time.Now().Before(deadline):

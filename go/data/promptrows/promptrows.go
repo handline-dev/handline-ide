@@ -9,10 +9,13 @@ import (
 	"errors"
 )
 
-// Ask is an open row's id and the key of the ask it was opened for, "" for none.
+// Ask is an open row's agent and id, the key of the ask it was opened for ("" for none), its source and whether it is answerable: not once its call is over.
 type Ask struct {
-	ID  int64
-	Ask string
+	Agent      string
+	ID         int64
+	Ask        string
+	Source     string
+	Answerable bool
 }
 
 // OpenOfAsk is the id of agent's open row of kind and source opened for ask and part (-1 for an ask of one part); 0 when there is none.
@@ -33,7 +36,7 @@ func OpenAsks(ctx context.Context, db *sql.DB, agent string, sources ...string) 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, "SELECT agent, id, COALESCE(json_extract(detail, '$.ask'), '') FROM prompt_blocks "+
+	rows, err := db.QueryContext(ctx, "SELECT agent, id, COALESCE(json_extract(detail, '$.ask'), ''), json_extract(detail, '$.source'), answerable FROM prompt_blocks "+
 		"WHERE gone_at IS NULL AND (? = '' OR agent = ?) AND json_extract(detail, '$.source') IN (SELECT value FROM json_each(?))",
 		agent, agent, string(list))
 	if err != nil {
@@ -42,12 +45,11 @@ func OpenAsks(ctx context.Context, db *sql.DB, agent string, sources ...string) 
 	defer rows.Close()
 	out := map[string][]Ask{}
 	for rows.Next() {
-		var a string
 		var k Ask
-		if err := rows.Scan(&a, &k.ID, &k.Ask); err != nil {
+		if err := rows.Scan(&k.Agent, &k.ID, &k.Ask, &k.Source, &k.Answerable); err != nil {
 			return nil, err
 		}
-		out[a] = append(out[a], k)
+		out[k.Agent] = append(out[k.Agent], k)
 	}
 	return out, rows.Err()
 }
