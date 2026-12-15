@@ -7,6 +7,7 @@ import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { ConnectGithubButton } from '#src/usage/GithubAccount.tsx';
 import { MachineLogin } from '#src/usage/MachineLogin.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 
@@ -115,6 +116,11 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
           />
         )
       );
+    case 'push': {
+      // The key git was refused with is not used once their GitHub is connected there.
+      const refusedKey = b.detail?.includes('publickey');
+      return row.mine && row.node && refusedKey && <ConnectGithubButton machine={row.node.id} />;
+    }
     default:
       return null;
   }

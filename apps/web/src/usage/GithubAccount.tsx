@@ -9,20 +9,30 @@ import { confirm } from '#src/ui/modal.tsx';
 import { openGithubSteps } from '#src/usage/LoginSteps.tsx';
 
 /** Starts the person's GitHub login and opens its page and code in the steps dialog. One left waiting (its dialog went with a closed
- * window) is ended first, as the daemon takes one at a time. */
-export function useConnectGithub() {
+ * window) is ended first, as the daemon takes one at a time. `machine` is the node to connect on, the master when left out. */
+export function useConnectGithub({ machine }: { machine?: string } = {}) {
   const waiting = useGithub().data?.login;
   const connect = useWrite('github.connect');
   const cancel = useWrite('github.connect_cancel');
   const start = async () => {
     try {
       if (waiting?.state === 'waiting') await cancel.mutateAsync({ login_id: waiting.login_id });
-      openGithubSteps('Add your GitHub account', await connect.mutateAsync({}));
+      openGithubSteps('Add your GitHub account', await connect.mutateAsync(machine ? { machine } : {}));
     } catch {
       // The write has told the refusal.
     }
   };
   return { start, busy: connect.isPending || cancel.isPending };
+}
+
+/** Connects the person's GitHub on one device, from that device's page. */
+export function ConnectGithubButton({ machine }: { machine: string }) {
+  const { start, busy } = useConnectGithub({ machine });
+  return (
+    <Button icon={<GitHubMark />} busy={busy} onClick={() => void start()}>
+      Connect GitHub
+    </Button>
+  );
 }
 
 /** A row for each GitHub connection of theirs, one a device. */
