@@ -121,11 +121,22 @@ export function LiveLine({ words, minutes }: { words: string; minutes: string })
   );
 }
 
-export function StepGroup({ items, rows, live }: { items: TranscriptItem[]; rows: ReactNode; live?: string }) {
+export function StepGroup({
+  items,
+  rows,
+  live,
+  arrived,
+}: {
+  items: TranscriptItem[];
+  rows: ReactNode;
+  live?: string;
+  /** Its steps came while the chat was on screen. */
+  arrived: boolean;
+}) {
   const add = items.reduce((s, i) => s + (i.added ?? 0), 0);
   const del = items.reduce((s, i) => s + (i.removed ?? 0), 0);
-  // A group that comes while its turn runs grows in; one drawn from history, or an older page landing above, just shows.
-  const [appear] = useState(!!live);
+  // A group that comes while its turn runs grows in; one there when the chat opens, or an older page landing above, just shows.
+  const [appear] = useState(!!live && arrived);
   return (
     <Grow appear={appear}>
       <Disclosure

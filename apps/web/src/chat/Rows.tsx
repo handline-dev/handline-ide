@@ -148,6 +148,7 @@ export function ChatRows({
             items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))}
             extra={insideOf(r)}
             live={i === all.length - 1 ? live : undefined}
+            arrived={i > known}
           />
         ) : r.kind === 'record' ? (
           <TurnRecord key={`record:${r.id}`} agent={agent} r={r} fade={i > known} live={i === all.length - 1 ? live : undefined} />
