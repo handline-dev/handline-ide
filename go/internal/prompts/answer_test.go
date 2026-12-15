@@ -168,8 +168,9 @@ func TestAWaitingAnswerHoldsUpNoOtherCallOnItsConnection(t *testing.T) {
 	srv := rpc.NewServer(ownerAuth{}, "abc1234", 7, "local", func(string, ...any) {})
 	srv.DB = n.DB
 	Register(srv, n)
-	go func() { srv.Serve(rpc.NewLineTransport(sv), 0); sv.Close() }()
-	defer cl.Close()
+	served := make(chan struct{})
+	go func() { srv.Serve(rpc.NewLineTransport(sv), 0); sv.Close(); close(served) }()
+	defer func() { cl.Close(); <-served }() // the waiting answer reads the board until its connection ends
 	if err := cl.SetDeadline(time.Now().Add(hangWait)); err != nil {
 		t.Fatal(err)
 	}
