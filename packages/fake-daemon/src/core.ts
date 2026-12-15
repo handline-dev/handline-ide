@@ -4,7 +4,7 @@ import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import { weekShort } from '#src/pace-outlook.ts';
 import { budget } from '#src/usage-budget.ts';
-import { MASTER_VERSION } from '#src/nodelacks.ts';
+import { MASTER_NODE, MASTER_VERSION } from '#src/nodelacks.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
@@ -84,7 +84,7 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
 
 function nodeStatus(d: CoreHost) {
   const at = d.iso();
-  const own = { id: 'm-fake', person: OWNER, name: 'mac', joined_at: at, last_seen: at, master_number: 1 };
+  const own = { id: MASTER_NODE, person: OWNER, name: 'mac', joined_at: at, last_seen: at, master_number: 1 };
   const mine = {
     ...own,
     master: true,

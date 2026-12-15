@@ -111,7 +111,14 @@ export class FakeAdmin {
       (m) => this.reach(m),
     );
     this.prefs = new FakePrefs(host);
-    this.clusterUpdate = new FakeClusterUpdate(now, () => host.emit('nodes', 'nodes.changed', { data: {} }));
+    this.clusterUpdate = new FakeClusterUpdate(
+      now,
+      () => host.emit('nodes', 'nodes.changed', { data: {} }),
+      () =>
+        [...this.lent.values()].flatMap((n) =>
+          n.row.online === false ? [] : [{ node: n.node, current: (n.row.version ?? MASTER_VERSION) === MASTER_VERSION }],
+        ),
+    );
   }
 
   /** Whether the daemon lists this method. */
