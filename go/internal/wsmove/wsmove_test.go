@@ -215,6 +215,10 @@ func TestAFailedCopyLeavesTheProjectWhereItWasAndSaysWhy(t *testing.T) {
 
 func TestAMoveFromOrToAMachineOffOrOfflineIsRefusedWithWords(t *testing.T) {
 	r := rig(t)
+	r.m.VersionWhy = func(string) string { return "it runs Handline v0, not the master's v1: update to take work" }
+	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.HasSuffix(err.Error(), "MacBook Air runs Handline v0, not the master's v1: update to take work.") {
+		t.Fatalf("err %v", err)
+	}
 	r.m.State = func(string) nodes.State { return nodes.State{Since: time.Now(), Why: nodes.DownNotLinked} }
 	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.HasSuffix(err.Error(), "MacBook Air is offline: shop can move there when it is back.") {
 		t.Fatalf("err %v", err)
