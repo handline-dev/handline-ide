@@ -21,8 +21,6 @@ type fakeDelivery struct {
 	subagents string // SubagentWait's answer
 	Delivery
 	idle        int64
-	sessionUp   bool
-	gone        bool
 	waitingMsg  string
 	tookPrompt  bool
 	told        []string // the session each waiting message was recorded as told to
@@ -51,10 +49,11 @@ func (f *fakeDelivery) EffectiveHead(db.Q, string) (*db.Request, error) {
 func (f *fakeDelivery) HeadTaskBlocked(q db.Q, agent string, head *db.Request) (bool, error) {
 	return db.HeadTaskBlocked(q, agent, head)
 }
-func (f *fakeDelivery) SessionPresent(string) (bool, error)     { return f.sessionUp, nil }
-func (f *fakeDelivery) WaitSessionGone(string) bool             { return f.gone }
-func (f *fakeDelivery) SessionStillDrawn(string, bool) bool     { return false }
-func (f *fakeDelivery) PastDialog(db.Q, string) (string, error) { return "", nil }
+func (f *fakeDelivery) SessionStillDrawn(string) bool             { return false }
+func (f *fakeDelivery) SessionChanged(db.Q, string) (bool, error) { return false, nil }
+func (f *fakeDelivery) ForgottenResolve(db.Q, string, *db.AgentState, int64) (*supervisor.Forgotten, error) {
+	return nil, nil
+}
 func (f *fakeDelivery) EnforceEdges(db.Q, string) (bool, error) { return true, nil }
 func (f *fakeDelivery) WaitingPrompt(db.Q, string) (string, supervisor.Owed, bool, error) {
 	told := func(s string, _ bool) error { f.told = append(f.told, s); return nil }
@@ -90,8 +89,9 @@ type fakeTerm struct {
 	launchOK   bool
 	failResume bool // a resume never starts, a fresh start does as launchOK says
 	closedPane bool
-	bgWork     string // what BackgroundWork says runs
-	notTaken   string // why a launch that did not start says so; "" is "nothing started"
+	dialog     *term.Blocker // what DialogUp sees
+	bgWork     string        // what BackgroundWork says runs
+	notTaken   string        // why a launch that did not start says so; "" is "nothing started"
 }
 
 func (*fakeTerm) Available() bool                        { return true }
@@ -99,7 +99,7 @@ func (f *fakeTerm) WaitIdle(string) bool                 { return !f.busy }
 func (*fakeTerm) WaitDrawn(string) bool                  { return true }
 func (*fakeTerm) ScreenBlocker(string) *term.Blocker     { return nil }
 func (f *fakeTerm) BackgroundWork(string) (string, bool) { return f.bgWork, true }
-func (*fakeTerm) CloseSession(string) (bool, string)     { return true, "" }
+func (f *fakeTerm) DialogUp(string) *term.Blocker        { return f.dialog }
 func (*fakeTerm) TrustPromptShowing(string) bool         { return false }
 func (*fakeTerm) DriverScope() func()                    { return func() {} }
 func (f *fakeTerm) CloseTerminal(string) (bool, string) {
@@ -222,7 +222,7 @@ func (fakeTyping) TakeTerminal(string) (func(), bool) { return func() {}, true }
 func newManager(t *testing.T) (*Manager, *fakeDelivery, *fakeTerm) {
 	t.Helper()
 	home := t.TempDir()
-	d := &fakeDelivery{idle: 1, sessionUp: true, gone: true}
+	d := &fakeDelivery{idle: 1}
 	tm := &fakeTerm{}
 	m := &Manager{
 		Q: openDB(t), Home: home, Log: func(string, ...any) {}, Settings: &settings.Settings{Home: home},
@@ -231,6 +231,13 @@ func newManager(t *testing.T) (*Manager, *fakeDelivery, *fakeTerm) {
 		Now: func() int64 { return int64(time.Now().Unix()) }, Sleep: func(time.Duration) {},
 	}
 	return m, d, tm
+}
+
+// sessionUp gives the agent an idle session, which ends with its terminal.
+func sessionUp(m *Manager, tm *fakeTerm) *fakeTermRun {
+	run := &fakeTermRun{pid: 4242, status: "idle"}
+	m.TermRun, m.Term = run, &paneTerm{fakeTerm: tm, run: run}
+	return run
 }
 
 func TestShouldCloseNeedsIdleLongEnoughAndASessionToResume(t *testing.T) {
@@ -258,6 +265,7 @@ func TestShouldCloseNeedsIdleLongEnoughAndASessionToResume(t *testing.T) {
 
 func TestClosingRecordsTheResumeAndClosesThePane(t *testing.T) {
 	m, _, tm := newManager(t)
+	sessionUp(m, tm)
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	ok, said, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 	if err != nil || !ok || !strings.Contains(said, "terminal closed") {
@@ -273,6 +281,7 @@ func TestClosingRecordsTheResumeAndClosesThePane(t *testing.T) {
 	if _, idle, _ := db.LastEventID(m.Q, "a", IdleCloseKind); idle {
 		t.Fatal("only the tick's idle close is recorded as one")
 	}
+	sessionUp(m, tm)
 	db.SetTerminal(m.Q, "b", "t2", "/wt")
 	if ok, _, _ := m.CloseAgent("b", SessionStatus{SessionID: "sess-2"}, CloseOpts{Idle: true}); !ok {
 		t.Fatal("not closed")
@@ -283,13 +292,15 @@ func TestClosingRecordsTheResumeAndClosesThePane(t *testing.T) {
 }
 
 func TestAnIdleCloseArchivesTheRecordItTookAndNotOneAlreadyWaiting(t *testing.T) {
-	m, _, _ := newManager(t)
+	m, _, tm := newManager(t)
 	h := &recordingHandoff{}
 	m.Handoff = h
+	sessionUp(m, tm)
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Idle: true}); !ok {
 		t.Fatal("not closed")
 	}
+	sessionUp(m, tm)
 	db.SetTerminal(m.Q, "b", "t2", "/wt")
 	db.SetHandoff(m.Q, "b", "the park's record")
 	if ok, _, _ := m.CloseAgent("b", SessionStatus{SessionID: "sess-2"}, CloseOpts{Idle: true}); !ok {
@@ -301,7 +312,8 @@ func TestAnIdleCloseArchivesTheRecordItTookAndNotOneAlreadyWaiting(t *testing.T)
 }
 
 func TestACloseWithNoSessionIdIsRefusedUnlessItDiscardsOnPurpose(t *testing.T) {
-	m, _, _ := newManager(t)
+	m, _, tm := newManager(t)
+	sessionUp(m, tm)
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	if ok, said, _ := m.CloseAgent("a", SessionStatus{}, CloseOpts{}); ok || !strings.Contains(said, "no session id") {
 		t.Fatalf("%v %q", ok, said)

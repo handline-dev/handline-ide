@@ -61,28 +61,26 @@ func (noScreen) Send(string, string, bool) (bool, string) { return false, "no te
 // the agents with a session, by key.
 type wiredPorts struct{ live map[string]bool }
 
-func (w wiredPorts) LiveSessions() (map[string]bool, bool)        { return w.live, true }
-func (wiredPorts) PastDialog(db.Q, string, bool) (string, string) { return "", "" }
-func (wiredPorts) DecisionAfterS() int64                          { return 600 }
-func (wiredPorts) WaitingOnPrompt(db.Q, *db.AgentState) bool      { return false }
-func (wiredPorts) AtLimit(db.Q, string) bool                      { return false }
-func (wiredPorts) NoticeDigestS(string) int64                     { return 900 }
-func (wiredPorts) CloseTimeoutS(string) int64                     { return 600 }
-func (wiredPorts) Never() int64                                   { return -1 }
-func (wiredPorts) BgGraceS(string) int64                          { return 300 }
-func (wiredPorts) ConfigSeconds(_ string, def int64) int64        { return def }
-func (wiredPorts) FooterCount(string) int                         { return 1 }
-func (wiredPorts) LiveSession(db.Q, string) string                { return "s1" }
-func (wiredPorts) ContextUse(db.Q, string) (int64, int64)         { return 5000, 200000 }
-func (wiredPorts) KeepsTranscripts(string) bool                   { return false }
-func (wiredPorts) FindTranscript(string, string) string           { return "" }
-func (wiredPorts) MovableTrigger(string) bool                     { return false }
-func (wiredPorts) CacheLeft(string, int64) (int64, bool)          { return 0, false }
-func (wiredPorts) StartForWork(db.Q, string) string               { return "" }
-func (wiredPorts) WakeAgent(db.Q, string) (bool, string)          { return false, "" }
-func (wiredPorts) AccountWait(db.Q, string) (string, error)       { return "", nil }
-func (wiredPorts) QueuedOrIdle(db.Q, string, string) error        { return nil }
-func (wiredPorts) DeliveryBlock(db.Q, string) (string, bool)      { return "", false }
+func (w wiredPorts) LiveSessions() (map[string]bool, bool)   { return w.live, true }
+func (wiredPorts) WaitingOnPrompt(db.Q, *db.AgentState) bool { return false }
+func (wiredPorts) AtLimit(db.Q, string) bool                 { return false }
+func (wiredPorts) NoticeDigestS(string) int64                { return 900 }
+func (wiredPorts) CloseTimeoutS(string) int64                { return 600 }
+func (wiredPorts) Never() int64                              { return -1 }
+func (wiredPorts) BgGraceS(string) int64                     { return 300 }
+func (wiredPorts) ConfigSeconds(_ string, def int64) int64   { return def }
+func (wiredPorts) FooterCount(string) int                    { return 1 }
+func (wiredPorts) LiveSession(db.Q, string) string           { return "s1" }
+func (wiredPorts) ContextUse(db.Q, string) (int64, int64)    { return 5000, 200000 }
+func (wiredPorts) KeepsTranscripts(string) bool              { return false }
+func (wiredPorts) FindTranscript(string, string) string      { return "" }
+func (wiredPorts) MovableTrigger(string) bool                { return false }
+func (wiredPorts) CacheLeft(string, int64) (int64, bool)     { return 0, false }
+func (wiredPorts) StartForWork(db.Q, string) string          { return "" }
+func (wiredPorts) WakeAgent(db.Q, string) (bool, string)     { return false, "" }
+func (wiredPorts) AccountWait(db.Q, string) (string, error)  { return "", nil }
+func (wiredPorts) QueuedOrIdle(db.Q, string, string) error   { return nil }
+func (wiredPorts) DeliveryBlock(db.Q, string) (string, bool) { return "", false }
 
 func tellDaemon(t *testing.T, ports bool) (*Daemon, *typedAt) {
 	t.Helper()
@@ -99,7 +97,7 @@ func tellDaemon(t *testing.T, ports bool) (*Daemon, *typedAt) {
 	cfg := Config{Home: home, DBFile: filepath.Join(home, "db.sqlite"), Auth: pidAuth{}, Log: t.Logf}
 	if ports {
 		cfg.OnOpen = func(d *sql.DB, env *supervisor.Env, _ *nodes.Registry) {
-			env.Ports = supervisor.Ports{Agents: agents, Terminal: noScreen{}, Observer: wiredPorts{}, Dialogs: wiredPorts{}, Waits: wiredPorts{}, Idle: wiredPorts{}, Sessions: wiredPorts{live: live},
+			env.Ports = supervisor.Ports{Agents: agents, Terminal: noScreen{}, Observer: wiredPorts{}, Waits: wiredPorts{}, Idle: wiredPorts{}, Sessions: wiredPorts{live: live},
 				Lifecycle: wiredPorts{}, Evaluate: wiredPorts{}, Stuck: wiredPorts{}}
 		}
 	}

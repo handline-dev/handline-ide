@@ -56,7 +56,7 @@ func (p *paneTerm) CloseTerminal(h string) (bool, string) {
 	if !p.run.survives {
 		p.run.status = ""
 	}
-	return true, ""
+	return p.fakeTerm.CloseTerminal(h)
 }
 
 type termMoveRig struct {

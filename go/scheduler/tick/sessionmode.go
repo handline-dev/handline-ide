@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"fmt"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 )
@@ -68,7 +69,7 @@ func (m *SessionMode) move(t *Tick, agent string) {
 	}
 	ok, said := t.Lifecycle.RestartAgent(t.Q, agent, st, "daemon", nil, "session_mode", false)
 	if !ok {
-		t.logf("  %s: not moved to %s yet - %s", agent, modeWord(want), said)
+		t.sayOnce("mode:"+agent, fmt.Sprintf("  %s: not moved to %s yet - %s", agent, modeWord(want), said))
 		return
 	}
 	check(db.SetMeta(t.Q, ModeApplied+agent, modeWord(want)))

@@ -218,6 +218,9 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		return addr.Ref(agent) + ": a start or wake is under way - not starting twice", nil
 	}
 	defer release()
+	if m.stillEnding(agent) {
+		return addr.Ref(agent) + ": " + StillEndingWhy, nil
+	}
 	if row = must(db.GetAgentState(m.Q, agent)); m.hasSession(row) || m.ResumableWithoutTerminal(row) {
 		return addr.Ref(agent) + ": started already - not starting twice", nil
 	}
@@ -346,6 +349,9 @@ func isClosed(row *db.AgentState) bool {
 }
 
 func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
+	if m.stillEnding(agent) {
+		return false, StillEndingWhy
+	}
 	handle := must(db.Terminal(m.Q, agent))
 	row := must(db.GetAgentState(m.Q, agent))
 	closed := isClosed(row)
@@ -688,7 +694,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 
 	// Resuming the session is what makes closing cheap, so it is tried first - but a resume can be the very thing that fails: an id whose
 	// transcript was pruned, or a worktree moved out from under it, gives a launch that refuses every time it is retried. A fresh start in
-	// the same terminal loses the context and keeps the agent, which is the better of the two ends this can have. The wake prompt travels
+	// the same worktree loses the context and keeps the agent, which is the better of the two ends this can have. The wake prompt travels
 	// as the session's own first prompt, in a file the launch reads and deletes: typed at the terminal instead, it lands in a bare shell
 	// whenever the session dies first, and the shell runs it line by line.
 	resumed, foreign, taken := false, false, false
@@ -706,7 +712,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		}
 		// The table lists none. Its one failure that matters is a live session missing from it, so the screen is asked too: a launch line
 		// typed at a drawn session is a prompt to it.
-		if h := must(db.Terminal(m.Q, agent)); h != "" && m.Delivery.SessionStillDrawn(h, false) {
+		if h := must(db.Terminal(m.Q, agent)); h != "" && m.Delivery.SessionStillDrawn(h) {
 			return true, "the process table lists no session, but one is drawn on the terminal's screen; typed nothing", true
 		}
 		return false, "", false

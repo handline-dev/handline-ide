@@ -229,7 +229,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	spawns.Desks = desks
 	hp := &handoffPort{env: ho, q: q, now: nowOf(cfg.Now)}
 	m := &lifecycle.Manager{Q: q, Home: home, Log: cfg.Log, Settings: settings,
-		Delivery: lc.Env, Handoff: hp, Term: termPort{tm}, Blocked: noBlocked{}, Launch: launchPort, Spawn: spawns,
+		Delivery: lc.Env, Handoff: hp, Term: termPort{tm}, Launch: launchPort, Spawn: spawns,
 		Agents: agentsPort{home: home, roster: roster, accounts: accounts, env: lc.Env, usage: uenv}, Status: &lifecycle.StatusAdapter{Env: uenv, Q: q},
 		Observe: observer{p: p}, Typing: terminalLock{home: p.home}, TermRun: termRun{p}, Desks: desks, Locks: p.Locks, OnLaunch: onLaunch,
 		LoadHeld: gate.Held, PassLoad: gate.Pass, LoadPassed: gate.Passed, UnpassLoad: gate.Unpass, FreshOwed: tick.FreshOwed,
@@ -244,6 +244,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		// The start decides whether it goes past the CPU limit (a person's force start, a wake for a person or for work begun) and passes
 		// the gate; placement only reads that pass.
 		pl.Passes = gate.Passed
+		m.CannotStart = pl.CannotStart
 	}
 	hp.mover = func() *lifecycle.Mover { return p.LC.Mover }
 	m.RefreshView = func(agent string) {
@@ -702,17 +703,6 @@ func (t terminalLock) TakeTerminal(agent string) (func(), bool) {
 	}
 	return h.Release, true
 }
-
-const notServed = "terminal agents are not served by this daemon"
-
-// noBlocked: this daemon gets past no dialogs.
-type noBlocked struct{}
-
-var _ lifecycle.Blocked = noBlocked{}
-
-func (noBlocked) NoteCloseFailure(db.Q, string)          {}
-func (noBlocked) PastDialog(db.Q, string) (bool, string) { return false, notServed }
-func (noBlocked) StopWorkAndExit(db.Q, string) bool      { return false }
 
 // noteSettings is handoff.Settings: config.yaml's flags, and an agent's own boolean column.
 type noteSettings struct {

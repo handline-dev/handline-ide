@@ -22,7 +22,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/lifecycle"
-	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 func TestNeedsYouComesFromTheWaitFileAndTheSessionFileAndStopsWhenTheTurnMovedOn(t *testing.T) {
@@ -290,7 +289,7 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if needs("worker") != nil {
 		t.Fatal("the card goes when the dialog closes")
 	}
-	set("STALLED", "send_dialog", supervisor.DialogStall+": the login dialog came back after 3 tries", "why", "the login dialog came back after 3 tries")
+	set("STALLED", "send_dialog", "cannot get past a dialog: the login dialog came back after 3 tries", "why", "the login dialog came back after 3 tries")
 	if n := needs("worker"); n == nil || n.Kind != "dialog" || n.Source != "daemon" || n.Title != "Stuck at a dialog" || n.Text != "A dialog came up while it was working, so messages can't reach it: the login dialog came back after 3 tries." {
 		t.Fatalf("a dialog Handline cannot get past is a dialog card too: %+v", n)
 	}

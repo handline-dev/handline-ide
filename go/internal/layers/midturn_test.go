@@ -22,7 +22,6 @@ var runningReaders = map[string]struct {
 	"internal/heal/heal.go":                {1, "a row left RUNNING with nothing heard is the trouble it looks for"},
 	"internal/compose/heal.go":             {1, "the same row, restarted out of its turn"},
 	"scheduler/lifecycle/reconciler.go":    {5, "corrects a row left RUNNING by a session that is gone or silent"},
-	"scheduler/lifecycle/close.go":         {1, "clears it from a session just closed"},
 	"scheduler/lifecycle/agentlocks.go":    {1, "clears it from a session just closed"},
 	"scheduler/lifecycle/handoffmove.go":   {1, "whether the new session's first hook has come since the launch"},
 	"scheduler/lifecycle/accountswitch.go": {1, "whether the new session's first hook has come since the launch"},

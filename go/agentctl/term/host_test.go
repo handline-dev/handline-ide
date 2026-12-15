@@ -60,23 +60,6 @@ func hostTerm(h *hostBackend) *term.Term {
 
 var composer = []string{rule, "│ > │", rule, "  ? for shortcuts"}
 
-func TestASessionIsEndedByRestartingItsShellNotByTypingAtIt(t *testing.T) {
-	h := &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return composer }}
-	ok, why := hostTerm(h).CloseSession("%1")
-	if !ok || len(h.sent) != 0 || len(h.respawn) != 1 || h.respawn[0] != "%1" {
-		t.Fatalf("%v %q sent %q respawn %q", ok, why, h.sent, h.respawn)
-	}
-	// a terminal that is gone, and a dialog standing on the screen, are left alone
-	h = &hostBackend{live: map[string]bool{}, screen: func(int) []string { return composer }}
-	if ok, why := hostTerm(h).CloseSession("%1"); ok || !strings.Contains(why, "not alive") || len(h.respawn) != 0 {
-		t.Fatalf("%v %q", ok, why)
-	}
-	h = &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return permissionPrompt }}
-	if ok, why := hostTerm(h).CloseSession("%1"); ok || len(h.respawn) != 0 || len(h.sent) != 0 {
-		t.Fatalf("a modal was ended under: %v %q", ok, why)
-	}
-}
-
 func TestARelaunchTypesTheLineThenItsEnterAndAsksWhetherAnythingStarted(t *testing.T) {
 	shell := []string{"~/work $ "}
 	h := &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return shell }}

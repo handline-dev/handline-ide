@@ -37,6 +37,8 @@ type world struct {
 	closeWhy    string
 	cold        *bool
 	triggers    bool // TriggersApply
+	cannotStart string
+	ended       []string // SettleEnding
 	movable     map[string]bool
 	movePlan    string
 	noMove      string // why MovePlan found nowhere, with movePlan ""
@@ -166,6 +168,7 @@ func (l wLifecycle) RestartAgent(_ db.Q, a string, _ Status, by string, applying
 	}
 	return l.w.restartOK, l.w.restartSaid
 }
+func (l wLifecycle) CannotStart(string) string         { return l.w.cannotStart }
 func (l wLifecycle) TriggersApply(*db.AgentState) bool { return l.w.triggers }
 
 type wHandoff struct {
@@ -173,6 +176,7 @@ type wHandoff struct {
 	w *world
 }
 
+func (h wHandoff) SettleEnding(_ db.Q, a string)                  { h.w.ended = append(h.w.ended, a) }
 func (h wHandoff) SettleOwedClear(db.Q, string) bool              { return false }
 func (h wHandoff) RunPendingMove(db.Q, string) bool               { return false }
 func (h wHandoff) Movable(kind string) bool                       { return h.w.movable[kind] }

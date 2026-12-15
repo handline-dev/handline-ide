@@ -27,7 +27,6 @@ type fakeTerminals struct {
 	live    map[string]bool
 	opened  []string // "cwd|title|command"
 	sent    []string
-	respawn []string
 	closed  []string
 	screen  []string
 	panePid map[string]int // the process each pane runs; none reads as unknown
@@ -100,12 +99,7 @@ func (f *fakeTerminals) CloseTerminal(handle string, _ bool) (bool, string) {
 	f.closed = append(f.closed, handle)
 	return true, ""
 }
-func (f *fakeTerminals) RespawnTerminal(handle string) (bool, string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.respawn = append(f.respawn, handle)
-	return true, ""
-}
+func (f *fakeTerminals) RespawnTerminal(string) (bool, string) { return true, "" }
 
 func (f *fakeTerminals) term() *term.Term {
 	t := term.New(f, claudecode.ScreenFor)
@@ -165,20 +159,6 @@ func TestATerminalAgentIsStartedInADeskFromThePoolAndItsHandleKept(t *testing.T)
 	}
 	if _, err := os.Stat(strings.SplitN(ft.opened[0], "|", 2)[0]); err != nil {
 		t.Fatal("the desk was made beside the repo")
-	}
-}
-
-func TestAClosedTerminalAgentIsEndedAtItsShellAndItsTerminalClosed(t *testing.T) {
-	ft := newFakeTerminals()
-	ft.screen = []string{strings.Repeat("─", 40), "│ > │", strings.Repeat("─", 40), "  ? for shortcuts"}
-	_, lc, _, _ := wiredWith(t, ft)
-	tp := termPort{lc.Manager.Term.(termPort).t}
-	ft.live["%9"] = true
-	if ok, why := tp.CloseSession("%9"); !ok || len(ft.sent) != 0 || len(ft.respawn) != 1 {
-		t.Fatalf("%v %q sent %q", ok, why, ft.sent)
-	}
-	if ok, _ := tp.CloseTerminal("%9"); !ok || len(ft.closed) != 1 {
-		t.Fatal("the terminal is closed")
 	}
 }
 

@@ -569,6 +569,12 @@ func (l tickLifecycle) RestartAgent(_ db.Q, agent string, st tick.Status, by str
 	}
 	return ok, said
 }
+func (l tickLifecycle) CannotStart(agent string) string {
+	if l.m.CannotStart == nil {
+		return ""
+	}
+	return l.m.CannotStart(agent)
+}
 func (l tickLifecycle) TriggersApply(row *db.AgentState) bool {
 	return row != nil && lifecycle.TriggersApply(row)
 }
@@ -589,6 +595,11 @@ func (h tickHandoff) RunPendingMove(_ db.Q, agent string) bool {
 func (h tickHandoff) SettleOwedClear(_ db.Q, agent string) bool {
 	owed, _ := h.mv.SettleOwedClear(agent)
 	return owed
+}
+func (h tickHandoff) SettleEnding(_ db.Q, agent string) {
+	if err := h.mv.SettleEnding(agent); err != nil {
+		h.mv.M.Log("  %s: its ending session was not settled - %v", agent, err)
+	}
 }
 func (h tickHandoff) Movable(kind string) bool { return lifecycle.MovableTrigger(kind) }
 func (h tickHandoff) MovePlan(_ db.Q, agent, kind string) (string, string) {

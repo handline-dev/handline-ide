@@ -74,8 +74,8 @@ Agents should not guess on your behalf, and they should not stop silently.
   larger one where mistakes are costly.
 - `--effort` changes the cost of every turn. Raise it for an agent that needs it, not for the team.
 - Spread agents over accounts.
-- Let idle sessions close. A closed session keeps its terminal and account and resumes on
-  demand. An idle open one holds a few hundred megabytes of memory.
+- Let idle sessions close. A closed session gives up its terminal, keeps its account and
+  resumes on demand. An idle open one holds a few hundred megabytes of memory.
 
 ## Keep a human in the loop where it matters
 

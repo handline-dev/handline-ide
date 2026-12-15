@@ -52,7 +52,7 @@ func (p termPort) TrustPromptShowing(handle string) bool  { return p.t.TrustProm
 func (p termPort) TrustPromptFolder(handle string) string { return p.t.TrustPromptFolder(handle) }
 func (p termPort) DriverScope() func()                    { return p.t.DriverScope() }
 
-func (p termPort) CloseSession(handle string) (bool, string)  { return p.t.CloseSession(handle) }
+func (p termPort) DialogUp(handle string) *term.Blocker       { return p.t.DialogUp(handle) }
 func (p termPort) CloseTerminal(handle string) (bool, string) { return p.t.CloseTerminal(handle) }
 func (p termPort) Relaunch(handle, cmd string, started func() bool) (bool, string) {
 	return p.t.Relaunch(handle, cmd, started)
