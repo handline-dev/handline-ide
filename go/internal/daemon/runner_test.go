@@ -398,13 +398,6 @@ func (h spawnHost) OpenTerminal(cmd, cwd, title, agent string) (string, string) 
 }
 func (h spawnHost) WaitIdle(handle string, ms int) bool { return h.t.WaitIdle(handle, ms) }
 func (spawnHost) Submit(string, string, int)            {}
-func (spawnHost) HasRuns() bool                         { return false }
-func (spawnHost) RunCurrent() string                    { return "" }
-func (spawnHost) RunExists(string) bool                 { return false }
-func (spawnHost) RunUse(string)                         {}
-func (spawnHost) RunCreate(string) string               { return "" }
-func (spawnHost) TaskCreate(_, _, _, _ string) string   { return "" }
-func (spawnHost) Dispatch(_, _, _ string) string        { return "" }
 
 // noSession is a delivery that sees no session start: StartIn asks only that.
 type noSession struct{ lifecycle.Delivery }

@@ -77,10 +77,6 @@ func TestEveryRowReaderScansItsColumnsAgainstTheSchema(t *testing.T) {
 
 func TestEveryWriterChangesItsRow(t *testing.T) {
 	q := open(t)
-	SetTask(q, "a", "do this")
-	if s, _ := GetAgentState(q, "a"); s.Task.String != "do this" {
-		t.Fatalf("%+v", s)
-	}
 	SetAccount(q, "a", "acct", "assumed")
 	SetLaunchParts(q, "a", `{"x": 1}`)
 	SetClosed(q, "a", "sess")

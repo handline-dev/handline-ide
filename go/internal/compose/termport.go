@@ -73,12 +73,3 @@ func (h termHost) WaitIdle(handle string, ms int) bool { return h.t.WaitIdle(han
 // Submit would type the first prompt at the new session; it goes in through the session inbox, so none is typed here and the spawn reports
 // that the prompt did not land.
 func (termHost) Submit(string, string, int) {}
-
-// The orchestration runs were IDE A's: tmux has none.
-func (termHost) HasRuns() bool                       { return false }
-func (termHost) RunCurrent() string                  { return "" }
-func (termHost) RunExists(string) bool               { return false }
-func (termHost) RunUse(string)                       {}
-func (termHost) RunCreate(string) string             { return "" }
-func (termHost) TaskCreate(_, _, _, _ string) string { return "" }
-func (termHost) Dispatch(_, _, _ string) string      { return "" }
