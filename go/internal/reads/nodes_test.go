@@ -130,31 +130,31 @@ func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
 	}
 }
 
-// A machine at or over its CPU limit for half the hour offers its projects a move while another machine, On and online, is not.
+// A machine at or over its CPU limit for half the hour offers its projects a move while another machine that takes one is not.
 func TestTheMoveOfferNeedsAFullMachineAndAnotherWithRoom(t *testing.T) {
 	t.Parallel()
-	full := offerMachine{id: "mini", on: true, online: true, full: true}
+	full := offerMachine{id: "mini", takes: true, full: true}
 	for _, c := range []struct {
 		name  string
 		other offerMachine
 		want  bool
 	}{
-		{"another with room", offerMachine{id: "air", on: true, online: true}, true},
-		{"another full too", offerMachine{id: "air", on: true, online: true, full: true}, false},
-		{"another set to Off", offerMachine{id: "air", online: true}, false},
-		{"another offline", offerMachine{id: "air", on: true}, false},
+		{"another with room", offerMachine{id: "air", takes: true}, true},
+		{"another full too", offerMachine{id: "air", takes: true, full: true}, false},
+		{"another that takes none", offerMachine{id: "air"}, false},
 	} {
 		got := moveOffers([]offerMachine{full, c.other})
 		if got["mini"] != c.want || got["air"] {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
-	if got := moveOffers([]offerMachine{{id: "mini", on: true, online: true}, {id: "air", on: true, online: true}}); len(got) != 0 {
+	if got := moveOffers([]offerMachine{{id: "mini", takes: true}, {id: "air", takes: true}}); len(got) != 0 {
 		t.Errorf("no machine full: %v", got)
 	}
 }
 
-// node.status marks a machine's row with the offer only while the setting is on, reading its minutes at or over its own limit.
+// node.status marks a machine's row with the offer only while the setting is on, reading its minutes at or over its own limit, and only
+// while the other machine is On, online and on the master's version.
 func TestNodeStatusMarksTheMoveOfferOnlyWhenOn(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -168,8 +168,9 @@ func TestNodeStatusMarksTheMoveOfferOnlyWhenOn(t *testing.T) {
 	run(t, e, "UPDATE nodes SET cpu_limit_pct = 50 WHERE id = ?", id)
 	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 1)")
 	var asked float64
+	offline, otherVersion := false, false
 	e.Node = func(node string) NodeFacts {
-		return NodeFacts{Online: true, MinutesOver: func(pct float64) int {
+		return NodeFacts{Online: node == id || !offline, OtherVersion: node != id && otherVersion, MinutesOver: func(pct float64) int {
 			if node == id {
 				asked = pct
 				return 30
@@ -192,4 +193,17 @@ func TestNodeStatusMarksTheMoveOfferOnlyWhenOn(t *testing.T) {
 	if b := offered(); strings.Count(b, `"move_offer":true`) != 1 || asked != 50 {
 		t.Fatalf("asked at %v: %s", asked, b)
 	}
+	none := func(why string) {
+		t.Helper()
+		if b := offered(); strings.Contains(b, `"move_offer":true`) {
+			t.Errorf("offered with the other machine %s: %s", why, b)
+		}
+	}
+	otherVersion = true
+	none("on another version")
+	otherVersion, offline = false, true
+	none("offline")
+	offline = false
+	run(t, e, "UPDATE nodes SET working = 0 WHERE id = 'bbbb'")
+	none("set to Off")
 }

@@ -1,5 +1,5 @@
 // A workspace's Move to: a window with the machines switched On and their state (agents, CPU, memory), the workspace's own first, each
-// with a way to its settings; one online is picked, and Move turns until the workspace has moved or the daemon says why not.
+// with a way to its settings; the only one that can take it is picked, and Move turns until the workspace has moved or the daemon says why not.
 import { classify, sentence, useRead, useWrite } from '@handline/app-data';
 import { ArrowRight, Check, Laptop, Settings, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
@@ -57,7 +57,7 @@ function MoveWindow({
   close: Close<string>;
 }) {
   const all = useDevices().rows.filter((r) => r.runner && r.node && (r.on || r.node.id === from));
-  const free = pickable(all).filter((r) => r.node?.id !== from);
+  const free = pickable(all).filter((r) => !r.behind && r.node?.id !== from);
   const rows = [...all.filter((r) => r.node?.id === from), ...all.filter((r) => r.node?.id !== from)];
   const [picked, setPicked] = useState<string | null>(free.length === 1 ? (free[0]?.id ?? null) : null);
   const to = free.find((r) => r.id === picked) ?? null;
@@ -140,7 +140,7 @@ function MachineRow({
   r: DeviceRow;
   /** The workspace is on it now. */
   here: boolean;
-  /** On and online: it can take the project. */
+  /** On, online and on the master's version: it can take the project. */
   can: boolean;
   on: boolean;
   disabled: boolean;
@@ -151,6 +151,7 @@ function MachineRow({
   const Icon = KIND_ICON[r.kind ?? 'mac'];
   const n = r.node;
   const live = r.state === 'on';
+  const dim = can || here ? '' : 'opacity-50';
   const dash = <span className="text-muted">—</span>;
   return (
     <div className="flex items-center border-b border-border">
@@ -163,22 +164,27 @@ function MachineRow({
         data-machine={r.id}
         className={`${COLS} min-h-14 min-w-0 flex-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${on ? 'bg-selected' : can && !disabled ? 'hover:bg-hover/30' : ''}`}
       >
-        <span className={`flex min-w-0 flex-1 flex-col gap-0.5 pl-1 ${can || here ? '' : 'opacity-50'}`}>
+        <span className={`flex min-w-0 flex-1 flex-col gap-0.5 pl-1 ${dim}`}>
           <span className="flex min-w-0 items-center gap-2">
             <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'mac']} className="shrink-0 text-muted" />
             <span className="truncate font-medium text-fg">{r.name}</span>
             <MachineMarks r={r} />
             {here && <span className="shrink-0 whitespace-nowrap text-xs text-muted">Current</span>}
           </span>
-          <span className="pl-6 text-xs text-muted">
+          <span className="flex items-center gap-2 pl-6 text-xs text-muted">
             <StateWord row={r} />
+            {r.behind && !here && (
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-warning">
+                <TriangleAlert size={12} aria-hidden /> Other version
+              </span>
+            )}
           </span>
         </span>
-        <span className={`w-32 shrink-0 whitespace-nowrap tabular-nums text-fg ${can || here ? '' : 'opacity-50'}`}>
+        <span className={`w-32 shrink-0 whitespace-nowrap tabular-nums text-fg ${dim}`}>
           {live && n?.agents ? `${n.agents.working} working / ${n.agents.total}` : dash}
         </span>
-        <span className="w-24 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
-        <span className="w-24 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
+        <span className={`w-24 shrink-0 ${dim}`}>{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
+        <span className={`w-24 shrink-0 ${dim}`}>{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
         <span className="flex w-12 shrink-0 justify-end pr-1">
           <Check size={16} className={`text-accent ${on ? '' : 'invisible'}`} aria-hidden />
         </span>

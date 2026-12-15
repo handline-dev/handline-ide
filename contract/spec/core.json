@@ -2747,7 +2747,7 @@
      "move_offer": {
       "type": "boolean",
       "default": false,
-      "description": "A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On and online, was not (node.status move_offer). Nothing moves by itself. Off by default."
+      "description": "A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On, online and on the master's Handline version, was not (node.status move_offer). Nothing moves by itself. Off by default."
      },
      "node_build_auto": {
       "type": "boolean",

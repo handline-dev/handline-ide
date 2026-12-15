@@ -10,7 +10,8 @@ import (
 func (d *Daemon) nodeFacts(node string) reads.NodeFacts {
 	now := d.nodes.Now()
 	f := reads.NodeFacts{Online: d.nodes.State(node).Up, Updating: d.nodeUpdating(node), UpdateTo: d.updateTo(node),
-		MinutesOver: func(pct float64) int { return d.nodes.MinutesAtOrOver(node, now, pct) }}
+		OtherVersion: d.nodes.VersionWhy(node) != "",
+		MinutesOver:  func(pct float64) int { return d.nodes.MinutesAtOrOver(node, now, pct) }}
 	if pct, ok := d.nodes.BusyHour(node, now); ok {
 		f.CPUHour = percent(pct, 100)
 	}

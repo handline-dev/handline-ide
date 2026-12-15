@@ -248,6 +248,9 @@ func TestARunnerOnAnotherVersionTakesNoWork(t *testing.T) {
 	if !strings.Contains(why, "update to take work") {
 		t.Fatalf("a runner on another version takes work: %q", why)
 	}
+	if !master.nodeFacts(node).OtherVersion || master.nodeFacts(master.nodes.Self).OtherVersion {
+		t.Fatal("node.status does not tell the runner on another version from the master")
+	}
 	rn, _ := master.nodes.Runner(node)
 	if _, err := rn.Open("bob", home, "true"); err == nil {
 		t.Fatal("a runner on another version opened a session")
