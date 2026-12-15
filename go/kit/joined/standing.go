@@ -10,17 +10,16 @@ import (
 	"github.com/handline/handline/go/kit/atomicfile"
 )
 
-// Promotion is what a runner made the master (node.promote) leaves for the master it starts as: the master number it takes, the node
-// that was master, whose sessions the board still has as its own, and whether that master was gone, so the new one tells it when it
-// is back. Applied is that the first start wrote it into the board.
+// Promotion is what a runner made the master (node.promote) leaves for the master it starts as: the master number it takes, and the
+// node that was master, whose sessions the board still has as its own. Applied is read only from a file an earlier version kept after
+// its first start wrote it into the board.
 type Promotion struct {
 	Number  int64  `json:"number"`
 	From    string `json:"from,omitempty"`
-	Tell    bool   `json:"tell,omitempty"`
 	Applied bool   `json:"applied,omitempty"`
 }
 
-// PromotionFile is where a home keeps its Promotion until the master that was gone has been told.
+// PromotionFile is where a home keeps its Promotion until its first start as master writes it into the board.
 func PromotionFile(home string) string { return filepath.Join(home, "promoted.json") }
 
 // PromotionOf is home's Promotion; false when it keeps none.

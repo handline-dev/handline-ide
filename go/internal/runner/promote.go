@@ -209,7 +209,8 @@ func (r *Runner) takeOver() (map[string]any, error) {
 		}
 	}()
 	m := r.master()
-	p := joined.Promotion{Number: max(m.Number, 1) + 1, From: m.Node, Tell: true}
+	p := joined.Promotion{Number: max(m.Number, 1) + 1, From: m.Node}
+	handedOver := false
 	if l := r.linked(); l != nil {
 		r.cfg.Log("runner: asking the master to hand over")
 		got, err := l.Call("node.handover", map[string]any{}, 2*HandoverWait)
@@ -219,13 +220,13 @@ func (r *Runner) takeOver() (map[string]any, error) {
 			return nil, fmt.Errorf("the master did not hand over: %w", err)
 		case r.stopping(): // the link ended because this runner stops: that is no word from the master
 			return nil, fmt.Errorf("this runner stopped while the master handed over: %w", err)
-		case err != nil: // no answer: it may have stepped down meanwhile, or never will; told every 15 s (node.outranked)
+		case err != nil: // no answer: it may have stepped down meanwhile, or asks the owner's machines once it runs again
 			r.cfg.Log("runner: the master did not answer the handover (%v), so this machine takes over from its copy", err)
 		default:
 			if n, ok := rpc.AsInt(got["number"]); ok && n > m.Number {
 				p.Number = n
 			}
-			p.Tell = false // it joins this machine as a runner by itself
+			handedOver = true // it joins this machine as a runner by itself
 		}
 	}
 	r.pulling.Lock()
@@ -238,7 +239,7 @@ func (r *Runner) takeOver() (map[string]any, error) {
 	}
 	done = true
 	r.cfg.Log("runner: made the master, number %d", p.Number)
-	return map[string]any{"number": p.Number, "handed_over": !p.Tell}, nil
+	return map[string]any{"number": p.Number, "handed_over": handedOver}, nil
 }
 
 // lead makes this home the master: the copy restored as its board, p kept for its first start, and its join token its own device.

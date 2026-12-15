@@ -404,16 +404,12 @@ func (d *Daemon) runWatch(w *watcher.Watcher, notes chan stream.Entry) {
 	}()
 }
 
-// runMastership starts a master's check that it still is one and its word to the master it replaced.
+// runMastership starts a master's watch that no machine of the owner is master above it (watchOutranked).
 func (d *Daemon) runMastership() {
 	if !d.moves() {
 		close(d.master.checked)
 		return
 	}
-	d.wg.Add(2)
-	go func() {
-		defer d.wg.Done()
-		d.startCheck()
-	}()
-	go d.tellOldMaster()
+	d.wg.Add(1)
+	go d.watchOutranked()
 }

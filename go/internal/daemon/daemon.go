@@ -592,7 +592,6 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 		s.Wrap("hello", d.linkRunner)
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
-	s.Register("node.outranked", rpc.Method{Handler: d.outranked})
 	s.Register("traffic.get", rpc.Method{Handler: traffic.Handler(d.db, time.Now), Read: true})
 	s.Gate = &d.master.writes
 	s.DeclareCapabilities(func() map[string]any {

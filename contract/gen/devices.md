@@ -29,7 +29,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
 | `node.handover` | member |  | none | `{number}` | `refused` | node, copy, door, device | not cached |
-| `node.outranked` | member |  | none | `object` | `refused` | node, door | not cached |
 | `node.launch` | owner |  | `agent`, `params?` | `{argv, env, warnings, files, shipped, agent_dir, memory_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | owner |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
 | `traffic.get` | agent |  | `days?` | `{days, since, rows}` | `bad_request` |  | not cached |
@@ -129,10 +128,6 @@ Make this machine the master: "Make this Mac the master". On one of the owner's 
 ### `node.handover`
 
 The master hands over to the runner that is made the master. Only on a runner's link (gate `node`), from node.promote. The master refuses every write from then (gate `master`), stops its tick, writes its last changes into the copy and waits up to a minute until that runner's copy holds them all; then it answers, and once the answer is sent it joins that runner as a runner with its own device's token, its board set aside. A move that does not finish starts this master again.
-
-### `node.outranked`
-
-A machine of the owner says it is master with a higher number. From the master made so while this one was gone, each 15 s until it answers. Its word moves nothing: this master asks that machine at the door its own board has for it, pinned to its fingerprint, and joins it as a runner, its board set aside, only when the number there is the higher. A master also asks the owner's machines so at its start, before it fires a timer.
 
 ### `node.launch`
 
