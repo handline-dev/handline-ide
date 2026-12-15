@@ -20,6 +20,8 @@ import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { GithubRows, useConnectGithub } from '#src/usage/GithubAccount.tsx';
 import { openLoginCode } from '#src/usage/LoginCode.tsx';
+import { openAccountSteps } from '#src/usage/LoginSteps.tsx';
+import { Installing, useInstall, useMissing } from '#src/install/install.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -95,6 +97,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
           <div className="flex items-end justify-between gap-4">
             <h1 className="text-xl font-semibold text-fg">AI accounts</h1>
             <ClaudeNotice />
+            <Installing tool="codex" />
             <span className="flex-1" />
             <AddAccount names={accounts.map((a) => a.name)} onAdded={openAdded} />
           </div>
@@ -123,7 +126,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
   );
 }
 
-/** One click adds an account under a free name and starts its login. */
+/** One click adds an account of the picked tool under a free name and starts its login. Codex is installed first where it is missing. */
 function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: string) => void }) {
   const add = useWrite('account.add', 'new');
   const free = () => {
@@ -131,11 +134,13 @@ function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: strin
     while (names.includes(`account-${n}`)) n++;
     return `account-${n}`;
   };
-  const addAccount = () => {
+  const addAccount = (vendor: 'claude' | 'codex') => {
     const name = free();
-    add.mutate({ account: name }, { onSuccess: () => onAdded(name) });
+    add.mutate({ account: name, vendor }, { onSuccess: () => onAdded(name) });
   };
   const github = useConnectGithub();
+  const codexMissing = useMissing('codex') !== null;
+  const codex = useInstall('codex');
   return (
     <Menu
       align="end"
@@ -146,7 +151,14 @@ function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: strin
         </Button>
       }
     >
-      <MenuItem onClick={addAccount}>Claude</MenuItem>
+      <MenuItem onClick={() => addAccount('claude')}>Claude</MenuItem>
+      {codexMissing ? (
+        <MenuItem disabled={codex.running} onClick={codex.start}>
+          Install Codex
+        </MenuItem>
+      ) : (
+        <MenuItem onClick={() => addAccount('codex')}>Codex</MenuItem>
+      )}
       <MenuItem onClick={() => void github.start()}>GitHub</MenuItem>
     </Menu>
   );
@@ -250,7 +262,7 @@ export function ResumeButton({ account: a }: { account: Account }) {
 }
 
 /** Log in by URL and code: account.login starts the vendor's login and gives its URL, which opens in the browser with a modal for the code
- * (account.login_code). The code is never kept. A login another window started can be cancelled here. */
+ * (account.login_code); Codex's shows the code to type there. The code is never kept. A login another window started can be cancelled here. */
 export function Login({
   account: a,
   autoStart,
@@ -276,7 +288,8 @@ export function Login({
   const started = login.data;
   useEffect(() => {
     if (!started?.url) return;
-    openLoginCode(a.name, started);
+    if (started.device_code) openAccountSteps('Log in to Codex', a.name, started);
+    else openLoginCode(a.name, started);
   }, [started, a.name]);
   const run = loginRunning(a);
   const id = started?.login_id ?? a.login?.login_id ?? '';

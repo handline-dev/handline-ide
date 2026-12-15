@@ -12,7 +12,11 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import { MachinesOf } from '#src/connection/PlaceWord.tsx';
 import { StopTime } from '#src/usage/StopTime.tsx';
-import { FIVE_HOURS, UsageBar, WEEK } from '#src/usage/UsageBar.tsx';
+import { ToolLogo } from '#src/ui/ToolLogo.tsx';
+import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
+import { UsageBar } from '#src/usage/UsageBar.tsx';
+
+const FIVE_HOURS = 5 * 3_600_000;
 
 /** The day a subscription ends, as "Nov 30"; null when it does not end. */
 function endsOn(a: Account): string | null {
@@ -40,7 +44,8 @@ export function AccountFacts({
   const outlook = useOutlook('24h').data;
   const mine = outlook?.by_account?.find((b) => b.account === a.name);
   const credits = creditsLine(outlook?.budget?.accounts.find((b) => b.account === a.name)?.extra);
-  const noFive = mine?.five_hour === false;
+  const [short, long] = useAccountWindows(a);
+  const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
   const unused = unusedLine(mine?.forecast);
   const rename = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -52,6 +57,11 @@ export function AccountFacts({
     >
       <div className="flex min-w-0 flex-col @md:w-48 @md:shrink-0">
         <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
+          {a.vendor === 'codex' && (
+            <span title="Codex">
+              <ToolLogo tool="codex" size={14} />
+            </span>
+          )}
           <span className="truncate">{a.label}</span>
           {onRename && (
             <IconButton
@@ -79,11 +89,11 @@ export function AccountFacts({
       {bars && !out && (
         <div className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-2">
           <div className="min-w-24 flex-1">
-            <UsageBar stacked name="5-hour" span={FIVE_HOURS} w={a.five_hour} age={a.age_s} none={noFive} />
-            {!noFive && <StopTime account={a} />}
+            <UsageBar stacked name={short.name} span={short.spanMs} w={short.w} age={a.age_s} none={noShort} />
+            {!noShort && <StopTime account={a} />}
           </div>
           <div className="min-w-24 flex-1">
-            <UsageBar stacked name="Week" span={WEEK} w={a.weekly} age={a.age_s} foot={unused} />
+            <UsageBar stacked name={long.name} span={long.spanMs} w={long.w} age={a.age_s} none={long.none} foot={unused} />
             {credits && (
               <span className={`block text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>{credits.text}</span>
             )}
