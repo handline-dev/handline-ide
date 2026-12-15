@@ -67,20 +67,26 @@ func newestReply(r io.ReaderAt, size int64) (used int64, model string, ok bool) 
 	return line(0, chunk, 0)
 }
 
-// replyContext is lastContext for one transcript line, ok false when it is not a main-thread reply with usage.
+// synthetic is the model of a reply Claude Code writes itself (a usage-limit error, an interrupt notice): its usage is all zeros.
+const synthetic = "<synthetic>"
+
+// replyContext is lastContext for one transcript line, ok false when it is not a main-thread reply with usage. A reply Claude Code wrote
+// itself says nothing of the context, so the search goes on back past it to the last one the model gave.
 func replyContext(line []byte) (used int64, model string, ok bool) {
 	if !bytes.Contains(line, []byte(`"assistant"`)) {
 		return 0, "", false
 	}
 	var e struct {
-		Type    string `json:"type"`
-		Side    bool   `json:"isSidechain"`
-		Message struct {
+		Type     string `json:"type"`
+		Side     bool   `json:"isSidechain"`
+		APIError bool   `json:"isApiErrorMessage"`
+		Message  struct {
 			Model string         `json:"model"`
 			Raw   map[string]any `json:"usage"`
 		} `json:"message"`
 	}
-	if json.Unmarshal(bytes.TrimSpace(line), &e) != nil || e.Type != "assistant" || e.Side || e.Message.Raw == nil {
+	if json.Unmarshal(bytes.TrimSpace(line), &e) != nil || e.Type != "assistant" || e.Side || e.Message.Raw == nil ||
+		e.APIError || e.Message.Model == synthetic {
 		return 0, "", false
 	}
 	for _, k := range []string{"input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"} {

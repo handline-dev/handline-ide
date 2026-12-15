@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -82,8 +83,19 @@ func TestATranscriptIsFoundByItsIdUnderTheAccountThenTheOthers(t *testing.T) {
 	if got := w.FindTranscript("sess-1", "alpha"); got != mine {
 		t.Errorf("own account first: %q", got)
 	}
-	if got := w.FindTranscript("sess-1", ""); got != mine && got != other {
-		t.Errorf("any account: %q", got)
+	// With no account named, the newest copy: the older one is what a move left behind.
+	old := time.Now().Add(-12 * time.Hour)
+	if err := os.Chtimes(mine, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.FindTranscript("sess-1", ""); got != other {
+		t.Errorf("the newest copy: %q", got)
+	}
+	if got := w.FindTranscript("sess-1", "gone"); got != other {
+		t.Errorf("an account with no copy, the newest: %q", got)
+	}
+	if got := w.FindTranscript("sess-1", "alpha"); got != mine {
+		t.Errorf("the named account's copy, older or not: %q", got)
 	}
 	if got := w.FindTranscript("sess-1", "beta"); got != other {
 		t.Errorf("beta first: %q", got)
