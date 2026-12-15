@@ -15,7 +15,7 @@ import {
   type WebContents,
   type WebPreferences,
 } from 'electron';
-import { masterOf, type DaemonClient } from '@handline/client';
+import { isLoopbackUrl, masterOf, type DaemonClient } from '@handline/client';
 import type { Fail, ShellApi, ShellWebTabNotice } from '@handline/app-core/shared';
 import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
@@ -23,7 +23,7 @@ import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints, QUIET_MS } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
-import { WebTabs } from '#src/web-tabs.ts';
+import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, saveInto } from '#src/web-download.ts';
 import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
@@ -146,6 +146,30 @@ export async function capturePage(
   return image.isEmpty() ? { ok: false, code: 'unavailable', message: 'Blank page' } : { ok: true, png: image.toPNG().toString('base64') };
 }
 
+/** Whether the page is in the session `url` loads in for an agent on `node`: its machine's for a loopback address, else this Mac's own. */
+const inSession = async (page: TabPage, url: string, node: string) => {
+  const at = isLoopbackUrl(url) && machines ? await machines.route(OWN, node) : PARTITION;
+  return (page as WebContents).session === session.fromPartition(at);
+};
+
+/** The machines' sessions, each with its guards: no permission, and its downloads saved as the own one's are. */
+function machineSessions(doors: DoorDeps, downloads: (s: Electron.Session) => void): WebMachines {
+  const guarded = new Set<string>();
+  return new WebMachines({
+    ...machineDeps(doors),
+    listen: listenSocks,
+    session: (partition) => {
+      const s = session.fromPartition(partition);
+      if (!guarded.has(partition)) {
+        guarded.add(partition);
+        noPermissions(s);
+        downloads(s);
+      }
+      return s;
+    },
+  });
+}
+
 /** The master this Mac's own home obeys, which alone is served this Mac's tabs: no other cluster's connection asks for them. Its
  * door is dialled back for a page's socket an agent opened there, and its node is where an agent's localhost is. */
 const masterSide = (client: DaemonClient, doors: DoorDeps) => ({
@@ -172,7 +196,11 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
         if (typeof s === 'number') quiet = s * 1000;
       })
       .catch(() => undefined);
-  const endpoints = new PageEndpoints({ sized: (page, size) => sized(page as WebContents, size), quiet: () => quiet });
+  const endpoints: PageEndpoints = new PageEndpoints({
+    sized: (page, size) => sized(page as WebContents, size),
+    quiet: () => quiet,
+    astray: (page, url) => tabs.astray(page, url),
+  });
   const chrome = new ChromeFollower({
     acting: (p) => endpoints.acting(p) || tabs.watchInput(p),
     elsewhere: (tab) => tabs.elsewhere(tab),
@@ -194,11 +222,12 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     await sizes.set(tab, { size });
     forward({ kind: 'webtab_size', tab, size });
   };
-  const tabs = new WebTabs(origin, {
+  const tabs: WebTabs = new WebTabs(origin, {
     page: (id) => webContents.fromId(id),
     endpoints,
     call: (method, params) => client.call(method, params),
     ...masterSide(client, doors),
+    inSession,
     forward,
     shown: (tab, page) => {
       void sizes.show(tab, page as WebContents | null);
@@ -227,21 +256,8 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
       if (page && onlyDownloading(page, item)) BrowserWindow.fromWebContents(page)?.close();
     });
   downloads(session.fromPartition(PARTITION));
-  const guarded = new Set<string>();
-  machines = new WebMachines({
-    ...machineDeps(doors),
-    listen: listenSocks,
-    session: (partition) => {
-      const s = session.fromPartition(partition);
-      if (!guarded.has(partition)) {
-        guarded.add(partition);
-        noPermissions(s);
-        downloads(s);
-      }
-      return s;
-    },
-  });
-  const all = machines;
+  const all = machineSessions(doors, downloads);
+  machines = all;
   ipcMain.handle(CHANNELS.webRoute, (e, arg) => (fromWindow(e, origin) ? route(all, arg) : bad('not from the app window')));
   ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));
   ipcMain.handle(CHANNELS.webTabsReady, (e) => {

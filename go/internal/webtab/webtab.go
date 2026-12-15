@@ -78,6 +78,7 @@ type Tabs struct {
 	hosts   map[*rpc.Conn]*host  // the apps' connections that open and close tabs (webtab.serve)
 	served  int                  // the serves counted, which orders apps never used
 	users   map[string]string    // tab -> the agent that uses it
+	nodes   map[string]string    // agent -> the runner it ran on when it was given a tab, "" for this machine
 	byAgent map[string]string    // tab -> the agent it was opened for
 	pending map[string]bool      // the tabs given to their agent but not yet new and emptied: no endpoint of theirs is answered
 	taken   map[string]bool      // the tabs a person took from the agent using them, until Continue (webtab.held)
@@ -107,7 +108,7 @@ type waiting struct {
 
 // New is an empty set of tabs.
 func New() *Tabs {
-	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{}, shut: map[string]bool{},
+	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, nodes: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{}, shut: map[string]bool{},
 		watches: map[string]*watch{}, holders: map[string]string{}, waiting: map[string]waiting{}, opening: map[string]bool{}, hosts: map[*rpc.Conn]*host{},
 		outbox: map[*rpc.Conn]*queue{},
 		moved:  map[string]string{}, changed: make(chan struct{})}
@@ -244,7 +245,7 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 		w.got <- id
 	}
 	t.broadcast()
-	if openID != "" && !asked { // opened for an ask that gave up: nobody will use it
+	if openID != "" && !asked && !known { // opened for an ask that gave up: nobody will use it
 		t.tellToLocked(conn, "webtab_close", map[string]any{"tab": id})
 	}
 	t.mu.Unlock()

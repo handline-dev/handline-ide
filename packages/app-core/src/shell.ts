@@ -8,8 +8,9 @@ import type { PickedElement } from '#src/element-pick.ts';
  * or could not, its size changed, a download in it ended, a link in its menu was opened in a new tab, or a key in its page asked for
  * the find bar or the address bar. */
 export type ShellWebTabNotice =
-  | Exclude<WebTabNotice, { kind: 'webtab_open' | 'webtab_dial' }>
+  | Exclude<WebTabNotice, { kind: 'webtab_open' | 'webtab_go' | 'webtab_dial' }>
   | WebTabOpen
+  | WebTabGo
   | { kind: 'webtab_held'; tab: string }
   | { kind: 'webtab_resumed'; tab: string }
   | { kind: 'webtab_person'; tab: string }
@@ -21,6 +22,8 @@ export type ShellWebTabNotice =
   | { kind: 'webtab_key'; tab: string; act: 'find' | 'address' };
 /** An agent's ask for a tab, with the node of the master that asked: the agent's localhost is on that machine. */
 export type WebTabOpen = Extract<WebTabNotice, { kind: 'webtab_open' }> & { node: string };
+/** An agent goes to an address that loads in another session than its tab's page: the page is made anew there, blank. */
+export type WebTabGo = Extract<WebTabNotice, { kind: 'webtab_go' }> & { node: string };
 /** The size a web tab's page is laid out at, in CSS pixels. */
 export type WebSize = { width: number; height: number };
 

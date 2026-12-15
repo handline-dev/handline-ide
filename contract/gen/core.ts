@@ -1737,12 +1737,21 @@ export interface Notifications {
   /** The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master. */
   node?: string;
 };
+  webtab_go: {
+  open: string;
+  tab: string;
+  url: string;
+  /** The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master. */
+  node?: string;
+};
   webtab_close: {
   tab: string;
 };
   webtab_user: {
   tab: string;
   agent: string | null;
+  /** The node of the runner the agent runs on; absent for an agent on the master, and for none. */
+  node?: string;
 };
   webtab_look: {
   tab: string;

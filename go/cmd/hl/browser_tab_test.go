@@ -33,11 +33,14 @@ func TestBrowserOpenTakesTheAppsWebTabElseItsOwnBrowser(t *testing.T) {
 		}
 	}
 	r := newRig(t)
-	r.daemon(map[string]string{"webtab.open": `{"tab":"t1","endpoint":"` + tabEndpoint + `"}`})
+	calls := r.daemon(map[string]string{"webtab.open": `{"tab":"t1","endpoint":"` + tabEndpoint + `"}`})
 	for _, args := range [][]string{{"open", "https://example.com/"}, {"open", "https://example.com/", "--show"}} {
 		if out, errs, code := r.run(asAgent, append([]string{"browser"}, args...)...); code != 1 || out != "in the app's web tab, beside your chat\n" || errs == "" {
 			t.Fatalf("%v on a web tab: %d %q %q", args, code, out, errs)
 		}
+	}
+	if got := sent(calls())[0]; got != `webtab.open {"url":"https://example.com/"}` { // the address picks the session its page is in
+		t.Fatalf("open sent %s", got)
 	}
 }
 

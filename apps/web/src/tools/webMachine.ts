@@ -34,16 +34,6 @@ export function machineOf(agent: Pick<AgentView, 'held_on'> | undefined, nodes: 
     : { node: master.id, name: short(master.name), master: short(master.name), offline: false };
 }
 
-/** localhost, 127.x, [::1] and *.localhost: the addresses only a machine's own session reaches. */
-export function isLoopback(url: string): boolean {
-  try {
-    const h = new URL(url).hostname.toLowerCase();
-    return h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
-  } catch {
-    return false;
-  }
-}
-
 /** The machine of the agent a tab was opened from, in the cluster the tab reads; null for a tab no agent opened. */
 export function useMachine(agent: string | null): Machine | null {
   const cluster = useCluster();

@@ -3,7 +3,7 @@
 // is served under a new token whenever the agent driving it changes, so an endpoint goes with the agent it was given to.
 import { randomUUID } from 'node:crypto';
 import type { Fail, ShellWebTabNotice } from '@handline/app-core/shared';
-import type { WebTabNotice } from '@handline/client';
+import { isLoopbackUrl, type WebTabNotice } from '@handline/client';
 import type { WebSocket } from 'ws';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
@@ -41,6 +41,9 @@ export interface WebTabsDeps {
   dial(id: string): Promise<WebSocket>;
   /** The node of the master this connection reaches, '' before its hello: an agent's localhost is there. */
   node(): string;
+  /** Whether the page is in the session `url` loads in for an agent on `node`: that machine's for a loopback address, else this
+   * Mac's own. */
+  inSession(page: TabPage, url: string, node: string): Promise<boolean>;
   /** A write on the daemon. */
   call(method: Method, params: Record<string, unknown>): Promise<unknown>;
   /** Hands a daemon notice on to the app window (it opens, closes and marks its tabs). */
@@ -63,8 +66,11 @@ export class WebTabs {
   /** Each tab's latest word from the window: a show waiting on its endpoint is dropped if a later word came meanwhile. */
   private said = new Map<string, { word: number; page: TabPage | null }>();
   private words = 0;
-  /** The agent driving each tab, as the daemon said (webtab_user). */
-  private users = new Map<string, string>();
+  /** The agent driving each tab and the node it runs on, as the daemon said (webtab_user). */
+  private users = new Map<string, { agent: string; node: string }>();
+  /** The tabs whose page the window makes anew for an agent's address, by the ask each answers (webtab_go): the daemon keeps the tab,
+   * its agent and its hold while it has no page. */
+  private remaking = new Map<string, string>();
   /** The tabs the person holds: told to the daemon once, until they go elsewhere in the app or the agent leaves the tab. */
   private holds = new Set<string>();
   /** Of those, the ones held by a press here, not a watch's take. */
@@ -117,7 +123,9 @@ export class WebTabs {
   }
 
   private serve(): void {
-    void this.d.call('webtab.serve', { request_id: rid(), ...(this.usedAt ? { used: this.usedAt } : {}) }).catch(() => undefined);
+    void this.d
+      .call('webtab.serve', { request_id: rid(), readies: true, ...(this.usedAt ? { used: this.usedAt } : {}) })
+      .catch(() => undefined);
   }
 
   /** The window is gone: no more tabs are opened for agents until a window is ready again. */
@@ -131,6 +139,7 @@ export class WebTabs {
   forget(): void {
     const driven = [...this.users.keys()];
     this.users.clear();
+    this.remaking.clear();
     this.holds.clear();
     this.mine.clear();
     this.typed.clear();
@@ -173,6 +182,8 @@ export class WebTabs {
   notice(n: WebTabNotice): void {
     if (n.kind === 'webtab_dial') return void this.dialBack(n.tab, n.dial);
     if (n.kind === 'webtab_open') return this.d.forward({ ...n, node: n.node ?? this.d.node() });
+    if (n.kind === 'webtab_go') return void this.go({ ...n, node: n.node ?? this.d.node() });
+    if (n.kind === 'webtab_close') this.endRemake(n.tab);
     if (n.kind === 'webtab_watch' || n.kind === 'webtab_input') return void this.watches.ask(n, this.tabs.get(n.tab)?.page);
     if (n.kind === 'webtab_holder' && !n.name) this.unhold(n.tab);
     if (n.kind === 'webtab_holder' && n.name && this.users.has(n.tab) && !this.holds.has(n.tab)) {
@@ -180,15 +191,54 @@ export class WebTabs {
       void this.rotate(n.tab);
     }
     if (n.kind === 'webtab_user') {
-      const was = this.users.get(n.tab) ?? null;
-      if (n.agent) this.users.set(n.tab, n.agent);
+      const was = this.users.get(n.tab)?.agent ?? null;
+      if (n.agent) this.users.set(n.tab, { agent: n.agent, node: n.node ?? this.d.node() });
       else this.users.delete(n.tab);
+      if (!n.agent) this.endRemake(n.tab);
       if (was !== n.agent) {
         this.unhold(n.tab);
         void this.rotate(n.tab);
       }
     }
     this.d.forward(n);
+  }
+
+  /** The agent driving the tab goes to n.url: the page stays where that loads in its session, else the window makes it anew. */
+  private async go(n: Extract<ShellWebTabNotice, { kind: 'webtab_go' }>): Promise<void> {
+    const user = this.users.get(n.tab);
+    if (user) user.node = n.node; // an agent moved to another machine keeps its tab
+    const h = this.tabs.get(n.tab);
+    if (!h) {
+      this.remaking.delete(n.tab);
+      return this.dropped(n.tab); // no page came of the last one: the agent's next open makes a tab
+    }
+    let stays: boolean;
+    try {
+      stays = await this.d.inSession(h.page, n.url, n.node);
+    } catch {
+      return; // the machine's session could not be readied: the agent's open ends in time, and says so
+    }
+    if (this.tabs.get(n.tab) !== h || this.holds.has(n.tab)) return; // the person's now: what they do in it is not lost to a blank page
+    if (stays) {
+      h.open = n.open;
+      return this.tell(n.tab);
+    }
+    this.remaking.set(n.tab, n.open);
+    this.d.forward(n);
+  }
+
+  /** Nobody waits for the tab's page to be made anew: a tab left with none goes. */
+  private endRemake(tab: string): void {
+    if (this.remaking.delete(tab) && !this.tabs.has(tab)) this.dropped(tab);
+  }
+
+  /** Why the agent driving the page may not go to `url` in it: a loopback address is its own machine's, never another's in its place. */
+  async astray(page: { id: number }, url: string): Promise<string | null> {
+    if (!isLoopbackUrl(url)) return null;
+    const [tab, h] = [...this.tabs].find(([, x]) => x.page.id === page.id) ?? [];
+    const user = tab && this.users.get(tab);
+    if (!h || !user || (await this.d.inSession(h.page, url, user.node))) return null;
+    return `${new URL(url).host} in this page is not on the machine you run on: hl browser open ${url} opens it from there`; // copy-ok: read by the agent
   }
 
   /** An agent on the master opened the tab's page there: the socket dialled back carries its DevTools messages. */
@@ -237,11 +287,13 @@ export class WebTabs {
       if (!kept || page.isDestroyed()) this.d.endpoints.drop(page);
       return { ok: true };
     }
+    const ask = open ?? this.remaking.get(tab);
+    this.remaking.delete(tab);
     this.tabs.set(tab, {
       page,
       endpoint,
       off: this.follow(tab, page),
-      ...(typeof open === 'string' && open ? { open } : {}),
+      ...(typeof ask === 'string' && ask ? { open: ask } : {}),
       ...(typeof here === 'string' && here ? { here } : {}),
     });
     this.d.shown?.(tab, page);
@@ -350,17 +402,27 @@ export class WebTabs {
     if (this.holds.delete(tab)) this.d.forward({ kind: 'webtab_resumed', tab });
   }
 
-  /** `closed`: the person closed the tab, which its agent is told. */
+  /** `closed`: the person closed the tab, which its agent is told. A page being made anew goes alone, its tab kept. */
   private drop(tab: string, { closed }: { closed: boolean } = { closed: false }): void {
     const h = this.tabs.get(tab);
-    if (!h) return;
+    const kept = this.remaking.has(tab) && !closed;
+    if (!h && (kept || !this.remaking.has(tab))) return;
     this.tabs.delete(tab);
+    if (h) {
+      this.watches.shows(tab, undefined);
+      h.off();
+      this.d.shown?.(tab, null);
+      this.d.endpoints.drop(h.page);
+    }
+    if (kept) return;
+    this.remaking.delete(tab);
+    this.dropped(tab, { closed });
+  }
+
+  /** The daemon is told the tab is gone. */
+  private dropped(tab: string, { closed }: { closed: boolean } = { closed: false }): void {
     this.users.delete(tab);
     this.unhold(tab);
-    this.watches.shows(tab, undefined);
-    h.off();
-    this.d.shown?.(tab, null);
-    this.d.endpoints.drop(h.page);
     void this.d.call('webtab.drop', { tab, request_id: rid(), ...(closed ? { closed } : {}) }).catch(() => undefined);
   }
 }

@@ -380,3 +380,32 @@ test("a socket dialled back to the master is the page's one connection, under th
   await c.closed;
   assert.deepEqual(took, [true, false, false], 'a page no longer served takes none');
 });
+
+test('a command that takes the page to an address its agent may not go to is refused and never reaches the page', async (t) => {
+  const endpoints = new PageEndpoints({
+    leases: new DebugLeases(),
+    astray: async (_page, url) => (url.includes('localhost') ? 'not your machine' : null),
+  });
+  t.after(() => endpoints.stop());
+  const f = fakePage();
+  const send = f.page.debugger.sendCommand.bind(f.page.debugger);
+  f.page.debugger.sendCommand = async (method, params) => {
+    const did = await send(method, params);
+    if (method !== 'Page.getNavigationHistory') return did;
+    return { entries: [{ id: 1, url: 'http://localhost:8731/' }, { id: 2, url: 'https://example.com/' }] }; // prettier-ignore
+  };
+  const base = await endpoints.serve(f.page);
+  const c = await connect(`${base.replace('http', 'ws')}/devtools/page/page-7`);
+  const goes = [
+    ['Page.navigate', { url: 'http://localhost:8731/' }, 'not your machine'],
+    ['Page.navigate', { url: 'https://example.com/' }, undefined],
+    ['Page.navigateToHistoryEntry', { entryId: 1 }, 'not your machine'],
+    ['Page.navigateToHistoryEntry', { entryId: 2 }, undefined],
+  ] as const;
+  for (const [method, params, why] of goes) assert.equal((await c.call(method, params)).error?.message, why, JSON.stringify(params));
+  assert.deepEqual(
+    f.sent.filter((m) => m.startsWith('Page.navigate')),
+    ['Page.navigate', 'Page.navigateToHistoryEntry'],
+  );
+  c.ws.close();
+});

@@ -884,7 +884,33 @@
      "url"
     ]
    },
-   "note": "To the connection that serves web tabs (webtab.serve): open a web tab for agent beside its chat at url, and tell it with webtab.set carrying open."
+   "note": "To the connection that serves web tabs (webtab.serve): open a web tab for agent beside its chat, its page blank and in the session url loads in (a loopback one in that of the agent's machine), and tell it with webtab.set carrying open. The agent goes to url itself."
+  },
+  "webtab_go": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "open": {
+      "type": "string"
+     },
+     "tab": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "node": {
+      "type": "string",
+      "description": "The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master."
+     }
+    },
+    "required": [
+     "open",
+     "tab",
+     "url"
+    ]
+   },
+   "note": "To the app that told the tab: the agent using it goes to url next. Where url loads in another session than the page's (a loopback one in that of the agent's machine, any other in the app's own), make the tab's page anew there, blank; else leave it. Either way tell the tab with webtab.set carrying open, and no webtab.drop between. The agent goes to url itself."
   },
   "webtab_close": {
    "params": {
@@ -916,6 +942,10 @@
         "type": "null"
        }
       ]
+     },
+     "node": {
+      "type": "string",
+      "description": "The node of the runner the agent runs on; absent for an agent on the master, and for none."
      }
     },
     "required": [

@@ -36,6 +36,7 @@ export type ScreenNotice = Kinded<'screen_frame'> | Kinded<'screen_action'> | Ki
 /** A notice to the app that serves web tabs (webtab.serve), its method in `kind`. */
 export type WebTabNotice =
   | Kinded<'webtab_open'>
+  | Kinded<'webtab_go'>
   | Kinded<'webtab_close'>
   | Kinded<'webtab_user'>
   | Kinded<'webtab_look'>

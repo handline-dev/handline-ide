@@ -1,18 +1,19 @@
 // A web tab's page lives in one layer over the app, not in its tab, so moving the tab does not reload it: it follows its tab's slot
 // box each frame, hides while no slot shows it, and goes once no layout has the tab (sweepTabState). An agent's tab opens at once.
+import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
 import { askedOn, awayEnded, guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
 import { heldHere, hereFailed, takeGiven } from '#src/tools/webHere.ts';
+import { setRemote, usePartition, type On } from '#src/tools/webSession.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
 import { followLive } from '#src/tools/webLive.ts';
 import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
-import { isLoopback } from '#src/tools/webMachine.ts';
 import { settingsOpen } from '#src/settings/open.ts';
 
 /** React drops a bare `allowpopups` on <webview>, and without it every new-window link, download ones too, does nothing. */
@@ -30,24 +31,12 @@ type Webview = HTMLElement & {
   getURL(): string;
   getWebContentsId(): number;
 };
-/** The machine a tab's localhost is on: its cluster's real id and its node id. */
-export type On = { cluster: string; node: string };
 /** What draws: the address it loads, the one its tab asked for, for an iframe the reloads (a reload is a new iframe), and the machine
- * of the agent it was opened from. */
-type Page = { tab: string; url: string; asked: string; reload: number; on: On | null };
-
-const OWN_SESSION = 'persist:preview';
-/** The tabs whose page loads in another machine's session. */
-const remote = new Set<string>();
-const remoteSubs = listeners();
-const setRemote = (tab: string, { remote: on }: { remote: boolean }) => {
-  if (remote.has(tab) === on) return;
-  if (on) remote.add(tab);
-  else remote.delete(tab);
-  remoteSubs.emit();
-};
-/** Whether the tab's page comes from another machine. */
-export const useWebRemote = (tab: string) => useSyncExternalStore(remoteSubs.subscribe, () => remote.has(tab));
+ * of the agent it was opened from. `by`: the page was made blank for an agent going to that address, whose machine it is; its session
+ * goes by these until the tab is asked for another address. */
+type Page = { tab: string; url: string; asked: string; reload: number; on: On | null; by?: { url: string; on: On | null } };
+/** The page an agent's tab starts on: the agent goes to its address itself. */
+const BLANK = 'about:blank';
 
 const WEBVIEW = !!shell()?.webview;
 const pages = new Map<string, Page>();
@@ -143,6 +132,12 @@ export function webPage(tab: string) {
     load(url: string): boolean {
       const w = WEBVIEW ? (el() as Webview | null) : null;
       if (!w) return false;
+      const p = pages.get(tab);
+      if (p?.by) {
+        pages.set(tab, { ...p, url, by: undefined }); // the agent's address picked the session: this one picks its own
+        changed();
+        return true;
+      }
       void w.loadURL(url).catch(() => undefined); // a failed load shows as the page's own failure (WebFailed)
       return true;
     },
@@ -168,7 +163,8 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
       // A page not open yet (after a restart) goes back to where it was; a new address asked for goes there.
       const start = !p ? webTitles.start(tab, url) : p.asked !== url ? url : p.url;
       closedByPerson.delete(tab);
-      pages.set(tab, { tab, url: start, asked: url, reload: p?.reload ?? 0, on: at });
+      const by = p?.asked === url ? p.by : undefined;
+      pages.set(tab, { tab, url: start, asked: url, reload: p?.reload ?? 0, on: at, by });
       heldHere(tab);
       changed();
     }
@@ -344,39 +340,8 @@ const STYLE = { position: 'fixed', zIndex: 1, visibility: 'hidden', border: 0, b
 // Over the page, taking no click; shown only with the page.
 const MARKS = { position: 'fixed', zIndex: 2, display: 'none', pointerEvents: 'none' } as const;
 
-/** The session the page loads in: its machine's when its address is a loopback one as it loads, else this Mac's; null while the
- * shell readies it. */
-function usePartition(tab: string, on: On | null, url: string): string | null {
-  const want = WEBVIEW && on && isLoopback(url) ? on : null;
-  const key = want ? `${want.cluster}/${want.node}` : '';
-  const [got, setGot] = useState<{ key: string; partition: string } | null>(null);
-  useEffect(() => {
-    if (!want) return;
-    let live = true;
-    const route = shell()?.webRoute?.(want) ?? Promise.resolve(null);
-    void route
-      .catch(() => null)
-      .then((r) => {
-        if (!live) return;
-        if (r?.ok) return setGot({ key, partition: r.partition });
-        // Never this Mac's localhost in its place: the tab says its machine could not be reached.
-        setRemote(tab, { remote: true });
-        webTitles.failed(tab, { url, code: -130, text: 'ERR_PROXY_CONNECTION_FAILED' });
-      });
-    return () => void (live = false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names `want`
-  }, [key]);
-  const partition = !key ? OWN_SESSION : got?.key === key ? got.partition : null;
-  useEffect(() => {
-    if (!partition) return;
-    setRemote(tab, { remote: partition !== OWN_SESSION });
-    return () => setRemote(tab, { remote: false });
-  }, [tab, partition]);
-  return partition;
-}
-
-function Laid({ page: { tab, url, reload, on } }: { page: Page }) {
-  const partition = usePartition(tab, on, url);
+function Laid({ page: { tab, url, reload, on, by } }: { page: Page }) {
+  const partition = usePartition(tab, by ? by.on : on, by?.url ?? url);
   const ref = (el: HTMLElement | null) => {
     if (!el) return;
     els.set(tab, el);
@@ -418,7 +383,8 @@ function openAsked() {
   const s = webAgents.get();
   for (const o of s.opening) {
     const tab = newId();
-    pages.set(tab, { tab, url: o.url, asked: o.url, reload: 0, on: askedOn(o) });
+    const on = askedOn(o);
+    pages.set(tab, { tab, url: BLANK, asked: o.url, reload: 0, on, by: { url: o.url, on } });
     heldHere(tab);
     opens.set(tab, o.open);
     webAgents.keep(o.open, tab);
@@ -436,6 +402,14 @@ function openAsked() {
   }
   opening = false;
   if (s.opening.length || keptClosing(s).length || ended.length) changed();
+}
+
+/** An agent goes to an address of another session (webtab_go): its tab's page is made anew there. */
+function goElsewhere(n: Extract<ShellWebTabNotice, { kind: 'webtab_go' }>) {
+  const p = pages.get(n.tab);
+  if (!p) return;
+  pages.set(n.tab, { ...p, url: BLANK, by: { url: n.url, on: askedOn(n) } });
+  changed();
 }
 
 /** The person closes a background tab's page for good: its agent is told. */
@@ -458,7 +432,8 @@ function serveAgents() {
   };
   addEventListener('focusin', keep, { capture: true });
   const off = sh.onWebTabNotice((n) => {
-    if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
+    if (n.kind === 'webtab_go') goElsewhere(n);
+    else if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
     else if (n.kind === 'webtab_download')
       toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
     else if (n.kind === 'webtab_resume_failed') toast(n.message || 'Could not give the page back', { tone: 'warning' });

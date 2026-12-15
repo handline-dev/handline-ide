@@ -7,7 +7,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `webtab.set` | owner | yes | `tab`, `url`, `title`, `endpoint`, `can_back?`, `can_forward?`, `loading?`, `open?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.drop` | owner | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
-| `webtab.serve` | owner | yes | `stop?`, `used?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
+| `webtab.serve` | owner | yes | `stop?`, `readies?`, `used?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.open` | agent | yes | `url?`, `request_id` | `{tab, endpoint, machine, moved}` | `refused`, `bad_request` | role, state, input_holder, web_tab_away | not from the app |
 | `webtab.use` | agent | yes | `tab`, `request_id` | `{tab, endpoint}` | `refused`, `bad_request`, `not_found` | role, state, input_holder | not from the app |
 | `webtab.mine` | agent |  | none | `{tab, endpoint, machine, moved}` | `refused`, `bad_request` | role, input_holder, web_tab_away | not cached |
@@ -34,7 +34,7 @@ The desktop app says this connection opens and closes web tabs for agents (webta
 
 ### `webtab.open`
 
-An agent asks for a web tab of its own: the tab it uses, else a new one the app opens beside its chat. The caller is the agent itself, on this machine. The tab it uses is answered while it is on the app the person used last, or nobody has said which that is; otherwise a new one opens by the order of webtab.serve and the old one is let go of (closed when it was opened for the agent). One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app. Refused the same, gate web_tab_away, while the tab it uses is on an app that is gone and may come back.
+An agent asks for a web tab of its own: the tab it uses, else a new one the app opens beside its chat. The caller is the agent itself, on this machine. The tab it uses is answered while it is on the app the person used last, or nobody has said which that is; with url its page is first readied for that address (webtab_go), made anew where it loads in another session; otherwise a new one opens by the order of webtab.serve and the old one is let go of (closed when it was opened for the agent). One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app. Refused the same, gate web_tab_away, while the tab it uses is on an app that is gone and may come back.
 
 ### `webtab.use`
 
