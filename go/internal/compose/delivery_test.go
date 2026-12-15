@@ -66,6 +66,25 @@ func TestAClosedAgentsQueuedLineSaysWhyThroughTheRealComposition(t *testing.T) {
 	if got := sendingReasons(t, p, home); got[0] != "closed, account full" {
 		t.Fatalf("a closed agent whose account is full: %v", got)
 	}
+	// a turn refused there at its limit since a reading with room is the wall too
+	status, _ = json.Marshal(map[string]any{"collected_at": now - 60, "windows": []any{
+		map[string]any{"minutes": 300, "observed_at": now - 60, "resets_at": now + 3600, "used_percent": 40},
+		map[string]any{"minutes": 10080, "observed_at": now - 60, "resets_at": now + 86400, "used_percent": 10}}})
+	if err := os.WriteFile(filepath.Join(teamtest.AccountDir(t, home, "a1"), "status.json"), status, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := sendingReasons(t, p, home); got[0] == "closed, account full" {
+		t.Fatalf("a reading with room is no wall: %v", got)
+	}
+	if _, err := d.Exec("INSERT INTO events(ts, agent, account, kind, payload) VALUES(?, ?, 'a1', 'StopFailure', '{\"limit\":\"rate_limit\"}')", now-1, alice); err != nil {
+		t.Fatal(err)
+	}
+	if got := sendingReasons(t, p, home); got[0] != "closed, account full" {
+		t.Fatalf("a closed agent whose account refused a turn at its limit: %v", got)
+	}
+	if _, err := d.Exec("DELETE FROM events WHERE kind = 'StopFailure'"); err != nil {
+		t.Fatal(err)
+	}
 	// nothing is left to wake it for: the one request is settled
 	os.Remove(filepath.Join(teamtest.AccountDir(t, home, "a1"), "status.json"))
 	if _, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = '" + alice + "'"); err != nil {

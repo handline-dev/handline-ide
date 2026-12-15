@@ -263,3 +263,35 @@ func TestStatusMatchesTheFixtureCases(t *testing.T) {
 }
 
 func openDB(t *testing.T) db.Q { return storetest.Open(t) }
+
+// A refusal names no window: it stands for the fuller one open then, until its reset, or for StaleAfterS when none is known.
+func TestARefusedTurnStandsForTheShortestWindowUnlessTheLongestReadNearItsEnd(t *testing.T) {
+	pct := func(n int) *int { return &n }
+	at := func(now float64, short, long AcctWindow) *Wall {
+		return (&AccountStatus{Clock: func() float64 { return now }, RefusedAt: 1000, Short: short, Long: long}).AtWall()
+	}
+	short, long := AcctWindow{Minutes: 300, Pct: pct(84), Reset: 5000}, AcctWindow{Minutes: 10080, Pct: pct(97), Reset: 90000}
+	if w := at(1001, short, long); w == nil || !w.Long || w.Reset != 90000 {
+		t.Errorf("the week is fuller and near its end: %+v", w)
+	}
+	long.Pct = pct(89)
+	if w := at(4999, short, long); w == nil || w.Long || w.Reset != 5000 {
+		t.Errorf("the 5-hour window is the likelier: %+v", w)
+	}
+	if w := at(1001, AcctWindow{Minutes: 300, Pct: pct(40), Reset: 900}, long); w == nil || w.Long || w.Reset != 0 {
+		t.Errorf("a 5-hour window begun since the reading: %+v", w)
+	}
+	if w := at(5000, short, long); w != nil {
+		t.Errorf("its reset ends it: %+v", w)
+	}
+	rolled, nearEnd := AcctWindow{Minutes: 300, Pct: pct(0)}, AcctWindow{Minutes: 10080, Pct: pct(92), Reset: 90000}
+	if w := at(5001, rolled, nearEnd); w != nil {
+		t.Errorf("the 5-hour window refused it and has reset since: %+v", w)
+	}
+	if w := at(1000+StaleAfterS-1, AcctWindow{}, AcctWindow{}); w == nil || w.Reset != 0 {
+		t.Errorf("with no window known: %+v", w)
+	}
+	if w := at(1000+StaleAfterS, AcctWindow{}, AcctWindow{}); w != nil {
+		t.Errorf("with no window known it ends: %+v", w)
+	}
+}
