@@ -63,7 +63,7 @@
   "internal/sessionrpc/jobs.go": {"reads": 1, "writes": 0},
   "internal/sessionrpc/sessionrpc.go": {"reads": 2, "writes": 0},
   "internal/sessionrpc/workspace.go": {"reads": 3, "writes": 0},
-  "internal/settingsreg/values.go": {"reads": 5, "writes": 1},
+  "internal/settingsreg/values.go": {"reads": 5, "writes": 0},
   "internal/temps/temps.go": {"reads": 2, "writes": 0},
   "internal/termchan/rpc.go": {"reads": 2, "writes": 0},
   "internal/termchan/shell.go": {"reads": 1, "writes": 0},

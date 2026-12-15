@@ -414,7 +414,7 @@ func (r *Roster) isTemp(agent string) (bool, error) {
 // SettingsApplied, with an agent after it, is the meta key of the launch flags the agent was last restarted for (tick.ApplySettings).
 const SettingsApplied = "settings_applied:"
 
-// ClearToolOwn has temp seat (its key) follow its agent's tool, model and effort again: a seat reused for a new task starts on its agent's
+// ClearToolOwn has temp seat (its key) follow its agent's tool, model and effort again, forgetting who set its own: a seat reused for a new task starts on its agent's
 // current settings. had says it held its own; then the flags it was last restarted for go too, so the same model set on it again restarts it.
 func ClearToolOwn(q db.Q, seat string) (had bool, err error) {
 	_, id, ok := actor.Parse(seat)
@@ -426,6 +426,10 @@ func ClearToolOwn(q db.Q, seat string) (had bool, err error) {
 		return false, err
 	}
 	if n, err := r.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	// Its next own values are copied from its agent's: whoever set its last ones did not set those.
+	if err := db.ForgetSettingChanges(q, envAgent, seat, toolOwn...); err != nil {
 		return false, err
 	}
 	return true, db.ClearMeta(q, SettingsApplied+seat)

@@ -490,11 +490,23 @@ func TestATempsOwnModelFollowsUntilSetAndResetsOnReuse(t *testing.T) {
 	if v, m, _ := Parts(readOK(t, r, seat)); v != DefaultVendor || m == "opus" {
 		t.Fatalf("back on Claude Code by its own pick, the temp runs %s %s: want its own haiku", v, m)
 	}
+	for _, c := range [][2]string{{seat, "model"}, {seat, "effort"}, {seat, "sandbox"}, {lead, "model"}} {
+		if err := db.RecordSettingChange(d, "agent", c[0], c[1], "alice", 1); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if had, err := ClearToolOwn(d, seat); err != nil || !had {
 		t.Fatalf("%v %v", had, err)
 	}
 	if _, m, _ := Parts(readOK(t, r, seat)); m != "opus" {
 		t.Fatalf("the reused temp runs %s: want its agent's model now", m)
+	}
+	var left string
+	if err := d.QueryRow("SELECT group_concat(target || ' ' || key, ', ') FROM (SELECT target, key FROM setting_changes ORDER BY target = ?, key)", lead).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if want := seat + " sandbox, " + lead + " model"; left != want {
+		t.Fatalf("who set what: %q, want %q: the reused temp forgets who set its own model and effort, nothing else", left, want)
 	}
 	if had, _ := ClearToolOwn(d, seat); had {
 		t.Fatal("a temp that follows its agent says it held its own")
