@@ -7,15 +7,18 @@ import type { ReactNode } from 'react';
 export function SettingsBar({
   title,
   icon,
+  rename,
   back,
   backTo,
   end,
 }: {
   title: ReactNode;
   icon?: ReactNode;
+  /** The button right after the name. */
+  rename?: ReactNode;
   back: () => void;
   backTo: string;
-  /** The page's own menu, at the right of the bar. */
+  /** The page's own controls, at the right of the bar. */
   end?: ReactNode;
 }) {
   return (
@@ -34,6 +37,7 @@ export function SettingsBar({
         <span className="flex min-w-0 flex-1 items-center gap-2 text-xl font-semibold text-fg">
           {icon}
           <span className="truncate">{title}</span>
+          {rename}
         </span>
         {end}
       </span>

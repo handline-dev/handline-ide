@@ -2,9 +2,9 @@ import type { Methods } from '@handline/client';
 // Settings: the shared runs of This Mac or of one workspace. A shared run is a set of commands only N agents run at once; the others
 // wait their turn (hl use). Agents set them; the founder sees them here and may add, change or remove any.
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
-import { Bot, Check, Clock, Trash2 } from 'lucide-react';
+import { Bot, Check, Clock, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Block } from '#src/settings/Meter.tsx';
+import { Setting } from '#src/settings/Meter.tsx';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
@@ -55,53 +55,60 @@ export function SharedRuns() {
       run: () => remove.mutateAsync({ ...target(run.scope), name: run.name }),
     });
   return (
-    <Block title="Shared runs">
-      {list.data && !runs.length && <p className="text-sm text-muted">None</p>}
-      {scopes
-        .filter((sc) => runs.some((r) => r.scope === sc))
-        .map((sc) => (
-          <div key={sc} className="flex flex-col">
-            <h3 className="text-xs font-medium text-muted">{scopeWord(sc)}</h3>
-            <ul className="-mx-2 flex flex-col">
-              {runs
-                .filter((r) => r.scope === sc)
-                .map((r) => (
-                  <li key={r.name} className="flex flex-col gap-1 border-t border-border px-2 py-2 first:border-t-0">
-                    <div className="flex items-center gap-3">
-                      <span className="min-w-0 flex-1">
-                        <span className="text-sm font-medium text-fg">{r.name}</span>
-                        <span className="ml-2 font-mono text-xs text-muted">{r.cmds.join(', ')}</span>
-                      </span>
-                      <span className="text-xs text-muted tabular-nums">{r.at_once} at once</span>
-                      <Button variant="ghost" onClick={() => void edit(r)}>
-                        Edit
-                      </Button>
-                      <Button variant="ghost" onClick={() => void drop(r)}>
-                        Remove
-                      </Button>
-                    </div>
-                    <span className="text-xs text-muted">{[`Set by ${nameOf(r.set_by)}`, r.why].filter(Boolean).join(' · ')}</span>
-                    {r.held.map((h) => (
-                      <span key={`h${h.agent}`} className="flex items-center gap-1.5 text-xs text-fg">
-                        <Bot size={12} className="text-muted" />
-                        {nameOf(h.agent)} has a turn
-                      </span>
-                    ))}
-                    {r.waiting.map((w) => (
-                      <span key={`w${w.agent}`} className="flex items-center gap-1.5 text-xs text-muted">
-                        <Clock size={12} />
-                        {nameOf(w.agent)} waits, {w.position} in line{w.task ? ` (T${w.task})` : ''}
-                      </span>
-                    ))}
-                  </li>
-                ))}
-            </ul>
-          </div>
-        ))}
-      <Button className="self-start" onClick={() => void edit()}>
-        Add
-      </Button>
-    </Block>
+    <Setting
+      title="Shared runs"
+      below={
+        runs.length > 0 &&
+        scopes
+          .filter((sc) => runs.some((r) => r.scope === sc))
+          .map((sc) => (
+            <div key={sc} className="flex flex-col">
+              <h3 className="text-xs font-medium text-muted">{scopeWord(sc)}</h3>
+              <ul className="-mx-2 flex flex-col">
+                {runs
+                  .filter((r) => r.scope === sc)
+                  .map((r) => (
+                    <li key={r.name} className="flex flex-col gap-1 border-t border-border px-2 py-2 first:border-t-0">
+                      <div className="flex items-center gap-3">
+                        <span className="min-w-0 flex-1">
+                          <span className="text-sm font-medium text-fg">{r.name}</span>
+                          <span className="ml-2 font-mono text-xs text-muted">{r.cmds.join(', ')}</span>
+                        </span>
+                        <span className="text-xs text-muted tabular-nums">{r.at_once} at once</span>
+                        <Button variant="ghost" onClick={() => void edit(r)}>
+                          Edit
+                        </Button>
+                        <Button variant="ghost" onClick={() => void drop(r)}>
+                          Remove
+                        </Button>
+                      </div>
+                      <span className="text-xs text-muted">{[`Set by ${nameOf(r.set_by)}`, r.why].filter(Boolean).join(' · ')}</span>
+                      {r.held.map((h) => (
+                        <span key={`h${h.agent}`} className="flex items-center gap-1.5 text-xs text-fg">
+                          <Bot size={12} className="text-muted" />
+                          {nameOf(h.agent)} has a turn
+                        </span>
+                      ))}
+                      {r.waiting.map((w) => (
+                        <span key={`w${w.agent}`} className="flex items-center gap-1.5 text-xs text-muted">
+                          <Clock size={12} />
+                          {nameOf(w.agent)} waits, {w.position} in line{w.task ? ` (T${w.task})` : ''}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))
+      }
+    >
+      <span className="flex items-center gap-1 text-sm text-muted">
+        {list.data && !runs.length && 'None'}
+        <Button variant="ghost" className="-mr-3 text-accent!" icon={<Plus />} onClick={() => void edit()}>
+          Add
+        </Button>
+      </span>
+    </Setting>
   );
 }
 

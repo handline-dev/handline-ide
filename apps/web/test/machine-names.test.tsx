@@ -15,6 +15,11 @@ const run = {
 };
 vi.mock('@handline/app-data', () => ({
   useNameOf: () => (k: string) => names[k] ?? k,
+  useDirectory: () => ({
+    agents: [{ key: 'a-7', name: 'web-settings', workspace: 'w1' }],
+    people: [],
+    workspaces: [{ key: 'w1', name: 'handline', machine: 'n-1' }],
+  }),
   useWrite: () => ({ mutate: vi.fn() }),
   classify: (e: unknown) => e,
   sentence: String,
@@ -35,6 +40,7 @@ vi.mock('#src/settings/data/machine.ts', () => ({
   }),
 }));
 import { MachineSections } from '#src/settings/MachineSections.tsx';
+import type { DeviceRow } from '#src/settings/data/devices.ts';
 
 const LOAD = {
   device: 'd',
@@ -47,6 +53,7 @@ const LOAD = {
   version: null,
   updateTo: null,
 };
+const ROW = { load: LOAD, node: { id: 'n-1' } } as unknown as DeviceRow;
 let root: Root;
 afterEach(() => act(() => root.unmount()));
 
@@ -55,12 +62,12 @@ describe("Settings > Devices, the master's own Mac", () => {
     const el = document.createElement('div');
     document.body.append(el);
     root = createRoot(el);
-    await act(async () => root.render(<MachineSections load={LOAD} />));
+    await act(async () => root.render(<MachineSections row={ROW} />));
     const text = el.textContent ?? '';
     for (const word of ['web-settings', 'lander', 'architect']) expect(text).toContain(word);
     for (const key of ['a-7', 'a-9', 'a-2']) expect(text).not.toContain(key);
     expect(text).toContain('handline');
     expect(text).not.toContain('w1');
-    expect(el.querySelector('[aria-label="Stop web-settings"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Stop handline/web-settings"]')).not.toBeNull();
   });
 });
