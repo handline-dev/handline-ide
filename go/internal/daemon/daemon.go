@@ -557,12 +557,6 @@ func (d *Daemon) readsEnv() reads.Env {
 			}
 			return nil
 		}
-		renv.NodeSetAside = func(node string) any {
-			if b, _, ok := d.nodes.Heard(node); ok && b.SetAside != nil {
-				return map[string]any{"since": time.Unix(b.SetAside.Since, 0).UTC().Format("2006-01-02T15:04:05Z"), "master": b.SetAside.Master}
-			}
-			return nil
-		}
 	}
 	if d.nodes != nil && d.nodes.Copy != nil {
 		renv.NodeCopy = d.nodes.CopyOf

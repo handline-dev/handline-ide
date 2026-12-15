@@ -112,20 +112,6 @@ export type Node = {
     addr: string;
     fp: string;
   } | null;
-  /** It was master, and a newer master outranked it: since when its own board is set aside, unchanged, and the master number that outranked it. null otherwise. */
-  set_aside?: {
-    since: Timestamp;
-    master: number;
-  } | null;
-  /** What the master put back by itself from the newest board this machine set aside: when its newest item went in, how many tasks, comments, dones and the person's messages, and the ids of the tasks they became (drafts). A done comes back as a comment on its task, a message as one delivered and read; an item whose task is not on the board is left out. null when nothing went back. */
-  put_back?: {
-    at: Timestamp;
-    tasks: number;
-    comments: number;
-    dones: number;
-    messages: number;
-    task_ids: number[];
-  } | null;
   /** The Mac app around a lent machine's engine, as its heartbeat says: its version, and ready, the newer one its update channel has downloaded ('' for none); null for none (a server, a phone, an older app). */
   app?: {
     version: string;
