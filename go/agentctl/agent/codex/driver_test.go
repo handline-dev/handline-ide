@@ -179,3 +179,60 @@ func TestLaunchArgvCarriesTheMemory(t *testing.T) {
 		t.Errorf("sandbox off asks for no folder: %q", got)
 	}
 }
+
+// The worktree's git dir, which codex keeps read-only inside the workspace, is added writable on either sandbox: a linked worktree's from
+// its .git file (absolute or relative), a checkout's own .git folder; a folder with neither adds none, and neither does sandbox off.
+func TestLaunchArgvLetsTheWorktreeCommit(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "codex")
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stubVersions(t, map[string][3]int{exe: {0, 174, 0}})
+	linked, rel, checkout, plain := filepath.Join(dir, "linked"), filepath.Join(dir, "rel"), filepath.Join(dir, "checkout"), filepath.Join(dir, "plain")
+	for _, d := range []string{linked, rel, filepath.Join(checkout, ".git"), plain} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for f, body := range map[string]string{filepath.Join(linked, ".git"): "gitdir: /r/.git/worktrees/linked\n", filepath.Join(rel, ".git"): "gitdir: ../r/.git/worktrees/rel\n"} {
+		if err := os.WriteFile(f, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	added := func(argv []string) []string {
+		var out []string
+		for i, a := range argv {
+			if a == "--add-dir" {
+				out = append(out, argv[i+1])
+			}
+		}
+		return out
+	}
+	for _, d := range []Driver{{Host: agent.Host{Socket: "/h/d.sock"}}, {}} { // a permission profile, and workspace-write
+		for cwd, want := range map[string][]string{linked: {"/r/.git/worktrees/linked"}, rel: {filepath.Join(dir, "r/.git/worktrees/rel")},
+			checkout: {filepath.Join(checkout, ".git")}, plain: nil} {
+			if got := added(d.LaunchArgv(exe, agent.LaunchArgs{Cwd: cwd})); !slices.Equal(got, want) {
+				t.Errorf("%s: %q", cwd, got)
+			}
+		}
+	}
+	if got := added(Driver{}.LaunchArgv(exe, agent.LaunchArgs{Cwd: linked, SandboxOff: true})); got != nil {
+		t.Errorf("sandbox off: %q", got)
+	}
+}
+
+// An index of long lines is cut at a line by size as well, so the launch line stays well under the system's limit.
+func TestLaunchArgvBoundsTheMemoryIndexBySize(t *testing.T) {
+	stubVersions(t, nil)
+	mem := t.TempDir()
+	long := strings.Repeat("x", 10<<10)
+	if err := os.WriteFile(filepath.Join(mem, "MEMORY.md"), []byte("a"+long+"\nb"+long+"\nc"+long+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := Driver{}.LaunchArgv("codex", agent.LaunchArgs{MemoryDir: mem, SandboxOff: true})
+	last := got[len(got)-1]
+	if !strings.Contains(last, "\\na"+long+"\\nb"+long+`"`) || strings.Contains(last, "c"+long) {
+		t.Errorf("not cut after the second line: %d bytes", len(last))
+	}
+}
