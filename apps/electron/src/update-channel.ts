@@ -35,6 +35,9 @@ export async function findRelease(o: {
   return null;
 }
 
+/** The page of one version's release. */
+export const versionPage = (repo: string, version: string): string => `https://github.com/${repo}/releases/tag/v${version}`;
+
 /** The release of one version (tag v<version>) and the update file it holds for this architecture, of whichever channel it was
  * built for; null when there is no such release or it holds none. */
 export async function findVersion(o: {

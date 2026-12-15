@@ -35,6 +35,8 @@ export class Follow {
     /** devices.update_all at the master: it updates itself first while it has an update, else the machines behind it, this one too. */
     askMaster: () => Promise<void>;
     windowOpen: () => boolean;
+    /** A version's release page, '' when this build has no repo. */
+    page: (version: string) => string;
     now?: () => number;
     /** The release whose install restarts this app, kept across the restart: its start says it was updated. */
     kept?: { read: () => string; write: (version: string) => void };
@@ -92,15 +94,14 @@ export class Follow {
     const now = ask.install === 'now' || (ask.install === 'idle' && !this.o.windowOpen()) || (!!this.goal && ask.version === this.goal);
     if (behind && now) return this.installMaster(ask.version);
     if (this.goal) return this.showGoal();
-    const newer = above(ask.newer, current) ? ask.newer : '';
-    const offer = behind ? ask.version : newer;
+    const offer = above(ask.newer, current) ? ask.newer : behind ? ask.version : ''; // what press() goes to
     if (!offer) {
       if (this.offering()) flow.idle();
       return;
     }
     if (this.offering() && flow.view.version === offer) return;
     if (flow.view.phase === 'preparing' || flow.view.phase === 'failed') return;
-    flow.ready({ version: offer, restart: () => void this.press() });
+    flow.ready({ version: offer, page: this.o.page(offer), restart: () => void this.press() });
   }
 
   /** A person's Update here: the master updates first, and this Mac installs its version once it runs it. */
