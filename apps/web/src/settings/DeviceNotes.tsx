@@ -1,6 +1,7 @@
 // What stops agents on a device, on its page: one row a reason, with the agents it stops and the button that clears it.
 import { passesByItself } from '@handline/app-core/devices';
 import { useNameOf } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import { ChevronDown, ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
@@ -8,6 +9,7 @@ import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { ConnectGithubButton } from '#src/usage/GithubAccount.tsx';
 import { MachineLogin } from '#src/usage/MachineLogin.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 
@@ -65,6 +67,7 @@ function toolToInstall(b: Blocker, row: DeviceRow): string | null {
 
 /** What clears a reason from here; nothing for one that is cleared on the machine itself or passes by itself. */
 function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
+  const me = useMe();
   const tool = toolToInstall(b, row);
   const cluster = useCluster();
   switch (b.kind) {
@@ -117,6 +120,8 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
           />
         )
       );
+    case 'push':
+      return row.mine && row.node && b.connect_github === me && <ConnectGithubButton machine={row.node.id} />;
     default:
       return null;
   }
