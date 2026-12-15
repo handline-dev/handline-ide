@@ -307,6 +307,7 @@ func ForgetResume(q Q, agent string) error {
 }
 
 // ClearClosed clears the closed mark: a session runs again, a new process, told its queue afresh unless a tell was recorded after the close.
+// A handoff's note wait ends with it: the new session was not asked, and a trigger that still holds fires again.
 func ClearClosed(q Q, agent string) error {
 	var closed sql.NullInt64
 	err := q.QueryRow("SELECT closed_at FROM agent_state WHERE agent = ?", agent).Scan(&closed)
@@ -321,6 +322,9 @@ func ClearClosed(q Q, agent string) error {
 		if err := ForgetTold(q, agent); err != nil {
 			return err
 		}
+	}
+	if err := ClearNoteWait(q, agent); err != nil {
+		return err
 	}
 	_, err = q.Exec("UPDATE agent_state SET closed_at = NULL, resume_session = NULL, updated = ? WHERE agent = ?", Now(), agent)
 	return err
