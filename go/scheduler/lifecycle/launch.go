@@ -126,7 +126,8 @@ type LaunchPorts struct {
 	Routing func() *team.Team
 	// PaneAgent is the agent the daemon stamped the pane with ("" for a pane it did not open for an agent); nil: no pane is stamped.
 	PaneAgent func(handle string) string
-	Warn      func(string)
+	// Warn is told why something about the agent's launch could not be read or made; nil drops it.
+	Warn func(agent, why string)
 	// OwnLogins is whether each account may start on this machine by its login, as last looked at: StartsOn is asked of every agent at
 	// once, and a login is a program run to read. nil, or a nil answer, asks each now, as a launch does.
 	OwnLogins func() map[string]bool
@@ -201,9 +202,9 @@ func (l *Launcher) Placing() func() {
 	return l.placeMu.Unlock
 }
 
-func (l *Launcher) warn(format string, a ...any) {
+func (l *Launcher) warn(agent, format string, a ...any) {
 	if l.Ports.Warn != nil {
-		l.Ports.Warn(fmt.Sprintf(format, a...))
+		l.Ports.Warn(agent, fmt.Sprintf(format, a...))
 	}
 }
 
@@ -354,7 +355,7 @@ func (l *Launcher) accountsRule(agent string) ([]string, *team.KeptRule) {
 func (l *Launcher) modelRefused(agent string) (map[string]bool, string) {
 	accts, why, err := team.RefusedAccounts(l.Q, l.Roster, agent)
 	if err != nil {
-		l.warn("model refusals: not read for %s: %v", agent, err)
+		l.warn(agent, "model refusals not read: %v", err)
 	}
 	return accts, why
 }
@@ -364,7 +365,7 @@ func (l *Launcher) modelRefused(agent string) (map[string]bool, string) {
 func (l *Launcher) othersAccounts(agent string) map[string]bool {
 	accts, err := team.OthersAccounts(l.Q, agent)
 	if err != nil {
-		l.warn("account owners: not read for %s, so it starts on none: %v", agent, err)
+		l.warn(agent, "account owners not read, so it starts on none: %v", err)
 		accts = map[string]bool{}
 		for _, a := range paths.ListAccounts(l.Home) {
 			accts[a] = true
@@ -401,7 +402,7 @@ func (l *Launcher) leftOut(agent, acct string) string {
 func (l *Launcher) rule(q db.Q, agent, key string) (*team.KeptRule, string) {
 	rules, ws, err := team.AgentRules(q, agent)
 	if err != nil {
-		l.warn("kept rules: not read for %s: %v", agent, err)
+		l.warn(agent, "kept rules not read: %v", err)
 		return nil, ""
 	}
 	for _, r := range rules {
@@ -857,7 +858,7 @@ func (l *Launcher) workspaceWait(q db.Q, agent, left string) *WakeWait {
 	}
 	members, err := team.WorkspaceAgents(q, agent)
 	if err != nil {
-		l.warn("agent_cap: members of %s not read: %v", ws, err)
+		l.warn(agent, "agent_cap: members of %s not read: %v", ws, err)
 		return nil
 	}
 	busy := 0
@@ -1989,7 +1990,7 @@ func (l *Launcher) SandboxAllowWrite(agent string) []string {
 func (l *Launcher) SandboxCacheDir(agent string) string {
 	d := paths.CacheDir(l.Home, agent)
 	if err := os.MkdirAll(d, 0o755); err != nil {
-		l.warn("%s: cannot make its cache folder %s: %v", agent, d, err)
+		l.warn(agent, "cannot make its cache folder %s: %v", d, err)
 	}
 	return d
 }

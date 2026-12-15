@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -95,6 +96,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			lc.Env.Typeable = p.typeable
 		}
 	}
+	var warned sync.Map // the [agent, why] already logged: a launch is tried again at every tick
 	launcher := &lifecycle.Launcher{Q: q, Home: home, Roster: roster, Tokens: sessiontoken.New(home), Now: cfg.Now, FounderTyped: founderTyped, Ports: lifecycle.LaunchPorts{
 		Usage:          &lifecycle.UsageAdapter{Env: uenv, Q: q},
 		Accounts:       accounts,
@@ -128,6 +130,15 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			return h
 		},
 		Routing: routing,
+		Warn: func(agent, why string) {
+			if _, told := warned.LoadOrStore([2]string{agent, why}, true); !told {
+				name := agent
+				if ws, n, err := paths.AgentNamed(q, agent); err == nil && n != "" {
+					name = ws + "/" + n
+				}
+				cfg.Log("  launch of %s: %s", name, why)
+			}
+		},
 	}}
 	launchPort := lifecycle.LaunchPort{L: launcher}
 	ho := &handoff.Env{DB: q, Home: home, Heads: lc.Env, Now: cfg.Now,
