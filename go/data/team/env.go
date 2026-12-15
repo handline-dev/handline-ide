@@ -10,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // An environment variable a person sets for agents is the setting env.<NAME>, kept at the cluster, a workspace or an agent as a row of
@@ -55,6 +56,14 @@ func AgentWorkspace(q db.Q, agent string) (int64, bool, error) {
 	return ws, err == nil, err
 }
 
+// EnvTarget is the target that keeps the variables and secrets of target at scope: a seat's are its agent's, any other's its own.
+func EnvTarget(q db.Q, scope, target string) (string, error) {
+	if scope != envAgent {
+		return target, nil
+	}
+	return paths.KnowsAs(q, target)
+}
+
 // EnvAt is each variable with a value of its own at scope and target, by name.
 func EnvAt(q db.Q, scope, target string) (map[string]string, error) {
 	rows, err := q.Query("SELECT name, value FROM env_values WHERE scope = ? AND target = ?", scope, target)
@@ -75,22 +84,30 @@ func EnvAt(q db.Q, scope, target string) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// SetEnv keeps value as the variable's at scope and target; nil takes this scope's value away.
+// SetEnv keeps value as the variable's at scope and target (EnvTarget); nil takes this scope's value away.
 func SetEnv(q db.Q, scope, target, name string, value *string) error {
 	if !EnvNameOK(name) {
 		return fmt.Errorf("%q is not a variable a person may set", name)
+	}
+	target, err := EnvTarget(q, scope, target)
+	if err != nil {
+		return err
 	}
 	if value == nil {
 		_, err := q.Exec("DELETE FROM env_values WHERE scope = ? AND target = ? AND name = ?", scope, target, name)
 		return err
 	}
-	_, err := q.Exec("INSERT INTO env_values(scope, target, name, value) VALUES(?, ?, ?, ?) "+
+	_, err = q.Exec("INSERT INTO env_values(scope, target, name, value) VALUES(?, ?, ?, ?) "+
 		"ON CONFLICT(scope, target, name) DO UPDATE SET value = excluded.value", scope, target, name, *value)
 	return err
 }
 
-// EnvLayers are the variables at the cluster, agent's workspace and agent, widest first.
+// EnvLayers are the variables at the cluster, agent's workspace and agent (EnvTarget), widest first.
 func EnvLayers(q db.Q, agent string) ([]map[string]string, error) {
+	agent, err := EnvTarget(q, envAgent, agent)
+	if err != nil {
+		return nil, err
+	}
 	targets := [][2]string{{envCluster, ""}}
 	ws, ok, err := AgentWorkspace(q, agent)
 	if err != nil {

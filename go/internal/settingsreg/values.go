@@ -245,7 +245,11 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 	case scope == Device:
 		a.appValue(&it)
 	}
-	if c, ok := a.changes[[3]string{scope, target, d.Key}]; ok {
+	if err != nil {
+		return it, err
+	}
+	kept, err := changeTarget(a.s.DB, scope, target, d.Key)
+	if c, ok := a.changes[[3]string{scope, kept, d.Key}]; ok {
 		it.ChangedBy, it.ChangedAt = c.by, c.at
 	}
 	return it, err
@@ -606,9 +610,21 @@ func changes(q db.Q) (map[[3]string]change, error) {
 	return out, rows.Err()
 }
 
+// changeTarget is the target key's last change is recorded at: a variable's is where its value is kept.
+func changeTarget(q db.Q, scope, target, key string) (string, error) {
+	if team.EnvName(key) == "" {
+		return target, nil
+	}
+	return team.EnvTarget(q, scope, target)
+}
+
 // Record keeps who changed key at scope and target, and when.
 func Record(q db.Q, scope, target, key, by string, now int64) error {
-	_, err := q.Exec("INSERT INTO setting_changes(scope, target, key, changed_by, changed_at) VALUES(?, ?, ?, ?, ?) "+
+	target, err := changeTarget(q, scope, target, key)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec("INSERT INTO setting_changes(scope, target, key, changed_by, changed_at) VALUES(?, ?, ?, ?, ?) "+
 		"ON CONFLICT(scope, target, key) DO UPDATE SET changed_by = excluded.changed_by, changed_at = excluded.changed_at",
 		scope, target, key, by, now)
 	return err
