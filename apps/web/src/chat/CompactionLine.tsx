@@ -1,7 +1,7 @@
 import { Unfold } from '#src/ui/Grow.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { ChevronRight, Clock, FileText } from 'lucide-react';
+import { ChevronRight, Clock, FileText, History } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -94,7 +94,7 @@ export function CompactionLine({
       ),
     );
   const opens = resumed ? changes.length > 0 || note !== undefined : !!handoff;
-  return <SessionLine at={at} why={label} {...(opens ? { onOpen: open } : {})} />;
+  return <SessionLine at={at} icon={<History size={12} />} why={label} {...(opens ? { onOpen: open } : {})} />;
 }
 
 const FIRST = 8;
