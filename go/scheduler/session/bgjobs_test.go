@@ -81,6 +81,15 @@ func TestRunningListsTheJobsWithNoExitLine(t *testing.T) {
 		t.Errorf("last two: %v", last)
 	}
 
+	// A compaction goes on with the session and its jobs.
+	f.now++
+	if _, err := f.DB.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'worker', 'SessionStart', '{"source":"compact"}')`, f.now); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := f.RunningJobs("worker", 0); len(after) != 3 {
+		t.Errorf("after a compaction: %v", after)
+	}
+
 	// The footer showing none ends everything recorded before it.
 	f.now++
 	f.event("worker", "background_work_ended")

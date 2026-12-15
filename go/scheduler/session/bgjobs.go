@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/kit/jsontext"
 )
 
@@ -112,7 +113,10 @@ type BgJob struct {
 
 // RunningJobs is the recorded jobs still going, oldest first; with count above zero, only the last count of them.
 func (e *Env) RunningJobs(agent string, count int) ([]BgJob, error) {
-	since := max(e.LastEventTS(agent, "background_work_ended"), e.LastEventTS(agent, "SessionStart"))
+	since, err := workrows.BgJobsSince(e.DB, agent)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := e.DB.Query("SELECT ts, payload FROM events WHERE agent = ? AND kind = ? AND ts >= ? ORDER BY id", agent, BackgroundKind, since)
 	if err != nil {
 		return nil, err

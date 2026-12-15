@@ -114,6 +114,10 @@ func TestANewSessionEndsTheStretch(t *testing.T) {
 	w.telling.accept = true
 	w.event("a", "Stop", "")
 	w.Ask("a", "close")
+	w.event("a", "SessionStart", `{"source":"compact"}`)
+	if _, _, ok := w.asked("a"); !ok {
+		t.Error("a compaction, the same session, ended the stretch")
+	}
 	w.event("a", "SessionStart", "")
 	if _, _, ok := w.asked("a"); ok {
 		t.Error("the stretch outlived its session")

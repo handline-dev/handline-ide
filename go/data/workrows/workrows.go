@@ -130,3 +130,12 @@ func FirstSessionStart(q db.Q, agent string, since int64) (source, session strin
 	}
 	return src.String, sess.String, true, nil
 }
+
+// BgJobsSince is from when agent's recorded background jobs may still run: its last session start, or the last time its background work
+// was seen over, 0 for neither. A compaction's SessionStart is the same session, whose jobs go on.
+func BgJobsSince(q db.Q, agent string) (int64, error) {
+	var at sql.NullInt64
+	err := q.QueryRow("SELECT MAX(ts) FROM events WHERE agent = ? AND kind IN ('background_work_ended', 'SessionStart') "+
+		"AND NOT (kind = 'SessionStart' AND COALESCE(json_extract(payload, '$.source'), '') = 'compact')", agent).Scan(&at)
+	return at.Int64, err
+}

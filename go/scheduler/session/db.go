@@ -31,9 +31,3 @@ func (e *Env) AddEvent(agent, kind string, payload map[string]any) error {
 	_, err := db.AddEventAt(e.DB, e.now(), agent, kind, kv...)
 	return err
 }
-
-// LastEventTS is when the agent last had an event of this kind, 0 when never.
-func (e *Env) LastEventTS(agent, kind string) int64 {
-	ts, _, _ := db.LastEventTS(e.DB, agent, kind)
-	return ts
-}

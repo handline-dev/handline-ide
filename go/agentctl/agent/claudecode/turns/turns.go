@@ -224,6 +224,9 @@ func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int
 	}
 	tr.ended = event == "SessionEnd" // any other hook is a session speaking
 	tr.live = false                  // its hooks reach this tracker: the session is watched here
+	if event == "SessionStart" && raw["source"] == "compact" && tr.state == Working {
+		return // the turn goes on after the compaction, in the same session and transcript
+	}
 	switch event {
 	case "SessionStart", "SessionEnd":
 		tr.stopWatch()

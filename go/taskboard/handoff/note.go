@@ -179,7 +179,8 @@ func (e *Env) Asked(agent string) (when int64, prompts int, ok bool, err error) 
 		return 0, 0, false, err
 	}
 	var one int
-	switch err := e.DB.QueryRow("SELECT 1 FROM events WHERE agent = ? AND kind = 'SessionStart' AND id > ? LIMIT 1", agent, eventID).Scan(&one); {
+	switch err := e.DB.QueryRow("SELECT 1 FROM events WHERE agent = ? AND kind = 'SessionStart' AND id > ? "+
+		"AND COALESCE(json_extract(payload, '$.source'), '') != 'compact' LIMIT 1", agent, eventID).Scan(&one); {
 	case err == nil:
 		return 0, 0, false, nil
 	case !isNoRows(err):

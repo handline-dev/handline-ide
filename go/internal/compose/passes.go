@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/internal/reads"
@@ -306,7 +307,7 @@ func (t timeboxPorts) BgJobs(q db.Q, agent string, count int, _ int64) []tick.Bg
 	if count > 0 && len(running) > count {
 		running = running[len(running)-count:]
 	}
-	from, _, _ := db.LastEventOfTS(q, agent, []string{"background_work_ended", "SessionStart"})
+	from, _ := workrows.BgJobsSince(q, agent)
 	var jobs []tick.BgJob
 	for _, r := range running {
 		j := tick.BgJob{Name: r.Name, Words: jobWords(r), ID: r.ID, Type: r.Type}

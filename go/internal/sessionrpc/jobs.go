@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -46,7 +47,7 @@ type shellJob struct {
 // jobs is the work the agent's view lists behind its prompt (AgentView.background, what its chip counts), during a turn too, less the
 // shells no process writes to any more (one stopped, or ended since).
 func (e *Env) jobs(agent string) ([]shellJob, error) {
-	from, _, err := db.LastEventOfTS(e.DB, agent, []string{"background_work_ended", "SessionStart"})
+	from, err := workrows.BgJobsSince(e.DB, agent)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +223,7 @@ func (e *Env) stopJob(c *rpc.Conn, params map[string]any) (any, error) {
 // is left out, as is every job when ps or lsof cannot be read.
 func JobsCPU(q db.Q, agent string, pane int, jobs []RunningJob) map[string]float64 {
 	out := map[string]float64{}
-	from, _, err := db.LastEventOfTS(q, agent, []string{"background_work_ended", "SessionStart"})
+	from, err := workrows.BgJobsSince(q, agent)
 	if pane == 0 || err != nil {
 		return out
 	}

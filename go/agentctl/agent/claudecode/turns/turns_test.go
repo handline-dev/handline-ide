@@ -113,6 +113,36 @@ func TestLinesIsToldEachLineTheTurnAppendsWithItsSession(t *testing.T) {
 	}
 }
 
+// A compaction raises a SessionStart of the same session: the turn under way stays open and its later lines are still told. One between
+// turns opens none.
+func TestACompactionKeepsTheTurn(t *testing.T) {
+	tr, _ := tracker(t)
+	got := make(chan string, 4)
+	tr.Lines = func(_, _ string) func([]byte) { return func(line []byte) { got <- string(line) } }
+	path := transcript(t)
+	compact := map[string]any{"source": "compact", "transcript_path": path, "session_id": "s1"}
+	tr.Hook("amy", "UserPromptSubmit", map[string]any{"transcript_path": path, "session_id": "s1"}, 10)
+	tr.Hook("amy", "SessionStart", compact, 11)
+	tr.Hook("amy", "PostCompact", compact, 11)
+	if ok, known := idle(tr, 0); ok || !known {
+		t.Fatalf("mid-turn after a compaction: idle=%v known=%v", ok, known)
+	}
+	write(t, path, `{"after":1}`)
+	select {
+	case g := <-got:
+		if g != `{"after":1}` {
+			t.Fatalf("told %q", g)
+		}
+	case <-time.After(wait):
+		t.Fatal("a line written after the compaction was not told")
+	}
+	tr.Hook("amy", "Stop", nil, 12)
+	tr.Hook("amy", "SessionStart", compact, 13)
+	if tr.State("amy") == Working {
+		t.Fatal("a compaction between turns opened one")
+	}
+}
+
 func TestEscIsSeenInTheTranscriptAndClosesTheTurn(t *testing.T) {
 	for _, entry := range []string{
 		`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}`,
