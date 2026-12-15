@@ -1,29 +1,32 @@
 import { act, useState } from 'react';
 import { afterEach, expect, it } from 'vitest';
-import { useTasks } from '#src/index.ts';
+import { useTasksById } from '#src/index.ts';
 import { mount, openStore, probe, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
 
-it('the chat cards read keeps its last answer while a new card list is read, so the chat is never hidden again', async () => {
+it('a chat reads only the tasks an older page brings, and keeps the rows it has meanwhile', async () => {
   let release = () => {};
   const stub = stubClient((m, p) => {
     if (m !== 'tasks.list') return {};
     const ids = (p as { ids: number[] }).ids;
     const items = ids.map((id) => ({ id }));
-    return ids.length === 1 ? { items } : new Promise((r) => (release = () => r({ items })));
+    return ids.includes(1) ? { items } : new Promise((r) => (release = () => r({ items })));
   });
   let setIds: (ids: number[]) => void = () => {};
   const cards = probe(() => {
     const [ids, set] = useState([1]);
     setIds = set;
-    return useTasks({ ids }, { keepRows: true });
+    return useTasksById(ids);
   });
   await mount(openStore(stub), cards.node);
-  await until(() => cards.get().data, 'the first read');
+  await until(() => cards.get().ready, 'the first read');
   act(() => setIds([1, 2]));
-  await until(() => stub.calls.filter((c) => c.method === 'tasks.list').length === 2, 'the second read');
-  expect(cards.get().data?.items).toHaveLength(1);
+  const reads = () => stub.calls.filter((c) => c.method === 'tasks.list');
+  await until(() => reads().length === 2, 'the second read');
+  expect(reads()[1].params).toEqual({ ids: [2] });
+  expect(cards.get()).toEqual({ items: [{ id: 1 }], ready: false });
   act(() => release());
-  await until(() => cards.get().data?.items.length === 2, 'the new answer');
+  await until(() => cards.get().ready, 'the new answer');
+  expect(cards.get().items).toHaveLength(2);
 });

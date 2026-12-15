@@ -7,9 +7,11 @@ export {
   commentLine,
   drawsNothing,
   dropFirstSession,
+  keepRecordNames,
   knownUpTo,
   noMessageYet,
   onePerTask,
+  placesOf,
   scheduledText,
   taskRuns,
 } from '#src/chat-runs.ts';

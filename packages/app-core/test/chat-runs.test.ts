@@ -7,7 +7,9 @@ import {
   dropFirstSession,
   noMessageYet,
   knownUpTo,
+  keepRecordNames,
   onePerTask,
+  placesOf,
   scheduledText,
   taskRuns,
   type TaskCard,
@@ -145,6 +147,47 @@ test('each task shows once, in the first card it came up in, with all its change
   assert.deepEqual(
     (out[0] as { events: TaskEvent[] }).events.map((e) => e.key),
     ['1', '2', '3', '4'],
+  );
+});
+
+test('a task already drawn keeps its card when an older page brings an earlier card of it; tasks only the page has come up there', () => {
+  const ev = (id: string, key: string): TaskEvent => ({ key, kind: 'edit', id, title: id, detail: '' });
+  const drawn = [{ id: 'line' }, { id: 'b', events: [ev('T1', '3'), ev('T2', '4')] }, { id: 'c', events: [ev('T1', '5')] }];
+  const places = placesOf(onePerTask(drawn));
+  const out = onePerTask([{ id: 'a', events: [ev('T1', '1'), ev('T3', '2')] }, ...drawn], places);
+  const keys = (r: object) => ('events' in r ? (r.events as TaskEvent[]).map((e) => e.key) : null);
+  assert.deepEqual(out.map(keys), [['2'], null, ['3', '4', '5']]);
+  // Drawn again with nothing new, the places are the same object, so the render settles.
+  const now = placesOf(out, places);
+  assert.equal(placesOf(onePerTask([{ id: 'a', events: [ev('T1', '1'), ev('T3', '2')] }, ...drawn], now), now), now);
+  // The event a row began with is gone (a live change gave way to its notice): the first card takes the task again.
+  assert.deepEqual(
+    keys(
+      onePerTask(
+        [
+          { id: 'a', events: [ev('T1', '1')] },
+          { id: 'b', events: [ev('T1', '9')] },
+        ],
+        places,
+      )[0],
+    ),
+    ['1', '9'],
+  );
+});
+
+test('a run of steps keeps the name it was drawn with when an older page joins it at its top', () => {
+  const rec = (...ids: number[]) => ({
+    kind: 'record' as const,
+    id: ids[0],
+    at: at(ids[0]),
+    until: at(ids[0]),
+    items: ids.map((id) => ({ id })),
+    steps: 1,
+  });
+  const places = placesOf([rec(5, 6)]);
+  assert.deepEqual(
+    keepRecordNames([rec(1), rec(3, 4, 5, 6), rec(7)], places).map((r) => r.id),
+    [1, 5, 7],
   );
 });
 

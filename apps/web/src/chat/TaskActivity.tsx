@@ -1,11 +1,11 @@
 import { useMe } from '@handline/app-react';
 import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
 import { commentLine, type TaskEvent } from '@handline/app-core/chat';
 import { usePreview } from '#src/ui/refs.tsx';
-import { useFeed, useNameOf, useTaskMade, useTasks } from '@handline/app-data';
+import { useFeed, useNameOf, useTaskMade } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
 import { clock } from '#src/format/time.ts';
@@ -14,18 +14,17 @@ import { taskOfId } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
 /** Every card's tasks in a chat, read in one call before its rows draw (useChatRows), so a card draws with its state at once. */
-export const ChatTasks = createContext<readonly Task[] | null>(null);
+export const ChatTasks = createContext<readonly Task[]>([]);
 
 /** One task the card touched, with its changes, oldest first. */
 type Touched = { id: string; events: TaskEvent[] };
 
 /** An agent's task changes in one card: one row per task, where it stands now; a task changed again changes its row in place. */
 export function TaskActivity({ events }: { events: TaskEvent[] }) {
-  // Each task's state now, kept current by the tasks feed.
-  const ids = [...new Set(events.map((e) => Number(e.id.slice(1))))];
-  const read = useContext(ChatTasks);
-  const own = useTasks({ ids }, { enabled: ids.length > 0 && !read }).data?.items ?? [];
-  const now = new Map([...own, ...(read ?? [])].map((t) => [`T${t.id}`, t]));
+  const now = new Map(useContext(ChatTasks).map((t) => [`T${t.id}`, t]));
+  const ids = [...new Set(events.map((e) => e.id))].join();
+  const [drawn, setDrawn] = useState({ ids, before: ids });
+  if (drawn.ids !== ids) setDrawn({ ids, before: drawn.ids });
   if (!events.length) return null;
   // In the order the tasks first came up, so a row stays where it is.
   const byTask = new Map<string, Touched>();
@@ -35,12 +34,15 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
     byTask.set(e.id, t);
   }
   const touched = [...byTask.values()];
+  // Rows an older page adds sit above one already drawn: they just show. A new one below them opens.
+  const before = new Set(drawn.before.split(','));
+  const last = touched.map((t) => before.has(t.id)).lastIndexOf(true);
   return (
     <div className="mb-2 flex w-full min-w-0 flex-col items-start">
       <div style={{ maxWidth: 'min(100%, 37.5rem)' }} className="overflow-hidden rounded-lg border border-border bg-bg text-sm">
         <AnimatePresence initial={false}>
           {touched.map((t, i) => (
-            <Row key={t.id} t={t} task={now.get(t.id)} ruled={i > 0} />
+            <Row key={t.id} t={t} task={now.get(t.id)} ruled={i > 0} opens={i > last} />
           ))}
         </AnimatePresence>
       </div>
@@ -48,7 +50,7 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
   );
 }
 
-function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
+function Row({ t, task, ruled, opens }: { t: Touched; task?: Task; ruled: boolean; opens: boolean }) {
   const me = useMe();
   const s = task ? look(task, me) : null;
   const last = t.events.at(-1)!;
@@ -75,8 +77,8 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
   const ats = t.events.flatMap((e) => (e.at ? [e.at] : []));
   return (
     <motion.div
-      // A row that comes in opens from no height, so the card grows to it.
-      initial={{ opacity: 0, height: 0 }}
+      // A new row opens from no height, so the card grows to it.
+      initial={opens ? { opacity: 0, height: 0 } : false}
       animate={{ opacity: 1, height: 'auto' }}
       exit={{ opacity: 0, height: 0 }}
       transition={spring}
