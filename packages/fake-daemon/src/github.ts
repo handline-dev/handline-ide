@@ -1,4 +1,4 @@
-// A person's own GitHub (github.list, github.connect, github.connect_cancel): the device login ends by itself, connected as the caller.
+// A person's own GitHub (github.list, github.connect, github.connect_cancel, github.disconnect): the device login ends by itself, connected as the caller.
 import type { Topic } from '@handline/contract';
 import { DEVICE_CODE } from '#src/accounts.ts';
 import { Failure, refused } from '#src/errors.ts';
@@ -37,6 +37,17 @@ export class FakeGithub {
         const l = this.logins.get(caller);
         if (l?.login_id === id && l.state === 'waiting') this.move(caller, { ...l, state: 'cancelled' });
         return ok('Cancelled.');
+      }
+      case 'github.disconnect': {
+        const name = String(p.login);
+        const at = this.connections.filter((c) => c.login === name && c.machine === p.machine);
+        if (!at.length) throw new Failure('not_found', `${name} is not connected there`, { what: 'login', name });
+        if (!at.some((c) => c.person === caller)) throw refused({ gate: 'role', reason: "this GitHub connection is another person's" });
+        this.connections = this.connections.filter((c) => c.person !== caller || c.login !== name || c.machine !== p.machine);
+        const l = this.logins.get(caller);
+        if (l?.state === 'waiting' && l.machine === p.machine) this.logins.set(caller, { ...l, state: 'cancelled' });
+        this.host.emit('people', 'people.changed', {});
+        return ok('Disconnected.');
       }
       default:
         return null;

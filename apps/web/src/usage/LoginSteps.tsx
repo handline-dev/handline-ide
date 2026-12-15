@@ -2,6 +2,7 @@
 import { useAccounts, useGithub, useWrite, why } from '@handline/app-data';
 import { Check, ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
@@ -101,7 +102,12 @@ function GithubSteps({ title, started, close }: { title: string; started: Starte
 }
 
 function Shown({ code }: { code: string }) {
-  return <output className="block select-all font-mono text-lg tracking-widest text-fg">{code}</output>;
+  return (
+    <div className="flex items-center gap-2">
+      <output className="select-all font-mono text-lg tracking-widest text-fg">{code}</output>
+      <CopyButton text={code} name="the code" />
+    </div>
+  );
 }
 
 /** A code shown here is typed on the page, so Add account only waits, busy, for that login to end. */

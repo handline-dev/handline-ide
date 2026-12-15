@@ -1,7 +1,11 @@
 // The person's own GitHub in Settings > Accounts: Add account's GitHub choice, and its row once connected.
 import { useGithub, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
+import { Trash2 } from 'lucide-react';
+import { MachinesOf, useMachines } from '#src/connection/PlaceWord.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
+import { Button } from '#src/ui/Button.tsx';
+import { confirm } from '#src/ui/modal.tsx';
 import { openGithubSteps } from '#src/usage/LoginSteps.tsx';
 
 /** Starts the person's GitHub login and opens its page and code in the steps dialog. One left waiting (its dialog went with a closed
@@ -21,17 +25,36 @@ export function useConnectGithub() {
   return { start, busy: connect.isPending || cancel.isPending };
 }
 
-/** A row for each GitHub login of theirs: one connected on several devices is one row. */
+/** A row for each GitHub connection of theirs, one a device. */
 export function GithubRows() {
   const me = useMe();
-  const mine = new Map((useGithub().data?.connections ?? []).filter((c) => c.person === me).map((c) => [c.login, c]));
-  return [...mine.values()].map((c) => (
-    <section key={c.login} className="flex items-center gap-3 border-b border-border p-4 pl-11">
+  const machines = useMachines();
+  const disconnect = useWrite('github.disconnect');
+  const mine = (useGithub().data?.connections ?? []).filter((c) => c.person === me);
+  const remove = ({ login, machine }: { login: string; machine: string }) =>
+    void confirm({
+      title: `Remove ${login} on ${machines.name(machine)}?`,
+      confirmText: 'Remove',
+      danger: true,
+      icon: <Trash2 />,
+      run: () => disconnect.mutateAsync({ login, machine }),
+    });
+  return mine.map((c) => (
+    <section key={`${c.machine} ${c.login}`} className="flex items-center gap-3 border-b border-border p-4 pl-11">
       <span className="size-4 shrink-0 text-muted">
         <GitHubMark />
       </span>
-      <span className="truncate text-sm text-fg">{c.login}</span>
-      {c.name && <span className="truncate text-sm text-muted">{c.name}</span>}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="flex gap-3">
+          <span className="truncate text-sm text-fg">{c.login}</span>
+          {c.name && <span className="truncate text-sm text-muted">{c.name}</span>}
+        </span>
+        <MachinesOf ids={[c.machine]} lead="Logged in on" />
+      </div>
+      <Button variant="ghost" className="text-danger" onClick={() => remove(c)}>
+        <Trash2 size={13} />
+        Remove
+      </Button>
     </section>
   ));
 }

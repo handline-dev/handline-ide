@@ -14,11 +14,11 @@ export function Actions({ text, onQuote }: { text: string; onQuote: (text: strin
   );
 }
 
-/** Copies `text`; a check stands in for the icon for a moment to show it took. */
-export function CopyButton({ text }: { text: string }) {
+/** Copies `text`, `name` in a failure's words; a check stands in for the icon for a moment to show it took. */
+export function CopyButton({ text, name = 'the message' }: { text: string; name?: string }) {
   const { copied: done, copy } = useCopy();
   return (
-    <IconButton className="size-6!" label={done ? 'Copied' : 'Copy'} onClick={() => copy(text, 'the message')}>
+    <IconButton className="size-6!" label={done ? 'Copied' : 'Copy'} onClick={() => copy(text, name)}>
       {done ? <Check size={14} className="text-success" /> : <Copy size={14} />}
     </IconButton>
   );

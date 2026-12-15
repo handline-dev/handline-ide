@@ -129,11 +129,14 @@ function settingOrLook({ d, method, p }: Call): { value: unknown } | null {
 }
 
 const githubs = new WeakMap<ModuleHost, FakeGithub>();
-function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
-  if (!method.startsWith('github.')) return null;
+export function githubOf(d: ModuleHost): FakeGithub {
   let g = githubs.get(d);
   if (!g) githubs.set(d, (g = new FakeGithub(d)));
-  return { value: g.call(method, p, { caller: c.caller.key, ok }) };
+  return g;
+}
+function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (!method.startsWith('github.')) return null;
+  return { value: githubOf(d).call(method, p, { caller: c.caller.key, ok }) };
 }
 
 const AREAS: Area[] = [

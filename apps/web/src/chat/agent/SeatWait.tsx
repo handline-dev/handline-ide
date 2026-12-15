@@ -11,7 +11,18 @@ export type SeatWaitWord = NonNullable<AgentView['seat_wait']>;
 
 export function SeatWait({ agent, wait }: { agent: AgentView; wait: SeatWaitWord }) {
   if (wait === 'no_account') return <AddSeatAccount agent={agent} />;
-  const [Icon, label] = wait === 'machine_off' ? [PowerOff, 'Device off'] : [Ban, 'Your accounts not allowed here'];
+  return <SeatHeld agent={agent} wait={wait} />;
+}
+
+/** A wait the person cannot end here: the workspace's device takes no session (off, offline, on another version, without the tool), or its
+ * accounts rule leaves out every account of theirs. */
+function SeatHeld({ agent, wait }: { agent: AgentView; wait: Exclude<SeatWaitWord, 'no_account'> }) {
+  const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === agent.workspace);
+  const device = useRead('node.status', {}).data?.nodes.find((n) => n.id === ws?.machine);
+  const [Icon, label] =
+    wait === 'machine_off'
+      ? [PowerOff, `${device?.name ?? 'Device'} unavailable`]
+      : [Ban, `Your accounts not allowed ${ws ? `in ${ws.name}` : 'here'}`];
   return (
     <div role="status" className="my-3 flex items-center justify-center gap-2 rounded-lg border border-border py-3 text-sm text-muted">
       <Icon size={16} />
