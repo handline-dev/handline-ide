@@ -51,9 +51,12 @@ export function createWindow({
   const tellWake = () => w.webContents.send(CHANNELS.wake);
   powerMonitor.on('resume', tellWake);
   w.on('closed', () => powerMonitor.off('resume', tellWake));
-  w.once('ready-to-show', onReady);
-  if (frame?.maximized) w.maximize();
-  if (frame?.fullScreen) w.setFullScreen(true);
+  // Maximize and full screen come after the window shows at its spot, so macOS applies them on that display, not the main one.
+  w.once('ready-to-show', () => {
+    onReady();
+    if (frame?.maximized) w.maximize();
+    if (frame?.fullScreen) w.setFullScreen(true);
+  });
   confine(w.webContents, origin);
   return w;
 }
