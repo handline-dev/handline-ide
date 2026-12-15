@@ -1,4 +1,5 @@
 import { Download } from '#src/Download.tsx';
+import { Film } from '#src/Film.tsx';
 import { sourceUrl } from '#src/release.ts';
 
 const familiar = [
@@ -38,6 +39,7 @@ export function App() {
       </p>
       <p className="lead">Handline runs your agents as a company: they do the work and remember how you want it done.</p>
       <Download />
+      <Film />
       <List title="Does this sound familiar?" items={familiar} />
       <List title="What Handline does" items={does} />
       <footer>
