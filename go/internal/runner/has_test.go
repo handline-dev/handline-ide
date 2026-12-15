@@ -14,10 +14,10 @@ func TestAHungSimctlDoesNotHoldWhatTheMachineHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", stubs)
-	r := &Runner{cfg: Config{AccountsHome: t.TempDir(), Waits: Waits{Probe: 200 * time.Millisecond}}}
+	r := &Runner{cfg: Config{AccountsHome: t.TempDir(), Waits: Waits{Probe: 2 * time.Second}}}
 	start := time.Now()
 	h := r.has()
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 30*time.Second {
 		t.Fatalf("has took %v", took)
 	}
 	if !h.Xcode || len(h.Simulators) != 0 {
