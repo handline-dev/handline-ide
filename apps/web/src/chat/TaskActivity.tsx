@@ -2,10 +2,9 @@ import { useMe } from '@handline/app-react';
 import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createContext, useContext, useState } from 'react';
-import type { HistoryRow, Task } from '@handline/client';
-import { commentLine, type TaskEvent } from '@handline/app-core/chat';
+import type { Task } from '@handline/client';
+import type { TaskEvent } from '@handline/app-core/chat';
 import { usePreview } from '#src/ui/refs.tsx';
-import { useFeed, useNameOf, useTaskMade } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
 import { clock } from '#src/format/time.ts';
@@ -13,7 +12,7 @@ import { Ago } from '#src/ui/Ago.tsx';
 import { taskOfId } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
-/** Every card's tasks in a chat, read in one call before its rows draw (useChatRows), so a card draws with its state at once. */
+/** Every card's tasks in a chat, read with its lines (chat.page), so a card draws with its state at once. */
 export const ChatTasks = createContext<readonly Task[]>([]);
 
 /** One task the card touched, with its changes, oldest first. */
@@ -116,71 +115,4 @@ function Row({ t, task, ruled, opens }: { t: Touched; task?: Task; ruled: boolea
       </button>
     </motion.div>
   );
-}
-
-/** One task change, read from its history row: what kind of change, and the line under its title. */
-function fromRow({
-  task,
-  title,
-  rows,
-  nameOf,
-}: {
-  task: number;
-  title: string;
-  rows: HistoryRow[];
-  nameOf: (key: string) => string;
-}): TaskEvent | null {
-  const id = `T${task}`;
-  const key = `${task}:${rows[0].at}`;
-  const at = rows[0].at;
-  const state = rows.find((r) => r.field === 'state');
-  if (state?.was === '' || rows.some((r) => r.field === 'title' && r.was === ''))
-    return {
-      key,
-      at,
-      kind: 'add',
-      id,
-      title,
-      to: assignee(rows),
-      detail: assignee(rows) ? `Opened and assigned to ${nameOf(assignee(rows)!)}` : 'Opened',
-    };
-  if (state?.now === 'done') return { key, at, kind: 'done', id, title, detail: 'Done', before: state.was, after: 'done' };
-  if (state?.now === 'discarded') return { key, at, kind: 'discard', id, title, detail: 'Discarded' };
-  const who = rows.find((r) => r.field === 'assignee');
-  if (who)
-    return {
-      key,
-      at,
-      kind: 'handoff',
-      id,
-      title,
-      to: who.now,
-      detail: `Handed to ${nameOf(who.now)}`,
-      before: who.was || 'nobody',
-      after: who.now,
-    };
-  const r = rows[0];
-  if (r.field === 'blocked_by')
-    return { key, at, kind: 'edit', id, title, detail: r.now ? `Waits on ${r.now}` : `No longer waits on ${r.was}` };
-  if (r.field === 'comment') return { key, at, kind: 'comment', id, title, detail: commentLine(r.now), comment: r.comment };
-  if (r.field === 'body') return { key, at, kind: 'edit', id, title, detail: 'Brief edited' };
-  if (r.field === 'state') return { key, at, kind: 'edit', id, title, detail: `Moved to ${r.now}` };
-  return {
-    key,
-    at,
-    kind: 'edit',
-    id,
-    title,
-    detail: r.field === 'title' ? 'Renamed' : `Changed ${r.field}`,
-    before: r.was || '—',
-    after: r.now || '—',
-  };
-}
-const assignee = (rows: HistoryRow[]) => rows.find((r) => r.field === 'assignee')?.now;
-
-/** The task changes `agent` makes from now on: each task.changed is matched to its newest history row, and kept when the agent made it. */
-export function useTaskActivity(agent: string): TaskEvent[] {
-  useFeed('tasks');
-  const nameOf = useNameOf();
-  return useTaskMade(agent, (t, now) => fromRow({ task: t.id, title: t.title, rows: now, nameOf }));
 }

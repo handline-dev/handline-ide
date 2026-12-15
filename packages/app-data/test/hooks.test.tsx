@@ -132,8 +132,10 @@ describe('a read', () => {
     daemon.knobs.latency(0);
     const before = p.get().items.length;
     daemon.chat.seedItem(ARCH, { kind: 'reply', text: 'late' });
-    daemon.emit('chat', 'chat.transcript', { agent: ARCH, data: { id: 99, at: 't', kind: 'reply', text: 'late' } });
-    await until(() => p.get().items.length === before + 1, 'the transcript event');
+    daemon.emit('chat', 'chat.line', { agent: ARCH, data: { item: { id: 99, at: 't', kind: 'reply', text: 'late' } } });
+    await until(() => p.get().items.length === before + 1, 'the line event');
+    daemon.emit('chat', 'chat.line_removed', { agent: ARCH, data: { item: 99 } });
+    await until(() => p.get().items.length === before, 'the removed line');
     daemon.emit('chat', 'chat.working', { agent: ARCH, data: { turn_running: true, line: 'Thinking', since: 't' } });
     await until(() => p.get().working.turn_running, 'the working line');
   });
@@ -145,32 +147,28 @@ describe('older chat pages', () => {
     for (let n = 0; n < 40; n++) c.daemon.chat.seed(ARCH, { from: 'human', to: ARCH, body: `m${n}` });
     return c;
   };
-  it('page from the daemon ids, past a send not numbered yet', async () => {
+  it('asks the older page with the word the newest page gave', async () => {
     const { store, client } = await longChat();
-    const call = client.call.bind(client);
-    const spy = vi.spyOn(client, 'call').mockImplementation(async (method: string, params: Record<string, unknown>) => {
-      const r = (await call(method as never, params as never)) as { messages?: { id: number; state?: string }[] };
-      if (method === 'chat.messages' && params.before === undefined)
-        r.messages = [...r.messages!, { ...r.messages![0], id: -1, state: 'failed' }];
-      return r;
-    });
+    const spy = vi.spyOn(client, 'call');
     const p = probe(() => useChat(ARCH));
     await mount(store, p.node);
     await until(() => p.get().status === 'ready', 'the conversation');
+    const first = (await spy.mock.results.find((_, i) => spy.mock.calls[i][0] === 'chat.page')!.value) as { before: string | null };
+    expect(first.before).toBeTruthy();
     p.get().loadOlder();
     await until(
-      () => spy.mock.calls.some((c) => c[0] === 'chat.messages' && (c[1] as { before?: number }).before !== undefined),
+      () => spy.mock.calls.some((c) => c[0] === 'chat.page' && (c[1] as { before?: string }).before !== undefined),
       'the older page',
     );
-    const older = spy.mock.calls.find((c) => c[0] === 'chat.messages' && (c[1] as { before?: number }).before !== undefined)!;
-    expect((older[1] as { before?: number }).before).toBeGreaterThan(0);
+    const older = spy.mock.calls.find((c) => c[0] === 'chat.page' && (c[1] as { before?: string }).before !== undefined)!;
+    expect((older[1] as { before?: string }).before).toBe(first.before);
   });
 
   it('a failed older page is not asked again by itself', async () => {
     const { store, client } = await longChat();
     const call = client.call.bind(client);
     vi.spyOn(client, 'call').mockImplementation(async (method: string, params: Record<string, unknown>) => {
-      if (method === 'chat.messages' && params.before !== undefined) throw new RpcError('bad_request', 'no');
+      if (method === 'chat.page' && params.before !== undefined) throw new RpcError('bad_request', 'no');
       return call(method as never, params as never);
     });
     const p = probe(() => useChat(ARCH));

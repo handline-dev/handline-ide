@@ -209,18 +209,25 @@ describe('tasks and inbox', () => {
     expect(stale(qk.agents(D))).toBe(false);
     expect(stale(qk.resource(D, 'requests.view'))).toBe(false);
   });
-  it('task.changed leaves Requests to for_you, and reads again only a chat with a message that names the task', () => {
+  it('task.changed leaves Requests to for_you, and a chat that names the task takes its row and its title in place', () => {
     qc.setQueryData(qk.resource(D, 'requests.view'), { turn: [] });
-    const chat = (tasks: number[]) => ({
-      pages: [{ messages: [{ id: 1, tasks: tasks.map((id) => ({ id, title: '' })) }], more: false }],
+    const chat = (id: number) => ({
+      pages: [
+        { messages: [{ id: 1, tasks: [{ id, title: 'old' }] }], items: [], tasks: [{ id, title: 'old', state: 'queued' }], more: false },
+      ],
       pageParams: [undefined],
     });
-    qc.setQueryData(qk.chatMessages(D, 'a'), chat([7]));
-    qc.setQueryData(qk.chatMessages(D, 'b'), chat([8]));
-    apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
+    qc.setQueryData(qk.chatPage(D, 'a'), chat(7));
+    qc.setQueryData(qk.chatPage(D, 'b'), chat(8));
+    apply('task.changed', { ...task(7, 'doing'), title: 'new' }, { topic: 'tasks' });
     expect(stale(qk.resource(D, 'requests.view'))).toBe(false);
-    expect(stale(qk.chatMessages(D, 'a'))).toBe(true);
-    expect(stale(qk.chatMessages(D, 'b'))).toBe(false);
+    const page = (agent: string) =>
+      qc.getQueryData<{ pages: { messages: { tasks: { title: string }[] }[]; tasks: { state: string; title: string }[] }[] }>(
+        qk.chatPage(D, agent),
+      )!.pages[0];
+    expect([page('a').tasks[0].state, page('a').tasks[0].title, page('a').messages[0].tasks[0].title]).toEqual(['doing', 'new', 'new']);
+    expect([page('b').tasks[0].state, page('b').messages[0].tasks[0].title]).toEqual(['queued', 'old']);
+    expect(stale(qk.chatPage(D, 'a'))).toBe(false);
   });
   it('inbox.changed replaces the item in place', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1), item(2)], more: false });
@@ -341,7 +348,7 @@ describe('resume', () => {
     pages: Array.from({ length: n }, () => ({ messages: [], more: true })),
     pageParams: Array.from({ length: n }, (_, i) => i || undefined),
   });
-  const key = (agent: string) => qk.chatMessages(D, agent);
+  const key = (agent: string) => qk.chatPage(D, agent);
   it('drops a chat to its first page unless the person is reading up in it, and reads every query again', () => {
     qc.setQueryData(key('a'), pages(3));
     qc.setQueryData(key('b'), pages(3));
@@ -392,7 +399,6 @@ describe('what a list or a conversation kept beside another kind holds', () => {
 
 describe('an event while an entry it may concern is first read', () => {
   const cases: [string, readonly unknown[], () => void][] = [
-    ['a chat, for a task', qk.chatMessages(D, 'a'), () => apply('task.changed', { id: 7 }, { topic: 'tasks' })],
     ['the accounts, for a login', qk.accounts(D), () => apply('account.changed', { name: 'x', login_state: 'ok' }, { topic: 'accounts' })],
   ];
   for (const [name, queryKey, change] of cases)

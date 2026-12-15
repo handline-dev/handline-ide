@@ -43,7 +43,9 @@ const msg = (id: number, over: object = {}) => ({
   tasks: [],
   ...over,
 });
-const chatSeed: [Key, unknown][] = [[qk.chatMessages(D, 'a'), { pages: [{ messages: [msg(5)], more: false }], pageParams: [undefined] }]];
+const chatSeed: [Key, unknown][] = [
+  [qk.chatPage(D, 'a'), { pages: [{ messages: [msg(5)], items: [], tasks: [], more: false }], pageParams: [undefined] }],
+];
 const task = (id: number, state: string) => ({
   id,
   from: 'founder',
@@ -510,8 +512,8 @@ describe('a command block', () => {
     const stub = stubClient(() => ({ terminal: '%7' }));
     const w = probe(() => ({ open: useWrite('shell.open', 'a'), close: useWrite('shell.close', 'a') }));
     const { qc } = await mount(openStore(stub), w.node);
-    qc.setQueryData(qk.transcript(D, 'a'), { pages: [{ items: [{ id: 7 }], more: false }], pageParams: [undefined] });
-    const run = () => qc.getQueryData<{ pages: { items: { runs?: object[] }[] }[] }>(qk.transcript(D, 'a'))!.pages[0].items[0].runs;
+    qc.setQueryData(qk.chatPage(D, 'a'), { pages: [{ items: [{ id: 7 }], more: false }], pageParams: [undefined] });
+    const run = () => qc.getQueryData<{ pages: { items: { runs?: object[] }[] }[] }>(qk.chatPage(D, 'a'))!.pages[0].items[0].runs;
     await act(() => w.get().open.mutateAsync({ agent: 'a', command: 'make', block: 'r7:0' }));
     expect(run()).toMatchObject([{ block: 'r7:0', terminal: '%7', state: 'running' }]);
     await act(() => w.get().close.mutateAsync({ terminal: '%7' }));

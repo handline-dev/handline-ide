@@ -8,7 +8,7 @@ function open(agent: string, size: { scrollHeight: number; clientHeight: number 
   let shown = false;
   function Probe() {
     const stream = useRef<HTMLDivElement | null>(null);
-    shown = useFilled({ agent, chat, stream, drawn: true });
+    shown = useFilled({ agent, chat, stream });
     return (
       <div
         ref={(el) => {

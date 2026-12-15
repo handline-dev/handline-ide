@@ -19,24 +19,21 @@ export function useFilled({
   agent,
   chat,
   stream,
-  drawn,
 }: {
   agent: string;
   chat: { hasOlder: boolean; loadingOlder: boolean; olderFailed: boolean; loadOlder: () => void };
   stream: RefObject<HTMLDivElement | null>;
-  /** The rows are in the page, so their height can be judged: until then no older page is asked. */
-  drawn: boolean;
 }): boolean {
   const filled = useSyncExternalStore(hearFilled, () => filledChats.has(agent));
   // Each render of new rows measures again: the chat object is new whenever its lines are.
   useLayoutEffect(() => {
     const box = stream.current;
-    if (filled || !box || !drawn) return;
+    if (filled || !box) return;
     // Overflow, not the first row's top: at scrollTop 0 that row sits below the page's padding however long the chat is.
     const full = box.scrollHeight > box.clientHeight;
     // A failed older page shows what is there rather than asking again and again.
     if (!chat.hasOlder || full || chat.olderFailed) markFilled(agent);
     else if (!chat.loadingOlder) chat.loadOlder();
-  }, [agent, filled, chat, stream, drawn]);
+  }, [agent, filled, chat, stream]);
   return filled;
 }
