@@ -10,7 +10,7 @@ const MIME = 'application/x-handline-tab';
 /** Also set on a tab that moves, so a place that takes only those can tell during dragover. */
 const MOVE = 'application/x-handline-tab-move';
 export type TabMove = { pane: string; tab: string; tabs?: string[] };
-export type TabDrag = { move: TabMove } | { open: { opens: string; title: string } };
+export type TabDrag = { move: TabMove } | { open: { opens: string; title: string; from?: string | null } };
 
 export function startTabDrag(e: DragEvent, drag: TabDrag) {
   e.dataTransfer.setData(MIME, JSON.stringify(drag));

@@ -143,7 +143,7 @@ export function useShowWeb() {
   return (id: string, url?: string) => {
     if (revealWebTab(id)) return;
     const asked = webAsked(id) ?? url;
-    if (asked) openTab(webOf(asked), 'side', id);
+    if (asked) openTab(webOf(asked), 'side', { id });
   };
 }
 

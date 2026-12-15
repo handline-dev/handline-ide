@@ -5,8 +5,9 @@ import {
   closedBy,
   dropTabs,
   holds,
-  initial,
+  keptOf,
   newId,
+  paneOn,
   panes,
   placeTabs,
   reduce,
@@ -18,7 +19,7 @@ import {
   type Tab,
   type Target,
 } from '#src/layout/tree.ts';
-import { sameTab } from '#src/layout/address.ts';
+import { isTab, type Asked } from '#src/layout/webFrom.ts';
 
 export type Side = 'left' | 'right';
 export const SIDES: Side[] = ['left', 'right'];
@@ -36,14 +37,14 @@ export const WIN_MOST = 2 / 3;
 export const GAP = 16;
 
 /** What goes somewhere: tabs taken from a pane, or a thing to open (a link dragged in, a person clicked). */
-export type Moving = { from: string; tabs: string[]; shown: string } | { opens: string; title: string };
+export type Moving = { from: string; tabs: string[]; shown: string } | (Asked & { title: string });
 
 export type WindowAction =
   /** A tab bar's own change, made in the window that holds the pane it names; a move into the other window goes across. */
   | { type: 'tree'; action: Action }
   /** Brings up the tab that opens this wherever it is, else opens it in `pane` while a window holds it, else in a new window in the
    *  place at `side` while it is free, else in the other place. */
-  | { type: 'show'; opens: string; title: string; pane?: string; side?: Side }
+  | ({ type: 'show'; title: string; pane?: string; side?: Side } & Asked)
   /** Into the place at `side`: a window of its own there, or tabs joining the one there. */
   | { type: 'place'; what: Moving; side: Side }
   | { type: 'width'; side: Side; w: number }
@@ -92,9 +93,9 @@ function named(a: Action): string | null {
 function take(w: Windows, what: Moving): [Windows, Pane] | null {
   if ('opens' in what) {
     // Open already: that tab goes, so nothing is open twice.
-    const at = allPanes(w).find((p) => p.tabs.some((t) => sameTab(t.opens, what.opens)));
-    if (!at) return [w, initial(what.opens, what.title) as Pane];
-    const t = at.tabs.find((x) => sameTab(x.opens, what.opens))!;
+    const at = allPanes(w).find((p) => p.tabs.some((t) => isTab(t, what)));
+    if (!at) return [w, paneOn(what, what.title)];
+    const t = at.tabs.find((x) => isTab(x, what))!;
     return take(w, { from: at.id, tabs: [t.id], shown: t.id });
   }
   const src = allPanes(w).find((p) => p.id === what.from);
@@ -131,8 +132,8 @@ function change(w: Windows, a: WindowAction): Windows {
     case 'tree': {
       const act = a.action;
       // Nothing is open twice in the town: what a tab bar asks to show or open comes up wherever it is open already.
-      if (act.type === 'show' || (act.type === 'open' && holdsOpen(w, act.opens)))
-        return change(w, { type: 'show', opens: act.opens, title: act.title });
+      if (act.type === 'show' || (act.type === 'open' && holdsOpen(w, act)))
+        return change(w, { type: 'show', opens: act.opens, from: act.from, title: act.title });
       if (act.type === 'move') {
         const from = sideHolding(w, act.from);
         if (from && !holds(w[from]!.root, act.to.pane))
@@ -142,15 +143,16 @@ function change(w: Windows, a: WindowAction): Windows {
       return id ? onTree(w, id, (n) => reduce(n, act)) : w;
     }
     case 'show': {
-      const at = allPanes(w).find((p) => p.tabs.some((t) => sameTab(t.opens, a.opens)));
-      if (at) return onTree(w, at.id, (n) => reduce(n, { type: 'show', opens: a.opens, title: a.title }));
+      const asked = { opens: a.opens, from: a.from };
+      const at = allPanes(w).find((p) => p.tabs.some((t) => isTab(t, asked)));
+      if (at) return onTree(w, at.id, (n) => reduce(n, { type: 'show', ...asked, title: a.title }));
       if (a.pane && allPanes(w).some((p) => p.id === a.pane))
-        return onTree(w, a.pane, (n) => reduce(n, { type: 'open', opens: a.opens, title: a.title, to: { pane: a.pane! } }));
+        return onTree(w, a.pane, (n) => reduce(n, { type: 'open', ...asked, title: a.title, to: { pane: a.pane! } }));
       const side = a.side ?? 'right';
-      return into(w, { pane: initial(a.opens, a.title) as Pane, side: freeOf(w, side) ?? side });
+      return into(w, { pane: paneOn(asked, a.title), side: freeOf(w, side) ?? side });
     }
     case 'place': {
-      const from = 'from' in a.what ? sideHolding(w, a.what.from) : undefined;
+      const from = 'tabs' in a.what ? sideHolding(w, a.what.from) : undefined;
       const got = take(w, a.what);
       if (!got) return w;
       const [rest, pane] = got;
@@ -192,15 +194,16 @@ function closedTabs(w: Windows, pane: string, ids: string[]): ClosedWin | null {
   const p = allPanes(w).find((x) => x.id === pane);
   const tabs = (p?.tabs ?? [])
     .map((tab, index) => ({ tab, index }))
-    .filter(({ tab }) => ids.includes(tab.id) && tab.opens && !tab.opens.startsWith('shell:'));
+    .filter(({ tab }) => ids.includes(tab.id) && tab.opens && !tab.opens.startsWith('shell:'))
+    .map(keptOf);
   return side && tabs.length ? { side, w: w[side]!.w, closed: { pane, tabs } } : null;
 }
 
 /** `w` with a close opened again: what is open already comes up where it is; the rest goes back where it stood in its window, or into a
  *  window of its own at its side when that window is gone. */
 function reopenIn(w: Windows, c: ClosedWin): Windows {
-  const open = c.closed.tabs.filter(({ tab }) => holdsOpen(w, tab.opens!));
-  const shown = open.reduce((v, { tab }) => change(v, { type: 'show', opens: tab.opens!, title: tab.title }), w);
+  const open = c.closed.tabs.filter(({ tab }) => holdsOpen(w, { opens: tab.opens!, from: tab.from }));
+  const shown = open.reduce((v, { tab }) => change(v, { type: 'show', opens: tab.opens!, from: tab.from, title: tab.title }), w);
   const tabs = c.closed.tabs.filter((t) => !open.includes(t));
   if (!tabs.length) return shown;
   const there = shown[c.side];
@@ -261,9 +264,8 @@ export function focusIn(w: Windows, focus: string): string {
 /** The side whose window holds node `id`, if one does. */
 export const sideOf = (w: Windows, id: string): Side | undefined => sideHolding(w, id);
 
-/** Whether a tab bar holds `opens`, on top or behind another tab. */
-export const holdsOpen = (w: Windows, opens: string) => allPanes(w).some((p) => p.tabs.some((t) => sameTab(t.opens, opens)));
+/** Whether a tab bar holds what is asked, on top or behind another tab. */
+export const holdsOpen = (w: Windows, asked: Asked) => allPanes(w).some((p) => p.tabs.some((t) => isTab(t, asked)));
 
-/** The pane showing `opens`, if any. */
-export const paneShowing = (w: Windows, opens: string) =>
-  allPanes(w).find((p) => p.tabs.some((t) => t.id === p.active && sameTab(t.opens, opens)));
+/** The pane showing what is asked, if any. */
+export const paneShowing = (w: Windows, asked: Asked) => allPanes(w).find((p) => p.tabs.some((t) => t.id === p.active && isTab(t, asked)));

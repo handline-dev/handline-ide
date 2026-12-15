@@ -6,9 +6,9 @@ import type { AgentLook } from '@handline/client';
 import { Footprints, Pin, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
-import { agentOf } from '#src/layout/screenLayout.ts';
+import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
-import { PaneFocused } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused } from '#src/layout/openTab.tsx';
 import { isCloseChord } from '#src/layout/tabKeys.ts';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -85,11 +85,12 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
   useCloseKey(open && nearKeys, () => near && setShut(near.key));
   if (!open) return null;
   const p = near.person;
-  const openHere = (opens: string, title: string) => {
-    show(opens, title, nearBox.side);
+  const openHere = (opens: string, title: string, from?: string | null) => {
+    show(opens, title, { side: nearBox.side, from });
     setShut(near.key);
   };
   const look = p && looks.get(p.key);
+  const agent = agentOf(opensIn(here, near.opens));
   const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: opensIn(here, near.opens) });
   const box = narrow
     ? 'inset-x-0 bottom-0 h-1/2 border-t'
@@ -121,13 +122,17 @@ export function NearWindow({ founder, things, looks }: { founder: Founder; thing
       </div>
       <div className="@container relative flex min-h-0 flex-1">
         <PaneFocused.Provider value={nearKeys}>
-          <TabBody
-            tab={tab}
-            cluster={cluster}
-            who={agentOf(near.opens)}
-            onOpen={(opens) => openHere(opens, labelOf(opens))}
-            onChoose={openHere}
-          />
+          <PaneAgent.Provider value={agent}>
+            <TabBody
+              tab={tab}
+              cluster={cluster}
+              who={agentOf(near.opens)}
+              onOpen={(opens, _how, made) =>
+                openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from)
+              }
+              onChoose={(opens, title) => openHere(opens, title)}
+            />
+          </PaneAgent.Provider>
         </PaneFocused.Provider>
       </div>
     </div>

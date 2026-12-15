@@ -45,6 +45,12 @@ describe('town windows', () => {
     expect(run(w, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.tabs[0].id } }).left).toBeNull();
   });
 
+  it("opens a localhost page once for each agent it is opened from, and brings up that agent's", () => {
+    const page = (from: string | null): WindowAction => ({ type: 'show', opens: 'web:http://localhost:8731/', title: 'Web', from });
+    const w = run(NONE, page('bob'), page(null), page('bob'));
+    expect([w.right, w.left].map((x) => first(x!.root).tabs.map((t) => t.from))).toEqual([['bob'], [null]]);
+  });
+
   it('opens a click in the tab bar it is given while that is there', () => {
     const w = run(NONE, show('chat:api'));
     const p = first(w.right!.root);
@@ -134,7 +140,11 @@ describe('a tab bar holding something', () => {
   it('holds it behind another tab too, where it no longer shows', () => {
     const one = run(NONE, put('chat:a', 'left'));
     const two = run(one, { type: 'show', opens: 'chat:b', title: 'b', pane: first(one.left!.root).id });
-    expect([holdsOpen(two, 'chat:a'), !!paneShowing(two, 'chat:a'), holdsOpen(two, 'chat:c')]).toEqual([true, false, false]);
+    expect([holdsOpen(two, { opens: 'chat:a' }), !!paneShowing(two, { opens: 'chat:a' }), holdsOpen(two, { opens: 'chat:c' })]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });
 

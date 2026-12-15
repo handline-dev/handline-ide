@@ -1,7 +1,7 @@
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
 import { isCloseChord, isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
-import { PaneFocused, setShownWorkspace, ShownTabs, type How } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, setShownWorkspace, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
@@ -14,13 +14,13 @@ import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
 import { dotOf } from '#src/layout/TabDot.tsx';
 import { isWebTab, useWebTabCloses, useWebTabReveal, WebTabIcon } from '#src/layout/webTabsHere.tsx';
 import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
-import { agentOf, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
+import { agentOf, askedIn, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
 import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
 import { PANE_BODY, PaneGrip, type GripProps } from '#src/layout/paneGrip.tsx';
 import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
-import { sameTab } from '#src/layout/address.ts';
+import { askedOf, isTab } from '#src/layout/webFrom.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export type Dispatch = (a: Action) => void;
@@ -43,13 +43,15 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
   e.preventDefault();
   if ('move' in drag) return dispatch({ type: 'move', from: drag.move.pane, tab: drag.move.tab, tabs: drag.move.tabs, to });
   const opens = carryIn(drag.open.opens, agent);
+  // A link dragged out of a pane is opened from that pane's agent, not the one it is dropped by.
+  const asked = drag.open.from === undefined ? askedIn(opens, agent) : { opens, from: drag.open.from };
   // A tab already open, pinned or not, moves to where it was dropped.
   for (const p of panes(root)) {
-    const tab = p.tabs.find((t) => sameTab(t.opens, opens));
+    const tab = p.tabs.find((t) => isTab(t, asked));
     if (tab) return dispatch({ type: 'move', from: p.id, tab: tab.id, to });
   }
-  if (isOpen(root, opens)) return dispatch({ type: 'show', opens, title: labelOf(opens, nameOf) });
-  dispatch({ type: 'open', opens, title: labelOf(opens, nameOf), to });
+  if (isOpen(root, asked)) return dispatch({ type: 'show', ...asked, title: labelOf(opens, nameOf) });
+  dispatch({ type: 'open', ...asked, title: labelOf(opens, nameOf), to });
 }
 
 /** Opens `opens` from pane `from`, where `how` asks (whereTo). Something already open is brought up where it is, not opened twice.
@@ -57,17 +59,19 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
  * none would draw with whichever agent the focused tab shows, and once it is the focused tab itself, with none, and go blank. */
 export function openFrom(
   { root, agent, dispatch, nameOf, focus }: Context,
-  { from, bare, how = 'here', id }: { from: string; bare: string; how?: How; id?: string },
+  { from, bare, how = 'here', made = {} }: { from: string; bare: string; how?: How; made?: Made },
 ) {
   const opens = carryIn(bare, agent);
   const title = labelOf(opens, nameOf);
+  const { id, from: by } = made;
+  const asked = id ? askedOf({ id, opens }) : by === undefined ? askedIn(opens, agent) : { opens, from: by };
   // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
   const at =
     how === 'here' || how === 'tab' || ownedBy(opens)?.kind === 'screen'
-      ? panes(root).find((p) => p.tabs.some((t) => sameTab(t.opens, opens)))
+      ? panes(root).find((p) => p.tabs.some((t) => isTab(t, asked)))
       : undefined;
   if (at) {
-    dispatch({ type: 'show', opens, title });
+    dispatch({ type: 'show', ...asked, title });
     return focus(at.id);
   }
   // A plain click takes the shown tab there, as a browser's does, unless that tab or the target is live (isLiveTab) or pinned.
@@ -75,10 +79,10 @@ export function openFrom(
   const shown = p?.tabs.find((t) => t.id === p.active);
   const replaceable = !!shown && shown.closable !== false && !isLiveTab(shown.opens) && !isLiveTab(opens);
   if (how === 'here' && !id && replaceable) {
-    dispatch({ type: 'navigate', pane: from, opens, title });
+    dispatch({ type: 'navigate', pane: from, ...asked, title });
     return focus(from);
   }
-  dispatch({ type: 'open', opens, title, to: withRoom(whereTo(root, from, how), fitsOnScreen), ...(id ? { id } : {}) });
+  dispatch({ type: 'open', ...asked, title, to: withRoom(whereTo(root, from, how), fitsOnScreen), ...(id ? { id } : {}) });
 }
 
 /** One pane: its tab bar (a drop there inserts at the line) and its body (a drop at an edge splits there,
@@ -231,15 +235,17 @@ function PaneView({
       </div>
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="@container relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
         <PaneFocused.Provider value={!quiet && (focused || root.kind === 'pane')}>
-          <TabBody
-            tab={current}
-            cluster={there}
-            who={who}
-            onOpen={(opens, how, id) =>
-              openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, id })
-            }
-            onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
-          />
+          <PaneAgent.Provider value={whoKey}>
+            <TabBody
+              tab={current}
+              cluster={there}
+              who={who}
+              onOpen={(opens, how, made) =>
+                openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, made })
+              }
+              onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
+            />
+          </PaneAgent.Provider>
         </PaneFocused.Provider>
         {current && !current.opens && (
           <EmptyTab
@@ -372,8 +378,8 @@ export function Workspace({
   const agentKey = agent && spaceOf(workspaceCluster, agent);
   useEffect(() => {
     if (!quiet && !grip)
-      setShownWorkspace((opens, how, id) =>
-        openFrom({ root, agent: agentKey, dispatch, nameOf, focus: onFocus }, { from: focus, bare: opens, how, id }),
+      setShownWorkspace((opens, how, made) =>
+        openFrom({ root, agent: agentKey, dispatch, nameOf, focus: onFocus }, { from: focus, bare: opens, how, made }),
       );
   });
   return (

@@ -8,6 +8,7 @@ import { opensIn } from '#src/connection/clusters.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
 import { openTabsOf, useCarryOut } from '#src/layout/carry.ts';
+import type { Asked } from '#src/layout/webFrom.ts';
 import { PANE_PLACE } from '#src/layout/paneGrip.tsx';
 import { CLOSED_KEPT, type Action } from '#src/layout/tree.ts';
 import { DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox } from '#src/ui/dnd.tsx';
@@ -47,11 +48,11 @@ const NEAR_KEYS = 'near';
 /** The least width of town in view, in px, that toasts centre over; with less they centre over the whole window. */
 const TOAST_ROOM = 400;
 
-/** `show` opens something, a new window going to `side` when given, else away from the press; `pin` keeps something in a window, at
+/** `show` opens something, a page from agent `from`, a new window going to `side` when given, else away from the press; `pin` keeps something in a window, at
  *  the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at all; `narrow`: the town
  *  is as narrow as a phone. */
 type Shown = {
-  show: (opens: string, title: string, side?: Side) => void;
+  show: (opens: string, title: string, at?: { side?: Side; from?: string | null }) => void;
   pin: (opens: string, title: string, side?: Side) => void;
   shows: (opens: string) => boolean;
   keeps: (opens: string) => boolean;
@@ -90,7 +91,7 @@ export function ShownIn({ cluster, children }: { cluster: string; children: Reac
   const at = (opens: string) => opensIn(cluster, opens);
   const shown: Shown = {
     ...up,
-    show: (opens, title, side) => up.show(at(opens), title, side),
+    show: (opens, title, how) => up.show(at(opens), title, how),
     pin: (opens, title, side) => up.pin(at(opens), title, side),
     shows: (opens) => up.shows(at(opens)),
     keeps: (opens) => up.keeps(at(opens)),
@@ -112,7 +113,7 @@ export function TownWindows({
 }) {
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
   const [chosen, setChosen] = useState('');
-  const [want, setWant] = useState<string | null>(null);
+  const [want, setWant] = useState<Asked | null>(null);
   const panesFocus = (want && paneShowing(w, want)?.id) || focusIn(w, chosen);
   // The nearby window takes the keys as it comes up or is pressed, and gives them back as a window is pressed or brought up.
   const [nearKeys, nearHold] = useState(false);
@@ -122,9 +123,9 @@ export function TownWindows({
     setWant(null);
     nearHold(false);
   };
-  /** The keys go to the window `opens` comes up in, from the nearby window too. */
-  const keysTo = (opens: string) => {
-    setWant(opens);
+  /** The keys go to the window what is asked comes up in, from the nearby window too. */
+  const keysTo = ({ opens, from }: Asked) => {
+    setWant({ opens, from });
     nearHold(false);
   };
   const area = useRef<HTMLDivElement>(null);
@@ -142,7 +143,7 @@ export function TownWindows({
     if (gone) setClosed((c) => [...c, gone].slice(-CLOSED_KEPT));
     setW((v) => reduceWindows(v, a));
     // The keys follow what is brought up, and a tab picked by key keeps them in its pane.
-    if (asked.type === 'show' || asked.type === 'open') keysTo(asked.opens);
+    if (asked.type === 'show' || asked.type === 'open') keysTo(asked);
     if (asked.type === 'select') setFocus(asked.pane);
   };
   useEscape(() => act({ type: 'max', side: null }), { on: !!w.max && !narrow });
@@ -151,8 +152,8 @@ export function TownWindows({
     if (!last) return;
     setClosed((c) => c.slice(0, -1));
     act({ type: 'reopen', closed: last });
-    const first = last.closed.tabs[0]?.tab.opens;
-    if (first) keysTo(first);
+    const first = last.closed.tabs[0]?.tab;
+    if (first?.opens) keysTo({ opens: first.opens, from: first.from });
   };
   useLooseKeys({ reopen, on: !panesFocus || nearKeys });
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
@@ -171,10 +172,17 @@ export function TownWindows({
   };
   /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place away
    *  from the press. */
-  const open = (opens: string, title: string, side?: Side) =>
-    act({ type: 'show', opens, title, pane: nearKeys ? undefined : panesFocus, side: narrow ? 'right' : (side ?? other(pressed.current)) });
+  const open: Shown['show'] = (opens, title, { side, from } = {}) =>
+    act({
+      type: 'show',
+      opens,
+      from,
+      title,
+      pane: nearKeys ? undefined : panesFocus,
+      side: narrow ? 'right' : (side ?? other(pressed.current)),
+    });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
-  useOpensOver((opens) => open(opens, labelOf(opens)));
+  useOpensOver((opens, _how, made) => open(opens, labelOf(opens), { from: made?.from }));
   // Gone to the IDE, the windows' tabs open there as its own.
   useCarryOut('town', () => openTabsOf(SIDES.flatMap((s) => w[s]?.root ?? [])));
   const place = (what: Moving, side: Side) => act({ type: 'place', what, side: narrow ? 'right' : side });
@@ -191,12 +199,12 @@ export function TownWindows({
       if ('move' in d) return place({ from: d.move.pane, tabs: d.move.tabs ?? [d.move.tab], shown: d.move.tab }, side);
       // A thing dragged in is brought up as a click brings it up: a step Back returns from, with the keys.
       stepTown();
-      place({ opens: d.open.opens, title: labelOf(d.open.opens) }, side);
-      keysTo(d.open.opens);
+      place({ ...d.open, title: labelOf(d.open.opens) }, side);
+      keysTo(d.open);
     },
   });
   const pin = (opens: string, title: string, side: Side = 'right') => {
-    if (paneShowing(w, opens)) return open(opens, title);
+    if (paneShowing(w, { opens })) return open(opens, title);
     act({ type: 'place', what: { opens, title }, side });
   };
   const [nearUp, setNearUp] = useState(false);
@@ -208,8 +216,8 @@ export function TownWindows({
   const shown: Shown = {
     show: open,
     pin,
-    shows: (opens) => !!paneShowing(w, opens),
-    keeps: (opens) => holdsOpen(w, opens),
+    shows: (opens) => !!paneShowing(w, { opens }),
+    keeps: (opens) => holdsOpen(w, { opens }),
     narrow,
     nearBox: { side: nearSide, width: nearWidth },
     nearUp: setNearUp,

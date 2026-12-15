@@ -20,7 +20,7 @@ export function BackgroundButton({ bar }: { bar: RefObject<HTMLDivElement | null
   if (!away.length) return null;
   const reopen = (tab: string) => {
     const url = webAsked(tab);
-    if (url) openTab(webOf(url), 'side', tab);
+    if (url) openTab(webOf(url), 'side', { id: tab });
     setOpen(false);
   };
   return (

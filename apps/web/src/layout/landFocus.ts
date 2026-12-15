@@ -1,18 +1,18 @@
 import { panes, type Action, type Node } from '#src/layout/tree.ts';
-import { sameTab } from '#src/layout/address.ts';
+import { isTab, type Asked } from '#src/layout/webFrom.ts';
 
 /** The tab a move or open puts somewhere, to find once the layout has it. */
-export type Landing = { tab: string } | { opens: string };
+export type Landing = { tab: string } | Asked;
 
 export function landingOf(a: Action): Landing | null {
   if (a.type === 'move') return { tab: a.tab };
   // A tab made already (an agent's Web tab) is not the person's: it takes no focus.
-  if (a.type === 'open') return a.id ? null : { opens: a.opens };
+  if (a.type === 'open') return a.id ? null : { opens: a.opens, from: a.from };
   return null;
 }
 
 export function paneOf(root: Node, l: Landing): string | undefined {
-  return panes(root).find((p) => p.tabs.some((t) => ('tab' in l ? t.id === l.tab : sameTab(t.opens, l.opens))))?.id;
+  return panes(root).find((p) => p.tabs.some((t) => ('tab' in l ? t.id === l.tab : isTab(t, l))))?.id;
 }
 
 const inputIn = (el: HTMLElement) => el.querySelector<HTMLElement>('textarea:not([disabled]), input:not([type=hidden]):not([disabled])');

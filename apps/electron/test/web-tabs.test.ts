@@ -375,3 +375,21 @@ test('a tab opened with Open here takes the agent’s page once it is told, and 
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(u.notices.slice(-1), [{ kind: 'webtab_here_failed', tab: 'w1', message: 'relay refused' }]);
 });
+
+test("a new-tab link an agent pressed loads in its own page, shown or not; a person's goes to the window, for a new tab", async () => {
+  const t = setup();
+  const tick = () => new Promise((r) => setImmediate(r));
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.link('w1', 'https://example.com/a');
+  assert.deepEqual(t.notices, [{ kind: 'webtab_open_link', tab: 'w1', url: 'https://example.com/a' }], 'a tab no agent drives');
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  await tick();
+  const told = t.notices.length;
+  t.tabs.link('w1', 'http://localhost:8731/');
+  assert.deepEqual([t.moves, t.notices.length], [['http://localhost:8731/'], told], 'the agent has one page');
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  await tick();
+  t.tabs.link('w1', 'https://example.com/b');
+  assert.deepEqual(t.notices.slice(-1), [{ kind: 'webtab_open_link', tab: 'w1', url: 'https://example.com/b' }], 'the person took it');
+  assert.equal(t.moves.length, 1);
+});

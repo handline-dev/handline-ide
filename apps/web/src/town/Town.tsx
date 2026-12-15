@@ -309,7 +309,7 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
     for (const c of takeCarried()) {
       const { agent: bare } = splitSpace(c.opens);
       if (bare.startsWith('chat:')) toAgent(agentOf(c.opens) ?? bare);
-      else show(c.opens, c.title);
+      else show(c.opens, c.title, { from: c.from });
     }
   });
   useEffect(() => arrive(), []);

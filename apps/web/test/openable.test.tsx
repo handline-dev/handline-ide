@@ -1,7 +1,7 @@
 import { act, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { howIn, PaneOpen, type How } from '#src/layout/openTab.tsx';
+import { howIn, PaneAgent, PaneOpen, type How } from '#src/layout/openTab.tsx';
 import { openItems } from '#src/layout/openItems.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { initial, panes, reduce, whereTo, type Action } from '#src/layout/tree.ts';
@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 /** Renders `use` inside a pane whose opens are recorded. */
-function mount<T>(use: () => T) {
+function mount<T>(use: () => T, agent?: string) {
   const opened: [string, How | undefined][] = [];
   const out = {} as { current: T };
   function Probe() {
@@ -27,7 +27,9 @@ function mount<T>(use: () => T) {
   act(() =>
     root.render(
       <PaneOpen.Provider value={(opens, how) => opened.push([opens, how])}>
-        <Probe />
+        <PaneAgent.Provider value={agent}>
+          <Probe />
+        </PaneAgent.Provider>
       </PaneOpen.Provider>,
     ),
   );
@@ -109,6 +111,19 @@ describe('useOpenable', () => {
     const none = mount(() => useOpenable(null, { here: () => {} })).out.current;
     expect(none.onDragStart).toBeUndefined();
     expect(none.onContextMenu).toBeUndefined();
+  });
+});
+
+describe('a link dragged', () => {
+  it("names the agent of the pane it came from, when it is a page's", () => {
+    const dragged = (opens: string) => {
+      const { out } = mount(() => useOpenable(opens), 'bob');
+      const setData = vi.fn();
+      out.current.onDragStart?.({ dataTransfer: { setData, effectAllowed: '' } } as unknown as DragEvent);
+      return JSON.parse(String(setData.mock.calls[0][1])) as unknown;
+    };
+    expect(dragged('web:http://localhost:8731/')).toEqual({ open: { opens: 'web:http://localhost:8731/', from: 'bob', title: '' } });
+    expect(dragged('task:1')).toEqual({ open: { opens: 'task:1', title: '' } });
   });
 });
 
