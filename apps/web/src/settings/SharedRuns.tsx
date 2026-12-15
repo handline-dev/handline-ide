@@ -2,12 +2,14 @@ import type { Methods } from '@handline/client';
 // Settings: the shared runs of This Mac or of one workspace. A shared run is a set of commands only N agents run at once; the others
 // wait their turn (hl use). Agents set them; the founder sees them here and may add, change or remove any.
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
-import { Bot, Check, Clock, Trash2 } from 'lucide-react';
+import { Check, Clock, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Block } from '#src/settings/Meter.tsx';
+import { WorkspaceTitle } from '#src/settings/WorkspaceTitle.tsx';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { ModalFrame, confirm, openModal, type Close } from '#src/ui/modal.tsx';
 
 type Run = Methods['run.list']['result']['runs'][number];
@@ -17,7 +19,6 @@ const MAC = 'mac';
 
 /** Every shared run, This Mac's first and then each workspace's, under its scope's name. */
 export function SharedRuns() {
-  const nameOf = useNameOf();
   // No event carries an agent's hl use add or a turn taken: read again every 10 s, as This Mac's leases are.
   const list = useRead('run.list', {}, { refetchMs: 10_000 });
   const set = useWrite('run.set');
@@ -55,53 +56,70 @@ export function SharedRuns() {
       run: () => remove.mutateAsync({ ...target(run.scope), name: run.name }),
     });
   return (
-    <Block title="Shared runs">
-      {list.data && !runs.length && <p className="text-sm text-muted">None</p>}
+    <section className="flex flex-col gap-4">
+      <h2 className="flex min-h-7 items-center justify-between gap-4 text-xs font-medium text-muted">
+        Shared runs
+        <span className="flex items-center gap-1 text-sm font-normal">
+          {list.data && !runs.length && 'None'}
+          <Button variant="ghost" className="-mr-3 text-accent!" icon={<Plus />} onClick={() => edit()}>
+            Add
+          </Button>
+        </span>
+      </h2>
       {scopes
         .filter((sc) => runs.some((r) => r.scope === sc))
         .map((sc) => (
           <div key={sc} className="flex flex-col">
-            <h3 className="text-xs font-medium text-muted">{scopeWord(sc)}</h3>
-            <ul className="-mx-2 flex flex-col">
-              {runs
-                .filter((r) => r.scope === sc)
-                .map((r) => (
-                  <li key={r.name} className="flex flex-col gap-1 border-t border-border px-2 py-2 first:border-t-0">
-                    <div className="flex items-center gap-3">
-                      <span className="min-w-0 flex-1">
-                        <span className="text-sm font-medium text-fg">{r.name}</span>
-                        <span className="ml-2 font-mono text-xs text-muted">{r.cmds.join(', ')}</span>
-                      </span>
-                      <span className="text-xs text-muted tabular-nums">{r.at_once} at once</span>
-                      <Button variant="ghost" onClick={() => void edit(r)}>
-                        Edit
-                      </Button>
-                      <Button variant="ghost" onClick={() => void drop(r)}>
-                        Remove
-                      </Button>
-                    </div>
-                    <span className="text-xs text-muted">{[`Set by ${nameOf(r.set_by)}`, r.why].filter(Boolean).join(' · ')}</span>
-                    {r.held.map((h) => (
-                      <span key={`h${h.agent}`} className="flex items-center gap-1.5 text-xs text-fg">
-                        <Bot size={12} className="text-muted" />
-                        {nameOf(h.agent)} has a turn
-                      </span>
-                    ))}
-                    {r.waiting.map((w) => (
-                      <span key={`w${w.agent}`} className="flex items-center gap-1.5 text-xs text-muted">
-                        <Clock size={12} />
-                        {nameOf(w.agent)} waits, {w.position} in line{w.task ? ` (T${w.task})` : ''}
-                      </span>
-                    ))}
-                  </li>
-                ))}
-            </ul>
+            {sc === MAC ? (
+              <h3 className="border-b border-border pb-2 text-sm font-medium text-muted">{scopeWord(sc)}</h3>
+            ) : (
+              <WorkspaceTitle ws={sc} name={scopeWord(sc)} />
+            )}
+            {runs
+              .filter((r) => r.scope === sc)
+              .map((r) => (
+                <RunLine key={r.name} run={r} edit={() => edit(r)} drop={() => void drop(r)} />
+              ))}
           </div>
         ))}
-      <Button className="self-start" onClick={() => void edit()}>
-        Add
-      </Button>
-    </Block>
+    </section>
+  );
+}
+
+/** A run on one line: its commands, who runs it and who waits now, how many may at once, and Edit and Remove in its menu. */
+function RunLine({ run, edit, drop }: { run: Run; edit: () => void; drop: () => void }) {
+  const nameOf = useNameOf();
+  const [first, ...more] = run.waiting;
+  const waits = first && (more.length ? `${run.waiting.length} wait` : `${nameOf(first.agent)} waits`);
+  return (
+    <div className="flex h-9 items-center gap-3 border-b border-border pl-6 text-sm">
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="shrink-0 font-medium text-fg">{run.name}</span>
+        <span className="truncate font-mono text-xs text-muted" title={run.cmds.join(', ')}>
+          {run.cmds.join(', ')}
+        </span>
+      </span>
+      <span className="flex min-w-0 max-w-1/2 items-center gap-1.5 text-muted">
+        {run.held.length > 0 && <span role="img" aria-label="Runs now" className="size-1.5 shrink-0 rounded-full bg-success" />}
+        <span className="truncate">{[run.held.map((h) => nameOf(h.agent)).join(', '), waits].filter(Boolean).join(' · ') || 'idle'}</span>
+      </span>
+      <span className="shrink-0 text-muted tabular-nums">{run.at_once} at once</span>
+      <Menu
+        align="end"
+        trigger={
+          <IconButton label={`More for ${run.name}`} className="size-7 rounded-md">
+            <Ellipsis size={16} />
+          </IconButton>
+        }
+      >
+        <MenuItem icon={<Pencil size={14} />} onClick={edit}>
+          Edit
+        </MenuItem>
+        <MenuItem icon={<Trash2 size={14} />} danger onClick={drop}>
+          Remove
+        </MenuItem>
+      </Menu>
+    </div>
   );
 }
 
@@ -122,6 +140,7 @@ function RunForm({
   close: Close<Draft>;
 }) {
   const saving = useAction();
+  const nameOf = useNameOf();
   const [d, setD] = useState<Draft>({
     name: run?.name ?? '',
     scope: run?.scope ?? MAC,
@@ -179,6 +198,13 @@ function RunForm({
           Why
           <Input value={d.why} onChange={(e) => setD({ ...d, why: e.target.value })} />
         </label>
+        {run && <p className="text-xs text-muted">Set by {nameOf(run.set_by)}</p>}
+        {run?.waiting.map((w) => (
+          <p key={w.agent} className="flex items-center gap-1.5 text-xs text-muted">
+            <Clock size={12} />
+            {nameOf(w.agent)} waits, {w.position} in line{w.task ? ` (T${w.task})` : ''}
+          </p>
+        ))}
       </div>
     </ModalFrame>
   );
