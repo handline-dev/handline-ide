@@ -30,6 +30,7 @@ import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chro
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 import { listenSocks } from '#src/port-socks.ts';
 import { OWN, PARTITION, WebMachines } from '#src/web-machines.ts';
+import { OwnGuard } from '#src/web-own.ts';
 import { doorOf, machineDeps, type DoorDeps } from '#src/web-doors.ts';
 import { openDoor } from '#src/port-tunnel.ts';
 
@@ -37,6 +38,8 @@ import { openDoor } from '#src/port-tunnel.ts';
 let machines: WebMachines | null = null;
 /** Opens a link in a new web tab beside the page's own, once handlePreview made the tabs; false when the page is no tab (a popup). */
 let toTab: ((page: WebContents, url: string) => boolean) | null = null;
+/** Keeps another machine's tabs off this Mac's own addresses, once handlePreview made it. */
+let ownGuard: OwnGuard | null = null;
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
 
 /** The preferences a web tab's page runs with, whatever the app window asked for; `partition` is one attachable() let through. */
@@ -88,7 +91,12 @@ function guard(page: WebContents): void {
         }
       : { action: 'deny' },
   );
-  page.on('did-create-window', (popup) => guard(popup.webContents));
+  const { id } = page;
+  page.once('destroyed', () => ownGuard?.gone(id));
+  page.on('did-create-window', (popup) => {
+    ownGuard?.popup(id, popup.webContents.id);
+    guard(popup.webContents);
+  });
   const keep = (e: { url: string; preventDefault(): void }) => void (!showable(e.url) && e.preventDefault());
   page.on('will-navigate', keep);
   page.on('will-frame-navigate', keep);
@@ -153,8 +161,9 @@ const inSession = async (page: TabPage, url: string, node: string) => {
   return (page as WebContents).session === session.fromPartition(at);
 };
 
-/** The machines' sessions, each with its guards: no permission, and its downloads saved as the own one's are. */
-function machineSessions(doors: DoorDeps, downloads: (s: Electron.Session) => void): WebMachines {
+/** The machines' sessions, each with its guards: no permission, its requests kept to its machine, and its downloads saved as the own
+ * one's are. */
+function machineSessions(doors: DoorDeps, own: OwnGuard, downloads: (s: Electron.Session) => void): WebMachines {
   const guarded = new Set<string>();
   return new WebMachines({
     ...machineDeps(doors),
@@ -164,6 +173,7 @@ function machineSessions(doors: DoorDeps, downloads: (s: Electron.Session) => vo
       if (!guarded.has(partition)) {
         guarded.add(partition);
         noPermissions(s);
+        s.webRequest.onBeforeRequest((r, answer) => own.machine(r, answer));
         downloads(s);
       }
       return s;
@@ -215,7 +225,10 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     quiet: () => quiet,
     astray: (page, url) => tabs.astray(page, url),
     clip,
+    refusals: (page) => own.refused(page.id),
   });
+  const own = new OwnGuard({ move: (id, url) => tabs.move(id, url) });
+  ownGuard = own;
   const chrome = new ChromeFollower({
     acting: (p) => endpoints.acting(p) || tabs.watchInput(p),
     elsewhere: (tab) => tabs.elsewhere(tab),
@@ -243,6 +256,8 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     call: (method, params) => client.call(method, params),
     ...masterSide(client, doors),
     inSession,
+    away: (node) => all.away(OWN, node),
+    told: (page, on) => own.told(page.id, { away: !!on && all.away(on.cluster, on.node) }),
     forward,
     clip,
     shown: (tab, page) => {
@@ -271,8 +286,10 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
       save(e, item);
       if (page && onlyDownloading(page, item)) BrowserWindow.fromWebContents(page)?.close();
     });
-  downloads(session.fromPartition(PARTITION));
-  const all = machineSessions(doors, downloads);
+  const mine = session.fromPartition(PARTITION);
+  downloads(mine);
+  mine.webRequest.onBeforeRequest((r, answer) => own.own(r, answer)); // no filter: its patterns cannot name 127.x
+  const all = machineSessions(doors, own, downloads);
   machines = all;
   ipcMain.handle(CHANNELS.webRoute, (e, arg) => (fromWindow(e, origin) ? route(all, arg) : bad('not from the app window')));
   ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));

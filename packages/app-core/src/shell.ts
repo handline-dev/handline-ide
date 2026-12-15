@@ -11,6 +11,7 @@ export type ShellWebTabNotice =
   | Exclude<WebTabNotice, { kind: 'webtab_open' | 'webtab_go' | 'webtab_dial' }>
   | WebTabOpen
   | WebTabGo
+  | WebTabMove
   | { kind: 'webtab_held'; tab: string }
   | { kind: 'webtab_resumed'; tab: string }
   | { kind: 'webtab_person'; tab: string }
@@ -22,8 +23,11 @@ export type ShellWebTabNotice =
   | { kind: 'webtab_key'; tab: string; act: 'find' | 'address' };
 /** An agent's ask for a tab, with the node of the master that asked: the agent's localhost is on that machine. */
 export type WebTabOpen = Extract<WebTabNotice, { kind: 'webtab_open' }> & { node: string };
-/** An agent goes to an address that loads in another session than its tab's page: the page is made anew there, blank. */
-export type WebTabGo = Extract<WebTabNotice, { kind: 'webtab_go' }> & { node: string };
+/** An agent goes to an address: its tab's page is made anew, blank, in the session that loads in; with `stays` the page is in it, and
+ * only its machine is news. */
+export type WebTabGo = Extract<WebTabNotice, { kind: 'webtab_go' }> & { node: string; stays?: boolean };
+/** A tab's page went by itself to a localhost address of its machine `on`: it is made anew there, on that address. */
+export type WebTabMove = { kind: 'webtab_move'; tab: string; url: string; on: { cluster: string; node: string } };
 /** The size a web tab's page is laid out at, in CSS pixels. */
 export type WebSize = { width: number; height: number };
 
@@ -164,13 +168,14 @@ export interface ShellApi {
   /** Stops the pick on that page: its pickElement answers `cancelled`. The app window's Esc does not reach the page. */
   cancelPick?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Which <webview> page shows a web tab, by its getWebContentsId(), or null once the tab's page is gone: the shell serves the page to
-   * the agents' browser client and tells the daemon. */
+   * the agents' browser client and tells the daemon. `on`: the machine its localhost is on (null: this Mac), absent until it is known. */
   webTab?(a: {
     tab: string;
     id: number | null;
     open?: string;
     here?: string;
     closed?: boolean;
+    on?: { cluster: string; node: string } | null;
   }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The window opens, closes and marks web tabs for agents: the shell tells the daemon, which may then ask for one (onWebTabNotice).
    * A tab opened for webtab_open is shown with webTab and that notice's open. */

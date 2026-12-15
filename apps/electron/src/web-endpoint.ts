@@ -129,6 +129,8 @@ export class PageEndpoints {
   /** Why the agent driving the page may not go to this address in it, or null (web-tabs.ts). */
   private astray?: (page: EndpointPage, url: string) => Promise<string | null>;
   private clip: Clip;
+  /** What the page was refused, for its log (web-own.ts): told to the agent alone, never to the page. */
+  private refusals?: (page: EndpointPage) => string[];
   constructor(
     d: {
       leases?: DebugLeases;
@@ -136,8 +138,10 @@ export class PageEndpoints {
       quiet?: () => number;
       astray?: (page: EndpointPage, url: string) => Promise<string | null>;
       clip?: Clip;
+      refusals?: (page: EndpointPage) => string[];
     } = {},
   ) {
+    this.refusals = d.refusals;
     this.astray = d.astray;
     this.leases = d.leases ?? appLeases;
     this.sized = d.sized;
@@ -345,10 +349,22 @@ export class PageEndpoints {
       await this.keepOn(s.page, m.method, params);
       check(); // a person may have taken the page in either wait
       reply = { id: m.id, result: (await this.run(s.page, m.method, params)) ?? {} };
+      if (m.method === 'Log.enable') this.logRefused(s.page, ws); // before the reply, as the page's own kept entries come
     } catch (e) {
       reply = { id: m.id, error: { code: -32000, message: e instanceof Error ? e.message : String(e) } };
     }
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(reply));
+  }
+
+  private logRefused(page: EndpointPage, ws: WebSocket): void {
+    if (ws.readyState !== ws.OPEN) return;
+    for (const text of this.refusals?.(page) ?? [])
+      ws.send(
+        JSON.stringify({
+          method: 'Log.entryAdded',
+          params: { entry: { source: 'security', level: 'error', text, timestamp: Date.now() } },
+        }),
+      );
   }
 
   /** Refuses a command that takes the page where its agent may not go in it. */
