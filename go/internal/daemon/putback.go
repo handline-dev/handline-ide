@@ -74,8 +74,8 @@ func (d *Daemon) putBackLoop() {
 	}
 }
 
-// putBackFrom puts back every item of node's set-aside board, read over call, and tells nodes.changed when one went in; true once
-// nothing is left to try there. The board is read before this board's writes are entered, so a slow link holds no handover.
+// putBackFrom puts back every item of node's set-aside board, read over call; true once nothing is left to try there. The board is read
+// before this board's writes are entered, so a slow link holds no handover.
 func (d *Daemon) putBackFrom(node string, call func(method string, p map[string]any) (map[string]any, error)) bool {
 	src := &linkSource{call: call}
 	var l setaside.Listing
@@ -94,7 +94,6 @@ func (d *Daemon) putBackFrom(node string, call func(method string, p map[string]
 	}
 	if len(put) > 0 {
 		d.cfg.Log("  put back from %s's set-aside board %s: %d items, %d refused", node, src.board, len(put), len(refused))
-		d.nodesChanged()
 	}
 	if err != nil {
 		d.cfg.Log("  put back from %s: %v", node, err)

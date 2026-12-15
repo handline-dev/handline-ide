@@ -13,7 +13,7 @@ import (
 )
 
 // The master puts back a machine's set-aside board with nobody asking: a task, a comment on it, a done and a person's message go in,
-// nodes.changed is told, and the next look puts nothing in twice. A machine that keeps no board is settled by its refusal.
+// and the next look puts nothing in twice. A machine that keeps no board is settled by its refusal.
 func TestTheMasterPutsASetAsideBoardBackByItself(t *testing.T) {
 	d := startStream(t)
 	file := filepath.Join(t.TempDir(), "db.set-aside-1.sqlite")
@@ -66,15 +66,11 @@ func TestTheMasterPutsASetAsideBoardBackByItself(t *testing.T) {
 		}
 		return n
 	}
-	told := count("SELECT COUNT(*) FROM stream_log WHERE type = 'nodes.changed'")
 	if !d.putBackFrom("n-box", call) {
 		t.Fatal("the board is not settled after its put-back")
 	}
 	if n := count("SELECT COUNT(*) FROM put_back WHERE board = 'n-box:db.set-aside-1.sqlite' AND new_id > 0"); n != 4 {
 		t.Fatalf("%d items went back, want the task, its comment, the done and the message", n)
-	}
-	if count("SELECT COUNT(*) FROM stream_log WHERE type = 'nodes.changed'") != told+1 {
-		t.Fatal("the put-back told no nodes.changed")
 	}
 	rows := count("SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM task_comments) + (SELECT COUNT(*) FROM requests)")
 	if !d.putBackFrom("n-box", call) || count("SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM task_comments) + (SELECT COUNT(*) FROM requests)") != rows {
