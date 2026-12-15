@@ -126,6 +126,7 @@ func (d *Daemon) wireTerminals() {
 			k, _ := actor.Owner(d.db)
 			return k
 		},
+		Seat: webtab.PersonSeats(d.db),
 		Meter: func(device string) (in, out func(int)) {
 			m := d.traffic.Pipe(traffic.DeviceKind(d.deviceKind(device)))
 			return m.In, m.Out

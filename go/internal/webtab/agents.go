@@ -1,11 +1,13 @@
 package webtab
 
 import (
+	"database/sql"
 	"fmt"
 	"net/url"
 	"slices"
 	"time"
 
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -30,6 +32,9 @@ type Hooks struct {
 	Machine func() string
 	// Owner is the owner's key: only the owner's own devices serve tabs from another machine.
 	Owner func() string
+	// Seat says agent is a person's seat (another person's, never a temp): the app's tabs hold its owner's sign-ins, so they serve the
+	// owner's agents only, and a seat is given none, as when no app serves tabs.
+	Seat func(agent string) bool
 	// Meter is told the size of each message a page's socket carries from (in) and to (out) the app on device, on another machine.
 	Meter func(device string) (in, out func(n int))
 	// Log writes one line to the daemon's log: why a page's socket was not joined to its app on another machine. nil writes none.
@@ -56,12 +61,28 @@ func (t *Tabs) runsOn(agent string) (node string, relayed bool) {
 	return node, node != "" && !direct
 }
 
-// own is the calling agent, refused for anyone else: these are an agent's own calls.
-func own(c *rpc.Conn) (string, error) {
+// own is the calling agent, refused for anyone else: these are an agent's own calls. A person's seat is refused as when no app serves tabs.
+func (t *Tabs) own(c *rpc.Conn) (string, error) {
 	if c.Caller.Kind != "agent" || c.Caller.Key == "" {
 		return "", rpc.Refused("this is an agent's own call", "role", "")
 	}
+	if t.seat(c) {
+		return "", refusedState("the app's web tabs are its owner's agents' only")
+	}
 	return c.Caller.Key, nil
+}
+
+// PersonSeats is Hooks.Seat read from db; a seat not read is given no tab.
+func PersonSeats(db *sql.DB) func(agent string) bool {
+	return func(agent string) bool {
+		_, person, err := paths.PersonSeat(db, agent)
+		return err != nil || person != ""
+	}
+}
+
+// seat says the caller is a person's seat: the app's web tabs, and the sign-ins in them, are its owner's.
+func (t *Tabs) seat(c *rpc.Conn) bool {
+	return c.Caller.Kind == "agent" && t.Hooks.Seat != nil && t.Hooks.Seat(c.Caller.Key)
 }
 
 // ErrClosedGate is the gate of the refusal an agent hears after the person closed its web tab: hl says it, not its own browser.
@@ -79,7 +100,7 @@ func (t *Tabs) reopen(agent string) {
 
 // unheld is the calling agent, refused while a person holds its page: no endpoint reaches it until they Continue.
 func (t *Tabs) unheld(c *rpc.Conn) (string, error) {
-	agent, err := own(c)
+	agent, err := t.own(c)
 	if err == nil {
 		err = t.heldErr(agent)
 	}
@@ -616,7 +637,10 @@ func (t *Tabs) mine(c *rpc.Conn, _ map[string]any) (any, error) {
 }
 
 func (t *Tabs) list(c *rpc.Conn, _ map[string]any) (any, error) {
-	agent, err := own(c)
+	if t.seat(c) {
+		return map[string]any{"served": false, "tabs": []any{}}, nil
+	}
+	agent, err := t.own(c)
 	if err != nil {
 		return nil, err
 	}

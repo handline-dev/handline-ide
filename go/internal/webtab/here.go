@@ -29,6 +29,9 @@ func (t *Tabs) here(c *rpc.Conn, p map[string]any) (any, error) {
 	if _, relayed := t.runsOn(agent); relayed {
 		return nil, refusedState(agent + " runs on a machine linked over the relay, which no page crosses")
 	}
+	if t.Hooks.Seat != nil && t.Hooks.Seat(agent) {
+		return nil, refusedState(agent + " is another person's seat: the app's web tabs are its owner's agents' only")
+	}
 	old, _, _ := t.Mine(agent)
 	if old == tab {
 		return map[string]any{"accepted": true, "said": "the page is here already"}, nil
