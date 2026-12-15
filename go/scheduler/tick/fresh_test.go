@@ -126,6 +126,24 @@ func TestADoneWithAnUnrelatedTaskQueuedStartsFreshAndTheTaskWaitsForTheNewSessio
 	}
 }
 
+func TestACompactionAfterADoneIsNotANewSessionButAResumeIs(t *testing.T) {
+	for source, want := range map[string]bool{"compact": true, "resume": false} {
+		tk, _ := freshWorld(t)
+		taskOf(t, tk, "a", 9_000, 0)
+		queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+		if _, err := tk.Q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(9500, 'a', 'SessionStart', json_object('source', ?))", source); err != nil {
+			t.Fatal(err)
+		}
+		row, err := db.GetAgentState(tk.Q, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if due := FreshDue(tk.Q, "a", row); due != want {
+			t.Errorf("%s: fresh due %v, want %v", source, due, want)
+		}
+	}
+}
+
 func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *testing.T) {
 	cases := map[string]struct {
 		set      func(tk *Tick, w *world)
