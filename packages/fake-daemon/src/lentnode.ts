@@ -24,12 +24,16 @@ export type Lent = Partial<{
   move_offer: boolean;
 }>;
 
+/** What a machine on another Handline version runs, and what ends that; '' on the master's. auto: it takes the master's build by itself. */
+export function otherVersion(version: string, { auto }: { auto: boolean }): string {
+  if (version === MASTER_VERSION) return '';
+  return `Handline ${version}, not the master's ${MASTER_VERSION}: ${auto ? "it is starting again on the master's build" : 'update to take work'}`;
+}
+
 /** node.status blockers of a lent machine: another build stops every agent whose workspace is on it, then what its seed says. */
 export function blockersOf(row: Lent, { auto, agents }: { auto: boolean; agents: string[] }): Blocker[] {
   const seeded = (row.blockers ?? []).map((b) => ({ agents: [], all: false, ...b }));
-  const version = row.version ?? MASTER_VERSION;
-  if (version === MASTER_VERSION) return seeded;
-  const runs = `Runs Handline ${version}, not the master's ${MASTER_VERSION}`;
-  const detail = auto ? `${runs}: it is starting again on the master's build` : `${runs}: update to take work`;
-  return [{ kind: 'version', text: 'Other version', detail, agents, all: true }, ...seeded];
+  const runs = otherVersion(row.version ?? MASTER_VERSION, { auto });
+  if (!runs) return seeded;
+  return [{ kind: 'version', text: 'Other version', detail: `Runs ${runs}`, agents, all: true }, ...seeded];
 }

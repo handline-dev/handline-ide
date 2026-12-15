@@ -89,7 +89,7 @@ master.
    the path, and with that machine offline the read says so ("MacBook Air is offline"). Its files are read and written
    there the same way (`fileon`, over `runner.file`): the file view and editor, the shared docs and their watch, the @ menu's
    file list, and the untracked files of the Desk diff.
-   **Move to** (`workspace.move`, both machines On and online) moves a project: its agents' new turns are held, the move waits
+   **Move to** (`workspace.move`, both machines On and online, the target on the master's version) moves a project: its agents' new turns are held, the move waits
    until none has a turn running (up to 10 minutes), closes each session at its prompt and lets it go from that machine, copies
    the folders whole and each worktree as git keeps it plus its uncommitted changes (git-ignored files of a worktree stay behind)
    to the same paths on the target, and sets `machine`; the agents' next sessions start there from their handoffs. A path already

@@ -243,7 +243,7 @@
      },
      "move_offer": {
       "type": "boolean",
-      "description": "The Move offer is on (the move_offer setting) and this machine was at or over its CPU limit for 30 of the last 60 minutes while another machine, On and online, was not: its projects' rows offer a move. Nothing moves by itself."
+      "description": "The Move offer is on (the move_offer setting) and this machine was at or over its CPU limit for 30 of the last 60 minutes while another machine, On, online and on the master's Handline version, was not: its projects' rows offer a move. Nothing moves by itself."
      },
      "cpu_hour_pct": {
       "oneOf": [

@@ -427,7 +427,7 @@ export class FakeWorkspaces {
     if (!to) throw new Failure('not_found', `no machine ${p.machine}`, { what: 'machine', name: p.machine });
     const on = this.machineOf(seg);
     if (p.machine === on) throw refused({ gate: 'state', reason: `${ws.name} is on ${to.name} already.` });
-    const from = this.host.admin.moveSide(on) ?? { name: on, down: `${on} is offline`, offline: false, gone: false };
+    const from = this.host.admin.moveSide(on) ?? { name: on, down: `${on} is offline`, offline: false, gone: false, runs: '' };
     const said = movedSaid({ ws, from, to, remote: (f) => this.host.admin.worktrees.repos.some((r) => r.path === f) });
     if (p.machine === SELF_NODE) this.machines.delete(seg);
     else this.machines.set(seg, p.machine);

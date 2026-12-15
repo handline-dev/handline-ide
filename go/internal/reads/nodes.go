@@ -26,6 +26,8 @@ type NodeFacts struct {
 	UpdateTo          string      // the version its Update installs, "" when it runs the newest it can take
 	// MinutesOver is how many minutes of the last hour it was at or over pct busy; nil counts none.
 	MinutesOver func(pct float64) int
+	// OtherVersion is whether it takes no session for being on another Handline version than the master's.
+	OtherVersion bool
 	// Updating is whether a cluster update under way waits for it.
 	Updating bool
 }
@@ -139,7 +141,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		if e.NodeBlockers != nil {
 			row["blockers"] = e.NodeBlockers(id, team)
 		}
-		m := offerMachine{id: id, on: on, online: row["online"] == true}
+		m := offerMachine{id: id, takes: on && row["online"] == true && !f.OtherVersion}
 		if cpuLimit.Valid && cpuLimit.Int64 > 0 && f.MinutesOver != nil {
 			m.full = f.MinutesOver(float64(cpuLimit.Int64)) >= fullMinutes
 		}
@@ -188,14 +190,15 @@ func Machines(db *sql.DB) (int, error) {
 // fullMinutes is how many minutes of the last hour a machine is at or over its CPU limit before its projects are offered a move.
 const fullMinutes = 30
 
-// offerMachine is a machine as the Move offer reads it: full is at or over its CPU limit for fullMinutes of the last hour.
+// offerMachine is a machine as the Move offer reads it: takes is whether a project may move to it (On, online and on the master's
+// version), full is at or over its CPU limit for fullMinutes of the last hour.
 type offerMachine struct {
-	id               string
-	on, online, full bool
+	id          string
+	takes, full bool
 }
 
-// moveOffers is the machines whose projects are offered a move (the move_offer setting): each one full while another, On and online,
-// is not. The offer only shows; nothing moves by itself.
+// moveOffers is the machines whose projects are offered a move (the move_offer setting): each one full while another that
+// takes one is not. The offer only shows; nothing moves by itself.
 func moveOffers(ms []offerMachine) map[string]bool {
 	out := map[string]bool{}
 	for _, m := range ms {
@@ -203,7 +206,7 @@ func moveOffers(ms []offerMachine) map[string]bool {
 			continue
 		}
 		for _, o := range ms {
-			if o.id != m.id && o.on && o.online && !o.full {
+			if o.id != m.id && o.takes && !o.full {
 				out[m.id] = true
 				break
 			}

@@ -321,7 +321,7 @@ test('workspace.create and folder.clone on a lent machine: an On one takes it an
   client.close();
 });
 
-test('workspace.move: an unknown machine is not_found; an Off or offline one, the target or the workspace own (offline under a minute), is refused and it stays', async () => {
+test('workspace.move: an unknown machine is not_found; a target on another version, or an Off or offline one, the target or the workspace own (offline under a minute), is refused and it stays', async () => {
   const { client, daemon } = setup();
   await client.start();
   daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
@@ -337,6 +337,11 @@ test('workspace.move: an unknown machine is not_found; an Off or offline one, th
   await assert.rejects(move('handline', 'm-fake'), why('handline is on mac already.'));
   await assert.rejects(move('handline', 'n-d-air'), why('Air is set to Off: handline can move there when it is back.'));
   await assert.rejects(move('handline', 'n-d-studio'), why('Studio is offline: handline can move there when it is back.'));
+  daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.42.1' } });
+  const runs = "MacBook runs Handline 0.42.1, not the master's 0.43.0";
+  await assert.rejects(move('handline', 'n-d-old'), why(`${runs}: it is starting again on the master's build.`));
+  daemon.admin.set({ node_build_auto: false });
+  await assert.rejects(move('handline', 'n-d-old'), why(`${runs}: update to take work.`));
   assert.equal((await named(client, 'handline')).machine, 'm-fake');
   daemon.spaces.putOn('handline', 'n-d-air');
   await assert.rejects(move('handline', 'n-d-mini'), why('Air is set to Off: move handline when it is back.'));
@@ -370,6 +375,12 @@ test('workspace.move off a machine offline over a minute takes it from its remot
     move('handline', 'n-d-studio', '1'),
     (e: RpcError) => e.code === 'refused' && e.message === 'Studio is offline: handline can move there when it is back.',
   );
+  daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.42.1' } });
+  await assert.rejects(
+    move('handline', 'n-d-old', '4'),
+    (e: RpcError) => e.code === 'refused' && e.message.startsWith("MacBook runs Handline 0.42.1, not the master's 0.43.0: "),
+  );
+  assert.equal((await named(client, 'handline')).machine, 'n-d-mba');
   const r = await move('handline', 'm-fake', '2');
   assert.equal(
     r.said,

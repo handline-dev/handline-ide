@@ -382,7 +382,13 @@ export class FakeAdmin {
   reach = (machine: unknown): string | null => reachIn(machine, this.lentNodes(this.now()), this.devices);
   /** A machine a workspace.move names: its name and why it cannot take part now; undefined for an unknown node id. */
   moveSide = (node: string) =>
-    moveSideIn(node, { rows: this.lentNodes(this.now()), devices: this.devices, masterOn: this.masterOn, now: Date.parse(this.now()) });
+    moveSideIn(node, {
+      rows: this.lentNodes(this.now()),
+      devices: this.devices,
+      masterOn: this.masterOn,
+      buildAuto: this.values.node_build_auto !== false,
+      now: Date.parse(this.now()),
+    });
 
   settings(): Settings {
     const values = structuredClone(this.values) as Record<string, unknown>;
