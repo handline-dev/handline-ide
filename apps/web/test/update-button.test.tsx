@@ -75,3 +75,19 @@ test('while it builds the row shows the step; a failure offers Try again; idle h
   s.send(view('idle'));
   expect(box.textContent).toBe('');
 });
+
+test('a ready update names no version and links its changes; the version shows while it installs', () => {
+  const s = fakeShell();
+  const page = 'https://github.com/o/r/releases/tag/v0.1.9';
+  s.send(view('ready', { version: '0.1.9', page, notes: ['a note'] }));
+  expect(box.querySelector('h2')?.textContent).toBe('Update ready');
+  expect(box.textContent).not.toContain('0.1.9');
+  expect(box.textContent).not.toContain('a note');
+  expect(box.querySelector('a')?.getAttribute('href')).toBe(page);
+  s.send(view('ready', { version: '0.1.9' }));
+  expect(box.querySelector('a')).toBeNull();
+  s.send(view('preparing', { version: '0.1.9', page }));
+  expect(box.querySelector('h2')?.textContent).toBe('Updating to 0.1.9');
+  s.send(view('preparing', { version: '0.1.9', page, chain: 'mac' }));
+  expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
+});

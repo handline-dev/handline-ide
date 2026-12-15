@@ -47,6 +47,12 @@ export async function peekMain(git: (...args: string[]) => Promise<string>): Pro
   return { sha: await git('rev-parse', SOURCE_MAIN), title: await git('log', '-1', '--format=%s', SOURCE_MAIN) };
 }
 
+/** GitHub's view of the commits from `from` to `to`, by the repo's remote address; '' when that is not on GitHub or a commit is not known. */
+export function comparePage({ remote, from, to }: { remote: string; from: string; to: string }): string {
+  const repo = /github\.com[:/](?<repo>[^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(remote)?.groups?.repo;
+  return repo && from && to ? `https://github.com/${repo}/compare/${from}...${to}` : '';
+}
+
 export interface Main {
   sha: string;
   title: string;
@@ -80,7 +86,7 @@ export class Follower {
   /** The command output so far, for "Details" after a failure. */
   log = '';
   /** The main the checkout was built at, once it is: the restart goes to this one. */
-  private built: string | null = null;
+  built: string | null = null;
   /** The commit the checkout was at when this build began, kept across a failed try so the retry still rebuilds what that change touched. */
   private from: string | null = null;
   private d: FollowDeps;

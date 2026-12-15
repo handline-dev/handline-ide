@@ -1,7 +1,7 @@
-// The desktop shell's update, its own place in the status bar: a click opens a popover with the version, Skip this version and Update, its
+// The desktop shell's update, its own place in the status bar: a click opens a popover with what changed, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core/shared';
-import { ExternalLink, ChevronDown, Circle, CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Check, Circle, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -59,10 +59,9 @@ function useFailedToast(u: ShellUpdate | null) {
   }, [reason]);
 }
 
-/** The update in its popover: the version it installs, that agents keep running, its notes behind a link, Skip this version and Update.
- *  Update stays, busy with the download's percent, until the app restarts. A build made under a running app has no version: Restart now. */
+/** The update in its popover: that agents keep running, its changes on GitHub behind a link, Skip this version and Update. Update stays,
+ *  busy with the download's percent under the version it installs, until the app restarts. A build made under a running app has no version: Restart now. */
 export function UpdateRow({ u }: { u: ShellUpdate }) {
-  const [notes, setNotes] = useState(false);
   const master = useMasterName().name || 'the master';
   const { busy: acting, act } = useUpdateAct();
   const ready = updateReady(u);
@@ -86,46 +85,22 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
               : 'Update';
   return (
     <div className="flex w-72 flex-col gap-2.5 p-1">
-      <h2 className="text-base font-semibold">Update to {u.version}</h2>
-      <p className="flex items-center gap-1.5 text-xs text-muted">
-        <CircleCheck size={13} className="shrink-0" />
-        Agents keep running through the update
-      </p>
-      {/* The release's own page when the source has one; else its notes open here. */}
-      {u.page ? (
-        <a
-          href={u.page}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-1 self-start text-xs text-accent hover:underline"
-        >
-          View release notes
-          <ExternalLink size={12} />
-        </a>
-      ) : (
-        u.notes.length > 0 && (
-          <button type="button" onClick={() => setNotes((n) => !n)} className="flex items-center gap-1 self-start text-xs text-accent">
-            {notes ? 'Hide release notes' : 'View release notes'}
-            <ChevronDown size={12} className={notes ? 'rotate-180' : ''} />
-          </button>
-        )
+      <h2 className="text-base font-semibold">{ready ? 'Update ready' : busy ? `Updating to ${u.version}` : `Update to ${u.version}`}</h2>
+      {!busy && (
+        <p className="flex items-center gap-1.5 text-sm text-muted">
+          <Check size={14} className="shrink-0" />
+          Agents keep running through the update
+        </p>
       )}
-      {notes && (
-        <ul className="max-h-48 list-disc overflow-y-auto pl-4 text-xs text-muted">
-          {u.notes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      )}
+      {!busy && <WhatChanged page={u.page} />}
       {u.chain && <ChainSteps at={u.chain} master={master} failed={failed} />}
       <div className="flex gap-1.5">
         {ready && (
-          <Button size="sm" busy={acting === 'skip'} onClick={() => act('skip')}>
+          <Button busy={acting === 'skip'} onClick={() => act('skip')}>
             Skip this version
           </Button>
         )}
         <Button
-          size="sm"
           variant="primary"
           className="flex-1"
           busy={busy || acting === 'restart' || acting === 'retry'}
@@ -140,6 +115,17 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
   );
 }
 
+/** The update's changes on GitHub; nothing when its source has no page. */
+function WhatChanged({ page }: { page: string | undefined }) {
+  if (!page) return null;
+  return (
+    <a href={page} target="_blank" rel="noreferrer" className="flex w-fit shrink-0 items-center gap-1 text-sm text-accent hover:underline">
+      What changed
+      <ArrowUpRight size={14} />
+    </a>
+  );
+}
+
 /** An update through the master counts its two machines: the master, then this Mac. */
 function chainStep(at: ShellUpdate['chain']): { done: number; total: number; fraction: number } | undefined {
   const done = at === 'mac' ? 1 : 0;
@@ -149,19 +135,19 @@ function chainStep(at: ShellUpdate['chain']): { done: number; total: number; fra
 /** The two steps of an update through the master, in order, the finished one checked. */
 function ChainSteps({ at, master, failed }: { at: 'master' | 'mac'; master: string; failed: boolean }) {
   const steps = [
-    { label: `Update ${master}`, done: at === 'mac', now: !failed && at === 'master' },
-    { label: 'Update this Mac', done: false, now: !failed && at === 'mac' },
+    { label: master, done: at === 'mac', now: !failed && at === 'master' },
+    { label: 'This Mac', done: false, now: !failed && at === 'mac' },
   ];
   return (
-    <ol className="flex flex-col gap-1 text-xs">
+    <ol className="flex flex-col gap-1 text-sm">
       {steps.map((s) => (
         <li key={s.label} className={`flex items-center gap-1.5 ${s.now ? 'text-fg' : 'text-muted'}`}>
           {s.done ? (
-            <CircleCheck size={13} />
+            <Check size={14} />
           ) : s.now ? (
-            <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" />
+            <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" />
           ) : (
-            <Circle size={13} />
+            <Circle size={14} />
           )}
           {s.label}
         </li>
@@ -189,6 +175,7 @@ function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: Updat
     <div className="flex items-center gap-2 px-2">
       <UpdateMark className={ready ? 'text-accent' : 'text-muted'} />
       <span className="min-w-0 flex-1 truncate">{line}</span>
+      {ready && <WhatChanged page={u.page} />}
       {(ready || u.phase === 'failed') && (
         <Button
           size="sm"
