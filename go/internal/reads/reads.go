@@ -79,8 +79,6 @@ type Env struct {
 	NodeMem func(node string) *int
 	// NodeUpdating is whether a cluster update under way waits for a machine; nil says none does.
 	NodeUpdating func(node string) bool
-	// NodeUpdatePct is how much of a machine's update download is done, 0 to 100, as its Mac app tells it; nil when it told none.
-	NodeUpdatePct func(node string) *int
 	// ClusterUpdate is node.status's update: the cluster update under way or the last that gave up, nil for none; nil shows none.
 	ClusterUpdate func() any
 	// NodeApp is the Mac app around a runner (a cluster engine's), as its newest heartbeat says (version, and ready when a newer one is

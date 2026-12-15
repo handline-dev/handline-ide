@@ -9,7 +9,7 @@ type Update = { to: string; started: Timestamp; ended: boolean; failed: { node: 
 export class FakeClusterUpdate {
   /** How long a machine takes to start again on the master's build. */
   restartMs = 3000;
-  /** How much of its update download the first machine pressed has done (a node row's update_pct); every later one has told none. */
+  /** How much of its update download the first machine pressed has done; every later one has told none. */
   downloadPct = 40;
   /** Above 0, an update plays out (the update2 seed): the machines it waits for download one after another, 10 points each stepMs, and
    * each starts again on the master's build once its download is done, telling none meanwhile. */
@@ -67,7 +67,7 @@ export class FakeClusterUpdate {
     let sum = 0;
     for (const n of this.machines) {
       if (n === MASTER_NODE || (!this.updating(n) && current.has(n))) this.arrived.add(n);
-      const share = this.arrived.has(n) ? 100 : Math.max(this.shares.get(n) ?? 0, this.updatePct(n) ?? 0);
+      const share = this.arrived.has(n) ? 100 : Math.max(this.shares.get(n) ?? 0, this.toldPct(n) ?? 0);
       this.shares.set(n, share);
       if (this.arrived.has(n)) done++;
       sum += share;
@@ -77,9 +77,9 @@ export class FakeClusterUpdate {
   };
   /** A node row's updating. */
   updating = (node: string): boolean => this.waits.has(node);
-  /** A node row's update_pct: the download a playing machine tells; else the first machine waited for is mid-download, the others have
+  /** How much of its update download `node` has told: what a playing machine tells; else the first machine waited for is mid-download, the others have
    * told none. */
-  updatePct = (node: string): number | null => {
+  private toldPct = (node: string): number | null => {
     if (this.playStepMs > 0) return this.told.get(node) ?? null;
     return this.waits.keys().next().value === node ? this.downloadPct : null;
   };
