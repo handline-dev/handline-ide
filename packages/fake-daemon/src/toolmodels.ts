@@ -6,12 +6,14 @@ const TITLES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' }
 
 /** Each model as tool, id, name, family, version, and whether it is on the short list. */
 const ROWS: [string, string, string, string, string, 'short' | 'more'][] = [
+  ['claude', 'claude-fable-5-2', 'Fable 5.2', 'fable', '5.2', 'short'],
   ['claude', 'claude-opus-5-5', 'Opus 5.5', 'opus', '5.5', 'short'],
   ['claude', 'claude-sonnet-5-5', 'Sonnet 5.5', 'sonnet', '5.5', 'short'],
-  ['claude', 'claude-fable-5-2', 'Fable 5.2', 'fable', '5.2', 'short'],
   ['claude', 'claude-haiku-5-5', 'Haiku 5.5', 'haiku', '5.5', 'short'],
   ['claude', 'claude-opus-5', 'Opus 5', 'opus', '5', 'more'],
+  ['claude', 'claude-sonnet-5', 'Sonnet 5', 'sonnet', '5', 'more'],
   ['codex', 'gpt-6-luna', 'GPT-6-Luna', 'luna', '6', 'short'],
+  ['codex', 'gpt-5.6-sol', 'GPT-5.6-Sol', 'sol', '5.6', 'short'],
   ['codex', 'gpt-5.6-luna', 'GPT-5.6-Luna', 'luna', '5.6', 'more'],
 ];
 

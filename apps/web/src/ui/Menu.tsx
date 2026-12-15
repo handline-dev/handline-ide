@@ -100,12 +100,24 @@ export function MenuItem({
 }
 
 /** A nested menu inside a Menu or ContextMenu: `label` opens `children` beside it. */
-export function SubMenu({ label, icon, children }: { label: ReactNode; icon?: ReactNode; children: ReactNode }) {
+export function SubMenu({
+  label,
+  icon,
+  checked,
+  children,
+}: {
+  label: ReactNode;
+  icon?: ReactNode;
+  /** The current choice is inside it. */
+  checked?: boolean;
+  children: ReactNode;
+}) {
   return (
     <M.SubmenuRoot>
       <M.SubmenuTrigger className="flex h-7 cursor-default items-center gap-2 rounded-sm px-2 text-sm text-fg outline-none select-none data-[highlighted]:bg-hover data-[popup-open]:bg-hover">
         {icon && <span className="grid size-4 place-items-center text-muted">{icon}</span>}
         <span className="flex-1">{label}</span>
+        {checked && <Check size={14} className="text-muted" />}
         <ChevronRight size={14} className="text-muted" />
       </M.SubmenuTrigger>
       <M.Portal>

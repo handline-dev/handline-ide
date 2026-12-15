@@ -94,7 +94,8 @@ export function useOwnerOf(): (key: string) => string {
 
 export const useAgentDetail = (agent: string) => useRead('agent.get', { agent });
 
-export const useAgentOptions = () => useRead('agent.options', {});
+/** What the new-agent form and a model menu offer; with `agent`, also the tools it may move to. */
+export const useAgentOptions = (agent?: string) => useRead('agent.options', agent ? { agent } : {});
 export const useStatus = () => useRead('daemon.status', {});
 export const useAccounts = () => useRead('accounts.list', {});
 export const useGithub = () => useRead('github.list', {});

@@ -12,7 +12,6 @@ const AFTER: Record<string, string> = { context_k: 'k tokens' };
 /** The agent's spend this week and its own values of what the owner changes, each with Reset while it differs from the default. */
 export function AgentValues({ agent }: { agent: string }) {
   const list = useRead('settings.list', { agent }).data?.settings ?? [];
-  const models = useRead('agent.options', {}).data?.models;
   const groups = [...new Set(list.filter((s) => s.surface).map((s) => s.group))];
   return (
     <>
@@ -22,7 +21,7 @@ export function AgentValues({ agent }: { agent: string }) {
           {list
             .filter((s) => s.surface && s.group === g)
             .map((s) => (
-              <RegistryRow key={s.key} s={s} agent={agent} choices={s.key === 'model' ? models : undefined} after={AFTER[s.key]} />
+              <RegistryRow key={s.key} s={s} agent={agent} after={AFTER[s.key]} />
             ))}
         </Section>
       ))}

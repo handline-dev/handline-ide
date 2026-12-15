@@ -1,9 +1,10 @@
 // One setting of the registry (settings.list) as a flat row: its name, its control by kind, and at the right either how many agents
 // differ (opening their list) or a lock when agents cannot loosen it on their own.
-import { effortWord } from '@handline/app-core/shared';
+import { effortLabel } from '@handline/app-core/shared';
 import { useNameOf, useWrite, type ReadResult } from '@handline/app-data';
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { ModelSelect } from '#src/models/ModelSelect.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
 import { Mark } from '#src/ui/Face.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
@@ -50,7 +51,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 
 export const rowId = (key: string) => `setting-${key}`;
 
-/** `choices`: values a text setting takes from a list the daemon keeps elsewhere (models). `lit`: Cmd-K opened Settings at it.
+/** `choices`: values a text setting takes from a list the daemon keeps elsewhere (a workspace's agents). `lit`: Cmd-K opened Settings at it.
  *  `agent` or `workspace`: the row is that scope's own value, marked Changed with Reset while it differs from the default. */
 export function RegistryRow({
   s,
@@ -93,7 +94,7 @@ export function RegistryRow({
   return (
     <>
       <Row id={rowId(s.key)} label={s.label} end={end} lit={lit}>
-        <Control s={s} choices={choices} busy={set.isPending} put={put} />
+        <Control s={s} choices={choices} agent={agent} busy={set.isPending} put={put} />
         {after && <span className="text-muted">{after}</span>}
       </Row>
       {open && <Differ keys={differ} />}
@@ -101,20 +102,33 @@ export function RegistryRow({
   );
 }
 
-function Control({ s, choices, busy, put }: { s: SettingItem; choices?: string[]; busy: boolean; put: (v: unknown) => void }) {
+function Control({
+  s,
+  choices,
+  agent,
+  busy,
+  put,
+}: {
+  s: SettingItem;
+  choices?: string[];
+  agent?: string;
+  busy: boolean;
+  put: (v: unknown) => void;
+}) {
   if (s.kind === 'bool') {
     const on = s.value === true;
     return <Toggle label={s.label} on={on} disabled={busy} onChange={(v) => put(v)} />;
   }
+  const now = s.value == null ? '' : String(s.value);
+  if (s.key === 'model') return <ModelSelect label={s.label} agent={agent} value={now} disabled={busy} onPick={put} />;
   const list = s.kind === 'choice' ? (s.choices ?? []) : choices;
   if (list) {
-    const now = s.value == null ? '' : String(s.value);
     return (
       <div className="w-40">
         <Select aria-label={s.label} value={now} disabled={busy} onChange={(e) => put(e.target.value)}>
           {[...new Set([now, ...list])].map((v) => (
             <option key={v} value={v}>
-              {v ? effortWord(v) : 'None'}
+              {v && s.key === 'effort' ? effortLabel(v) : v || 'None'}
             </option>
           ))}
         </Select>

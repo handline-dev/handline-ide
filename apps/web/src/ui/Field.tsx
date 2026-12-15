@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { InfoTip } from '#src/ui/InfoTip.tsx';
 
-const control =
+export const control =
   'h-8 w-full rounded-md border border-border bg-bg px-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent disabled:opacity-40';
 
 /** A labeled form row: the label above (with an (i) for `info`), the control, then a muted hint or a danger error under it. */

@@ -8,11 +8,12 @@ it('an effort change says it hands off and starts a new conversation on the new 
   expect(w.confirm).toBe('Change');
 });
 
-it('a model change, alone or with an effort, names what it switches to', () => {
-  expect(restartWords({ model: 'sonnet' }).title).toBe('Switch to sonnet?');
-  const both = restartWords({ model: 'sonnet', effort: 'low' });
-  expect(both.title).toBe('Switch to sonnet at low effort?');
-  expect(both.confirm).toBe('Switch');
+it('a model change names the model, or the tool when the model moves the agent to another', () => {
+  expect(restartWords({ model: 'sonnet 5.5' }).title).toBe('Switch to sonnet 5.5?');
+  const w = restartWords({ model: 'gpt-6-luna', tool: 'Codex' });
+  expect(w.title).toBe('Switch to Codex?');
+  expect(w.message).toBe('New conversation on gpt-6-luna when idle');
+  expect(w.confirm).toBe('Switch');
 });
 
 it('asks first only for an open session that has had a prompt', () => {

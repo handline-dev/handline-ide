@@ -2,9 +2,11 @@
 import { ownerOf } from '@handline/app-core/shared';
 import { assignGroups } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { useAgents, useDirectory, useNameOf, useWrite } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { ChevronDown, Flag, Hourglass, Timer, User } from 'lucide-react';
+import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
+import { SubTag } from '#src/ui/SubTag.tsx';
 import { useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -59,26 +61,23 @@ export function WaitingOn({ waits }: { waits: ReactNode[] }) {
 const LIKELY = 5;
 
 /** The assignee: a search over everyone, and before typing a short list of who is likely (who worked on it, near it in the team,
- * me, the owner now). A click or Enter hands it over; arrows move. */
+ * me, the owner now). A click or Enter hands it over; arrows move. An agent's or a helper's model is beside it while the task is open. */
 function Assignee({ t, open, seat }: { t: TaskDetail; open: boolean; seat: Seat | null }) {
   const edit = useWrite('task.edit');
+  const runs = useRead('agents.list', {}).data?.agents.some((a) => a.key === t.to);
   const choose = (to: string) => to !== t.to && edit.mutate({ task: t.id, owner: to });
   const who = (
     <>
       <Who k={t.to} />
-      {seat && (
-        <>
-          <span className="ml-1 rounded-sm border border-border px-1 text-xs text-muted">Sub</span>
-          {seat.kind && <span className="ml-1 font-mono text-xs text-muted">{seat.kind}</span>}
-        </>
-      )}
+      {seat && <SubTag className="ml-1" />}
     </>
   );
   return (
     <>
       <Label icon={<User size={14} />}>Assignee</Label>
-      <dd>
+      <dd className="flex flex-wrap items-center gap-x-4">
         {open ? <AssignPicker t={t} trigger={<ValueButton>{who}</ValueButton>} onPick={choose} /> : <span className="text-fg">{who}</span>}
+        {open && runs && <ModelChip agent={t.to} />}
       </dd>
     </>
   );
