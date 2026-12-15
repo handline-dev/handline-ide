@@ -65,7 +65,7 @@ func Register(s *rpc.Server, e *Env) {
 		e.registerGitHub(s)
 	}
 	if e.Logins != nil {
-		s.Register("account.login", rpc.Method{Handler: e.accountLogin, Refresh: e.refreshLogin})
+		s.Register("account.login", rpc.Method{Handler: e.accountLogin, Fresh: e.freshLogin})
 		s.Register("account.login_cancel", rpc.Method{Handler: e.accountLoginCancel})
 		s.Register("account.login_code", rpc.Method{Unkept: true, Handler: e.accountLoginCode})
 	}
