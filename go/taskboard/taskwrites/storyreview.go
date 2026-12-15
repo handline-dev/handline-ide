@@ -129,7 +129,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if err != nil {
 				return nil, err
 			}
-			if _, _, _, err := db.PopTurn(tx, tid, me, db.TurnPass, "", 0, 0); err != nil {
+			if _, _, _, err := db.PopTurn(tx, tid, approver, db.TurnPass, "", 0, 0); err != nil {
 				return nil, err
 			}
 			if err := db.AddVerdict(tx, tid, approver, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {

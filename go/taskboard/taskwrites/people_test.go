@@ -46,7 +46,8 @@ func TestATaskWaitsForItsOwnPersonsApproval(t *testing.T) {
 	if got := ok(1, comment(1, "p3")); got != "" {
 		t.Fatal(got)
 	}
-	if e.holder(1) != e.lander || count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = 'p3'") != 1 {
+	if e.holder(1) != e.lander || count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = 'p3'") != 1 ||
+		count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_turn_pop' AND agent = 'p3' AND json_extract(payload, '$.agent') = 'p2'") != 1 {
 		t.Fatalf("approved by another member: held by %s", e.holder(1))
 	}
 

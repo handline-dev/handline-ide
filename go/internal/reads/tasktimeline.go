@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -136,7 +137,12 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 			out[len(out)-1].row["turn"] = "push"
 		case "task_turn_pop":
 			if to := text(p["to"]); to != "" && !hide.between(text(p["agent"]), to) { // a stack cleared by an end or a draft gives the task to no one; a note is a comment's row
-				add(at, fmt.Sprintf("%s → %s", text(p["agent"]), to), "turn", "", nil, nil, false)
+				who := text(p["agent"])
+				if by := ev.str("agent"); actor.IsPerson(who) && actor.IsPerson(by) { // any person may answer a person's turn
+					who = by
+				}
+				const imaged = false
+				add(at, fmt.Sprintf("%s → %s", who, to), "turn", "", nil, nil, imaged)
 				out[len(out)-1].row["turn"] = "pop"
 			}
 		case db.LessonKind:

@@ -154,3 +154,26 @@ func TestAHeldTurnReadsAsWhatItsPassDoes(t *testing.T) {
 		}
 	}
 }
+
+// A person's turn given back is the row of the person who answered it, whoever's turn it was; one an agent took back, or an agent's own, names whose it was.
+func TestATurnGivenBackNamesThePersonWhoAnswered(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'a1', 'p2', 1, 'p2')")
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES`+
+		`(10, 'p3', 'task_turn_pop', '{"task_id":1,"agent":"p2","outcome":"pass","to":"a1"}'), `+
+		`(20, 'p2', 'task_turn_pop', '{"task_id":1,"agent":"p2","outcome":"pass","to":"a1"}'), `+
+		`(30, 'a1', 'task_turn_pop', '{"task_id":1,"agent":"p2","outcome":"pass","to":"a1"}'), `+
+		`(40, 'p1', 'task_turn_pop', '{"task_id":1,"agent":"a2","outcome":"pass","to":"a1"}')`)
+	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var who []any
+	for _, r := range got.(map[string]any)["timeline"].([]any) {
+		who = append(who, r.(map[string]any)["who"])
+	}
+	if want := "[p3 → a1 p2 → a1 p2 → a1 a2 → a1]"; fmt.Sprint(who) != want {
+		t.Fatalf("got %v, want %s", who, want)
+	}
+}
