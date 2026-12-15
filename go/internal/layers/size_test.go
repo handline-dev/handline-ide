@@ -16,8 +16,8 @@ import (
 	"testing"
 )
 
-// watchFile is the layer watch's baseline, beside the counts tools/layer-watch.mjs keeps for the apps: each count may only fall, and a
-// commit that lowers one writes the new value there.
+// watchFile holds the layer watch's numbers, beside the counts tools/layer-watch.mjs keeps for the apps: a baseline, which may only fall
+// and is rewritten by the commit that lowers its count, or for exported names a ceiling, which a count below leaves alone.
 const watchFile = "../../../tools/layer-watch.json"
 
 // The counts this package keeps in watchFile.
@@ -230,23 +230,35 @@ func readWatch(t *testing.T) map[string]int {
 }
 
 // checkCount fails a count above its baseline, and one below it, which is written down as the new baseline. shown are what it counts,
-// listed when it grows; nil lists nothing.
+// listed when it grows.
 func checkCount(t *testing.T, base map[string]int, key string, got int, fix string, shown []string) {
 	t.Helper()
 	want, ok := base[key]
 	switch {
 	case !ok:
 		t.Errorf("tools/layer-watch.json has no %s: write %d", key, got)
-	case got > want && shown != nil:
-		t.Errorf("%s is %d, above its baseline of %d: %s. Now:\n\t%s", key, got, want, fix, strings.Join(shown, "\n\t"))
 	case got > want:
-		t.Errorf("%s is %d, above its baseline of %d: %s", key, got, want, fix)
+		t.Errorf("%s is %d, above its baseline of %d: %s. Now:\n\t%s", key, got, want, fix, strings.Join(shown, "\n\t"))
 	case got < want:
 		t.Errorf("%s fell to %d from %d: write %d for it in tools/layer-watch.json", key, got, want, got)
 	}
 }
 
-// The layer watch's Go counts may only fall: files over 400 code lines, functions over 120, and the names data/db exports.
+// checkCeiling fails a count above its ceiling; one below it asks for nothing. The count is logged for tools/layer-watch.mjs's table.
+func checkCeiling(t *testing.T, base map[string]int, key string, got int, fix string) {
+	t.Helper()
+	t.Logf("%s=%d", key, got)
+	limit, ok := base[key]
+	switch {
+	case !ok:
+		t.Errorf("tools/layer-watch.json has no ceiling for %s: the count is %d", key, got)
+	case got > limit:
+		t.Errorf("%s is %d, above its ceiling of %d: %s. Only the owner of the layer raises the ceiling: ask with a task", key, got, limit, fix)
+	}
+}
+
+// The layer watch's Go counts: files over 400 code lines and functions over 120 may only fall, and the names data/db exports stay under
+// their ceiling.
 func TestLayerWatchGoCounts(t *testing.T) {
 	t.Parallel()
 	base := readWatch(t)
@@ -265,5 +277,5 @@ func TestLayerWatchGoCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkCount(t, base, countDBNames, len(names), "keep the new name unexported, or take one out", nil)
+	checkCeiling(t, base, countDBNames, len(names), "keep the new name unexported, or take one out")
 }

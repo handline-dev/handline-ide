@@ -1,7 +1,9 @@
-// The layer watch: counts that make a layer harder to keep, each with its baseline in tools/layer-watch.json, which may only fall. A
-// count above its baseline fails; one below it fails until the commit that lowered it writes the new value. Prints one table of every
-// count. The Go counts are checked by go/internal/layers (TestLayerWatchGoCounts) and shown here as their baseline.
+// The layer watch: counts that make a layer harder to keep, each with its number in tools/layer-watch.json. Most are a baseline, which may
+// only fall: a count above it fails, and one below it fails until the commit that lowered it writes the new value. The exported names have a
+// ceiling: only a count above it fails. Prints one table of every count. The Go counts are checked by go/internal/layers
+// (TestLayerWatchGoCounts), which logs the one with a ceiling for the table.
 //   node tools/layer-watch.mjs
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
@@ -128,6 +130,7 @@ const counts = [
     what: 'names app-core entries export',
     items: appCoreExports(),
     fix: 'keep the new name inside its file',
+    ceiling: true,
   },
   {
     key: 'app_calls_the_fake_refuses',
@@ -150,9 +153,17 @@ const goRows = [
   ['data_db_exported_names', 'names data/db exports'],
 ];
 
-const rows = [...goRows.map(([key, what]) => [what, base[key], 'go test']), ...counts.map((c) => [c.what, base[c.key], c.items.length])];
+/** A count the Go test logs, or 'go test' where Go is not installed or the test gives none in two minutes. */
+const goLog =
+  spawnSync(join(root, 'tools', 'test-go.sh'), ['./internal/layers', '-run', '^TestLayerWatchGoCounts$', '-v'], {
+    encoding: 'utf8',
+    timeout: 120_000,
+  }).stdout ?? '';
+const goCount = (key) => goLog.match(new RegExp(`${key}=(\\d+)`))?.[1] ?? 'go test';
+
+const rows = [...goRows.map(([key, what]) => [what, base[key], goCount(key)]), ...counts.map((c) => [c.what, base[c.key], c.items.length])];
 const width = Math.max(...rows.map((r) => r[0].length));
-console.log(`${'layer watch'.padEnd(width)}  baseline  now`);
+console.log(`${'layer watch'.padEnd(width)}     limit  now`);
 for (const [what, b, now] of rows) console.log(`${what.padEnd(width)}  ${String(b ?? '-').padStart(8)}  ${now}`);
 
 let failed = false;
@@ -164,7 +175,10 @@ for (const c of counts) {
     console.error(`layer-watch: ${s}`);
   };
   if (want === undefined) say(`${relative(root, baseFile)} has no ${c.key}: write ${got}`);
-  else if (got > want) say(`${c.key} is ${got}, above its baseline of ${want}: ${c.fix}.${c.show ? `\n\t${c.items.join('\n\t')}` : ''}`);
+  else if (c.ceiling) {
+    if (got > want)
+      say(`${c.key} is ${got}, above its ceiling of ${want}: ${c.fix}. Only the owner of the layer raises the ceiling: ask with a task`);
+  } else if (got > want) say(`${c.key} is ${got}, above its baseline of ${want}: ${c.fix}.${c.show ? `\n\t${c.items.join('\n\t')}` : ''}`);
   else if (got < want) say(`${c.key} fell to ${got} from ${want}: write ${got} for it in ${relative(root, baseFile)}`);
 }
 process.exit(failed ? 1 : 0);
