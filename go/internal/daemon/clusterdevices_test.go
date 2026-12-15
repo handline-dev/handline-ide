@@ -11,6 +11,7 @@ import (
 
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -396,7 +397,7 @@ func TestAClusterUpdateIsKeptUntilEveryMachineRunsItsVersion(t *testing.T) {
 	if up := updating(); up[d.nodes.Self] || !up["n-box"] || status()["update"] == nil {
 		t.Fatalf("the master on it, the box not: %v", up)
 	}
-	box.App.Version = "0.43.0"
+	box.App.Version, box.Version = "0.43.0", d.nodes.Version
 	d.nodes.Hear("n-box", box, time.Now())
 	d.stepUpdate(time.Now())
 	if u := status()["update"]; u != nil || updating()["n-box"] {
@@ -526,8 +527,66 @@ func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
 	step("a heartbeat that tells no download", 1, 60)
 	hear("0.42.0", new(80))
 	step("the box's download at 80", 1, 90)
-	hear("0.43.0", nil)
+	d.nodes.Hear("n-box", runner.Beat{Version: d.nodes.Version, App: &runner.App{Version: "0.43.0", Channel: "stable"}}, time.Now())
 	step("the box on it", 2, 100)
+}
+
+// A machine that cannot take the build is not waited for, nor counted as there: once the others are through, the update ends with it
+// among the failed and why.
+func TestAClusterUpdateEndsNamingAMachineThatCannotTakeTheBuild(t *testing.T) {
+	d, _, _, app := clusterOf(t)
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"}}`); r["result"] == nil {
+		t.Fatalf("app.state: %v", r)
+	}
+	d.nodes.Build = &nodes.Build{Platform: runner.Platform()}
+	for _, c := range []struct {
+		name, want string
+		beat       runner.Beat
+	}{
+		{"another platform", "it is plan9/mips, not the master's " + runner.Platform() + ": install Handline there",
+			runner.Beat{Version: "v0", Platform: "plan9/mips"}},
+		{"a build it refused", "it refused the master's build: its sha256 is x",
+			runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}},
+	} {
+		d.nodes.Version = "0.42.1+1a2b3c4"
+		d.nodes.Hear("n-box", c.beat, time.Now())
+		d.pressUpdate()
+		d.stepUpdate(time.Now())
+		if u := d.clusterUpdate(); u == nil || u.Ended != 0 || !d.nodeUpdating("n-box") {
+			t.Fatalf("%s, the master not there yet: %+v", c.name, u)
+		}
+		d.nodes.Version = "0.43.0+5d6e7f8"
+		d.nodes.Hear("n-box", runner.Beat{}, time.Now()) // it has only said hello to the master started again
+		d.stepUpdate(time.Now())
+		if !d.nodeUpdating("n-box") {
+			t.Fatalf("%s was judged before its first heartbeat: %+v", c.name, d.clusterUpdate())
+		}
+		d.nodes.Hear("n-box", c.beat, time.Now())
+		if d.nodeUpdating("n-box") {
+			t.Fatalf("%s is shown as updating", c.name)
+		}
+		d.stepUpdate(time.Now())
+		u := d.clusterUpdate()
+		if u == nil || u.Ended == 0 || len(u.Failed) != 1 || u.Failed[0].Node != "n-box" || u.Failed[0].Reason != c.want {
+			t.Fatalf("%s: %+v, want ended with %q", c.name, u, c.want)
+		}
+		if done, total, _ := u.progress(); done != 1 || total != 2 {
+			t.Fatalf("%s: %d of %d there", c.name, done, total)
+		}
+	}
+}
+
+// A lent Mac whose app is past the version has nothing to wait for: no update takes an app back.
+func TestAClusterUpdateCountsAMacPastItsVersionAsThere(t *testing.T) {
+	d, _, _, _ := clusterOf(t)
+	d.nodes.Build, d.nodes.Version = &nodes.Build{Platform: runner.Platform()}, "0.43.0+5d6e7f8"
+	d.nodes.Hear("n-box", runner.Beat{Version: "0.44.0-beta.1+9a8b7c6", Platform: "plan9/mips",
+		App: &runner.App{Version: "0.44.0-beta.1", Channel: "beta"}}, time.Now())
+	d.pressUpdate()
+	d.stepUpdate(time.Now())
+	if u := d.clusterUpdate(); u != nil && (u.Ended == 0 || len(u.Failed) != 0) || d.nodeUpdating("n-box") {
+		t.Fatalf("%+v", u)
+	}
 }
 
 // An account folder with no login left in it is no account of the master's own heartbeat, so its agents are told to log in.

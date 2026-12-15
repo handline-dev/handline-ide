@@ -199,12 +199,12 @@ func (r *Registry) ask(node string, wait bool) (chan struct{}, error) {
 	}
 	build := r.buildRefused(b)
 	app := r.appBehind(b)
-	if build != nil && app == "" {
-		return nil, build
+	if build != "" && app == "" {
+		return nil, rpc.Refused(build, "build", "")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if build == nil {
+	if build == "" {
 		r.updates[node] = true
 	}
 	if app != "" {
@@ -231,23 +231,37 @@ func (r *Registry) handOver(node string) {
 // UpdateTo is the version an Update installs on a runner last heard as b: the master's build when it can take it, else the master's
 // release when its Mac app runs an older one; "" for none.
 func (r *Registry) UpdateTo(b runner.Beat) string {
-	if b.Version != r.Version && r.buildRefused(b) == nil {
+	if b.Version != r.Version && r.buildRefused(b) == "" {
 		return r.Version
 	}
 	return r.appBehind(b)
 }
 
-// buildRefused is why node, last heard as b, cannot take the master's build, nil when it can.
-func (r *Registry) buildRefused(b runner.Beat) error {
+// CannotTake is why a runner last heard as b stays off the master's build whatever it is asked: it refused the build, or it is on
+// another platform with no Mac app to bring it. "" when it runs the build or can still get to it.
+func (r *Registry) CannotTake(b runner.Beat) string {
+	switch {
+	case b.Version == r.Version || r.appBehind(b) != "":
+		return ""
+	case b.BuildRefused != "":
+		return "it refused the master's build: " + b.BuildRefused
+	case b.App != nil && b.App.Channel != "":
+		return ""
+	}
+	return r.buildRefused(b)
+}
+
+// buildRefused is why node, last heard as b, cannot take the master's build, "" when it can.
+func (r *Registry) buildRefused(b runner.Beat) string {
 	switch {
 	case r.Build == nil:
-		return rpc.Refused("this master serves no build of its own", "build", "")
+		return "this master serves no build of its own"
 	case b.Version == r.Version:
-		return rpc.Refused("it runs the master's build already", "build", "")
+		return "it runs the master's build already"
 	case b.Platform != r.Build.Platform:
-		return rpc.Refused(fmt.Sprintf("it is %s, not the master's %s: install Handline there", orUnknown(b.Platform), r.Build.Platform), "build", "")
+		return fmt.Sprintf("it is %s, not the master's %s: install Handline there", orUnknown(b.Platform), r.Build.Platform)
 	}
-	return nil
+	return ""
 }
 
 func orUnknown(s string) string {

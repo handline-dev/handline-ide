@@ -83,6 +83,30 @@ func TestTheMastersBuildIsOfferedOnAutoOrUpdate(t *testing.T) {
 	}
 }
 
+// A runner stays off the master's build for good when it refused it, or is on another platform with no Mac app to bring it.
+func TestWhatCannotTakeTheMastersBuild(t *testing.T) {
+	r := registry(t)
+	r.Version, r.Build = "0.43.0+1a2b3c4", buildOf(t)
+	app := func(v string) *runner.App { return &runner.App{Version: v, Channel: "stable"} }
+	for _, c := range []struct {
+		name string
+		beat runner.Beat
+		want string
+	}{
+		{"on it", runner.Beat{Version: r.Version, Platform: "plan9/mips"}, ""},
+		{"same platform", runner.Beat{Version: "v0", Platform: runner.Platform()}, ""},
+		{"another platform", runner.Beat{Version: "v0", Platform: "plan9/mips"}, "install Handline there"},
+		{"another platform, its app behind", runner.Beat{Version: "v0", Platform: "plan9/mips", App: app("0.42.0")}, ""},
+		{"another platform, its app there and its engine starting", runner.Beat{Version: "v0", Platform: "plan9/mips", App: app("0.43.0")}, ""},
+		{"it refused the build", runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}, "refused the master's build: its sha256 is x"},
+		{"it refused the build, its app behind", runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "x", App: app("0.42.0")}, ""},
+	} {
+		if got := r.CannotTake(c.beat); (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // A lent Mac's app is told the master's release, never its own channel's newest, and follows when the master moves: at once once its
 // Update was asked, on Auto when it is the owner's, else only told; the ask ends once it runs it. Each answer says the master's newer.
 func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
