@@ -15,7 +15,7 @@ import (
 
 func (e *Env) registerGitHub(s *rpc.Server) {
 	methods := map[string]rpc.Method{
-		"github.connect":        {Handler: e.githubConnect, Refresh: e.refreshGitHubLogin},
+		"github.connect":        {Handler: e.githubConnect, Fresh: e.freshGitHubLogin},
 		"github.connect_cancel": {Handler: e.githubConnectCancel},
 		"github.list":           {Read: true, Handler: e.githubList},
 	}
@@ -37,16 +37,12 @@ func (e *Env) githubConnect(c *rpc.Conn, _ map[string]any) (any, error) {
 	if err != nil {
 		return nil, refused("the GitHub login could not be started", "")
 	}
-	// The page and code are not kept in the request record; a retry's are refreshed from the login while it waits.
-	out, err := wrote(c, "GitHub login started", map[string]any{"login_id": l.ID, "state": l.State})
-	if m, ok := out.(map[string]any); ok && err == nil {
-		m["url"], m["device_code"] = l.URL, l.Code
-	}
-	return out, err
+	return wrote(c, "GitHub login started", map[string]any{"login_id": l.ID, "state": l.State})
 }
 
-// refreshGitHubLogin gives a retried github.connect the login's page and code while it still waits, and its state as it is now.
-func (e *Env) refreshGitHubLogin(_ *rpc.Conn, reply map[string]any) error {
+// freshGitHubLogin adds to github.connect's reply, once it is kept, the login's state as it is now and, while it waits, its page and
+// code: the kept reply never holds them.
+func (e *Env) freshGitHubLogin(_ *rpc.Conn, reply map[string]any) error {
 	id, _ := reply["login_id"].(string)
 	if l, ok := e.GitHub.ByID(id); ok {
 		reply["state"] = l.State

@@ -2,6 +2,7 @@ package adminwrites
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
@@ -46,5 +47,31 @@ func TestAPersonConnectsTheirOwnGitHub(t *testing.T) {
 	_, _ = r.e.githubConnectCancel(kim, map[string]any{"login_id": l.ID, "request_id": "c2"})
 	if l := r.e.GitHub.Of("p2"); l.State != ghlogin.Cancelled {
 		t.Fatalf("Kim's cancelled login: %+v", l)
+	}
+}
+
+// github.connect's reply gives the page and code, and its kept record holds neither: a retry gets them from the login while it waits.
+func TestGitHubConnectKeepsNoCodeInItsRecord(t *testing.T) {
+	r := loginRig(t)
+	t.Setenv("HOME", t.TempDir())
+	bin, err := filepath.Abs("../../accounts/ghlogin/testdata/gh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.e.GitHub = &ghlogin.Manager{Home: r.e.Home, GH: bin}
+	t.Cleanup(r.e.GitHub.Close)
+	r.e.registerGitHub(r.srv)
+	res := r.result(r.one("github.connect", `{"request_id":"g1"}`))
+	if res["device_code"] != "ABCD-1234" || res["url"] != "https://github.com/login/device" {
+		t.Fatalf("the reply: %v", res)
+	}
+	var kept string
+	if err := r.e.DB.QueryRow("SELECT reply FROM rpc_replies WHERE request_id = 'g1'").Scan(&kept); err != nil || strings.Contains(kept, "ABCD") ||
+		strings.Contains(kept, "github.com/login") {
+		t.Fatalf("the kept reply holds the code or page: %q (%v)", kept, err)
+	}
+	again := r.result(r.one("github.connect", `{"request_id":"g1"}`))
+	if again["replayed"] != true || again["device_code"] != "ABCD-1234" {
+		t.Fatalf("a retry while the login waits: %v", again)
 	}
 }

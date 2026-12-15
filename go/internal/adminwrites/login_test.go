@@ -44,6 +44,9 @@ func TestAccountLoginAnswersTheURLAndKeepsItOutOfTheRecord(t *testing.T) {
 	if err := r.e.DB.QueryRow("SELECT result_json FROM write_effects WHERE request_id = 'l1'").Scan(&kept); err != nil || strings.Contains(kept, "claude.example") {
 		t.Fatalf("the request record keeps the URL: %q (%v)", kept, err)
 	}
+	if err := r.e.DB.QueryRow("SELECT reply FROM rpc_replies WHERE request_id = 'l1'").Scan(&kept); err != nil || strings.Contains(kept, "claude.example") {
+		t.Fatalf("the kept reply holds the URL: %q (%v)", kept, err)
+	}
 	again := r.result(r.one("account.login", `{"account":"main","request_id":"l1"}`))
 	if again["replayed"] != true || again["login_id"] != id || again["url"] != loginURL {
 		t.Fatalf("a retry gets the same login and, while it waits, its URL: %v", again)
@@ -86,6 +89,9 @@ func TestACodexLoginAnswersItsDeviceCodeOnlyToItsStarterAndTakesNoCode(t *testin
 	var kept string
 	if err := r.e.DB.QueryRow("SELECT result_json FROM write_effects WHERE request_id = 'x1'").Scan(&kept); err != nil || strings.Contains(kept, "AB12") {
 		t.Fatalf("the request record keeps the code: %q (%v)", kept, err)
+	}
+	if err := r.e.DB.QueryRow("SELECT reply FROM rpc_replies WHERE request_id = 'x1'").Scan(&kept); err != nil || strings.Contains(kept, "AB12") {
+		t.Fatalf("the kept reply holds the code: %q (%v)", kept, err)
 	}
 	if again := r.result(r.one("account.login", `{"account":"main","request_id":"x1"}`)); again["device_code"] != "AB12-CD3EF" {
 		t.Fatalf("a retry while it waits gets the code: %v", again)
