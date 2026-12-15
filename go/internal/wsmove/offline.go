@@ -25,8 +25,8 @@ const cloneWait = projectdir.CloneLimit + 30*time.Second
 // back, each task in progress given a comment naming its branch's last pushed commit; their next sessions start on to. Nothing on from
 // is removed: when it comes back, its sessions of w stop and their unpushed work goes to rescue branches, as a reclaim's do.
 func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName string) (string, error) {
-	if why := m.down(to, toName); why != "" {
-		return "", rpc.Refused(why+": "+w.Name+" can move there when it is back.", "state", "")
+	if err := m.cannotTake(to, toName, w.Name); err != nil {
+		return "", err
 	}
 	dst, err := m.machine(to)
 	if err != nil {
