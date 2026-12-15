@@ -15,6 +15,7 @@ type taskFacts struct {
 	notices  map[int64]db.Notices     // the clock's overrun notices
 	kids     map[int64]bool           // has an open child: read for a task whose clock runs
 	founders map[int64]string         // the sender of the first request a person sent that is linked (askerOf)
+	origins  map[int64]string         // the person whose message made it a request (requestedBy)
 	reqs     map[int64][]row          // the linked requests, with touched
 	names    map[string]string        // each linked request's msg name, by ref
 	turns    map[int64][]db.Turn      // the stack, bottom first
@@ -57,6 +58,9 @@ func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
 		return nil, err
 	}
 	if f.founders, err = e.personsIn(ids); err != nil {
+		return nil, err
+	}
+	if f.origins, err = e.originsIn(ids); err != nil {
 		return nil, err
 	}
 	if err = f.readRequests(e, ids); err != nil {

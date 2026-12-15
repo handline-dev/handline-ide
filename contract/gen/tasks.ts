@@ -36,6 +36,8 @@ export type Task = {
   request?: number | null;
   /** The task is a founder request of its own (request is its own number): what the founder opened or his words opened, not a task under one. Absent from a daemon that does not send it. */
   my_request?: boolean;
+  /** The key of the person whose request the task is, when it is a request of its own (my_request): its reporter or its opener when that is a person, else the person whose message it became a request from, else the first person who sent a request linked to it. An agent may have opened it for them, and then asker can be that agent. Null when it is not a request of its own, or when no person is found. Absent from a daemon that does not send it. */
+  requested_by?: string | null;
   /** The founder's newest decision on the task: a turn of his he gave back with a comment. null for none. Absent from a daemon that does not send it. */
   decided?: {
     at: Timestamp;

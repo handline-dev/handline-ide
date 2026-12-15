@@ -1,5 +1,6 @@
 // The fake daemon's tasks: the rows `tasks.list` and `task.get` answer and the writes that change them, on the tasks topic.
 // A task the founder asks for starts as `queued`; withdrawing or cancelling one that has not been delivered discards it.
+import { FOUNDER } from '#src/founder.ts';
 import { invalidParams } from '#src/errors.ts';
 import { fieldsOf } from '#src/history.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
@@ -75,6 +76,7 @@ export class FakeTasks extends TaskReviews {
       own: !agent && owner === 'human',
       // As the daemon: a task the owner opens with no parent is a request of its own.
       my_request: !agent && typeof p.parent !== 'number',
+      requested_by: agent ? null : FOUNDER,
       title: p.title,
       body: String(p.body ?? ''),
       state: p.draft === true ? 'draft' : 'queued',

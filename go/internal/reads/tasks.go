@@ -567,13 +567,42 @@ func askerFrom(t row, person string) string {
 	return t.str("opened_by")
 }
 
+// requestedBy is the person whose request task row t is, nil when it is no request of its own or no person is found: its reporter or its
+// opener, else origin, the person whose message it became a request from, else linked, the sender of the first request linked to it that a
+// person sent.
+func requestedBy(t row, origin, linked string) any {
+	if !ownRequest(t) {
+		return nil
+	}
+	for _, who := range []string{t.str("reporter"), t.str("opened_by"), origin, linked} {
+		if actor.IsPerson(who) {
+			return who
+		}
+	}
+	return nil
+}
+
+// ownRequest is whether task row t is a founder request of its own (Task.my_request).
+func ownRequest(t row) bool { return t.set("request") && t.i("request") == t.i("id") }
+
+// originsIn is, for each task of ids that became a request from a person's message (turn_origin), that person.
+func (e *Env) originsIn(ids []int64) (map[int64]string, error) {
+	return e.sendersIn("SELECT t.id, r.requester FROM tasks t JOIN requests r ON r.id = t.turn_origin "+
+		"WHERE t.id IN ("+placeholders(len(ids))+") AND +r.requester GLOB 'p[0-9]*'", ids) // + as in askerSQL
+}
+
 // personsIn is, for each task of ids with a request a person sent linked, the sender of the first of them.
 func (e *Env) personsIn(ids []int64) (map[int64]string, error) {
-	rows, err := query(e.DB, "SELECT l.task_id AS id, r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id "+
-		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid DESC", db.Args(ids)...) // + as in askerSQL
+	return e.sendersIn("SELECT l.task_id AS id, r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id "+
+		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid DESC", ids) // newest first, so the first link's sender is written last; + as in askerSQL
+}
+
+// sendersIn is the requester the query answers for each task id, the last row's when a task has several; ids are its IN list.
+func (e *Env) sendersIn(sql string, ids []int64) (map[int64]string, error) {
+	rows, err := query(e.DB, sql, db.Args(ids)...)
 	out := map[int64]string{}
 	for _, r := range rows {
-		out[r.i("id")] = r.str("requester") // newest first, so the first link's sender is written last
+		out[r.i("id")] = r.str("requester")
 	}
 	return out, err
 }
@@ -636,7 +665,7 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 		task["discarded"] = d
 	}
 	task["decided"] = f.decided[id]
-	task["my_request"] = t.set("request") && t.i("request") == id
+	task["my_request"], task["requested_by"] = ownRequest(t), requestedBy(t, f.origins[id], f.founders[id])
 	task["mismatch"] = taskMismatch(t, state)
 	if t.i("timeout_s") != 0 {
 		task["time_box"] = duration(t.i("timeout_s"))

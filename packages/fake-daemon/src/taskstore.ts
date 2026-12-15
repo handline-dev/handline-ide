@@ -19,6 +19,7 @@ import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
 import type { SeedCommit } from '#src/taskchanges.ts';
 import { invalidParams } from '#src/errors.ts';
+import { FOUNDER } from '#src/founder.ts';
 import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
@@ -75,6 +76,9 @@ export type Row = Task & {
   /** The parent's lines its newest finish answered (TaskDetail.answers); a seed sets them. */
   answers?: LineAnswer[];
 };
+
+/** The person a request opened by `from` is from; null for an agent's, whose row names the person itself (requested_by). */
+const personKey = (from: string) => (from === 'human' ? FOUNDER : /^p\d+$/.test(from) ? from : null);
 
 export class TaskStore {
   protected held: Row[] | null = null;
@@ -243,6 +247,7 @@ export class TaskStore {
       waiting: this.waiting(row),
       time: ended ? null : (clock ?? null),
       spent_usd: _spend?.usd ?? null,
+      requested_by: t.my_request ? (t.requested_by ?? personKey(t.from)) : null,
     };
   }
   /** As the daemon: what a client reads to draw the state of a task another one lists. */

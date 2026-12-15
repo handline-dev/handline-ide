@@ -27,3 +27,16 @@ test("after a comment on, and a read of, a story with done lines, neither its li
     );
   client.close();
 });
+
+test('a list row says which person a request is from: the one who opened it, or the one its row names when an agent did', async () => {
+  const { client, daemon } = setup({ client: 'boss' });
+  const row = { from: 'human', to: 'handline.architect', title: 't', state: 'queued' as const }; // local-ref-ok: a fixture agent name
+  daemon.tasks.seed({ ...row, id: 9501, my_request: true });
+  daemon.tasks.seed({ ...row, id: 9502, my_request: true, from: row.to, requested_by: 'p2' });
+  daemon.tasks.seed({ ...row, id: 9503 });
+  await client.start();
+  const { task } = await client.call('task.new', { owner: row.to, title: 'asked here', body: 'b', request_id: 'n1' });
+  const { items } = await client.call('tasks.list', { ids: [9501, 9502, 9503, task] });
+  assert.deepEqual(Object.fromEntries(items.map((t) => [t.id, t.requested_by])), { 9501: 'p1', 9502: 'p2', 9503: null, [task]: 'p1' });
+  client.close();
+});
