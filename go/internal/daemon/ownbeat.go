@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -101,8 +102,8 @@ func (d *Daemon) look() ownLook {
 	return now
 }
 
-// looksLoop looks at this machine at start, then each heartbeat's time while someone follows node.status, so a login or an install here
-// shows there by itself, and when ownLook finds its last look old. It tells node.status's readers of a look that differs.
+// looksLoop looks at this machine at start, then each heartbeat's time while someone follows node.status, so a login, an install or what
+// stops its agents shows there by itself, and when ownLook finds its last look old.
 func (d *Daemon) looksLoop() {
 	defer d.wg.Done()
 	t := time.NewTicker(runner.BeatEvery)
@@ -118,14 +119,58 @@ func (d *Daemon) looksLoop() {
 				continue
 			}
 		}
-		d.looks.looking.Lock()
-		was, _ := d.looks.kept()
-		now := d.look()
-		d.looks.looking.Unlock()
-		if !reflect.DeepEqual(was, now) {
-			d.nodesChanged()
-		}
+		d.lookAgain()
 	}
+}
+
+// lookAgain looks at this machine, and tells node.status's readers once when the look or its blockers differ from what they were told.
+func (d *Daemon) lookAgain() {
+	d.looks.looking.Lock()
+	was, _ := d.looks.kept()
+	now := d.look()
+	d.looks.looking.Unlock()
+	stops := d.blocks.moved(d.placer.Blockers(d.nodes.Self, paths.ListAgents(d.cfg.Home)))
+	if stops || !reflect.DeepEqual(was, now) {
+		d.nodesChanged()
+	}
+}
+
+// ownBlocks is what stops the team's agents on this machine, as node.status's readers were last told it: its load, an account's pause and
+// a session's opening change it with no write the nodes topic watches.
+type ownBlocks struct {
+	mu   sync.Mutex
+	told []placement.Blocker // nil before the first read
+	// differs is that a reader was since given another answer, so the readers do not all hold the same one even when it is told again.
+	differs bool
+}
+
+// gave keeps that a reader was given now.
+func (b *ownBlocks) gave(now []placement.Blocker) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.told == nil {
+		b.told = now
+	} else if !reflect.DeepEqual(b.told, now) {
+		b.differs = true
+	}
+}
+
+// moved is whether some reader holds another answer than now, which is then taken as told.
+func (b *ownBlocks) moved(now []placement.Blocker) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	moved := b.differs || b.told != nil && !reflect.DeepEqual(b.told, now)
+	b.told, b.differs = now, false
+	return moved
+}
+
+// blockersOn is node.status's blockers of node (placement.Placer.Blockers).
+func (d *Daemon) blockersOn(node string, team []string) any {
+	now := d.placer.Blockers(node, team)
+	if node == d.nodes.Self {
+		d.blocks.gave(now)
+	}
+	return now
 }
 
 // ownSessions is the agents' sessions on this machine.
