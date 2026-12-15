@@ -18,7 +18,7 @@ import { accountValue } from '#src/account-values.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
 import { screenCall } from '#src/screen.ts';
-import { regKnows, settingsRegCall } from '#src/settingsreg.ts';
+import { checkConfig, regKnows, settingsRegCall } from '#src/settingsreg.ts';
 import { isAgentField, setAgentField } from '#src/settings.ts';
 import { toolsOf } from '#src/toolmodels.ts';
 import { DEFAULTS } from '#src/settings-defaults.ts';
@@ -114,6 +114,7 @@ function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null
     setAgentField({ s, caller: c.caller, actor: d.actor(c), script: d.script, key, value, tools });
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
+    if (p.reset !== true) checkConfig(key, value);
     if (!d.admin.overrides.set(p.agent, { [key]: value })) d.admin.set({ [key]: value }); // at an agent, its own
     if (['node_build_auto', 'cluster_name'].includes(key)) d.emit('nodes', 'nodes.changed'); // node.status's rows
   } else return null;
