@@ -552,7 +552,7 @@ func TestMain(m *testing.M) {
 // The hooks of a session on a runner reach the master's board, and the runner's own tracker tells the master the turn: bob works on
 // the master's tracker after his UserPromptSubmit on the runner and is idle after his Stop, and is unknown once his session there is
 // stopped or the runner's link ends;
-// what his session writes to its transcript there reaches the master's chat rows.
+// what his Chat session writes to its transcript there reaches the master's chat rows.
 func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 	tracker := &turns.Tracker{}
 	master, node, home, hl, r := masterWithRunner(t, tracker)
@@ -571,7 +571,7 @@ func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 			}
 		}
 	}
-	os.WriteFile(filepath.Join(master.cfg.Home, "config.yaml"), []byte("chat_transcript_rows: true\n"), 0o644)
+	chatRunning(t, master.cfg.Home, bob)
 	path := filepath.Join(home, "s1.jsonl")
 	os.WriteFile(path, nil, 0o644)
 	hook := func(event string) {

@@ -12,12 +12,12 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/taskresult"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -1194,7 +1194,7 @@ func commentReaders(q db.Q, mid int64) ([]any, error) {
 				return nil, err
 			}
 			if first.Valid {
-				one["minutes"] = max(1, (first.Int64+settings.NoticeDigestS-time.Now().Unix()+59)/60)
+				one["minutes"] = max(1, (first.Int64+states.NoticeDigestS-time.Now().Unix()+59)/60)
 			}
 		case r.i("notice") != 2 && r.set("landed_at"): // a tell typed at once: its text is in the agent's session
 			one["state"], one["at"] = "read", ts(r["landed_at"])

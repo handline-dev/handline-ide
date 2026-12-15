@@ -137,8 +137,6 @@ type Observe interface {
 type Config interface {
 	// AgentConfig is the agent's settings, empty when unreadable.
 	AgentConfig(agent string) map[string]any
-	// Seconds is a config.yaml setting's value in seconds or the default.
-	Seconds(key string, def int64) int64
 	// Flag is a config.yaml switch, def when it is not set.
 	Flag(key string, def bool) bool
 }

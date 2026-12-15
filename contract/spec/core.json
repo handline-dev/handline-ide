@@ -58,7 +58,6 @@
   "too_big": "file.write: the file on disk is over 1 MiB, so file.read gave only its start; it is not written (a text read from it would cut it).",
   "dirty": "agent.retire: a worktree of the agent holds work and the call gave no worktree answer; the data carries worktrees [{path, files_changed, commits_ahead}], and nothing is retired.",
   "worktree": "agent.retire: a worktree of the agent cannot be removed, so the agent is not retired: the founder answered keep for one that holds work, or it is locked, on no branch or on main (force removes the last two). The reason names the worktree and why; nothing was changed.",
-  "access_needed": "chat.send: a ref is outside what the agent may read and chat_refs_need_grant is on (x-access). data.agent and data.paths name them.",
   "behind": "doc.push: the version is not the doc's current one. Nothing was taken; data.version is the current one.",
   "reopen": "doc.push, doc.pull: the doc id is not the loaded copy, or the version is older than the kept updates. Open the doc again.",
   "lease_ceiling": "lease.take: no lease came free in 30 minutes for a call held open (a shell with no current task); nothing ran.",
@@ -139,7 +138,6 @@
    "hl unstall",
    "hl propose approve|reject|apply|relabel|rehome|links",
    "hl account add|remove|register|cycle|recover|wake (set; the cycle read is Account.cycle in accounts.list)",
-   "hl idle-timeout|ignore-cache-expiry (set)",
    "hl dev-mode",
    "hl device pair|list|revoke|rename (device.pair, devices.list, device.revoke, device.rename: the daemon's socket, from the founder's terminal)",
    "hl workspace new|rename|delete (workspace.create, workspace.set, workspace.delete; an agent proposes a team)"
@@ -1064,7 +1062,7 @@
    "note": "To the app on another machine that told the tab: an agent opened its page's socket on this machine. Open a WebSocket to this daemon's door at /webtab?back=<dial> with the device's token in Authorization: Bearer, within 10 s, and join it to the page's own socket, one text frame each way per message."
   }
  },
- "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for the input_hold_idle_s setting loses the hold.",
+ "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for 10 minutes loses the hold.",
  "x-terminal-bytes": {
   "format": "`terminal.attach` and `terminal.history` take `format`: `text` (the default; what they send is unchanged) or `bytes`. The format belongs to the attach, so two clients may watch one terminal in different formats. `hello.capabilities.terminal_format` lists the formats the daemon serves at all and `terminal_hosts` maps each host it has to its formats, e.g. `{tmux: [text, bytes]}`. A bytes request for a terminal whose host cannot serve it is refused, gate `unsupported`, and nothing is attached; a client then asks for text. A `format` that is neither word is bad_request naming `format`. A connection has at most one attach per terminal and format (see terminal.attach); detach takes an optional `format`.",
   "encoding": "Bytes travel as base64 (standard alphabet, padded) in JSON strings on the same transport as every other message: no binary frames. They need not be valid UTF-8, and a notice may end inside a character or an escape sequence, so a client writes each as bytes to a terminal that keeps its own parser state.",
@@ -1330,17 +1328,6 @@
         "title"
        ]
       }
-     },
-     "agent": {
-      "type": "string",
-      "description": "With gate access_needed: the agent the message is for."
-     },
-     "paths": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      },
-      "description": "With gate access_needed: each ref the agent may not read."
      },
      "version": {
       "type": "integer",
@@ -2165,12 +2152,6 @@
    "Settings": {
     "type": "object",
     "properties": {
-     "timings": {
-      "type": "object",
-      "additionalProperties": {
-       "type": "number"
-      }
-     },
      "terminal_host": {
       "type": "object",
       "properties": {
@@ -2267,21 +2248,9 @@
       "type": "object",
       "additionalProperties": true,
       "description": "With settings.get `agent`: only that agent's own values for the Per agent keys."
-     },
-     "handoff_prompt_default": {
-      "type": "string",
-      "description": "Without settings.get `agent`: the built-in handoff prompt, what `values.handoff_prompt` shows while none is set, so a client can tell the two apart."
-     },
-     "handoff_prompt_own": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/Who"
-      },
-      "description": "Without settings.get `agent`: the agents whose row sets a handoff prompt of their own, which the global one does not reach."
      }
     },
     "required": [
-     "timings",
      "terminal_host",
      "listener",
      "trust_folders",
@@ -2479,99 +2448,16 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-     "park_timeout_s": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 600,
-      "description": "Idle close, seconds; 0 never. The UI shows whole minutes. Per agent with `agent`."
-     },
-     "handoff_note": {
-      "type": "boolean",
-      "default": true,
-      "description": "Agents write a note for the next session before a close or move."
-     },
-     "ignore_cache_expiry": {
-      "type": "boolean",
-      "default": false,
-      "description": "Resume the old session even after its cache went cold. Per agent with `agent`."
-     },
      "dev_mode": {
       "type": "boolean",
       "default": false,
       "description": "The daemon restarts itself when its own code changed (hl dev-mode)."
-     },
-     "bg_grace_s": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 300,
-      "description": "Seconds after the one notice about background work that holds something (the idle close, the prompt cache running out, a context clear) before the work is stopped. Per agent."
-     },
-     "move_background_wait_s": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0,
-      "description": "How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent."
      },
      "cost_ask_times": {
       "type": "integer",
       "minimum": 0,
       "default": 0,
       "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent."
-     },
-     "screen_give_back_s": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 30,
-      "description": "How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent."
-     },
-     "notice_digest_s": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 300,
-      "description": "Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent."
-     },
-     "token_prices": {
-      "type": "object",
-      "additionalProperties": {
-       "type": "number",
-       "exclusiveMinimum": 0
-      },
-      "default": {},
-      "description": "Input price per million tokens by model-name pattern, laid over the built-in table; an entry that is not a positive number is ignored."
-     },
-     "input_hold_idle_s": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 600,
-      "description": "NEW, no code today: seconds a person or device may hold a terminal's input without typing before the daemon takes it back (see terminal `holder` notice)."
-     },
-     "blocker_alarm": {
-      "type": "boolean",
-      "description": "Tell a queued task's holder when other open tasks have waited on it (blocked by it, or its parent) for blocker_alarm_s, and the queued task's opener at blocker_alarm_opener_s (the founder when no agent opened it, or an hour later if it has not moved); once each per wait.",
-      "default": false
-     },
-     "blocker_alarm_s": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 3600,
-      "description": "Seconds the first open task waiting on a queued task may wait before its holder is told (blocker_alarm)."
-     },
-     "blocker_alarm_opener_s": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 14400,
-      "description": "Seconds the first open task waiting on a queued task may wait before the queued task's opener is told (blocker_alarm); the founder hears when no agent opened it, or an hour later if it has not moved."
-     },
-     "landed_deadline_s": {
-      "type": "integer",
-      "minimum": 1,
-      "default": 604800,
-      "description": "Seconds a gate that waits for a pull request to land (watch until landed) watches when no time box is given, before it opens as timed out and its task goes back to its holder: a week, where any other gate's is a day, since a review can take days."
-     },
-     "handoff_prompt": {
-      "type": "string",
-      "maxLength": 4000,
-      "description": "The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. Line breaks are joined into one space; under 20 characters after trimming is bad_request (blank means the built-in). settings.get shows the built-in prompt when none is set. Per agent."
      },
      "push_allow": {
       "type": "boolean",
@@ -2621,32 +2507,6 @@
       "default": "pace",
       "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing."
      },
-     "screen_fix_known_folders": {
-      "type": "boolean",
-      "description": "Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent.",
-      "default": true
-     },
-     "screen_fix_lines": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 150,
-      "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent."
-     },
-     "context_clear_past_background": {
-      "type": "boolean",
-      "description": "Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit.",
-      "default": false
-     },
-     "chat_transcript_rows": {
-      "type": "boolean",
-      "description": "Store each running turn's replies, tool calls and tool output (cut to 16 KiB) from the session transcript, so chat.transcript serves them as reply and tool items; only what is written while a turn runs is stored. One database write per entry. Off: nothing is stored.",
-      "default": false
-     },
-     "chat_refs_need_grant": {
-      "type": "boolean",
-      "description": "Refuse chat.send when a ref (a path sent by reference) is outside what the agent may read, gate access_needed, so the founder grants it first (x-access). Off: refs are delivered as they are and the session asks for a read it may not make.",
-      "default": false
-     },
      "keep_awake": {
       "type": "string",
       "enum": [
@@ -2666,18 +2526,6 @@
       ],
       "default": "dry",
       "description": "What the daemon does with work its agents left running after its parent died (headless Chrome, vitest, vite, a go test binary, yes, Electron) that has run 30 minutes under a worktree: dry (the default) only logs and records an orphan_would_stop event every 10 minutes; on stops it and records orphan_stopped; off does nothing. Nothing outside a worktree is touched."
-     },
-     "port_range": {
-      "oneOf": [
-       {
-        "type": "string",
-        "pattern": "^[0-9]{4,5}-[0-9]{4,5}$"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The ports a port lease (hl use port) is picked from, as lo-hi (e.g. 4000-4999) with 1024 <= lo <= hi <= 65535: a port no lease holds and that binds at grant time, given to the command as $HL_PORT; over the range an ask waits. Unset, the default, a port lease is any free port the system gives and none waits."
      },
      "network_addresses": {
       "oneOf": [
@@ -2730,26 +2578,6 @@
       "default": "medium",
       "description": "The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null puts back the default."
      },
-     "worktree_remove_on_sleep": {
-      "type": "boolean",
-      "default": false,
-      "description": "Delete an agent's worktree when it sleeps: when its session closes, changes to tracked files are committed on its branch (never pushed) and the folder is deleted; untracked files or an operation half done keep it. Its next wake makes it again at the same path from its branch, runs the project's setup there and resumes the same conversation. Off by default."
-     },
-     "node_battery_switch": {
-      "type": "boolean",
-      "default": false,
-      "description": "A lent Mac whose heartbeat says it went on battery is set to Off, and back to Run when it is plugged in again. Off by default."
-     },
-     "move_offer": {
-      "type": "boolean",
-      "default": false,
-      "description": "A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On and online, was not (node.status move_offer). Nothing moves by itself. Off by default."
-     },
-     "node_build_auto": {
-      "type": "boolean",
-      "default": true,
-      "description": "A lent machine of the owner's, of the master's OS and architecture, on another Handline build takes the master's own build and starts again on it, so it can take work; its sessions go on. Off is Manual: its row says to update, and its Update does the same once. Another person's machine takes it only at its own person's Update."
-     },
      "cluster_name": {
       "type": "string",
       "minLength": 1,
@@ -2766,39 +2594,10 @@
       "description": "Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one.",
       "default": false
      },
-     "compact_now_stops_turn": {
-      "type": "boolean",
-      "description": "A person's Compact now stops the turn under way, then the agent writes its note and starts fresh. Off: it waits for the turn to end. Per agent with `agent`: that agent's own switch, over the global one.",
-      "default": false
-     },
-     "no_silence_reminder": {
-      "type": "boolean",
-      "description": "Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one.",
-      "default": false
-     },
-     "lean_prompt": {
-      "type": "boolean",
-      "description": "The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one.",
-      "default": false
-     },
      "screencapture_via_handline": {
       "type": "boolean",
       "description": "Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs.",
       "default": false
-     },
-     "undo_s": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 30,
-      "default": 5,
-      "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses)."
-     },
-     "web_quiet_s": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 30,
-      "default": 2,
-      "description": "Seconds an agent's input to a web tab's page waits after the person's last press or key on it; the agent's reads do not wait. The desktop app reads it."
      },
      "projects_folder": {
       "type": "string",
@@ -2811,40 +2610,6 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-     "park_timeout_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Idle close, seconds; 0 never. The UI shows whole minutes. Per agent with `agent`. null removes the key (back to the default)."
-     },
-     "handoff_note": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Agents write a note for the next session before a close or move. null removes the key (back to the default)."
-     },
-     "ignore_cache_expiry": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Resume the old session even after its cache went cold. Per agent with `agent`. null removes the key (back to the default)."
-     },
      "dev_mode": {
       "oneOf": [
        {
@@ -2855,30 +2620,6 @@
        }
       ],
       "description": "The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default)."
-     },
-     "bg_grace_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds after the one notice about background work that holds something (the idle close, the prompt cache running out, a context clear) before the work is stopped. Per agent. null removes the key (back to the default)."
-     },
-     "move_background_wait_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. null removes the key (back to the default)."
      },
      "cost_ask_times": {
       "oneOf": [
@@ -2891,109 +2632,6 @@
        }
       ],
       "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default)."
-     },
-     "screen_give_back_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. null removes the key (back to the default)."
-     },
-     "notice_digest_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent. null removes the key (back to the default)."
-     },
-     "token_prices": {
-      "oneOf": [
-       {
-        "type": "object",
-        "additionalProperties": {
-         "type": "number",
-         "exclusiveMinimum": 0
-        }
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Input price per million tokens by model-name pattern, laid over the built-in table; an entry that is not a positive number is ignored. null removes the key (back to the default)."
-     },
-     "input_hold_idle_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "NEW, no code today: seconds a person or device may hold a terminal's input without typing before the daemon takes it back (see terminal `holder` notice). null removes the key (back to the default)."
-     },
-     "blocker_alarm": {
-      "type": "boolean",
-      "description": "Tell a queued task's holder when other open tasks have waited on it (blocked by it, or its parent) for blocker_alarm_s, and the queued task's opener at blocker_alarm_opener_s (the founder when no agent opened it, or an hour later if it has not moved); once each per wait."
-     },
-     "blocker_alarm_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds the first open task waiting on a queued task may wait before its holder is told (blocker_alarm). null removes the key (back to the default)."
-     },
-     "blocker_alarm_opener_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds the first open task waiting on a queued task may wait before the queued task's opener is told (blocker_alarm); the founder hears when no agent opened it, or an hour later if it has not moved. null removes the key (back to the default)."
-     },
-     "landed_deadline_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds a gate that waits for a pull request to land (watch until landed) watches when no time box is given, before it opens as timed out and its task goes back to its holder. null removes the key (back to the default, a week)."
-     },
-     "handoff_prompt": {
-      "oneOf": [
-       {
-        "type": "string",
-        "maxLength": 4000
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. settings.get shows the built-in prompt when none is set. Per agent. An empty string is the built-in prompt; null removes the key (back to the default)."
      },
      "push_allow": {
       "oneOf": [
@@ -3091,41 +2729,6 @@
       ],
       "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default)."
      },
-     "screen_fix_known_folders": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent. null removes the key (back to the default)."
-     },
-     "screen_fix_lines": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default)."
-     },
-     "context_clear_past_background": {
-      "type": "boolean",
-      "description": "Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit."
-     },
-     "chat_transcript_rows": {
-      "type": "boolean",
-      "description": "Store each running turn's replies, tool calls and tool output (cut to 16 KiB) from the session transcript, so chat.transcript serves them as reply and tool items; only what is written while a turn runs is stored. One database write per entry. Off: nothing is stored."
-     },
-     "chat_refs_need_grant": {
-      "type": "boolean",
-      "description": "Refuse chat.send when a ref (a path sent by reference) is outside what the agent may read, gate access_needed, so the founder grants it first (x-access). Off: refs are delivered as they are and the session asks for a read it may not make."
-     },
      "keep_awake": {
       "oneOf": [
        {
@@ -3158,18 +2761,6 @@
       ],
       "description": "What the daemon does with work its agents left running after its parent died (headless Chrome, vitest, vite, a go test binary, yes, Electron) that has run 30 minutes under a worktree: dry (the default) only logs and records an orphan_would_stop event every 10 minutes; on stops it and records orphan_stopped; off does nothing. Nothing outside a worktree is touched."
      },
-     "port_range": {
-      "oneOf": [
-       {
-        "type": "string",
-        "pattern": "^[0-9]{4,5}-[0-9]{4,5}$"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The ports a port lease (hl use port) is picked from, as lo-hi (e.g. 4000-4999) with 1024 <= lo <= hi <= 65535: a port no lease holds and that binds at grant time, given to the command as $HL_PORT; over the range an ask waits. Unset, the default, a port lease is any free port the system gives and none waits. Another value is bad_request (field port_range). null removes the key (back to the default)."
-     },
      "network_addresses": {
       "oneOf": [
        {
@@ -3185,50 +2776,6 @@
        }
       ],
       "description": "Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host this machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it. null removes the key (back to the default)."
-     },
-     "node_battery_switch": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The battery switch (SettingsValues.node_battery_switch). null removes the key (back to the default)."
-     },
-     "move_offer": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The Move offer (SettingsValues.move_offer). null removes the key (back to the default)."
-     },
-     "worktree_remove_on_sleep": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "SettingsValues.worktree_remove_on_sleep. null removes the key (back to the default)."
-     },
-     "node_build_auto": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Auto or Manual for a lent machine on another build (SettingsValues.node_build_auto). null removes the key (back to the default)."
      },
      "cluster_name": {
       "type": "string",
@@ -3257,39 +2804,6 @@
        }
       ],
       "description": "Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default)."
-     },
-     "compact_now_stops_turn": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A person's Compact now stops the turn under way, then the agent writes its note and starts fresh. Off: it waits for the turn to end. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default)."
-     },
-     "no_silence_reminder": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default)."
-     },
-     "lean_prompt": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default)."
      },
      "screencapture_via_handline": {
       "oneOf": [
@@ -3361,32 +2875,6 @@
        }
       ],
       "description": "The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null removes the key (back to the default)."
-     },
-     "undo_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 30
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default)."
-     },
-     "web_quiet_s": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 30
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Seconds an agent's input to a web tab's page waits after the person's last press or key on it. null removes the key (back to the default)."
      },
      "projects_folder": {
       "oneOf": [
@@ -5020,7 +4508,7 @@
   {
    "name": "lease.take",
    "summary": "hl use asks for a turn at a shared run or a port lease. A free one with no ask ahead in line (per kind, the workspace that held the kind least in the last hour first, then first come first served), or one reserved for the agent's current task, is answered at once. Otherwise an agent with a current task is refused with gate lease_wait: its task waits in line on a gate task and comes back when a lease is reserved for it. A call with no current task is held until one is free, refused after 30 minutes naming who holds them.",
-   "description": "With the kind's limit 0 (a shared run's at_once; port: with no port_range) it is granted at once. A port is free when granted, not reserved against other programs: a command that gets 'address in use' asks again. A command needing several kinds asks for them in the order port, then the shared runs by name; one that would wait while its agent holds a hold, or while the calling process runs under a later kind, is refused (lease_order). A task that waits for a kind gives up the leases reserved for it of later kinds. A command's lease (hold false) belongs to the calling process, the hl use the command runs under: it is freed by lease.release, by the agent's session end, or within 5 s once that process and every process last seen under it are gone. A hold is freed by lease.release or the agent's turn or session end; the PreToolUse guard lets the agent's own starters of its kind through while it is held. An ask whose caller hangs up leaves the queue. Leases are stored: after a restart a hold is kept until its holder's turn ends, and a command's lease while the hl use process it was granted to runs. A lease reserved for a task waits 10 minutes (lease_claim) for its agent's hl use, then goes to the next ask; its task is not blocked again until its next hl use asks again; an ask or reservation whose task ends or leaves its agent is dropped and its gate closed. Reserved leases count toward the limit; turn and session ends leave them.",
+   "description": "With the kind's limit 0 (a shared run's at_once; a port) it is granted at once. A port is free when granted, not reserved against other programs: a command that gets 'address in use' asks again. A command needing several kinds asks for them in the order port, then the shared runs by name; one that would wait while its agent holds a hold, or while the calling process runs under a later kind, is refused (lease_order). A task that waits for a kind gives up the leases reserved for it of later kinds. A command's lease (hold false) belongs to the calling process, the hl use the command runs under: it is freed by lease.release, by the agent's session end, or within 5 s once that process and every process last seen under it are gone. A hold is freed by lease.release or the agent's turn or session end; the PreToolUse guard lets the agent's own starters of its kind through while it is held. An ask whose caller hangs up leaves the queue. Leases are stored: after a restart a hold is kept until its holder's turn ends, and a command's lease while the hl use process it was granted to runs. A lease reserved for a task waits 10 minutes (lease_claim) for its agent's hl use, then goes to the next ask; its task is not blocked again until its next hl use asks again; an ask or reservation whose task ends or leaves its agent is dropped and its gate closed. Reserved leases count toward the limit; turn and session ends leave them.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -5155,7 +4643,7 @@
   {
    "name": "lease.extend",
    "summary": "hl use --extend: adds one max_hold period to each of the caller's leases of kind (of every kind when kind is absent). Refused, changing nothing, when a lease of the named kind has no max_hold (with no kind, those are passed over), one was extended twice already, would still be past its max_hold, or has an ask of its kind waiting.",
-   "description": "A lease's max_hold (<kind>_max_hold_min in config.yaml; a shared run 30, port none) counts from its grant (time reserved for a task included) and only while its kind has a limit. At 80 % its agent is told; once past it, the lease is taken back as soon as an ask of its kind waits: a command's hl use gets TERM, which it passes on, and the command's processes are killed 10 s later; a hold's agent is told to stop.",
+   "description": "A lease's max_hold (a shared run 30 minutes, port none) counts from its grant (time reserved for a task included) and only while its kind has a limit. At 80 % its agent is told; once past it, the lease is taken back as soon as an ask of its kind waits: a command's hl use gets TERM, which it passes on, and the command's processes are killed 10 s later; a hold's agent is told to stop.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -5260,7 +4748,7 @@
          "max": {
           "type": "integer",
           "minimum": 0,
-          "description": "A shared run's at_once; for port, the size of port_range, 0 when unset; 0 is no limit."
+          "description": "A shared run's at_once; 0 is no limit, as a port's always is."
          },
          "held": {
           "type": "array",
@@ -7649,9 +7137,8 @@
  "x-access": {
   "what": "Which paths an agent's session may read with its file tools without asking, and how the founder adds to them.",
   "readable": "The agent's worktree and extra worktrees, its agent folder, the scratch root, the attachments folder, and its grants. An upload always lands in attachments, so only a ref can be outside.",
-  "check": "With chat_refs_need_grant on, chat.send with a ref no readable root holds is refused, gate access_needed, and writes nothing, so the same call may be sent again once granted. Off, a read the session may not make asks in the session, and the prompt shows in chat.",
+  "check": "A ref is sent as it is. A read the session may not make asks in the session, and the prompt shows in chat.",
   "grants": "access.grant, founder only. always is kept by the daemon and goes into each later session launch of the agent; once lasts one session: the running one when applies_from is now (the running session was given the path: a terminal one at once, a Chat one between turns by resuming its conversation with the folder), else the next. A second grant of a path replaces its scope. access.revoke takes effect from the next session. Each change is access.changed on the agents topic.",
-  "rules": "Always allow on a hook permission card (prompt.answer always, on an option with `rule`), founder only, keeps the exact Bash command as the agent's rule, in the protected store: the running session applies it at once, and each fresh session of the agent and of its temps starts with it allowed. It is offered only when the agent was asked the same exact command before, and never for a command a rule could not hold to its own text (see permission.ask). access.list gives the rules; access.rule_remove takes one back from the agent's next fresh session. Each change is access.changed.",
-  "client": "On access_needed a client keeps the unsent message and shows the agent and each path, with Allow once, Always and Cancel. Allow calls access.grant for each path, then sends the same chat.send again."
+  "rules": "Always allow on a hook permission card (prompt.answer always, on an option with `rule`), founder only, keeps the exact Bash command as the agent's rule, in the protected store: the running session applies it at once, and each fresh session of the agent and of its temps starts with it allowed. It is offered only when the agent was asked the same exact command before, and never for a command a rule could not hold to its own text (see permission.ask). access.list gives the rules; access.rule_remove takes one back from the agent's next fresh session. Each change is access.changed."
  }
 }

@@ -118,23 +118,14 @@ func TestAStoredWallStandsWhereNoLifecycleCanSayOtherwise(t *testing.T) {
 	}
 }
 
-func TestAgentViewServesCacheIgnoredAndConfigError(t *testing.T) {
+func TestAgentViewServesItsKindAndNoConfigError(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	v := viewOfAgent(t, e, bob)
-	if v["cache_ignored"] != false || v["config_error"] != nil || v["kind"] == nil {
+	if v["config_error"] != nil || v["kind"] == nil {
 		t.Fatalf("%v", v)
-	}
-	// The agent's own switch wins over the global one;
-	os.WriteFile(filepath.Join(e.Home, "config.yaml"), []byte("ignore_cache_expiry: true\n"), 0o644)
-	if v = viewOfAgent(t, e, bob); v["cache_ignored"] != true {
-		t.Fatalf("global switch: %v", v)
-	}
-	teamtest.Set(t, e.Home, "bob", "ignore_cache_expiry", false)
-	if v = viewOfAgent(t, e, bob); v["cache_ignored"] != false {
-		t.Fatalf("own switch: %v", v)
 	}
 }
 

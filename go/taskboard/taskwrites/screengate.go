@@ -23,11 +23,10 @@ import (
 type screenRead struct {
 	change gitrun.Change
 	screen bool
-	// fix is whether the change (over the OK'd one, okTip, when there is one) only edits existing non-test screen files, in at most limit
-	// lines; why says what is not, else "".
+	// fix is whether the change (over the OK'd one, okTip, when there is one) only edits existing non-test screen files, in at most
+	// screenFixLines lines; why says what is not, else "".
 	fix   bool
 	lines int
-	limit int64
 	why   string
 	okTip string
 	// held is how the task's OK stands for the change (landok.Holds), read with it before the write
@@ -38,10 +37,13 @@ type screenRead struct {
 	read    bool     // the agent's repo was read for the change: the land_by agent is told what was found
 	commits []string // the change's commits, which a sha the note names is checked against; nil when they could not be listed
 	picks   int      // how many of commits are not merges: what a lander picks
-	// unknown says why a fix may not take an automatic OK under screen_fix_known_folders: the folders new to the agent, or that its record
-	// could not be read; "" when every folder is known or the setting is off.
+	// unknown says why a fix may not take an automatic OK: the folders new to the agent, or that its record
+	// could not be read; "" when every folder is known.
 	unknown string
 }
+
+// screenFixLines is how many lines a change may change and still be a fix to a screen: more is a change worth the founder's look.
+const screenFixLines = 150
 
 // goesToLandBy is whether a handoff of task tid to `to` reaches the task's land_by agent, a seat of it included (paths.TakesTask).
 func goesToLandBy(q db.Q, tid int64, to string) bool {
@@ -128,7 +130,7 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), read: true, held: held}
 	}
 	ui := db.UIPackagesAt(repo, ch.Tip)
-	s := screenRead{change: ch, screen: landok.Screen(ch, ui), limit: team.ScreenFixLinesOf(home, cfg), read: true, held: held}
+	s := screenRead{change: ch, screen: landok.Screen(ch, ui), read: true, held: held}
 	if cs, err := gitrun.Commits(repo, ch.Base, ch.Tip, true); err == nil {
 		for _, c := range cs {
 			s.commits = append(s.commits, c.SHA)
@@ -142,9 +144,9 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		judged, s.okTip = ch.Since(*held.Old), held.Tip
 	}
 	if s.screen {
-		s.fix, s.lines, s.why = screenFix(judged, ui, s.limit)
+		s.fix, s.lines, s.why = screenFix(judged, ui)
 	}
-	if s.fix && team.ScreenFixKnownFoldersOf(home, cfg) {
+	if s.fix {
 		okd := held.Old
 		if held.Auto {
 			okd = nil
@@ -154,9 +156,9 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	return s
 }
 
-// screenFix is whether files are a fix to a screen: each an edit of an existing non-test text file of the screen work, at most limit
-// lines in all; why names what is not.
-func screenFix(files []gitrun.ChangedFile, ui db.UIPackages, limit int64) (fix bool, lines int, why string) {
+// screenFix is whether files are a fix to a screen: each an edit of an existing non-test text file of the screen work, at most
+// screenFixLines lines in all; why names what is not.
+func screenFix(files []gitrun.ChangedFile, ui db.UIPackages) (fix bool, lines int, why string) {
 	for _, f := range files {
 		switch {
 		case f.Status == 'A':
@@ -174,8 +176,8 @@ func screenFix(files []gitrun.ChangedFile, ui db.UIPackages, limit int64) (fix b
 		}
 		lines += f.Lines()
 	}
-	if int64(lines) > limit {
-		return false, lines, fmt.Sprintf("%d lines, over screen_fix_lines %d", lines, limit)
+	if lines > screenFixLines {
+		return false, lines, fmt.Sprintf("%d lines, over the %d of a fix", lines, screenFixLines)
 	}
 	return true, lines, ""
 }
@@ -222,7 +224,7 @@ func shortID(id string) string {
 
 // autoWhy is the line the automatic OK of a screen fix is told by, with the commit it was given for.
 func autoWhy(s screenRead) string {
-	return fmt.Sprintf("a fix to a screen, %d lines of at most %d; content %s at %s", s.lines, s.limit, shortID(s.change.ID), shortID(s.change.Tip))
+	return fmt.Sprintf("a fix to a screen, %d lines of at most %d; content %s at %s", s.lines, screenFixLines, shortID(s.change.ID), shortID(s.change.Tip))
 }
 
 // okNote is how the founder's OK of a Ready opens its note to the land_by agent: with the commit he saw, when a change was read.

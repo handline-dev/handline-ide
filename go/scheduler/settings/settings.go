@@ -1,53 +1,12 @@
 package settings
 
 import (
-	"errors"
-	"fmt"
 	"os"
 
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
-
-// Never is a park_timeout_s of 0, global or per agent: the explicit "never close this window" override (a real answer, not an absent key).
-const Never = 0
-
-// ClearPastBackgroundKey lets a context clear go ahead once the turn has ended with only background work running. Off by default.
-const ClearPastBackgroundKey = "context_clear_past_background"
-
-// MoveBackgroundWaitKey is how long a usage move waits on the agent's background work before it goes past it, ending the work. Absent
-// or 0, the default, it waits as long as the work runs.
-const MoveBackgroundWaitKey = "move_background_wait_s"
-
-// MoveBackgroundWaitS is MoveBackgroundWaitKey: the agent's own, 0 included, then config.yaml's; 0 is no limit.
-func (s *Settings) MoveBackgroundWaitS(agent string) int64 {
-	if n, ok := nonNegative(s.agentConfig(agent)[MoveBackgroundWaitKey]); ok {
-		return n
-	}
-	n, _ := nonNegative(s.config()[MoveBackgroundWaitKey])
-	return n
-}
-
-// ScreenGiveBackKey is how long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to
-// the agent. Global and per agent; 0 keeps it until they give it back.
-const ScreenGiveBackKey = "screen_give_back_s"
-
-// ScreenGiveBackDefaultS is ScreenGiveBackKey when neither the agent nor config.yaml sets it.
-const ScreenGiveBackDefaultS = 30
-
-// ScreenGiveBackS is ScreenGiveBackKey: the agent's own, 0 included, then config.yaml's, then ScreenGiveBackDefaultS.
-func (s *Settings) ScreenGiveBackS(agent string) int64 {
-	if n, ok := nonNegative(s.agentConfig(agent)[ScreenGiveBackKey]); ok {
-		return n
-	}
-	if n, ok := nonNegative(s.config()[ScreenGiveBackKey]); ok {
-		return n
-	}
-	return ScreenGiveBackDefaultS
-}
 
 // CostAskTimesKey: when a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on
 // why. Global and per agent; 0, the default, asks nothing.
@@ -66,65 +25,14 @@ func (s *Settings) CostAskTimes(agent string) int64 {
 // session), and a task in progress closes before the compact runs. Global and per agent; off by default.
 const CompactAtTaskEndKey = "compact_at_task_end"
 
-// CompactNowStopsKey: a person's Compact now stops the turn under way instead of waiting for it to end. Global and per agent; off by
-// default.
-const CompactNowStopsKey = "compact_now_stops_turn"
-
-// NoSilenceReminderKey: an agent's CLI does not remind it, after turns with no text, to say what it is doing; a session takes it at its
-// next start. Global and per agent; off by default.
-const NoSilenceReminderKey = "no_silence_reminder"
-
-// LeanPromptKey: an agent's CLI leaves out of its fixed prompt the tools and skills no agent uses (the vendor names them); a session
-// takes it at its next start, a resume included. Global and per agent; off by default.
-const LeanPromptKey = "lean_prompt"
-
 // ClusterNameKey is the cluster's name, kept on the board (meta): two random words given at the first start without one, changed by
 // the owner.
 const ClusterNameKey = "cluster_name"
 
-// TranscriptRowsKey stores a running turn's replies, tool calls and results for chat (transcript.Record). Off by default.
-const TranscriptRowsKey = "chat_transcript_rows"
-
-// RefsNeedGrantKey refuses chat.send when a ref is outside what the agent may read (contract x-access). Off by default.
-const RefsNeedGrantKey = "chat_refs_need_grant"
-
-const (
-	// BgGraceS is the one background clock: an agent whose background work holds something (its idle close, its prompt cache's lead, a
-	// context clear) is told once, and the work ends this long after.
-	BgGraceS = 300
-	// NoticeDigestS: notices to an agent are held this long after the first, then typed once as a digest at its prompt (supervisor.SweepDigests).
-	NoticeDigestS = 300
-)
-
-// The blocker alarm: a queued task another open task has waited on this long tells its holder, and this long the task's opener. Off by default.
-const (
-	BlockerAlarmKey       = "blocker_alarm"
-	BlockerAlarmHoldKey   = "blocker_alarm_s"
-	BlockerAlarmHoldS     = 3600
-	BlockerAlarmOpenerKey = "blocker_alarm_opener_s"
-	BlockerAlarmOpenerS   = 4 * 3600
-)
-
-// BlockerAlarm is whether the blocker alarm is on and its two thresholds.
-func (s *Settings) BlockerAlarm() (on bool, holderS, openerS int64) {
-	return s.Flag(BlockerAlarmKey, false), s.ConfigSeconds(BlockerAlarmHoldKey, BlockerAlarmHoldS), s.ConfigSeconds(BlockerAlarmOpenerKey, BlockerAlarmOpenerS)
-}
-
-// Settings is how long an idle agent's session may sit before it is closed, the background times and the cache-expiry switch: config.yaml's
-// global values, and its row's own override for the one agent that should behave differently.
+// Settings reads config.yaml's global values, and an agent's row's own over them.
 type Settings struct {
 	Home   string
 	Roster *team.Roster
-}
-
-func positive(v any) (int64, bool) {
-	switch n := v.(type) {
-	case int:
-		return int64(n), n > 0
-	case int64:
-		return n, n > 0
-	}
-	return 0, false
 }
 
 func nonNegative(v any) (int64, bool) {
@@ -166,106 +74,10 @@ func (s *Settings) agentConfig(agent string) map[string]any {
 	return cfg
 }
 
-// ConfigSeconds is a positive number of seconds from config.yaml, or def when it is absent, not an integer or not above zero.
-func (s *Settings) ConfigSeconds(key string, def int64) int64 {
-	if n, ok := positive(s.config()[key]); ok {
-		return n
-	}
-	return def
-}
-
-// WholeUpTo is a whole number from 0 to max from config.yaml, or def when it is absent or not one.
-func (s *Settings) WholeUpTo(key string, def, max int64) int64 {
-	if n, ok := nonNegative(s.config()[key]); ok && n <= max {
-		return n
-	}
-	return def
-}
-
 // Flag is a true/false setting from config.yaml, or def when it is absent or not one.
 func (s *Settings) Flag(key string, def bool) bool {
 	if b, ok := s.config()[key].(bool); ok {
 		return b
-	}
-	return def
-}
-
-// SetFlag writes one global setting, keeping every other. A config.yaml that cannot be read as a map is not overwritten.
-func (s *Settings) SetFlag(key string, value bool) error {
-	path := paths.ConfigFile(s.Home)
-	var pairs []yamlcompat.Pair
-	b, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return fmt.Errorf("%s: %w", path, err)
-	default:
-		var ok bool
-		pairs, ok, err = yamlcompat.ParsePairs(string(b))
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		if !ok {
-			if len(bytesTrim(b)) != 0 {
-				return fmt.Errorf("%s is not a mapping; not overwriting it", path)
-			}
-			pairs = nil
-		}
-	}
-	set := false
-	for i := range pairs {
-		if pairs[i].Key == key {
-			pairs[i].Val, set = value, true
-		}
-	}
-	if !set {
-		pairs = append(pairs, yamlcompat.Pair{Key: key, Val: value})
-	}
-	text, err := yamlcompat.Dump(pairs)
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(path, text)
-}
-
-func bytesTrim(b []byte) []byte {
-	i, j := 0, len(b)
-	for i < j && (b[i] == ' ' || b[i] == '\n' || b[i] == '\t' || b[i] == '\r') {
-		i++
-	}
-	for j > i && (b[j-1] == ' ' || b[j-1] == '\n' || b[j-1] == '\t' || b[j-1] == '\r') {
-		j--
-	}
-	return b[i:j]
-}
-
-// DefaultCloseTimeoutS is the park timeout every agent without its own override follows.
-func (s *Settings) DefaultCloseTimeoutS() int64 {
-	if n, ok := nonNegative(s.config()["park_timeout_s"]); ok {
-		return n
-	}
-	return states.IdleCloseS
-}
-
-// CloseTimeoutS is the seconds this agent may sit idle before the daemon closes it; Never (0) means it never does. The agent's own
-// park_timeout_s wins when it is set, then config.yaml's global one, then the measured default.
-func (s *Settings) CloseTimeoutS(agent string) int64 {
-	if n, ok := nonNegative(s.agentConfig(agent)["park_timeout_s"]); ok {
-		return n
-	}
-	return s.DefaultCloseTimeoutS()
-}
-
-// Never is Never, for a port that cannot name the constant.
-func (s *Settings) Never() int64 { return Never }
-
-// SecondsSetting is a positive number of seconds: the agent's own column wins, then config.yaml's, then def.
-func (s *Settings) SecondsSetting(agent, key string, def int64) int64 {
-	if n, ok := positive(s.agentConfig(agent)[key]); ok {
-		return n
-	}
-	if n, ok := positive(s.config()[key]); ok {
-		return n
 	}
 	return def
 }
@@ -277,39 +89,3 @@ func (s *Settings) AgentFlag(agent, key string, def bool) bool {
 	}
 	return s.Flag(key, def)
 }
-
-// TextSetting is a text setting: the agent's own when it sets one that is not empty, then config.yaml's, "" for neither.
-func (s *Settings) TextSetting(agent, key string) string {
-	if t, ok := s.agentConfig(agent)[key].(string); ok && t != "" {
-		return t
-	}
-	t, _ := s.config()[key].(string)
-	return t
-}
-
-// BgGraceS is how long after the one background notice the work ends.
-func (s *Settings) BgGraceS(agent string) int64 {
-	return s.SecondsSetting(agent, "bg_grace_s", BgGraceS)
-}
-
-// NoticeDigestS is how long after its first waiting notice the agent is typed one digest, at its prompt.
-func (s *Settings) NoticeDigestS(agent string) int64 {
-	return s.SecondsSetting(agent, "notice_digest_s", NoticeDigestS)
-}
-
-// IgnoreCacheExpiry is whether this agent's resume may reuse its session past the prompt cache's expiry instead of starting fresh: its
-// own ignore_cache_expiry wins when set, then config.yaml's global one, off otherwise.
-func (s *Settings) IgnoreCacheExpiry(agent string) bool {
-	return CacheExpiryIgnored(s.agentConfig(agent), s.config())
-}
-
-// CacheExpiryIgnored is IgnoreCacheExpiry from an agent's config and config.yaml's (Global), for a caller that reads them once.
-func CacheExpiryIgnored(agent, global map[string]any) bool {
-	if b, ok := agent["ignore_cache_expiry"].(bool); ok {
-		return b
-	}
-	return global["ignore_cache_expiry"] == true
-}
-
-// Global is config.yaml, {} when it cannot be read.
-func (s *Settings) Global() map[string]any { return s.config() }

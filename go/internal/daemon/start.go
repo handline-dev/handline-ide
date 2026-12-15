@@ -36,14 +36,10 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/attachments"
-	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 const (
-	batteryOffByDefault  = false
-	buildAutoOnByDefault = true
 	// What a turn's or session's end gives back of the agent's leases: its holds only, or its commands' leases too.
 	holdsOnly = true
 	allLeases = false
@@ -159,9 +155,9 @@ func (d *Daemon) wireTurns() {
 		return
 	}
 	cfg.Turns.Agent = func(handle string) string { a, _ := dbpkg.AgentOfTerminal(db, handle); return a }
-	// A Chat agent's rows are always kept: its chat is its only view.
+	// Only a Chat agent's rows are kept: its chat is its only view.
 	rows := func(agent, session, parent string) func([]byte) {
-		if !transcriptRows(cfg.Home) && !chatterm.Running(cfg.Home, agent) {
+		if !chatterm.Running(cfg.Home, agent) {
 			return nil
 		}
 		return func(line []byte) {
@@ -192,11 +188,6 @@ func (d *Daemon) wireNodes() error {
 		return err
 	}
 	d.unplace = gitrun.Place(d.nodes.Where) // git reads of a project on a runner go there
-	d.nodes.BatterySwitch = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BatteryKey, batteryOffByDefault) }
-	d.nodes.BatterySwitched = d.pauseChanged // On lets what no device On held go at once; either way the status says it
-	d.nodes.BuildAuto = func() bool {
-		return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BuildAutoKey, buildAutoOnByDefault)
-	}
 	d.nodes.AppNewer = d.newestVersion
 	d.nodes.Updating = d.updatingTo
 	if exe, err := os.Executable(); err == nil { // a runner of this platform on another version is handed this build
@@ -246,8 +237,9 @@ func (d *Daemon) wireNodeReports() {
 		}
 		return (&usage.Env{Home: cfg.Home}).SaveCalls(db, account, node, calls)
 	}
+	// A Chat agent's rows are kept as one's here are: its holder on the runner is served here while its session runs (package chatrelay).
 	d.nodes.Transcript = func(agent, session string, at int64, rows []transcript.Row) {
-		if !transcriptRows(cfg.Home) {
+		if !chatterm.Running(cfg.Home, agent) {
 			return
 		}
 		if err := transcript.Write(db, agent, session, at, rows); err != nil {
@@ -290,8 +282,6 @@ func (d *Daemon) opened() {
 	if cfg.OnOpen != nil {
 		cfg.OnOpen(d.db, d.env(), d.nodes)
 	}
-	global, _ := usage.LoadConfig(cfg.Home)[handoff.PromptKey].(string)
-	handoff.LogCustomPrompts(cfg.Home, global, handoff.OwnPrompts(cfg.Home), cfg.Log)
 }
 
 // wireHooks makes the hook recorder and what it tells of a hook: a background task, a subagent, a turn's end.
@@ -341,7 +331,6 @@ func (d *Daemon) wireLeases() {
 	d.runs = &runs.Book{DB: d.db, Log: cfg.Log}
 	d.leases.Shared, d.leases.Named = d.runs.Shared, d.runs.Named
 	d.leases.Tasks = leaseTasks{d}
-	d.leases.Ports = func() (int, int, bool) { return leases.PortRange(usage.LoadConfig(cfg.Home)) }
-	d.leases.MaxHold = func(kind string) int64 { return leases.MaxHold(usage.LoadConfig(cfg.Home), kind) }
+	d.leases.MaxHold = leases.MaxHold
 	d.leases.Tell = d.tellLease
 }

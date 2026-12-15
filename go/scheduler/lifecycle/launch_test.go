@@ -280,7 +280,7 @@ func TestBuildPutsTheModeAfterTheVendorsLineAndTheCallersArgsLast(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(argv, " "); !strings.HasPrefix(got, "/bin/vendor --effort high --disallowed "+DisallowedTools+" --permission-mode auto") || !strings.HasSuffix(got, "--resume s1") {
+	if got := strings.Join(argv, " "); !strings.HasPrefix(got, "/bin/vendor --effort high --disallowed "+DisallowedTools+" --lean --permission-mode auto") || !strings.HasSuffix(got, "--resume s1") {
 		t.Fatalf("%s", got)
 	}
 	if env["HANDLINE_ACCOUNT"] != "main" {

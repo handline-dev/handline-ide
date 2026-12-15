@@ -4,12 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"syscall"
-
-	"github.com/handline/handline/go/accounts/usage"
 )
-
-// MaxHoldKey is the config.yaml key of kind's max_hold in minutes, 0 for none.
-func MaxHoldKey(kind string) string { return kind + "_max_hold_min" }
 
 // MaxExtends is how many times hl use --extend may add a period to one lease.
 const MaxExtends = 2
@@ -17,26 +12,16 @@ const MaxExtends = 2
 // killAfterS is how long a revoked command has after TERM before its processes are killed.
 const killAfterS = 10
 
-// MaxHold is kind's max_hold in cfg, in seconds: its key when a whole number of minutes from 0, else SharedMaxHoldMin for a shared run
-// and none for a port.
-func MaxHold(cfg usage.Config, kind string) int64 {
-	switch n := cfg[MaxHoldKey(kind)].(type) {
-	case int:
-		if n >= 0 {
-			return int64(n) * 60
-		}
-	case int64:
-		if n >= 0 {
-			return n * 60
-		}
-	}
+// MaxHold is how long, in seconds, a lease of kind may be held while another ask waits: SharedMaxHoldMin for a shared run, and 0, no
+// bound, for a port, which no one waits for.
+func MaxHold(kind string) int64 {
 	if _, ok := SharedName(kind); ok {
 		return SharedMaxHoldMin * 60
 	}
 	return 0
 }
 
-// SharedMaxHoldMin is a shared run's max_hold, in minutes.
+// SharedMaxHoldMin is a shared run's max_hold, in minutes: longer than the runs a machine shares take, so only a forgotten one is taken back.
 const SharedMaxHoldMin = 30
 
 // periods is each kind's max_hold in seconds, 0 for none, read once. It counts only while the kind has a limit: with none nobody waits

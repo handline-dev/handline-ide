@@ -258,7 +258,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 0, 100, "redone")
 	e.commit(1)
-	if got := e.finish(1, true); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "over screen_fix_lines 150") {
+	if got := e.finish(1, withRecord); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "over the 150 of a fix") {
 		t.Fatalf("a large change after the OK: %q", got)
 	}
 	if !e.review(1).Ready {
@@ -276,11 +276,10 @@ func TestOnlyASmallEditOfExistingScreenFilesIsAFix(t *testing.T) {
 		t.Fatalf("a test-only change: %q", got)
 	}
 	e.task(2)
-	e.edit("apps/web/src/a.tsx", 0, 3, "wider")
+	e.edit("apps/web/src/a.tsx", 0, 76, "wider")
 	e.commit(2)
-	exec(t, e.d, fmt.Sprintf("UPDATE agents SET screen_fix_lines = 4 WHERE id = %s", strings.TrimPrefix(e.worker, "a")))
-	if got := e.finish(2, true); !strings.Contains(got, "6 lines, over screen_fix_lines 4") {
-		t.Fatalf("over the agent's own limit: %q", got)
+	if got := e.finish(2, withRecord); !strings.Contains(got, "152 lines, over the 150 of a fix") {
+		t.Fatalf("over the limit: %q", got)
 	}
 	e.task(3)
 	e.edit("go/a.go", 0, 1, "daemon")

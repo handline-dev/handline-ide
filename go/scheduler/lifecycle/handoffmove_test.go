@@ -10,7 +10,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/staymove"
 )
 
@@ -216,7 +215,7 @@ func TestAnOwedClearIsForcedThroughWhenItsTimeIsUpAndTheRecordSaysWhatWasCutOff(
 	g := newTermMoveRig(t)
 	g.bg = "npm test"
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
-	if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-settings.BgGraceS-1); err != nil {
+	if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-states.BgGraceS-1); err != nil {
 		t.Fatal(err)
 	}
 	if owed, _ := g.v.SettleOwedClear("a"); !owed || len(g.pane.handles) != 1 {

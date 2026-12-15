@@ -110,8 +110,6 @@ export type AgentView = {
   } | null;
   /** A trigger about to fire (the home row's warning cell): the daemon would hand this agent off at its next tick. `usage` is the shortest window at the wall, `usage_7d` the longest, `context` the context at its limit. Null when none, and for an agent whose triggers do not apply (closed, no terminal, parked or degraded). Needs a live evaluate over the agent's current usage and context readings, not a stored value. Absent from a daemon that does not serve it yet. */
   fire?: ("usage" | "usage_7d" | "context") | null;
-  /** The agent's resume reuses its session whatever the prompt cache did (its own ignore_cache_expiry, else the global one), so a countdown from cache_until means nothing. Read from configuration. Absent means false. */
-  cache_ignored?: boolean;
   /** Why the agent's configuration cannot be read, as one line; null when it can. When set, `kind` is absent (and the model, effort and the other fields that come from the configuration are null or absent). Absent from a daemon that does not serve it yet. */
   config_error?: string | null;
   /** Set while the agent waits on a decision only a person at its terminal can make. Fed by hooks (PermissionRequest and the permission and question Notification kinds) and by the session file saying status `waiting` with `waitingFor` (`permission prompt` is the one measured; the file has no needs or tempo key), never by reading the screen; for a Chat agent, by its open stream prompt alone (source stream), which goes when it is answered or the session ends, its text the tool and its target or the question asked; for any other agent the tool and its target come from the PermissionRequest hook event; cleared by the hook that follows (PostToolUse, UserPromptSubmit, Stop, SessionEnd) or when the session file stops saying it. While set, except for kind `switch_offer`, `state` is `waiting`, `has_dialog` is true and `attention` is `alert`. null when none. */
@@ -268,10 +266,6 @@ export type AgentSettingValues = {
   browser?: "off" | "chrome" | "custom";
   /** Handoff threshold in thousands of tokens, a whole number. */
   context_k?: string;
-  /** Idle close in whole minutes, 0 never, empty follows the global park_timeout_s. */
-  idle_close?: string;
-  /** default follows the global switch. */
-  handoff_note?: "default" | "on" | "off";
   /** Why a key, not an is_off/back_on pair: it is already an agent setting (agents.sandbox_on, setting.set sandbox=on), read in AgentDetail.settings and written the same way as every other key. `on` takes effect at once (the key and the grant go now; a running session restarts on the next idle sweep). `off` needs the founder's grant. */
   sandbox?: "on" | "off";
   /** Permission mode. */

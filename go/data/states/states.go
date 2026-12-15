@@ -63,13 +63,20 @@ const (
 	UsagePollS             = 120
 	UsageMaxAgeS           = 900
 	UsageFailBackoffCapS   = 1800
-	IdleCloseS             = 600
-	PromptCacheS           = 3600
-	ResumeWarmS            = PromptCacheS - 300
-	HandoffDeadlineS       = 90
-	BackoffBaseS           = 60
-	BackoffMaxS            = 3600
-	MinHandoffIntervalS    = 120
+	// IdleCloseS is how long an idle agent's session stays open: long enough for a quick follow-up, short enough to give its memory back.
+	IdleCloseS = 600
+	// BgGraceS is the one background clock: an agent whose background work holds something (its idle close, its prompt cache's lead, a
+	// context clear) is told once, and the work ends this long after: time for a turn that stops it or writes down what it was.
+	BgGraceS int64 = 300
+	// NoticeDigestS: notices to an agent are held this long after the first, then typed once as a digest at its prompt, so a burst costs
+	// it one turn (supervisor.SweepDigests).
+	NoticeDigestS       = 300
+	PromptCacheS        = 3600
+	ResumeWarmS         = PromptCacheS - 300
+	HandoffDeadlineS    = 90
+	BackoffBaseS        = 60
+	BackoffMaxS         = 3600
+	MinHandoffIntervalS = 120
 )
 
 // BackoffFor is backoff_for: seconds to wait before retrying after a streak of failures.

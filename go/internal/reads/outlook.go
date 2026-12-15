@@ -224,7 +224,7 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	out := usage.WeeklyOutlook(rows, now, hours, ends, outSince, weights)
 	byAccount, future, trace := outlookByAccount(weekBack, now, hours, ends, outSince, weekUSD, weights)
 	self := joined.NodeIDOf(e.Home)
-	c, err := usage.CallCosts(e.DB, self, firstDay(clock, hours), now-span, now, usage.PricesFromConfig(cfg), all, weekUSD)
+	c, err := usage.CallCosts(e.DB, self, firstDay(clock, hours), now-span, now, usage.InputPrices, all, weekUSD)
 	if err != nil {
 		return nil, err
 	}

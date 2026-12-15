@@ -10,7 +10,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `chat.locate` | member |  | `request`, `agent?`, `limit?` | `{agent, message, messages, more_older, more_newer, transcript, transcript_more_older, transcript_more_newer}` | `not_found`, `bad_request` |  | `chat-locate`, snapshot |
 | `chat.step` | member |  | `agent`, `item` | `TranscriptItem` | `not_found`, `bad_request`, `refused` |  | `chat-step` by item, snapshot |
 | `chat.search` | agent |  | `agent?`, `query`, `with?`, `since?`, `limit?` | `{messages}` | `bad_request`, `not_found`, `refused` | role | `chat-search`, snapshot |
-| `chat.send` | member | yes | `agent`, `body`, `task?`, `parent?`, `quote?`, `attachments?`, `refs?`, `parent_item?`, `delivery?`, `request_id` | `Accepted & {request, receipt, terminal}` | `refused`, `not_found`, `bad_request` | access_needed, role, state | authored: send |
+| `chat.send` | member | yes | `agent`, `body`, `task?`, `parent?`, `quote?`, `attachments?`, `refs?`, `parent_item?`, `delivery?`, `request_id` | `Accepted & {request, receipt, terminal}` | `refused`, `not_found`, `bad_request` | role, state | authored: send |
 | `chat.send_now` | member | yes | `request`, `request_id` | `Accepted & {receipt}` | `refused`, `not_found`, `bad_request` |  | decided: send now |
 | `chat.cancel` | member | yes | `request`, `confirm?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: withdraw |
 | `chat.seen` | member | yes | `agent`, `up_to`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: mark seen |

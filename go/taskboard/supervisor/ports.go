@@ -39,13 +39,8 @@ type Waits interface {
 	AtLimit(q db.Q, agent string) bool
 }
 
-// Idle is the idle-close and background-job timeouts config.yaml and the agent's own settings give.
+// Idle is what delivery reads of an idle session.
 type Idle interface {
-	NoticeDigestS(agent string) int64
-	CloseTimeoutS(agent string) int64
-	Never() int64 // CloseTimeoutS's "never"
-	BgGraceS(agent string) int64
-	ConfigSeconds(name string, def int64) int64
 	FooterCount(running string) int // the background jobs a footer reports
 }
 

@@ -57,7 +57,7 @@ type Registry struct {
 	LoginMoved func(account string)
 	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too, but one
 	// whose limits each machine keeps its own figures of (meterFolders).
-	Polled func(account string) bool
+	Polled   func(account string) bool
 	dropping map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
 	// GitHubChanged, when set, is told a runner's heartbeat named other GitHub connections than its last.
 	GitHubChanged func()
@@ -67,8 +67,6 @@ type Registry struct {
 	Self, Version string
 	// Build, when set, is the master's own build, which a runner of its platform on another version is offered (node.build.read).
 	Build *Build
-	// BuildAuto, when set, is whether that offer goes without the row's Update (BuildAutoKey).
-	BuildAuto func() bool
 	// UpdateWait is how long an Update waits for the heartbeat answer that hands it over (UpdateNode); 0 is DefaultUpdateWait.
 	UpdateWait time.Duration
 	// AppNewer, when set, is the version the master's own Update installs, "" for none: each lent Mac's app is told it (AppUpdate.Newer).
@@ -76,11 +74,6 @@ type Registry struct {
 	// Updating, when set, is the version a cluster update under way takes every machine to, "" for none: a lent machine takes the
 	// master's build and release at once once the master runs it.
 	Updating func() string
-	// BatterySwitch, when set, is whether the battery switch is on (BatteryKey): a runner whose heartbeat says it went on battery is
-	// switched Off, and back On when plugged in again.
-	BatterySwitch func() bool
-	// BatterySwitched, when set, is told the battery switch turned a machine On (true) or Off.
-	BatterySwitched func(on bool)
 	// Placer, when set, says whether each session can open on its workspace's machine (package placement).
 	Placer interface {
 		Where(agent string) (node, held string)

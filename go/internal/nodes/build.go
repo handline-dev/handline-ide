@@ -15,10 +15,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// BuildAutoKey is whether a lent machine on another Handline build than the master, of the master's OS and architecture, takes the
-// master's own build and starts again on it (Auto, true, the default); Manual (false) waits for its row's Update (device.update).
-const BuildAutoKey = "node_build_auto"
-
 // BuildChunk bounds the data one node.build.read answer carries, as CopyChunk does a copy's.
 const BuildChunk = CopyChunk
 
@@ -78,7 +74,7 @@ func (b *Build) Close() {
 
 // offer is the build a heartbeat's answer names to node, nil when it starts on none now: the master serves none, the runner is on the
 // master's build already or on another platform, or neither its Update nor a cluster update the master got through (which takes
-// every machine, another person's too) asked it and Auto is off or it is not the owner's.
+// every machine, another person's too) asked it and it is not the owner's.
 func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	if r.Build == nil || r.Version == "" || beat.Version == r.Version || beat.Platform != r.Build.Platform {
 		return nil
@@ -86,8 +82,8 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	r.mu.Lock()
 	asked := r.updates[node]
 	r.mu.Unlock()
-	if !asked && !r.updatingOn(Release(r.Version)) { // Auto: only for the owner's machines; another person's takes it at its own person's Update
-		if owner, err := r.ownerNode(node); err != nil || !owner || r.BuildAuto == nil || !r.BuildAuto() {
+	if !asked && !r.updatingOn(Release(r.Version)) { // the owner's machines follow by themselves; another person's takes it at its own person's Update
+		if owner, err := r.ownerNode(node); err != nil || !owner {
 			return nil
 		}
 	}
@@ -103,7 +99,7 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 
 // appUpdate is the app_update a heartbeat's answer names to node, nil for none (no Mac app that reads updates there, or a master that
 // runs no release): the master's release, which its app installs when it runs an older one, at once once its row's Update or a
-// cluster update on that release asked for it, or on Auto (the owner's Mac with node_build_auto on) once no window is open there; the
+// cluster update on that release asked for it, or on the owner's Mac by itself once no window is open there; the
 // version the master's own Update installs; and the cluster update's version while one is under way. An app ahead of the master stays:
 // the master goes up to it instead. handed is whether an Update's ask is answered: the app is told to install now, or runs the release.
 func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, handed bool) {
@@ -131,7 +127,7 @@ func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, h
 		u.Install = "now"
 		return u, true
 	}
-	if owner, err := r.ownerNode(node); err == nil && owner && r.BuildAuto != nil && r.BuildAuto() {
+	if owner, err := r.ownerNode(node); err == nil && owner {
 		u.Install = "idle"
 	}
 	return u, false
@@ -146,7 +142,7 @@ func (r *Registry) appBehind(b runner.Beat) string {
 	return ""
 }
 
-// AskUpdate has node's next heartbeat answer name the master's build, as Auto would (the Manual row's Update), and have its Mac app
+// AskUpdate has node's next heartbeat answer name the master's build, as one of the owner's machines is told unasked (its row's Update), and have its Mac app
 // install the master's release; refused when node can take neither.
 func (r *Registry) AskUpdate(node string) error {
 	_, err := r.ask(node, false)

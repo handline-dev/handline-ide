@@ -38,7 +38,7 @@ type Env struct {
 	LogOutLeft func()
 	// Changed tells the accounts topic that an account was added; nil tells no one.
 	Changed func(account string)
-	// NodesChanged tells the nodes topic that a setting node.status shows was written (node_build_auto, cluster_name); nil tells no one.
+	// NodesChanged tells the nodes topic that a setting node.status shows was written (cluster_name); nil tells no one.
 	NodesChanged func()
 	// LabelKey is the meta name of the status label of the worktree at path, and whether an agent works there (reads.Env.LabelKey).
 	LabelKey func(path string) (key string, ok bool, err error)

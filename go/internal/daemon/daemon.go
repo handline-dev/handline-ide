@@ -63,7 +63,6 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/schedules"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/landok"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -445,7 +444,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		},
 		func(s *rpc.Server) { filerw.Register(s, d.files) },
 		func(s *rpc.Server) { d.hooks.Register(s) },
-		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged, d.personSwitched) },
+		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged) },
 		func(s *rpc.Server) {
 			(&screen.Env{DB: d.db, Home: d.cfg.Home, Captured: d.screens.Captured}).Register(s)
 		},
@@ -542,18 +541,6 @@ func (d *Daemon) readsEnv() reads.Env {
 				return d.load.BusyHour(time.Now().Unix())
 			}
 			return d.nodes.BusyHour(node, d.nodes.Now())
-		}
-		renv.NodeFullMinutes = func(node string, pct float64) int {
-			if node == d.nodes.Self {
-				if d.load == nil {
-					return 0
-				}
-				return d.load.MinutesAtOrOver(time.Now().Unix(), pct)
-			}
-			return d.nodes.MinutesAtOrOver(node, d.nodes.Now(), pct)
-		}
-		renv.MoveOffer = func() bool {
-			return (&settings.Settings{Home: d.cfg.Home}).Flag(nodes.MoveOfferKey, nodes.MoveOfferDefault)
 		}
 		renv.NodeNewest = d.newestVersion
 		renv.NodeUpdating, renv.ClusterUpdate = d.nodeUpdating, d.updateView
@@ -920,11 +907,6 @@ func (d *Daemon) linkRunner(next func(*rpc.Conn, map[string]any) (any, error)) f
 		}
 		return res, nil
 	}
-}
-
-// transcriptRows is whether chat keeps the rows of agents' session transcripts (chat_transcript_rows).
-func transcriptRows(home string) bool {
-	return (&settings.Settings{Home: home}).Flag(settings.TranscriptRowsKey, false)
 }
 
 // boardID is this board's own id (meta board_id), made the first time: the board's copy names it, so a board made anew is not copied

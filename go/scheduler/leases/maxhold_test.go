@@ -7,8 +7,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-
-	"github.com/handline/handline/go/accounts/usage"
 )
 
 // holdRig is boardManager with a 10-minute max_hold, every process begun at 0, and what was told and signalled kept.
@@ -166,15 +164,11 @@ func TestWithNoLimitALeaseHasNoMaxHold(t *testing.T) {
 	}
 }
 
-func TestMaxHoldReadsMinutesOrTheKindsDefault(t *testing.T) {
-	cfg := usage.Config{MaxHoldKey(Sim): 5, MaxHoldKey(Web): 0, MaxHoldKey(Build): -3}
-	for kind, want := range map[string]int64{Sim: 300, Web: 0, Build: 1800, Port: 0} {
-		if got := MaxHold(cfg, kind); got != want {
+func TestOnlyAPortHasNoMaxHold(t *testing.T) {
+	for kind, want := range map[string]int64{Sim: 1800, Web: 1800, Build: 1800, Port: 0} {
+		if got := MaxHold(kind); got != want {
 			t.Errorf("%s: %d", kind, got)
 		}
-	}
-	if MaxHold(nil, Sim) != SharedMaxHoldMin*60 || MaxHold(nil, Port) != 0 {
-		t.Error("defaults")
 	}
 }
 

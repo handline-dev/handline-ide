@@ -3,7 +3,6 @@ package access
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -152,28 +151,6 @@ func ForLaunch(q db.Q, agent string, resuming bool) ([]string, error) {
 		out = append(out, g.Path)
 	}
 	return out, nil
-}
-
-// Roots is every path the agent's sessions may read: its worktrees, its agent folder, the scratch root, the attachments folder and its grants.
-func Roots(q db.Q, home, agent string) ([]string, error) {
-	roots := []string{paths.AgentDir(home, agent), paths.ScratchRoot(), filepath.Join(home, "attachments")}
-	row, err := db.GetAgentState(q, agent)
-	if err != nil {
-		return nil, err
-	}
-	if row != nil {
-		if row.Worktree.Valid && row.Worktree.String != "" {
-			roots = append(roots, row.Worktree.String)
-		}
-	}
-	gs, err := Grants(q, agent)
-	if err != nil {
-		return nil, err
-	}
-	for _, g := range gs {
-		roots = append(roots, g.Path)
-	}
-	return roots, nil
 }
 
 // Outside is each of refs no root holds, in order. Both sides are taken where their links lead, so a link in the worktree to /etc is

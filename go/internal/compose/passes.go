@@ -30,7 +30,7 @@ import (
 // settings finds nothing recorded and restarts nobody until it does.
 func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	lc := p.LC
-	timebox := &tick.Timebox{Ports: timeboxPorts{p: p, env: lc.Env, set: lc.Manager.Settings, home: cfg.Home}}
+	timebox := &tick.Timebox{Ports: timeboxPorts{p: p, env: lc.Env, home: cfg.Home}}
 	wait := &tick.WaitFor{Decide: waitDecider{lc: lc}, Log: func(s string) { cfg.Log("%s", s) }}
 	apply := &tick.ApplySettings{Ports: settingsPorts{launcher: lc.Launch, env: lc.Env}}
 	modes := &tick.SessionMode{Ports: modePorts{lc: lc}}
@@ -51,7 +51,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	}
 	rpcHeld := heldPorts(tk, p.db, healPorts{lc: lc, home: cfg.Home})
 	p.held.Store(&rpcHeld)
-	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Desks: lc.Desks, Room: func(a string) string {
+	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Room: func(a string) string {
 		if why := lc.Gate.Held(""); why != "" {
 			return why
 		}
@@ -105,7 +105,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		{Name: "proposal-held", Run: func(q db.Q, now int64) error {
 			return held.SweepHeld(heldPorts(tk, q, healPorts{lc: lc, home: cfg.Home}))
 		}},
-		{Name: "desks", Run: func(_ db.Q, now int64) error { return desks.Run(now) }},
+		{Name: "desks", Run: func(db.Q, int64) error { return desks.Run() }},
 		{Name: "workspace-moves", Run: func(db.Q, int64) error {
 			if m := p.wsMover(cfg); m != nil {
 				return m.Sweep()
@@ -222,16 +222,10 @@ func (settingsPorts) CurrentAccount(q db.Q, agent string) string {
 	return a
 }
 
-// timeboxPorts is tick.TimeboxPorts over the board, the supervisor's background bookkeeping and the idle-close settings.
+// timeboxPorts is tick.TimeboxPorts over the board, and the supervisor's background bookkeeping.
 type timeboxPorts struct {
-	p   *Parts
-	env *supervisor.Env
-	set interface {
-		CloseTimeoutS(agent string) int64
-		Never() int64
-		BgGraceS(agent string) int64
-		BlockerAlarm() (on bool, holderS, openerS int64)
-	}
+	p    *Parts
+	env  *supervisor.Env
 	home string
 }
 
@@ -290,12 +284,6 @@ func (t timeboxPorts) ForgottenResolve(q db.Q, agent string, row *db.AgentState,
 	return out
 }
 func (t timeboxPorts) NudgeScheduleLen() int { return len(supervisor.NudgeScheduleS) }
-func (t timeboxPorts) NeverCloses(agent string) bool {
-	return t.set.CloseTimeoutS(agent) == t.set.Never()
-}
-func (t timeboxPorts) CloseTimeoutS(agent string) int64   { return t.set.CloseTimeoutS(agent) }
-func (t timeboxPorts) BgGraceS(agent string) int64        { return t.set.BgGraceS(agent) }
-func (t timeboxPorts) BlockerAlarm() (bool, int64, int64) { return t.set.BlockerAlarm() }
 
 // BgJobs is what the agent's last Stop said still runs, the last count of them when count is set, each started when this session first
 // recorded its id: its background_started event (a shell), else the first Stop that listed it. 0 when neither did.

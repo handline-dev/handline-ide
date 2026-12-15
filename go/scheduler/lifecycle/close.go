@@ -9,7 +9,6 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/timefmt"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -68,13 +67,13 @@ type CloseOpts struct {
 }
 
 func (m *Manager) cacheExpiredAt(agent, session string, now int64) bool {
-	if session == "" || m.Settings.IgnoreCacheExpiry(agent) {
+	if session == "" {
 		return false
 	}
 	return m.cachePast(agent, session, now)
 }
 
-// cachePast is whether the session's prompt cache has lapsed by its clock, whatever the agent's ignore_cache_expiry says.
+// cachePast is whether the session's prompt cache has lapsed by its clock.
 func (m *Manager) cachePast(agent, session string, now int64) bool {
 	until, ok := m.cacheUntil(agent, session)
 	return !ok || now >= until
@@ -91,8 +90,8 @@ func (m *Manager) cacheUntil(agent, session string) (until int64, ok bool) {
 }
 
 // CacheUntil is when this agent's prompt cache stops serving a resume, by the clock a wake reads (cachePast): of the session a wake
-// would resume, the closed one's when closed, else the live one's. ok is false when there is nothing to resume or nothing to go by. Like
-// cachePast it is the real cache, whatever ignore_cache_expiry says; the wake's other reasons for a fresh start are not in it.
+// would resume, the closed one's when closed, else the live one's. ok is false when there is nothing to resume or nothing to go by. The
+// wake's other reasons for a fresh start are not in it.
 func (m *Manager) CacheUntil(agent string) (until int64, ok bool, err error) {
 	defer catch(&err)
 	row := must(db.GetAgentState(m.Q, agent))
@@ -115,7 +114,7 @@ func must2[A, B any](a A, b B, err error) (A, B) {
 // CacheExpired: should this closed agent start a fresh conversation rather than resume? Only when its prompt cache can no longer serve
 // the resume: the cache's real life less the margin a resume needs to reach its first request. Where the transcript gives no clock,
 // ResumeWarmS since it last did anything, or no clock at all, where a wrong "warm" costs the whole transcript and a wrong "cold" costs
-// a handoff. Unless the agent's own ignore_cache_expiry says its resume may reuse the cache regardless.
+// a handoff.
 func (m *Manager) CacheExpired(agent, session string, now int64) (yes bool, err error) {
 	defer catch(&err)
 	return m.cacheExpiredAt(agent, session, now), nil
@@ -124,7 +123,7 @@ func (m *Manager) CacheExpired(agent, session string, now int64) (yes bool, err 
 // ShouldClose: is this agent holding memory for nothing? Closing is about the machine, not the account, so the question is whether
 // anyone is using this session and whether we can bring it back. It is not when the agent is working or being handed off, a human has
 // to look at it, someone is waiting on it (unless it is PARKED, or the cache is already gone), we cannot name the session we would
-// resume, a close of it failed within the last idle window, or its own idle window is Never. The session id is the asymmetric trade:
+// resume, or a close of it failed within the last idle window. The session id is the asymmetric trade:
 // memory is recoverable the moment anything wants it, and a working context is not.
 func (m *Manager) ShouldClose(agent, state string, row *db.AgentState, now int64, sessionID string) (yes bool, err error) {
 	defer catch(&err)
@@ -145,8 +144,6 @@ func (m *Manager) closeInputs(agent, state string, row *db.AgentState, now int64
 	in.BgHolds = must(m.Delivery.BgHolds(m.Q, agent, now))
 	in.Queued = len(must(db.QueuedFor(m.Q, agent))) > 0
 	in.CacheExpired = m.cacheExpiredAt(agent, sessionID, now)
-	in.Timeout = m.Settings.CloseTimeoutS(agent)
-	in.TimeoutNever = in.Timeout == settings.Never
 	in.CloseFailedAt, in.CloseFailed = must2(db.LastEventTS(m.Q, agent, "close_failed"))
 	in.IdleSince, in.IdleKnown = must2(m.Delivery.IdleSince(m.Q, agent))
 	in.AnsweredTurn = m.Handoff.AnsweredTurn(m.Q, agent)
@@ -162,8 +159,6 @@ type closeInput struct {
 	Now, IdleCloseS         int64
 
 	BgHolds, Queued, CacheExpired bool
-	Timeout                       int64
-	TimeoutNever                  bool
 	CloseFailedAt                 int64
 	CloseFailed                   bool
 	IdleSince                     int64
@@ -183,16 +178,14 @@ func closeVerdict(in closeInput) bool {
 		return false // nothing to resume; losing the context costs more
 	case in.Queued && !in.Parked && !in.CacheExpired:
 		return false // work is waiting and the cache is warm; closing would only delay it
-	case in.TimeoutNever:
-		return false
 	case in.CloseFailed && in.Now-in.CloseFailedAt < in.IdleCloseS:
 		return false // /exit did not end it; asking every tick types it every tick
 	case !in.IdleKnown:
 		return false // nothing has ever been seen from it
 	}
-	// An agent told to finish its background work and shown nothing since is closed now, whatever its window: the time it was given
+	// An agent told to finish its background work and shown nothing since is closed now, whatever its idle time: the time it was given
 	// is its grace. So is one that has answered the ask for its handoff note: that turn restarted its idle clock.
-	if in.Now-in.IdleSince >= in.Timeout || in.AnsweredTurn || (in.BgOwesNothing && in.BgMayStop) {
+	if in.Now-in.IdleSince >= in.IdleCloseS || in.AnsweredTurn || (in.BgOwesNothing && in.BgMayStop) {
 		return true
 	}
 	return false
@@ -246,7 +239,7 @@ func (m *Manager) ResumableWithoutTerminal(row *db.AgentState) bool {
 }
 
 // keptWorktree is the worktree a closed agent's wake starts in: the one its row records while it is there, or its own from the pool
-// even when deleted while it slept (worktreepool.RemoveOnSleepKey), which the wake makes again at the same path; "" for none.
+// even when the folder is gone, which the wake makes again at the same path; "" for none.
 func (m *Manager) keptWorktree(row *db.AgentState) string {
 	if wt := m.Spawn.WorktreePath(row.Worktree.String); wt != "" || m.Desks == nil {
 		return wt
@@ -373,12 +366,11 @@ func (m *Manager) noteAbandoned(agent string, now int64) {
 		return
 	}
 	check(db.SetCursor(m.Q, "bg_stop_noted:"+agent, now))
-	grace := m.Settings.BgGraceS(agent)
 	prompted := max(must(m.Delivery.BgToldAt(m.Q, agent)), must(db.Cursor(m.Q, "stale_bg_told:"+agent)))
 	silent, _ := must2(m.Delivery.BgSilentS(m.Q, agent, now))
 	must(db.AddEvent(m.Q, agent, "background_abandoned",
 		db.KV{K: "prompted_s", V: now - prompted}, db.KV{K: "silent_s", V: silent},
-		db.KV{K: "why", V: "background work still running " + timefmt.Ago(grace) + " after the agent was told to finish or stop it, with nothing shown"}))
+		db.KV{K: "why", V: "background work still running " + timefmt.Ago(states.BgGraceS) + " after the agent was told to finish or stop it, with nothing shown"}))
 }
 
 // CloseAgent gives the machine back an idle agent's memory, keeping its terminal. This is not a handoff: no context is reclaimed,
@@ -521,9 +513,9 @@ func (m *Manager) RestartRetryNote(agent string, row *db.AgentState) (note strin
 }
 
 // Compact is session.compact: the handoff a full context runs, asked for by a person. It writes the ask and returns; the tick fires it
-// once the turn under way has ended (note, record, a fresh session), and with compact_now_stops_turn stop ends that turn first. A
+// once the turn under way has ended (note, record, a fresh session), and
 // closed agent has no session to write a note: it starts fresh from its record at once.
-func (m *Manager) Compact(agent string, st SessionStatus, by string, stop func() error) (ok bool, said string, err error) {
+func (m *Manager) Compact(agent string, st SessionStatus, by string) (ok bool, said string, err error) {
 	defer catch(&err)
 	if by == "" {
 		by = must(addr.OwnerOf(m.Q, agent))
@@ -539,13 +531,6 @@ func (m *Manager) Compact(agent string, st SessionStatus, by string, stop func()
 		return false, "it is mid-handoff", nil
 	}
 	must(db.AddEvent(m.Q, agent, states.CompactAskedKind, db.KV{K: "by", V: by}))
-	if m.turnRunning(agent) && m.Settings.AgentFlag(agent, settings.CompactNowStopsKey, false) {
-		err := stop()
-		if err == nil {
-			return true, "its turn is stopped: it writes its note and starts fresh", nil
-		}
-		m.Log("  %s: compact asked, its turn could not be stopped: %v", agent, err)
-	}
 	return true, "it hands off and starts fresh once its turn ends", nil
 }
 
@@ -764,7 +749,7 @@ func (m *Manager) closeUnreadable(agent, handle, why string) (bool, string) {
 
 // endSession types /exit at this agent, and records what may bring it back. Once the session is gone its pane is closed and the handle
 // dropped: the wake opens a new terminal in the same worktree, so an idle agent holds no window. KeepPane is for the callers that start
-// a session in it again at once, and an agent that never closes keeps its pane. PaneMayClose lets a screen that cannot be read be
+// a session in it again at once. PaneMayClose lets a screen that cannot be read be
 // answered by closing the terminal with the session in it, once every guard has passed: /exit is never typed at a screen nobody can
 // read. resume is the session id to come back to, "" when nothing may: a session id exists only under its own account's config
 // directory, so a close that precedes a move to another account must record none.
@@ -858,7 +843,7 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, o CloseOpts
 		m.Log("  %s: its screen could not be read; terminal closed with the session", agent)
 		return true, agent + ": session ended, " + PaneMark
 	}
-	if o.KeepPane || m.Settings.CloseTimeoutS(agent) == settings.Never {
+	if o.KeepPane {
 		return true, agent + ": session closed, terminal kept"
 	}
 	return true, agent + ": session closed, " + m.closePane(agent, handle)

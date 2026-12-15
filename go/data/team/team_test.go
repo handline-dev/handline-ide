@@ -441,11 +441,11 @@ func TestATempReadsItsAgentsSettingsNow(t *testing.T) {
 	if err != nil || ContextTokensOf(cfg) != 250000 || cfg["model"] != "sonnet" || cfg["schedules"] != nil {
 		t.Fatalf("the temp reads %v %v: want its agent's context limit and model now, and no schedules", cfg, err)
 	}
-	if err := r.SetKeys(seat, []yamlcompat.Pair{{Key: "park_timeout_s", Val: int64(60)}, {Key: "look", Val: "x"}}); err != nil {
+	if err := r.SetKeys(seat, []yamlcompat.Pair{{Key: "cost_ask_times", Val: int64(6)}, {Key: "look", Val: "x"}}); err != nil {
 		t.Fatal(err)
 	}
-	if of, _ := r.Read(lead); of["park_timeout_s"] != int64(60) || of["look"] == "x" {
-		t.Fatalf("the agent reads %v: an idle close set through its temp is the agent's, a look the temp's own", of)
+	if of, _ := r.Read(lead); of["cost_ask_times"] != int64(6) || of["look"] == "x" {
+		t.Fatalf("the agent reads %v: a setting set through its temp is the agent's, a look the temp's own", of)
 	}
 	var stored sql.NullInt64
 	if err := d.QueryRow("SELECT context_tokens FROM agents WHERE id = (SELECT id FROM agents WHERE hired_from = ?)", lead).Scan(&stored); err != nil || stored.Valid {

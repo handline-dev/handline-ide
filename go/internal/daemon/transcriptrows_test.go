@@ -1,18 +1,39 @@
 package daemon
 
 import (
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/holder"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/paths"
 )
 
-// With chat_transcript_rows on, what a running turn writes to its transcript reaches chat.transcript as reply and tool items; off, none.
-func TestARunningTurnsTranscriptFillsTheChatOnlyWithTheSetting(t *testing.T) {
+// chatRunning has agent read as running under a Chat holder in home.
+func chatRunning(t *testing.T, home, agent string) {
+	t.Helper()
+	socket := paths.ChatSocket(home, agent)
+	if err := os.MkdirAll(filepath.Dir(socket), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	if err := os.WriteFile(holder.PidFile(socket), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What a Chat agent's running turn writes to its transcript reaches chat.transcript as reply and tool items; a terminal agent's, none.
+func TestARunningTurnsTranscriptFillsOnlyAChatAgentsChat(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		dir, err := os.MkdirTemp("", "hl")
 		if err != nil {
@@ -29,13 +50,11 @@ func TestARunningTurnsTranscriptFillsTheChatOnlyWithTheSetting(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(d.Close)
-		config := "chat_transcript_rows: false\n"
-		if on {
-			config = "chat_transcript_rows: true\n"
-		}
 		teamtest.Seed(t, dir, "alice", "bob")
 		bob := teamtest.Key(t, dir, "bob") // the hook and the tracker see the key, as hook.record's resolved agent
-		os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(config), 0o644)
+		if on {
+			chatRunning(t, dir, bob)
+		}
 		path := filepath.Join(dir, "s1.jsonl")
 		os.WriteFile(path, nil, 0o644)
 		tracker.Hook(bob, "UserPromptSubmit", map[string]any{"transcript_path": path, "session_id": "s1"}, time.Now().Unix())

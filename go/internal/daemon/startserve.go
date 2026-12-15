@@ -33,7 +33,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/agentload"
 	"github.com/handline/handline/go/scheduler/procload"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
@@ -96,9 +95,7 @@ func (d *Daemon) wireTerminals() {
 	d.nodes.GitHubChanged = d.githubChanged
 	d.nodes.AppProgressed = d.updateMoved
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
-	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged, IdleS: func() int64 {
-		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)
-	}}
+	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged}
 	d.tchan.Holds = d.holds
 	d.webtabs = cfg.WebTabs
 	if d.webtabs == nil {
@@ -187,10 +184,7 @@ func (d *Daemon) wireDevices() {
 		}
 	}
 	d.dev.Update, d.dev.Machine, d.dev.Press, d.dev.Renamed = d.updateDevice, d.machineView, d.pressUpdate, d.nodesChanged
-	d.dev.Switched = func(node string) {
-		d.personSwitched(node)
-		d.pauseChanged(true) // a machine switched On lets what no device On held go at once
-	}
+	d.dev.Switched = func(string) { d.pauseChanged(true) } // a machine switched On lets what no device On held go at once
 	d.dev.MakeMaster = d.makeMaster
 	d.dev.PushPlatforms = d.push.Platforms()
 	d.wireRelay()

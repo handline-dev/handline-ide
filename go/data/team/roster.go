@@ -61,15 +61,12 @@ func NewRoster(home string) *Roster {
 // settingKinds are the agent settings, each a column of the agents table under the same name: s text, i integer, b true or false.
 var settingKinds = map[string]byte{
 	"vendor": 's', "model": 's', "effort": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
-	"handoff_note": 'b', "park_timeout_s": 'i', "sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
-	"mcp_config": 's', "schedules": 's', "account": 's', "ignore_cache_expiry": 'b',
-	"bg_grace_s": 'i', "notice_digest_s": 'i', "handoff_prompt": 's',
+	"sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
+	"mcp_config": 's', "schedules": 's', "account": 's',
 	"account_split": 's', "block_screen_capture": 'b',
-	"session_mode":           's',
-	"move_background_wait_s": 'i',
-	"compact_at_task_end":    'b', "compact_now_stops_turn": 'b', "no_silence_reminder": 'b',
-	"lean_prompt": 'b', ScreenFixLinesKey: 'i', ScreenFixKnownFoldersKey: 'b', "cost_ask_times": 'i',
-	"look": 's', "screen_give_back_s": 'i',
+	"session_mode":        's',
+	"compact_at_task_end": 'b', "cost_ask_times": 'i',
+	"look": 's',
 }
 
 // seatOwn are the settings a temp keeps on its own row: its look, which the daemon matches to its agent's (AssignLooks), and its

@@ -65,7 +65,6 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 | `too_big` | file.write: the file on disk is over 1 MiB, so file.read gave only its start; it is not written (a text read from it would cut it). |
 | `dirty` | agent.retire: a worktree of the agent holds work and the call gave no worktree answer; the data carries worktrees [{path, files_changed, commits_ahead}], and nothing is retired. |
 | `worktree` | agent.retire: a worktree of the agent cannot be removed, so the agent is not retired: the founder answered keep for one that holds work, or it is locked, on no branch or on main (force removes the last two). The reason names the worktree and why; nothing was changed. |
-| `access_needed` | chat.send: a ref is outside what the agent may read and chat_refs_need_grant is on (x-access). data.agent and data.paths name them. |
 | `behind` | doc.push: the version is not the doc's current one. Nothing was taken; data.version is the current one. |
 | `reopen` | doc.push, doc.pull: the doc id is not the loaded copy, or the version is older than the kept updates. Open the doc again. |
 | `lease_ceiling` | lease.take: no lease came free in 30 minutes for a call held open (a shell with no current task); nothing ran. |
@@ -166,7 +165,7 @@ Every `hl` command an agent runs today and the method that serves it.
 
 Agent commands the spec does not keep at agent role, for the founder to decide. Each is founder-only or a person's act today, or is not a daemon call.
 
-- **Founder only today:** `hl cancel`; `hl unstall`; `hl propose approve|reject|apply|relabel|rehome|links`; `hl account add|remove|register|cycle|recover|wake (set; the cycle read is Account.cycle in accounts.list)`; `hl idle-timeout|ignore-cache-expiry (set)`; `hl dev-mode`; `hl device pair|list|revoke|rename (device.pair, devices.list, device.revoke, device.rename: the daemon's socket, from the founder's terminal)`; `hl workspace new|rename|delete (workspace.create, workspace.set, workspace.delete; an agent proposes a team)`
+- **Founder only today:** `hl cancel`; `hl unstall`; `hl propose approve|reject|apply|relabel|rehome|links`; `hl account add|remove|register|cycle|recover|wake (set; the cycle read is Account.cycle in accounts.list)`; `hl dev-mode`; `hl device pair|list|revoke|rename (device.pair, devices.list, device.revoke, device.rename: the daemon's socket, from the founder's terminal)`; `hl workspace new|rename|delete (workspace.create, workspace.set, workspace.delete; an agent proposes a team)`
 - **Needs a decision:** `hl spawn (a founder's act; it calls session.start, and agent.create serves it to the founder's apps)`; `hl agent register (a roster change, founder)`
 - **Not daemon methods:** `hl init`; `hl login`; `hl launch`; `hl doctor`; `hl hooks`; `hl go`; `hl install-hooks`; `hl backup`; `hl venv`; `hl bridge`; `hl top`; `hl watch`; `hl guide`; `hl withdraw`; `hl memory migrate`; `hl task note (suppressed)`
 
@@ -291,7 +290,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 
 ## Terminal channel
 
-Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for the input_hold_idle_s setting loses the hold.
+Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for 10 minutes loses the hold.
 
 ### Format bytes
 

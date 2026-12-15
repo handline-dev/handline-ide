@@ -930,9 +930,9 @@
       "id": 2,
       "method": "setting.set",
       "params": {
-       "key": "input_hold_idle_s",
+       "key": "keep_awake",
        "agent": "{{schedule_agent}}",
-       "value": 2,
+       "value": "on",
        "request_id": "conf-w2-28"
       }
      },
@@ -971,8 +971,8 @@
       "id": 2,
       "method": "setting.set",
       "params": {
-       "key": "input_hold_idle_s",
-       "value": 900,
+       "key": "cost_ask_times",
+       "value": 9,
        "request_id": "conf-w2-30"
       }
      },
@@ -989,7 +989,7 @@
       "id": 3,
       "method": "setting.set",
       "params": {
-       "key": "input_hold_idle_s",
+       "key": "cost_ask_times",
        "reset": true,
        "request_id": "conf-w2-31"
       }

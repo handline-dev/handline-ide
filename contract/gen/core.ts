@@ -74,10 +74,6 @@ export type RefusalData = {
     assignee: string;
     title: string;
   }[];
-  /** With gate access_needed: the agent the message is for. */
-  agent?: string;
-  /** With gate access_needed: each ref the agent may not read. */
-  paths?: string[];
   /** With gate behind: the doc's current version. */
   version?: number;
 };
@@ -300,7 +296,6 @@ export type Operation = {
 };
 
 export type Settings = {
-  timings: { [key: string]: number };
   terminal_host: {
     choice: string;
     available: string[];
@@ -322,10 +317,6 @@ export type Settings = {
   values: SettingsValues;
   /** With settings.get `agent`: only that agent's own values for the Per agent keys. */
   overrides?: { [key: string]: unknown };
-  /** Without settings.get `agent`: the built-in handoff prompt, what `values.handoff_prompt` shows while none is set, so a client can tell the two apart. */
-  handoff_prompt_default?: string;
-  /** Without settings.get `agent`: the agents whose row sets a handoff prompt of their own, which the global one does not reach. */
-  handoff_prompt_own?: Who[];
 };
 
 /** One terminal row: plain text, no escapes; in format `styled` also its style runs. */
@@ -389,38 +380,10 @@ export type RequestId = string;
 
 /** Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are setting.set at the agent and schedule.*; a key marked Per agent is also set at an agent. */
 export type SettingsValues = {
-  /** Idle close, seconds; 0 never. The UI shows whole minutes. Per agent with `agent`. */
-  park_timeout_s?: number;
-  /** Agents write a note for the next session before a close or move. */
-  handoff_note?: boolean;
-  /** Resume the old session even after its cache went cold. Per agent with `agent`. */
-  ignore_cache_expiry?: boolean;
   /** The daemon restarts itself when its own code changed (hl dev-mode). */
   dev_mode?: boolean;
-  /** Seconds after the one notice about background work that holds something (the idle close, the prompt cache running out, a context clear) before the work is stopped. Per agent. */
-  bg_grace_s?: number;
-  /** How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. */
-  move_background_wait_s?: number;
   /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent. */
   cost_ask_times?: number;
-  /** How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. */
-  screen_give_back_s?: number;
-  /** Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent. */
-  notice_digest_s?: number;
-  /** Input price per million tokens by model-name pattern, laid over the built-in table; an entry that is not a positive number is ignored. */
-  token_prices?: { [key: string]: number };
-  /** NEW, no code today: seconds a person or device may hold a terminal's input without typing before the daemon takes it back (see terminal `holder` notice). */
-  input_hold_idle_s?: number;
-  /** Tell a queued task's holder when other open tasks have waited on it (blocked by it, or its parent) for blocker_alarm_s, and the queued task's opener at blocker_alarm_opener_s (the founder when no agent opened it, or an hour later if it has not moved); once each per wait. */
-  blocker_alarm?: boolean;
-  /** Seconds the first open task waiting on a queued task may wait before its holder is told (blocker_alarm). */
-  blocker_alarm_s?: number;
-  /** Seconds the first open task waiting on a queued task may wait before the queued task's opener is told (blocker_alarm); the founder hears when no agent opened it, or an hour later if it has not moved. */
-  blocker_alarm_opener_s?: number;
-  /** Seconds a gate that waits for a pull request to land (watch until landed) watches when no time box is given, before it opens as timed out and its task goes back to its holder: a week, where any other gate's is a day, since a review can take days. */
-  landed_deadline_s?: number;
-  /** The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. Line breaks are joined into one space; under 20 characters after trimming is bad_request (blank means the built-in). settings.get shows the built-in prompt when none is set. Per agent. */
-  handoff_prompt?: string;
   /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). */
   push_allow?: boolean;
   /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). */
@@ -437,22 +400,10 @@ export type SettingsValues = {
   account_split?: "auto" | "manual";
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. */
   usage_policy?: "pace" | "fast";
-  /** Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent. */
-  screen_fix_known_folders?: boolean;
-  /** How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. */
-  screen_fix_lines?: number;
-  /** Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit. */
-  context_clear_past_background?: boolean;
-  /** Store each running turn's replies, tool calls and tool output (cut to 16 KiB) from the session transcript, so chat.transcript serves them as reply and tool items; only what is written while a turn runs is stored. One database write per entry. Off: nothing is stored. */
-  chat_transcript_rows?: boolean;
-  /** Refuse chat.send when a ref (a path sent by reference) is outside what the agent may read, gate access_needed, so the founder grants it first (x-access). Off: refs are delivered as they are and the session asks for a read it may not make. */
-  chat_refs_need_grant?: boolean;
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. */
   keep_awake?: "off" | "on" | "working";
   /** What the daemon does with work its agents left running after its parent died (headless Chrome, vitest, vite, a go test binary, yes, Electron) that has run 30 minutes under a worktree: dry (the default) only logs and records an orphan_would_stop event every 10 minutes; on stops it and records orphan_stopped; off does nothing. Nothing outside a worktree is touched. */
   reap_orphans?: "dry" | "on" | "off";
-  /** The ports a port lease (hl use port) is picked from, as lo-hi (e.g. 4000-4999) with 1024 <= lo <= hi <= 65535: a port no lease holds and that binds at grant time, given to the command as $HL_PORT; over the range an ask waits. Unset, the default, a port lease is any free port the system gives and none waits. */
-  port_range?: string | null;
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. */
   network_addresses?: string[] | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null puts back the default. */
@@ -463,70 +414,24 @@ export type SettingsValues = {
   default_model_codex?: string;
   /** The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null puts back the default. */
   default_effort_codex?: "low" | "medium" | "high" | "xhigh" | "max";
-  /** Delete an agent's worktree when it sleeps: when its session closes, changes to tracked files are committed on its branch (never pushed) and the folder is deleted; untracked files or an operation half done keep it. Its next wake makes it again at the same path from its branch, runs the project's setup there and resumes the same conversation. Off by default. */
-  worktree_remove_on_sleep?: boolean;
-  /** A lent Mac whose heartbeat says it went on battery is set to Off, and back to Run when it is plugged in again. Off by default. */
-  node_battery_switch?: boolean;
-  /** A workspace's heading offers a move while its machine was at or over its CPU limit for 30 of the last 60 minutes and another machine, On and online, was not (node.status move_offer). Nothing moves by itself. Off by default. */
-  move_offer?: boolean;
-  /** A lent machine of the owner's, of the master's OS and architecture, on another Handline build takes the master's own build and starts again on it, so it can take work; its sessions go on. Off is Manual: its row says to update, and its Update does the same once. Another person's machine takes it only at its own person's Update. */
-  node_build_auto?: boolean;
   /** The cluster's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. */
   cluster_name?: string;
   /** Refuse hl screen (a window captured through the daemon) for every agent. Off: an agent may capture a window. Per agent with `agent`: that agent's own switch, on over a global one that is off. */
   block_screen_capture?: boolean;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. */
   compact_at_task_end?: boolean;
-  /** A person's Compact now stops the turn under way, then the agent writes its note and starts fresh. Off: it waits for the turn to end. Per agent with `agent`: that agent's own switch, over the global one. */
-  compact_now_stops_turn?: boolean;
-  /** Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one. */
-  no_silence_reminder?: boolean;
-  /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. */
-  lean_prompt?: boolean;
   /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. */
   screencapture_via_handline?: boolean;
-  /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). */
-  undo_s?: number;
-  /** Seconds an agent's input to a web tab's page waits after the person's last press or key on it; the agent's reads do not wait. The desktop app reads it. */
-  web_quiet_s?: number;
   /** The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. */
   projects_folder?: string;
 };
 
 /** The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one. */
 export type SettingsChanges = {
-  /** Idle close, seconds; 0 never. The UI shows whole minutes. Per agent with `agent`. null removes the key (back to the default). */
-  park_timeout_s?: number | null;
-  /** Agents write a note for the next session before a close or move. null removes the key (back to the default). */
-  handoff_note?: boolean | null;
-  /** Resume the old session even after its cache went cold. Per agent with `agent`. null removes the key (back to the default). */
-  ignore_cache_expiry?: boolean | null;
   /** The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default). */
   dev_mode?: boolean | null;
-  /** Seconds after the one notice about background work that holds something (the idle close, the prompt cache running out, a context clear) before the work is stopped. Per agent. null removes the key (back to the default). */
-  bg_grace_s?: number | null;
-  /** How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. null removes the key (back to the default). */
-  move_background_wait_s?: number | null;
   /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default). */
   cost_ask_times?: number | null;
-  /** How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. null removes the key (back to the default). */
-  screen_give_back_s?: number | null;
-  /** Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent. null removes the key (back to the default). */
-  notice_digest_s?: number | null;
-  /** Input price per million tokens by model-name pattern, laid over the built-in table; an entry that is not a positive number is ignored. null removes the key (back to the default). */
-  token_prices?: { [key: string]: number } | null;
-  /** NEW, no code today: seconds a person or device may hold a terminal's input without typing before the daemon takes it back (see terminal `holder` notice). null removes the key (back to the default). */
-  input_hold_idle_s?: number | null;
-  /** Tell a queued task's holder when other open tasks have waited on it (blocked by it, or its parent) for blocker_alarm_s, and the queued task's opener at blocker_alarm_opener_s (the founder when no agent opened it, or an hour later if it has not moved); once each per wait. */
-  blocker_alarm?: boolean;
-  /** Seconds the first open task waiting on a queued task may wait before its holder is told (blocker_alarm). null removes the key (back to the default). */
-  blocker_alarm_s?: number | null;
-  /** Seconds the first open task waiting on a queued task may wait before the queued task's opener is told (blocker_alarm); the founder hears when no agent opened it, or an hour later if it has not moved. null removes the key (back to the default). */
-  blocker_alarm_opener_s?: number | null;
-  /** Seconds a gate that waits for a pull request to land (watch until landed) watches when no time box is given, before it opens as timed out and its task goes back to its holder. null removes the key (back to the default, a week). */
-  landed_deadline_s?: number | null;
-  /** The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. settings.get shows the built-in prompt when none is set. Per agent. An empty string is the built-in prompt; null removes the key (back to the default). */
-  handoff_prompt?: string | null;
   /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
   push_allow?: boolean | null;
   /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
@@ -543,44 +448,18 @@ export type SettingsChanges = {
   account_split?: ("auto" | "manual") | null;
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default). */
   usage_policy?: ("pace" | "fast") | null;
-  /** Whether a screen fix takes its automatic approval only when every folder its change touches (each file's folder, tests included; a subfolder of a known folder is new) is one the agent's own finished work, approved by a person, touched before, a temp's counting for its agent. A change in a new folder is Ready for the founder, the folder named. Per agent. null removes the key (back to the default). */
-  screen_fix_known_folders?: boolean | null;
-  /** How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default). */
-  screen_fix_lines?: number | null;
-  /** Let a context clear go ahead when the agent's turn has ended and only background work keeps its session busy: it is told, and the work is cut off after 5 minutes as for any clear. Off: the clear waits for that work with no limit. */
-  context_clear_past_background?: boolean;
-  /** Store each running turn's replies, tool calls and tool output (cut to 16 KiB) from the session transcript, so chat.transcript serves them as reply and tool items; only what is written while a turn runs is stored. One database write per entry. Off: nothing is stored. */
-  chat_transcript_rows?: boolean;
-  /** Refuse chat.send when a ref (a path sent by reference) is outside what the agent may read, gate access_needed, so the founder grants it first (x-access). Off: refs are delivered as they are and the session asks for a read it may not make. */
-  chat_refs_need_grant?: boolean;
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default). */
   keep_awake?: ("off" | "on" | "working") | null;
   /** What the daemon does with work its agents left running after its parent died (headless Chrome, vitest, vite, a go test binary, yes, Electron) that has run 30 minutes under a worktree: dry (the default) only logs and records an orphan_would_stop event every 10 minutes; on stops it and records orphan_stopped; off does nothing. Nothing outside a worktree is touched. */
   reap_orphans?: ("dry" | "on" | "off") | null;
-  /** The ports a port lease (hl use port) is picked from, as lo-hi (e.g. 4000-4999) with 1024 <= lo <= hi <= 65535: a port no lease holds and that binds at grant time, given to the command as $HL_PORT; over the range an ask waits. Unset, the default, a port lease is any free port the system gives and none waits. Another value is bad_request (field port_range). null removes the key (back to the default). */
-  port_range?: string | null;
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host this machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it. null removes the key (back to the default). */
   network_addresses?: string[] | null;
-  /** The battery switch (SettingsValues.node_battery_switch). null removes the key (back to the default). */
-  node_battery_switch?: boolean | null;
-  /** The Move offer (SettingsValues.move_offer). null removes the key (back to the default). */
-  move_offer?: boolean | null;
-  /** SettingsValues.worktree_remove_on_sleep. null removes the key (back to the default). */
-  worktree_remove_on_sleep?: boolean | null;
-  /** Auto or Manual for a lent machine on another build (SettingsValues.node_build_auto). null removes the key (back to the default). */
-  node_build_auto?: boolean | null;
   /** The cluster's new name (SettingsValues.cluster_name), trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
   cluster_name?: string;
   /** Refuse hl screen (a window captured through the daemon) for every agent. Off: an agent may capture a window. Per agent with `agent`: that agent's own switch, on over a global one that is off. null removes the key (back to the default). */
   block_screen_capture?: boolean | null;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   compact_at_task_end?: boolean | null;
-  /** A person's Compact now stops the turn under way, then the agent writes its note and starts fresh. Off: it waits for the turn to end. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
-  compact_now_stops_turn?: boolean | null;
-  /** Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
-  no_silence_reminder?: boolean | null;
-  /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
-  lean_prompt?: boolean | null;
   /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. null removes the key (back to the default). */
   screencapture_via_handline?: boolean | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null removes the key (back to the default). */
@@ -591,10 +470,6 @@ export type SettingsChanges = {
   default_model_codex?: string | null;
   /** The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null removes the key (back to the default). */
   default_effort_codex?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
-  /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default). */
-  undo_s?: number | null;
-  /** Seconds an agent's input to a web tab's page waits after the person's last press or key on it. null removes the key (back to the default). */
-  web_quiet_s?: number | null;
   /** An absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to ~/Handline). */
   projects_folder?: string | null;
 };
@@ -1067,7 +942,7 @@ export interface CoreMethods {
     kinds: {
       /** port, or a shared run's scope:name (mac:xcode, w3:xcode). */
       kind: string;
-      /** A shared run's at_once; for port, the size of port_range, 0 when unset; 0 is no limit. */
+      /** A shared run's at_once; 0 is no limit, as a port's always is. */
       max: number;
       held: {
         lease: number;

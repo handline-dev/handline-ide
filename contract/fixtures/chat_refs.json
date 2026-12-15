@@ -145,7 +145,7 @@
   {
    "name": "chat.send.a_ref_is_kept_with_the_message",
    "spec": "chat.send",
-   "about": "With chat_refs_need_grant off a ref is sent as it is, and ChatMessage.refs lists it. request.read gives it too, with whether it was a folder.",
+   "about": "A ref is sent as it is, and ChatMessage.refs lists it. request.read gives it too, with whether it was a folder.",
    "as": "founder",
    "steps": [
     {

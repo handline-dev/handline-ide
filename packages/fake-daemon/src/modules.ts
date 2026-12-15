@@ -115,7 +115,7 @@ function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
     if (!d.admin.overrides.set(p.agent, { [key]: value })) d.admin.set({ [key]: value }); // at an agent, its own
-    if (['node_build_auto', 'cluster_name'].includes(key)) d.emit('nodes', 'nodes.changed'); // node.status's rows
+    if (key === 'cluster_name') d.emit('nodes', 'nodes.changed'); // node.status's rows
   } else return null;
   return (regKnows(key) ? settingsRegCall(d, method, p) : null) ?? { value: ok('Saved.') };
 }

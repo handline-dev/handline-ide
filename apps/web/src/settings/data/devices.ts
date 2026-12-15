@@ -47,9 +47,9 @@ export type DeviceRow = {
   stale: boolean;
   /** A lent machine online on another Handline build than the master's: its Update has it take the master's. */
   behind: boolean;
-  /** Behind and taking the master's build by itself: Auto, on one of the owner's machines (another person's waits for its Update). */
+  /** Behind and taking the master's build by itself: one of the owner's machines (another person's waits for its Update). */
   updating: boolean;
-  /** The newer version its Mac app has downloaded, '' for none: its Update installs it (on Auto, also once no window is open there). */
+  /** The newer version its Mac app has downloaded, '' for none: its Update installs it (one of the owner's machines does by itself once no window is open there). */
   appReady: string;
   /** Its load and version from devices.list; null when the daemon does not list it. */
   load: Load | null;
@@ -118,7 +118,7 @@ export function deviceRows({
   devices: Device[];
   nodes: Node[];
   /** onMaster: the app runs on the master's machine, whatever device it paired as. */
-  opts: { me: string | null; here: string | null; onMaster?: boolean; buildAuto?: boolean; now?: number };
+  opts: { me: string | null; here: string | null; onMaster?: boolean; now?: number };
 }): DeviceRow[] {
   const self = nodes.find((n) => n.self);
   const rows: DeviceRow[] = [];
@@ -178,7 +178,7 @@ export function deviceRows({
       node,
       stale: isStale(d, opts.now),
       behind,
-      updating: behind && opts.buildAuto !== false && !!node?.person && node.person === self?.person,
+      updating: behind && !!node?.person && node.person === self?.person,
       appReady: (node?.online && node.app?.ready) || '',
       load: loadOf(d),
     });
@@ -207,15 +207,13 @@ const said = async <T>(call: () => Promise<T>): Promise<void> => {
   }
 };
 
-/** The write on its way to a device, as `<what>:<its row's id>`, or to all of them ('battery', 'build'); null for none. */
+/** The write on its way to a device, as `<what>:<its row's id>`; null for none. */
 function usePendingOf(rows: DeviceRow[]): string | null {
   const revoked = usePending('device.revoke').map((p) => `revoke:${p.device}`);
   const renamed = usePending('device.rename').map((p) => `rename:${p.device}`);
   const made = usePending('device.make_master').map((p) => `master:${p.device}`);
   const updated = usePending('device.update').map((p) => `update:${rows.find((r) => r.load?.device === p.device)?.id ?? p.device}`);
   const set = usePending('setting.set').flatMap((p) => {
-    if (p.key === 'node_battery_switch') return 'battery';
-    if (p.key === 'node_build_auto') return 'build';
     if (p.device === undefined || (p.key !== 'on' && p.key !== 'cpu_limit_pct')) return [];
     const row = rows.find((r) => (p.device ? r.node?.id === p.device : r.master));
     return row ? `${p.key}:${row.id}` : [];
@@ -234,13 +232,11 @@ export function useDevices() {
   const makeMaster = useWrite('device.make_master');
   const rename = useWrite('device.rename');
   const cluster = useCluster();
-  const settings = useRead('settings.get', {});
   const setSettings = useSetOne();
-  const values = settings.data?.values;
   const rows = deviceRows({
     devices: list.data?.devices ?? [],
     nodes: nodes.data?.nodes ?? [],
-    opts: { me, here, onMaster: useOnMaster(), buildAuto: values?.node_build_auto },
+    opts: { me, here, onMaster: useOnMaster() },
   });
   const pending = usePendingOf(rows);
   /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */
@@ -272,12 +268,6 @@ export function useDevices() {
     canRename: (row: DeviceRow) => row.node?.id !== row.id,
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
-    /** On, a lent Mac that goes on battery is set to Off, and back to Run when plugged in. */
-    battery: values?.node_battery_switch ?? false,
-    setBattery: (on: boolean) => said(() => setSettings.setAsync('node_battery_switch', on)),
-    /** Auto: a lent Mac of the owner's on another build takes the master's by itself; Manual leaves it to the row's Update. */
-    buildAuto: values?.node_build_auto ?? true,
-    setBuildAuto: (on: boolean) => said(() => setSettings.setAsync('node_build_auto', on)),
     update: (row: DeviceRow) =>
       said(() => update.mutateAsync({ device: row.load?.device ?? row.id })).then(() => {
         const [told] = updateSaid({ updated: [{ name: row.name }] });

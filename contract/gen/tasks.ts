@@ -964,7 +964,7 @@ export interface TasksMethods {
   note?: string;
   /** As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task or screen work); on any other handoff they are bad_request (field files). */
   files?: string[];
-  /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
+  /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (at most 150 lines, in folders the agent knows) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
   fresh_eyes?: string;
   /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before, why and now, all four or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
   summary?: string;
@@ -1143,7 +1143,7 @@ export interface TasksMethods {
   watch: Watch;
   /** done (`--then done`): when the watch passes the daemon closes the task, in the name of the agent acting on it and with the merge commit as its evidence, in the write that opens the gate. Only with a pull request waited on until landed, whose pass names that commit; anything else is bad_request. Asking for it is asking for a done, so only who may mark the task done may: its assignee, its owner, its parent's owner or the founder; anyone else is refused (and may still make the task wait without it). Before it closes, the daemon fetches the default branch in the folder that agent works in and looks for the commit on it: while the fetch fails the gate stays open and tries again on its next look. The close is a done like any other (the workspace's review_required applies, the result says the commit is on the default branch); what that done refuses (an open sub-task, another blocker, a review still wanted), a merge into another branch, or a task that is a person's turn is not closed: the gate opens as passed with why in its evidence and in a comment on the task, and the task goes back to its holder. A gate that fails or times out gives the task back as any gate does. */
   then?: "done";
-  /** The gate's deadline, a span like 4h, at most a task's longest time box. Default 24h, or for a watch until landed the setting landed_deadline_s (a week): a review can take days. */
+  /** The gate's deadline, a span like 4h, at most a task's longest time box. Default 24h, or for a watch until landed a week: a review can take days. */
   time_box?: string;
   request_id: RequestId;
 }; result: Accepted & {

@@ -8,7 +8,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   await client.start();
   const cluster = await client.call('settings.list', {});
   assert.deepEqual([cluster.scope, cluster.target], ['cluster', '']);
-  assert.ok(cluster.settings.some((i) => i.key === 'undo_s') && !cluster.settings.some((i) => i.key === 'update_channel'));
+  assert.ok(cluster.settings.some((i) => i.key === 'cost_ask_times') && !cluster.settings.some((i) => i.key === 'update_channel'));
   const agent = await client.call('settings.list', { agent: 'a1' });
   assert.deepEqual([agent.scope, agent.target], ['agent', 'a1']);
   assert.ok(agent.settings.every((i) => i.scopes.includes('agent')));
@@ -49,8 +49,8 @@ test('setting.set keeps a value at its scope and Reset takes it back; a wrong sc
       if (gate) assert.equal(e.gate, gate);
       return true;
     });
-  await fails({ key: 'undo_s', agent: 'a1', value: 3 }, 'bad_request');
-  await fails({ key: 'undo_s', value: 31 }, 'bad_request');
+  await fails({ key: 'land_by', agent: 'a1', value: 'x' }, 'bad_request');
+  await fails({ key: 'cost_ask_times', value: -1 }, 'bad_request');
   await fails({ key: 'nope', value: 1 }, 'bad_request');
   await fails({ key: 'update_channel', device: '', value: 'nightly' }, 'refused', 'app');
   client.close();

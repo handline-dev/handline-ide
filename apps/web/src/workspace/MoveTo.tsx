@@ -18,7 +18,7 @@ import { toast } from '#src/ui/toast.tsx';
 const COLS = 'flex items-center gap-3';
 
 /** Opens workspace ws's Move window; null while another machine that runs agents is not switched On. */
-export function useOpenMove(ws: string): (() => void) | null {
+function useOpenMove(ws: string): (() => void) | null {
   const w = useRead('workspaces.list', {}).data?.workspaces.find((x) => x.key === ws);
   const others = useDevices().rows.filter((r) => r.runner && r.node && r.on && r.node.id !== w?.machine);
   if (!w || !others.length) return null;

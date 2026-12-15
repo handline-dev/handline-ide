@@ -209,7 +209,7 @@ func (e *Env) RefreshDollarPace(q db.Q, now int64, force bool) error {
 			return err
 		}
 	}
-	by, err := priced(q, e.prices(), "SELECT "+pricedCols+" FROM token_calls WHERE agent <> '' AND ts > ? ORDER BY ts, rowid", now-PaceWindowS)
+	by, err := priced(q, InputPrices, "SELECT "+pricedCols+" FROM token_calls WHERE agent <> '' AND ts > ? ORDER BY ts, rowid", now-PaceWindowS)
 	if err != nil {
 		return err
 	}
@@ -315,7 +315,6 @@ func (e *Env) TaskSpend(q db.Q, ids []int64) (map[int64]*Spend, error) {
 	if err != nil {
 		return nil, err
 	}
-	table := e.prices()
 	own := map[int64]*Spend{}
 	for rows.Next() {
 		var tid int64
@@ -332,7 +331,7 @@ func (e *Env) TaskSpend(q db.Q, ids []int64) (map[int64]*Spend, error) {
 			s = newSpend()
 			own[tid] = s
 		}
-		usd := Cost(c.Model, t, table)
+		usd := Cost(c.Model, t, InputPrices)
 		s.USD += usd
 		s.ByAgent[agent] += usd
 		s.ByModel[c.Model] += usd
@@ -359,6 +358,3 @@ func (e *Env) TaskSpend(q db.Q, ids []int64) (map[int64]*Spend, error) {
 	}
 	return out, nil
 }
-
-// prices is the price table config.yaml leaves.
-func (e *Env) prices() []priceEntry { return PricesFromConfig(e.config()) }

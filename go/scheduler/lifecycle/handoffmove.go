@@ -105,7 +105,7 @@ type Background struct{ Words, Lines string }
 // BackgroundWaits begins a saving switch's waits when its move waits on the agent's background work.
 const BackgroundWaits = "background: "
 
-// MovedPastBackgroundKind is the event of a wall move that stopped waiting on background work: the jobs and how long it waited.
+// MovedPastBackgroundKind is the event of a move a person made now, past the background work it waited on: the jobs and how long it waited.
 const MovedPastBackgroundKind = "move_past_background"
 
 // Mover is the handoff, the move to another account and the clear that is owed. When each happens is its caller's; how is
@@ -453,13 +453,9 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 	}
 	settled := v.turnOverAtLimit(agent, t.Kind, now)
 	busy := m.sessionBusy
-	switch {
-	case t.Kind == "context":
-		busy = m.turnBusy // a context clear has its own wait for background work (reclaim)
-	case wallTrigger(t.Kind):
+	if wallTrigger(t.Kind) {
 		busy = m.wallBusy // the move stops background work nothing waits on
 	}
-	noteKind := t.Kind
 	if !settled && busy(agent) {
 		if t.Kind == "forced" {
 			return false, fmt.Errorf("%s: the forced move did not happen: a terminal's turn cannot be interrupted without typing", agent)
@@ -470,20 +466,20 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 		if onBg {
 			waits, logged = BackgroundWaits+bg.Words, BackgroundWaits+bg.Lines
 		}
-		if !onBg || !v.backgroundWaitOver(agent, t.Kind, bg, now) {
-			v.log("  %s: %s fired - deferring, waits for %s", agent, t.Kind, logged)
-			check(db.MarkDeferred(m.Q, agent, now))
-			if t.Kind == "context" {
-				check(db.MarkCompactDue(m.Q, agent, now, v.compactAtTaskEnd(agent) && m.turnRunning(agent)))
-			}
-			v.deferredSaving(agent, t.Kind, dest, waits)
-			return true, nil
+		if onBg && wallTrigger(t.Kind) {
+			v.backgroundWaitSince(agent, now) // the wait is kept from its start, for the screens and a move now
 		}
-		noteKind = states.EarlyUsageTrigger // the note is asked as an early move asks it: with the work running
+		v.log("  %s: %s fired - deferring, waits for %s", agent, t.Kind, logged)
+		check(db.MarkDeferred(m.Q, agent, now))
+		if t.Kind == "context" {
+			check(db.MarkCompactDue(m.Q, agent, now, v.compactAtTaskEnd(agent) && m.turnRunning(agent)))
+		}
+		v.deferredSaving(agent, t.Kind, dest, waits)
+		return true, nil
 	}
 	// The agent writes its own part of the record first, one turn while its cache is warm. A person's order is not held for it, and a
 	// session at the wall cannot take a turn.
-	if t.Kind != "forced" && !failedTrigger(t.Kind) && !settled && v.E.NoteHold(m.Q, agent, noteKind, now) {
+	if t.Kind != "forced" && !failedTrigger(t.Kind) && !settled && v.E.NoteHold(m.Q, agent, t.Kind, now) {
 		v.log("  %s: %s fired - waiting for its handoff note", agent, t.Kind)
 		check(db.MarkNoteWait(m.Q, agent, t.Kind, now))
 		v.deferredSaving(agent, t.Kind, dest, "its handoff note")
@@ -499,47 +495,6 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 		m.moveFailed(agent, kept.To, fmt.Sprintf("a %s handoff came first and could not take it there", t.Kind))
 	}
 	return ok, nil
-}
-
-// backgroundWaitOver is whether a wall move has waited on the agent's background work as long as the setting lets it (none waits as long
-// as the work runs). Past it the
-// move goes on and its close ends the work; the first time is said once, in the log and a MovedPastBackgroundKind event.
-func (v *Mover) backgroundWaitOver(agent, kind string, bg Background, now int64) bool {
-	if !wallTrigger(kind) {
-		return false
-	}
-	m := v.M
-	since := v.backgroundWaitSince(agent, now)
-	var limit int64
-	if m.Settings != nil {
-		limit = m.Settings.MoveBackgroundWaitS(agent)
-	}
-	if limit <= 0 {
-		return false
-	}
-	left := limit - (now - since)
-	if left <= 0 {
-		return v.movedPastBackground(agent, kind, bg, since, now)
-	}
-	if told := must(db.Cursor(m.Q, "move_bg_told:"+agent)); told < since {
-		// Told once a wait: the move ends the work when its wait is up.
-		err := m.tellSession(agent, "move_notice:"+fmt.Sprint(now), fmt.Sprintf(MoveNotice, timefmt.Ago(left), bg.Words))
-		check(db.SetCursor(m.Q, "move_bg_told:"+agent, now)) // told even if the notice did not go, as the clear's is
-		v.log("  %s: background work is running (%s); told the move ends it in %s%s", agent, bg.Words, timefmt.Ago(left), ifTrue(err != nil, " (the notice failed)"))
-	}
-	return false
-}
-
-// movedPastBackground says once a wait, in the log and a MovedPastBackgroundKind event, that the move goes past the work, which ends it.
-func (v *Mover) movedPastBackground(agent, kind string, bg Background, since, now int64) bool {
-	m := v.M
-	if said, ok := must2(db.LastEventOfTS(m.Q, agent, []string{MovedPastBackgroundKind})); !ok || said < since {
-		must(db.AddEventAt(m.Q, now, agent, MovedPastBackgroundKind, db.KV{K: "kind", V: kind}, db.KV{K: "jobs", V: bg.Words},
-			db.KV{K: "waited_s", V: now - since}))
-		v.log("  %s: %s waited %s on background work (%s) - moving past it, which ends it: %s", agent, kind, timefmt.Ago(now-since),
-			bg.Words, bg.Lines)
-	}
-	return true
 }
 
 // backgroundWaitSince is when the move began to wait on the background work running now: its first wait on background, or the start of
@@ -610,9 +565,6 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 
 func (v *Mover) clearOwed(agent string) int64 { return must(db.Cursor(v.M.Q, "clear_owed:"+agent)) }
 
-// MoveNotice is what the agent is told when a move at its account's limit waits a set time for its background work.
-const MoveNotice = "handline: your account is at its usage limit, so this session moves to another account in %s. No reply is needed. Before then: stop your background work (%s); anything still running at that time is cut off. If you were waiting on a result, write what was running and what is left in: hl progress \"done: ... left: ...\" - the next session starts from that note."
-
 // ClearNotice is what the agent is told when its clear waits for background work.
 const ClearNotice = "handline: your context is full (%s), so this session will be cleared in %s. No reply is needed. Before then: 1. Stop your background shells. Anything still running at that time is cut off. 2. If you were waiting on a result, write what was running and what is left in: hl progress \"done: ... left: ...\" - the next session starts from that note. 3. Do not start new work or new background jobs. When your background work has ended, the clear happens at once."
 
@@ -634,7 +586,7 @@ func (v *Mover) reclaim(agent, kind string) (bool, string) {
 		return v.closeNow(agent, kind)
 	}
 	owed := fmt.Sprintf("background work is running (%s); the close is owed", running)
-	grace := m.bgGraceS(agent)
+	grace := states.BgGraceS
 	if since == 0 {
 		used, limit := v.E.ContextUse(m.Q, agent)
 		usedText := "?"
@@ -705,12 +657,10 @@ func (v *Mover) SettleOwedClear(agent string) (owed bool, err error) {
 	kind, now := must(db.LastHandoffTrigger(m.Q, agent)), m.now()
 	busy := m.sessionBusy
 	switch {
-	case now-v.clearOwed(agent) >= m.bgGraceS(agent) && v.turnOverAtLimit(agent, kind, now):
+	case now-v.clearOwed(agent) >= states.BgGraceS && v.turnOverAtLimit(agent, kind, now):
 		busy = func(string) bool { return false }
-	case now-v.clearOwed(agent) >= m.bgGraceS(agent):
+	case now-v.clearOwed(agent) >= states.BgGraceS:
 		busy = m.turnRunning
-	case kind == "context":
-		busy = m.turnBusy // only a context clear waits past background work
 	}
 	if busy(agent) {
 		return true, nil

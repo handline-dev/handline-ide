@@ -54,7 +54,7 @@ func (e *Env) list(_ *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.Refused(err.Error(), "machine", "")
 	}
 	if err != nil {
-		// deleted while its agent sleeps (worktreepool.RemoveOnSleepKey): its files are its branch's
+		// gone (deleted by hand, say) while its agent holds it: its files are its branch's
 		sizes, ok := e.branchFiles(agent, wt)
 		if !ok {
 			return nil, rpc.NotFoundError("the worktree of " + addr.Ref(agent) + " is gone")
@@ -146,7 +146,7 @@ func listed(paths map[string]int64, query string, limit int, sizes func(paths []
 	return map[string]any{"files": files, "more": more}, nil
 }
 
-// branchFiles is each regular file on the branch of agent's worktree wt, deleted while it sleeps, by path with its size; false when its
+// branchFiles is each regular file on the branch of agent's worktree wt, gone (deleted by hand, say), by path with its size; false when its
 // repository or branch is not known.
 func (e *Env) branchFiles(agent, wt string) (map[string]int64, bool) {
 	// the pool records the folder with its parent's links resolved (macOS's /var is /private/var); the parent stays when it is deleted

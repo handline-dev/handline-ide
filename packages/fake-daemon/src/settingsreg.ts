@@ -56,15 +56,12 @@ const seed = (): Item[] => [
   row('block_screen_capture'),
   row('screencapture_via_handline'),
   row('compact_at_task_end'),
-  row('no_silence_reminder'),
-  row('lean_prompt'),
   row('mode', 'default'),
   env('NODE_ENV', 'development'),
   env('PORT', '5173'),
-  row('park_timeout_s'),
   // the agent's own look, no default: one the daemon gave (looks.ts), or none yet
   row('look'),
-  row('undo_s'),
+  row('cost_ask_times'),
   // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
   row('update_channel'),
 ];

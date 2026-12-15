@@ -20,20 +20,16 @@ export type Lent = Partial<{
   version: string;
   /** The Mac app around it: its version and the newer one ready ('' for none). */
   app: { version: string; ready: string } | null;
-  /** The Move offer marks it: it runs full while another machine has room. */
-  move_offer: boolean;
 }>;
 
 /** The machine's own reason first (offline, another build, Off), else the seed's for that agent. */
 export function lacksOn({
   device,
   row,
-  auto,
   agents,
 }: {
   device: Pick<Device, 'name' | 'on' | 'connected'>;
   row: { online?: boolean; version?: string; lacks?: Lack[] };
-  auto: boolean;
   agents: string[];
 }): Lack[] {
   const version = row.version ?? MASTER_VERSION;
@@ -41,7 +37,6 @@ export function lacksOn({
     name: device.name,
     offline: row.online === false || device.connected === false,
     behind: version === MASTER_VERSION ? null : version,
-    auto,
     on: device.on === true,
   });
   return agents.flatMap((agent) => {
@@ -50,23 +45,10 @@ export function lacksOn({
   });
 }
 
-function machineWhy({
-  name,
-  offline,
-  behind,
-  auto,
-  on,
-}: {
-  name: string;
-  offline: boolean;
-  behind: string | null;
-  auto: boolean;
-  on: boolean;
-}) {
+function machineWhy({ name, offline, behind, on }: { name: string; offline: boolean; behind: string | null; on: boolean }) {
   if (offline) return `${name} is offline`;
   if (behind !== null) {
-    const runs = `${name} runs Handline ${behind}, not the master's ${MASTER_VERSION}`;
-    return auto ? `${runs}: it is starting again on the master's build` : `${runs}: update to take work`;
+    return `${name} runs Handline ${behind}, not the master's ${MASTER_VERSION}: it is starting again on the master's build`;
   }
   return on ? '' : `${name} is set to Off`;
 }

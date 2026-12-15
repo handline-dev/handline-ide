@@ -10,18 +10,13 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/housekeeping"
-	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/keepawake"
-	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/settings"
-	"github.com/handline/handline/go/scheduler/worktreepool"
-	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 // The scopes a value is kept at. A cluster value is every agent's default; an agent's or a workspace's own beats it.
@@ -150,11 +145,8 @@ func widens(d Def, how string) Def {
 	return d
 }
 
-// defaultOff is a switch's default when it ships off, defaultOn when the founder asked for it on.
-const (
-	defaultOff = false
-	defaultOn  = true
-)
+// defaultOff is a switch's default when it ships off.
+const defaultOff = false
 
 func surface(d Def) Def {
 	d.Surface = true
@@ -193,40 +185,25 @@ var Defs = []Def{
 	surface(widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off)),
 	surface(widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off)),
 	widens(rule(team.RuleFoldRequired, "Fold redone commits", "Review", Bool), Off),
-	num(team.ScreenFixLinesKey, "Lines a screen fix may change", "Review", both, 0, int64(team.ScreenFixLines)),
-	widens(cfg(team.ScreenFixKnownFoldersKey, "Automatic OK only in known folders", "Review", both, Bool, defaultOn), Off),
 	rule(team.RuleLandBy, "Merged by", "Review", Text),
 	widens(rule(team.RuleLandCheck, "Merge check", "Review", Text), Any),
 	// No office_arrange is the narrowest (only the founder), so any change of either widens.
 	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
 	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
-	num(team.LandedDeadlineKey, "Watch a pull request for", "Review", only, 1, int64(team.LandedDeadlineS)),
 	// Screen capture
 	surface(widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, defaultOff), Off)),
 	surface(cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, defaultOff)),
-	num(settings.ScreenGiveBackKey, "Give a held screen back after", "Screen capture", both, 0, int64(settings.ScreenGiveBackDefaultS)),
 	// Claude Code
 	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
 	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),
 	widens(rule(team.RuleToolsDeny, "Denied tools", "Claude Code", List), Remove),
 	widens(choice(field("browser", "Browser", "Claude Code", Choice, "off"), team.BrowserModes...), Raise),
-	cfg(settings.NoSilenceReminderKey, "No reminder to speak", "Claude Code", both, Bool, false),
-	cfg(settings.LeanPromptKey, "Lean prompt", "Claude Code", both, Bool, false),
 	// Sandbox
 	widens(field("sandbox", "Sandbox", "Sandbox", Bool, nil), Off),
 	widens(field("sandbox_allow", "Sandbox allows", "Sandbox", Text, ""), Add),
 	// Compaction
 	surface(cfg(settings.CompactAtTaskEndKey, "Compact at task end", "Compaction", both, Bool, defaultOff)),
-	cfg(settings.CompactNowStopsKey, "Compact now stops the turn", "Compaction", both, Bool, false),
-	cfg(settings.ClearPastBackgroundKey, "Clear past background work", "Compaction", only, Bool, false),
-	{Key: "handoff_note", Label: "Handoff note", Group: "Compaction", Scopes: both, Kind: Bool, Default: true, store: storeField, clusterKey: "handoff_note"},
-	checked(cfg(handoff.PromptKey, "Handoff prompt", "Compaction", both, Text, handoff.AskTemplate), "line"),
 	// Sessions
-	num("park_timeout_s", "Idle close", "Sessions", both, 0, int64(states.IdleCloseS)),
-	cfg("ignore_cache_expiry", "Resume past cache expiry", "Sessions", both, Bool, false),
-	num("bg_grace_s", "Background work grace", "Sessions", both, 1, int64(settings.BgGraceS)),
-	num("notice_digest_s", "Notice digest", "Sessions", both, 1, int64(settings.NoticeDigestS)),
-	num(settings.MoveBackgroundWaitKey, "Move waits on background work", "Sessions", both, 0, int64(0)),
 	{Key: "session_mode", Label: "Session mode", Group: "Sessions", Scopes: []string{Workspace, Agent}, Kind: Choice, Choices: team.SessionModes,
 		Default: "", store: storeField},
 	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
@@ -238,24 +215,12 @@ var Defs = []Def{
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
 	// Cluster
 	{Key: settings.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
-	cfg(nodes.BuildAutoKey, "Update lent machines", "Cluster", only, Bool, true),
-	cfg(nodes.BatteryKey, "Battery switch", "Cluster", only, Bool, false),
-	cfg(nodes.MoveOfferKey, "Move offer", "Cluster", only, Bool, nodes.MoveOfferDefault),
 	checked(cfg(usage.NetworkAddressesKey, "Network addresses", "Cluster", only, List, nil), "hosts"),
-	checked(cfg(leases.PortRangeKey, "Port range", "Cluster", only, Text, nil), "lo-hi"),
 	choice(cfg(keepawake.Key, "Keep awake", "Cluster", only, Choice, keepawake.Off), keepawake.Off, keepawake.On, keepawake.Working),
 	choice(cfg(housekeeping.OrphansKey, "Reap orphans", "Cluster", only, Choice, housekeeping.OrphansDry), housekeeping.OrphansDry, housekeeping.OrphansOn, housekeeping.OrphansOff),
-	cfg(worktreepool.RemoveOnSleepKey, "Remove worktree on sleep", "Cluster", only, Bool, false),
 	cfg("dev_mode", "Dev mode", "Cluster", only, Bool, false),
 	// Tasks
-	cfg(settings.BlockerAlarmKey, "Blocker alarm", "Tasks", only, Bool, false),
-	num(settings.BlockerAlarmHoldKey, "Tell the holder after", "Tasks", only, 1, int64(settings.BlockerAlarmHoldS)),
-	num(settings.BlockerAlarmOpenerKey, "Tell the opener after", "Tasks", only, 1, int64(settings.BlockerAlarmOpenerS)),
 	num(settings.CostAskTimesKey, "Ask why past times usual cost", "Tasks", both, 0, int64(0)),
-	// Chat
-	cfg(settings.TranscriptRowsKey, "Keep transcript rows", "Chat", only, Bool, false),
-	widens(cfg(settings.RefsNeedGrantKey, "Refs need access", "Chat", only, Bool, false), Off),
-	num("input_hold_idle_s", "Input hold", "Chat", only, 1, int64(600)),
 	// Notifications: one switch per notice kind (reads.NoticeKinds)
 	push("push_allow", "Allow", notifyOn),
 	push("push_decide", "Decide", notifyOn),
@@ -278,25 +243,9 @@ var Defs = []Def{
 	ranged(account("plan_fee", "Plan fee", Number, nil), 0, usage.MaxFee),
 	// General
 	field("look", "Look", "General", Text, nil),
-	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
-	ranged(cfg(WebQuietKey, "Web tab quiet", "General", only, Int, int64(WebQuietS)), 0, WebQuietMax),
 	checked(cfg(team.ProjectsKey, "New project folder", "General", only, Text, nil), "folder"),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
-
-// UndoKey is how long a press can be taken back before it is sent, in seconds (0 sends at once), UndoS by default, at most UndoMax.
-const (
-	UndoKey = "undo_s"
-	UndoS   = 5
-	UndoMax = 30
-)
-
-// WebQuietKey is how long, in seconds, an agent's input to a web tab's page waits after the person's last press or key on it.
-const (
-	WebQuietKey = "web_quiet_s"
-	WebQuietS   = 2
-	WebQuietMax = 30
-)
 
 // UpdateChannelKey is the release channel the master's Mac app updates from, as that app keeps and reports it; its default is the
 // build's own. Every other Mac's app runs the master's release, so has none.

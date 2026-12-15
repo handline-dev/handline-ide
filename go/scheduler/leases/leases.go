@@ -169,10 +169,6 @@ type Manager struct {
 	WorkspaceOf func(agent string) string
 	// Tasks blocks an agent's current task while its ask waits; nil holds every ask's call open instead.
 	Tasks Tasks
-	// Ports is the range port leases are picked from (PortRange); nil or not ok, any free port the system gives.
-	Ports func() (lo, hi int, ok bool)
-	// PortFree is whether a port binds now; nil tries it.
-	PortFree func(port int) bool
 	// MaxHold is kind's max_hold in seconds, 0 for none; nil is none for every kind.
 	MaxHold func(kind string) int64
 	// Tell says a line to an agent: its lease nears its max_hold, or was taken back. Nil tells nobody.
@@ -311,9 +307,6 @@ func (m *Manager) limits() map[string]int {
 		for _, s := range m.Shared() {
 			out[s.Kind] = s.AtOnce
 		}
-	}
-	if lo, hi, ok := m.portRange(); ok {
-		out[Port] = hi - lo + 1
 	}
 	return out
 }

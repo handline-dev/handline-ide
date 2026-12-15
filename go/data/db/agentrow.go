@@ -26,13 +26,7 @@ func SetDesk(q Q, agent, worktree, branch string, at int64) error {
 	return err
 }
 
-// SetBranch records the branch agent's worktree is on.
-func SetBranch(q Q, agent, branch string) error {
-	_, err := q.Exec("UPDATE agent_state SET branch = ? WHERE agent = ?", branch, agent)
-	return err
-}
-
-// SetBranchIfNone is SetBranch for an agent with no branch recorded.
+// SetBranchIfNone records the branch agent's worktree is on, for an agent with none recorded.
 func SetBranchIfNone(q Q, agent, branch string) error {
 	_, err := q.Exec("UPDATE agent_state SET branch = ? WHERE agent = ? AND branch IS NULL", branch, agent)
 	return err

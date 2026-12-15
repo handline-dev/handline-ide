@@ -25,16 +25,7 @@ import (
 // A runner's heartbeat (runner.Beat, docs/several-machines.md section 1 item 4): a runner the master has not heard from for
 // OfflineAfter is down (State). Its sessions stay its own however long it is away: they are taken back only when a person moves their
 // workspace off it, or revokes it.
-const (
-	OfflineAfter = 60 * time.Second
-	// BatteryKey is the battery switch: a Mac whose heartbeat says it went on battery is switched Off, and back On when it is
-	// plugged in again. Off by default.
-	BatteryKey = "node_battery_switch"
-	// MoveOfferKey is the Move offer: a project's row offers a move while its machine runs full and another has room (off by default).
-	MoveOfferKey = "move_offer"
-	// MoveOfferDefault is the Move offer's default: off.
-	MoveOfferDefault = false
-)
+const OfflineAfter = 60 * time.Second
 
 // heard is a runner's newest heartbeat and when it came, with the board's account for each of its account folders, by folder: its name,
 // and the key its row had then, as a name may since be another account's (live).
@@ -116,16 +107,6 @@ func (r *Registry) BusyHour(node string, now time.Time) (float64, bool) {
 		return h.Share(now.Unix())
 	}
 	return 0, false
-}
-
-// MinutesAtOrOver is how many minutes of the hour before now node was at or over pct busy, from its heartbeats.
-func (r *Registry) MinutesAtOrOver(node string, now time.Time, pct float64) int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if h := r.busy[node]; h != nil {
-		return h.MinutesAtOrOver(now.Unix(), pct)
-	}
-	return 0
 }
 
 // boardAccounts is b with, by account folder, the board's account for each one it names (AccountFor): an email is one account on every machine.
@@ -475,7 +456,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	accounts := newest.live(r.accountKeys())
 	loggedIn := r.Accounts(node)
 	r.mu.Lock()
-	before, had := r.beats[node]
+	before := r.beats[node]
 	r.keep(node, newest)
 	opening := map[string]bool{}
 	for a := range r.opening[node] {
@@ -503,11 +484,6 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		r.AppProgressed()
 	}
 	r.logOutLeft(node, retryLogout)
-	if !had || before.beat.Battery != b.Battery {
-		if err := r.battery(node, b.Battery); err != nil {
-			return nil, err
-		}
-	}
 	placed := map[string]string{}
 	rs, err := r.DB.Query("SELECT agent, handle FROM node_sessions WHERE node = ?", node)
 	if err != nil {
@@ -800,44 +776,6 @@ func (r *Registry) accountHere(node, account string) (board string, named bool) 
 	}
 	return "", false
 }
-
-// batteryMark, with a node id after it, is the cursor kept while the battery switch has that machine Off.
-const batteryMark = "battery_off:"
-
-// battery is the battery switch, when it is on: node gone on battery is switched Off from On, and back On once plugged in, unless its
-// person switched it meanwhile. That the switch set it is kept on the board (the battery_off:<node> cursor), so a restart keeps it.
-func (r *Registry) battery(node string, on bool) error {
-	if r.BatterySwitch == nil || !r.BatterySwitch() {
-		return nil
-	}
-	mark := batteryMark + node
-	if !on {
-		switched, err := db.Cursor(r.DB, mark)
-		if err != nil || switched == 0 {
-			return err
-		}
-	}
-	turned, err := db.TurnNode(r.DB, node, !on)
-	if err != nil {
-		return err
-	}
-	switch {
-	case on && turned:
-		err = db.SetCursor(r.DB, mark, r.Now().Unix())
-	case !on:
-		err = db.ClearCursor(r.DB, mark)
-	}
-	if turned {
-		r.log("nodes: %s: on %s, so switched %s", node, map[bool]string{true: "battery", false: "power"}[on], map[bool]string{true: "Off", false: "On"}[on])
-		if r.BatterySwitched != nil {
-			r.BatterySwitched(!on)
-		}
-	}
-	return err
-}
-
-// PersonSwitched is told that node's person switched it: the battery switch no longer puts it back On when plugged in.
-func (r *Registry) PersonSwitched(node string) error { return db.ClearCursor(r.DB, batteryMark+node) }
 
 // WaitFor is why a wake waits for node before it starts a closed agent whose terminal is there, "" when node can start it now or is this
 // machine: it takes no session now (Takes), or none of the agent's accounts can start there.

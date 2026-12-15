@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -24,7 +23,6 @@ import (
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/cronspec"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -482,36 +480,12 @@ func (e *Env) doGlobal(p step) (bool, string, error) {
 	switchName, value := p.str("agent"), p.sets()["value"]
 	var set func(get func(string) any, set func(string, any))
 	switch switchName {
-	case "idle-timeout":
-		n := int64(0)
-		if value != "never" {
-			v, err := strconv.ParseInt(value, 10, 64)
-			if err != nil || v < 0 || strings.ContainsAny(value, "+- ") {
-				return false, switchName + " takes a number of seconds, or never", nil
-			}
-			n = v
-		}
-		set = func(_ func(string) any, put func(string, any)) { put("park_timeout_s", n) }
-	case "notice-digest":
-		n, err := timefmt.ParseSpan(value)
-		if err != nil || n <= 0 {
-			return false, switchName + " takes a positive span", nil
-		}
-		set = func(_ func(string) any, put func(string, any)) { put("notice_digest_s", n) }
-	case "ignore-cache-expiry", "dev-mode":
+	case "dev-mode":
 		if value != "on" && value != "off" {
 			return false, switchName + " takes on or off", nil
 		}
 		on := value == "on"
-		key := map[string]string{"ignore-cache-expiry": "ignore_cache_expiry", "dev-mode": "dev_mode"}[switchName]
-		set = func(_ func(string) any, put func(string, any)) {
-			switch {
-			case switchName == "ignore-cache-expiry" && !on:
-				put(key, nil)
-			default:
-				put(key, on)
-			}
-		}
+		set = func(_ func(string) any, put func(string, any)) { put("dev_mode", on) }
 	default:
 		return false, switchName + " is not a global switch", nil
 	}

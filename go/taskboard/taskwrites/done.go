@@ -169,7 +169,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 					if err := waitsRefusal(tx, by, t, true); err != nil {
 						return nil, err
 					}
-					if gw, err = waitOn(tx, home, tell, by, tid, w, mergeWaitTitle(tid, w), team.LandedDeadline(home)); err != nil {
+					if gw, err = waitOn(tx, home, tell, by, tid, w, mergeWaitTitle(tid, w), landedDeadlineS); err != nil {
 						return nil, err
 					}
 					return accepted(gw.said, map[string]any{"gate": gw.gate}), nil

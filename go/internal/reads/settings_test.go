@@ -3,14 +3,11 @@ package reads
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/taskboard/handoff"
 )
 
 func TestIsOurHookRecognisesTheCommandWhateverPathItWasWrittenWith(t *testing.T) {
@@ -68,65 +65,6 @@ func TestHooksInstalledNeedsOneOfOursForEveryWantedEvent(t *testing.T) {
 	}
 }
 
-func TestSettingsShowTheHandoffPromptAsSetOrTheBuiltInAndAnAgentsOwn(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	teamtest.Set(t, e.Home, "ann", "handoff_prompt", "ann: {path}")
-	ann := teamtest.Key(t, e.Home, "ann")
-	get := func(agent string) map[string]any {
-		t.Helper()
-		params := map[string]any{}
-		if agent != "" {
-			params["agent"] = agent
-		}
-		out, err := e.settingsGet(nil, params)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out.(map[string]any)
-	}
-	if got := get("")["values"].(map[string]any)[handoff.PromptKey]; got != handoff.AskTemplate {
-		t.Fatalf("unset: %q", got)
-	}
-	os.WriteFile(paths.ConfigFile(e.Home), []byte("handoff_prompt: \"Mine: {path}\"\n"), 0o644)
-	if got := get("")["values"].(map[string]any)[handoff.PromptKey]; got != "Mine: {path}" {
-		t.Fatalf("set: %q", got)
-	}
-	if got := get(ann)["overrides"].(map[string]any)[handoff.PromptKey]; got != "ann: {path}" {
-		t.Fatalf("ann's own: %q", got)
-	}
-	// the built-in text stays beside the value once one is set, and the agents with their own are named; neither is part of one agent's view
-	all := get("")
-	if all["handoff_prompt_default"] != handoff.AskTemplate || !reflect.DeepEqual(all["handoff_prompt_own"], []string{ann}) {
-		t.Fatalf("%v %v", all["handoff_prompt_default"], all["handoff_prompt_own"])
-	}
-	if _, ok := get(ann)["handoff_prompt_own"]; ok {
-		t.Fatal("an agent's view carries the roster")
-	}
-}
-
-func TestTheOffByDefaultSwitchesAreOffUntilTheFounderTurnsThemOn(t *testing.T) {
-	t.Parallel()
-	for _, key := range []string{"context_clear_past_background", "chat_transcript_rows", "blocker_alarm"} {
-		e := testEnv(t)
-		value := func() any {
-			t.Helper()
-			out, err := e.settingsGet(nil, map[string]any{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return out.(map[string]any)["values"].(map[string]any)[key]
-		}
-		if value() != false {
-			t.Fatalf("%s shown as %v by default", key, value())
-		}
-		os.WriteFile(paths.ConfigFile(e.Home), []byte(key+": true\n"), 0o644)
-		if value() != true {
-			t.Fatalf("%s turned on, shown as %v", key, value())
-		}
-	}
-}
-
 func TestNoticesPlayASoundByDefault(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -148,41 +86,20 @@ func TestNoticesPlayASoundByDefault(t *testing.T) {
 	}
 }
 
-// How long a gate waits for a pull request to land is shown as it stands: a week until config.yaml says otherwise.
-func TestTheLandedDeadlineIsShownAsAWeekUntilItIsSet(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	value := func() any {
-		t.Helper()
-		out, err := e.settingsGet(nil, map[string]any{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out.(map[string]any)["values"].(map[string]any)["landed_deadline_s"]
-	}
-	if value() != int64(604800) {
-		t.Fatalf("default: %v", value())
-	}
-	os.WriteFile(paths.ConfigFile(e.Home), []byte("landed_deadline_s: 172800\n"), 0o644)
-	if value() != int64(172800) {
-		t.Fatalf("set: %v", value())
-	}
-}
-
-func TestTheLeaseSettingsShowTheirDefaultsAndWhatIsSet(t *testing.T) {
+func TestANumberShowsItsDefaultOrWhatIsSetAndAnOldLimitIsNoSetting(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	e := &Env{Home: home}
 	v := settingsreg.ClusterValues(e.Home, e.DB)
-	if _, ok := v["browser_max"]; ok || v["port_range"] != nil {
-		t.Fatalf("lease defaults: %v %v", v["browser_max"], v["port_range"])
+	if _, ok := v["browser_max"]; ok || v["cost_ask_times"] != int64(0) {
+		t.Fatalf("defaults: %v %v", v["browser_max"], v["cost_ask_times"])
 	}
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("load_per_core_pct: 150\nbrowser_max: 1\nport_range: 4000-4999\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("load_per_core_pct: 150\nbrowser_max: 1\ncost_ask_times: 9\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	v = settingsreg.ClusterValues(e.Home, e.DB)
-	if _, ok := v["load_per_core_pct"]; ok || v["browser_max"] != nil || v["port_range"] != "4000-4999" {
-		t.Fatalf("set: %v %v %v", v["load_per_core_pct"], v["browser_max"], v["port_range"])
+	if _, ok := v["load_per_core_pct"]; ok || v["browser_max"] != nil || v["cost_ask_times"] != int64(9) {
+		t.Fatalf("set: %v %v %v", v["load_per_core_pct"], v["browser_max"], v["cost_ask_times"])
 	}
 }
 

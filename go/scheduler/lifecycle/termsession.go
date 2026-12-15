@@ -7,7 +7,6 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -45,23 +44,8 @@ func (m *Manager) agentState(agent string) verdict.State {
 	return m.TermRun.State(agent)
 }
 
-// bgGraceS is the one background clock: how long after the agent is told its background work ends that it does (bg_grace_s).
-func (m *Manager) bgGraceS(agent string) int64 {
-	if m.Settings == nil {
-		return settings.BgGraceS
-	}
-	return m.Settings.BgGraceS(agent)
-}
-
 // sessionBusy: a session that is not plainly idle is busy, a permission prompt, an unreadable file and background work included.
 func (m *Manager) sessionBusy(agent string) bool { return m.agentState(agent).Engaged() }
-
-// turnBusy is sessionBusy, except that with ClearPastBackgroundKey on, a turn that has ended with only background work running is not busy.
-func (m *Manager) turnBusy(agent string) bool {
-	const clearsPastBackground = false // the setting's default
-	st := m.agentState(agent)
-	return st.Engaged() && (!st.PastTurn() || !m.Settings.Flag(settings.ClearPastBackgroundKey, clearsPastBackground))
-}
 
 // turnRunning is sessionBusy except for a turn that has ended with only background work running.
 func (m *Manager) turnRunning(agent string) bool {

@@ -29,8 +29,8 @@ const Nothing = "nothing to change"
 type Settings map[string]string
 
 // SettingsOf is what the agent file says and the account the session is on. modelID is the model the account's status
-// reports ("" when none); idleMinutes shows a park timeout in seconds as the minutes the form takes.
-func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(int64) string) (Settings, error) {
+// reports ("" when none).
+func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string) (Settings, error) {
 	cfg, err := r.Read(agent)
 	if err != nil {
 		return nil, err
@@ -44,14 +44,6 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 			return "on"
 		}
 		return "off"
-	}
-	note := "default"
-	if v, ok := cfg["handoff_note"].(bool); ok {
-		note = onOff(v)
-	}
-	idle := ""
-	if n, ok := cfg["park_timeout_s"].(int64); ok {
-		idle = idleMinutes(n)
 	}
 	enabled := true
 	if v, has := cfg["enabled"]; has {
@@ -67,7 +59,7 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 		"repo":    orDefault(cfg, "repo", ""),
 		"sandbox": onOff(r.SandboxOn(agent, cfg)), "sandbox_allow": SandboxAllowText(SandboxEntries(cfg)),
 		"session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
-		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle, "look": lookText(cfg)}, nil
+		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "look": lookText(cfg)}, nil
 }
 
 // lookText is the agent's look as the form's text, "" before the daemon gave it one.
@@ -77,7 +69,7 @@ func lookText(cfg Config) string {
 }
 
 // SetField writes one of the agent's own fields (the registry's field settings) through Register, which keeps every other field as
-// it is: value is the field's value as setting.set takes it (text, a bool, a whole number), nil for handoff_note and look to have
+// it is: value is the field's value as setting.set takes it (text, a bool, a whole number), nil for look to have
 // none of its own. why is a value refused, so nothing is written that the agent file would refuse to load again. A running session
 // is not restarted. A model sets the agent's tool with it (ModelTool), and its effort when the model does not take the one it has.
 func (r *Roster) SetField(agent, key string, value any) (why string, err error) {
@@ -142,8 +134,8 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 			return err.Error(), nil
 		}
 		o.Chrome, o.MCPConfig = &chrome, &mcp
-	case "handoff_note", "look":
-		// nil is none of its own: the global switch, or a look the daemon gives again
+	case "look":
+		// nil is none of its own: a look the daemon gives again
 		return "", r.SetKeys(agent, []yamlcompat.Pair{{Key: key, Val: value}})
 	default:
 		return fmt.Sprintf("%s is not an agent's own field", key), nil
@@ -187,8 +179,8 @@ func FieldProblem(key string, value any) string {
 		if m := strings.TrimSpace(text); m == "" || textsafe.HasUnsafe(m) || !yamlcompat.IsPlainText(m) {
 			return fmt.Sprintf("model %s would not be read back as text", quote(m))
 		}
-	case "sandbox", "handoff_note":
-		if !isBool && (key == "sandbox" || value != nil) {
+	case "sandbox":
+		if !isBool {
 			return key + " is on or off"
 		}
 	case "sandbox_allow":

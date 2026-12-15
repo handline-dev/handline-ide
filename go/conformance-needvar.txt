@@ -17,7 +17,6 @@ agent.get.cold_agent_is_on_no_account
 agent.get.needs_you_is_set_while_a_decision_waits
 agent.get.pending_move_is_null_with_no_move_kept
 agent.get.running_agent_is_on_its_account
-agent.get.view_cache_ignored
 agent.get.view_config_error
 agent.get.view_fields_blocked
 agent.get.view_fields_busy

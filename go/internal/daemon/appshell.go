@@ -183,7 +183,7 @@ func (a *appShell) update(to string) error {
 	return a.ask(to, installNow)
 }
 
-// installIdle asks the app to install to only while no window of it is open (Auto), and returns its answer.
+// installIdle asks the app to install to only while no window of it is open, and returns its answer.
 func (a *appShell) installIdle(to string) error {
 	return a.ask(to, installIdle)
 }

@@ -3,6 +3,7 @@ package supervisor
 import (
 	"fmt"
 
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
 )
 
@@ -13,7 +14,7 @@ func (e *Env) SubagentsRunning(agent string, now int64) int {
 		return 0
 	}
 	n, since := e.Subagents(agent)
-	if n == 0 || now-since >= e.Idle.BgGraceS(agent) {
+	if n == 0 || now-since >= states.BgGraceS {
 		return 0
 	}
 	return n

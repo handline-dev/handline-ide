@@ -1,14 +1,11 @@
-import { useSetOne } from '#src/settings/data/setOne.ts';
 import { count } from '#src/format/count.ts';
-// A folder's worktrees: each worktree, its agent, its size and its pin; and the switch that deletes an agent's worktree when it sleeps.
+// A folder's worktrees: each worktree, its agent, its size and its pin.
 import { bytesText } from '@handline/app-core/devices';
-import { useDesks, useNameOf, useSettings, useWrite } from '@handline/app-data';
+import { useDesks, useNameOf, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Methods, Repo } from '@handline/client';
 import { Pin } from 'lucide-react';
 import { ago } from '#src/format/time.ts';
-import { Block, Setting } from '#src/settings/Meter.tsx';
-import { Toggle } from '#src/ui/Toggle.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
 type Desk = Methods['desks.list']['result']['desks'][number];
@@ -84,24 +81,5 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
         </div>
       )}
     </section>
-  );
-}
-
-/** On, an agent's worktree is deleted when its session closes, and made again at its next wake. */
-export function WorktreeSleep() {
-  const values = useSettings().data?.values;
-  const save = useSetOne();
-  if (!values) return null;
-  return (
-    <Block title="Worktrees">
-      <Setting title="Delete worktree when agent sleeps">
-        <Toggle
-          label="Delete worktree when agent sleeps"
-          on={values.worktree_remove_on_sleep === true}
-          disabled={save.isPending}
-          onChange={(on) => save.set('worktree_remove_on_sleep', on)}
-        />
-      </Setting>
-    </Block>
   );
 }

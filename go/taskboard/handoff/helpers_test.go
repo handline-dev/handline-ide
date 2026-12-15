@@ -36,34 +36,14 @@ func (f *fakeTelling) TypeNotice(_ db.Q, agent, text string) (bool, error) {
 	return f.accept, nil
 }
 
-type fakeSettings struct {
-	global map[string]bool
-	agent  map[string]bool // agent+"/"+key
-	text   map[string]string
-}
-
-func (f *fakeSettings) Flag(k string, def bool) bool {
-	if v, ok := f.global[k]; ok {
-		return v
-	}
-	return def
-}
-func (f *fakeSettings) SetFlag(k string, on bool) error { f.global[k] = on; return nil }
-func (f *fakeSettings) AgentFlag(agent, k string) (bool, bool) {
-	v, ok := f.agent[agent+"/"+k]
-	return v, ok
-}
-func (f *fakeSettings) TextSetting(agent, k string) string { return f.text[agent+"/"+k] }
-
 type world struct {
 	*Env
-	t        *testing.T
-	heads    fakeHeads
-	telling  *fakeTelling
-	settings *fakeSettings
-	now      int64
-	logs     []string
-	status   map[string][2]string
+	t       *testing.T
+	heads   fakeHeads
+	telling *fakeTelling
+	now     int64
+	logs    []string
+	status  map[string][2]string
 }
 
 func newWorld(t *testing.T) *world {
@@ -74,14 +54,13 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	w := &world{t: t, now: 1_800_000_000, heads: fakeHeads{map[string]*db.Request{}}, telling: &fakeTelling{busy: map[string]bool{}},
-		settings: &fakeSettings{global: map[string]bool{}, agent: map[string]bool{}}, status: map[string][2]string{}}
+	w := &world{t: t, now: 1_800_000_000, heads: fakeHeads{map[string]*db.Request{}}, telling: &fakeTelling{busy: map[string]bool{}}, status: map[string][2]string{}}
 	db.Now = func() int64 { return w.now }
 	t.Cleanup(func() { db.Now = func() int64 { return time.Now().Unix() } })
 	w.Env = &Env{DB: conn, Home: home, Heads: w.heads,
 		AgentSession: func(agent, account string) (string, string) { s := w.status[agent]; return s[0], s[1] },
 		Now:          func() time.Time { return time.Unix(w.now, 0) },
-		Note:         NoteEnv{Settings: w.settings, Telling: w.telling, Log: func(f string, a ...any) { w.logs = append(w.logs, fmt.Sprintf(f, a...)) }}}
+		Note:         NoteEnv{Telling: w.telling, Log: func(f string, a ...any) { w.logs = append(w.logs, fmt.Sprintf(f, a...)) }}}
 	return w
 }
 

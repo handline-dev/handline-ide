@@ -9,14 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
@@ -328,12 +327,12 @@ func (e *Env) AgentDetailExtra(name string, origin func(recorded string) string)
 }
 
 // detailSettings are the keys of AgentDetail.settings (AgentSettingValues).
-var detailSettings = []string{"model", "effort", "repo", "browser", "context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow",
+var detailSettings = []string{"model", "effort", "repo", "browser", "context_k", "sandbox", "sandbox_allow",
 	"mode", "session_mode", "look"}
 
 // agentSettings is AgentDetail.settings: the keys the settings page edits, as the agent file holds them, and the session mode in force.
 func (e *Env) agentSettings(name string) (map[string]string, error) {
-	all, err := team.NewRoster(e.Home).SettingsOf(e.DB, name, "", func(s int64) string { return strconv.FormatInt((s+59)/60, 10) })
+	all, err := team.NewRoster(e.Home).SettingsOf(e.DB, name, "")
 	if err != nil {
 		return nil, err
 	}
@@ -387,16 +386,15 @@ func headBranch(path string) (string, bool) {
 	return "", false
 }
 
-// inputHolders is the spec's InputHolder list: whoever holds the input, else the daemon. A hold idle past the limit
-// (input_hold_idle_s) no longer counts; reading does not delete it.
+// inputHolders is the spec's InputHolder list: whoever holds the input, else the daemon. A hold idle past inputhold.IdleS
+// no longer counts; reading does not delete it.
 func (e *Env) inputHolders(name string) ([]any, error) {
 	daemon := []any{map[string]any{"kind": "daemon", "name": "daemon", "since": nil}}
 	r, err := queryOne(e.DB, "SELECT kind, name, since, last_typed FROM input_holders WHERE agent = ?", name)
 	if err != nil || r == nil {
 		return daemon, err
 	}
-	idle := settingsreg.ClusterInt(e.Home, "input_hold_idle_s")
-	if time.Now().Unix()-r.i("last_typed") >= idle {
+	if time.Now().Unix()-r.i("last_typed") >= inputhold.IdleS {
 		return daemon, nil
 	}
 	return []any{map[string]any{"kind": r.str("kind"), "name": r.str("name"), "since": ts(r["since"])}}, nil
@@ -437,9 +435,8 @@ func (e *Env) AgentDetailRows() (map[string]string, error) {
 // or an input hold going idle (inputHolders); 0 for none.
 func (e *Env) DetailDue() (int64, error) {
 	now := time.Now().Unix()
-	idle := settingsreg.ClusterInt(e.Home, "input_hold_idle_s")
 	r, err := queryOne(e.DB, "SELECT (SELECT MIN(last_seen) FROM prompt_blocks WHERE gone_at IS NULL AND last_seen >= ?) AS prompt, "+
-		"(SELECT MIN(last_typed) FROM input_holders WHERE last_typed > ?) AS typed", now-promptStaleS, now-idle)
+		"(SELECT MIN(last_typed) FROM input_holders WHERE last_typed > ?) AS typed", now-promptStaleS, now-inputhold.IdleS)
 	if err != nil || r == nil {
 		return 0, err
 	}
@@ -447,8 +444,8 @@ func (e *Env) DetailDue() (int64, error) {
 	if r.set("prompt") {
 		due = r.i("prompt") + promptStaleS + 1
 	}
-	if r.set("typed") && (due == 0 || r.i("typed")+idle < due) {
-		due = r.i("typed") + idle
+	if r.set("typed") && (due == 0 || r.i("typed")+inputhold.IdleS < due) {
+		due = r.i("typed") + inputhold.IdleS
 	}
 	return due, nil
 }

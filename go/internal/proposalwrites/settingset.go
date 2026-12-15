@@ -201,7 +201,7 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 		return e.workspaceRuleSet(c, params)
 	case d.Store() == "field" && scope == settingsreg.Agent:
 		next := value
-		if value == nil && d.Key != "handoff_note" { // a reset handoff note has none of its own: it follows the cluster's
+		if value == nil {
 			next = cur.Default
 		}
 		return e.agentWrite(c, target, d.Key, next)

@@ -1377,7 +1377,7 @@ func accountOf(home, path string) string {
 const transcriptWait = 3 * time.Second
 
 // transcriptLines sends what each line of agent's session transcript holds for chat to the master (node.transcript), which keeps it
-// when chat_transcript_rows is on. A line read while the master is away is not kept: chat misses it, no count is wrong.
+// for a Chat agent. A line read while the master is away is not kept: chat misses it, no count is wrong.
 func (r *Runner) transcriptLines(agent, session string) func([]byte) {
 	return func(line []byte) {
 		at, rows := transcript.Rows(line)

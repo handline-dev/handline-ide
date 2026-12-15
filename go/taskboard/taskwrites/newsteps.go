@@ -84,7 +84,7 @@ func (r *newReq) readWho(c *rpc.Conn, p map[string]any, home string) error {
 		return err
 	}
 	if r.watched != nil && r.secs == 0 {
-		r.secs = gateDeadline(home, r.watched)
+		r.secs = gateDeadline(r.watched)
 	}
 	if p["reporter"] != nil {
 		if r.reporter, err = text(p, "reporter"); err != nil {

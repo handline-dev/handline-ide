@@ -100,7 +100,6 @@ function nodeStatus(d: CoreHost) {
     version: MASTER_VERSION,
     updating: false,
     update_pct: null,
-    move_offer: false,
   };
   const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
   return {

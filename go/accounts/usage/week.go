@@ -55,7 +55,6 @@ func SameFamily(a, b string) bool {
 
 // Week is the spend of the calls made after since.
 func (e *Env) Week(q db.Q, since int64) (*WeekSpend, error) {
-	table := e.prices()
 	out := &WeekSpend{Since: since, ByModel: map[string]float64{}}
 	per := map[string]*AgentWeek{}
 	at := func(agent string) *AgentWeek {
@@ -76,7 +75,7 @@ func (e *Env) Week(q db.Q, since int64) (*WeekSpend, error) {
 			rows.Close()
 			return nil, err
 		}
-		usd := Cost(c.Model, t, table)
+		usd := Cost(c.Model, t, InputPrices)
 		out.USD += usd
 		out.ByModel[Family(c.Model)] += usd
 		if agent != "" {
@@ -187,7 +186,6 @@ type Day struct {
 
 // Between is the spend of the calls made in [from, to).
 func (e *Env) Between(q db.Q, from, to int64) (*Day, error) {
-	table := e.prices()
 	out := &Day{ByTask: map[int64]float64{}}
 	rows, err := q.Query("SELECT COALESCE(task_id, 0), "+pricedCols+" FROM token_calls WHERE ts >= ? AND ts < ?", from, to)
 	if err != nil {
@@ -202,7 +200,7 @@ func (e *Env) Between(q db.Q, from, to int64) (*Day, error) {
 		if err := rows.Scan(&tid, &agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h); err != nil {
 			return nil, err
 		}
-		usd := Cost(c.Model, t, table)
+		usd := Cost(c.Model, t, InputPrices)
 		out.USD += usd
 		if tid != 0 {
 			out.ByTask[tid] += usd

@@ -1,4 +1,4 @@
-// Seeds for the proposals and an agent's own handoff prompt.
+// Seeds for the proposals.
 import type { Proposal } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { newSession } from '#src/session.ts';
@@ -166,11 +166,6 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
         },
       ],
     });
-  },
-
-  /** Two agents set their own handoff prompt, so the global one is ignored by them. */
-  'handoff-own': (d) => {
-    d.admin.handoffOwn.push('handline.auditor', 'handline.term-build');
   },
 
   /** One settings change the architect asks of three agents with one why, and a fourth joining it after 8 s: one card, one answer. */

@@ -7,7 +7,7 @@ import (
 )
 
 // deskSweep is the worktree pass: each workspace folder's worktrees already there join the pool as they are (worktreepool.Adopt),
-// retried until that worked; then, with the setting on, each closed agent's worktree is deleted once its session has let go of it.
+// retried until that worked.
 type deskSweep struct {
 	lc      *Lifecycle
 	home    string
@@ -15,7 +15,7 @@ type deskSweep struct {
 	adopted map[string]bool
 }
 
-func (d *deskSweep) Run(now int64) error {
+func (d *deskSweep) Run() error {
 	if d.lc.Desks == nil {
 		return nil
 	}
@@ -41,7 +41,7 @@ func (d *deskSweep) Run(now int64) error {
 			d.log("  desks: %d folder(s) of %s joined the pool as they are", n, repo)
 		}
 	}
-	return d.lc.Desks.Sweep(now)
+	return nil
 }
 
 // remote is whether agent's project is on another machine, or why that machine cannot be reached now.

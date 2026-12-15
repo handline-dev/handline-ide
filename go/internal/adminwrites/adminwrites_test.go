@@ -149,22 +149,22 @@ func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.home, "config.yaml"), []byte("push_done: true\ndev_mode: true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res := r.result(r.one("config.set", `{"changes":{"bg_grace_s":120,"dev_mode":null},"request_id":"t1"}`))
-	if res["said"] != "bg_grace_s set, dev_mode cleared" {
+	res := r.result(r.one("config.set", `{"changes":{"cost_ask_times":12,"dev_mode":null},"request_id":"t1"}`))
+	if res["said"] != "cost_ask_times set, dev_mode cleared" {
 		t.Fatalf("%v", res)
 	}
-	if got := r.file("config.yaml"); !strings.Contains(got, "push_done: true") || !strings.Contains(got, "bg_grace_s: 120") || strings.Contains(got, "dev_mode") {
+	if got := r.file("config.yaml"); !strings.Contains(got, "push_done: true") || !strings.Contains(got, "cost_ask_times: 12") || strings.Contains(got, "dev_mode") {
 		t.Fatalf("the other settings stay: %q", got)
 	}
 	before := r.file("config.yaml")
-	if r.code(r.one("config.set", `{"changes":{"bg_grace_s":5,"input_hold_idle_s":0},"request_id":"t2"}`)) != "bad_request" || r.file("config.yaml") != before {
+	if r.code(r.one("config.set", `{"changes":{"cost_ask_times":5,"keep_awake":"never"},"request_id":"t2"}`)) != "bad_request" || r.file("config.yaml") != before {
 		t.Fatal("nothing is written if any key is refused")
 	}
-	if r.code(r.one("config.set", `{"changes":{"input_hold_idle_s":2},"agent":"alice","request_id":"t3"}`)) != "bad_request" {
-		t.Fatal("input_hold_idle_s has no per-agent value")
+	if r.code(r.one("config.set", `{"changes":{"keep_awake":"on"},"agent":"alice","request_id":"t3"}`)) != "bad_request" {
+		t.Fatal("keep_awake has no per-agent value")
 	}
-	r.result(r.one("config.set", `{"changes":{"park_timeout_s":60},"agent":"alice","request_id":"t4"}`))
-	if r.setting("alice", "park_timeout_s") != "60" {
+	r.result(r.one("config.set", `{"changes":{"cost_ask_times":60},"agent":"alice","request_id":"t4"}`))
+	if r.setting("alice", "cost_ask_times") != "60" {
 		t.Fatal("the agent's own setting")
 	}
 	r.result(r.one("config.set", `{"changes":{"account_split":"manual"},"agent":"alice","request_id":"t5"}`))
@@ -175,11 +175,9 @@ func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	if r.setting("alice", "block_screen_capture") != "true" || strings.Contains(r.file("config.yaml"), "block_screen_capture") {
 		t.Fatal("block_screen_capture is the agent's own, not the config's")
 	}
-	for i, key := range []string{"compact_at_task_end", "compact_now_stops_turn", "no_silence_reminder", "lean_prompt"} {
-		r.result(r.one("config.set", `{"changes":{"`+key+`":true},"agent":"alice","request_id":"c`+string(rune('0'+i))+`"}`))
-		if r.setting("alice", key) != "true" || strings.Contains(r.file("config.yaml"), key) {
-			t.Fatalf("%s is the agent's own, not the config's", key)
-		}
+	r.result(r.one("config.set", `{"changes":{"compact_at_task_end":true},"agent":"alice","request_id":"c0"}`))
+	if r.setting("alice", "compact_at_task_end") != "true" || strings.Contains(r.file("config.yaml"), "compact_at_task_end") {
+		t.Fatal("compact_at_task_end is the agent's own, not the config's")
 	}
 	if r.code(r.one("config.set", `{"changes":{"screencapture_via_handline":true},"agent":"alice","request_id":"t8"}`)) != "bad_request" {
 		t.Fatal("screencapture_via_handline has no per-agent value")
@@ -188,23 +186,6 @@ func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	r.result(r.one("config.set", `{"changes":{"account_split":null},"agent":"alice","request_id":"t6"}`))
 	if r.setting("alice", "account_split") != "" {
 		t.Fatal("null clears the agent's own")
-	}
-	// how long a gate waits for a pull request to land: a whole number of seconds, at least 1, for the whole home
-	r.result(r.one("config.set", `{"changes":{"landed_deadline_s":172800},"request_id":"t10"}`))
-	if !strings.Contains(r.file("config.yaml"), "landed_deadline_s: 172800") || team.LandedDeadline(r.home) != 172800 {
-		t.Fatalf("landed_deadline_s: %q", r.file("config.yaml"))
-	}
-	for i, bad := range []string{`{"landed_deadline_s":0}`, `{"landed_deadline_s":"7d"}`} {
-		if r.code(r.one("config.set", fmt.Sprintf(`{"changes":%s,"request_id":"t11-%d"}`, bad, i))) != "bad_request" {
-			t.Fatalf("%s was taken", bad)
-		}
-	}
-	if r.code(r.one("config.set", `{"changes":{"landed_deadline_s":3600},"agent":"alice","request_id":"t12"}`)) != "bad_request" {
-		t.Fatal("landed_deadline_s has no per-agent value")
-	}
-	r.result(r.one("config.set", `{"changes":{"landed_deadline_s":null},"request_id":"t13"}`))
-	if team.LandedDeadline(r.home) != team.LandedDeadlineS {
-		t.Fatal("null puts the week back")
 	}
 }
 
@@ -215,23 +196,6 @@ func TestTheOldLeaseAndLoadLimitsAreRefused(t *testing.T) {
 		if r.code(r.one("config.set", `{"changes":{"`+key+`":1},"request_id":"m`+strconv.Itoa(i)+`"}`)) != "bad_request" {
 			t.Fatalf("%s was taken", key)
 		}
-	}
-}
-
-func TestThePortRangeIsWrittenAsLoHiAndRefusedOtherwise(t *testing.T) {
-	r := newRig(t)
-	r.result(r.one("config.set", `{"changes":{"port_range":"4000-4999"},"request_id":"p1"}`))
-	if got := r.file("config.yaml"); !strings.Contains(got, "port_range: 4000-4999") {
-		t.Fatalf("%q", got)
-	}
-	for i, bad := range []string{`"4999-4000"`, `"4000"`, `4000`, `"0-10"`, `"80-90"`, `"5000-4000"`, `"0-70000"`, `"99999-99999"`, `" 4000 - 4999 "`, `"+4000-4999"`} {
-		if r.code(r.one("config.set", `{"changes":{"port_range":`+bad+`},"request_id":"p`+strconv.Itoa(i+2)+`"}`)) != "bad_request" {
-			t.Fatalf("%s was taken", bad)
-		}
-	}
-	r.result(r.one("config.set", `{"changes":{"port_range":null},"request_id":"p9"}`))
-	if got := r.file("config.yaml"); strings.Contains(got, "port_range") {
-		t.Fatalf("cleared: %q", got)
 	}
 }
 
@@ -251,38 +215,6 @@ func TestEveryPushSwitchIsAFounderFlagForTheWholeTeam(t *testing.T) {
 		r.result(r.one("config.set", `{"changes":{"`+key+`":null},"request_id":"p4"}`))
 		if strings.Contains(r.file("config.yaml"), key) {
 			t.Fatalf("%s: null clears it back to the default", key)
-		}
-	}
-}
-
-func TestTheOffByDefaultSwitchesAreFounderFlagsForTheWholeTeam(t *testing.T) {
-	for _, key := range []string{"context_clear_past_background", "chat_transcript_rows", "blocker_alarm"} {
-		r := newRig(t)
-		r.result(r.one("config.set", `{"changes":{"`+key+`":true},"request_id":"c1"}`))
-		if !strings.Contains(r.file("config.yaml"), key+": true") {
-			t.Fatalf("%s: %q", key, r.file("config.yaml"))
-		}
-		for i, bad := range []string{`{"changes":{"` + key + `":1}`, `{"changes":{"` + key + `":true},"agent":"alice"`} {
-			if r.code(r.one("config.set", bad+`,"request_id":"c`+strconv.Itoa(i+2)+`"}`)) != "bad_request" {
-				t.Fatalf("%s: only true or false, for the whole team", bad)
-			}
-		}
-	}
-}
-
-func TestTheHandoffPromptIsOneLineOfTextGloballyOrForOneAgent(t *testing.T) {
-	r := newRig(t)
-	r.result(r.one("config.set", `{"changes":{"handoff_prompt":"Write {path}: what is next, 100%."},"request_id":"h1"}`))
-	if got := r.file("config.yaml"); !strings.Contains(got, `handoff_prompt: "Write {path}: what is next, 100%."`) {
-		t.Fatalf("%q", got)
-	}
-	r.result(r.one("config.set", `{"changes":{"handoff_prompt":"alice: {path}, what is next"},"agent":"alice","request_id":"h2"}`))
-	if r.setting("alice", "handoff_prompt") != "alice: {path}, what is next" {
-		t.Fatal("the agent's own setting")
-	}
-	for i, bad := range []string{`"two\nlines"`, `"` + strings.Repeat("x", LineMax+1) + `"`, `7`} {
-		if r.code(r.one("config.set", `{"changes":{"handoff_prompt":`+bad+`},"request_id":"hb`+strconv.Itoa(i)+`"}`)) != "bad_request" {
-			t.Fatalf("accepted %.20s", bad)
 		}
 	}
 }
@@ -421,18 +353,17 @@ func TestTheDefaultModelAndEffortPerVendor(t *testing.T) {
 	}
 }
 
-// Writing a setting node.status shows (node_build_auto, cluster_name) tells the nodes topic; another setting does not.
+// Writing a setting node.status shows (cluster_name) tells the nodes topic; another setting does not.
 func TestASettingNodeStatusShowsTellsTheNodesTopic(t *testing.T) {
 	r := newRig(t)
 	told := 0
 	r.e.NodesChanged = func() { told++ }
-	r.result(r.one("config.set", `{"changes":{"bg_grace_s":120},"request_id":"p1"}`))
+	r.result(r.one("config.set", `{"changes":{"cost_ask_times":12},"request_id":"p1"}`))
 	if told != 0 {
 		t.Fatal("another setting told the nodes topic")
 	}
-	r.result(r.one("config.set", `{"changes":{"node_build_auto":false},"request_id":"p4"}`))
 	r.result(r.one("config.set", `{"changes":{"cluster_name":"home"},"request_id":"p5"}`))
-	if told != 2 {
-		t.Fatalf("the nodes topic was told %d times, want 2", told)
+	if told != 1 {
+		t.Fatalf("the nodes topic was told %d times, want 1", told)
 	}
 }

@@ -101,10 +101,8 @@ type AccountStatus struct {
 	AsOf *float64
 	// Clock is the wall clock behind a nil AsOf, in unix seconds.
 	Clock func() float64
-	// SubEnd is when a one-month subscription stops being usable, 0 when none; LastWeekFirst spends the account first while its last
-	// week is short.
-	SubEnd        float64
-	LastWeekFirst bool
+	// SubEnd is when a one-month subscription stops being usable, 0 when none.
+	SubEnd float64
 }
 
 func (s *AccountStatus) now() float64 {

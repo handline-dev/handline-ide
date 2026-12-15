@@ -38,7 +38,7 @@ type Forgotten struct {
 	Exhausted bool // the nudge schedule is used up
 }
 
-// TimeboxPorts are the foreign calls the notices make: the board's actions, delivery's background bookkeeping, and the idle-close settings.
+// TimeboxPorts are the foreign calls the notices make: the board's actions and delivery's background bookkeeping.
 type TimeboxPorts interface {
 	// TaskDoing is whether the task's state is doing.
 	TaskDoing(q db.Q, t *db.Task) bool
@@ -60,13 +60,6 @@ type TimeboxPorts interface {
 	BgSince(q db.Q, agent string) (int64, bool)
 	ForgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) *Forgotten
 	NudgeScheduleLen() int
-	// NeverCloses is whether the agent's idle session is set never to close.
-	NeverCloses(agent string) bool
-	// CloseTimeoutS is the agent's idle close; BgGraceS how long after the background notice its work ends.
-	CloseTimeoutS(agent string) int64
-	BgGraceS(agent string) int64
-	// BlockerAlarm is the blocker_alarm setting and its holder and opener thresholds.
-	BlockerAlarm() (on bool, holderS, openerS int64)
 	// BgJobs is what still runs, one per job, the last count of them when count is set.
 	BgJobs(q db.Q, agent string, count int, now int64) []BgJob
 	// JobsCPU is jobs with the CPU time each has used so far, where it can be read.
@@ -161,62 +154,6 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 	}
 }
 
-// SweepQueuedBlockers: a queued task that other open tasks wait on (a block or a parent) has no clock running, so nothing tells anyone it
-// holds them up. With blocker_alarm on, once the first of them has waited blocker_alarm_s its holder is told, and at blocker_alarm_opener_s
-// db.NoticeTo of the task; each once per wait, which ends when no task waits on it or the task is closed. A reopened task's wait counts from the
-// reopen. A task that itself waits is left to the head of its chain.
-func (b *Timebox) SweepQueuedBlockers(t *Tick, now int64) {
-	on, holderS, openerS := b.Ports.BlockerAlarm()
-	if !on {
-		return
-	}
-	for _, prefix := range []string{"blocker_alarm:", "blocker_alarm_lead:"} {
-		check(db.ClearCursorsOfEndedTasks(t.Q, prefix))
-	}
-	for _, row := range must(db.TasksToClock(t.Q)) {
-		tid := row.ID
-		held, opened := fmt.Sprintf("blocker_alarm:%d", tid), fmt.Sprintf("blocker_alarm_lead:%d", tid) // a kept cursor: its old name stays
-		waiters := must(db.WaitersOn(t.Q, tid))
-		if len(waiters) == 0 {
-			check(db.ClearCursor(t.Q, held))
-			check(db.ClearCursor(t.Q, opened))
-			continue
-		}
-		if db.HolderOf(row.Acting) != verdict.AgentHolds || must(db.TaskState(t.Q, row)) != "queued" || must(db.TaskWaits(t.Q, tid)) {
-			continue
-		}
-		since := waiters[0].Since
-		for _, w := range waiters {
-			since = min(since, w.Since)
-		}
-		reopened := must(db.ReopenedAt(t.Q, tid))
-		since = max(since, reopened)
-		text := fmt.Sprintf("T%d (%s), held by %s, is queued, and %s %s waited on it for %s. Start it, close it if its work is done "+
-			"(`hl task done T%d \"<evidence>\"`), or hand it on (`hl task handoff T%d <agent> \"<note>\"`).",
-			tid, shortTitle(row.Title), addr.Ref(row.Acting), waitNames(waiters), waitVerb(waiters, "has", "have"), timefmt.Ago(now-since), tid, tid)
-		for _, level := range []struct {
-			key, who string
-			afterS   int64
-		}{{held, row.Acting, holderS}, {opened, "", openerS}} {
-			if told := must(db.Cursor(t.Q, level.key)); now-since < level.afterS || told != 0 && told >= reopened {
-				continue
-			}
-			if level.key == opened {
-				level.who = b.Ports.NoticeTarget(t.Q, db.NoticeTo(row, row.Acting), row.Acting)
-			}
-			if level.key == held {
-				check(b.Ports.SendBatch(t.Q, level.who, text))
-			} else {
-				check(b.Ports.TellAbout(t.Q, level.who, row.Acting, tid, text, "queued_blocker", now))
-			}
-			check(db.SetCursor(t.Q, level.key, now))
-			must(db.AddEvent(t.Q, row.Acting, "queued_blocker_alarm", db.KV{K: "task_id", V: tid}, db.KV{K: "told", V: level.who},
-				db.KV{K: "since", V: since}, db.KV{K: "text", V: text}))
-			t.logf("  T%d: queued, waited on by %s for %s - %s told", tid, waitNames(waiters), timefmt.Ago(now-since), cmp.Or(level.who, "no one"))
-		}
-	}
-}
-
 // BehindShown is how many tasks a Behind it sentence names before "+N more".
 const BehindShown = 3
 
@@ -228,7 +165,7 @@ func behindLine(t *Tick, holder string, tid int64) string {
 	if ws := must(db.WaitersOn(t.Q, tid)); len(ws) > 0 {
 		waited = append(waited, waitNames(ws)+" "+waitVerb(ws, "waits", "wait")+" on it")
 		for _, w := range ws {
-			onIt[w.ID] = true
+			onIt[w] = true
 		}
 	}
 	for _, o := range must(db.OpenTasksOf(t.Q, holder)) {
@@ -252,10 +189,10 @@ func behindLine(t *Tick, holder string, tid int64) string {
 }
 
 // waitNames is the waiters' numbers, BehindShown of them and then how many more.
-func waitNames(ws []db.Waiter) string {
+func waitNames(ws []int64) string {
 	var names []string
 	for _, w := range ws[:min(len(ws), BehindShown)] {
-		names = append(names, fmt.Sprintf("T%d", w.ID))
+		names = append(names, fmt.Sprintf("T%d", w))
 	}
 	if len(ws) > BehindShown {
 		names = append(names, fmt.Sprintf("%d more", len(ws)-BehindShown))
@@ -263,7 +200,7 @@ func waitNames(ws []db.Waiter) string {
 	return joinAnd(names)
 }
 
-func waitVerb(ws []db.Waiter, one, many string) string {
+func waitVerb(ws []int64, one, many string) string {
 	if len(ws) > 1 {
 		return many
 	}
@@ -292,21 +229,17 @@ func shortTitle(title string) string {
 // stretch, so its reply does not start the clock over. Stale work of an agent that owes something: its supervisor is told, under its
 // own mark, which clears when the work is no longer stale, so a later stretch is told again; each mark clears when the agent moves to the
 // other side, so it is never stopped on a notice that was not its own; with no one to tell, the event is kept once and no mark is
-// set, so the work is never stopped unwarned. An agent set never to close is left alone.
+// set, so the work is never stopped unwarned.
 func (b *Timebox) SweepBackground(t *Tick, now int64) {
 	for _, agent := range t.Host.Agents() {
 		key, stale, untold := db.BgToldKey(agent), "stale_bg_told:"+agent, "stale_bg_untold:"+agent
 		if !t.Delivery.HasBackgroundWork(t.Q, agent) {
 			continue
 		}
-		if b.Ports.NeverCloses(agent) {
-			clearCursors(t, key, stale, untold)
-			continue
-		}
 		silent, haveSilent := b.Ports.BgSilentS(t.Q, agent, now)
 		if b.Ports.BgOwesNothing(t.Q, agent) {
 			clearCursors(t, stale, untold)
-			if must(db.Cursor(t.Q, key)) == 0 && haveSilent && silent >= b.Ports.CloseTimeoutS(agent) {
+			if must(db.Cursor(t.Q, key)) == 0 && haveSilent && silent >= states.IdleCloseS {
 				b.tellIdle(t, agent, silent, now)
 			}
 			continue
@@ -330,7 +263,7 @@ func clearCursors(t *Tick, keys ...string) {
 
 // tellIdle tells an agent that owes nothing that its background work ends one grace from now, with the work listed.
 func (b *Timebox) tellIdle(t *Tick, agent string, silent, now int64) {
-	grace := timefmt.Ago(b.Ports.BgGraceS(agent))
+	grace := timefmt.Ago(states.BgGraceS)
 	text := fmt.Sprintf("You have shown nothing for %s with no request open, and background work is still running: %s. Finish it or stop "+
 		"what you no longer need, and say in one line what it was. If nothing more is shown in %s, it is stopped and this session closed.",
 		timefmt.Ago(silent), b.backgroundListing(t, agent, now), grace)
@@ -349,8 +282,8 @@ func (b *Timebox) tellStale(t *Tick, agent string, silent, now int64) {
 		since = now
 	}
 	text := fmt.Sprintf("%s has had background work for %s and shown nothing for %s: %s. In %s its session may be closed, which stops that "+
-		"work, unless it shows activity or the founder sets its idle timeout to never in the app's settings.", addr.Ref(agent),
-		timefmt.Ago(now-since), timefmt.Ago(silent), b.backgroundListing(t, agent, now), timefmt.Ago(b.Ports.BgGraceS(agent)))
+		"work, unless it shows activity.", addr.Ref(agent),
+		timefmt.Ago(now-since), timefmt.Ago(silent), b.backgroundListing(t, agent, now), timefmt.Ago(states.BgGraceS))
 	who, about := b.answerer(t, agent, 0)
 	if who == "" {
 		b.tell(t, who, agent, about, "stale_background", text, now)
@@ -578,7 +511,6 @@ func (b *Timebox) workedSince(t *Tick, agent string, tid, since int64) bool {
 func (b *Timebox) Sweep(t *Tick, now int64) error {
 	return guard(func() {
 		b.SweepTaskTimeouts(t, now)
-		b.SweepQueuedBlockers(t, now)
 		b.SweepHeldTaskAfterClose(t, now)
 		b.SweepBackground(t, now)
 		b.SweepForgottenResolveCapped(t, now)

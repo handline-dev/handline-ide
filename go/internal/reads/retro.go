@@ -145,7 +145,7 @@ func (e *Env) retroAt(tid, now int64) (any, error) {
 		}
 		ws = append(ws, got...)
 	}
-	uses, err := usage.WindowUses(e.DB, ws, usage.PricesFromConfig((&usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }}).CurrentConfig()))
+	uses, err := usage.WindowUses(e.DB, ws, usage.InputPrices)
 	if err != nil {
 		return nil, err
 	}
