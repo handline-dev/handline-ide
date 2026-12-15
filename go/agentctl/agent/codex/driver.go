@@ -112,6 +112,11 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if o.MemoryDir != "" && !o.SandboxOff {
 		dirs = append(dirs, o.MemoryDir)
 	}
+	// The sandbox keeps the worktree's own git dir read-only, a linked worktree's under <repo>/.git/worktrees too even with <repo>/.git
+	// added, so a commit is refused on its index.lock; naming that dir lets the session commit.
+	if g := gitDir(o.Cwd); g != "" && !o.SandboxOff {
+		dirs = append(dirs, g)
+	}
 	for _, d := range dirs {
 		argv = append(argv, "--add-dir", d)
 	}
@@ -143,6 +148,33 @@ func (d Driver) profileArgv(domains []string) []string {
 	return []string{"-c", `default_permissions="handline"`, "-c", "features.network_proxy=true", "-c", `permissions.handline.extends=":workspace"`,
 		"-c", "permissions.handline.network.enabled=true", "-c", "permissions.handline.network.domains=" + allow(domains),
 		"-c", "permissions.handline.network.unix_sockets=" + allow([]string{d.Socket})}
+}
+
+// gitDir is the git dir of the worktree cwd: its .git folder, or the folder a linked worktree's .git file names; "" when there is none.
+func gitDir(cwd string) string {
+	if cwd == "" {
+		return ""
+	}
+	dot := filepath.Join(cwd, ".git")
+	fi, err := os.Stat(dot)
+	if err != nil {
+		return ""
+	}
+	if fi.IsDir() {
+		return dot
+	}
+	b, err := os.ReadFile(dot)
+	if err != nil {
+		return ""
+	}
+	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	if !ok || dir == "" {
+		return ""
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(cwd, dir)
+	}
+	return dir
 }
 
 // profilesSince is the first codex whose sessions were seen to hold a permission profile's socket and domains (0.157 did not).
