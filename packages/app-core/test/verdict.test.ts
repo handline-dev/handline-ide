@@ -10,11 +10,11 @@ test('verdictOf: the answer to the newest Ready, at the time its turn came off',
   const at = '2026-01-01T10:05:00Z';
   const earlier = pop('2026-01-01T09:00:00Z');
   const last = pop(at);
-  assert.deepEqual(verdictOf(task({ ok: true }, earlier, last)), { ok: true, at });
-  assert.deepEqual(verdictOf(task({ redo: 1 }, last)), { ok: false, at });
+  assert.deepEqual(verdictOf(task({ ok: true }, earlier, last)), { ok: true, at, by: 'human' });
+  assert.deepEqual(verdictOf(task({ redo: 1 }, last)), { ok: false, at, by: 'human' });
   const another = pop(at, 'p2 → ui');
   const later = pop('2026-01-01T10:30:00Z');
-  assert.deepEqual(verdictOf(task({ ok: true }, another, later)), { ok: true, at }, "another person's answer, not a later one");
+  assert.deepEqual(verdictOf(task({ ok: true }, another, later)), { ok: true, at, by: 'p2' }, "another person's answer, not a later one");
 });
 
 test("verdictOf: none while it waits, for an automatic OK, or with no person's turn given back since", () => {

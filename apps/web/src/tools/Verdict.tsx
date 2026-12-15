@@ -1,7 +1,9 @@
 // The founder's verdict on a Ready task: Send back or Approve, held a few seconds so it can be undone, then what they answered.
+import { isPerson } from '@handline/app-core/shared';
 import { lineCommentsText, redoLabel, verdictOf } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { isRefused, useData, usePendingVerdicts, useVerdict } from '@handline/app-data';
+import { isRefused, useData, useNameOf, usePendingVerdicts, useVerdict } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import { Check, Undo2 } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { clock } from '#src/format/time.ts';
@@ -69,8 +71,9 @@ export function Verdict({
   const drafts = useLineDrafts(taskPlace(t.id));
   const pending = usePendingVerdicts().get(t.id);
   const n = drafts.list.length;
-  const given = pending ?? verdictOf(t);
-  if (given) return <Given ok={given.ok} at={given.at} />;
+  const answered = verdictOf(t);
+  if (pending) return <Given ok={pending.ok} at={pending.at} />;
+  if (answered) return <Given {...answered} />;
   if (!t.review?.ready) return null;
   const redo = () =>
     void note({
@@ -126,12 +129,16 @@ export function Verdict({
   );
 }
 
-function Given({ ok, at }: { ok: boolean; at: string }) {
+/** The answer given, with its giver's name when it was another person (`by`, a person's key). */
+function Given({ ok, at, by }: { ok: boolean; at: string; by?: string }) {
+  const me = useMe();
+  const nameOf = useNameOf();
   const Icon = ok ? Check : Undo2;
   return (
     <span className="flex min-h-7 shrink-0 items-center justify-end gap-1 text-xs whitespace-nowrap text-muted">
       <Icon size={12} />
-      {ok ? 'Approved' : 'Sent back'} ·{' '}
+      {ok ? 'Approved' : 'Sent back'}
+      {by && !isPerson(by, me) && ` by ${nameOf(by)}`} ·{' '}
       <time dateTime={at} title={clock(at)}>
         <Ago at={at} />
       </time>
