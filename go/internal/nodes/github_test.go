@@ -1,10 +1,13 @@
 package nodes
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/internal/runner"
 )
@@ -30,5 +33,31 @@ func TestARunnersHeartbeatNamesWhoIsConnectedToGitHubThere(t *testing.T) {
 	}
 	if got := r.GitHub("n9"); len(got) != 0 {
 		t.Fatalf("a runner never heard: %v", got)
+	}
+}
+
+// A disconnect on a runner that is offline, or whose link is gone while its last heartbeat is recent, is refused with a plain reason
+// and the connection stays listed; one dropped there is gone from the list at once, the others kept.
+func TestAConnectionDroppedOnARunnerIsNotListedThere(t *testing.T) {
+	r := registry(t)
+	refused := func(when, want string) {
+		t.Helper()
+		no, ok := errors.AsType[*ghlogin.Refusal](GitHubLogins{R: r}.Drop("n1", "p2"))
+		if !ok || !strings.Contains(no.Reason, want) {
+			t.Fatalf("%s: %v", when, no)
+		}
+	}
+	refused("never heard", "is offline")
+	r.Hear("n1", runner.Beat{GitHub: []runner.BeatGitHub{{Person: "p2", Who: github.Who{ID: 42, Login: "kim-gh"}},
+		{Person: "p3", Who: github.Who{ID: 43, Login: "lee-gh"}}}}, time.Now())
+	refused("not linked", "did not answer")
+	if got := r.GitHub("n1"); len(got) != 2 {
+		t.Fatalf("after a refused drop: %v", got)
+	}
+	told := 0
+	r.GitHubChanged = func() { told++ }
+	r.githubGone("n1", "p2")
+	if got := r.GitHub("n1"); len(got) != 1 || got["p3"].Login != "lee-gh" || told != 1 {
+		t.Fatalf("after the drop: %v, told %d", got, told)
 	}
 }
