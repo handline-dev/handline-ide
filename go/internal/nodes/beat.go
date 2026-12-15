@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -71,12 +73,27 @@ func (r *Registry) accountKeys() map[string]string {
 	return keys
 }
 
-// Heard is node's newest heartbeat and when it came; ok false when none came since this master started.
+// Heard is node's newest heartbeat and when it came; ok false when none came since this master started. The master's own is made now (Own).
 func (r *Registry) Heard(node string) (b runner.Beat, at time.Time, ok bool) {
+	if node == r.Self {
+		if r.Own == nil {
+			return b, at, false
+		}
+		return r.Own(), r.Now(), true
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	h, ok := r.beats[node]
 	return h.beat, h.at, ok
+}
+
+// LoadOn is node's load and sessions as its newest heartbeat says, the rest of which the master's own leaves out (OwnLoad).
+func (r *Registry) LoadOn(node string) runner.Beat {
+	if node == r.Self && r.OwnLoad != nil {
+		return r.OwnLoad()
+	}
+	b, _, _ := r.Heard(node)
+	return b
 }
 
 // Hear keeps b as node's newest heartbeat, heard at at over a link: a test's runner, which has none of its own, reads linked (with no
@@ -96,19 +113,31 @@ func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
 func (r *Registry) keep(node string, now heard) {
 	r.beats[node] = now
 	b, at := now.beat, now.at
-	if b.Load.CPU == nil {
-		return
+	if b.Load.CPU != nil {
+		r.measured(node, at.Unix(), *b.Load.CPU, b.Load.Cores)
 	}
+}
+
+// Measured keeps pct, the share busy of node, a machine of cores cores, read at at (epoch seconds): what its hour and its minutes
+// (Devices) are made of. The master's own comes with each sample of its processes, a runner's with each heartbeat.
+func (r *Registry) Measured(node string, at int64, pct float64, cores int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.measured(node, at, pct, cores)
+}
+
+// measured is Measured with r.mu held.
+func (r *Registry) measured(node string, at int64, pct float64, cores int) {
 	h := r.busy[node]
 	if h == nil {
 		h = &procload.Hour{}
 		r.busy[node] = h
 	}
-	h.Add(at.Unix(), *b.Load.CPU)
-	r.Devices.Add(node, at.Unix(), *b.Load.CPU, b.Load.Cores)
+	h.Add(at, pct)
+	r.Devices.Add(node, at, pct, cores)
 }
 
-// BusyHour is node's busy share over the hour before now, from its heartbeats; ok false when none came in it.
+// BusyHour is node's busy share over the hour before now (Measured); ok false when nothing was read in it.
 func (r *Registry) BusyHour(node string, now time.Time) (float64, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -118,7 +147,7 @@ func (r *Registry) BusyHour(node string, now time.Time) (float64, bool) {
 	return 0, false
 }
 
-// MinutesAtOrOver is how many minutes of the hour before now node was at or over pct busy, from its heartbeats.
+// MinutesAtOrOver is how many minutes of the hour before now node was at or over pct busy (Measured).
 func (r *Registry) MinutesAtOrOver(node string, now time.Time, pct float64) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -268,21 +297,46 @@ func (r *Registry) loginsMoved(before, now map[string]string) {
 	}
 }
 
-// NoLogin is why no agent starts on machine, a runner whose heartbeat names no Claude login: the words the app shows.
-func NoLogin(machine string) string { return "no Claude login on " + machine }
+// Why is why an agent cannot start on a machine: Text in words said of the machine, Kind what the app pairs with its fix, and Vendor whose
+// login it is about. The zero Why stops nothing.
+type Why struct{ Kind, Text, Vendor string }
 
-// AccountsWhy is why none of agent's accounts can start on node (StartsOn), "" when one can.
-func (r *Registry) AccountsWhy(agent, node string) string {
-	if r.StartsOn == nil || r.StartsOn(agent, node) {
-		return ""
+// The kinds of Why the registry gives.
+const (
+	WhyLogin   = "login"   // no login of the agent's vendor there, or each one refused
+	WhyAccount = "account" // logged in there, but on no account the agent may start on now (paused, another person's, its workspace's rule)
+	WhyVersion = "version"
+)
+
+// AccountsWhy is why none of agent's accounts can start on node (StartsOn), an agent of vendor; the zero Why when one can. b and heard are
+// node's newest heartbeat (Heard).
+func (r *Registry) AccountsWhy(agent, vendor, node string, b runner.Beat, heard bool) Why {
+	where := node
+	if node == r.Self { // StartsOn's name for this machine
+		where = ""
 	}
-	r.mu.Lock()
-	h, heard := r.beats[node]
-	r.mu.Unlock()
-	if heard && !claudeLogin(h.beat) {
-		return NoLogin(r.nodeName(node))
+	if r.StartsOn == nil || r.StartsOn(agent, where) {
+		return Why{}
 	}
-	return "none of its accounts can start there"
+	vendor = cmp.Or(vendor, team.DefaultVendor)
+	title := strings.ToUpper(vendor[:1]) + vendor[1:]
+	login := Why{Kind: WhyLogin, Text: "no " + title + " login", Vendor: vendor}
+	for _, a := range b.Accounts {
+		switch {
+		case cmp.Or(a.Vendor, team.DefaultVendor) != vendor:
+		case a.LoginFailed:
+			login.Text = title + " login refused"
+		default:
+			login.Text = ""
+		}
+		if login.Text == "" {
+			break
+		}
+	}
+	if !heard || login.Text == "" {
+		return Why{Kind: WhyAccount, Text: "none of its accounts can start there"}
+	}
+	return login
 }
 
 // LoggedIn is, by board account, the runners whose newest heartbeat names it logged in (its login not refused), by node id.
@@ -423,6 +477,20 @@ func (r *Registry) Takes(node string) string {
 		return "it is offline"
 	case b.Version == "":
 		return "it has not sent its heartbeat yet"
+	}
+	return r.VersionWhy(node)
+}
+
+// VersionWhy is why node takes no session for the Handline version its newest heartbeat names, another than the master's; "" on the
+// master's own, and before a heartbeat.
+func (r *Registry) VersionWhy(node string) string {
+	if node == r.Self {
+		return ""
+	}
+	b, _, _ := r.Heard(node)
+	switch {
+	case b.Version == "":
+		return ""
 	case r.Version != "" && b.Version != r.Version && b.BuildRefused != "":
 		return fmt.Sprintf("it runs Handline %s, not the master's %s, and refused the master's build: %s", short(b.Version), short(r.Version), b.BuildRefused)
 	case r.Version != "" && b.Version != r.Version && r.offer(node, b) != nil:
@@ -869,7 +937,12 @@ func (r *Registry) WaitFor(agent, node string) string {
 	if why := r.Takes(node); why != "" {
 		return why
 	}
-	return r.AccountsWhy(agent, node)
+	vendor := team.DefaultVendor
+	if r.VendorOf != nil {
+		vendor = r.VendorOf(agent)
+	}
+	b, _, heard := r.Heard(node)
+	return r.AccountsWhy(agent, vendor, node, b, heard).Text
 }
 
 // Away is the machine agent's session is on while that machine is away (State.Away), and since when it was last heard; "" while the

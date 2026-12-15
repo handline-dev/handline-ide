@@ -50,13 +50,6 @@ func (h *Hour) Share(now int64) (pct float64, ok bool) {
 	return sum / float64(n), true
 }
 
-// BusyHour is this machine's busy share over the hour before now, from its samples (Busy's figure); ok false before one.
-func (t *Tracker) BusyHour(now int64) (float64, bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.hour.Share(now)
-}
-
 // MinutesAtOrOver is how many minutes of the hour before now were at or over pct on average.
 func (h *Hour) MinutesAtOrOver(now int64, pct float64) int {
 	n := 0
@@ -66,11 +59,4 @@ func (h *Hour) MinutesAtOrOver(now int64, pct float64) int {
 		}
 	}
 	return n
-}
-
-// MinutesAtOrOver is how many minutes of the hour before now this machine was at or over pct (Hour.MinutesAtOrOver).
-func (t *Tracker) MinutesAtOrOver(now int64, pct float64) int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.hour.MinutesAtOrOver(now, pct)
 }

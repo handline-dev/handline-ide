@@ -3,22 +3,86 @@ package reads
 import (
 	"context"
 	"database/sql"
-	"sort"
 
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
-	"github.com/handline/handline/go/kit/version"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
+// NodeFacts is what a machine's newest heartbeat and the hour before say of it; a nil field was not read.
+type NodeFacts struct {
+	Online  bool // heard from now; always, for the master's own
+	Version string
+	Battery *bool
+	App     *NodeApp
+	// CPU is its busy share now, CPUHour over the last hour, Mem its memory in use, each in percent of the whole machine.
+	CPU, CPUHour, Mem *int
+	Cores             int         // 0 when not read
+	RAMTotal          int64       // its memory in bytes, 0 when not read
+	Agents            *NodeAgents // the agents with a session there
+	UpdateTo          string      // the version its Update installs, "" when it runs the newest it can take
+	// MinutesOver is how many minutes of the last hour it was at or over pct busy; nil counts none.
+	MinutesOver func(pct float64) int
+	// Updating is whether a cluster update under way waits for it, and UpdatePct how much of its update download is then done.
+	Updating  bool
+	UpdatePct *int
+}
+
+// NodeApp is the Mac app around a machine's daemon: its version, and the newer one its channel has, "" for none.
+type NodeApp struct {
+	Version string `json:"version"`
+	Ready   string `json:"ready"`
+}
+
+// NodeAgents is the agents with a session on a machine, in key order, and how many of them are mid-turn.
+type NodeAgents struct {
+	Working int      `json:"working"`
+	Total   int      `json:"total"`
+	Keys    []string `json:"keys"`
+}
+
+// on puts f on a node.status row. mine is whether the reader may see what runs there and how hard: the owner on every machine, a
+// member on their own.
+func (f NodeFacts) on(row map[string]any, mine bool) {
+	if !mine {
+		f.CPU, f.Cores, f.RAMTotal, f.Agents = nil, 0, 0, nil
+	}
+	row["cpu_pct"], row["cores"], row["ram_total"], row["agents"] = orNull(f.CPU), orNone(f.Cores), orNone(f.RAMTotal), orNull(f.Agents)
+	row["update_to"] = orNone(f.UpdateTo)
+	row["version"], row["battery"], row["app"] = orNone(f.Version), orNull(f.Battery), orNull(f.App)
+	row["cpu_hour_pct"], row["mem_pct"] = orNull(f.CPUHour), orNull(f.Mem)
+	row["updating"], row["update_pct"] = f.Updating, orNull(f.UpdatePct)
+}
+
+// orNone is v, nil for its zero.
+func orNone[T comparable](v T) any {
+	var zero T
+	if v == zero {
+		return nil
+	}
+	return v
+}
+
+// orNull is *p, nil for none.
+func orNull[T any](p *T) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
 // nodeStatus is node.status: every machine of this master, On or Off, its own first. This daemon is the master, so its own row is
 // master, self and online; another is online while its heartbeat comes.
-func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
+func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	self := joined.NodeIDOf(e.Home)
-	clis := e.agentCLIs()
+	team := e.listAgents()
+	owner, reader := false, ""
+	if c != nil {
+		owner, reader = c.Caller.Role == "owner", devices.PersonOf(c)
+	}
 	rs, err := e.DB.QueryContext(context.Background(), `SELECT n.id, n.person, d.name, n.joined_at, n.last_seen, n.master_number, n.working, n.device,
 		n.cpu_limit_pct, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
 	if err != nil {
@@ -53,58 +117,32 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 			number = master
 		}
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
-			"master_number": master, "master": id == self, "self": id == self, "online": id == self || e.NodeOnline != nil && e.NodeOnline(id),
-			"on": on, "blockers": []any{}, "device": nil, "cpu_limit_pct": nil, "battery": nil, "version": nil, "door": nil,
-			"app": nil, "cpu_hour_pct": nil, "mem_pct": nil, "updating": e.NodeUpdating != nil && e.NodeUpdating(id), "update_pct": nil}
-		e.setUpdatePct(row, id)
-		if id == self {
-			row["version"] = version.Sha
+			"master_number": master, "master": id == self, "self": id == self, "online": id == self, "on": on, "blockers": []any{},
+			"device": nil, "cpu_limit_pct": nil, "door": nil}
+		var f NodeFacts
+		if e.Node != nil {
+			f = e.Node(id)
+			row["online"] = f.Online
 		}
+		f.on(row, owner || reader != "" && reader == who)
 		if door.String != "" {
 			row["door"] = map[string]any{"addr": door.String, "fp": fp}
 		}
-		if id != self && e.NodeApp != nil {
-			row["app"] = e.NodeApp(id)
-		}
-		if device.Valid && id != self { // the master's own device is its own, which no one paired
+		if device.Valid {
 			row["device"] = device.String
 		}
 		if cpuLimit.Valid {
 			row["cpu_limit_pct"] = cpuLimit.Int64
 		}
-		if e.NodeBusy != nil {
-			if pct, ok := e.NodeBusy(id); ok {
-				row["cpu_hour_pct"] = int(pct + 0.5)
-			}
-		}
-		if e.NodeMem != nil {
-			if pct := e.NodeMem(id); pct != nil {
-				row["mem_pct"] = *pct
-			}
-		}
-		if id != self && e.NodeHeard != nil {
-			if battery, v, ok := e.NodeHeard(id); ok {
-				row["battery"], row["version"] = battery, v
-			}
-		}
 		if id != self && e.NodeCopy != nil {
 			row["copy"] = e.NodeCopy(id)
 		}
-		if id != self && e.NodeLacks != nil {
-			lacks := []any{}
-			for _, a := range e.listAgents() {
-				if why := e.NodeLacks(a, id); why != "" {
-					lacks = append(lacks, map[string]any{"agent": a, "why": why})
-				}
-			}
-			row["lacks"] = lacks
-		}
 		if e.NodeBlockers != nil {
-			row["blockers"] = e.NodeBlockers(id, clis)
+			row["blockers"] = e.NodeBlockers(id, team)
 		}
 		m := offerMachine{id: id, on: on, online: row["online"] == true}
-		if cpuLimit.Valid && cpuLimit.Int64 > 0 && e.NodeFullMinutes != nil {
-			m.full = e.NodeFullMinutes(id, float64(cpuLimit.Int64)) >= fullMinutes
+		if cpuLimit.Valid && cpuLimit.Int64 > 0 && f.MinutesOver != nil {
+			m.full = f.MinutesOver(float64(cpuLimit.Int64)) >= fullMinutes
 		}
 		offer = append(offer, m)
 		nodes = append(nodes, row)
@@ -148,24 +186,6 @@ func Machines(db *sql.DB) (int, error) {
 	return n, err
 }
 
-// agentCLIs is the agent CLIs the roster's agents run, each once and sorted: what a machine needs to take any of them.
-func (e *Env) agentCLIs() []string {
-	roster := team.NewRosterOn(e.DB, e.Home)
-	in := map[string]bool{}
-	for _, a := range e.listAgents() {
-		if cfg, err := roster.Read(a); err == nil {
-			v, _, _ := team.Parts(cfg)
-			in[v] = true
-		}
-	}
-	out := make([]string, 0, len(in))
-	for v := range in {
-		out = append(out, v)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // fullMinutes is how many minutes of the last hour a machine is at or over its CPU limit before its projects are offered a move.
 const fullMinutes = 30
 
@@ -191,14 +211,4 @@ func moveOffers(ms []offerMachine) map[string]bool {
 		}
 	}
 	return out
-}
-
-// setUpdatePct gives a row its update download progress, only while a cluster update waits for that machine.
-func (e *Env) setUpdatePct(row map[string]any, id string) {
-	if row["updating"] != true || e.NodeUpdatePct == nil {
-		return
-	}
-	if pct := e.NodeUpdatePct(id); pct != nil {
-		row["update_pct"] = *pct
-	}
 }

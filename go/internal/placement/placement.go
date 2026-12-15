@@ -7,11 +7,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/loadgate"
@@ -29,11 +31,10 @@ type Room struct {
 	AgentsRSS, RAMFree, RAMTotal int64
 }
 
-// Placer places agents. Here is the master's own room.
+// Placer places agents.
 type Placer struct {
-	DB   *sql.DB
-	Reg  *nodes.Registry
-	Here func() (Room, error)
+	DB  *sql.DB
+	Reg *nodes.Registry
 	// Passes is whether a person passes agent's start past its machine's CPU limit now (a force start, a message of theirs waiting); nil
 	// is never.
 	Passes func(agent string) bool
@@ -204,21 +205,6 @@ func (p *Placer) CannotStart(agent string) string {
 	return ""
 }
 
-// Lacks is why agent's session cannot start on node now, "" when it can or node is not its machine: what node.status shows for each agent.
-func (p *Placer) Lacks(agent, node string) string {
-	n, err := p.needOf(agent)
-	if err != nil {
-		return err.Error()
-	}
-	if n.machine != node {
-		return ""
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	why, _ := p.lacksBut(agent, n)
-	return why
-}
-
 // Busy is why node holds new starts at its CPU limit now (loadgate.Busy), "" when it does not.
 func (p *Placer) Busy(node string) string {
 	p.mu.Lock()
@@ -279,7 +265,8 @@ func cutIt(why string) (string, bool) {
 	return "", false
 }
 
-// unfit is why node can take no session that needs n whatever its load, "" when it can.
+// unfit is why node can take no session that needs n whatever its load, "" when it can. A login or a CLI missing on this machine holds
+// nothing: its launch is refused in words that name the step to take.
 func (p *Placer) unfit(node string, n need) string {
 	if why := p.Reg.Takes(node); why != "" {
 		return why
@@ -287,18 +274,26 @@ func (p *Placer) unfit(node string, n need) string {
 	if node == p.Reg.Self {
 		return ""
 	}
-	if !n.anyLogin {
-		if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
-			return why
-		}
+	b, _, heard := p.Reg.Heard(node)
+	return p.lacking(node, n, b, heard).Text
+}
+
+// notInstalled ends the reason of a CLI missing on a machine.
+const notInstalled = " not installed"
+
+// lacking is why node, were it On and linked, could not run a session that needs n: its version, the CLI or an account to start on. b and heard
+// are its newest heartbeat.
+func (p *Placer) lacking(node string, n need, b runner.Beat, heard bool) nodes.Why {
+	if why := p.Reg.VersionWhy(node); why != "" {
+		return nodes.Why{Kind: nodes.WhyVersion, Text: why}
 	}
-	b, _, _ := p.Reg.Heard(node)
-	for _, c := range b.Has.CLIs {
-		if c == n.cli {
-			return ""
-		}
+	if !slices.Contains(b.Has.CLIs, n.cli) {
+		return nodes.Why{Kind: BlockCLI, Text: n.cli + notInstalled}
 	}
-	return n.cli + " not installed"
+	if n.anyLogin {
+		return nodes.Why{}
+	}
+	return p.Reg.AccountsWhy(n.agent, n.cli, node, b, heard)
 }
 
 // full is why node is at its CPU limit, "" when it has room or none of its agents is mid-turn: a machine with no agent working never holds
@@ -317,10 +312,13 @@ func (p *Placer) full(node string) string {
 		return "its load could not be read: " + err.Error()
 	}
 	if r.CPU >= float64(cpu) {
-		return "it is at its CPU limit"
+		return atLimit
 	}
 	return ""
 }
+
+// atLimit is why a machine at its CPU limit takes no new session.
+const atLimit = "it is at its CPU limit"
 
 // CPULimits are the CPU limits a machine takes (the cpu_limit_pct setting), in percent of the whole machine.
 var CPULimits = []int64{25, 50, 75}
@@ -334,26 +332,16 @@ func (p *Placer) cpuLimit(node string) int {
 	return int(pct.Int64)
 }
 
-// room is node's load now, with the sessions picked for it and not open yet each counted as using what its open sessions use on average:
-// the master's from its own sampler, a runner's from its heartbeat and the sessions the master opened there.
+// room is node's load now, from its heartbeat, with the sessions picked for it or opened there since each counted as using what its open
+// sessions use on average.
 func (p *Placer) room(node string) (Room, error) {
-	var r Room
-	measured := 0 // the sessions the load was measured with
-	if node == p.Reg.Self {
-		if p.Here != nil {
-			var err error
-			if r, err = p.Here(); err != nil {
-				return r, err
-			}
-		}
-		measured = r.Sessions
-	} else {
-		b, _, _ := p.Reg.Heard(node)
-		r = Room{Cores: b.Load.Cores, CPU: orIdle(b.Load.CPU), AgentsCPU: orIdle(b.Load.AgentsCPU), AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree, RAMTotal: b.Load.RAMTotal}
+	b := p.Reg.LoadOn(node)
+	measured := len(b.Sessions) // the sessions the load was measured with
+	r := Room{Sessions: measured, Cores: b.Load.Cores, CPU: orIdle(b.Load.CPU), AgentsCPU: orIdle(b.Load.AgentsCPU), AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree, RAMTotal: b.Load.RAMTotal}
+	if node != p.Reg.Self { // a runner's newest heartbeat may be older than a session opened there
 		if err := p.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM node_sessions WHERE node = ?", node).Scan(&r.Sessions); err != nil {
 			return r, err
 		}
-		measured = len(b.Sessions)
 	}
 	r.Sessions += p.reserved[node]
 	extra := r.Sessions - measured

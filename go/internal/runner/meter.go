@@ -138,7 +138,7 @@ func (m *meters) Accounts() []string {
 	only := m.only
 	m.Unlock()
 	var out []string
-	for _, a := range loggedInAccounts(m.home) {
+	for _, a := range LoggedInAccounts(m.home) {
 		if only != nil && !slices.Contains(only, a.Name) {
 			continue
 		}

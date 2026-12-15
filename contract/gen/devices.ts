@@ -10,6 +10,7 @@ export type Device = {
   person?: string | null;
   created: Timestamp;
   last_seen: Timestamp | null;
+  /** The device has a connection to the master open now. */
   connected: boolean;
   /** Whether the device gave a push token (device.push_token) that the daemon still holds. */
   push: boolean;
@@ -19,41 +20,10 @@ export type Device = {
   current?: boolean;
   /** The client its last hello named (hello's client); null before one. Absent on a daemon that does not serve it. */
   client?: string | null;
-  /** A mac's or a server's switch (the on setting): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it. */
-  on?: boolean | null;
-  /** The runner's copy of the board: when it last held all of the master's; null for a runner that keeps none (another person's, or one that has not pulled). Not on the master's own row. */
-  copy?: {
-    matched_at: Timestamp;
-    /** Seconds since its copy last held all of the master's. */
-    behind_s: number;
-  } | null;
   /** On device.paired only: the pairing device.pair answered for the code this device redeemed, so the screen that made the code shows who joined. */
   pairing?: string;
   /** The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it. */
   master?: boolean;
-  /** A machine the master hears from now (the master's own always); any other device while it is connected. Absent on a daemon that does not serve it. */
-  online?: boolean;
-  /** The agents on a machine while it is online; null for an offline one, a phone or a browser. */
-  agents?: {
-    /** Its agents mid-turn. */
-    working: number;
-    /** Its agents with a session there. */
-    total: number;
-    /** The keys of the agents total counts, in key order. */
-    keys?: string[];
-  } | null;
-  /** The share of a machine busy in percent, the figure its CPU limit compares: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured, and for a phone or a browser. */
-  cpu_pct?: number | null;
-  /** A machine's memory in use in percent, from where cpu_pct is. null as cpu_pct is. */
-  mem_pct?: number | null;
-  /** A machine's logical cores, from where cpu_pct is: the master's from its first sample, a lent machine's from a heartbeat that read its load. null while offline or not measured, and for a phone or a browser. */
-  cores?: number | null;
-  /** A machine's memory in bytes, from where cores is. null as cores is. */
-  ram_total?: number | null;
-  /** A machine's Handline version: the master's own, a lent machine's from its newest heartbeat (null before its first since the master started). null for a phone or a browser. */
-  version?: string | null;
-  /** The version the device's Update (device.update) installs: for a lent machine on another build the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the cluster's newest (node.status newest), else the version its Mac app has ready. null when it runs the newest it can take, for a lent machine on the master's build (its engine follows the master), and for a phone or a browser. */
-  update_to?: string | null;
 };
 
 /** A machine of this master: its own, and the ones people lend it. */
@@ -77,19 +47,22 @@ export type Node = {
   online: boolean;
   /** Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included. */
   on: boolean;
-  /** What stops it taking work beyond its switch and its link, from its newest heartbeat; empty for the master's own machine and for one not heard from yet. */
+  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason, with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from. */
   blockers: {
-    /** What stops it, which the app pairs with its fix: login, no Claude login there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed (rejected, or given up), until a push there goes through. */
-    kind: "login" | "cli" | "version" | "push";
-    /** The words shown under the machine's row. */
+    /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed, until one there goes through; account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
+    kind: "login" | "cli" | "version" | "push" | "account" | "load" | "moving";
+    /** The reason in a few words. */
     text: string;
+    /** More of the reason when there is any: git's words of a failed push, the versions of another build. */
+    detail?: string;
+    /** The vendor whose login is missing or refused; on a login row only. */
+    vendor?: string;
+    /** The keys of the agents it stops; empty for push, which is told by repo. */
+    agents?: string[];
+    /** No agent of the team can start there. At most one row has it, the first. */
+    all?: boolean;
   }[];
-  /** Each agent whose workspace runs there and that cannot start there now, and why ("MacBook Air: codex not installed", "MacBook Air is set to Off"); a runner's row only. */
-  lacks?: {
-    agent: string;
-    why: string;
-  }[];
-  /** The paired device (devices.list id) a lent machine joined as; null on the master's own row. */
+  /** The paired device (devices.list id) it is; null before it has one. */
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
   cpu_limit_pct?: (25 | 50 | 75) | null;
@@ -101,9 +74,9 @@ export type Node = {
   move_offer?: boolean;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
-  /** The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured. */
+  /** Its memory in use now, in percent. null while offline or not measured. */
   mem_pct?: number | null;
-  /** A lent machine runs on its battery now, from its newest heartbeat; null on the master's own row and before its first heartbeat since the master started. */
+  /** It runs on its battery now; null before its first heartbeat since the master started. */
   battery?: boolean | null;
   /** Its Handline version: the master's own row the master's, a lent machine's from its newest heartbeat (null before its first since the master started). One not the master row's takes no work until it runs the master's build (node_build_auto, device.update). */
   version?: string | null;
@@ -112,10 +85,33 @@ export type Node = {
     addr: string;
     fp: string;
   } | null;
-  /** The Mac app around a lent machine's engine, as its heartbeat says: its version, and ready, the newer one its update channel has downloaded ('' for none); null for none (a server, a phone, an older app). */
+  /** The Mac app around its engine: its version, and ready, the newer one its update channel has downloaded ('' for none); null for none (a server, or no app open). */
   app?: {
     version: string;
     ready: string;
+  } | null;
+  /** How busy it is now, in percent of the whole machine, the figure its CPU limit compares. null while offline or not measured. null to a caller who is neither the owner nor the person whose machine it is. */
+  cpu_pct?: number | null;
+  /** Its logical cores. null while offline or not measured. null to a caller who is neither the owner nor the person whose machine it is. */
+  cores?: number | null;
+  /** Its memory in bytes. null as cores is. */
+  ram_total?: number | null;
+  /** The agents on it while it is online; null for an offline one. null to a caller who is neither the owner nor the person whose machine it is. */
+  agents?: {
+    /** Its agents mid-turn. */
+    working: number;
+    /** Its agents with a session there. */
+    total: number;
+    /** The keys of the agents total counts, in key order. */
+    keys: string[];
+  } | null;
+  /** The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take. */
+  update_to?: string | null;
+  /** Its copy of the board: when it last held all of the master's; null for a machine that keeps none (another person's, or one that has not pulled). Not on the master's own row. */
+  copy?: {
+    matched_at: Timestamp;
+    /** Seconds since its copy last held all of the master's. */
+    behind_s: number;
   } | null;
 };
 

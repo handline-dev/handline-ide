@@ -236,8 +236,8 @@ func (d *Daemon) noteShares() (*clusterUpdate, bool) {
 	for _, n := range u.Machines {
 		if !d.machineUpdating(n, u.To) {
 			arrived[n] = true
-		} else if p := d.updatePct(n); p != nil {
-			told[n] = *p
+		} else if b, _, ok := d.nodes.Heard(n); ok && downloaded(b) != nil {
+			told[n] = *downloaded(b)
 		}
 	}
 	d.upd.mu.Lock()

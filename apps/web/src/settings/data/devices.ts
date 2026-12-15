@@ -4,6 +4,7 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
 import { useAgents, usePending, useRead, useWrite, why } from '@handline/app-data';
+import { passesByItself } from '@handline/app-core/devices';
 import { useHello, useThisDevice } from '@handline/app-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
@@ -24,7 +25,7 @@ export type State = 'on' | 'off' | 'offline' | 'starting' | 'connected' | 'seen'
 export type CpuLimit = 25 | 50 | 75 | null;
 
 export type DeviceRow = {
-  /** The paired device's id; the node id for the master's own Mac. */
+  /** The paired device's id; the master's node id while devices.list names no device for it (isPaired). */
   id: string;
   name: string;
   kind: NonNullable<Device['kind']> | null;
@@ -42,8 +43,10 @@ export type DeviceRow = {
   state: State;
   /** When it was last heard: offline since, or last seen. */
   since: string | null;
-  lacks: { agent: string; why: string }[];
+  /** Its machine: its load, agents and version; null for a device that runs nothing, or one not listed yet. */
   node: Node | null;
+  /** The master hears from it now. */
+  online: boolean;
   stale: boolean;
   /** A lent machine online on another Handline build than the master's: its Update has it take the master's. */
   behind: boolean;
@@ -51,40 +54,16 @@ export type DeviceRow = {
   updating: boolean;
   /** The newer version its Mac app has downloaded, '' for none: its Update installs it (on Auto, also once no window is open there). */
   appReady: string;
-  /** Its load and version from devices.list; null when the daemon does not list it. */
-  load: Load | null;
 };
 
-/** A machine's agents, CPU and memory, and its version with the one its Update installs (devices.list). */
-export type Load = {
-  /** The id device.update takes. */
-  device: string;
-  online: boolean;
-  /** Its agents with a session there (keys), and how many work. */
-  agents: { working: number; total: number; keys: string[] } | null;
-  cpu: number | null;
-  mem: number | null;
-  cores: number | null;
-  /** Its memory in bytes. */
-  ramTotal: number | null;
-  version: string | null;
-  updateTo: string | null;
-};
+/** Whether a write that names a device (its update, its name) can name this one: not a master whose device the caller does not see. */
+export const isPaired = (r: DeviceRow): boolean => r.node?.id !== r.id;
 
-const loadOf = (d: Device | undefined): Load | null =>
-  d
-    ? {
-        device: d.id,
-        online: d.online ?? d.connected,
-        agents: d.agents ? { working: d.agents.working, total: d.agents.total, keys: d.agents.keys ?? [] } : null,
-        cpu: d.cpu_pct ?? null,
-        mem: d.mem_pct ?? null,
-        cores: d.cores ?? null,
-        ramTotal: d.ram_total ?? null,
-        version: d.version ?? null,
-        updateTo: d.update_to ?? null,
-      }
-    : null;
+/** Whether an Update of it, pressed here, has a version to install. */
+export const hasUpdate = (r: DeviceRow): boolean => isPaired(r) && !!r.node?.update_to && r.node.update_to !== r.node.version;
+
+/** The first thing a person must fix before agents start there. */
+export const toFix = (r: DeviceRow) => r.blockers.find((b) => !passesByItself(b));
 
 /** Its own person updates a Mac on another build that does not take the master's by itself, or whose app has a newer version ready. */
 export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.updating) || !!r.appReady);
@@ -136,13 +115,12 @@ export function deviceRows({
       blockers: self.blockers,
       state: stateOf(self.on, { online: true, heard: true }),
       since: self.last_seen,
-      lacks: [],
       node: self,
+      online: true,
       stale: false,
       behind: false,
       updating: false,
       appReady: '',
-      load: loadOf(master),
     });
   }
   // The master's own device is the node row above, and no row before node.status has it.
@@ -157,7 +135,6 @@ export function deviceRows({
   for (const d of sorted) {
     const runner = RUNNER_KINDS.has(d.kind ?? '');
     const node = runner ? (nodes.find((n) => !n.self && n.device === d.id) ?? null) : null;
-    // node.status lists every machine, On or Off; its feed is live, devices.list's is not (useOwnMac).
     const switched = runner ? !!node?.on : null;
     const online = node ? node.online : d.connected;
     const behind = !!node?.online && !!node.version && !!self?.version && node.version !== self.version;
@@ -174,13 +151,12 @@ export function deviceRows({
       state:
         switched !== null ? stateOf(switched, { online, heard: !!node?.last_seen || d.connected }) : d.connected ? 'connected' : 'seen',
       since: node?.last_seen ?? d.last_seen,
-      lacks: node?.lacks ?? [],
       node,
+      online,
       stale: isStale(d, opts.now),
       behind,
       updating: behind && opts.buildAuto !== false && !!node?.person && node.person === self?.person,
       appReady: (node?.online && node.app?.ready) || '',
-      load: loadOf(d),
     });
   }
   return rows;
@@ -212,7 +188,7 @@ function usePendingOf(rows: DeviceRow[]): string | null {
   const revoked = usePending('device.revoke').map((p) => `revoke:${p.device}`);
   const renamed = usePending('device.rename').map((p) => `rename:${p.device}`);
   const made = usePending('device.make_master').map((p) => `master:${p.device}`);
-  const updated = usePending('device.update').map((p) => `update:${rows.find((r) => r.load?.device === p.device)?.id ?? p.device}`);
+  const updated = usePending('device.update').map((p) => `update:${p.device}`);
   const set = usePending('setting.set').flatMap((p) => {
     if (p.key === 'node_battery_switch') return 'battery';
     if (p.key === 'node_build_auto') return 'build';
@@ -268,8 +244,7 @@ export function useDevices() {
     setCpuLimit: (row: DeviceRow, pct: CpuLimit) => setNode(row, 'cpu_limit_pct', pct),
     /** How many machines are On: switching off the last one asks as All devices does. */
     onCount: rows.filter((r) => r.on).length,
-    /** Only a row with a device of its own: the master's is keyed by its node until it has one. */
-    canRename: (row: DeviceRow) => row.node?.id !== row.id,
+    canRename: isPaired,
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
     /** On, a lent Mac that goes on battery is set to Off, and back to Run when plugged in. */
@@ -279,7 +254,7 @@ export function useDevices() {
     buildAuto: values?.node_build_auto ?? true,
     setBuildAuto: (on: boolean) => said(() => setSettings.setAsync('node_build_auto', on)),
     update: (row: DeviceRow) =>
-      said(() => update.mutateAsync({ device: row.load?.device ?? row.id })).then(() => {
+      said(() => update.mutateAsync({ device: row.id })).then(() => {
         const [told] = updateSaid({ updated: [{ name: row.name }] });
         if (told) toast(told.text, { tone: told.tone });
       }),
@@ -296,7 +271,9 @@ export function useAgentDevice(agent: string): { name: string; online: boolean; 
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const at = useAgents().data?.agents.find((a) => a.key === agent)?.node;
   const n = nodes.length > 1 ? nodes.find((x) => x.id === at) : undefined;
-  return n ? { name: n.name, online: n.online, since: n.last_seen, push: n.blockers.find((b) => b.kind === 'push')?.text ?? null } : null;
+  if (!n) return null;
+  const push = n.blockers.find((b) => b.kind === 'push');
+  return { name: n.name, online: n.online, since: n.last_seen, push: push ? [push.text, push.detail].filter(Boolean).join(': ') : null };
 }
 
 const FAILED_SEEN = 'update-failed-seen';

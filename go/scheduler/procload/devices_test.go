@@ -27,7 +27,7 @@ func TestTheMachinesCPUIsKeptPerMinuteForItsDevice(t *testing.T) {
 	rows := []Raw{{PID: 7, PPID: 1, Start: 1000}}
 	tr := tracker(&rows, nil, nil)
 	devs := &Devices{DB: db}
-	tr.Devices, tr.Node = devs, "m"
+	tr.Measured = func(at int64, pct float64, cores int) { devs.Add("m", at, pct, cores) }
 	base := int64(1_700_000_040) // a minute boundary
 	sample := func(at int64) {
 		if err := tr.Sample(at); err != nil {

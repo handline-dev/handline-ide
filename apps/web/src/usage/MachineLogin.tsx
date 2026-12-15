@@ -9,10 +9,10 @@ import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { openLoginCode } from '#src/usage/LoginCode.tsx';
 
-/** `node` is the device's node id; `here` runs the login on this daemon's own machine. */
-export function MachineLogin({ node, here }: { node: string | undefined; here: boolean }) {
+/** `node` is the device's node id; `here` runs the login on this daemon's own machine; `vendor` is whose login is missing. */
+export function MachineLogin({ node, here, vendor = 'claude' }: { node: string | undefined; here: boolean; vendor?: string }) {
   const machine = here ? undefined : node;
-  const accounts = (useAccounts().data?.accounts ?? []).filter((a) => a.vendor === 'claude');
+  const accounts = (useAccounts().data?.accounts ?? []).filter((a) => a.vendor === vendor);
   const login = useWrite('account.login');
   const started = login.data;
   const name = login.variables?.account;

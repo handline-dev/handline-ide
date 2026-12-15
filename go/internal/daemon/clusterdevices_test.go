@@ -10,6 +10,7 @@ import (
 	"time"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -58,26 +59,28 @@ func clusterOf(t *testing.T) (d *Daemon, own, box string, app *client) {
 	return d, own, box, app
 }
 
-func rowsByID(t *testing.T, c *client) map[string]map[string]any {
+// rowsByDevice is node.status's machines by the device each joined as.
+func rowsByDevice(t *testing.T, c *client) map[string]map[string]any {
 	t.Helper()
-	r := c.raw(t, `{"jsonrpc":"2.0","id":3,"method":"devices.list","params":{}}`)
-	list, ok := r["result"].(map[string]any)["devices"].([]any)
+	r := c.raw(t, `{"jsonrpc":"2.0","id":3,"method":"node.status","params":{}}`)
+	list, ok := r["result"].(map[string]any)["nodes"].([]any)
 	if !ok {
-		t.Fatalf("devices.list: %v", r)
+		t.Fatalf("node.status: %v", r)
 	}
 	out := map[string]map[string]any{}
 	for _, x := range list {
 		row := x.(map[string]any)
-		out[row["id"].(string)] = row
+		if dev, _ := row["device"].(string); dev != "" {
+			out[dev] = row
+		}
 	}
 	return out
 }
 
-// devices.list carries each machine's agents, load and version, and the version its Update installs: the master's own from its app,
-// a lent one's from its heartbeat; a phone has none of them and is online while connected.
-func TestDevicesListCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
+// node.status carries each machine's agents, load and version, and the version its Update installs: the master's own from its app,
+// a lent one's from its heartbeat.
+func TestNodeStatusCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 	d, own, box, app := clusterOf(t)
-	_, phone := redeemAs(t, d, "phone", "ios")
 	for _, q := range []string{
 		"INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'RUNNING', 1, 'hl-a1'), ('a2', 'IDLE', 1, 'hl-a2'), ('a3', 'RUNNING', 1, '')",
 		"INSERT INTO agent_state(agent, state, updated, terminal, closed_at) VALUES('a4', 'RUNNING', 1, 'hl-a4', 5)",
@@ -98,7 +101,7 @@ func TestDevicesListCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 	if err := d.load.Sample(time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}
-	rows := rowsByID(t, app)
+	rows := rowsByDevice(t, app)
 	m := rows[own]
 	if m["master"] != true || m["online"] != true || fmt.Sprint(m["agents"]) != "map[keys:[a1 a2] total:2 working:1]" || m["update_to"] != "0.43.0" ||
 		m["version"] != orNilStr(d.nodes.Version) {
@@ -113,15 +116,28 @@ func TestDevicesListCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 		t.Fatalf("the lent box's row: %v", b)
 	}
 	d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: "0.42.0", Ready: "0.44.0", Channel: "canary"}}, time.Now())
-	if b := rowsByID(t, app)[box]; b["update_to"] != "0.42.1" || b["cpu_pct"] != nil || b["cores"] != nil || b["ram_total"] != nil {
+	if b := rowsByDevice(t, app)[box]; b["update_to"] != "0.42.1" || b["cpu_pct"] != nil || b["cores"] != nil || b["ram_total"] != nil {
 		t.Fatalf("the box with its app behind the master's release and no load read: %v", b)
 	}
 	d.nodes.SetClock(func() time.Time { return time.Now().Add(time.Hour) })
-	if b := rowsByID(t, app)[box]; b["online"] != false || b["agents"] != nil || b["cpu_pct"] != nil || b["version"] != "v0" {
+	if b := rowsByDevice(t, app)[box]; b["online"] != false || b["agents"] != nil || b["cpu_pct"] != nil || b["version"] != "v0" {
 		t.Fatalf("the box offline: %v", b)
 	}
-	if p := rows[phone]; p["online"] != false || p["agents"] != nil || p["version"] != nil || p["update_to"] != nil || p["master"] != false {
-		t.Fatalf("the phone's row: %v", p)
+}
+
+// devices.list is what was paired, the master's own device marked: no fact of a machine is on it.
+func TestDevicesListCarriesNoFactOfAMachine(t *testing.T) {
+	_, own, _, app := clusterOf(t)
+	for _, v := range app.raw(t, `{"jsonrpc":"2.0","id":4,"method":"devices.list","params":{}}`)["result"].(map[string]any)["devices"].([]any) {
+		dev := v.(map[string]any)
+		if dev["master"] != (dev["id"] == own) {
+			t.Fatalf("devices.list marks the master's own device: %v", dev)
+		}
+		for _, fact := range []string{"on", "online", "agents", "cpu_pct", "mem_pct", "cores", "ram_total", "version", "update_to"} {
+			if _, has := dev[fact]; has {
+				t.Fatalf("devices.list carries a machine's %s: %v", fact, dev)
+			}
+		}
 	}
 }
 
@@ -308,13 +324,13 @@ func TestTheClustersNewestVersionIsTheMastersUpdate(t *testing.T) {
 		return r["result"].(map[string]any)["newest"]
 	}
 	d.nodes.Hear("n-box", runner.Beat{Version: d.nodes.Version, App: &runner.App{Version: "0.42.2", Ready: "0.42.3", Channel: "stable"}}, time.Now())
-	if got, rows := newest(), rowsByID(t, app); got != "0.42.2" || rows[own]["update_to"] != "0.42.2" || rows[box]["update_to"] != nil {
+	if got, rows := newest(), rowsByDevice(t, app); got != "0.42.2" || rows[own]["update_to"] != "0.42.2" || rows[box]["update_to"] != nil {
 		t.Fatalf("a lent Mac's app ahead: newest %v, the master's row %v, the box's %v", got, rows[own], rows[box])
 	}
 	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.42.4","channel":"stable"}}`); r["result"] == nil {
 		t.Fatalf("app.state: %v", r)
 	}
-	rows := rowsByID(t, app)
+	rows := rowsByDevice(t, app)
 	if got := newest(); got != "0.42.4" || rows[own]["update_to"] != "0.42.4" || rows[box]["update_to"] != nil {
 		t.Fatalf("the master's app has 0.42.4: newest %v, the master's row %v, the box's %v", got, rows[own], rows[box])
 	}
@@ -502,7 +518,7 @@ func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
 	step("the box's download begun again", 0, 60)
 	app.c.Close() // the master's app quits to install
 	deadline := time.Now().Add(hangWait)
-	for d.app.downloadPct() != nil && time.Now().Before(deadline) {
+	for d.app.beat() != nil && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	step("the master's app gone", 0, 60)
@@ -522,4 +538,25 @@ func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
 	step("the box's download at 80", 1, 90)
 	hear("0.43.0", nil)
 	step("the box on it", 2, 100)
+}
+
+// An account folder with no login left in it is no account of the master's own heartbeat, so its agents are told to log in.
+func TestTheMastersHeartbeatLeavesOutAnAccountWithNoLogin(t *testing.T) {
+	d, _, _, _ := clusterOf(t)
+	dir, _ := team.AccountConfigDir(d.cfg.Home, "gone")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"gone@example.com"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	accts := team.Accounts{Home: d.cfg.Home}
+	if accts.Email("gone") == "" || accts.MayStart("gone") {
+		t.Fatalf("the folder names %q, may start %v", accts.Email("gone"), accts.MayStart("gone"))
+	}
+	for _, a := range d.look().accounts {
+		if a.Name == "gone" {
+			t.Fatalf("its heartbeat names %+v", a)
+		}
+	}
 }

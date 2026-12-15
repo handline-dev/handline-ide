@@ -231,7 +231,7 @@ func Start(cfg Config) (*Runner, error) {
 		cfg.Accounts = func() []string { return loggedIn(cfg.AccountsHome) }
 	}
 	if cfg.Battery == nil {
-		cfg.Battery = machineOnBattery
+		cfg.Battery = OnBattery
 	}
 	cfg.Waits.Beat = cmp.Or(cfg.Waits.Beat, hlclient.Quick)
 	cfg.Waits.DirectFirst = cmp.Or(cfg.Waits.DirectFirst, DirectFirst)

@@ -40,10 +40,7 @@ func (m *Manager) device(ref string) (Device, bool, error) {
 // masterFirst is the master's own device when it has an update of its own and c may update it, nil otherwise: an Update anywhere in
 // the cluster updates the master first, and the other machines follow its version.
 func (m *Manager) masterFirst(c *rpc.Conn) (*Device, error) {
-	if m.Machine == nil || m.Self == "" {
-		return nil, nil
-	}
-	if v := m.Machine(m.Self); v == nil || v.UpdateTo == "" {
+	if m.UpdateTo == nil || m.Self == "" || m.UpdateTo(m.Self) == "" {
 		return nil, nil
 	}
 	ds, err := m.store.List()
@@ -145,10 +142,10 @@ func registerUpdate(s *rpc.Server, m *Manager) {
 		}
 		var lent []Device
 		for _, d := range ds {
-			if d.Node == "" || d.Node == m.Self || !mayUpdate(c, d) || m.Machine == nil {
+			if d.Node == "" || d.Node == m.Self || !mayUpdate(c, d) || m.UpdateTo == nil {
 				continue
 			}
-			if v := m.Machine(d.Node); v != nil && v.UpdateTo != "" {
+			if m.UpdateTo(d.Node) != "" {
 				lent = append(lent, d)
 			}
 		}

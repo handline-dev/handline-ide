@@ -186,7 +186,7 @@ func (d *Daemon) wireDevices() {
 			}
 		}
 	}
-	d.dev.Update, d.dev.Machine, d.dev.Press, d.dev.Renamed = d.updateDevice, d.machineView, d.pressUpdate, d.nodesChanged
+	d.dev.Update, d.dev.UpdateTo, d.dev.Press, d.dev.Renamed = d.updateDevice, d.updateTo, d.pressUpdate, d.nodesChanged
 	d.dev.Switched = func(node string) {
 		d.personSwitched(node)
 		d.pauseChanged(true) // a machine switched On lets what no device On held go at once
@@ -232,7 +232,7 @@ func (d *Daemon) wireStream() {
 			d.load = &procload.Tracker{Home: cfg.Home, Log: func(s string) { cfg.Log("%s", s) }}
 		}
 		d.load.DB, d.load.Panes = db, d.agentPanes
-		d.load.Devices, d.load.Node = d.nodes.Devices, d.nodes.Self
+		d.load.Measured = func(at int64, pct float64, cores int) { d.nodes.Measured(d.nodes.Self, at, pct, cores) }
 		if d.load.SimulatorOf == nil {
 			d.load.SimulatorOf = func(start int64) string {
 				a, err := agentload.SimulatorOf(db, start)
@@ -330,6 +330,8 @@ func (d *Daemon) runLoops() {
 	}()
 	d.wg.Add(1)
 	go d.healthLoop()
+	d.wg.Add(1)
+	go d.looksLoop()
 	d.wg.Add(1)
 	go d.promptSweepLoop()
 	d.wg.Add(1)

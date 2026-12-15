@@ -1,0 +1,178 @@
+package placement
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/nodes"
+)
+
+// Blocker is one reason agents cannot start on a machine, beyond its switch and its link, which its row says itself: Kind is what the app
+// pairs with its fix, Text the reason in words and Detail what more is known of it.
+type Blocker struct {
+	Kind   string `json:"kind"`
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"`
+	// Vendor is the vendor whose login is missing, on a login only.
+	Vendor string `json:"vendor,omitempty"`
+	// Agents is each agent whose workspace is on the machine that it stops, by key; one with a session open is not stopped.
+	Agents []string `json:"agents"`
+	// All is that no agent of the team could start there if it were On: only then is turning it On of no use.
+	All bool `json:"all"`
+}
+
+// The kinds of Blocker besides nodes' own.
+const (
+	BlockCLI    = "cli"
+	BlockLoad   = "load"   // its CPU limit, which passes by itself
+	BlockMoving = "moving" // the agents' workspace is moving, which ends by itself
+	BlockPush   = "push"   // a repo its last push to failed: no start is stopped, its agents' work stays there
+)
+
+// Blockers is what stops the agents of team, by key, on node: the answer each one's start gets (unfit, full, Hold), read as if the machine
+// were On and linked. None for a runner not heard from yet.
+func (p *Placer) Blockers(node string, team []string) []Blocker {
+	b, _, heard := p.Reg.Heard(node)
+	if node != p.Reg.Self && (!heard || b.Version == "") {
+		return []Blocker{}
+	}
+	rows := &blockers{list: []Blocker{}}
+	open := p.withSession()
+	p.mu.Lock()
+	full := ""
+	if p.Reg.State(node).Up {
+		full = p.full(node)
+	}
+	p.mu.Unlock()
+	lacking := func(n need) nodes.Why { return p.lacking(node, n, b, heard) }
+	var needs []need
+	whys := map[string]nodes.Why{} // of the agents read so far, by key
+	for _, a := range team {
+		n, err := p.needOf(a)
+		if err != nil {
+			p.log("placement: %s: %v - it is left out of what stops %s", a, err, node)
+			continue
+		}
+		needs = append(needs, n)
+		if n.machine != node || open[n.agent] {
+			continue
+		}
+		p.mu.Lock()
+		moving := p.holds[n.workspace]
+		p.mu.Unlock()
+		why := lacking(n)
+		whys[n.agent] = why
+		switch {
+		case why.Text != "":
+			rows.add(why, n.agent)
+		case moving != "" && n.workspace != "":
+			rows.add(nodes.Why{Kind: BlockMoving, Text: moving}, n.agent)
+		case full != "":
+			rows.add(nodes.Why{Kind: BlockLoad, Text: full}, n.agent)
+		}
+	}
+	p.markAll(rows, node, needs, whys, lacking)
+	for _, f := range b.PushFailed {
+		rows.list = append(rows.list, Blocker{Kind: BlockPush, Text: "Can't push to " + f.Repo, Detail: f.Reason, Agents: []string{}})
+	}
+	slices.SortStableFunc(rows.list, func(a, b Blocker) int { return cmp.Compare(a.order(), b.order()) })
+	return rows.list
+}
+
+// markAll marks one row when none of needs could start on node: the one that stops the most of the agents whose workspace is there, else,
+// with none of them stopped, the one that would stop the most of the team, which is then added. whys is what was read already, by agent, and lacking
+// reads the rest.
+func (p *Placer) markAll(rows *blockers, node string, needs []need, whys map[string]nodes.Why, lacking func(need) nodes.Why) {
+	counts := map[nodes.Why]int{}
+	var all, here []nodes.Why
+	for _, n := range needs {
+		why, read := whys[n.agent]
+		if !read {
+			why = lacking(n)
+		}
+		if why.Text == "" {
+			return
+		}
+		counts[why]++
+		all = append(all, why)
+		if n.machine == node {
+			here = append(here, why)
+		}
+	}
+	if len(here) > 0 {
+		all = here
+	}
+	if len(all) == 0 {
+		return
+	}
+	rows.row(slices.MaxFunc(all, func(a, b nodes.Why) int { return cmp.Compare(counts[a], counts[b]) })).All = true
+}
+
+// order sorts what stops every agent first, then what a person must fix, then what passes by itself.
+func (b Blocker) order() int {
+	switch {
+	case b.All:
+		return 0
+	case b.Kind == BlockLoad || b.Kind == BlockMoving:
+		return 2
+	}
+	return 1
+}
+
+// blockers is the rows made so far, one for each reason.
+type blockers struct{ list []Blocker }
+
+func (r *blockers) add(why nodes.Why, agent string) {
+	b := r.row(why)
+	b.Agents = append(b.Agents, agent)
+}
+
+// row is why's row, made when there is none.
+func (r *blockers) row(why nodes.Why) *Blocker {
+	b := Blocker{Kind: why.Kind, Text: why.Text, Vendor: why.Vendor, Agents: []string{}}
+	switch why.Kind {
+	case BlockCLI, BlockMoving: // they begin with a name, which stays as it is typed
+	case nodes.WhyVersion:
+		b.Text, b.Detail = "Other version", sentence(why.Text)
+	case nodes.WhyAccount:
+		b.Text = "None of their accounts can start here"
+	default:
+		b.Text = sentence(why.Text)
+	}
+	for i := range r.list {
+		if r.list[i].Kind == b.Kind && r.list[i].Text == b.Text {
+			return &r.list[i]
+		}
+	}
+	r.list = append(r.list, b)
+	return &r.list[len(r.list)-1]
+}
+
+// sentence is why said of no machine by name: "it is at its CPU limit" is "At its CPU limit".
+func sentence(why string) string {
+	for _, lead := range []string{"it is ", "it "} {
+		if rest, ok := strings.CutPrefix(why, lead); ok {
+			why = rest
+			break
+		}
+	}
+	if why == "" {
+		return why
+	}
+	return strings.ToUpper(why[:1]) + why[1:]
+}
+
+// withSession is the agents with a session open, by key.
+func (p *Placer) withSession() map[string]bool {
+	out := map[string]bool{}
+	open, err := db.OpenSessions(p.DB)
+	if err != nil {
+		p.log("placement: which agents have a session could not be read: %v", err)
+	}
+	for _, s := range open {
+		out[s.Agent] = true
+	}
+	return out
+}

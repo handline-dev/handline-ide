@@ -184,3 +184,18 @@ func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T)
 	r.l.Ports.Devices = fakeDevices{"on": {seat: "box"}}
 	waits("its session on a runner not heard from yet", "", "")
 }
+
+// StartsOn takes this machine's logins as last looked at; a launch reads its own.
+func TestStartsOnTakesThisMachinesLoginsAsLastLookedAt(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	r.l.Ports.Accounts = loginsOf{in: map[string]bool{}}
+	seen := map[string]bool{"a": true}
+	r.l.Ports.OwnLogins = func() map[string]bool { return seen }
+	if !r.l.StartsOn(keys["shop"], "") || len(r.l.mayStartAccounts(keys["shop"])) != 0 {
+		t.Fatal("an account seen logged in starts no one, or a launch took it without reading its login")
+	}
+	seen = nil
+	if r.l.StartsOn(keys["shop"], "") {
+		t.Fatal("with none looked at, the logins were not read")
+	}
+}

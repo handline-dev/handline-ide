@@ -1,8 +1,8 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
-import { listed, MASTER_RELEASE, newestOf, updateEach } from '#src/deviceload.ts';
+import { loadOf, masterDevice, newestOf, updateEach } from '#src/deviceload.ts';
 import { FakeClusterUpdate } from '#src/clusterupdate.ts';
-import { lacksOn, MASTER_VERSION, type Lent } from '#src/nodelacks.ts';
+import { blockersOf, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
@@ -78,13 +78,13 @@ export class FakeAdmin {
   masterOn = true;
   /** daemon.status starts_held: the hold, else no machine On. */
   startsHeld = (): 'hold' | 'no_device_on' | null =>
-    this.paused ? 'hold' : this.masterOn || this.devices.some((d) => this.lent.has(d.id) && d.on === true) ? null : 'no_device_on';
+    this.paused ? 'hold' : this.masterOn || [...this.lent.values()].some((n) => n.on) ? null : 'no_device_on';
 
   /** daemon.pause on this machine (DaemonStatus.paused), null while new work runs. */
   paused: { since: Timestamp; until: null; machine: { id: string; name: string } } | null = null;
 
   /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
-  /** The agents whose workspace is on a node: the only ones its node.status row lists a lack for. */
+  /** The agents whose workspace is on a node: the only ones its node.status blockers name. */
   private agentsOn: (node: string) => string[];
   /** The cluster update an Update started. */
   readonly clusterUpdate: FakeClusterUpdate;
@@ -132,19 +132,19 @@ export class FakeAdmin {
   /** Each machine's CPU limit in percent (the cpu_limit_pct setting), by device id, the master's own ('d-master') included. */
   private cpuLimit = new Map<string, number>();
   cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
-  /** A seeded lent machine's node: its id and what its row says beyond the defaults, by device id. */
-  private lent = new Map<string, { node: string; row: Lent }>();
+  /** A seeded lent machine's node: its id, its switch and what its row says beyond the defaults, by device id. */
+  private lent = new Map<string, { node: string; on: boolean; row: Lent }>();
   /** A seed's cluster name. */
   rename = (name: string) => void (this.values.cluster_name = name);
   /** hello's and node.status's cluster: its name and machines, the master's own and every one that joined, On or Off. */
   cluster = (at: Timestamp) => ({ name: String(this.values.cluster_name), machines: 1 + this.lentNodes(at).length });
   /** node.status's rows of the machines that joined, On or Off: a device with a node. */
   lentNodes = (at: Timestamp): Record<string, unknown>[] =>
-    this.devices.flatMap((d) => {
+    this.devices.flatMap((d, i) => {
       const n = this.lent.get(d.id);
       if (!n) return [];
       const version = n.row.version ?? MASTER_VERSION;
-      const lacks = lacksOn({ device: d, row: n.row, auto: this.values.node_build_auto !== false, agents: this.agentsOn(n.node) });
+      const online = n.row.online !== false && d.connected;
       return [
         {
           id: n.node,
@@ -155,18 +155,19 @@ export class FakeAdmin {
           master_number: 1,
           master: false,
           self: false,
-          online: true,
-          on: d.on === true,
-          blockers: [],
+          on: n.on,
           device: d.id,
           cpu_limit_pct: this.cpuLimitOf(d.id),
-          cpu_hour_pct: d.on ? (({ Studio: 91 } as Record<string, number>)[d.name] ?? 12) : null,
-          mem_pct: d.on && n.row.online !== false && d.connected !== false ? 46 : null,
+          cpu_hour_pct: n.on ? (({ Studio: 91 } as Record<string, number>)[d.name] ?? 12) : null,
           battery: null,
+          app: null,
+          ...loadOf(i + 1, { online }),
           ...n.row,
+          online,
+          blockers: blockersOf(n.row, { auto: this.values.node_build_auto !== false, agents: this.agentsOn(n.node) }),
           move_offer: this.values.move_offer === true && n.row.move_offer === true,
           version,
-          lacks,
+          update_to: version === MASTER_VERSION ? null : MASTER_VERSION,
           updating: this.clusterUpdate.updating(n.node),
           update_pct: this.clusterUpdate.updatePct(n.node),
         },
@@ -185,9 +186,8 @@ export class FakeAdmin {
       push: false,
       kind: d.kind,
       person: OWNER,
-      on: d.on,
     });
-    this.lent.set(d.id, { node: `n-${d.id}`, row: d.lent ?? {} });
+    this.lent.set(d.id, { node: `n-${d.id}`, on: d.on, row: d.lent ?? {} });
   }
   /** A device that just redeemed a code. */
   join = (d: Device) => void this.devices.push(d);
@@ -265,10 +265,8 @@ export class FakeAdmin {
           cursor: 2,
           gap: false,
         };
-      case 'devices.list': {
-        const lent = this.lentNodes(this.now());
-        return { devices: listed(this.devices, newestOf(lent)) };
-      }
+      case 'devices.list':
+        return { devices: [masterDevice(this.now()), ...this.devices] };
       case 'answer.add':
         this.add(p);
         return accepted('Added.');
@@ -292,10 +290,10 @@ export class FakeAdmin {
   setNode({ node, key, value }: { node: string; key: string; value: unknown }, accepted: Accepted): { id: string; reply: unknown } {
     const id = node === '' || node === 'm-fake' ? 'd-master' : [...this.lent].find(([, n]) => n.node === node)?.[0];
     if (!id) throw new Failure('not_found', `no such device: ${node}`, { what: 'device' });
-    const dev = this.devices.find((d) => d.id === id);
+    const lent = this.lent.get(id);
     if (key === 'on') {
       const on = value !== false;
-      if (dev) Object.assign(dev, { on });
+      if (lent) lent.on = on;
       else this.masterOn = on;
       return { id, reply: accepted(on ? 'Switched On.' : 'Switched Off.') };
     }
@@ -314,7 +312,7 @@ export class FakeAdmin {
         lent: this.lent,
         pairing: this.pairing,
         accepted,
-        update: (n) => this.clusterUpdate.start(n, newestOf(this.lentNodes(this.now())) || MASTER_RELEASE),
+        update: (n) => this.clusterUpdate.start(n, newestOf(this.lentNodes(this.now())) || MASTER_VERSION),
       },
       method,
       p,

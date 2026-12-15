@@ -1,7 +1,7 @@
 // The fake daemon's device writes: update, make master, rename and revoke, on the devices and lent machines the admin surface keeps.
 import type { Device } from '@handline/contract';
 import { Failure, badRequest, refused } from '#src/errors.ts';
-import type { Lent } from '#src/nodelacks.ts';
+import type { Lent } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
 import type { FakePairing } from '#src/pairing.ts';
 
@@ -55,6 +55,7 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
     case 'device.revoke':
       if (!host.devices.some((d) => d.id === p.device)) throw badRequest('no such device', 'device');
       host.pairing.forget(p.device);
+      host.lent.delete(String(p.device));
       host.devices.splice(
         host.devices.findIndex((d) => d.id === p.device),
         1,

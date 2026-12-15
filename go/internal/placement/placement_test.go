@@ -26,6 +26,19 @@ func start(p *Placer, agent string) string {
 	return node
 }
 
+// lacks is why agent's machine cannot take its session now.
+func lacks(t *testing.T, p *Placer, agent string) string {
+	t.Helper()
+	n, err := p.needOf(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	why, _ := p.lacksBut(agent, n)
+	return why
+}
+
 // heard is a runner's heartbeat: its CPU busy, its free memory of 16 GB and its sessions (each using agentCPU of the CPU and 1 GB).
 type heard struct {
 	cpu, agentCPU float64
@@ -68,8 +81,11 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 	}
 	hear("r1", heard{cpu: 10})
 	here := &Room{Cores: 4, CPU: 20, RAMFree: 8 * gb, RAMTotal: 16 * gb}
-	p := &Placer{DB: d, Reg: reg,
-		Here: func() (Room, error) { return *here, nil }}
+	reg.Own = func() runner.Beat {
+		return runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"claude"}}, Load: runner.Load{Cores: here.Cores, CPU: &here.CPU, AgentsCPU: &here.AgentsCPU,
+			AgentsRSS: here.AgentsRSS, RAMFree: here.RAMFree, RAMTotal: here.RAMTotal}}
+	}
+	p := &Placer{DB: d, Reg: reg}
 	return p, here, hear
 }
 
@@ -158,11 +174,8 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	hear("r1", heard{cpu: 30})
 	working(t, p, "r1")
 	busy("MacBook Air is at its CPU limit")
-	if why := p.Lacks("bob", "r1"); why != "MacBook Air is at its CPU limit" {
+	if why := lacks(t, p, "bob"); why != "MacBook Air is at its CPU limit" {
 		t.Fatalf("r1's row: %q", why)
-	}
-	if why := p.Lacks("bob", "m0"); why != "" {
-		t.Fatalf("the master is not bob's machine: %q", why)
 	}
 
 	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'r1:%1')")
@@ -227,14 +240,14 @@ func TestAPickCountsAsAnAverageSessionOrOneCore(t *testing.T) {
 	if got, _ := p.Where("bob"); got != "r1" {
 		t.Fatalf("bob went to %q", got)
 	}
-	if why := p.Lacks("ann", "r1"); why != "" {
+	if why := lacks(t, p, "ann"); why != "" {
 		t.Fatalf("r1 at 45%% with bob's pick: %q", why)
 	}
 	if got, _ := p.Where("ann"); got != "r1" {
 		t.Fatalf("ann went to %q", got)
 	}
 	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(3, 1, 'cat', 'p1', 1)")
-	if why := p.Lacks("cat", "r1"); why != "MacBook Air is at its CPU limit" {
+	if why := lacks(t, p, "cat"); why != "MacBook Air is at its CPU limit" {
 		t.Fatalf("r1 at 60%% with both picks: %q", why)
 	}
 }
@@ -245,7 +258,7 @@ func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
 	p.Reg.StartsOn = func(agent, n string) bool { return false }
-	if why := p.Lacks("bob", "r1"); why != "MacBook Air: none of its accounts can start there" {
+	if why := lacks(t, p, "bob"); why != "MacBook Air: none of its accounts can start there" {
 		t.Fatalf("no account: %q", why)
 	}
 	p.Reg.StartsOn = nil

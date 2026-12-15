@@ -53,9 +53,12 @@ master.
    message to it waits too (section 7). The hold keeps each machine's switch;
    `daemon.resume` while no machine is On also switches one On: the caller's, or the master's own from a phone or a
    browser.
-4. **What stops a machine:** `node.status` lists every machine, On or Off, and under each what stops it taking work
-   (`blockers`, from its newest heartbeat): no Claude login there, an agent CLI
-   the team runs that is not installed, another Handline version than the master's.
+4. **What stops a machine:** `node.status` lists every machine, On or Off, with its load, agents and version from its
+   newest heartbeat, the master's own as any other's; `devices.list` keeps only what was paired. `blockers` is the answer
+   placement gives each agent whose workspace is there, one row a reason with the agents it stops: no login of their
+   vendor, their CLI not installed, another Handline version than the master's, none of their accounts able to start, the
+   CPU limit, a move under way; and a repo whose last push failed. A machine is refused On only by a row that stops every
+   agent of the team (`all`).
 5. **Accounts:** a runner uses the accounts logged in on it; the master's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count. A Claude login is known by its email; a Codex
    login's is not read, so the app logs each account in to a folder of its own there, and one made on the machine by hand

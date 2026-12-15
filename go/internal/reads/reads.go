@@ -62,30 +62,14 @@ type Env struct {
 	LoadSeries func(from int64) (map[string][]procload.Point, error)
 	// Machine is the latest measure of the machine alone (procload.Tracker.LatestMachine), for whether new starts are held; nil says none.
 	Machine func() *sysres.Machine
-	// NodeOnline is whether a machine of this master is online (nodes.Registry.Online); nil has only the master's own online.
-	NodeOnline func(node string) bool
+	// Node is what node.status says of a machine beyond its row on the board, the master's own as any other's; nil knows nothing of any.
+	Node func(node string) NodeFacts
 	// NodeCopy is how far a runner's copy of the board is (nodes.Registry.CopyOf), nil for one that keeps none; nil shows none.
 	NodeCopy func(node string) any
-	// NodeHeard is a runner's newest heartbeat's battery and Handline version (nodes.Registry.Heard); ok false before its first since the
-	// master started, and nil shows none.
-	NodeHeard func(node string) (battery bool, version string, ok bool)
-	// NodeBusy is a machine's busy share over the last hour, in percent of the whole machine; ok false when nothing was read in it.
-	NodeBusy func(node string) (pct float64, ok bool)
-	// NodeFullMinutes is how many minutes of the last hour a machine was at or over pct busy, in percent of the whole machine.
-	NodeFullMinutes func(node string, pct float64) int
 	// MoveOffer is whether the Move offer is on (the move_offer setting).
 	MoveOffer func() bool
-	// NodeMem is an online machine's memory in use now, in percent; nil when offline or not measured, and nil shows none.
-	NodeMem func(node string) *int
-	// NodeUpdating is whether a cluster update under way waits for a machine; nil says none does.
-	NodeUpdating func(node string) bool
-	// NodeUpdatePct is how much of a machine's update download is done, 0 to 100, as its Mac app tells it; nil when it told none.
-	NodeUpdatePct func(node string) *int
 	// ClusterUpdate is node.status's update: the cluster update under way or the last that gave up, nil for none; nil shows none.
 	ClusterUpdate func() any
-	// NodeApp is the Mac app around a runner (a cluster engine's), as its newest heartbeat says (version, and ready when a newer one is
-	// downloaded), nil for none; nil shows none.
-	NodeApp func(node string) any
 	// NodeNewest is the newest Handline version known in the cluster when newer than the master's build, "" otherwise; nil knows none.
 	NodeNewest func() string
 	// MacApps is a device's Mac app as it reported itself (the update channel it uses and its build's own), false when none is open
@@ -93,8 +77,8 @@ type Env struct {
 	MacApps func(node string) (settingsreg.MacApp, bool)
 	// NodeLoggedIn is, by account, the runners whose newest heartbeat names it logged in (nodes.Registry.LoggedIn); nil names none.
 	NodeLoggedIn func() map[string][]string
-	// NodeBlockers is what stops a machine taking work (nodes.Registry.Blockers), given the agent CLIs the roster runs; nil shows none.
-	NodeBlockers func(node string, clis []string) any
+	// NodeBlockers is what stops each of the team's agents on a machine (placement.Placer.Blockers); nil shows none.
+	NodeBlockers func(node string, team []string) any
 	// MachineBusy is why this machine holds new starts at its CPU limit now (placement.Placer.Busy), "" when it does not; nil holds none.
 	MachineBusy func() string
 	// Tools is the tools (vendors) agent may move to, each with an account it may run on (lifecycle.Launcher.UsableTools); nil offers
@@ -102,8 +86,6 @@ type Env struct {
 	Tools func(agent string) []string
 	// AgentMachine is the node id of the machine agent's sessions open on (placement.Placer.Machine); nil names none.
 	AgentMachine func(agent string) string
-	// NodeLacks is why an agent cannot start on a machine now (placement.Placer.Lacks), "" when it can; nil shows none.
-	NodeLacks func(agent, node string) string
 	// Headless is whether agent's terminal runs its session under a Chat holder now (term.Term.Headless), for AgentView.session_mode_now;
 	// nil leaves that field out.
 	Headless func(agent, handle string) bool

@@ -2,7 +2,7 @@
 // waits for has come back on the master's build.
 import type { Timestamp } from '@handline/contract';
 import { refused } from '#src/errors.ts';
-import { MASTER_NODE, MASTER_VERSION, type Lent } from '#src/nodelacks.ts';
+import { MASTER_NODE, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 
 type Update = { to: string; started: Timestamp; ended: boolean; failed: { node: string; name: string; reason: string }[] };
 

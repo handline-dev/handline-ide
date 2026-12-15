@@ -149,8 +149,8 @@ function MachineRow({
   settings: () => void;
 }) {
   const Icon = KIND_ICON[r.kind ?? 'mac'];
-  const l = r.load;
-  const live = r.state === 'on' && (l?.online ?? false);
+  const n = r.node;
+  const live = r.state === 'on';
   const dash = <span className="text-muted">—</span>;
   return (
     <div className="flex items-center border-b border-border">
@@ -175,10 +175,10 @@ function MachineRow({
           </span>
         </span>
         <span className={`w-32 shrink-0 whitespace-nowrap tabular-nums text-fg ${can || here ? '' : 'opacity-50'}`}>
-          {live && l?.agents ? `${l.agents.working} working / ${l.agents.total}` : dash}
+          {live && n?.agents ? `${n.agents.working} working / ${n.agents.total}` : dash}
         </span>
-        <span className="w-24 shrink-0">{live && l?.cpu != null ? <Bar pct={l.cpu} label="CPU" /> : dash}</span>
-        <span className="w-24 shrink-0">{live && l?.mem != null ? <Bar pct={l.mem} label="Memory" /> : dash}</span>
+        <span className="w-24 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
+        <span className="w-24 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
         <span className="flex w-12 shrink-0 justify-end pr-1">
           <Check size={16} className={`text-accent ${on ? '' : 'invisible'}`} aria-hidden />
         </span>

@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -9,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -101,13 +101,6 @@ func (a *appShell) readyVersion() string {
 	return a.ready
 }
 
-// downloadPct is how much of the app's update download is done, 0 to 100; nil while it downloads none or no app is open.
-func (a *appShell) downloadPct() *int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.progress
-}
-
 // equalPct is whether two percents an app told are the same, none included.
 func equalPct(a, b *int) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
@@ -119,16 +112,14 @@ func pctOf(f float64) *int {
 	return &p
 }
 
-// updatePct is node.status's update_pct of node: how much of its update download is done, as its Mac app tells it, the master's own
-// through app.state, a lent one's through its newest heartbeat; nil when its app told none.
-func (d *Daemon) updatePct(node string) *int {
-	if node == d.nodes.Self {
-		return d.app.downloadPct()
+// beat is the app as the master's own heartbeat says it, nil when none is open.
+func (a *appShell) beat() *runner.App {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.conn == nil {
+		return nil
 	}
-	if b, _, ok := d.nodes.Heard(node); ok && b.App != nil && b.App.Progress != nil {
-		return pctOf(float64(*b.App.Progress))
-	}
-	return nil
+	return &runner.App{Version: a.version, Ready: a.ready, Channel: a.channel, Own: a.own, Progress: a.progress}
 }
 
 // macApp is the channel the app uses and its build's own; false when no app is open.
@@ -270,79 +261,4 @@ func (d *Daemon) setNode(node, person string, on *bool, cpuLimit *int64, actor m
 		return rpc.NotFoundError("no device lends machine " + node)
 	}
 	return d.dev.SetMachine(node, person, devices.NodeSet{On: on, CPULimit: cpuLimit}, actor, d.hub.Emit)
-}
-
-// nodeMem is a machine's memory in use in percent: the master's from its own sampler, a lent one's from its newest heartbeat; nil when
-// not measured.
-func (d *Daemon) nodeMem(node string) *int {
-	if node == d.nodes.Self {
-		if d.load == nil {
-			return nil
-		}
-		if m := d.load.LatestMachine(); m != nil {
-			return devices.Percent(float64(m.RAMTotal-m.RAMFree), float64(m.RAMTotal))
-		}
-		return nil
-	}
-	if b, _, ok := d.nodes.Heard(node); ok {
-		return devices.Percent(float64(b.Load.RAMTotal-b.Load.RAMFree), float64(b.Load.RAMTotal))
-	}
-	return nil
-}
-
-// machineAgents fills v's agents from query's rows (agent, working): their keys, how many, and how many work.
-func machineAgents(db *sql.DB, v *devices.Machine, query string, args ...any) error {
-	rows, err := db.QueryContext(context.Background(), query, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var agent string
-		var working bool
-		if err := rows.Scan(&agent, &working); err != nil {
-			return err
-		}
-		v.Keys = append(v.Keys, agent)
-		v.Agents++
-		if working {
-			v.Working++
-		}
-	}
-	return rows.Err()
-}
-
-// machineView is a machine's row on the Cluster page: the master's from its own sampler and app, a lent one's from its newest heartbeat.
-func (d *Daemon) machineView(node string) *devices.Machine {
-	v := &devices.Machine{Online: d.nodes.State(node).Up}
-	var err error
-	if node == d.nodes.Self {
-		v.Version, v.UpdateTo = d.nodes.Version, d.newestVersion()
-		if d.load != nil {
-			if cpu, _, ok := d.load.Busy(); ok {
-				v.CPU = devices.Percent(cpu, 100)
-			}
-			if m := d.load.LatestMachine(); m != nil {
-				v.Cores, v.RAMTotal = m.Cores, m.RAMTotal
-			}
-		}
-		v.Mem = d.nodeMem(node)
-		err = machineAgents(d.db, v, `SELECT agent, state = 'RUNNING' FROM agent_state
-			WHERE terminal IS NOT NULL AND terminal != '' AND instr(terminal, ':') = 0 AND COALESCE(closed_at, 0) = 0 ORDER BY agent`)
-	} else {
-		if b, _, ok := d.nodes.Heard(node); ok {
-			v.Version, v.UpdateTo = b.Version, d.nodes.UpdateTo(b)
-			if b.Load.CPU != nil {
-				v.CPU = devices.Percent(*b.Load.CPU, 100)
-			}
-			v.Cores, v.RAMTotal = b.Load.Cores, b.Load.RAMTotal
-		}
-		v.Mem = d.nodeMem(node)
-		err = machineAgents(d.db, v, `SELECT s.agent, COALESCE(a.state = 'RUNNING' AND COALESCE(a.closed_at, 0) = 0, 0) FROM node_sessions s
-			LEFT JOIN agent_state a ON a.agent = s.agent WHERE s.node = ? ORDER BY s.agent`, node)
-	}
-	if err != nil {
-		d.cfg.Log("devices: the agents on %s were not counted: %v", node, err)
-	}
-	return v
 }

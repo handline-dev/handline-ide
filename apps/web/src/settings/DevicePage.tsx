@@ -1,6 +1,6 @@
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
-import { useNameOf, useServes } from '@handline/app-data';
-import { BatteryMedium, Ellipsis, Pencil, Plug, TriangleAlert } from 'lucide-react';
+import { useServes } from '@handline/app-data';
+import { BatteryMedium, Ellipsis, Pencil, Plug } from 'lucide-react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
 import { DeviceResources } from '#src/settings/DeviceResources.tsx';
@@ -8,7 +8,6 @@ import { MachineSections } from '#src/settings/MachineSections.tsx';
 import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
-import { Block } from '#src/settings/Meter.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -19,13 +18,12 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 
 type Devices = ReturnType<typeof useDevices>;
 
-/** A lent machine's load and agents, and those that cannot start there. */
+/** A lent machine's load and agents. */
 function LentSections({ row }: { row: DeviceRow }) {
-  const nameOf = useNameOf();
   const battery = row.node?.online ? row.node.battery : null;
   return (
     <>
-      <DeviceResources load={row.load} />
+      <DeviceResources node={row.node} />
       {typeof battery === 'boolean' && (
         <p className="flex items-center gap-2 text-xs text-muted">
           {battery ? <BatteryMedium size={14} /> : <Plug size={14} />}
@@ -33,17 +31,6 @@ function LentSections({ row }: { row: DeviceRow }) {
         </p>
       )}
       <DeviceAgents row={row} />
-      {row.lacks.length > 0 && (
-        <Block title="Cannot start here now">
-          {row.lacks.map((l) => (
-            <div key={l.agent} className="flex items-center gap-2 text-sm">
-              <TriangleAlert size={14} className="text-warning" />
-              <span>{nameOf(l.agent)}</span>
-              <span className="text-muted">{l.why}</span>
-            </div>
-          ))}
-        </Block>
-      )}
     </>
   );
 }
