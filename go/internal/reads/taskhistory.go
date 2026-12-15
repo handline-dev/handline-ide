@@ -62,64 +62,19 @@ func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 	state := ""
 	for _, ev := range events {
 		p, kind := decodeObject(ev.str("payload")), ev.str("kind")
-		add := func(field, was, now string) map[string]any {
-			r := map[string]any{"at": ts(ev["ts"]), "by": ev.str("agent"), "field": field, "was": was, "now": now}
+		add := func(r map[string]any) map[string]any {
+			r["at"], r["by"] = ts(ev["ts"]), ev.str("agent")
 			rows = append(rows, r)
 			return r
 		}
-		note := func(r map[string]any, key string) {
-			if s := text(p[key]); s != "" {
-				r["note"] = s
-			}
-		}
-		switch kind {
-		case "task_new":
-			add("title", "", title)
-			add("assignee", "", text(p["owner"]))
-			tagRows(add, p["tags"], nil)
-			if lines, ok := p["lines"].([]any); ok {
-				for i, l := range lines {
-					add("line", "", fmt.Sprintf("%d. %s", i+1, text(l)))
-				}
-			}
-			if c := text(p["covers"]); c != "" {
-				add("covers", "", c)
-			}
-		case "task_begin":
-			add("title", "", title)
-			add("assignee", "", ev.str("agent"))
-		case "edit_task":
-			for _, f := range editFields {
-				if c, ok := p[f[0]].(map[string]any); ok {
-					add(f[1], text(c["old"]), text(c["new"]))
-				}
-			}
-			if c, ok := p["request"].(map[string]any); ok {
-				add("request", taskRef(c["old"]), taskRef(c["new"]))
-			}
-			if c, ok := p["tags"].(map[string]any); ok {
-				tagRows(add, c["add"], c["remove"])
-			}
-			lineRows(add, p["lines"])
-			if c, ok := p["covers"].(map[string]any); ok {
-				add("covers", text(c["old"]), text(c["new"]))
-			}
-		case "task_handoff":
-			note(add("assignee", text(p["from"]), text(p["to"])), "note")
-		case "block_task":
-			add("blocked_by", "", fmt.Sprintf("T%d", int64(seconds(p["blocks_on"]))))
-		case "unblock_task":
-			add("blocked_by", fmt.Sprintf("T%d", int64(seconds(p["blocks_on"]))), "")
-		case "merge_task":
-			add("merged_into", "", fmt.Sprintf("T%d", int64(seconds(p["into"]))))
-		case "comment_add", "comment_edit", "comment_delete":
-			add("comment", text(p["was"]), text(p["now"]))["comment"] = int64(seconds(p["comment"]))
+		for _, r := range fieldRows(kind, ev.str("agent"), p, title) {
+			add(r)
 		}
 		now, ok := historyState(kind, p)
 		if ok {
-			r := add("state", state, now)
+			r := add(map[string]any{"field": "state", "was": state, "now": now})
 			for _, key := range []string{"done", "report", "reason", "note"} {
-				note(r, key)
+				noteRow(r, p, key)
 			}
 			if w, ok := p["withdrew"].([]any); ok && len(w) > 0 { // the requests a lead's or the founder's discard closed with it
 				r["withdrew"] = w
@@ -132,6 +87,68 @@ func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 		out[len(rows)-1-i] = r
 	}
 	return map[string]any{"task": *tid, "rows": out}, nil
+}
+
+// fieldRows are the rows of task.history one event by who makes, but for its time, its author and its state row: each field changed, what it
+// was and what it is now. title is the title the task was opened with.
+func fieldRows(kind, who string, p map[string]any, title string) []map[string]any {
+	var rows []map[string]any
+	add := func(field, was, now string) map[string]any {
+		r := map[string]any{"field": field, "was": was, "now": now}
+		rows = append(rows, r)
+		return r
+	}
+	switch kind {
+	case "task_new":
+		add("title", "", title)
+		add("assignee", "", text(p["owner"]))
+		tagRows(add, p["tags"], nil)
+		if lines, ok := p["lines"].([]any); ok {
+			for i, l := range lines {
+				add("line", "", fmt.Sprintf("%d. %s", i+1, text(l)))
+			}
+		}
+		if c := text(p["covers"]); c != "" {
+			add("covers", "", c)
+		}
+	case "task_begin":
+		add("title", "", title)
+		add("assignee", "", who)
+	case "edit_task":
+		for _, f := range editFields {
+			if c, ok := p[f[0]].(map[string]any); ok {
+				add(f[1], text(c["old"]), text(c["new"]))
+			}
+		}
+		if c, ok := p["request"].(map[string]any); ok {
+			add("request", taskRef(c["old"]), taskRef(c["new"]))
+		}
+		if c, ok := p["tags"].(map[string]any); ok {
+			tagRows(add, c["add"], c["remove"])
+		}
+		lineRows(add, p["lines"])
+		if c, ok := p["covers"].(map[string]any); ok {
+			add("covers", text(c["old"]), text(c["new"]))
+		}
+	case "task_handoff":
+		noteRow(add("assignee", text(p["from"]), text(p["to"])), p, "note")
+	case "block_task":
+		add("blocked_by", "", fmt.Sprintf("T%d", int64(seconds(p["blocks_on"]))))
+	case "unblock_task":
+		add("blocked_by", fmt.Sprintf("T%d", int64(seconds(p["blocks_on"]))), "")
+	case "merge_task":
+		add("merged_into", "", fmt.Sprintf("T%d", int64(seconds(p["into"]))))
+	case "comment_add", "comment_edit", "comment_delete":
+		add("comment", text(p["was"]), text(p["now"]))["comment"] = int64(seconds(p["comment"]))
+	}
+	return rows
+}
+
+// noteRow gives a history row the text the event keeps under key, when it has one.
+func noteRow(r, p map[string]any, key string) {
+	if s := text(p[key]); s != "" {
+		r["note"] = s
+	}
 }
 
 // tagRows adds a tag row for each tag added (was empty) and each removed (now empty).

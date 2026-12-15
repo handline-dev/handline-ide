@@ -31,7 +31,7 @@ test("a member's chat.locate carries the transcript, and the transcript events r
   const id = daemon.chat.seed(agent, { body: 'here', from: 'human', to: agent, at: '2026-10-01T00:00:10.000Z' });
   daemon.chat.seedItem(agent, { kind: 'reply', text: 'after', at: '2026-10-01T00:00:20.000Z' });
   const request = daemon.chat.find(id).ref!;
-  assert.equal((await member.call('chat.locate', { request })).transcript.length, 1);
+  assert.equal((await member.call('chat.locate', { request })).transcript.length, 2);
 
   const seen: Event[] = [];
   member.onEvent((e) => seen.push(e));

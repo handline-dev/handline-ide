@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -312,6 +313,9 @@ func (c *chat) messageOf(r row, f *msgFacts) map[string]any {
 		"parent": r.intOrNil("parent_id"), "kind": orEmpty(r["kind"]), "tasks": tasks}
 	if r["quote"] != nil {
 		m["quote"] = r.str("quote")
+	}
+	if words := f.parents[r.i("id")]; words != "" {
+		m["parent_text"] = words
 	}
 	if len(actions) > 0 {
 		m["actions"] = actions
@@ -638,7 +642,7 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit, err := limitOr(params, maxLimit, defaultLimit)
+	limit, err := limitOr(params, maxLimit, pageParts)
 	if err != nil {
 		return nil, err
 	}
@@ -676,23 +680,22 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	chatAgent := found.agent
 	ch := &chat{e: e, agent: isAgent(c), viewer: requestref.Viewer(c)}
-	back0 := found.request + 1
-	back, older, err := ch.page(chatAgent, &back0, nil, limit/2+1)
+	ps, err := ch.partsOf(chatAgent, nil, 0)
 	if err != nil {
 		return nil, err
 	}
-	ahead, newer, err := ch.after(chatAgent, found.request, limit-len(back))
+	at := ps.ofMessage(r.i("ts"), found.request)
+	lo := ps.take(at, older, (limit+1)/2, pageSteps/2)
+	hi := ps.take(at+1, newer, limit/2, pageSteps/2)
+	page, items, _, err := ch.lines(ps, lo, hi)
 	if err != nil {
 		return nil, err
 	}
-	all := append(append([]row{}, back...), ahead...)
-	for i, j := 0, len(all)-1; i < j; i, j = i+1, j-1 {
-		all[i], all[j] = all[j], all[i]
-	}
-	page, err := ch.messagesOf(all)
+	tasks, err := e.tasksNamed(c, page, items)
 	if err != nil {
 		return nil, err
 	}
+	slices.Reverse(page) // newest first
 	var message any
 	for _, m := range page {
 		if m.(map[string]any)["id"] == found.request {
@@ -700,67 +703,8 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 			break
 		}
 	}
-	// The transcript of the same stretch of time, so the client draws the window with no second call: from the second of the oldest message
-	// to the end of that of the newest, or on to now when nothing is newer.
-	from, to := all[len(all)-1].i("ts")*1_000_000, int64(0)
-	if newer {
-		to = (all[0].i("ts") + 1) * 1_000_000
-	}
-	items, cutOlder, cutNewer := []any{}, false, false
-	var refused *rpc.Error
-	switch err := requestref.SessionRefusal(e.DB, ch.viewer, chatAgent); {
-	case errors.As(err, &refused): // another person's: the messages without the transcript
-	case err != nil:
-		return nil, err
-	default:
-		if items, cutOlder, cutNewer, err = e.transcriptSpan(chatAgent, from, to, r.i("ts")*1_000_000); err != nil {
-			return nil, err
-		}
-	}
-	return map[string]any{"agent": chatAgent, "message": message, "messages": page, "more_older": older, "more_newer": newer,
-		"transcript": items, "transcript_more_older": cutOlder, "transcript_more_newer": cutNewer}, nil
-}
-
-// transcriptSpan are agent's transcript items with ids from from up to to (0: no end), oldest first: up to maxLimit, kept around at.
-// cutOlder and cutNewer are whether the span has more at that end, for chat.transcript before and since to go on from.
-func (e *Env) transcriptSpan(agent string, from, to, at int64) (items []any, cutOlder, cutNewer bool, err error) {
-	// The tool calls are read from at both ways, a page each; where a page is full, what lies past its last call is not read, so the span
-	// ends there and says it was cut.
-	older, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{Before: at, Limit: maxLimit + 1})
-	if err != nil {
-		return nil, false, false, err
-	}
-	newer, err := transcript.Tools(e.DB, agent, transcript.ToolWindow{Since: at, Limit: maxLimit + 1})
-	if err != nil {
-		return nil, false, false, err
-	}
-	if len(older) > maxLimit && older[0].ID > from {
-		from, cutOlder = older[0].ID, true
-	}
-	if len(newer) > maxLimit && (to == 0 || newer[len(newer)-1].ID < to) {
-		to, cutNewer = newer[len(newer)-1].ID+1, true
-	}
-	all, err := e.transcriptItems(agent, append(older, newer...))
-	if err != nil {
-		return nil, false, false, err
-	}
-	var span []map[string]any
-	for _, it := range all {
-		if id := it["id"].(int64); id >= from && (to == 0 || id < to) {
-			span = append(span, it)
-		}
-	}
-	if len(span) > maxLimit {
-		mid := sort.Search(len(span), func(i int) bool { return span[i]["id"].(int64) >= at })
-		lo := max(0, min(mid-maxLimit/2, len(span)-maxLimit))
-		cutOlder, cutNewer = cutOlder || lo > 0, cutNewer || lo+maxLimit < len(span)
-		span = span[lo : lo+maxLimit]
-	}
-	items = make([]any, len(span))
-	for i, it := range span {
-		items[i] = it
-	}
-	return items, cutOlder, cutNewer, nil
+	return map[string]any{"agent": chatAgent, "message": message, "messages": page, "more_older": lo > 0, "more_newer": hi < len(ps.at)-1,
+		"transcript": items, "transcript_more_older": false, "transcript_more_newer": false, "tasks": tasks}, nil
 }
 
 func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
@@ -948,6 +892,11 @@ func commentCardOf(ev row) (item map[string]any, agent string, ok bool) {
 	if !isInt {
 		return nil, "", false
 	}
+	return commentItem(ev, tid, comment, kind, words), agent, true
+}
+
+// commentItem is the task_comment item of event ev on task tid: comment 0 is none; words are its text when the comment is gone.
+func commentItem(ev row, tid, comment int64, kind, words string) map[string]any {
 	if ev.set("comment_body") {
 		words = ev.str("comment_body")
 	}
@@ -956,7 +905,7 @@ func commentCardOf(ev row) (item map[string]any, agent string, ok bool) {
 		commentID = comment
 	}
 	return map[string]any{"id": itemID(ev.i("ts"), itemTask, ev.i("id")), "at": ts(ev["ts"]), "kind": "task_comment",
-		"task_comment": map[string]any{"task": tid, "comment": commentID, "kind": kind, "who": ev.str("agent"), "text": textsafe.Text(words)}}, agent, true
+		"task_comment": map[string]any{"task": tid, "comment": commentID, "kind": kind, "who": ev.str("agent"), "text": textsafe.Text(words)}}
 }
 
 // taskItemOf is one task event of the events table as a transcript item and the task it names; false when the chat does not show it. A
@@ -964,7 +913,6 @@ func commentCardOf(ev row) (item map[string]any, agent string, ok bool) {
 func taskItemOf(ev row) (item map[string]any, task int64, ok bool) {
 	event, known := transcriptEvents[ev.str("kind")]
 	p := decodeObject(ev.str("payload"))
-	id := itemID(ev.i("ts"), itemTask, ev.i("id"))
 	if ev.str("kind") == batchKind {
 		var tasks []any
 		list, _ := p["tasks"].([]any)
@@ -973,13 +921,18 @@ func taskItemOf(ev row) (item map[string]any, task int64, ok bool) {
 			tid, _ := rpc.AsInt(t["task_id"])
 			tasks = append(tasks, map[string]any{"task": tid, "title": text(t["title"]), "reason": text(t["reason"])})
 		}
-		return map[string]any{"id": id, "at": ts(ev["ts"]), "kind": "task_batch",
+		return map[string]any{"id": itemID(ev.i("ts"), itemTask, ev.i("id")), "at": ts(ev["ts"]), "kind": "task_batch",
 			"task_batch": map[string]any{"batch": text(p["batch"]), "who": ev.str("agent"), "tasks": tasks}}, 0, true
 	}
 	tid, isInt := rpc.AsInt(p["task_id"])
 	if !known || !isInt {
 		return nil, 0, false
 	}
+	return taskEventItem(ev, event, tid, p), tid, true
+}
+
+// taskEventItem is the task_event item of event ev, with payload p, on task tid.
+func taskEventItem(ev row, event string, tid int64, p map[string]any) map[string]any {
 	var evidence any
 	if event == "done" {
 		evidence = p["done"]
@@ -993,7 +946,7 @@ func taskItemOf(ev row) (item map[string]any, task int64, ok bool) {
 	if event == "unblocked" {
 		body["closed_task"], _ = rpc.AsInt(p["closed_task"])
 	}
-	return map[string]any{"id": id, "at": ts(ev["ts"]), "kind": "task_event", "task_event": body}, tid, true
+	return map[string]any{"id": itemID(ev.i("ts"), itemTask, ev.i("id")), "at": ts(ev["ts"]), "kind": "task_event", "task_event": body}
 }
 
 // inBatchCard is whether a task event is already on the batch card agent's chat shows: a discard of a batch agent made.

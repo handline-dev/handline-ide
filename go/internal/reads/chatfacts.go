@@ -13,9 +13,10 @@ import (
 // msgFacts is what a page's messages show beyond their own rows, each read once for the whole page, so a longer page runs no more
 // statements.
 type msgFacts struct {
-	sends       map[string]row  // the send operation of a message, by its id (sendID)
-	tasks       map[int64]row   // a linked task, by id
-	requestTask map[int64]int64 // the first task opened from a message
+	sends       map[string]row   // the send operation of a message, by its id (sendID)
+	tasks       map[int64]row    // a linked task, by id
+	requestTask map[int64]int64  // the first task opened from a message
+	parents     map[int64]string // the first words of the message a message answers, by the answer's id
 	reasons     map[int64]string
 	runs        map[int64][]cmdruns.Run
 	kept        attachments.Kept
@@ -88,13 +89,16 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 			f.requestTask[t.i("from_request")] = t.i("task")
 		}
 	}
+	var err error
+	if f.parents, err = c.e.parentWords(rs); err != nil {
+		return nil, err
+	}
 	var want []queuedFor
 	for _, r := range rs {
 		if _, landing := receiptIn(f.sends, r); (landing == "queued" || landing == "typed") && !actor.IsPerson(r.str("target")) {
 			want = append(want, queuedFor{r.str("target"), r.i("id")})
 		}
 	}
-	var err error
 	if f.reasons, err = c.e.queueReasons(want); err != nil {
 		return nil, err
 	}
@@ -105,4 +109,54 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+// parentMax is how many characters of a message's parent it carries.
+const parentMax = 300
+
+// parentWords is the first parentMax characters of each message's parent, by the message's id. A parent that is a person's chat with an
+// agent (requestref.OthersChatSQL) is given only on a message of that same chat, which is hidden from the same readers.
+func (e *Env) parentWords(rs []row) (map[int64]string, error) {
+	var ids []any
+	for _, r := range rs {
+		if p := r.i("parent_id"); p != 0 {
+			ids = append(ids, p)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ps, err := query(e.DB, "SELECT id, requester, target, kind, substr(body, 1, ?) AS words FROM requests WHERE id IN ("+placeholders(len(ids))+")",
+		append([]any{parentMax}, ids...)...)
+	if err != nil {
+		return nil, err
+	}
+	parents := map[int64]row{}
+	for _, p := range ps {
+		parents[p.i("id")] = p
+	}
+	out := map[int64]string{}
+	for _, r := range rs {
+		p := parents[r.i("parent_id")]
+		if p == nil {
+			continue
+		}
+		if person := chatPerson(p); person != "" && person != chatPerson(r) {
+			continue
+		}
+		out[r.i("id")] = p.str("words")
+	}
+	return out, nil
+}
+
+// chatPerson is the person whose own chat with an agent request r is part of, the only one who reads it; "" for any other request.
+func chatPerson(r row) string {
+	from, to := r.str("requester"), r.str("target")
+	switch {
+	case r.str("kind") != "say" || actor.IsPerson(from) == actor.IsPerson(to):
+		return ""
+	case actor.IsPerson(from):
+		return from
+	}
+	return to
 }

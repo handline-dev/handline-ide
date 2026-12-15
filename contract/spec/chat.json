@@ -293,6 +293,14 @@
        "$ref": "#/components/schemas/CommandRun"
       },
       "description": "The runs of this message's command blocks, one per block, oldest start first. Absent when none was started. Phone and PC draw 'Running \u00b7 4s', 'Done \u00b7 exit 0 \u00b7 3s', 'Failed \u00b7 exit 1 \u00b7 3s' or 'Stopped' from it."
+     },
+     "part": {
+      "type": "integer",
+      "description": "Only in chat.page and chat.locate: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's."
+     },
+     "parent_text": {
+      "type": "string",
+      "description": "The first 300 characters (Unicode code points, no ellipsis) of the message `parent` names. Absent with no parent, for one with no words, and for what another person and an agent said to each other."
      }
     },
     "required": [
@@ -474,7 +482,7 @@
          "withdrawn",
          "unblocked"
         ],
-        "description": "unblocked: its last open blocker (closed_task) closed; who closed it. In the chat of the agent acting on the task."
+        "description": "unblocked: its last open blocker (closed_task) closed; who closed it. In the chat of the agent acting on the task; in chat.page and chat.locate in that of the agent told to go on with it, and every other change in that of the agent that made it, whoever has the task now (one a person made is in none)."
        },
        "task": {
         "type": "integer"
@@ -510,6 +518,39 @@
        "change": {
         "type": "string",
         "description": "What a `changed` event changed: `assigned to X, priority 2 -> 1`, `title changed`, `handed to X`. Absent when the event word says it all. An open set: a client draws a word it does not know as text."
+       },
+       "title": {
+        "type": "string",
+        "description": "Only in chat.page and chat.locate: the task's title now; empty when the task is gone."
+       },
+       "assignee": {
+        "type": "string",
+        "description": "Only in chat.page and chat.locate, on a change that gave the task to someone (opened, handed on, reassigned): the key of who was given it."
+       },
+       "fields": {
+        "type": "array",
+        "description": "Only in chat.page and chat.locate, on a `changed` event: each field it changed, named as in task.history. A state (draft, queued, doing) has no `was`.",
+        "items": {
+         "type": "object",
+         "properties": {
+          "field": {
+           "type": "string"
+          },
+          "was": {
+           "type": "string",
+           "description": "The first line of what it was, cut to 200 code points; empty when it had none."
+          },
+          "now": {
+           "type": "string",
+           "description": "The first line of what it became, cut the same; empty when it was taken off."
+          }
+         },
+         "required": [
+          "field",
+          "now"
+         ],
+         "additionalProperties": false
+        }
        }
       },
       "required": [
@@ -640,7 +681,7 @@
      },
      "task_comment": {
       "type": "object",
-      "description": "For kind task_comment: a task comment the founder is part of, as a card in an agent's chat. turn: the founder's turn put on the task, in the chat of the agent below it; answer: the founder's comment that gave the turn back, in the chat of the agent it went back to; note: an `@human` comment (news, no turn), in its author's chat. The card opens the task; the answer is written there.",
+      "description": "For kind task_comment: a task comment, as a card in an agent's chat. turn: the founder's turn put on the task, in the chat of the agent below it; answer: the founder's comment that gave the turn back, in the chat of the agent it went back to; note: an `@human` comment (news, no turn), in its author's chat. comment, only in chat.page and chat.locate: any other comment the agent wrote, in its own chat. The card opens the task; the answer is written there.",
       "properties": {
        "task": {
         "type": "integer"
@@ -661,7 +702,8 @@
         "enum": [
          "turn",
          "answer",
-         "note"
+         "note",
+         "comment"
         ]
        },
        "who": {
@@ -797,6 +839,10 @@
        "seat",
        "phase"
       ]
+     },
+     "part": {
+      "type": "integer",
+      "description": "Only in chat.page and chat.locate: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's."
      }
     },
     "required": [
@@ -1212,8 +1258,141 @@
    "description": "Oldest first, in pages: `before` reads the page just older than an item id, `since` reads the items from the second that id is in. Items are the agent's replies, its tool calls, the prompts it opened and the events of the tasks it acts on (the agent the top turn is on, else the owner). A tool item's id is the second of the call and its `lines`, `added` and `removed` are what the store held when the page was read: a result that lands in a later second than its call is not sent again by `since`, so a client that needs it reads the page again (without `since`). A tool or thinking item carries only what its folded row shows: no `output`, `diff` or thinking text, and a tool's `text` cut to its first line; `lines`, `added` and `removed` say there is output or a file change, and chat.step reads the item whole. Session items (kind session) are part of the list: each carries session.cause and session.handoff, and sorts among the others by its second. With `task` and a seat as agent, the pages are bounded by the seat's hire for that task: a task's concurrent work, read the same during it and after it ends."
   },
   {
+   "name": "chat.page",
+   "summary": "One stretch of an agent's chat, whole: its messages, the agent's steps and its own task changes together, with the tasks they name.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "before",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The `before` of the page read last: the parts just older than it. An opaque word."
+    },
+    {
+     "name": "limit",
+     "required": false,
+     "schema": {
+      "type": "integer"
+     },
+     "description": "The most parts in the page, 1 to 200, default 8."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "type": "object",
+       "properties": {
+        "messages": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ChatMessage"
+         },
+         "description": "The messages chat.messages lists, oldest first, each with its `part`."
+        },
+        "items": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TranscriptItem"
+         },
+         "description": "The agent's transcript, oldest first in each part, each with its `part`: chat.transcript's items, but the task events are the changes the agent made itself and those that freed a task for it, and its own comments are items too."
+        },
+        "tasks": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Task"
+         },
+         "description": "The tasks the lines name, as tasks.list gives them."
+        },
+        "from": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Timestamp"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "When the page's oldest part begins: nothing older is in it. Null when the page reaches the chat's start."
+        },
+        "before": {
+         "oneOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "What to ask the next older page with; null when there is none."
+        },
+        "more": {
+         "type": "boolean",
+         "description": "The chat has older parts."
+        },
+        "working": {
+         "$ref": "#/components/schemas/Working"
+        },
+        "wrote_at": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Timestamp"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "When the person reading last wrote to the agent, whether this page holds it or not; null for never."
+        }
+       },
+       "required": [
+        "messages",
+        "items",
+        "tasks",
+        "from",
+        "before",
+        "more",
+        "working",
+        "wrote_at"
+       ]
+      },
+      {
+       "$ref": "#/components/schemas/ReadCursor"
+      }
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "chat-page",
+    "id": "agent",
+    "feed": "chat"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "A chat is cut in parts, each begun by what the agent was given (see `part`), and a page is whole parts, never a piece of one: the newest, or those before `before`, up to `limit` of them or until they hold 400 steps (tool calls, thinking blocks and replies), whichever comes first. The part that reaches 400 is in it whole, and the pages joined are the chat. A part with no message and no step does not count toward the limit. A line's part does not change as older pages are read."
+  },
+  {
    "name": "chat.locate",
-   "summary": "Where a message sits (its msg_ name, a bare hash or its number): its conversation, scope, the page of messages around it and the transcript of the same span.",
+   "summary": "Where a message sits (its msg_ name, a bare hash or its number): its conversation, and the parts of it around the message with their transcript.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1236,7 +1415,7 @@
      "required": false,
      "schema": {
       "type": "integer",
-      "description": "Page size, default 50."
+      "description": "The most parts (chat.page) in the window, default 8."
      }
     }
    ],
@@ -1252,7 +1431,8 @@
       "more_newer",
       "transcript",
       "transcript_more_older",
-      "transcript_more_newer"
+      "transcript_more_newer",
+      "tasks"
      ],
      "properties": {
       "agent": {
@@ -1267,28 +1447,37 @@
        "items": {
         "$ref": "#/components/schemas/ChatMessage"
        },
-       "description": "A page, newest first, containing message; continue with chat.messages before (older) or since (newer)."
+       "description": "The messages of the window's parts, newest first, containing message."
       },
       "more_older": {
-       "type": "boolean"
+       "type": "boolean",
+       "description": "The chat has parts older than the window's."
       },
       "more_newer": {
-       "type": "boolean"
+       "type": "boolean",
+       "description": "The chat has parts newer than the window's."
       },
       "transcript": {
        "type": "array",
        "items": {
         "$ref": "#/components/schemas/TranscriptItem"
        },
-       "description": "chat.transcript's items for the agent from the second of the page's oldest message to the end of its newest's (on to now when more_newer is false), oldest first: up to 200, kept around message."
+       "description": "The items of the window's parts, oldest first, as chat.page gives them."
       },
       "transcript_more_older": {
        "type": "boolean",
-       "description": "The span has older items than transcript holds; continue with chat.transcript before the first item's id."
+       "description": "Always false: transcript holds every item of the window's parts."
       },
       "transcript_more_newer": {
        "type": "boolean",
-       "description": "The span has newer items than transcript holds; continue with chat.transcript since the last item's id."
+       "description": "Always false, as transcript_more_older."
+      },
+      "tasks": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/Task"
+       },
+       "description": "The tasks the lines name, as tasks.list gives them."
       }
      }
     }
@@ -1308,7 +1497,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "not_found when the request does not exist or no chat draws it (withdrawn, or never reached its target). The page has up to `limit` messages, about half of them older than the one asked for. When the request exists and only no chat draws it, the not_found data also carries `from`, `to` and `body` of that request (body as typed, control characters stripped), so a client can say what it was; for a request that does not exist it carries none of them."
+   "description": "not_found when the request does not exist or no chat draws it (withdrawn, or never reached its target). The window is whole parts of the chat (chat.page): the one that holds the message, then older ones up to half of `limit` or 200 steps, and newer ones the same. When the request exists and only no chat draws it, the not_found data also carries `from`, `to` and `body` of that request (body as typed, control characters stripped), so a client can say what it was; for a request that does not exist it carries none of them."
   },
   {
    "name": "chat.step",

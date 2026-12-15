@@ -1,6 +1,7 @@
 // The fake daemon's chat messages and transcripts: what chat.messages, chat.transcript and the finders answer, and the one place a message changes.
-import type { ChatMessage, ImagePart, TextPart, TranscriptItem, Working } from '@handline/contract';
+import type { ChatMessage, ImagePart, Task, TextPart, TranscriptItem, Working } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
+import { aroundOf, pageOf, partsOf, tasksNamed } from '#src/chat-page.ts';
 import { searchHits } from '#src/chat-search.ts';
 import { lean, whole } from '#src/lean.ts';
 import { Failure } from '#src/errors.ts';
@@ -15,6 +16,9 @@ export type Emit = (
   agent: string,
   data: ChatMessage | TranscriptItem | Working | { id: number },
 ) => void;
+
+/** The rows of tasks by number, as tasks.list gives them. */
+export type TaskRows = (ids: number[]) => Task[];
 
 export class ChatFailure extends Error {
   code: 'not_found' | 'refused' | 'bad_request';
@@ -218,30 +222,42 @@ export class ChatStore {
     const id = this.seenUpTo.get(agent);
     return this.messages.find((m) => m.id === id)?.at ?? null;
   }
-  /** The page of messages around a message, newest first, in the chat that shows it, and the agent's transcript items of the same span. */
-  locate(p: Record<string, unknown>) {
+  private parts(agent: string) {
+    const sent = this.messages.filter((m) => m.agent === agent);
+    const listed = sent.filter((m) => this.listed(m)).map((m) => this.view(m));
+    return partsOf({ agent, sent, listed, items: this.thread(agent).items.map(lean), isPerson });
+  }
+  /** The newest whole parts of the chat, or those before a page's `before`, with every line they hold and the rows of the tasks they name. */
+  page(p: Record<string, unknown>, person: string, tasks: TaskRows) {
+    const agent = String(p.agent);
+    const got = pageOf(this.parts(agent), { cursor: p.before, limit: p.limit as number | undefined });
+    const wrote = this.messages.filter((m) => m.from === person && m.to === agent && m.kind !== 'task' && m.landing !== 'withdrawn');
+    return {
+      ...got,
+      tasks: tasks(tasksNamed(got)),
+      working: this.thread(agent).working,
+      wrote_at:
+        wrote
+          .map((m) => m.at)
+          .sort()
+          .at(-1) ?? null,
+    };
+  }
+  /** The whole parts around a message, its messages newest first, in the chat that shows it. */
+  locate(p: Record<string, unknown>, tasks: TaskRows) {
     const m = this.find(p.request);
     const agent = typeof p.agent === 'string' ? p.agent : m.agent;
-    const list = this.messages.filter((x) => x.agent === agent && this.listed(x)).sort((a, b) => b.id - a.id);
-    const at = list.findIndex((x) => x.id === m.id);
-    const limit = typeof p.limit === 'number' ? p.limit : 50;
-    const from = Math.max(0, at - Math.floor(limit / 2));
-    const page = list.slice(from, from + limit);
-    const second = (at: string) => Math.floor(Date.parse(at) / 1000);
-    const start = second(page[page.length - 1].at);
-    const end = from > 0 ? second(page[0].at) + 1 : Infinity;
-    const span = this.thread(agent).items.filter((i) => second(i.at) >= start && second(i.at) < end);
-    const centre = span.findIndex((i) => second(i.at) >= second(m.at));
-    const lo = Math.max(0, Math.min((centre < 0 ? span.length : centre) - 100, span.length - 200));
+    const { messages, items, older, newer } = aroundOf(this.parts(agent), { id: m.id, limit: p.limit as number | undefined });
     return {
       agent,
-      message: this.view(m),
-      messages: page.map((x) => this.view(x)),
-      more_older: from + limit < list.length,
-      more_newer: from > 0,
-      transcript: span.slice(lo, lo + 200).map(lean),
-      transcript_more_older: lo > 0,
-      transcript_more_newer: lo + 200 < span.length,
+      message: messages.find((x) => x.id === m.id) ?? this.view(m),
+      messages: [...messages].reverse(),
+      more_older: older,
+      more_newer: newer,
+      transcript: items,
+      transcript_more_older: false,
+      transcript_more_newer: false,
+      tasks: tasks(tasksNamed({ messages, items })),
     };
   }
   /** Messages whose body holds the text, newest first, each with the agent whose chat lists it. */

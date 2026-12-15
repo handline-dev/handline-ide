@@ -33,6 +33,7 @@ export const reads = {
   "schedules.list": { resource: "schedules" },
   "chat.messages": { resource: "chat-messages", feed: "chat" },
   "chat.transcript": { resource: "chat-transcript", id: "agent", feed: "chat" },
+  "chat.page": { resource: "chat-page", id: "agent", feed: "chat" },
   "chat.locate": { resource: "chat-locate" },
   "chat.step": { resource: "chat-step", id: "item" },
   "chat.search": { resource: "chat-search" },

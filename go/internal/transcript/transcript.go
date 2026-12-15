@@ -3,6 +3,7 @@
 package transcript
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"strconv"
@@ -24,7 +25,16 @@ func ItemID(at, source, n int64) int64 { return at*1_000_000 + source*100_000 + 
 
 // Replies are agent's text events as chat.transcript's reply items, newest first up to limit: id, time and text.
 func Replies(db *sql.DB, agent string, limit int) ([]Reply, error) {
-	rows, err := db.Query("SELECT item, at, body FROM transcript_events WHERE agent = ? AND kind = 'text' AND item IS NOT NULL ORDER BY seq DESC LIMIT ?", agent, limit)
+	return replies(db, "agent = ? ORDER BY seq DESC LIMIT ?", agent, limit)
+}
+
+// RepliesIn are agent's reply items from second from up to, not in, second to.
+func RepliesIn(db *sql.DB, agent string, from, to int64) ([]Reply, error) {
+	return replies(db, "agent = ? AND at >= ? AND at < ? ORDER BY seq", agent, from, to)
+}
+
+func replies(db *sql.DB, where string, args ...any) ([]Reply, error) {
+	rows, err := db.QueryContext(context.Background(), "SELECT item, at, body FROM transcript_events WHERE kind = 'text' AND item IS NOT NULL AND "+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -97,9 +107,11 @@ type Tool struct {
 
 // ToolWindow is which of an agent's tool calls a page needs: at most Limit of them, the newest with an item id below Before, or with
 // Since the oldest from that second on. A zero is no bound. Calls share a second, so Before is held to the id itself: a call the page
-// would drop must not use up a slot. With ID, only the item of that id.
+// would drop must not use up a slot. With ID, only the item of that id. With To, every call from second From up to, not in, second To,
+// whatever Limit says.
 type ToolWindow struct {
 	Before, Since, ID int64
+	From, To          int64
 	Limit             int
 }
 
@@ -112,7 +124,9 @@ var toolItemSQL = "(at * 1000000 + " + strconv.Itoa(ItemTool*100000) + " + seq %
 func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 	query, args := "SELECT seq, at, kind, body FROM transcript_events WHERE agent = ? AND kind IN ('tool_use', 'thinking')", []any{agent}
 	order := "DESC"
-	if w.ID > 0 {
+	if w.To > 0 {
+		query, args, w.Limit = query+" AND at >= ? AND at < ?", append(args, w.From, w.To), -1
+	} else if w.ID > 0 {
 		query, args = query+" AND at = ? AND "+toolItemSQL+" = ?", append(args, w.ID/1_000_000, w.ID)
 	} else if w.Since > 0 {
 		query, args, order = query+" AND at >= ?", append(args, w.Since/1_000_000), "ASC"
