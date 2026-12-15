@@ -334,9 +334,6 @@ func commentEdit(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 			if err := db.EditComment(tx, mid, c.Caller.Actor(), body); err != nil {
 				return nil, err
 			}
-			if err := syncCommentAsk(tx, mid, body); err != nil {
-				return nil, err
-			}
 			return accepted(fmt.Sprintf("comment %d on T%d edited", mid, tid), nil), nil
 		})
 		if err == nil && tell != nil {
@@ -378,9 +375,6 @@ func commentDelete(tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 				return nil, refusal(fmt.Sprintf("comment %d is what a turn on T%d asks: edit it instead; the turn comes off with its answer", mid, tid))
 			}
 			if err := db.DeleteComment(tx, mid, c.Caller.Actor()); err != nil {
-				return nil, err
-			}
-			if _, err := db.CloseCommentAsks(tx, "withdrawn", "comment_id = ?", mid); err != nil {
 				return nil, err
 			}
 			if err := attachments.UnlinkComment(tx, mid); err != nil {

@@ -28,7 +28,6 @@ var (
 	ruleRE        = regexp.MustCompile(`^[\x{2594}\x{2500}]{8,}$`)
 	optionRE      = regexp.MustCompile(`^(?:\x{276f}\s*)?\d+\.\s+\S`)
 	OptionLabelRE = regexp.MustCompile(`^(?:\x{276f}\s*)?(\d+)\.\s+(\S.*)$`)
-	numberedRE    = regexp.MustCompile(`^(?:\x{276f}\s*)?\d+\.\s`)
 	escMarkRE     = regexp.MustCompile(`(?i)\(esc\)\s*$`)
 	escTailRE     = regexp.MustCompile(`\s*\(esc\)$`)
 )

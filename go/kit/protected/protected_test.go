@@ -65,29 +65,3 @@ func TestAnAgentSessionCannotWrite(t *testing.T) {
 		t.Fatalf("the founder's own name writes: %v", err)
 	}
 }
-
-func TestIsOffReadsOnlyOff(t *testing.T) {
-	s := newStore(t)
-	if s.IsOff("gate", "x") {
-		t.Fatal("no entry is not off")
-	}
-	s.Put("gate", "x", "on")
-	if s.IsOff("gate", "x") {
-		t.Fatal("on is not off")
-	}
-	s.Put("gate", "x", "off")
-	if !s.IsOff("gate", "x") {
-		t.Fatal("off is off")
-	}
-}
-
-func TestExposureNamesAStoreInsideTheHome(t *testing.T) {
-	s := newStore(t)
-	s.Put("n", "x", "v")
-	if got := s.Exposure(filepath.Join(t.TempDir(), "elsewhere")); len(got) != 0 {
-		t.Fatalf("%v", got)
-	}
-	if got := s.Exposure(filepath.Dir(s.Root)); len(got) == 0 {
-		t.Fatal("a store inside the home is no lock")
-	}
-}

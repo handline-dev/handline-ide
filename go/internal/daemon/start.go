@@ -162,7 +162,7 @@ func (d *Daemon) wireTurns() {
 			return nil
 		}
 		return func(line []byte) {
-			if err := transcript.RecordUnder(db, agent, session, parent, line); err != nil {
+			if err := transcript.RecordUnder(db, agent, parent, line); err != nil {
 				cfg.Log("  turns: %s: transcript row not stored: %v", agent, err)
 			}
 		}
@@ -247,7 +247,7 @@ func (d *Daemon) wireNodeReports() {
 	}
 	// Only a Chat agent's rows are kept, as of the sessions here. Its launch says so: its holder is served here (package chatrelay) only a
 	// while after this daemon starts, and no longer once its session ends.
-	d.nodes.Transcript = func(agent, session string, at int64, rows []transcript.Row) {
+	d.nodes.Transcript = func(agent string, at int64, rows []transcript.Row) {
 		chat, err := dbpkg.RunsChat(db, agent)
 		if err != nil {
 			cfg.Log("  nodes: %s: transcript rows not kept, how its session runs could not be read: %v", agent, err)
@@ -256,7 +256,7 @@ func (d *Daemon) wireNodeReports() {
 		if !chat {
 			return
 		}
-		if err := transcript.Write(db, agent, session, at, rows); err != nil {
+		if err := transcript.Write(db, agent, at, rows); err != nil {
 			cfg.Log("  nodes: %s: transcript rows not stored: %v", agent, err)
 		}
 	}

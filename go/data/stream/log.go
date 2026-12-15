@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"strings"
@@ -38,7 +39,6 @@ type Entry struct {
 	Topic, Type string
 	Data        any
 	Agent       string // "" is no agent: every subscriber sees it
-	Actor       map[string]any
 	Title       string
 	Target      map[string]any
 }
@@ -61,18 +61,18 @@ func (l *Log) now() time.Time {
 // Stamp is a row's time as an event shows it.
 func Stamp(epoch int64) string { return time.Unix(epoch, 0).UTC().Format("2006-01-02T15:04:05Z") }
 
-const cols = "id, ts, topic, type, agent, actor, title, target, data"
+const cols = "id, ts, topic, type, agent, title, target, data"
 
 type scanner interface{ Scan(...any) error }
 
 func eventOf(r scanner) (*Event, error) {
 	var (
-		ts                        int64
-		agent, actor, title, targ sql.NullString
-		data                      string
-		e                         = &Event{}
+		ts                 int64
+		agent, title, targ sql.NullString
+		data               string
+		e                  = &Event{}
 	)
-	if err := r.Scan(&e.Cursor, &ts, &e.Topic, &e.Type, &agent, &actor, &title, &targ, &data); err != nil {
+	if err := r.Scan(&e.Cursor, &ts, &e.Topic, &e.Type, &agent, &title, &targ, &data); err != nil {
 		return nil, err
 	}
 	e.At = Stamp(ts)
@@ -81,9 +81,6 @@ func eventOf(r scanner) (*Event, error) {
 	}
 	if title.Valid {
 		e.Title = &title.String
-	}
-	if actor.Valid && actor.String != "" {
-		e.Actor = json.RawMessage(actor.String)
 	}
 	if targ.Valid && targ.String != "" {
 		e.Target = json.RawMessage(targ.String)
@@ -132,8 +129,8 @@ func (l *Log) Append(e Entry) (*Event, error) {
 	if e.Title != "" {
 		title = e.Title
 	}
-	res, err := l.DB.Exec("INSERT INTO stream_log(ts, topic, type, agent, actor, title, target, data) VALUES(?,?,?,?,?,?,?,?)",
-		l.now().Unix(), e.Topic, e.Type, agent, optional(e.Actor), title, optional(e.Target), string(data))
+	res, err := l.DB.ExecContext(context.Background(), "INSERT INTO stream_log(ts, topic, type, agent, title, target, data) VALUES(?,?,?,?,?,?,?)",
+		l.now().Unix(), e.Topic, e.Type, agent, title, optional(e.Target), string(data))
 	if err != nil {
 		return nil, err
 	}

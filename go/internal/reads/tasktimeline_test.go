@@ -28,7 +28,6 @@ func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
 		{20, "amy", "edit_task", `"body": {"old": "the brief", "new": "a new brief"}`},
 		{30, "amy", "task_handoff", `"from": "bob", "to": "cy", "note": "yours", "request_id": 2, "at": 30.2`},
 		{40, "cy", "mark_task_done", `"from": "doing"`},
-		{50, "amy", "reject_task", `"note": "not yet"`},
 	} {
 		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ev.ts, ev.who, ev.kind, `{"task_id": 1, `+ev.at+`}`)
 	}
@@ -45,7 +44,7 @@ func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
 		rows = append(rows, fmt.Sprintf("%v|%v|%v", m["kind"], m["who"], m["text"]))
 	}
 	want := []string{"request|amy → bob|landed  the brief", "edit|amy|a new brief", "comment|amy|a comment", "handoff|bob → cy|yours",
-		"state|cy|doing -> done", "reject|amy|not yet", "lesson|bob|say what is left out"}
+		"state|cy|doing -> done", "lesson|bob|say what is left out"}
 	if fmt.Sprint(rows) != fmt.Sprint(want) {
 		t.Fatalf("got  %q\nwant %q", rows, want)
 	}
@@ -183,7 +182,7 @@ func TestThePauseHoldsNeitherASelfStartedTaskNorTheFoundersNorAGatesOnTheirPages
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'a', 'bob', 'amy', 1, 'amy', 2), "+
 		"(2, 'b', 'p1', 'amy', 1, 'amy', 2), (3, 'c', 'gate', 'amy', 1, 'amy', 2)")
 	run(t, e, "INSERT INTO agent_state(agent, state, current_task, updated) VALUES('bob', 'IDLE', 1, 1)")
-	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'bob', 'task_self_start', '{"task_id": 1}')`)
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'bob', 'task_begin', '{"task_id": 1}')`)
 	state := func(id int) any {
 		got, err := e.taskGet(nil, map[string]any{"task": json.Number(fmt.Sprint(id))})
 		if err != nil {
@@ -285,7 +284,7 @@ func TestAPersonsTaskViewLeavesOutTheTalkBetweenAnAgentAndItsTemps(t *testing.T)
 	if fmt.Sprint(rows) != fmt.Sprint(want) || fmt.Sprint(comments) != "[3 4 5]" {
 		t.Fatalf("the founder sees\n%q %v\nwant\n%q [3 4 5]", rows, comments, want)
 	}
-	if u, err := e.unreadOf(1); err != nil || u.n != 3 || u.first != 3 {
+	if u, err := unreadOf(e, 1); err != nil || u.n != 3 || u.first != 3 {
 		t.Fatalf("the founder's unread count: %+v %v, want the 3 comments it shows from comment 3", u, err)
 	}
 	if rows, comments = view(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: ui}}); len(rows) != 13 || len(comments) != 5 {
@@ -329,7 +328,7 @@ func TestAPersonsTaskViewKeepsATempsCommentPutBeforeThem(t *testing.T) {
 	if fmt.Sprint(ids) != "[2 3 5]" || files == nil {
 		t.Fatalf("the founder sees comments %v, the Ready's files %v; want [2 3 5] with its files", ids, files)
 	}
-	if u, err := e.unreadOf(1); err != nil || u.n != 3 || u.first != 2 {
+	if u, err := unreadOf(e, 1); err != nil || u.n != 3 || u.first != 2 {
 		t.Fatalf("the founder's unread count: %+v %v, want the 3 comments it shows from comment 2", u, err)
 	}
 }
@@ -378,4 +377,9 @@ func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
 	if fmt.Sprint(rows) != "[landed  which page?]" {
 		t.Fatalf("timeline %q: want only the other request", rows)
 	}
+}
+
+func unreadOf(e *Env, tid int64) (unread, error) {
+	all, err := e.unreadBy("AND m.task_id = ?4", tid)
+	return all[tid], err
 }

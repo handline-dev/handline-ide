@@ -338,7 +338,7 @@ func TestARunKeptBeforeTheFirstLookIsNotNews(t *testing.T) {
 // A run of a reply item's block starting and ending sends that item again as chat.transcript, to its agent, with its runs.
 func TestARunOfAReplysBlockIsTheItemSaidAgainWithItsRuns(t *testing.T) {
 	r := newChatRig(t)
-	exec(t, r.d, `INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('bob', 1, 's', NULL, 100, 'text', 1000, '{"text":"run make"}')`)
+	exec(t, r.d, `INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('bob', 1, 100, 'text', 1000, '{"text":"run make"}')`)
 	// A message with the same id as the item: the reply's run is not its news.
 	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1000, 100, 'bob', 'p1', 'same id', 'landed', 'say')")
 	started := cmdruns.Now() - 10
@@ -598,7 +598,7 @@ func TestARunThatEndsIsToldToItsAgentWithItsExitAndLastRows(t *testing.T) {
 func TestAToolCallIsSaidAgainWhenItStopsRunning(t *testing.T) {
 	r := newChatRig(t)
 	exec(t, r.d, "INSERT INTO agent_view(agent, view, updated) VALUES('bob', ?, 0)", `{"name":"bob","state":"running"}`)
-	exec(t, r.d, "INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('bob', 1, 's', NULL, 1000, 'tool_use', NULL, ?)",
+	exec(t, r.d, "INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('bob', 1, 1000, 'tool_use', NULL, ?)",
 		`{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"make"}}}`)
 	c := r.chat()
 	look := func() { c.toolsAt = time.Time{}; r.scan(c) } // past the tools pass's spacing
@@ -609,7 +609,7 @@ func TestAToolCallIsSaidAgainWhenItStopsRunning(t *testing.T) {
 	r.scan(c) // within the spacing: not read
 	look()
 	wantTypes(t, r.types())
-	exec(t, r.d, "INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('bob', 2, 's', NULL, 1001, 'tool_result', NULL, ?)",
+	exec(t, r.d, "INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('bob', 2, 1001, 'tool_result', NULL, ?)",
 		`{"tool_result":{"tool_use_id":"u1","ok":true,"text":"built"}}`)
 	r.scan(c)
 	wantTypes(t, r.types())

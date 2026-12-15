@@ -64,15 +64,6 @@ func TestEveryRowReaderScansItsColumnsAgainstTheSchema(t *testing.T) {
 	if rows, err := FounderPending(q, "b"); err != nil || len(rows) != 1 || rows[0].ID != founder {
 		t.Fatal(rows, err)
 	}
-	reply, _ := AddRequest(q, NewRequest{Requester: "a", Target: "b", Body: "more", Kind: "ask", ParentID: rid, ChainID: itoa(rid)})
-	if rows, err := followupsPending(q, "b", rid); err != nil || len(rows) != 1 || rows[0].ID != reply {
-		t.Fatal(rows, err)
-	}
-	// a queued delivery whose task has ended is a leftover
-	MarkTaskDone(q, parent, "ok", "reason")
-	if rows, err := LeftoverDeliveries(q); err != nil || len(rows) != 1 || rows[0].ID != rid {
-		t.Fatal(rows, err)
-	}
 }
 
 func TestEveryWriterChangesItsRow(t *testing.T) {
@@ -158,7 +149,6 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	if r, _ := GetRequest(q, rid); r.DeliveredAt.Valid {
 		t.Fatal("still delivered")
 	}
-	ClearEdge(q, rid)
 	if ok, _ := RetireIfUndelivered(q, rid, "withdrawn", "taken back"); !ok {
 		t.Fatal("not retired")
 	}
@@ -183,7 +173,6 @@ func TestSingleValueReads(t *testing.T) {
 	}
 	for name, read := range map[string]func() (int64, bool, error){
 		"LastActivity":        func() (int64, bool, error) { return LastActivity(q, "a") },
-		"LastActivityBefore":  func() (int64, bool, error) { return LastActivityBefore(q, "a", 2000) },
 		"LastActivityID":      func() (int64, bool, error) { return LastActivityID(q, "a", []string{"Stop", "ask"}) },
 		"LastAccountActivity": func() (int64, bool, error) { return LastAccountActivity(q, "acct") },
 		"LastEventTS":         func() (int64, bool, error) { return LastEventTS(q, "a", "custom_kind") },
@@ -209,16 +198,7 @@ func TestSingleValueReads(t *testing.T) {
 	if ids, _ := OpenAskIDs(q, "a"); len(ids) != 2 {
 		t.Fatal(ids)
 	}
-	if h, _ := TaskHead(q, "b", 0); h != nil {
-		t.Fatal("an ask is not a task head")
-	}
-	if h, _ := HeadOfQueueOrMarked(q, "b"); h == nil || h.ID != rid {
-		t.Fatalf("%+v", h)
-	}
 	CloseIfQueued(q, rid, "done", "")
-	if h, _ := HeadOfQueueOrMarked(q, "b"); h == nil || h.ID != say {
-		t.Fatalf("a say-only queue still has its marked row: %+v", h)
-	}
 	if n, _ := UnreachedCount(q, "b"); n != 1 {
 		t.Fatal(n)
 	}
@@ -237,7 +217,9 @@ func TestSingleValueReads(t *testing.T) {
 	if tk.Ended() {
 		t.Fatal("open task ended")
 	}
-	MarkTaskDone(q, tk.ID, "ok", "reason")
+	if _, err := MarkTaskDone(q, tk.ID, "ok"); err != nil {
+		t.Fatal(err)
+	}
 	if tk, _ = GetTask(q, tk.ID); !tk.Ended() {
 		t.Fatal("done task not ended")
 	}

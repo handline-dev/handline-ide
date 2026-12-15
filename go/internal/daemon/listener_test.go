@@ -117,7 +117,7 @@ func mustPair(t *testing.T, d *Daemon) string { token, _ := pair(t, d, "phone");
 
 func TestARenewedCertificateIsServedWithoutARestart(t *testing.T) {
 	d, cfg := startListening(t, "")
-	fp := d.NetworkFingerprint()
+	fp := networkFingerprint(d)
 	crt, key := writeCert(t, t.TempDir())
 	newCrt, _ := os.ReadFile(crt)
 	newKey, _ := os.ReadFile(key)
@@ -126,21 +126,21 @@ func TestARenewedCertificateIsServedWithoutARestart(t *testing.T) {
 	future := time.Now().Add(time.Minute)
 	os.Chtimes(cfg.CertFile, future, future)
 	os.Chtimes(cfg.KeyFile, future, future)
-	if got := d.NetworkFingerprint(); got == fp || got == "" {
+	if got := networkFingerprint(d); got == fp || got == "" {
 		t.Fatalf("%s -> %s", fp, got)
 	}
-	conn, err := tls.Dial("tcp", d.NetworkAddr(), &tls.Config{InsecureSkipVerify: true})
+	conn, err := tls.Dial("tcp", networkAddr(d), &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
 	sum := sha256.Sum256(conn.ConnectionState().PeerCertificates[0].Raw)
-	if hex.EncodeToString(sum[:]) != d.NetworkFingerprint() {
+	if hex.EncodeToString(sum[:]) != networkFingerprint(d) {
 		t.Fatal("the listener still presents the old certificate")
 	}
 	os.WriteFile(cfg.CertFile, []byte("half"), 0o644) // a renewal caught half written
 	os.Chtimes(cfg.CertFile, future.Add(time.Minute), future.Add(time.Minute))
-	if d.NetworkFingerprint() == "" {
+	if networkFingerprint(d) == "" {
 		t.Fatal("a half-written certificate took the listener down")
 	}
 }
@@ -153,8 +153,8 @@ func TestThePairingCodeNamesTheAdvertisedAddressAndTheFingerprint(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer d.Close()
-	code, _, link := d.dev.Pair(time.Minute)
-	if link != "https://mac.tail1234.ts.net:7443/#pair="+code+"&fp="+d.NetworkFingerprint() || d.NetworkFingerprint() == "" {
+	code, link := pairCode(d.dev)
+	if link != "https://mac.tail1234.ts.net:7443/#pair="+code+"&fp="+networkFingerprint(d) || networkFingerprint(d) == "" {
 		t.Fatal(link)
 	}
 }
@@ -162,8 +162,8 @@ func TestThePairingCodeNamesTheAdvertisedAddressAndTheFingerprint(t *testing.T) 
 func get(t *testing.T, d *Daemon, method, path string) *http.Response {
 	t.Helper()
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	req, _ := http.NewRequest(method, "https://"+d.NetworkAddr()+"/", nil)
-	req.URL.Opaque = "//" + d.NetworkAddr() + path // sent as it is, so ".." and %2e survive
+	req, _ := http.NewRequest(method, "https://"+networkAddr(d)+"/", nil)
+	req.URL.Opaque = "//" + networkAddr(d) + path // sent as it is, so ".." and %2e survive
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -251,8 +251,11 @@ func TestNothingIsServedWithoutAWebDirectoryAndASocketFromAnotherPageIsRefused(t
 		t.Fatal(r.StatusCode)
 	}
 	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
-	for origin, ok := range map[string]bool{"https://" + d.NetworkAddr(): true, "https://evil.example": false, "null": false} {
-		ws, _, err := dialer.Dial("wss://"+d.NetworkAddr()+"/rpc", http.Header{"Origin": {origin}})
+	for origin, ok := range map[string]bool{"https://" + networkAddr(d): true, "https://evil.example": false, "null": false} {
+		ws, resp, err := dialer.Dial("wss://"+networkAddr(d)+"/rpc", http.Header{"Origin": {origin}})
+		if resp != nil {
+			resp.Body.Close()
+		}
 		if (err == nil) != ok {
 			t.Errorf("origin %s: %v", origin, err)
 		}
@@ -278,17 +281,26 @@ func TestWithoutACertificateTheListenerServesPlainHTTPAndWebSocketWithNothingToP
 	web := t.TempDir()
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("<html>pair</html>"), 0o644)
 	d := startPlain(t, web)
-	if d.NetworkFingerprint() != "" {
+	if networkFingerprint(d) != "" {
 		t.Fatal("a plain listener has no certificate to fingerprint")
 	}
-	if resp, err := http.Get("http://" + d.NetworkAddr() + "/"); err != nil || resp.StatusCode != 200 {
-		t.Fatalf("%v %v", resp, err)
+	resp, err := http.Get("http://" + networkAddr(d) + "/")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}).Get("https://" + d.NetworkAddr() + "/"); err == nil {
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatal(resp.Status)
+	}
+	if resp, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}).Get("https://" + networkAddr(d) + "/"); err == nil {
+		resp.Body.Close()
 		t.Fatal("TLS answered on a plain listener")
 	}
-	for origin, ok := range map[string]bool{"http://" + d.NetworkAddr(): true, "http://evil.example": false, "https://" + d.NetworkAddr(): true} {
-		ws, _, err := websocket.DefaultDialer.Dial("ws://"+d.NetworkAddr()+"/rpc", http.Header{"Origin": {origin}})
+	for origin, ok := range map[string]bool{"http://" + networkAddr(d): true, "http://evil.example": false, "https://" + networkAddr(d): true} {
+		ws, resp, err := websocket.DefaultDialer.Dial("ws://"+networkAddr(d)+"/rpc", http.Header{"Origin": {origin}})
+		if resp != nil {
+			resp.Body.Close()
+		}
 		if (err == nil) != ok {
 			t.Errorf("origin %s: %v", origin, err)
 		}
@@ -296,7 +308,10 @@ func TestWithoutACertificateTheListenerServesPlainHTTPAndWebSocketWithNothingToP
 			ws.Close()
 		}
 	}
-	ws, _, err := websocket.DefaultDialer.Dial("ws://"+d.NetworkAddr()+"/rpc", nil)
+	ws, resp, err := websocket.DefaultDialer.Dial("ws://"+networkAddr(d)+"/rpc", nil)
+	if resp != nil {
+		resp.Body.Close()
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,8 +320,8 @@ func TestWithoutACertificateTheListenerServesPlainHTTPAndWebSocketWithNothingToP
 	if r := c.ask(`{"jsonrpc":"2.0","id":1,"method":"agents.list"}`); gate(r) != "unpaired" {
 		t.Fatalf("%v", r)
 	}
-	code, _, link := d.dev.Pair(time.Minute)
-	if link != "http://"+d.NetworkAddr()+"/#pair="+code {
+	code, link := pairCode(d.dev)
+	if link != "http://"+networkAddr(d)+"/#pair="+code {
 		t.Fatal(link)
 	}
 }

@@ -532,9 +532,6 @@ func orNil(m map[string]any, k string) any {
 	return nil
 }
 
-// OpenPrompt is the agent's open prompt as the spec's Prompt, as a view draws it.
-func (e *Env) OpenPrompt(name string) (any, error) { return e.openPrompt(name) }
-
 // openPrompt is the agent's open prompt as the spec's Prompt, while the screen watch has refreshed it within promptStaleS.
 func (e *Env) openPrompt(name string) (any, error) {
 	r, err := queryOne(e.DB, "SELECT * FROM prompt_blocks WHERE agent = ? AND gone_at IS NULL", name)

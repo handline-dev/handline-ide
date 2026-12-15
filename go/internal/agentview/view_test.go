@@ -446,7 +446,9 @@ func TestAHandoffShowsFromTheNoteWaitThroughTheLaunchUntilTheNewSessionBegins(t 
 	}
 	// Parked until a time already past, as a restart parks it, with work waiting: it waits for its next session, not a clock, so the
 	// agent list keeps it among the waking, not the sleeping.
-	db.AddPending(r.env.Q, "a", "x", 1)
+	if _, err := db.AddRequest(r.env.Q, db.NewRequest{Requester: "x", Target: "a", Body: "x", Kind: "say"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.SetAgentState(r.env.Q, "a", states.Parked, 5000, ""); err != nil {
 		t.Fatal(err)
 	}

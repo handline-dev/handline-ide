@@ -347,12 +347,3 @@ func readWhole(path string, off int64, budget int) (chunk []byte, end, skip int)
 func (e *Env) PruneTokens(q db.Q) (int64, error) {
 	return exec(q, "DELETE FROM token_calls WHERE ts < ?", int64(e.now())-TokenRetentionDays*86400)
 }
-
-// TokenTotals is the tokens of each class the account spent in (lo, hi].
-func TokenTotals(q db.Q, account string, lo, hi int64) (Tokens, error) {
-	var t Tokens
-	err := q.QueryRow("SELECT COALESCE(SUM(inp),0), COALESCE(SUM(cc),0), COALESCE(SUM(cr),0), COALESCE(SUM(out),0), "+
-		"COALESCE(SUM(thinking),0), COALESCE(SUM(cc1h),0) FROM token_calls WHERE account = ? AND ts > ? AND ts <= ?", account, lo, hi).
-		Scan(&t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h)
-	return t, err
-}

@@ -127,18 +127,3 @@ func EnvLayers(q db.Q, agent string) ([]map[string]string, error) {
 	}
 	return out, nil
 }
-
-// AgentEnv is the variables agent's session is given: each at the narrowest scope that has it.
-func AgentEnv(q db.Q, agent string) (map[string]string, error) {
-	layers, err := EnvLayers(q, agent)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, m := range layers {
-		for k, v := range m {
-			out[k] = v
-		}
-	}
-	return out, nil
-}

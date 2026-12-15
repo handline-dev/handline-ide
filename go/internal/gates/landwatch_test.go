@@ -31,11 +31,11 @@ func TestScreenWorkLandedWithNoOKIsToldAndItsTaskReopened(t *testing.T) {
 	gitAt(t, r.other, "commit", "-q", "-m", "the badge (T2)")
 	gitAt(t, r.other, "push", "-q", "origin", "main")
 	r.pass(1000 + 10) // not due yet
-	if ev, _, _, _ := r.task(2); ev != "abc" {
+	if ev, _, _ := r.task(2); ev != "abc" {
 		t.Fatalf("T2 moved before the repo was due a look: %q", ev)
 	}
 	r.pass(1000 + LandWatchEveryS)
-	if ev, _, _, _ := r.task(2); ev != "" {
+	if ev, _, _ := r.task(2); ev != "" {
 		t.Fatalf("T2 is still done (%q), want it reopened", ev)
 	}
 	if len(r.tell.notified) == 0 {
@@ -50,7 +50,7 @@ func TestScreenWorkLandedWithNoOKIsToldAndItsTaskReopened(t *testing.T) {
 	}
 	r.exec("UPDATE tasks SET done_evidence = 'again', done_at = 2 WHERE id = 2")
 	r.pass(1000 + 2*LandWatchEveryS)
-	if ev, _, _, _ := r.task(2); ev != "again" {
+	if ev, _, _ := r.task(2); ev != "again" {
 		t.Fatalf("T2 was reopened again (%q) for the same commit", ev)
 	}
 }

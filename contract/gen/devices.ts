@@ -436,7 +436,7 @@ export interface DevicesMethods {
     rows: {
       /** The kind of device on the other end: another machine of the cluster, an app window (desktop or web), a phone, one that named no kind (or a connection before its hello); all is every kind together, its peak the cluster's own. */
       device: "computer" | "app" | "phone" | "other" | "all";
-      /** screen: the live screens (screen_frame, a screen's attach, detach, input, take, give_back, close, act and status, webtab.*, and their answers) and the agents' web pages (/port, counted on both legs when another machine serves the page), which never cross the relay; rest: everything else, screen shots and pictures included. */
+      /** screen: the live screens (screen_frame, a screen's attach, detach, input, take, close, act and status, webtab.*, and their answers) and the agents' web pages (/port, counted on both legs when another machine serves the page), which never cross the relay; rest: everything else, screen shots and pictures included. */
       traffic: "screen" | "rest";
       /** Messages the device sent. */
       msgs_in: number;

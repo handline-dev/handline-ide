@@ -26,8 +26,8 @@ func handlerOf(s *rpc.Server, name string) func(device string, p map[string]any)
 // and a value that is no boolean are refused.
 func TestAPhoneTurnsItsOwnNoticeSwitches(t *testing.T) {
 	m := New(NewMemStore())
-	code, _, _ := m.Pair(time.Minute)
-	_, d, err := m.Redeem(code, "phone", "ios", "", "")
+	code, _ := pair(m, time.Minute)
+	_, d, err := redeem(m, code, "phone", "ios", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestAPhoneTurnsItsOwnNoticeSwitches(t *testing.T) {
 func TestADevicesPublicKeyIsKept(t *testing.T) {
 	store := NewMemStore()
 	m := New(store)
-	code, _, _ := m.Pair(time.Minute)
+	code, _ := pair(m, time.Minute)
 	_, d, _, _, err := m.RedeemReplacing(Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K1"})
 	if err != nil || d.EncPub != "K1" {
 		t.Fatal(d, err)

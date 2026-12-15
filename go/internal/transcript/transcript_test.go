@@ -31,8 +31,8 @@ func (r *rows) put(agent, kind string, body map[string]any) {
 	r.t.Helper()
 	r.seq++
 	b, _ := json.Marshal(body)
-	if _, err := r.DB.Exec("INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES(?,?,?,NULL,?,?,NULL,?)",
-		agent, r.seq, "s", 1_000_000+r.seq, kind, string(b)); err != nil {
+	if _, err := r.DB.Exec("INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,NULL,?)",
+		agent, r.seq, 1_000_000+r.seq, kind, string(b)); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -129,7 +129,7 @@ func TestReplyByIDIsTheNewestTextOfThatItem(t *testing.T) {
 		{2, "text", `{"text":"then this"}`, 1000},
 		{3, "tool_use", `{}`, 2000},
 	} {
-		if _, err := r.DB.Exec("INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('bob', ?, 's', NULL, 100, ?, ?, ?)",
+		if _, err := r.DB.Exec("INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('bob', ?, 100, ?, ?, ?)",
 			row.seq, row.kind, row.item, row.body); err != nil {
 			t.Fatal(err)
 		}

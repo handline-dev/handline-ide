@@ -129,7 +129,7 @@ func TestReopenSendsADoneTaskBackWithAReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(keyed(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at, done_via) VALUES(1, 't', 'worker', 'manager', 1, 'sha', 2, 'reason')")); err != nil {
+	if _, err := db.Exec(keyed(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES(1, 't', 'worker', 'manager', 1, 'sha', 2)")); err != nil {
 		t.Fatal(err)
 	}
 	mk := func(agent string) *rpc.Server {
@@ -158,7 +158,7 @@ func TestReopenSendsADoneTaskBackWithAReason(t *testing.T) {
 	if n != 1 || ev.String != `{"task_id": 1, "reason": "the result was wrong", "after_request": 0}` {
 		t.Fatalf("%d %q", n, ev.String)
 	}
-	if _, err := db.Exec(keyed(db, "UPDATE tasks SET done_evidence = 'sha', done_at = 3, done_via = 'reason' WHERE id = 1")); err != nil {
+	if _, err := db.Exec(keyed(db, "UPDATE tasks SET done_evidence = 'sha', done_at = 3 WHERE id = 1")); err != nil {
 		t.Fatal(err)
 	}
 	r = call(t, mk("manager"), line(5, 1, "  ", "m4"))

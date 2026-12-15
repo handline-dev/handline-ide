@@ -107,7 +107,3 @@ func (b *Browser) FollowPasskeys(pending func(bool)) (stop func(), err error) {
 	var once sync.Once
 	return func() { once.Do(c.close) }, nil
 }
-
-// PasskeyHint is what an agent is told while its page waits on a passkey request.
-const PasskeyHint = "the page waits on a passkey or security key, which nobody can give on this browser: ask the person for another " +
-	"way to sign in (a password or a code) instead of waiting"

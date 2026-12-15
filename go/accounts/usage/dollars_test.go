@@ -79,10 +79,6 @@ func TestTheDollarPaceIsTheModelsMedianElseAllAgentsElseTheStartingValueAndEffor
 	if r, src, n := p.Rate("opus"); r != 20 || src != "opus" || n != 5 {
 		t.Fatalf("opus samples of any effort and account: %v %s %d", r, src, n)
 	}
-	by := p.ByModel()
-	if len(by) != 3 || by[0].Model != "opus" || by[1].Model != "sonnet" || by[1].Source != "all agents" || by[2].Model != "all agents" || by[2].Samples != 9 {
-		t.Fatalf("%+v", by)
-	}
 }
 
 // ownerEnv is a home with agents a and b (keys a1 and a2, which its rows name), a's status file the shape the pull writes, and tasks 1

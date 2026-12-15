@@ -2,8 +2,6 @@ package reads
 
 import (
 	"testing"
-
-	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 func TestDaemonStatusServesTheLatestResourcesOrNull(t *testing.T) {
@@ -29,7 +27,6 @@ func TestResourcesNameWhetherStartsAreHeldAndAMachineWithNoAgentMidTurnNeverHold
 	if got := e.resources(); got["start_hold"] != nil {
 		t.Fatalf("no machine measure: %v", got)
 	}
-	e.Machine = func() *sysres.Machine { return &sysres.Machine{Cores: 2, Load1: 40, RAMTotal: 100, RAMFree: 1} }
 	got := e.resources()
 	if _, has := got["start_hold"]; !has || got["start_hold"] != nil {
 		t.Fatalf("over every limit but nothing mid-turn holds nothing: %v", got)

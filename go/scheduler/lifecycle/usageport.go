@@ -52,7 +52,7 @@ func (u *UsageAdapter) pick(candidates []string, agent, exclude string) string {
 	if err != nil {
 		return ""
 	}
-	picked, _, err := u.Env.Pick(u.Q, usage.PickOpts{Candidates: candidates, Bootstrap: true, Load: loads, Agent: agent, LiveRefresh: true})
+	picked, _, err := u.Env.Pick(u.Q, usage.PickOpts{Candidates: candidates, Bootstrap: true, Load: loads, Agent: agent})
 	if err != nil {
 		return ""
 	}
@@ -98,12 +98,6 @@ func (u *UsageAdapter) ManualSplit() bool { return usage.ManualSplit(u.Env.Curre
 
 // Headroom is what the account's weekly bucket still holds.
 func (u *UsageAdapter) Headroom(acct string) (float64, bool) { return u.Env.Headroom(acct) }
-
-// ActiveOn is how many agents are mid-turn on the account, agent left out.
-func (u *UsageAdapter) ActiveOn(q db.Q, acct, agent string) (int, error) {
-	by, err := u.Env.ActiveAgents(q, agent)
-	return by[acct], err
-}
 
 // StartFit is usage's start test of the account for agent; a load that cannot be read fits nothing.
 func (u *UsageAdapter) StartFit(acct, agent string) string {

@@ -96,8 +96,6 @@ export class FakeDaemon {
     notify: (c, m, p) => this.notify(c, m, p),
     live: (c) => this.conns.has(c),
   });
-  /** hello's capabilities.transcript: chat.send takes parent_item. */
-  readonly replyItems: boolean;
   readonly serveChat: boolean;
   readonly serveBytes: boolean;
   /** hello's capabilities.master; a test sets it to stand for one of several machines. */
@@ -137,7 +135,6 @@ export class FakeDaemon {
       this.sessions,
     );
     for (const fx of AGENTS) this.sessions.set(fx.name, newSession(fx, this.iso()));
-    this.replyItems = opts.transcript ?? true;
     this.structure('handline.auditor'); // one agent played as a structured session, for the views and tests of one
     seedChat(this.chat, this.iso());
     seedNotices((topic, type, f) => this.emit(topic, type, f), this.iso());

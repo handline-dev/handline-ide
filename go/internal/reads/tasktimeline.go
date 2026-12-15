@@ -55,7 +55,7 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 		add(seconds(m["created_at"]), m.str("author"), "comment", m.str("body"), m.i("id"), edited, true)
 	}
 	events, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE kind IN ('task_handoff', 'edit_task', 'mark_task_done', "+
-		"'reject_task', 'task_turn_push', 'task_turn_pop', 'task_forward', '"+db.LessonKind+"') AND "+eventTask+" = ? ORDER BY id", tid)
+		"'task_turn_push', 'task_turn_pop', 'task_forward', '"+db.LessonKind+"') AND "+eventTask+" = ? ORDER BY id", tid)
 	if err != nil {
 		return nil, err
 	}
@@ -122,9 +122,6 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 			if from, _ := p["from"].(string); from != "" {
 				add(at, ev.str("agent"), "state", from+" -> done", nil, nil, false)
 			}
-		case "reject_task":
-			note, _ := p["note"].(string)
-			add(at, ev.str("agent"), "reject", note, nil, nil, true)
 		case "task_turn_push":
 			if hide.between(ev.str("agent"), text(p["to"])) {
 				continue

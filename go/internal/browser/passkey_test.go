@@ -80,22 +80,22 @@ func TestAPendingPasskeyRequestIsToldToTheWatchAndTheAgent(t *testing.T) {
 		}
 	}
 	watch(settled, "at the start")
-	if p := cmd(func(p *Page) error { return p.Click("#ask") }); !p.Passkey {
+	if p := cmd(func(p *Page) error { return click(p, "#ask") }); !p.Passkey {
 		t.Fatal("the agent is not told the page waits on a passkey")
 	}
 	watch(waiting, "a request")
 	if p := cmd(func(*Page) error { return nil }); !p.Passkey {
 		t.Fatal("the agent's next command is not told the page still waits")
 	}
-	cmd(func(p *Page) error { return p.Click("#abort") })
+	cmd(func(p *Page) error { return click(p, "#abort") })
 	watch(settled, "a request taken back")
-	cmd(func(p *Page) error { return p.Click("#ask") })
+	cmd(func(p *Page) error { return click(p, "#ask") })
 	watch(waiting, "a request again")
 	if p := cmd(func(p *Page) error { _, err := p.Open(site + "/next"); return err }); p.Passkey {
 		t.Fatal("a page left still waits")
 	}
 	watch(settled, "the page left")
-	if p := cmd(func(p *Page) error { return p.Click("#suggest") }); p.Passkey { // last: Chrome refuses a request while it waits
+	if p := cmd(func(p *Page) error { return click(p, "#suggest") }); p.Passkey { // last: Chrome refuses a request while it waits
 		t.Fatal("a passkey offered in the suggestions waits on nobody")
 	}
 }

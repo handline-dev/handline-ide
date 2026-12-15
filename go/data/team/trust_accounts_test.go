@@ -69,9 +69,6 @@ func TestLoginStateIsAPresenceNeverAReadOfTheCredential(t *testing.T) {
 	if in, known := a.LoginState("alpha"); !known || !in || !a.LoggedIn("alpha") || !a.MayStart("alpha") {
 		t.Fatal("a credential file is a login")
 	}
-	if got := LoginWord(true, true, false) + LoginWord(false, true, true) + LoginWord(false, false, true); got != "logged in"+"no"+"?" {
-		t.Fatalf("%q", got)
-	}
 	os.WriteFile(filepath.Join(accountDir(t, home, "alpha"), "vendor"), []byte("nope\n"), 0o644)
 	if in, known := a.LoginState("alpha"); !known || in {
 		t.Fatal("a vendor with no driver cannot be driven")
@@ -138,9 +135,6 @@ func TestEnvForSetsTheAccountAndDropsAnotherAccountsConfigDir(t *testing.T) {
 	}
 	if env["HANDLINE_ACCOUNT"] != "alpha" || env["HANDLINE_AGENT"] != "worker" {
 		t.Fatalf("%v", env)
-	}
-	if a.AccountNamedBy(filepath.Join(accountDir(t, home, "beta"), ".claude")) != "beta" || a.AccountNamedBy("/elsewhere") != "" {
-		t.Fatal("AccountNamedBy")
 	}
 }
 
@@ -278,7 +272,7 @@ func TestAddMakesTheRowFirstAndAFailedAddLeavesNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, folder := paths.AccountKey(home, "main"), paths.AccountFolder(home, "main")
+	key, folder := paths.AccountKey(home, "main"), filepath.Base(filepath.Dir(cdir))
 	if !regexp.MustCompile(`^[0-9a-f]{6}$`).MatchString(folder) || folder == key {
 		t.Fatalf("a hex folder, not the key: %q (key %q)", folder, key)
 	}
@@ -287,14 +281,14 @@ func TestAddMakesTheRowFirstAndAFailedAddLeavesNone(t *testing.T) {
 			t.Fatalf("the config dir by %s: %s %v", who, got, err)
 		}
 	}
-	if a.AccountNamedBy(cdir) != "main" || !slices.Contains(paths.ListAccounts(home), "main") {
+	if paths.AccountOfFolder(home, folder) != "main" || !slices.Contains(paths.ListAccounts(home), "main") {
 		t.Fatal("the account its folder names, and listed")
 	}
 	old := accountDir(t, home, "older")
 	if err := os.MkdirAll(old, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if old != filepath.Join(home, "accounts", paths.AccountKey(home, "older")) || a.AccountNamedBy(filepath.Join(old, ".claude")) != "older" {
+	if old != filepath.Join(home, "accounts", paths.AccountKey(home, "older")) || paths.AccountOfFolder(home, filepath.Base(old)) != "older" {
 		t.Fatalf("a folder named by its key still resolves: %s", old)
 	}
 	os.Chmod(paths.AccountsDir(home), 0o555)

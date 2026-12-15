@@ -54,11 +54,13 @@ func TestTaskStateLadder(t *testing.T) {
 	if yes, _ := IsDoing(q, tid); !yes {
 		t.Fatal("the current task is doing")
 	}
-	MarkTaskDone(q, tid, "ok", "reason")
+	if _, err := MarkTaskDone(q, tid, "ok"); err != nil {
+		t.Fatal(err)
+	}
 	if got := state(); got != "done" {
 		t.Fatal(got)
 	}
-	DiscardTask(q, other, "a", "no")
+	discardTask(t, q, other, "a", "no")
 	o, _ = GetTask(q, other)
 	if s, _ := TaskState(q, o); s != "discarded" {
 		t.Fatal(s)
@@ -88,7 +90,7 @@ func TestWaitsAndTheCurrentTask(t *testing.T) {
 		t.Fatal("a blocked current task does not hold its owner, child or not")
 	}
 	RemoveBlock(q, cur, child)
-	DiscardTask(q, child, "b", "x")
+	discardTask(t, q, child, "b", "x")
 	RemoveBlock(q, cur, blocker)
 	if yes, _ := CurrentTaskStillAsking(q, "b"); !yes {
 		t.Fatal("its own request is out")
@@ -242,7 +244,9 @@ func TestAnAgentHasAtMostOneDoing(t *testing.T) {
 	if n := doing(); n != 1 {
 		t.Fatalf("%d doing", n)
 	}
-	MarkTaskDone(q, tids[1], "ok", "reason")
+	if _, err := MarkTaskDone(q, tids[1], "ok"); err != nil {
+		t.Fatal(err)
+	}
 	if n := doing(); n != 0 {
 		t.Fatalf("with its current task done, %d read doing", n)
 	}
@@ -321,7 +325,7 @@ func TestThePauseHoldsNeitherASelfStartedTaskNorTheFoundersNorAGates(t *testing.
 	}
 	self := sent("b") // begun by its agent, never delivered
 	SetCurrentTask(q, "b", self, true)
-	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'b', 'task_self_start', json_object('task_id', ?))`, self); err != nil {
+	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'b', 'task_begin', json_object('task_id', ?))`, self); err != nil {
 		t.Fatal(err)
 	}
 	tasks := map[string]int64{"self-started": self, "the founder's": sent(actor.OwnerKey), "a gate's": sent(Gate)}
@@ -384,5 +388,12 @@ func TestInHand(t *testing.T) {
 	}
 	if !in() {
 		t.Fatal("started")
+	}
+}
+
+func discardTask(t *testing.T, q Q, tid int64, by, reason string) {
+	t.Helper()
+	if _, err := q.Exec("UPDATE tasks SET discarded_by = ?, discarded_at = ?, discard_reason = ? WHERE id = ?", by, Now(), reason, tid); err != nil {
+		t.Fatal(err)
 	}
 }

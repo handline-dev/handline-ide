@@ -50,7 +50,6 @@ type Usage interface {
 
 // Delivery is the delivery layer as supervise calls it.
 type Delivery interface {
-	EnforceEdges(q db.Q, agent string) error
 	NoteFailure(agent, why string) // why "" clears
 	TrackBackgroundWork(q db.Q, agent string, row *db.AgentState)
 	DeliverQueued(q db.Q, agent string) bool
@@ -66,7 +65,6 @@ type Delivery interface {
 type Messaging interface {
 	LandingSweep(q db.Q, agent string)
 	TellUndelivered(q db.Q, agent string)
-	DeliverPending(q db.Q, agent string)
 }
 
 // Lifecycle is the session lifecycle as the tick calls it.
@@ -135,12 +133,4 @@ type Observe interface {
 	RefreshDollarPace(q db.Q) error
 	// RefreshFactors recomputes each account's dollars per point of its windows (usage.RefreshFactors).
 	RefreshFactors(q db.Q) error
-}
-
-// Config is the agent's own settings as the policies read them (its own row and the daemon's config.yaml).
-type Config interface {
-	// AgentConfig is the agent's settings, empty when unreadable.
-	AgentConfig(agent string) map[string]any
-	// Flag is a config.yaml switch, def when it is not set.
-	Flag(key string, def bool) bool
 }

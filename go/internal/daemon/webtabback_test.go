@@ -34,7 +34,7 @@ func TestWebTabBackDialIsRefusedWithAStatusAndAReason(t *testing.T) {
 			h.Set("Origin", c.origin)
 		}
 		dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
-		ws, resp, err := dialer.Dial(fmt.Sprintf("wss://%s/webtab?%s", d.NetworkAddr(), c.query), h)
+		ws, resp, err := dialer.Dial(fmt.Sprintf("wss://%s/webtab?%s", networkAddr(d), c.query), h)
 		if ws != nil {
 			ws.Close()
 		}

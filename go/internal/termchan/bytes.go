@@ -182,12 +182,6 @@ func (l *ControlLink) Stop() {
 	}
 }
 
-// CommandAsync sends command; cb is called on the reader, in order with every %output, with the reply's lines (nil on an error or a
-// dead link).
-func (l *ControlLink) CommandAsync(command string, cb func([]string)) {
-	l.BatchAsync([]string{command}, []func([]string){cb})
-}
-
 // BatchAsync sends commands as one line (`a ; b ; c`), which tmux runs without taking any output between them: what they read is the
 // pane at one place in the stream. Each has its own reply, in order; when one fails tmux runs none of the rest, and each of those is
 // answered nil.
@@ -212,18 +206,6 @@ func (l *ControlLink) BatchAsync(commands []string, cbs []func([]string)) {
 	l.mu.Unlock()
 	for _, cb := range dead {
 		cb(nil)
-	}
-}
-
-// Command runs command and waits for its reply; nil on a timeout, an error or a dead link.
-func (l *ControlLink) Command(command string, timeout time.Duration) []string {
-	got := make(chan []string, 1)
-	l.CommandAsync(command, func(lines []string) { got <- lines })
-	select {
-	case lines := <-got:
-		return lines
-	case <-time.After(timeout):
-		return nil
 	}
 }
 

@@ -145,7 +145,7 @@ func relayedRunner(t *testing.T, set ...func(*Config)) (path *direct, start func
 	path = newDirect(t)
 	d, _ := startSignedIn(t, append([]func(*Config){func(c *Config) { c.Advertise = path.addr }}, set...)...)
 	path.mu.Lock()
-	path.to = d.NetworkAddr()
+	path.to = networkAddr(d)
 	path.mu.Unlock()
 	if _, err := d.startSignIn("browser-code"); err != nil {
 		t.Fatal(err)

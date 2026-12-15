@@ -78,8 +78,6 @@ func (r *fakeReconciler) StallAgent(_ db.Q, agent string, _ *[]string, err error
 
 type fakeDelivery struct{ Delivery }
 
-func (fakeDelivery) EnforceEdges(db.Q, string) error { return nil }
-
 type fakeHandoff struct{ Handoff }
 
 // SettleOwedClear panics for "bad": a port that fails by panicking, which the per-agent guard must turn into that agent's stall.

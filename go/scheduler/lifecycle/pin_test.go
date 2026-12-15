@@ -48,7 +48,7 @@ func TestAPinnedAgentRunsOnlyOnItsAccountAndNothingMovesIt(t *testing.T) {
 	if got := r.l.ChooseAccount("ann", true, ""); got != "a" {
 		t.Fatalf("a resume recorded on b goes to the pin: %q", got)
 	}
-	if why := r.l.CanTake("ann", "b", ForAPerson).Why; !strings.Contains(why, "pinned to") {
+	if why := r.l.mayTake("ann", "b", ForAPerson).Why; !strings.Contains(why, "pinned to") {
 		t.Fatalf("a person's move elsewhere: %q", why)
 	}
 	if dest, why := r.l.Place("ann", nil, ForAPerson); dest != "a" {
@@ -149,7 +149,7 @@ func TestAStartAndAMoveAgreeOnWhereAnAgentGoes(t *testing.T) {
 		if start != c.want || move != c.want {
 			t.Errorf("%s: a start goes to %q, a move to %q (%s), want %q", name, start, move, why, c.want)
 		}
-		if v := r.l.CanTake("ann", c.want, ForTheDaemon); !v.OK {
+		if v := r.l.mayTake("ann", c.want, ForTheDaemon); !v.OK {
 			t.Errorf("%s: CanTake refuses the account Place names: %s", name, v.Why)
 		}
 	}

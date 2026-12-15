@@ -89,7 +89,7 @@ it('an older answer landing after an event keeps what the event wrote', async ()
   const settle = () => new Promise((r) => setTimeout(r, 0));
   answers[0]();
   await settle();
-  applyEvent(c, { ...ev('agent.control'), agent: 'a' });
+  applyEvent(c, { ...ev('agent.changed'), agent: 'a' });
   await settle();
   expect(answers).toHaveLength(2);
   const data = { ...Object.fromEntries((EVENT_REQUIRED['agent.changed'] ?? []).map((f) => [f, null])), key: 'a', state: 'working' };

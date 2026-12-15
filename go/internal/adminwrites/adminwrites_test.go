@@ -17,7 +17,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
-	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -51,7 +50,7 @@ func newRig(t *testing.T) *rig {
 	for _, a := range []string{"alice", "bob"} {
 		teamtest.Set(t, home, a, "vendor", "claude")
 	}
-	e := &Env{DB: d, Home: home, LabelKey: (&reads.Env{DB: d, Home: home}).LabelKey}
+	e := &Env{DB: d, Home: home}
 	s := rpc.NewServer(auth{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = d
 	s.Event = func(ts int64, agent, kind, payload string) error {

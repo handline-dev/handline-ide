@@ -6,44 +6,24 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 )
 
-// Delivering queued requests: checking the routing edge, picking the head, telling the agent.
+// Delivering queued requests: picking the head, telling the agent.
 
 const sayKind = "say"
 
-// EnforceEdges checks every request still waiting for the agent against the founder's routing table. A request whose edge the table does
-// not allow is denied before anyone is told of it. False when the team cannot be read: nothing is delivered until it can be. A request from a name that is not a registered agent (the system's own) is not an
-// agent's edge.
-func (e *Env) EnforceEdges(q db.Q, agent string) (ok bool, err error) {
-	defer Catch(&err)
+// teamRead is whether the team can be read now: nothing is delivered to agent until it can be. The log says so once per spell.
+func (e *Env) teamRead(q db.Q, agent string) bool {
 	hold := "edgehold:" + agent
-	t, lerr := team.LoadTeam(e.Home)
-	if lerr != nil {
+	if _, err := team.LoadTeam(e.Home); err != nil {
 		if must(db.Cursor(q, hold)) == 0 {
 			check(db.SetCursor(q, hold, 1))
-			e.log("  %s: nothing delivered - the team cannot be read (%v)", agent, lerr)
+			e.log("  %s: nothing delivered - the team cannot be read (%v)", agent, err)
 		}
-		return false, nil
+		return false
 	}
 	if must(db.Cursor(q, hold)) != 0 {
 		check(db.SetCursor(q, hold, 0))
 	}
-	for _, r := range must(db.QueuedFor(q, agent)) {
-		if r.EdgeOK.Int64 != 0 {
-			continue
-		}
-		if _, known := t.Agents[r.Requester]; !known {
-			check(db.ClearEdge(q, r.ID))
-			continue
-		}
-		d := t.Route(r.Requester, r.Target, int(r.ChainDepth))
-		if d.Allowed {
-			check(db.ClearEdge(q, r.ID))
-			continue
-		}
-		must(db.CloseIfQueued(q, r.ID, "denied", "refused at delivery: "+d.Reason))
-		e.log("  %s: request %d from %s refused - %s", agent, r.ID, r.Requester, d.Reason)
-	}
-	return true, nil
+	return true
 }
 
 // headTaskBlocked is db.HeadTaskBlocked.
@@ -54,17 +34,6 @@ func (e *Env) headTaskBlocked(q db.Q, agent string, head *db.Request) bool {
 // EffectiveHead is db.EffectiveHead: the first request past every blocked head.
 func (e *Env) effectiveHead(q db.Q, agent string) *db.Request {
 	return must(db.EffectiveHead(q, agent))
-}
-
-// effectiveHeadOrMarked is EffectiveHead, or with none the oldest send_now_pending row (a say is never a head, but is still the one thing waiting).
-func (e *Env) effectiveHeadOrMarked(q db.Q, agent string) *db.Request {
-	if h := e.effectiveHead(q, agent); h != nil {
-		return h
-	}
-	if rows := must(db.SendNowPending(q, agent)); len(rows) > 0 {
-		return rows[0]
-	}
-	return nil
 }
 
 // EffectiveTaskHead is db.EffectiveTaskHead: the first task delivery past every blocked one.
@@ -97,7 +66,7 @@ func (e *Env) forgetHeld(agent string) {
 func (e *Env) untoldBehind(q db.Q, agent string, head *db.Request) []*db.Request {
 	var out []*db.Request
 	for _, r := range must(db.QueuedFor(q, agent)) {
-		if r.Kind.String == "task" && r.EdgeOK.Int64 != 0 && r.ID != head.ID && !r.DeliveredAt.Valid && !e.headTaskBlocked(q, agent, r) {
+		if r.Kind.String == "task" && r.ID != head.ID && !r.DeliveredAt.Valid && !e.headTaskBlocked(q, agent, r) {
 			out = append(out, r)
 		}
 	}
@@ -127,8 +96,8 @@ func (e *Env) batchDue(q db.Q, agent string, rows []*db.Request, freshSession bo
 // agent's to do at a time, the rest are told so it knows what is queued. Whatever holds the batch back is logged, once per reason.
 func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	defer Catch(&err)
-	if ok, err := e.EnforceEdges(q, agent); !ok || err != nil {
-		return false, err
+	if !e.teamRead(q, agent) {
+		return false, nil
 	}
 	head := e.effectiveTaskHead(q, agent)
 	if head == nil {

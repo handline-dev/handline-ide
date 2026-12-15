@@ -45,18 +45,4 @@ func TestSessionPresenceNeedsAWitnessAndWaitsAreBounded(t *testing.T) {
 	if r.WaitForSession(r.k("alice"), 1, "") {
 		t.Fatal("alice has no session")
 	}
-	// NoteSeen: a fresh sweep reading wins over a new table read
-	r.Observer = fakeObserver{map[string]bool{r.k(("bob")): false}}
-	r.NoteSeen(map[string]Seen{r.k(("bob")): {SessionSeen: true, HasPID: true, SessionPID: 7}})
-	if yes, known := r.TableListsSession(r.k("bob")); !yes || !known {
-		t.Fatal("ignored the sweep's reading")
-	}
-	r.NoteSeen(map[string]Seen{r.k(("bob")): {SessionSeen: false}})
-	if _, known := r.TableListsSession(r.k("bob")); known {
-		t.Fatal("an unreadable table is known")
-	}
-	r.clock += SeenFreshS + 1
-	if yes, known := r.TableListsSession(r.k("bob")); yes || !known {
-		t.Fatal("a stale sweep reading was kept")
-	}
 }

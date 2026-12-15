@@ -29,12 +29,12 @@ func Refs(text string) []Ref {
 }
 
 // taskTexts are the texts that may name an image, each with its task: its brief (the first request linked to it), its comments and the notes
-// it was handed on or sent back with. The LIKE filters scan every such row, which is fine at today's sizes.
+// it was handed on with. The LIKE filters scan every such row, which is fine at today's sizes.
 const taskTexts = `SELECT l.task_id AS tid, r.body AS text FROM task_requests l JOIN requests r ON r.id = l.request_id
 	WHERE l.rowid = (SELECT MIN(f.rowid) FROM task_requests f WHERE f.task_id = l.task_id) AND r.body LIKE '%](attachment:%'
 UNION ALL SELECT task_id, body FROM task_comments WHERE body LIKE '%](attachment:%'
 UNION ALL SELECT json_extract(payload, '$.task_id'), json_extract(payload, '$.note') FROM events
-	WHERE kind IN ('reject_task', 'task_handoff') AND json_valid(payload) AND payload LIKE '%](attachment:%'`
+	WHERE kind = 'task_handoff' AND json_valid(payload) AND payload LIKE '%](attachment:%'`
 
 // briefFilesHeld is, per task, the images its brief (its first linked request) was sent with.
 const briefFilesHeld = `SELECT l.task_id, m.value FROM task_requests l JOIN meta m ON m.name = 'attachments:' || l.request_id

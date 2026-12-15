@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -27,7 +26,6 @@ func (p *Parts) SupervisorPorts(lc *Lifecycle) supervisor.Ports {
 		Idle:      idle{},
 		Sessions:  sessions{p: p, ho: lc.Handoff},
 		Lifecycle: lifecycleStarter{m: lc.Manager},
-		Evaluate:  evaluate{},
 		Stuck:     stuck{},
 	}
 }
@@ -69,8 +67,6 @@ func (s sessions) LiveSession(q db.Q, agent string) string {
 	}
 	return row.ResumeSession.String
 }
-
-func (sessions) ContextUse(db.Q, string) (int64, int64) { return -1, 0 }
 
 // KeepsTranscripts: the Claude CLI leaves a transcript under the account's config dir.
 func (s sessions) KeepsTranscripts(account string) bool {
@@ -123,14 +119,6 @@ func (l lifecycleStarter) AccountWait(q db.Q, agent string) (string, error) {
 		return "full", nil
 	}
 	return "wall", nil
-}
-
-// evaluate settles an agent's state between QUEUED and IDLE: QUEUED when something has not reached the agent yet, IDLE otherwise.
-type evaluate struct{}
-
-func (evaluate) QueuedOrIdle(q db.Q, agent, when string) error {
-	_, err := tick.QueuedOrIdle(q, agent, when)
-	return err
 }
 
 // stuck: no delivery is blocked by what a screen shows.

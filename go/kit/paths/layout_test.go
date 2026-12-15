@@ -38,7 +38,7 @@ func TestListsAreSortedAndNeedTheirMarker(t *testing.T) {
 	}
 	hex := filepath.Join(home, "accounts", "9f3e0b")
 	if AccountDir(home, "h") != hex || AccountDir(home, "c4") != hex || AccountOfFolder(home, "9f3e0b") != "h" ||
-		AccountOfFolder(home, "c4") != "" || AccountFolder(home, "h") != "9f3e0b" {
+		AccountOfFolder(home, "c4") != "" {
 		t.Error("a folder the row records, found from the key and the name, and the name from the folder")
 	}
 	os.MkdirAll(filepath.Join(home, "accounts", "stale"), 0o755)

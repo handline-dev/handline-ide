@@ -119,14 +119,6 @@ func AccountOfFolder(home, folder string) string {
 	return name
 }
 
-// AccountFolder is the name of the account's folder under accounts/: the one its row records, its key when the row records none (an
-// account made before folders were recorded). who is its key or its name. A key no row has is its own folder: a lent machine keeps no
-// accounts table. "" for a name no row has.
-func AccountFolder(home, who string) string {
-	f, _ := accountFolder(home, who)
-	return f
-}
-
 // accountFolder is AccountFolder, and whether home's accounts table was read.
 func accountFolder(home, who string) (f string, read bool) {
 	if d, err := store.SharedIfThere(DBFile(home)); d != nil && err == nil {
@@ -194,10 +186,6 @@ func AccountFolderReadOnly(home, name string) (string, error) {
 	defer d.Close()
 	return AccountFolderIn(d, name)
 }
-
-// WorkspaceKey is who's key: who itself when it is a workspace's key, else the key of the workspace named who; "" when none is, or
-// the workspaces table cannot be read.
-func WorkspaceKey(home, who string) string { return keyOf(home, who, actor.Workspace, WorkspaceKeyIn) }
 
 // WorkspaceKeyIn is the key of the workspace named name, read through q: "" and no error when none is.
 func WorkspaceKeyIn(q rowQ, name string) (string, error) {

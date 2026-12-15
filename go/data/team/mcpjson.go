@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -173,19 +172,6 @@ func writeString(b *strings.Builder, s string) {
 		}
 	}
 	b.WriteByte('"')
-}
-
-var shlexSafe = regexp.MustCompile(`^[\p{L}\p{N}_@%+=:,./-]+$`)
-
-// shlexQuote quotes s for a POSIX shell: an empty pair of single quotes for "", s as it is when every rune is safe, else s in single quotes with each ' as '"'"'.
-func shlexQuote(s string) string {
-	if s == "" {
-		return "''"
-	}
-	if shlexSafe.MatchString(s) {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
 // encodeIndent is v as JSON indented two spaces: items on their own lines, ": " after a key, ASCII only.

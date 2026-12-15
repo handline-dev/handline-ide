@@ -20,7 +20,6 @@ import (
 	"github.com/handline/handline/go/scheduler/dangling"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/scheduler/worktreelock"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -96,9 +95,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			}
 			return p.observeTerminals(names, terminals)
 		},
-		NoteSeen:      func(map[string]session.Observed, time.Time) {},
 		ResumeHandoff: func(_ db.Q, row db.HandoffRow) error { return lc.Mover.ResumeHandoff(row) },
-		EnforceEdges:  func(q db.Q, agent string) error { _, err := env.EnforceEdges(q, agent); return err },
 		WaitingFor:    func(q db.Q, agent string) (bool, error) { return lc.Manager.WaitingFor(agent) },
 		WakeAgent: func(q db.Q, agent string) (bool, string, error) {
 			return lc.Manager.WakeAgent(agent, lifecycle.WakeOpts{})
@@ -142,7 +139,6 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			RelinkAccounts:  func() (map[string][]string, error) { return team.RelinkAll(home, logLine), nil },
 		},
 		Observe: tickObserve{u: uenv, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
-		Config:  tickConfig{roster: lc.roster, set: lc.Manager.Settings},
 	}
 	if cfg.Machine != nil {
 		t.Load = func() float64 {
@@ -196,8 +192,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	}
 	startup := func() {
 		runStartup(logLine, startPorts{Reconcile: reconciler.Reconcile, StartWaiting: t.StartWaiting,
-			Settle: func() error { return env.SettleInterruptedSends(q) },
-			Reload: func() error { return env.ReloadPending(q) }})
+			Settle: func() error { return env.SettleInterruptedSends(q) }})
 	}
 	tk := &Tick{Tick: t, Loop: loop, dev: dev, Startup: startup, gates: &gates.Sweep{DB: q, Home: home, Tell: env, Log: cfg.Log}}
 	if tc.Terminals && p.chat != nil {
@@ -213,12 +208,11 @@ type startPorts struct {
 	Reconcile    func() ([]string, error)
 	StartWaiting func() []string
 	Settle       func() error
-	Reload       func() error
 }
 
 // runStartup is the daemon's start, in this order: reconcile; settle what a send cut off by the stop left (a say marked delivered with no send
-// record, a request told but never marked typed) so that it goes first, to agents already free; start the agents with work waiting and no session; retry every pending
-// message. A reconcile that fails ends the start: starting agents on state it did not settle would act on a wrong picture.
+// record, a request told but never marked typed) so that it goes first, to agents already free; start the agents with work waiting and no session.
+// A reconcile that fails ends the start: starting agents on state it did not settle would act on a wrong picture.
 func runStartup(log func(string), s startPorts) {
 	log("daemon starting - reconciling")
 	actions, err := s.Reconcile()
@@ -234,9 +228,6 @@ func runStartup(log func(string), s startPorts) {
 	}
 	for _, a := range s.StartWaiting() {
 		log("  " + a)
-	}
-	if err := s.Reload(); err != nil {
-		log(fmt.Sprintf("  reload pending: %v", err))
 	}
 }
 
@@ -479,10 +470,6 @@ func (t tickUsage) Settle(q db.Q, agent string) { t.u.SettleColdStart(q, agent) 
 // tickDelivery is tick.Delivery over the supervisor's delivery; a call that fails says nothing.
 type tickDelivery struct{ env *supervisor.Env }
 
-func (d tickDelivery) EnforceEdges(q db.Q, agent string) error {
-	_, err := d.env.EnforceEdges(q, agent)
-	return err
-}
 func (d tickDelivery) NoteFailure(agent, why string) { d.env.NoteFailure(agent, why) }
 func (d tickDelivery) TrackBackgroundWork(q db.Q, agent string, row *db.AgentState) {
 	d.env.TrackBackgroundWork(q, agent, row)
@@ -511,7 +498,6 @@ type tickMessaging struct{ env *supervisor.Env }
 
 func (m tickMessaging) LandingSweep(q db.Q, agent string)    { m.env.LandingSweep(q, agent) }
 func (m tickMessaging) TellUndelivered(q db.Q, agent string) { m.env.TellUndelivered(q, agent) }
-func (m tickMessaging) DeliverPending(q db.Q, agent string)  { m.env.DeliverPending(q, agent) }
 
 // tickLifecycle is tick.Lifecycle over the lifecycle manager.
 type tickLifecycle struct {
@@ -713,21 +699,6 @@ func (o tickObserve) RefreshDollarPace(q db.Q) error {
 func (o tickObserve) RefreshFactors(q db.Q) error {
 	return o.u.RefreshFactors(q, o.now().Unix(), false)
 }
-
-// tickConfig is tick.Config over the agent rows and config.yaml.
-type tickConfig struct {
-	roster *team.Roster
-	set    *settings.Settings
-}
-
-func (c tickConfig) AgentConfig(agent string) map[string]any {
-	cfg, err := c.roster.Read(agent)
-	if err != nil {
-		return map[string]any{}
-	}
-	return cfg
-}
-func (c tickConfig) Flag(key string, def bool) bool { return c.set.Flag(key, def) }
 
 // releaseWorktreeLocks lets go of every lock a session that is gone took (worktreelock.Sweep), over each linked worktree of the
 // repositories the agents work in, each repository listed once on the machine it is on (diskOf, nil for this one): a retired agent's is

@@ -24,14 +24,14 @@ type Task struct {
 	ParentTask, DoneAt, EditedAt, ClosedAt, DiscardedAt    sql.NullInt64
 	MergedInto, QueuedAt, TimeoutS, TimeoutAt, DeliveredAt sql.NullInt64
 	SentAt                                                 sql.NullInt64
-	DoneEvidence, DoneVia, EditedBy, ClosedBy, DiscardedBy sql.NullString
+	DoneEvidence, EditedBy, DiscardedBy                    sql.NullString
 	DiscardReason, QueuedBy, Expects                       sql.NullString
 	Reporter                                               sql.NullString
 	// Acting is who acts on the task now: its top turn's agent, else Owner (ActingSQL).
 	Acting string
 }
 
-var taskCols = "id, title, owner, parent_task, opened_by, done_evidence, done_at, done_via, edited_by, edited_at, created_at, closed_by, closed_at, " +
+var taskCols = "id, title, owner, parent_task, opened_by, done_evidence, done_at, edited_by, edited_at, created_at, closed_at, " +
 	"discarded_by, discard_reason, discarded_at, priority, merged_into, queued_by, queued_at, timeout_s, timeout_at, delivered_at, sent_at, expects, " +
 	"reporter, " + actingCol
 
@@ -39,8 +39,8 @@ var taskCols = "id, title, owner, parent_task, opened_by, done_evidence, done_at
 var actingCol = ActingSQL("tasks")
 
 func (t *Task) dest() []any {
-	return []any{&t.ID, &t.Title, &t.Owner, &t.ParentTask, &t.OpenedBy, &t.DoneEvidence, &t.DoneAt, &t.DoneVia, &t.EditedBy, &t.EditedAt, &t.CreatedAt,
-		&t.ClosedBy, &t.ClosedAt, &t.DiscardedBy, &t.DiscardReason, &t.DiscardedAt, &t.Priority, &t.MergedInto, &t.QueuedBy, &t.QueuedAt,
+	return []any{&t.ID, &t.Title, &t.Owner, &t.ParentTask, &t.OpenedBy, &t.DoneEvidence, &t.DoneAt, &t.EditedBy, &t.EditedAt, &t.CreatedAt,
+		&t.ClosedAt, &t.DiscardedBy, &t.DiscardReason, &t.DiscardedAt, &t.Priority, &t.MergedInto, &t.QueuedBy, &t.QueuedAt,
 		&t.TimeoutS, &t.TimeoutAt, &t.DeliveredAt, &t.SentAt, &t.Expects, &t.Reporter, &t.Acting}
 }
 
@@ -214,26 +214,10 @@ func unsend(q Q, tid int64) error {
 	return err
 }
 
-// MarkTaskDone marks an open task done with evidence; true only if this call wrote the first evidence. via is 'sha', 'request' or 'reason'.
-func MarkTaskDone(q Q, tid int64, evidence, via string) (bool, error) {
-	res, err := q.Exec("UPDATE tasks SET done_evidence = ?, done_at = ?, done_via = ? "+
-		"WHERE id = ? AND done_evidence IS NULL AND discarded_by IS NULL", evidence, Now(), via, tid)
-	if err != nil {
-		return false, err
-	}
-	if err := unsend(q, tid); err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	if n > 0 {
-		return true, EndHeld(q, tid, "")
-	}
-	return false, nil
-}
-
-// DiscardTask discards an open task, true only if this call ended it.
-func DiscardTask(q Q, tid int64, by, reason string) (bool, error) {
-	res, err := q.Exec("UPDATE tasks SET discarded_by = ?, discarded_at = ?, discard_reason = ? WHERE id = ? AND "+OpenSQL, by, Now(), reason, tid)
+// MarkTaskDone marks an open task done with evidence; true only if this call wrote the first evidence.
+func MarkTaskDone(q Q, tid int64, evidence string) (bool, error) {
+	res, err := q.Exec("UPDATE tasks SET done_evidence = ?, done_at = ? "+
+		"WHERE id = ? AND done_evidence IS NULL AND discarded_by IS NULL", evidence, Now(), tid)
 	if err != nil {
 		return false, err
 	}
@@ -302,27 +286,6 @@ func TasksBlockedBy(q Q, tid int64) ([]int64, error) {
 
 const openDecisionCardsSQL = "(SELECT MIN(l.request_id) FROM task_requests l JOIN tasks t ON t.id = l.task_id " +
 	"WHERE t.owner GLOB 'p[0-9]*' AND t.discarded_by IS NULL AND t.done_evidence IS NULL GROUP BY t.id)"
-
-// TaskOfCard is the decision task whose card is request rid, in whatever state it is now; 0 for none.
-func TaskOfCard(q Q, rid int64) (int64, error) {
-	tasks, err := TasksForRequest(q, rid)
-	if err != nil {
-		return 0, err
-	}
-	for _, t := range tasks {
-		if t.Expects.String != "decision" {
-			continue
-		}
-		first, err := TaskRequests(q, t.ID)
-		if err != nil {
-			return 0, err
-		}
-		if len(first) > 0 && first[0].ID == rid {
-			return t.ID, nil
-		}
-	}
-	return 0, nil
-}
 
 // OpenDecisionCardIDs is the queued cards of the open decision tasks people hold, oldest first; about
 // agent (its requester) when given, whose body starts with prefix when given, and is exactly body when hasBody.

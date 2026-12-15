@@ -222,14 +222,12 @@ export type Outlook = {
       at: Timestamp;
       five_left: number | null;
       week_left: number | null;
-      line_left: number | null;
     }[];
     /** The guess of `future` for this account, at the same points: the week at its pace since it began, the 5h window at its use over the last day, starting again from nothing at each reset, so its line is a saw. */
     future: {
       at: Timestamp;
       five_left: number | null;
       week_left: number | null;
-      line_left: number | null;
     }[];
     /** Resets in the span, oldest first: those samples recorded (a week that reset before its time included, at the sample that shows it), then those guessed. */
     resets: {

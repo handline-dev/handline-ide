@@ -8,13 +8,11 @@ type State int
 
 const (
 	Unknown            State = iota // a process runs and what it says of itself cannot be read
-	Starting                        // launched, no session file yet
 	Working                         // in a turn
 	IdleWithBackground              // idle, with background work still running
 	Idle                            // waiting for a message
 	WaitingPermission               // blocked on a permission prompt
 	Dialog                          // blocked on any other dialog, question or choice
-	ShellLeft                       // the session ended and the terminal is at a shell
 	Closed                          // no session runs
 )
 
@@ -33,16 +31,14 @@ type Screen int
 const (
 	ScreenClear Screen = iota
 	ScreenBackground
-	ScreenShell
 )
 
 // Input is everything AgentState reads. Status is the session file's status: "idle", "busy", "waiting", "" for no session, anything
-// else for a file that cannot be read. Launching says the process was started and has no file yet.
+// else for a file that cannot be read.
 type Input struct {
 	Status, WaitingFor string
 	Turn               Turn
 	Screen             Screen
-	Launching          bool
 }
 
 // AgentState is the one reading of an agent's session. A known turn decides before the file does. A turn that has ended, by the hooks
@@ -54,14 +50,8 @@ func AgentState(in Input) State {
 	case TurnIdle:
 		return idleOr(in.Screen)
 	}
-	if in.Screen == ScreenShell {
-		return ShellLeft
-	}
 	switch in.Status {
 	case "":
-		if in.Launching {
-			return Starting
-		}
 		return Closed
 	case "busy":
 		if in.Screen == ScreenBackground {

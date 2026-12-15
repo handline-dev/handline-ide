@@ -101,9 +101,6 @@ func newSession(ep *Endpoint, peer string, id uint32, out, in *noise.CipherState
 		done: make(chan struct{})}
 }
 
-// Peer is the relay's id of the other device.
-func (s *Session) Peer() string { return s.peer }
-
 // Done is closed once the session has ended.
 func (s *Session) Done() <-chan struct{} { return s.done }
 

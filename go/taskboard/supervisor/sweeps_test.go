@@ -62,7 +62,7 @@ func TestSweepHoldsRecordsWhyEachTaskWaitsAndWarnsOnceWhenNothingIsInTheWay(t *t
 		t.Fatalf("%s", payload)
 	}
 	// a finished task's line goes
-	db.MarkTaskDone(r.DB, a, "ok", "reason")
+	r.done(a, "ok")
 	r.must(r.SweepHolds(r.clock + 2))
 	if _, found, _ := db.Meta(r.DB, "taskhold:1"); found {
 		t.Fatal("a done task still has a line")
@@ -287,7 +287,9 @@ func TestAnIdleAgentGetsNoDigestOfNoticesThatAskNothingUntilItsNextDelivery(t *t
 	r.agentUp(r.k("bob"))
 	r.turnEnded("bob", r.clock-60)
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k("bob"), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
-	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k("bob"), Body: "T4 comment by alice: see the log", Kind: "say", Comment: true})
+	if _, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k("bob"), Body: "T4 comment by alice: see the log", Kind: "say", Notice: true}); err != nil {
+		t.Fatal(err)
+	}
 	for _, at := range []int64{900, 5000, 86400} {
 		r.must(r.SweepDigests(r.clock + at))
 	}
@@ -423,7 +425,9 @@ func TestLandingTakesATypedLineAsLandedWhereTheVendorKeepsNoTranscript(t *testin
 func TestAHeldCommentWaitsForTheSameWindowAsAnyNotice(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
-	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T4 comment by alice: see the log", Kind: "say", Comment: true})
+	if _, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T4 comment by alice: see the log", Kind: "say", Notice: true}); err != nil {
+		t.Fatal(err)
+	}
 	r.turnEnded("bob", r.clock)
 	r.must(r.SweepDigests(r.clock + 10))
 	if len(r.term.typed) != 0 {
@@ -484,31 +488,6 @@ func TestADigestLineCutsAHeldNoticesTitleNeverItsFacts(t *testing.T) {
 	spaced := "T12 (" + strings.Repeat("x", keep-1) + " yyyyyyyyyy), " + facts + " Start it."
 	if got := digestSummary(spaced, "msg_x"); !strings.HasPrefix(got, "T12 ("+strings.Repeat("x", keep-1)+"…), ") {
 		t.Errorf("%q", got)
-	}
-}
-
-// A comment held an hour unread is told once to whoever wrote it, who is the one waiting on it; one the founder wrote tells no one.
-func TestACommentUnreadAnHourIsToldToItsWriterOnce(t *testing.T) {
-	r := newRig(t)
-	tid := r.newTask(r.k("bob"), r.k("carol"), "job")
-	for i, writer := range []string{r.k("alice"), actor.OwnerKey} {
-		mid, err := db.AddComment(r.DB, tid, writer, fmt.Sprintf("note %d", i))
-		r.must(err)
-		rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k("bob"), Body: fmt.Sprintf("T1 comment %d", i), Kind: "say", Comment: true})
-		r.must(err)
-		_, err = r.DB.Exec("UPDATE requests SET state = 'landed', landed_at = 1 WHERE id = ?", rid)
-		r.must(err)
-		_, err = r.DB.Exec("INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(?, ?, ?)", mid, r.k("bob"), rid)
-		r.must(err)
-	}
-	r.must(r.SweepHeldComments(CommentLeadS + 1))
-	r.must(r.SweepHeldComments(CommentLeadS + 2))
-	var told int
-	r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND body LIKE '%has not read this comment in an hour%'", r.k("alice")).Scan(&told)
-	var others int
-	r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target != ? AND body LIKE '%has not read this comment in an hour%'", r.k("alice")).Scan(&others)
-	if told != 1 || others != 0 {
-		t.Fatalf("alice is told once, no one else: %d %d", told, others)
 	}
 }
 

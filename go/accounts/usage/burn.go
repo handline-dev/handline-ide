@@ -118,16 +118,12 @@ func (e *Env) RecordSample(q db.Q, acct string, st *AccountStatus, ts int64, log
 	if err != nil {
 		return err
 	}
-	var errText any
-	if st.Error != "" {
-		errText = st.Error
-	}
 	var collected any
 	if st.CollectedAt != nil {
 		collected = *st.CollectedAt
 	}
-	_, err = q.Exec("INSERT INTO usage_samples(account, ts, exists_, error, collected_at, windows, logged_out, extra) VALUES(?,?,?,?,?,?,?,?)",
-		acct, ts, st.Exists, errText, collected, string(b), loggedOut, extraJSON(st.Extra))
+	_, err = q.Exec("INSERT INTO usage_samples(account, ts, collected_at, windows, logged_out, extra) VALUES(?,?,?,?,?,?)",
+		acct, ts, collected, string(b), loggedOut, extraJSON(st.Extra))
 	return err
 }
 

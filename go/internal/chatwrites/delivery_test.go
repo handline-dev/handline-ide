@@ -201,7 +201,7 @@ func TestAnUnknownOperationStaysUnknownAndANewIdIsANewOperation(t *testing.T) {
 	r, f, s := sessionRig(t)
 	first := r.result(r.one(s, "chat.send", send("in flight", "crash-1", "")))
 	rid := int64(first["request"].(float64))
-	f.setState(r.k("bob"), supervisor.RequestOp(rid), delivery.Unknown)
+	f.setState(r.k("bob"), supervisor.RequestOp(rid), "unknown")
 	again := r.result(r.one(s, "chat.send", send("in flight", "crash-1", "")))
 	if again["replayed"] != true || receiptOf(t, again)["state"] != "unknown" || len(f.sent) != 1 {
 		t.Fatalf("unknown, and not written again: %v", again)

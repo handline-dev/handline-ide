@@ -56,11 +56,6 @@ func (e *Env) unreadBy(where string, args ...any) (map[int64]unread, error) {
 	return out, nil
 }
 
-func (e *Env) unreadOf(tid int64) (unread, error) {
-	all, err := e.unreadBy("AND m.task_id = ?4", tid)
-	return all[tid], err
-}
-
 func (e *Env) unreadAll() (map[int64]unread, error) { return e.unreadBy("") }
 
 // personalTaskKeys are a Task's fields that differ by the person reading it: their unread comments, their decision, and whether it waits

@@ -42,8 +42,6 @@ type Driver interface {
 	// TrustScreen is the folder the vendor's folder-trust dialog names when tail shows it; shown is false when it is not
 	// showing, and folder "" when it is showing but the folder could not be parsed out.
 	TrustScreen(tail []string) (folder string, shown bool)
-	// TrustAnswer is the keys sent, then Enter, to accept the folder TrustScreen named.
-	TrustAnswer() string
 	// FirstRunScreen is whether tail shows the vendor's first-run setup (its onboarding screens), which a program that started before
 	// its config said setup was done stays on: no session runs under it yet.
 	FirstRunScreen(tail []string) bool
@@ -59,5 +57,4 @@ func (Blind) WorkingOnScreen([]string) (bool, bool) { return false, false }
 func (Blind) IdleWithBackground([]string) bool      { return false }
 func (Blind) ScreenBlocker([]string) *Blocker       { return nil }
 func (Blind) TrustScreen([]string) (string, bool)   { return "", false }
-func (Blind) TrustAnswer() string                   { return "" }
 func (Blind) FirstRunScreen([]string) bool          { return false }

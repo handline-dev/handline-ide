@@ -94,7 +94,7 @@ func tellDaemon(t *testing.T, ports bool) (*Daemon, *typedAt) {
 	if ports {
 		cfg.OnOpen = func(d *sql.DB, env *supervisor.Env, _ *nodes.Registry) {
 			env.Ports = supervisor.Ports{Agents: agents, Terminal: noScreen{}, Observer: wiredPorts{}, Waits: wiredPorts{}, Idle: wiredPorts{}, Sessions: wiredPorts{live: live},
-				Lifecycle: wiredPorts{}, Evaluate: wiredPorts{}, Stuck: wiredPorts{}}
+				Lifecycle: wiredPorts{}, Stuck: wiredPorts{}}
 		}
 	}
 	d, err := Start(cfg)

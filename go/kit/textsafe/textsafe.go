@@ -115,9 +115,6 @@ func Lines(value string) string {
 	return strings.Join(lines, "\n")
 }
 
-// Space is white space for inside a regexp class: Unicode white space and \x1c-\x1f, wider than RE2's ASCII \s.
-const Space = `\s\x{1c}-\x{1f}\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}`
-
 // IsSpace is whether r is white space: Unicode white space and the separators \x1c-\x1f.
 func IsSpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }
 
