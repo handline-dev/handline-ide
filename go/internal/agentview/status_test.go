@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/kit/timefmt"
+	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -340,5 +341,40 @@ func TestASeatThatCannotStartSaysWhyInItsView(t *testing.T) {
 		if got := r.stored(t, agent)["seat_wait"]; got != want {
 			t.Errorf("%s: seat_wait %v, want %v", agent, got, want)
 		}
+	}
+}
+
+// A wake that moved a closed agent to another account and was then held at its machine's CPU limit starts nothing: the agent shows the
+// hold, not the move's handoff as starting, which the app reads as waking up.
+func TestAClosedAgentWhoseMovedWakeIsHeldShowsTheHold(t *testing.T) {
+	r := newRig(t, "harbor")
+	r.state(t, "harbor", states.Idle, "")
+	if _, err := r.env.Q.Exec("UPDATE agent_state SET closed_at = 4000 WHERE agent = 'harbor'"); err != nil {
+		t.Fatal(err)
+	}
+	r.wake.would["harbor"] = true
+	load := loadgate.Busy("Mac mini is at its CPU limit")
+	r.env.LoadHeld = func(string) string { return load }
+	if err := db.StartHandoff(r.env.Q, "h1", "harbor", "s1", "pinned", 5060); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AdvanceHandoff(r.env.Q, "h1", "released", "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	view := func() (any, map[string]any) {
+		t.Helper()
+		r.env.RefreshOne("harbor")
+		v := r.stored(t, "harbor")
+		s, _ := v["status"].(map[string]any)
+		return v["handoff"], s
+	}
+	if h, _ := view(); h == nil {
+		t.Fatal("the move's launch under way shows no handoff")
+	}
+	if _, err := db.AddEvent(r.env.Q, "harbor", "wake_dropped", db.KV{K: "why", V: load}); err != nil {
+		t.Fatal(err)
+	}
+	if h, s := view(); h != nil || s["reason"] != "load" || s["text"] != load {
+		t.Fatalf("held: handoff %v, status %v", h, s)
 	}
 }

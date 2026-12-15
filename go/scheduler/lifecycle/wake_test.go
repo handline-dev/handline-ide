@@ -1249,9 +1249,9 @@ func TestAWakeRefusedForCPULoadWaits(t *testing.T) {
 	if _, _, _ = m.WakeAgentLocked("a", WakeOpts{}); len(passed) != n+1 {
 		t.Fatal("the daemon's wake for the founder's message did not pass the launch")
 	}
-	m.LoadHeld = func(string) string { return pause.MachineHeld("Mac mini is set to Off") }
-	if _, _, _ = m.WakeAgentLocked("a", WakeOpts{Person: true}); len(passed) != n+1 {
-		t.Fatal("a pass was given with no CPU limit holding")
+	m.LoadHeld = func(string) string { return "" }
+	if _, _, _ = m.WakeAgentLocked("a", WakeOpts{Person: true}); len(passed) != n+2 {
+		t.Fatal("a person's wake passed only while the load read over the limit, which may rise by the launch")
 	}
 }
 

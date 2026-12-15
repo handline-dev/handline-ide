@@ -176,7 +176,7 @@ func TestAWakeHandsTheFoundersWordsAsTypedAndTheirRecordLandsThem(t *testing.T) 
 	if !ok || text != "are you there?" {
 		t.Fatalf("%v %q", ok, text)
 	}
-	r.must(told("", false))
+	r.must(told.Told("", SayLeftForSweep))
 	line, _ := json.Marshal(map[string]any{"type": "user", "origin": map[string]any{"kind": "human"},
 		"message": map[string]any{"content": "Your session was closed.\n\nThis is what woke you; take it first:\n\n" + text}})
 	r.must(os.WriteFile(tr, append(line, '\n'), 0o644))
@@ -202,7 +202,7 @@ func TestAWakeThatNoTranscriptWillShowLandsTheFoundersLineAtOnce(t *testing.T) {
 		if !ok || strings.HasPrefix(text, "!") {
 			t.Fatalf("%v %q", ok, text)
 		}
-		r.must(told("", c.settled))
+		r.must(told.Told("", c.settled))
 		line, _ := json.Marshal(map[string]any{"type": "user", "origin": map[string]any{"kind": "human"},
 			"message": map[string]any{"content": "Your session was closed.\n\nThis is what woke you; take it first:\n\n" + text}})
 		if !c.settled { // a launch held at a screen writes nothing yet

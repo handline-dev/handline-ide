@@ -745,6 +745,10 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 	if err != nil || last >= h.Updated {
 		return nil, err
 	}
+	// A wake that gave up after it (held at its machine's CPU limit, or failed) starts nothing now: the status says what holds it.
+	if gaveUp, _, err := db.LastEventOfTS(e.Q, agent, []string{"wake_dropped", "wake_failed"}); err != nil || gaveUp >= h.Updated {
+		return nil, err
+	}
 	return view(h.TriggerKind.String, "starting", h.Updated), nil
 }
 

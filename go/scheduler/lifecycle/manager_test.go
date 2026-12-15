@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/scheduler/settings"
+	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 type fakeDelivery struct {
@@ -24,6 +25,7 @@ type fakeDelivery struct {
 	waitingMsg  string
 	tookPrompt  bool
 	told        []string // the session each waiting message was recorded as told to
+	givenBack   int      // waiting messages given back by a wake no session took them in
 	head        *db.Request
 	headOnce    bool  // the head is gone after it has been read once: what was waiting is answered mid-wake
 	owesNothing bool  // BgOwesNothing: no request, ask or task waits on its background work
@@ -52,8 +54,9 @@ func (f *fakeDelivery) WaitSessionGone(string) bool             { return f.gone 
 func (f *fakeDelivery) SessionStillDrawn(string, bool) bool     { return false }
 func (f *fakeDelivery) PastDialog(db.Q, string) (string, error) { return "", nil }
 func (f *fakeDelivery) EnforceEdges(db.Q, string) (bool, error) { return true, nil }
-func (f *fakeDelivery) WaitingPrompt(db.Q, string) (string, func(string, bool) error, bool, error) {
-	return f.waitingMsg, func(s string, _ bool) error { f.told = append(f.told, s); return nil }, f.waitingMsg != "", nil
+func (f *fakeDelivery) WaitingPrompt(db.Q, string) (string, supervisor.Owed, bool, error) {
+	told := func(s string, _ bool) error { f.told = append(f.told, s); return nil }
+	return f.waitingMsg, supervisor.Owed{Told: told, Back: func() error { f.givenBack++; return nil }}, f.waitingMsg != "", nil
 }
 func (f *fakeDelivery) WaitForSession(string, int, string) bool { return f.tookPrompt }
 
@@ -150,7 +153,9 @@ type fakeSpawn struct {
 	trusted            []string
 	ok                 bool
 	err                error
-	said               string // what StartIn and SpawnWith say, instead of their own words
+	said               string                    // what StartIn and SpawnWith say, instead of their own words
+	refuse             func(agent string) string // why StartIn starts nothing for agent now (its machine's hold), "" to go on
+	readsPrompt        bool                      // a refused start's session read its prompt file before it died
 	// gone are worktrees no longer there
 	gone map[string]bool
 }
@@ -165,6 +170,14 @@ func (f *fakeSpawn) Trust(agent, wt string) { f.trusted = append(f.trusted, agen
 func (f *fakeSpawn) StartIn(agent, wt, cmd string) (bool, string, error) {
 	f.startedIn = append(f.startedIn, agent+"@"+wt)
 	f.cmds = append(f.cmds, cmd)
+	if f.refuse != nil {
+		if why := f.refuse(agent); why != "" {
+			if _, rest, ok := strings.Cut(cmd, "--prompt-file "); ok && f.readsPrompt {
+				_ = os.Remove(strings.Trim(strings.Fields(rest)[0], "'"))
+			}
+			return false, why, nil
+		}
+	}
 	if f.said != "" {
 		return f.ok, f.said, f.err
 	}

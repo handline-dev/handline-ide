@@ -7,7 +7,6 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/worktreepool"
@@ -43,7 +42,7 @@ type Delivery interface {
 	SessionStillDrawn(handle string, wait bool) bool
 	WaitSessionGone(agent string) bool
 	WaitForSession(agent string, timeoutS int, promptFile string) bool
-	WaitingPrompt(q db.Q, agent string) (text string, told func(session string, settled bool) error, ok bool, err error)
+	WaitingPrompt(q db.Q, agent string) (text string, owed supervisor.Owed, ok bool, err error)
 	EnforceEdges(q db.Q, agent string) (bool, error)
 	SessionPresent(agent string) (bool, error)
 	PastDialog(q db.Q, agent string) (string, error) // gets past a dialog on screen: "", else why not
@@ -235,6 +234,10 @@ type Manager struct {
 	// past it: a person's message is marked delivered before its terminal opens, and the machine asked then sees none waiting; nil passes
 	// nothing.
 	PassLoad func(agent string)
+	// LoadPassed is whether agent holds a pass already (a person's force start), which a start leaves in place; nil is never.
+	LoadPassed func(agent string) bool
+	// UnpassLoad takes back a pass PassLoad gave (loadgate.Gate.Unpass); nil takes back nothing.
+	UnpassLoad func(agent string)
 	// FreshOwed is whether agent's wake starts a new session rather than resume the one that closed its last task (tick.FreshOwed);
 	// cacheGone is whether that session's prompt cache has run out. Nil is never.
 	FreshOwed func(q db.Q, agent string, cacheGone bool) (bool, error)
@@ -263,31 +266,38 @@ func (m *Manager) sleep(d time.Duration) {
 
 var _ Delivery = (*supervisor.Env)(nil)
 
-// loadHeld is why the start gate holds a start of agent the daemon makes on its own, "" when nothing does (Holds), the pass of a
-// person's message recorded once for that message (load_limit_passed); a pass of the founder's pause records nothing.
-func (m *Manager) loadHeld(agent string) string {
+// loadHeld is why the start gate holds a start of agent the daemon makes on its own, "" when nothing does (Holds). A person's message
+// passes the gate for the launch whatever the load reads now (passLoad), as placement reads the load again later and it may have risen;
+// the pass of a hold is recorded once for that message (load_limit_passed); a pass of the founder's pause records nothing. done ends
+// the pass, once the start is over.
+func (m *Manager) loadHeld(agent string) (why string, done func()) {
 	if m.LoadHeld == nil {
-		return ""
+		return "", func() {}
 	}
-	why := m.LoadHeld(agent)
-	held, head := m.holds(agent, why)
-	if held != "" || head == nil || pause.IsPaused(why) {
-		return held
+	why = m.LoadHeld(agent)
+	head := m.personHead(agent)
+	if head == nil || pause.HoldsAll(why) {
+		return why, func() {}
 	}
-	if m.PassLoad != nil {
-		m.PassLoad(agent)
-	}
-	if !must(db.RequestHasEvent(m.Q, "load_limit_passed", head.ID)) {
+	done = m.passLoad(agent)
+	if why != "" && !pause.IsPaused(why) && !must(db.RequestHasEvent(m.Q, "load_limit_passed", head.ID)) {
 		must(db.AddEvent(m.Q, agent, "load_limit_passed", db.KV{K: "held", V: why}, db.KV{K: "request_id", V: head.ID}))
 	}
-	return ""
+	return "", done
 }
 
-// passLoad carries a start's choice to go past its machine's CPU limit to the launch, whose placement asks the limit again: a start
-// that went on would otherwise be refused there and counted as failed.
-func (m *Manager) passLoad(agent string) {
-	if m.PassLoad != nil && m.LoadHeld != nil && loadgate.IsBusy(m.LoadHeld(agent)) {
-		m.PassLoad(agent)
+// passLoad carries a start's choice to go past its machine's CPU limit to the launch: placement lets a start past the limit only on this
+// pass (loadgate.Gate.Pass), so the start decides once and the launch keeps it. The pass is for this start alone: done takes it back
+// once the start has opened its terminal or given up, so the daemon's own holds apply to the agent again; a pass a force start gave stays.
+func (m *Manager) passLoad(agent string) (done func()) {
+	if m.PassLoad == nil || (m.LoadPassed != nil && m.LoadPassed(agent)) {
+		return func() {}
+	}
+	m.PassLoad(agent)
+	return func() {
+		if m.UnpassLoad != nil {
+			m.UnpassLoad(agent)
+		}
 	}
 }
 

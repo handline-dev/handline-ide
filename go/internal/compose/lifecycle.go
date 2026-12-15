@@ -225,7 +225,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		Delivery: lc.Env, Handoff: hp, Term: termPort{tm}, Blocked: noBlocked{}, Launch: launchPort, Spawn: spawns,
 		Agents: agentsPort{home: home, roster: roster, accounts: accounts, env: lc.Env, usage: uenv}, Status: &lifecycle.StatusAdapter{Env: uenv, Q: q},
 		Observe: observer{p: p}, Typing: terminalLock{home: p.home}, TermRun: termRun{p}, Desks: desks, Locks: p.Locks, OnLaunch: onLaunch,
-		LoadHeld: gate.Held, PassLoad: gate.Pass, FreshOwed: tick.FreshOwed,
+		LoadHeld: gate.Held, PassLoad: gate.Pass, LoadPassed: gate.Passed, UnpassLoad: gate.Unpass, FreshOwed: tick.FreshOwed,
 		OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged, ToolMoved: launcher.ToolMoved,
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() }}
 	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, Active: active, usage: uenv, roster: roster, term: tm,
@@ -234,11 +234,9 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		}}
 	hp.limit = tickUsage{roster: roster}.ContextLimit
 	if pl, ok := placerOf(cfg); ok {
-		// A person's force start or message passes the CPU limit; a read that fails passes nothing.
-		pl.Passes = func(agent string) bool {
-			waits, _ := m.PersonWaits(agent)
-			return gate.Passed(agent) || waits
-		}
+		// The start decides whether it goes past the CPU limit (a person's force start, a wake for a person or for work begun) and passes
+		// the gate; placement only reads that pass.
+		pl.Passes = gate.Passed
 	}
 	hp.mover = func() *lifecycle.Mover { return p.LC.Mover }
 	m.RefreshView = func(agent string) {

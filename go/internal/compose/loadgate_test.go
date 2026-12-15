@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,7 +96,7 @@ func TestAPersonsWakePassesTheCPULimit(t *testing.T) {
 	}
 }
 
-// A wake the founder's message passes the CPU limit for passes it at the machine too, which no longer sees the message once it is told.
+// A wake the founder's message passes the CPU limit for passes it at the machine too, for that start alone.
 func TestTheFoundersMessagePassesTheMachinesCPULimit(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
@@ -109,8 +110,14 @@ func TestTheFoundersMessagePassesTheMachinesCPULimit(t *testing.T) {
 	if _, err := db.AddRequest(p.db, db.NewRequest{Requester: actor.OwnerKey, Target: "bob", Body: "look at this", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
+	var during []bool
+	pass := lc.Manager.PassLoad
+	lc.Manager.PassLoad = func(agent string) { pass(agent); during = append(during, lc.Gate.Passed(agent)) }
 	_, _, _ = lc.Manager.WakeAgent("bob", lifecycle.WakeOpts{})
-	if !lc.Gate.Passed("bob") || lc.Gate.Passed("carol") {
-		t.Fatal("the founder's message did not pass bob's machine")
+	if !slices.Equal(during, []bool{true}) {
+		t.Fatalf("the founder's message did not pass bob's machine: %v", during)
+	}
+	if lc.Gate.Passed("bob") {
+		t.Fatal("the wake's pass outlived its start")
 	}
 }
