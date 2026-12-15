@@ -27,6 +27,9 @@ func (d queueReasons) WallReason(q db.Q, agent string, row *db.AgentState) (stri
 	return d.p.LC.Env.WallReason(q, agent, row)
 }
 
+// MidTurn is whether the agent's session is in a turn now.
+func (d queueReasons) MidTurn(agent string) bool { return d.p.midTurn(agent) }
+
 // HasBackgroundWork is whether the agent's session, its turn over, still runs background work: the supervisor's own answer.
 func (d queueReasons) HasBackgroundWork(q db.Q, agent string) (bool, error) {
 	if d.p.LC == nil {

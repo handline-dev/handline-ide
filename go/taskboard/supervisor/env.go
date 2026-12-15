@@ -34,6 +34,10 @@ type Env struct {
 	// Paused is why new work starts nowhere (package pause: the hold, or no device On), "" when it can; nil is never. It holds a message
 	// an agent or the daemon sends to an agent not mid-turn: told, it would start a turn.
 	Paused func() string
+	// Subagents is how many of agent's own subagents its last Stop said still run past its turn, and when that Stop was; nil is none.
+	Subagents func(agent string) (n int, since int64)
+	// MidTurn is whether agent's session is in a turn now, by the one reading of it (compose agentState); nil is never.
+	MidTurn func(agent string) bool
 	// ActNow has work the pause let through go on at once, not at the next tick; nil leaves it to the tick.
 	ActNow func(agents ...string)
 	// FounderTyped says the founder's own messages to agent are typed into its terminal as its person's prompt, and the agent's plain text
@@ -176,6 +180,8 @@ func ok2[T any](v T, found bool, err error) (T, bool) {
 	check(err)
 	return v, found
 }
+
+func (e *Env) midTurn(agent string) bool { return e.MidTurn != nil && e.MidTurn(agent) }
 
 // stateOf is the agent's state row; a failed read panics, for Catch to return.
 func stateOf(q db.Q, agent string) *db.AgentState { return must(db.GetAgentState(q, agent)) }

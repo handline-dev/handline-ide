@@ -8,7 +8,6 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -367,7 +366,7 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 }
 
 // ForTemps is whether a task by opens now for agent waits, queued and unsent, for a temp of it, with temps Auto and the ask routed as any
-// would be: while a temp of agent holds a task and another can start, or while agent is mid-turn on a current task still asking. where says
+// would be: while a temp of agent holds a task and another can start, or while agent is at work on a current task still asking. where says
 // whether a temp takes it or, with none able to start, it waits for agent.
 func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
 	defer func() {
@@ -383,7 +382,7 @@ func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
 		return false, ""
 	}
 	if !(p.Seated && p.Room) {
-		if row := stateOf(q, agent); row == nil || row.State != states.Running || !must(db.CurrentTaskStillAsking(q, agent)) {
+		if !e.AtWork(agent) || !must(db.CurrentTaskStillAsking(q, agent)) {
 			return false, ""
 		}
 	}

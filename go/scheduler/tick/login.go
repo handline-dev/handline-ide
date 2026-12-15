@@ -63,7 +63,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		paused = l.Paused(acct)
 	}
 	refused := ""
-	if !stalled && ended == "" && paused == "" && l.Refused != nil && row.State != states.Running { // a running turn says it can
+	if !stalled && ended == "" && paused == "" && l.Refused != nil && !t.Host.MidTurn(agent) { // a running turn says it can
 		refused = l.Refused(t.Q, agent, acct)
 	}
 	if !stalled && ended == "" && paused == "" && refused == "" {

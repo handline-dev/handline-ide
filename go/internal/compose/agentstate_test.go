@@ -1,12 +1,18 @@
 package compose
 
 import (
+	"fmt"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/hooks"
 )
 
 // Whether an agent is busy is one answer: the view, the tick's restart check, the lifecycle's session and the reconciler's probe all
@@ -51,5 +57,67 @@ func TestAWorkingTurnWithNoSessionIsClosed(t *testing.T) {
 	delete(ft.live, "%1")
 	if st := p.agentState(bob); st != verdict.Closed {
 		t.Fatalf("%v", st)
+	}
+}
+
+// A Stop with subagents still running, then their tool calls: the turn stays over, so a restart a person asks for is taken, and new work
+// waits for them until each has ended.
+func TestAfterItsStopAnAgentWaitsForItsSubagentsAndIsNotMidTurn(t *testing.T) {
+	p, _, wt := termTickRig(t)
+	bob := teamtest.Key(t, p.home, "bob")
+	writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"busy"}`)
+	p.turns = &turns.Tracker{}
+	now := time.Now().Unix()
+	hook := func(event string, raw map[string]any) {
+		t.Helper()
+		if err := hooks.Apply(p.db, p.home, bob, event, raw, fmt.Sprint(event, raw["agent_id"], raw["n"]), now); err != nil {
+			t.Fatal(err)
+		}
+		p.turns.Hook(bob, event, raw, now)
+	}
+	hook("UserPromptSubmit", map[string]any{})
+	if !p.LC.Env.MidTurn(bob) {
+		t.Fatal("a turn running is not mid-turn")
+	}
+	hook("Stop", map[string]any{"background_tasks": []any{
+		map[string]any{"id": "s1", "type": "subagent", "status": "running", "description": "review"},
+		map[string]any{"id": "s2", "type": "subagent", "status": "running", "description": "probe"},
+	}})
+	hook("PostToolUse", map[string]any{"agent_id": "s1", "tool_name": "Bash"})
+	if row, err := db.GetAgentState(p.db, bob); err != nil || row.State != states.Idle || p.LC.Env.MidTurn(bob) {
+		t.Fatalf("a subagent's call reads as the agent's turn: %+v %v", row, err)
+	}
+	if why := p.LC.Env.SubagentWait(bob, now); !strings.HasSuffix(why, "waits for its 2 subagents") {
+		t.Fatalf("%q", why)
+	}
+	hook("SubagentStop", map[string]any{"agent_id": "s1"})
+	hook("SubagentStop", map[string]any{"agent_id": "s2"})
+	if why := p.LC.Env.SubagentWait(bob, now); why != "" {
+		t.Fatalf("held once they ended: %q", why)
+	}
+}
+
+// Where neither the tracker nor the session file says the turn is over, what the hooks last recorded does: a daemon started mid-turn does not read a
+// runner's agent as free.
+func TestAnUnreadableSessionIsMidTurnWhenItsRowSaysSo(t *testing.T) {
+	p, _, wt := termTickRig(t)
+	bob := teamtest.Key(t, p.home, "bob")
+	p.turns = &turns.Tracker{}
+	for _, c := range []struct {
+		status, row string
+		want        verdict.State
+	}{
+		{"", states.Running, verdict.Working},
+		{"", states.Idle, verdict.Unknown},
+		{"waiting", states.Running, verdict.Working}, // a prompt open mid-turn
+		{"waiting", states.Idle, verdict.Dialog},
+	} {
+		writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"`+c.status+`"}`)
+		if err := db.SetAgentState(p.db, bob, c.row, 0, ""); err != nil {
+			t.Fatal(err)
+		}
+		if st := p.agentState(bob); st != c.want {
+			t.Fatalf("%q with the row %s: %v, want %v", c.status, c.row, st, c.want)
+		}
 	}
 }

@@ -17,11 +17,14 @@ type fakeDelivery struct {
 	wakeWait map[string]string
 	// background is the agents whose session runs background work.
 	background map[string]bool
+	midTurn    bool
 	// fresh is the requests held for a fresh session.
 	fresh map[int64]bool
 }
 
 func (f fakeDelivery) FreshHeld(_ db.Q, _ string, rid int64) (bool, error) { return f.fresh[rid], nil }
+
+func (f fakeDelivery) MidTurn(string) bool { return f.midTurn }
 
 func (f fakeDelivery) HasBackgroundWork(_ db.Q, agent string) (bool, error) {
 	return f.background[agent], nil
@@ -72,7 +75,7 @@ func TestQueueReasonSaysWhyALineWaits(t *testing.T) {
 		{"not registered", func(e *Env) {}, nil, "not registered", ""},
 		{"never started", func(e *Env) { addAgent(t, e, "bob", "") }, nil, "never started", ""},
 		{"stalled", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "STALLED", nil) }, nil, "stalled", ""},
-		{"a turn running", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "RUNNING", nil) }, nil, "mid-turn", ""},
+		{"a turn running", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "RUNNING", nil) }, fakeDelivery{midTurn: true}, "mid-turn", ""},
 		{"mid-handoff", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "HANDOFF", nil) }, nil, "mid-handoff", ""},
 		{"a handoff in flight", func(e *Env) {
 			addAgent(t, e, "bob", "")
@@ -114,6 +117,7 @@ func TestQueueReasonNamesTheLineAheadAndASay(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	state(t, e, "RUNNING", nil)
+	e.Delivery = fakeDelivery{midTurn: true}
 	queue(t, e, 1, "task")
 	queue(t, e, 2, "task")
 	queue(t, e, 3, "say")
@@ -126,6 +130,7 @@ func TestQueueReasonNamesTheLineAheadAndASay(t *testing.T) {
 		t.Errorf("the head: %q", got)
 	}
 	run(t, e, "UPDATE agent_state SET state = 'IDLE'")
+	e.Delivery = nil
 	if got, _ := e.QueueReason(bobKey(t, e), 3); got != "sending now" {
 		t.Errorf("a say with nothing in the way: %q", got)
 	}

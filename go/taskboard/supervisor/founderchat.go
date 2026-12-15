@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -111,7 +110,7 @@ func selfAskReason(q db.Q, agent string, now int64) string {
 
 // besideLine is the line after a founder's message to agent while it is mid-turn or a seat of it is at work, "" otherwise: how the message
 // becomes work of its own that a seat takes, the tasks its seats hold, and where a word for one goes.
-func besideLine(q db.Q, agent string, row *db.Request) string {
+func (e *Env) besideLine(q db.Q, agent string, row *db.Request) string {
 	var held []string
 	for _, seat := range must(team.TempsOf(q, agent)) {
 		if tid := must(team.HiredFor(q, seat)); tid != 0 {
@@ -122,7 +121,7 @@ func besideLine(q db.Q, agent string, row *db.Request) string {
 			held = append(held, fmt.Sprintf("T%d%s", tid, title))
 		}
 	}
-	if st := stateOf(q, agent); len(held) == 0 && (st == nil || st.State != states.Running) {
+	if len(held) == 0 && !e.midTurn(agent) {
 		return ""
 	}
 	line := "To give this to a temp: " + toTemp(q, row.Ref) + "."

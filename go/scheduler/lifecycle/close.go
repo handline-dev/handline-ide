@@ -63,6 +63,8 @@ const (
 // recorded (IdleCloseKind), so the start after it says why.
 type CloseOpts struct {
 	KeepPane, Force, Discard, PaneMayClose, Idle bool
+	// StopSubagents ends a session whose own subagents run past its turn, and them with it: a person's restart.
+	StopSubagents bool
 }
 
 func (m *Manager) cacheExpiredAt(agent, session string, now int64) bool {
@@ -133,7 +135,7 @@ func (m *Manager) ShouldClose(agent, state string, row *db.AgentState, now int64
 // closeInputs is what closeVerdict weighs; read is false when the first reasons already keep the session, and the rest was not read.
 func (m *Manager) closeInputs(agent, state string, row *db.AgentState, now int64, sessionID string) (in closeInput, read bool) {
 	in = closeInput{
-		Busy:      state == states.Running || state == states.Handoff || state == states.Stalled,
+		Busy:      m.agentState(agent).Busy() || state == states.Handoff || state == states.Stalled,
 		NoSession: row == nil || (row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) || !m.hasSession(row),
 		Parked:    state == states.Parked, SessionID: sessionID, Now: now, IdleCloseS: states.IdleCloseS,
 	}
@@ -550,6 +552,7 @@ func (m *Manager) Compact(agent string, st SessionStatus, by string, stop func()
 // RestartOpts say how a restart goes.
 type RestartOpts struct {
 	Fresh, Force bool
+	Person       bool // a person asked: subagents running past the turn do not refuse it
 	By           string
 	Applying     []string
 	Cause        string
@@ -577,7 +580,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if live && row.State == states.Handoff {
 		return false, "it is mid-handoff", nil
 	}
-	if live && row.State == states.Running && !o.Force {
+	if live && m.agentState(agent).Busy() && !o.Force {
 		return false, "it is mid-turn (--force waits for the turn to end first)", nil
 	}
 	paneBefore, _ := must2(db.LastEventID(m.Q, agent, "terminal_closed"))
@@ -585,7 +588,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if live || o.Fresh {
 		// A restart asked for by name is not left standing at a screen that cannot be read: past every other guard of the close, its
 		// terminal is closed with the session in it.
-		c := CloseOpts{KeepPane: true, Force: o.Force, PaneMayClose: true}
+		c := CloseOpts{KeepPane: true, Force: o.Force, PaneMayClose: true, StopSubagents: o.Person}
 		if o.Fresh {
 			ok, said, err = m.CloseFresh(agent, st, c)
 		} else {
@@ -656,14 +659,19 @@ func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, ca
 
 func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool, string) {
 	row := must(db.GetAgentState(m.Q, agent))
-	if row != nil && (row.State == states.Running || row.State == states.Handoff) && !(o.Force && row.State == states.Running) {
+	midTurn := m.agentState(agent).Busy()
+	if handoff := row != nil && row.State == states.Handoff; handoff || midTurn && !o.Force {
 		// ShouldClose refuses these, and every path that closes on a schedule goes through it - but a human's key does not, and a turn
 		// can start between the moment they press it and the moment they confirm. Closing then throws away work nothing has recorded.
 		// A handoff is the exception and calls endSession itself: it is the one path that has already recorded the work, and then needs
 		// the session gone to start the next one somewhere else. Force is a restart's own call for a working agent.
-		return false, fmt.Sprintf("%s is %s; not closing a session mid-work", agent, row.State)
+		doing := "mid-turn"
+		if handoff {
+			doing = "mid-handoff"
+		}
+		return false, fmt.Sprintf("%s is %s; not closing a session mid-work", agent, doing)
 	}
-	if row != nil && row.State == states.Running {
+	if midTurn {
 		// Only a forced restart gets here: its handoff record is taken below, after the turn, so the turn's last work is in it.
 		if !m.waitIdle(must(db.Terminal(m.Q, agent))) {
 			return false, "it is still mid-turn after waiting for it to finish; not closing"
@@ -685,7 +693,7 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 			wrote = text
 		}
 	}
-	ok, why := m.endSession(agent, st.SessionID, st, o.KeepPane, o.PaneMayClose)
+	ok, why := m.endSession(agent, st.SessionID, st, o)
 	if !ok && wrote != "" {
 		check(db.ClearHandoff(m.Q, agent))
 	}
@@ -729,13 +737,38 @@ func (m *Manager) answerExitDialog(agent string, stop bool) bool {
 	return false
 }
 
+// bgMayEnd is whether a close may end the agent's background work: it is stale and the founder was told, or it is the agent's subagents
+// and a person restarts it.
+func (m *Manager) bgMayEnd(agent string, now int64, o CloseOpts) bool {
+	return must(m.Delivery.BgMayStop(m.Q, agent, now)) || o.StopSubagents && m.Delivery.SubagentWait(agent, now) != ""
+}
+
+// closeUnreadable closes the terminal of a session whose screen cannot be read, and drops its handle: it points at nothing now, whether
+// or not the session ends with it. A screen that can be read stays, refused for why.
+func (m *Manager) closeUnreadable(agent, handle, why string) (bool, string) {
+	if seen := m.Term.ScreenBlocker(handle); seen == nil || seen.Kind != term.Unreadable {
+		return false, why
+	}
+	ok, why := m.Term.CloseTerminal(handle)
+	if !ok {
+		return false, "its screen could not be read and its terminal would not close: " + why
+	}
+	wt := ""
+	if row := must(db.GetAgentState(m.Q, agent)); row != nil {
+		wt = row.Worktree.String
+	}
+	check(db.SetTerminal(m.Q, agent, "", wt))
+	must(db.AddEvent(m.Q, agent, "terminal_closed", db.KV{K: "handle", V: handle}))
+	return true, why
+}
+
 // endSession types /exit at this agent, and records what may bring it back. Once the session is gone its pane is closed and the handle
-// dropped: the wake opens a new terminal in the same worktree, so an idle agent holds no window. keepPane is for the callers that start
-// a session in it again at once, and an agent that never closes keeps its pane. paneMayClose lets a screen that cannot be read be
+// dropped: the wake opens a new terminal in the same worktree, so an idle agent holds no window. KeepPane is for the callers that start
+// a session in it again at once, and an agent that never closes keeps its pane. PaneMayClose lets a screen that cannot be read be
 // answered by closing the terminal with the session in it, once every guard has passed: /exit is never typed at a screen nobody can
 // read. resume is the session id to come back to, "" when nothing may: a session id exists only under its own account's config
 // directory, so a close that precedes a move to another account must record none.
-func (m *Manager) endSession(agent, resume string, st SessionStatus, keepPane, paneMayClose bool) (bool, string) {
+func (m *Manager) endSession(agent, resume string, st SessionStatus, o CloseOpts) (bool, string) {
 	handle := must(db.Terminal(m.Q, agent))
 	if handle == "" || !m.Term.Available() {
 		return false, "no terminal to close"
@@ -746,11 +779,11 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, keepPane, p
 		return false, "no session process; nothing to close"
 	}
 	// Work the session says it still runs is not ours to stop: an agent with background work is not idle, whichever path is closing it -
-	// unless it is stale and the founder was told.
+	// unless it may end (bgMayEnd).
 	now := m.now()
-	stale := must(m.Delivery.BgMayStop(m.Q, agent, now))
+	mayStop := m.bgMayEnd(agent, now, o)
 	running, _ := m.Term.BackgroundWork(handle)
-	if running != "" && !stale {
+	if running != "" && !mayStop {
 		return false, fmt.Sprintf("background work is running (%s); not closing", running)
 	}
 	if running != "" && must(m.Delivery.BgOwesNothing(m.Q, agent)) {
@@ -761,23 +794,9 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, keepPane, p
 	stuck := must(m.Delivery.PastDialog(m.Q, agent))
 	ok, why := m.Term.CloseSession(handle)
 	paneGone := false
-	if !ok && paneMayClose {
-		if seen := m.Term.ScreenBlocker(handle); seen != nil && seen.Kind == term.Unreadable {
-			ok, why = m.Term.CloseTerminal(handle)
-			paneGone = ok
-			if ok {
-				// The handle points at nothing now, whether or not the session ends with it.
-				row := must(db.GetAgentState(m.Q, agent))
-				wt := ""
-				if row != nil {
-					wt = row.Worktree.String
-				}
-				check(db.SetTerminal(m.Q, agent, "", wt))
-				must(db.AddEvent(m.Q, agent, "terminal_closed", db.KV{K: "handle", V: handle}))
-			} else {
-				why = "its screen could not be read and its terminal would not close: " + why
-			}
-		}
+	if !ok && o.PaneMayClose {
+		ok, why = m.closeUnreadable(agent, handle, why)
+		paneGone = ok
 	}
 	if !ok && stuck != "" {
 		why = fmt.Sprintf("%s (%s)", why, stuck)
@@ -789,7 +808,7 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, keepPane, p
 		return false, why
 	}
 	// A dialog that offers to stop background work only appears now; declining it is the answer, so this is a refusal, not a failed close.
-	if !paneGone && m.answerExitDialog(agent, stale) {
+	if !paneGone && m.answerExitDialog(agent, mayStop) {
 		why = "background work is running; the exit dialog was declined, session kept"
 		must(db.AddEvent(m.Q, agent, "close_failed", db.KV{K: "why", V: why}, db.KV{K: "pid", V: nil}))
 		return false, why
@@ -839,7 +858,7 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, keepPane, p
 		m.Log("  %s: its screen could not be read; terminal closed with the session", agent)
 		return true, agent + ": session ended, " + PaneMark
 	}
-	if keepPane || m.Settings.CloseTimeoutS(agent) == settings.Never {
+	if o.KeepPane || m.Settings.CloseTimeoutS(agent) == settings.Never {
 		return true, agent + ": session closed, terminal kept"
 	}
 	return true, agent + ": session closed, " + m.closePane(agent, handle)
@@ -848,7 +867,7 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, keepPane, p
 // EndSession is endSession for a handoff, which has already recorded the work and needs the session gone.
 func (m *Manager) EndSession(agent, resume string, st SessionStatus, keepPane, paneMayClose bool) (ok bool, why string, err error) {
 	defer catch(&err)
-	ok, why = m.endSession(agent, resume, st, keepPane, paneMayClose)
+	ok, why = m.endSession(agent, resume, st, CloseOpts{KeepPane: keepPane, PaneMayClose: paneMayClose})
 	return ok, why, nil
 }
 

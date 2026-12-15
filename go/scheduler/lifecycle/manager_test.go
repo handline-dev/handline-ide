@@ -18,6 +18,7 @@ import (
 )
 
 type fakeDelivery struct {
+	subagents string // SubagentWait's answer
 	Delivery
 	idle        int64
 	sessionUp   bool
@@ -37,6 +38,7 @@ func (f *fakeDelivery) BgOwesNothing(db.Q, string) (bool, error)  { return f.owe
 func (f *fakeDelivery) BgSince(db.Q, string) (int64, bool, error) {
 	return f.bgSince, f.bgSince != 0, nil
 }
+func (f *fakeDelivery) SubagentWait(string, int64) string           { return f.subagents }
 func (f *fakeDelivery) BgMayStop(db.Q, string, int64) (bool, error) { return false, nil }
 func (f *fakeDelivery) IdleSince(db.Q, string) (int64, bool, error) { return f.idle, f.idle != 0, nil }
 func (f *fakeDelivery) EffectiveHead(db.Q, string) (*db.Request, error) {
@@ -88,17 +90,18 @@ type fakeTerm struct {
 	launchOK   bool
 	failResume bool // a resume never starts, a fresh start does as launchOK says
 	closedPane bool
+	bgWork     string // what BackgroundWork says runs
 	notTaken   string // why a launch that did not start says so; "" is "nothing started"
 }
 
-func (*fakeTerm) Available() bool                      { return true }
-func (f *fakeTerm) WaitIdle(string) bool               { return !f.busy }
-func (*fakeTerm) WaitDrawn(string) bool                { return true }
-func (*fakeTerm) ScreenBlocker(string) *term.Blocker   { return nil }
-func (*fakeTerm) BackgroundWork(string) (string, bool) { return "", true }
-func (*fakeTerm) CloseSession(string) (bool, string)   { return true, "" }
-func (*fakeTerm) TrustPromptShowing(string) bool       { return false }
-func (*fakeTerm) DriverScope() func()                  { return func() {} }
+func (*fakeTerm) Available() bool                        { return true }
+func (f *fakeTerm) WaitIdle(string) bool                 { return !f.busy }
+func (*fakeTerm) WaitDrawn(string) bool                  { return true }
+func (*fakeTerm) ScreenBlocker(string) *term.Blocker     { return nil }
+func (f *fakeTerm) BackgroundWork(string) (string, bool) { return f.bgWork, true }
+func (*fakeTerm) CloseSession(string) (bool, string)     { return true, "" }
+func (*fakeTerm) TrustPromptShowing(string) bool         { return false }
+func (*fakeTerm) DriverScope() func()                    { return func() {} }
 func (f *fakeTerm) CloseTerminal(string) (bool, string) {
 	f.closedPane, f.busy = true, false
 	return true, ""
@@ -243,9 +246,11 @@ func TestShouldCloseNeedsIdleLongEnoughAndASessionToResume(t *testing.T) {
 	if yes, _ := m.ShouldClose("a", states.Idle, row, now, ""); yes {
 		t.Fatal("closed with no session to resume")
 	}
-	if yes, _ := m.ShouldClose("a", states.Running, row, now, "sess"); yes {
+	m.TermRun = &fakeTermRun{status: "busy"}
+	if yes, _ := m.ShouldClose("a", states.Idle, row, now, "sess"); yes {
 		t.Fatal("closed a working agent")
 	}
+	m.TermRun = nil
 	if yes, err := m.ShouldClose("a", states.Idle, row, now, "sess"); err != nil || !yes {
 		t.Fatalf("idle past its window was kept: %v %v", yes, err)
 	}

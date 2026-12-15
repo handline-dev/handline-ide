@@ -23,6 +23,8 @@ type Delivery interface {
 	WakeWaitReason(q db.Q, agent string, row *db.AgentState) (string, error)
 	// FreshHeld is whether request rid, a task for agent, waits for the new session agent starts before it.
 	FreshHeld(q db.Q, agent string, rid int64) (bool, error)
+	// MidTurn is whether the agent's session is in a turn now.
+	MidTurn(agent string) bool
 	// HasBackgroundWork is whether the agent's session, its turn over, still runs background work.
 	HasBackgroundWork(q db.Q, agent string) (bool, error)
 	// Trigger is what the daemon's next tick would decide for the agent on account (hl triggers).
@@ -168,11 +170,11 @@ func (h *agentHolds) holdOf(agent string) (string, error) {
 	if closed {
 		return h.closedState(agent, row)
 	}
-	switch row.State {
-	case states.Running:
-		return "mid-turn", nil
-	case states.Handoff:
+	if row.State == states.Handoff {
 		return "mid-handoff", nil
+	}
+	if e.Delivery != nil && e.Delivery.MidTurn(agent) {
+		return "mid-turn", nil
 	}
 	if e.Delivery != nil {
 		why, err := e.Delivery.WallReason(e.DB, agent, row)

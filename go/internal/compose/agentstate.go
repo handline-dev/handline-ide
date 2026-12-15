@@ -4,6 +4,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 )
 
 // agentState is the one reading of what agent's session is doing, read fresh at each ask from all its inputs: the hooks' turn (a
@@ -13,9 +14,9 @@ func (p *Parts) agentState(agent string) verdict.State {
 	if p.LC == nil || p.LC.term == nil {
 		return verdict.Closed
 	}
-	handle := ""
+	handle, working := "", false
 	if row, err := db.GetAgentState(p.db, agent); err == nil && row != nil {
-		handle = row.Terminal.String
+		handle, working = row.Terminal.String, row.State == states.Running
 	}
 	in := verdict.Input{Turn: p.turnOf(agent, handle)}
 	chat := false
@@ -32,12 +33,18 @@ func (p *Parts) agentState(agent string) verdict.State {
 	case found == sessionFound:
 		in.Status, in.WaitingFor = rec.Status, rec.WaitingFor
 	}
+	if (in.Status == "unknown" || in.Status == "waiting") && in.Turn == verdict.TurnUnknown && working {
+		in.Turn = verdict.TurnWorking // this daemon started mid-turn, and the file does not say the turn is over: what the hooks last recorded
+	}
 	turnOver := in.Turn == verdict.TurnIdle || (in.Turn == verdict.TurnUnknown && (in.Status == "idle" || in.Status == "busy"))
 	if turnOver && handle != "" && p.LC.term.IdleWithBackground(handle) {
 		in.Screen = verdict.ScreenBackground
 	}
 	return verdict.AgentState(in)
 }
+
+// midTurn is whether agent's session is in a turn now.
+func (p *Parts) midTurn(agent string) bool { return p.agentState(agent).Busy() }
 
 // turnOf is what agent's turn is said to be: a headless session's own word, else the hooks', unknown when neither has said.
 func (p *Parts) turnOf(agent, handle string) verdict.Turn {

@@ -38,7 +38,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		Plans: vendorPlans{home: cfg.Home, cli: cfg.CLI}, Now: cfg.Now, Log: cfg.Log}
 	p.plans = append(p.plans, subs)
 	sched := &schedules.Runner{Q: p.db, Agents: func() []string { return paths.ListAgents(cfg.Home) }, Schedules: func(agent string) []cronspec.Schedule { return cronspec.Of(cfg.Home, agent) },
-		Say: lc.Env.SystemSayThen, Log: func(s string) { cfg.Log("%s", s) }}
+		AtWork: lc.Env.AtWork, Say: lc.Env.SystemSayThen, Log: func(s string) { cfg.Log("%s", s) }}
 	healer := &heal.Healer{Ports: healPorts{lc: lc, home: cfg.Home, needs: p.needsYou()}, Log: func(s string) { cfg.Log("%s", s) }}
 	p.healer = healer
 	held := &proposalwrites.Env{DB: lc.Env.DB, Home: cfg.Home, Say: lc.Env, Log: cfg.Log,
@@ -59,6 +59,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	}, Log: cfg.Log, Now: cfg.Now,
 		Mode:    func() string { return temps.ModeOf(usage.LoadConfig(cfg.Home)) },
 		Session: func(a string) (bool, bool) { return tk.Delivery.SessionPresent(a), tk.Host.SessionIdle(a) },
+		AtWork:  lc.Env.AtWork,
 		Close: func(a string) (bool, string) {
 			acct, _ := team.CurrentAccount(lc.Env.DB, a)
 			return tk.Lifecycle.CloseAgent(lc.Env.DB, a, tk.Usage.ReadForAgent(a, acct))

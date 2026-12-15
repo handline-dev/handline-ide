@@ -671,6 +671,29 @@ func TestAnAgentsBackgroundListsItsJobsAndItsStatusNamesThem(t *testing.T) {
 	}
 }
 
+// Past its turn with its own subagents running, an agent waits for them, whether its row says idle or queued and whatever it owes.
+func TestAnAgentWhoseSubagentsRunPastItsTurnWaitsForThem(t *testing.T) {
+	r := newRig(t, "idle", "queued")
+	r.state(t, "idle", states.Idle, "")
+	r.state(t, "queued", states.Queued, "")
+	for _, a := range []string{"idle", "queued"} {
+		r.sess.alive[a], r.bg.work[a] = true, true
+	}
+	r.env.Subagents = func(string, int64) string { return "its 2 subagents" }
+	r.env.Jobs = func(string, int64) []Job {
+		return []Job{{Kind: "subagent", Label: "review"}, {Kind: "subagent", Label: "probe"}}
+	}
+	if err := r.env.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{"idle", "queued"} {
+		v := r.stored(t, a)
+		if s, _ := v["status"].(map[string]any); v["state"] != "running" || s["reason"] != "background" || s["text"] != "waiting for its 2 subagents" {
+			t.Fatalf("%s: %v %v", a, v["state"], s)
+		}
+	}
+}
+
 func TestAnAgentsViewListsTheServersItsProcessesListenOn(t *testing.T) {
 	r := newRig(t, "web", "none")
 	r.state(t, "web", states.Idle, "")

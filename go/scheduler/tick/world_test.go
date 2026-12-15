@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 )
 
 // world scripts every port the tick reaches and keeps what it was asked, in order. The fakes embed their port interface and override what
@@ -45,6 +46,7 @@ type world struct {
 	onHandoff   func() // runs as a handoff is performed
 	onRestart   func() // runs as a restart is under way
 	bgWork      bool
+	subagents   string // SubagentWait's answer
 	delivered   bool
 	cfg         map[string]any
 	global      map[string]any // config.yaml
@@ -68,12 +70,17 @@ func (w *world) did(prefix string) bool {
 type wHost struct {
 	Host
 	w *world
+	q db.Q
 }
 
-func (h wHost) Agents() []string             { return h.w.agents }
-func (h wHost) Accounts() []string           { return nil }
-func (h wHost) SessionAlive(a string) bool   { return h.w.alive[a] }
-func (h wHost) SessionIdle(string) bool      { return h.w.idle }
+func (h wHost) Agents() []string           { return h.w.agents }
+func (h wHost) Accounts() []string         { return nil }
+func (h wHost) SessionAlive(a string) bool { return h.w.alive[a] }
+func (h wHost) SessionIdle(string) bool    { return h.w.idle }
+func (h wHost) MidTurn(a string) bool {
+	row, _ := db.GetAgentState(h.q, a)
+	return row != nil && row.State == states.Running
+}
 func (h wHost) RunningAccount(string) string { return h.w.running }
 
 type wUsage struct {
@@ -109,6 +116,7 @@ func (d wDelivery) DeliverQueued(db.Q, string) bool                           { 
 func (d wDelivery) NudgeForgottenResolve(db.Q, string, *db.AgentState, int64) { d.w.call("nudge") }
 func (d wDelivery) SessionPresent(string) bool                                { return d.w.present }
 func (d wDelivery) HasBackgroundWork(db.Q, string) bool                       { return d.w.bgWork }
+func (d wDelivery) SubagentWait(string, int64) string                         { return d.w.subagents }
 
 type wMessaging struct {
 	Messaging
@@ -199,8 +207,9 @@ func newWorld(t *testing.T) (*Tick, *world) {
 	t.Helper()
 	w := &world{t: t, agents: []string{"a"}, alive: map[string]bool{"a": true}, movable: map[string]bool{}, ctxLimit: 200_000, cfg: map[string]any{},
 		triggers: true, present: true}
-	tk := &Tick{Q: openDB(t), Log: func(s string) { w.logs = append(w.logs, s) }, Now: func() int64 { return 10_000 },
-		Host: wHost{w: w}, Usage: wUsage{w: w}, Delivery: wDelivery{w: w}, Messaging: wMessaging{w: w}, Lifecycle: wLifecycle{w: w},
+	q := openDB(t)
+	tk := &Tick{Q: q, Log: func(s string) { w.logs = append(w.logs, s) }, Now: func() int64 { return 10_000 },
+		Host: wHost{w: w, q: q}, Usage: wUsage{w: w}, Delivery: wDelivery{w: w}, Messaging: wMessaging{w: w}, Lifecycle: wLifecycle{w: w},
 		Handoff: wHandoff{w: w}, Config: wConfig{w}}
 	return tk, w
 }

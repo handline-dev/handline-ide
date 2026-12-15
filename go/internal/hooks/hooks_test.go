@@ -315,6 +315,34 @@ func TestAToolUseLeavesAMovingRowQueued(t *testing.T) {
 	}
 }
 
+// A background subagent's tool calls after its agent's Stop leave the row idle: only the agent's own calls say it is mid-turn.
+func TestASubagentsToolUseLeavesTheRowIdle(t *testing.T) {
+	h := testRecorder(t)
+	now := time.Now().Unix()
+	if _, err := h.DB.Exec("INSERT INTO agent_state(agent, state, detail, updated) VALUES('w', 'IDLE', 'idle', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		var s string
+		if err := h.DB.QueryRow("SELECT state FROM agent_state WHERE agent = 'w'").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if err := h.apply("w", "PostToolUse", map[string]any{"tool_name": "Bash", "agent_id": "a1b2", "agent_type": "general-purpose"}, "s1", now); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got != "IDLE" {
+		t.Fatalf("a subagent's call moved the row to %s", got)
+	}
+	if err := h.apply("w", "PostToolUse", map[string]any{"tool_name": "Bash"}, "s2", now); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got != "RUNNING" {
+		t.Fatalf("the agent's own call left the row %s", got)
+	}
+}
+
 func TestAStopKeepsWhatItSaidStillRunsCutShort(t *testing.T) {
 	h := testRecorder(t)
 	long := strings.Repeat("x", 300)

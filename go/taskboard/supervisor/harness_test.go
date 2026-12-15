@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/msgtest"
@@ -168,6 +169,10 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { db.Now = func() int64 { return time.Now().Unix() } })
 	r.term.db, r.term.name = d, namer(home)
 	r.Env = &Env{DB: d, Home: home, Now: func() time.Time { return time.Unix(r.clock, 0) }, Sleep: func(d time.Duration) { r.clock += int64(d / time.Second) }}
+	r.MidTurn = func(a string) bool {
+		row, _ := db.GetAgentState(d, a)
+		return row != nil && row.State == states.Running
+	}
 	r.Env.Log = func(f string, a ...any) { r.logs = append(r.logs, r.named(fmt.Sprintf(f, a...))) }
 	r.Ports = Ports{Agents: &sessionAgents{r: r, live: map[string]bool{}}, Terminal: r.term, Observer: fakeObserver{map[string]bool{keyOf(t, home, "alice"): true, keyOf(t, home, "bob"): true}}, Dialogs: fakeDialogs{}, Waits: fakeWaits{limit: map[string]bool{}},
 		Idle: fakeIdle{}, Sessions: r.sessions, Lifecycle: r.life, Evaluate: r.eval, Stuck: fakeStuck{}}
