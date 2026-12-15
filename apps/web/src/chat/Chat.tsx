@@ -127,9 +127,9 @@ export function Chat({ agent }: { agent: string }) {
       {served ? (
         <Boundary
           loading={loading}
-          failed={(retry) => (
+          failed={(retry, busy) => (
             <Shell>
-              <LoadFailed what="Chat" retry={retry} layout="page" className="mx-auto" />
+              <LoadFailed what="Chat" retry={retry} busy={busy} layout="page" className="mx-auto" />
             </Shell>
           )}
         >

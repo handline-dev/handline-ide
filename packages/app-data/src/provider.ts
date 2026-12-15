@@ -1,6 +1,6 @@
 // The data layer's root: the query client, which daemon the keys belong to, and the event bridge that keeps the cache current.
 import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider, useQueryClient, type Query } from '@tanstack/react-query';
 import { useSelected, useStore } from '@handline/app-react';
 import type { Topic } from '@handline/client';
 import { createBridge, resume, resync } from '#src/bridge.ts';
@@ -14,13 +14,46 @@ const DataContext = createContext<Data | null>(null);
 
 /** `networkMode: 'always'`: the connection is to a daemon, not the internet, and the client waits for `open` and sends a pending call again
  * after a reconnect itself. A write is never retried here; that would double the client's own resend. */
+/** A read on screen that failed tries once more when the window is focused again or the daemon connection comes back; a healthy one waits
+ *  for events instead. */
+export const failedOnly = (q: Query) => q.state.status === 'error';
+
+/** Runs every failed read on screen again, once. */
+export const retryFailed = (qc: QueryClient) => qc.refetchQueries({ type: 'active', predicate: failedOnly }, { throwOnError: false });
+
+const retryHere = new Set<() => void>();
+/** Hears the moments a failed read tries again (the window focused again, the daemon connection back), for a view whose failed read
+ *  is no longer mounted (a suspense boundary's). */
+export function onRetryMoment(run: () => void): () => void {
+  retryHere.add(run);
+  return () => void retryHere.delete(run);
+}
+const retryMoment = (qc: QueryClient) => {
+  void retryFailed(qc);
+  for (const run of retryHere) run();
+};
+
 export const makeQueryClient = () =>
   new QueryClient({
     defaultOptions: {
-      queries: { networkMode: 'always', retry: retryRead, retryDelay, refetchOnWindowFocus: false, refetchOnReconnect: false },
+      queries: { networkMode: 'always', retry: retryRead, retryDelay, refetchOnWindowFocus: failedOnly, refetchOnReconnect: false },
       mutations: { networkMode: 'always', retry: false },
     },
   });
+
+/** React Query hears only a page becoming visible; a desktop window switched back to stays visible, so its focus counts too. */
+function focusOnWindow(): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onFocus = () => focusManager.setFocused(true);
+  const onBlur = () => focusManager.setFocused(false);
+  window.addEventListener('focus', onFocus);
+  window.addEventListener('blur', onBlur);
+  return () => {
+    window.removeEventListener('focus', onFocus);
+    window.removeEventListener('blur', onBlur);
+    focusManager.setFocused(undefined);
+  };
+}
 
 /** Gives the tree React Query, inside a `DaemonProvider`; `daemonId` starts every key so two daemons never share an entry. A gap in
  *  the event stream makes every active query read again; a reconnect replays what was missed (resume); events are cache edits. */
@@ -36,7 +69,14 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
     const offs = [
       store.client.onEvent((e) => bridge.push(e)),
       store.client.onGap(() => resync(queries, daemonId)),
-      store.client.onResume((r) => resume(queries, daemonId, { held: placesHeld(queries), replayed: r.replayed })),
+      store.client.onResume((r) => {
+        resume(queries, daemonId, { held: placesHeld(queries), replayed: r.replayed });
+        retryMoment(queries);
+      }),
+      focusOnWindow(),
+      focusManager.subscribe((focused) => {
+        if (focused) for (const run of retryHere) run();
+      }),
     ];
     return () => {
       for (const off of offs) off();
