@@ -4,10 +4,23 @@ import { badRequest, Failure, refused } from '#src/errors.ts';
 import { Later } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
-import { view, type Session } from '#src/session.ts';
+import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER } from '#src/names.ts';
 
 const WAITING = new Set(['open']);
+/** A run window's session: no agent's, as the window is the person's. */
+const RUN_FX = {
+  name: '(run)',
+  role: '',
+  model: '',
+  effort: '',
+  state: 'idle',
+  account: null,
+  task: null,
+  worktree: '~',
+  branch: '',
+  session: null,
+};
 const digest = (p: Proposal) => `d:${p.id}:${p.diff.length}:${p.reason ?? ''}`;
 
 export class FakeProposals {
@@ -105,6 +118,15 @@ export class FakeProposals {
       data: view(s, this.host.tasks) as unknown as Record<string, unknown>,
     });
   }
+  /** An allowed command runs in its own window, which shows the command and waits at a prompt, as one that asks for a password. */
+  startRun(p: Proposal, run: NonNullable<Proposal['run']>): void {
+    const terminal = `%prun${p.id}`;
+    this.shells.set(terminal, {
+      ...newSession(RUN_FX, this.host.iso()),
+      ...{ handle: terminal, lines: [`$ ${run.command}`, 'Password:'], hasTerminal: true, open: false },
+    });
+    p.run = { ...run, state: 'running', terminal };
+  }
   /** proposal.stop: the run's window is closed and the run ends stopped. */
   stop(p: Proposal, run: NonNullable<Proposal['run']>): void {
     if (run.terminal) this.shells.delete(run.terminal);
@@ -165,7 +187,10 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
       const why = book.failApply.get(prop.id) ?? '';
       book.notApplied(prop, why);
       throw new Failure('refused', why, { reason: why });
-    } else book.settle({ p: prop, state: 'approved', error: null, note });
+    } else {
+      book.settle({ p: prop, state: 'approved', error: null, note });
+      if (prop.kind === 'run' && prop.run) book.startRun(prop, prop.run);
+    }
     return script.accepted('Decided.');
   },
   // An applying proposal is applied at once: the turn it waited on is ended, so it settles approved and the wait is gone.

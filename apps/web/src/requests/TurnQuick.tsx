@@ -11,6 +11,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { RunMark } from '#src/chat/RunMark.tsx';
 import { StopRun } from '#src/chat/CommandBlock.tsx';
+import { forgetAllowed, markAllowed } from '#src/chat/runAllowed.ts';
 
 /** A proposal's Allow (Run for a command) or Deny; a daemon warning's dismiss, kept by the daemon while its cause
  *  lasts; else a dismiss until tomorrow 09:00 (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
@@ -74,6 +75,7 @@ export function ProposalAnswers({
   const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
   const busy = !!asked;
   const answer = (decision: 'approve' | 'reject') => {
+    if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
     // A promise, not mutate's callbacks: the refusal is said even once the row is gone.
     decide
       .mutateAsync({
@@ -83,6 +85,7 @@ export function ProposalAnswers({
         ...(decision === 'approve' && worktrees && Object.keys(worktrees).length ? { worktrees } : {}),
       })
       .catch((e: unknown) => {
+        forgetAllowed(id);
         if (isSettled(e)) return; // the card shows how it ended
         const f = classify(e);
         if (f.kind === 'refused' && f.gate === 'proposal_changed') {

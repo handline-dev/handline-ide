@@ -76,9 +76,15 @@ export function PaneTab({ handle, label }: { handle: string; label: string }) {
 }
 
 /** A window shown small inside a card: it fits its font to the host's grid, never resizes it, and takes no focus on its own. */
-export function InlinePane({ handle }: { handle: string }) {
+export function InlinePane({
+  handle,
+  takesKeys = false,
+}: {
+  handle: string;
+  /** It takes the keys as it goes live. */ takesKeys?: boolean;
+}) {
   return (
-    <PaneFocused.Provider value={false}>
+    <PaneFocused.Provider value={takesKeys}>
       <BytesTab agent="" label="Terminal" shell={handle} detail={{ terminal: handle }} follows />
     </PaneFocused.Provider>
   );

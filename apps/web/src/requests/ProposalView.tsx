@@ -12,7 +12,7 @@ export function ProposalView({ id }: { id: number }) {
   const list = useProposals();
   const answers = useWorktreeAnswers();
   const p = list.data?.proposals.find((x) => x.id === id);
-  // The answer buttons are the row's own, from the founder's turn for this proposal.
+  // The answer buttons are the row's own, from the founder's turn for this proposal; once answered, a run says how it stands in its card instead.
   const turn = useRequests().turn.find((x) => x.source === 'proposal' && x.id === String(id));
   if (!list.data) return null;
   if (!p) return <p className="m-auto text-sm text-muted">Proposal not found</p>;
@@ -28,7 +28,7 @@ export function ProposalView({ id }: { id: number }) {
                 .join(' · ')}
             </p>
           </div>
-          {turn && (
+          {turn && p.state === 'open' && (
             <div className="flex shrink-0 gap-2">
               <ProposalAnswers id={id} worktrees={worktreesOf(p, answers)} refusalOnRow />
             </div>

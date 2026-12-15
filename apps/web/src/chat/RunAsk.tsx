@@ -1,21 +1,15 @@
 // A command an agent asked the founder to run, drawn like a comment where it was asked: the agent, the whole command, Run and Deny
 // under it; once answered, one line saying how it ended. The task page and the agent's chat draw it the same.
-import { commandSteps, runCommand, runOutcome, type RunOutcome } from '@handline/app-core/shared';
+import { commandSteps, runCommand, runOutcome } from '@handline/app-core/shared';
 import type { Proposal } from '@handline/client';
 import { useRead } from '@handline/app-data';
-import { AnimatePresence, motion } from 'framer-motion';
-import { spring } from '#src/motion.ts';
 import { useStore } from '@handline/app-react';
-import { RunMark } from '#src/chat/RunMark.tsx';
-import { OpenTerminal, StopRun, useTerminalShown } from '#src/chat/CommandBlock.tsx';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { clock } from '#src/format/time.ts';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
+import { RunCard } from '#src/chat/RunCard.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
-import { InlinePane } from '#src/tools/TerminalTab.tsx';
-import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';
-import { RunRows } from '#src/chat/RunRows.tsx';
 
 /** `who` names the asker where several speak (a task page); its own chat leaves it out. */
 export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }) {
@@ -35,68 +29,11 @@ export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }
           </span>
         </span>
         {end ? (
-          <Ended end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} />
+          <RunCard end={end} command={command} terminal={p.run?.terminal} proposal={p.id} rows={p.run?.output} />
         ) : (
           <Waiting p={p} command={command} />
         )}
       </div>
-    </div>
-  );
-}
-
-function Ended({
-  end,
-  command,
-  terminal,
-  proposal,
-  rows,
-}: {
-  end: RunOutcome;
-  command: string;
-  terminal?: string;
-  proposal: number;
-  rows?: string;
-}) {
-  const shown = useTerminalShown(terminal);
-  const live = end.mark === 'running' && terminal;
-  const inline = live && !shown; // a pane showing its terminal already shows the output
-  return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
-      <span className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3">
-        <RunMark mark={end.mark} />
-        <span title={end.title} className="shrink-0 text-fg">
-          {end.word}
-        </span>
-        {!inline && (
-          <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={command}>
-            {command}
-          </code>
-        )}
-        {live && (
-          <span className="ml-auto flex shrink-0 gap-1">
-            <StopRun terminal={terminal} proposal={proposal} />
-            <OpenTerminal terminal={terminal} />
-          </span>
-        )}
-      </span>
-      {inline && <ClampedCommand className="mx-3 mb-2 text-muted">{command}</ClampedCommand>}
-      <AnimatePresence initial={false}>
-        {inline && (
-          <motion.div
-            key="term"
-            initial={{ height: 0 }}
-            animate={{ height: 'auto' }}
-            exit={{ height: 0 }}
-            transition={spring}
-            className="overflow-hidden"
-          >
-            <div className="flex h-40 min-w-0 flex-col border-t border-border">
-              <InlinePane handle={terminal} />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {!live && <RunRows rows={rows} command={command} className="border-t border-border" />}
     </div>
   );
 }
