@@ -1,6 +1,7 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { Accepted, AttachmentId, Duration, ImagePart, Prompt, ReadCursor, RequestId, RequestName, RequestRef, Role, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Task } from './tasks.ts';
 
 export type InboxItem = {
   id: number;
@@ -70,6 +71,10 @@ export type ChatMessage = {
   request_task?: number | null;
   /** The runs of this message's command blocks, one per block, oldest start first. Absent when none was started. Phone and PC draw 'Running · 4s', 'Done · exit 0 · 3s', 'Failed · exit 1 · 3s' or 'Stopped' from it. */
   runs?: CommandRun[];
+  /** Only in chat.page and chat.locate: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
+  part?: number;
+  /** The first 300 characters (Unicode code points, no ellipsis) of the message `parent` names. Absent with no parent, for one with no words, and for what another person and an agent said to each other. */
+  parent_text?: string;
 };
 
 export type TranscriptItem = {
@@ -122,7 +127,7 @@ export type TranscriptItem = {
     at: Timestamp;
   };
   task_event?: {
-    /** unblocked: its last open blocker (closed_task) closed; who closed it. In the chat of the agent acting on the task. */
+    /** unblocked: its last open blocker (closed_task) closed; who closed it. In the chat of the agent acting on the task; in chat.page and chat.locate in that of the agent told to go on with it, and every other change in that of the agent that made it, whoever has the task now (one a person made is in none). */
     event: "opened" | "changed" | "done" | "withdrawn" | "unblocked";
     task: number;
     request: number | null;
@@ -133,6 +138,18 @@ export type TranscriptItem = {
     closed_task?: number;
     /** What a `changed` event changed: `assigned to X, priority 2 -> 1`, `title changed`, `handed to X`. Absent when the event word says it all. An open set: a client draws a word it does not know as text. */
     change?: string;
+    /** Only in chat.page and chat.locate: the task's title now; empty when the task is gone. */
+    title?: string;
+    /** Only in chat.page and chat.locate, on a change that gave the task to someone (opened, handed on, reassigned): the key of who was given it. */
+    assignee?: string;
+    /** Only in chat.page and chat.locate, on a `changed` event: each field it changed, named as in task.history. A state (draft, queued, doing) has no `was`. */
+    fields?: {
+      field: string;
+      /** The first line of what it was, cut to 200 code points; empty when it had none. */
+      was?: string;
+      /** The first line of what it became, cut the same; empty when it was taken off. */
+      now: string;
+    }[];
   };
   /** For kind session: a conversation of this agent began here, or it was restarted into the same one. Listed for every session start that did not resume the old conversation, and for a resume whose cause is `restart`, `settings_applied` or `move` or that changed a setting, once its session id is known (a fresh launch has none for its first seconds). When one begins the daemon publishes the item as chat.transcript, as it does a reply. */
   session?: {
@@ -170,12 +187,12 @@ export type TranscriptItem = {
       reason: string;
     }[];
   };
-  /** For kind task_comment: a task comment the founder is part of, as a card in an agent's chat. turn: the founder's turn put on the task, in the chat of the agent below it; answer: the founder's comment that gave the turn back, in the chat of the agent it went back to; note: an `@human` comment (news, no turn), in its author's chat. The card opens the task; the answer is written there. */
+  /** For kind task_comment: a task comment, as a card in an agent's chat. turn: the founder's turn put on the task, in the chat of the agent below it; answer: the founder's comment that gave the turn back, in the chat of the agent it went back to; note: an `@human` comment (news, no turn), in its author's chat. comment, only in chat.page and chat.locate: any other comment the agent wrote, in its own chat. The card opens the task; the answer is written there. */
   task_comment?: {
     task: number;
     /** The comment (Comment.id); null for a turn put on with no comment (Turn.comment), whose text is the turn's ask. */
     comment: number | null;
-    kind: "turn" | "answer" | "note";
+    kind: "turn" | "answer" | "note" | "comment";
     /** Who wrote it: the agent's key, or the person's for an answer. */
     who: string;
     /** The comment's text as it reads now (edited or not); empty when it was deleted. */
@@ -219,6 +236,8 @@ export type TranscriptItem = {
     /** Phase ended only: how the task ended for the seat: done, handed on (to another, or back to the agent), or discarded. */
     ended?: "done" | "handed_off" | "discarded";
   };
+  /** Only in chat.page and chat.locate: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
+  part?: number;
 };
 
 export type Working = {
@@ -315,26 +334,51 @@ export interface ChatMethods {
     more: boolean;
     working: Working;
   } & ReadCursor };
+  "chat.page": { params: {
+  agent: Who;
+  before?: string;
+  limit?: number;
+}; result: {
+    /** The messages chat.messages lists, oldest first, each with its `part`. */
+    messages: ChatMessage[];
+    /** The agent's transcript, oldest first in each part, each with its `part`: chat.transcript's items, but the task events are the changes the agent made itself and those that freed a task for it, and its own comments are items too. */
+    items: TranscriptItem[];
+    /** The tasks the lines name, as tasks.list gives them. */
+    tasks: Task[];
+    /** When the page's oldest part begins: nothing older is in it. Null when the page reaches the chat's start. */
+    from: Timestamp | null;
+    /** What to ask the next older page with; null when there is none. */
+    before: string | null;
+    /** The chat has older parts. */
+    more: boolean;
+    working: Working;
+    /** When the person reading last wrote to the agent, whether this page holds it or not; null for never. */
+    wrote_at: Timestamp | null;
+  } & ReadCursor };
   "chat.locate": { params: {
   request: RequestName;
   /** Optional: the daemon finds the conversation from the message itself. */
   agent?: Who;
-  /** Page size, default 50. */
+  /** The most parts (chat.page) in the window, default 8. */
   limit?: number;
 }; result: {
     /** The agent whose chat shows it. */
     agent: Who;
     message: ChatMessage;
-    /** A page, newest first, containing message; continue with chat.messages before (older) or since (newer). */
+    /** The messages of the window's parts, newest first, containing message. */
     messages: ChatMessage[];
+    /** The chat has parts older than the window's. */
     more_older: boolean;
+    /** The chat has parts newer than the window's. */
     more_newer: boolean;
-    /** chat.transcript's items for the agent from the second of the page's oldest message to the end of its newest's (on to now when more_newer is false), oldest first: up to 200, kept around message. */
+    /** The items of the window's parts, oldest first, as chat.page gives them. */
     transcript: TranscriptItem[];
-    /** The span has older items than transcript holds; continue with chat.transcript before the first item's id. */
+    /** Always false: transcript holds every item of the window's parts. */
     transcript_more_older: boolean;
-    /** The span has newer items than transcript holds; continue with chat.transcript since the last item's id. */
+    /** Always false, as transcript_more_older. */
     transcript_more_newer: boolean;
+    /** The tasks the lines name, as tasks.list gives them. */
+    tasks: Task[];
   } };
   "chat.step": { params: {
   agent: Who;
@@ -633,6 +677,7 @@ export interface ChatMethods {
 export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "chat.messages": { role: "member", callers: null, write: false, since: 1 },
   "chat.transcript": { role: "member", callers: null, write: false, since: 1 },
+  "chat.page": { role: "member", callers: null, write: false, since: 1 },
   "chat.locate": { role: "member", callers: null, write: false, since: 1 },
   "chat.step": { role: "member", callers: null, write: false, since: 1 },
   "chat.search": { role: "agent", callers: null, write: false, since: 1 },
@@ -656,9 +701,10 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "attachment.files" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.page" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "attachment.files" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "chat.messages": {"resource": "chat-messages", "feed": "chat"},
   "chat.transcript": {"resource": "chat-transcript", "id": "agent", "feed": "chat"},
+  "chat.page": {"resource": "chat-page", "id": "agent", "feed": "chat"},
   "chat.locate": {"resource": "chat-locate", "feed": null},
   "chat.step": {"resource": "chat-step", "id": "item", "feed": null},
   "chat.search": {"resource": "chat-search", "feed": null},

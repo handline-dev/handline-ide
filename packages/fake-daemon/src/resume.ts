@@ -10,6 +10,7 @@ const STAMPED = new Set([
   'agent.timeline',
   'agents.list',
   'chat.messages',
+  'chat.page',
   'chat.transcript',
   'daemon.status',
   'proposal.list',

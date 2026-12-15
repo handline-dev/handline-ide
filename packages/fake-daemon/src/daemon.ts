@@ -380,6 +380,7 @@ export class FakeDaemon {
         checkAgent: agent,
         ok,
         attachments: this.uploads,
+        tasks: (ids) => this.tasks.list({ ids }).items,
       });
     const owned = moduleCall({ d: this, c, method, p, ok });
     if (owned) return owned.value;

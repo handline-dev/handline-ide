@@ -14,10 +14,9 @@ test('chat.locate takes a msg_ name or a bare hash and returns the transcript of
   for (const request of [`msg_${ref.slice(0, 7)}`, ref]) {
     const got = await client.call('chat.locate', { request });
     assert.equal(got.message.id, id);
-    // the window reaches the newest message, so the span runs on to now
     assert.deepEqual(
       got.transcript.map((i) => i.text),
-      ['after'],
+      ['before', 'after'],
     );
     assert.equal(got.transcript_more_older, false);
     assert.equal(got.transcript_more_newer, false);

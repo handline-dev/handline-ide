@@ -1,7 +1,7 @@
 // The fake daemon's chat methods: one call checked and answered by the FakeChat store.
 import { invalidParams, refused, storeFailure } from '#src/errors.ts';
 import type { Attachment, ImagePart, TextPart } from '@handline/contract';
-import { ChatFailure } from '#src/chatstore.ts';
+import { ChatFailure, type TaskRows } from '#src/chatstore.ts';
 import type { FakeChat } from '#src/chat.ts';
 
 /** Runs a chat call and gives its failure as the JSON-RPC error the daemon sends. */
@@ -26,6 +26,7 @@ export function chatMethod({
   checkAgent,
   ok,
   attachments = { message: () => ({ attachments: [] }) },
+  tasks = () => [],
 }: {
   chat: FakeChat;
   method: string;
@@ -34,6 +35,7 @@ export function chatMethod({
   checkAgent: () => unknown;
   ok: (said: string, extra?: object) => object;
   attachments?: { message: Images };
+  tasks?: TaskRows;
 }): unknown {
   switch (method) {
     case 'chat.messages':
@@ -44,6 +46,10 @@ export function chatMethod({
       checkRead(p);
       checkAgent();
       return chat.transcriptOf(p);
+    case 'chat.page':
+      checkLimit(p.limit, 200);
+      checkAgent();
+      return chat.page(p, person, tasks);
     case 'chat.send':
       checkAgent();
       return chatCall(() => ok('Sent.', chat.send(p, person, attachments.message)));
@@ -65,7 +71,8 @@ export function chatMethod({
         return ok("every agent's messages are marked seen");
       });
     case 'chat.locate':
-      return chatCall(() => chat.locate(p));
+      checkLimit(p.limit, 200);
+      return chatCall(() => chat.locate(p, tasks));
     case 'chat.step':
       checkAgent();
       if (!Number.isInteger(p.item) || (p.item as number) < 1) throw invalidParams('item is an integer', 'item');
