@@ -19,7 +19,6 @@ import (
 	"github.com/handline/handline/go/scheduler/dangling"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/scheduler/worktreelock"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -95,7 +94,6 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			}
 			return p.observeTerminals(names, terminals)
 		},
-		NoteSeen:      func(map[string]session.Observed, time.Time) {},
 		ResumeHandoff: func(_ db.Q, row db.HandoffRow) error { return lc.Mover.ResumeHandoff(row) },
 		EnforceEdges:  func(q db.Q, agent string) error { _, err := env.EnforceEdges(q, agent); return err },
 		WaitingFor:    func(q db.Q, agent string) (bool, error) { return lc.Manager.WaitingFor(agent) },
@@ -141,7 +139,6 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			RelinkAccounts:  func() (map[string][]string, error) { return team.RelinkAll(home, logLine), nil },
 		},
 		Observe: tickObserve{u: uenv, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
-		Config:  tickConfig{roster: lc.roster, set: lc.Manager.Settings},
 	}
 	if cfg.Machine != nil {
 		t.Load = func() float64 {
@@ -696,22 +693,6 @@ func (o tickObserve) RefreshDollarPace(q db.Q) error {
 func (o tickObserve) RefreshFactors(q db.Q) error {
 	return o.u.RefreshFactors(q, o.now().Unix(), false)
 }
-
-// tickConfig is tick.Config over the agent rows and config.yaml.
-type tickConfig struct {
-	roster *team.Roster
-	set    *settings.Settings
-}
-
-func (c tickConfig) AgentConfig(agent string) map[string]any {
-	cfg, err := c.roster.Read(agent)
-	if err != nil {
-		return map[string]any{}
-	}
-	return cfg
-}
-func (c tickConfig) Seconds(key string, def int64) int64 { return c.set.ConfigSeconds(key, def) }
-func (c tickConfig) Flag(key string, def bool) bool      { return c.set.Flag(key, def) }
 
 // releaseWorktreeLocks lets go of every lock a session that is gone took (worktreelock.Sweep), over each linked worktree of the
 // repositories the agents work in, each repository listed once on the machine it is on (diskOf, nil for this one): a retired agent's is

@@ -48,7 +48,6 @@ type world struct {
 	bgWork      bool
 	subagents   string // SubagentWait's answer
 	delivered   bool
-	cfg         map[string]any
 	global      map[string]any // config.yaml
 	restartOK   bool
 	restartSaid string
@@ -189,26 +188,15 @@ func (h wHandoff) CompactWaits(db.Q, string) bool              { return h.w.comp
 func (h wHandoff) NoteHold(db.Q, string, int64) bool           { return h.w.hold }
 func (h wHandoff) NoteAtCacheEdge(db.Q, string, int64, Status) { h.w.call("cacheedge") }
 
-type wConfig struct{ w *world }
-
-func (c wConfig) AgentConfig(string) map[string]any { return c.w.cfg }
-func (c wConfig) Seconds(_ string, def int64) int64 { return def }
-func (c wConfig) Flag(key string, def bool) bool {
-	if b, ok := c.w.global[key].(bool); ok {
-		return b
-	}
-	return def
-}
-
 // newWorld is a tick over scripted ports at time 10_000 with one open agent, "a", in IDLE.
 func newWorld(t *testing.T) (*Tick, *world) {
 	t.Helper()
-	w := &world{t: t, agents: []string{"a"}, alive: map[string]bool{"a": true}, movable: map[string]bool{}, ctxLimit: 200_000, cfg: map[string]any{},
+	w := &world{t: t, agents: []string{"a"}, alive: map[string]bool{"a": true}, movable: map[string]bool{}, ctxLimit: 200_000,
 		triggers: true, present: true}
 	q := openDB(t)
 	tk := &Tick{Q: q, Log: func(s string) { w.logs = append(w.logs, s) }, Now: func() int64 { return 10_000 },
 		Host: wHost{w: w, q: q}, Usage: wUsage{w: w}, Delivery: wDelivery{w: w}, Messaging: wMessaging{w: w}, Lifecycle: wLifecycle{w: w},
-		Handoff: wHandoff{w: w}, Config: wConfig{w}}
+		Handoff: wHandoff{w: w}}
 	return tk, w
 }
 

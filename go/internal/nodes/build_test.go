@@ -11,6 +11,9 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
+// noWait asks for an Update without waiting for a beat to take it.
+const noWait = false
+
 // buildOf is a Build of two small files standing in for handlined and hl.
 func buildOf(t *testing.T) *Build {
 	t.Helper()
@@ -64,7 +67,7 @@ func TestTheMastersBuildIsOfferedOnAutoOrUpdate(t *testing.T) {
 	if why := r.Takes("n1"); !strings.Contains(why, "update to take work") {
 		t.Fatalf("manual: %q", why)
 	}
-	if err := r.AskUpdate("n1"); err != nil {
+	if _, err := r.ask("n1", noWait); err != nil {
 		t.Fatal(err)
 	}
 	if o := r.offer("n1", r.beats["n1"].beat); o == nil {
@@ -74,7 +77,7 @@ func TestTheMastersBuildIsOfferedOnAutoOrUpdate(t *testing.T) {
 	if o := r.offer("n1", r.beats["n1"].beat); o != nil {
 		t.Fatalf("another platform: %+v", o)
 	}
-	if err := r.AskUpdate("n1"); err == nil || !strings.Contains(err.Error(), "install Handline there") {
+	if _, err := r.ask("n1", noWait); err == nil || !strings.Contains(err.Error(), "install Handline there") {
 		t.Fatalf("Update on another platform: %v", err)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}}
@@ -112,7 +115,7 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	if got := r.UpdateTo(beat); got != "0.1.16" {
 		t.Fatalf("its Update installs %q, not the master's release", got)
 	}
-	if err := r.AskUpdate("n1"); err != nil {
+	if _, err := r.ask("n1", noWait); err != nil {
 		t.Fatalf("Update of an app behind the master, on the master's build: %v", err)
 	}
 	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "now", Newer: "0.1.20"}) {
@@ -124,7 +127,7 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	if _, handed := r.appUpdate("n1", runner.Beat{}); handed || r.appAsks["n1"] != "" {
 		t.Fatal("an ask outlived a beat with no app")
 	}
-	if err := r.AskUpdate("n1"); err != nil {
+	if _, err := r.ask("n1", noWait); err != nil {
 		t.Fatal(err)
 	}
 	if r.updates["n1"] {
@@ -155,7 +158,7 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 		t.Fatalf("a master that runs no release: %+v", u)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.1.17", Channel: "canary"}}}
-	if err := r.AskUpdate("n1"); err == nil || !strings.Contains(err.Error(), "runs the master's build already") {
+	if _, err := r.ask("n1", noWait); err == nil || !strings.Contains(err.Error(), "runs the master's build already") {
 		t.Fatalf("nothing to update: %v", err)
 	}
 }
@@ -181,7 +184,7 @@ func TestALentMacNeverGoesBackAndTakesAClusterUpdateAtOnce(t *testing.T) {
 	if u, _ := r.appUpdate("n1", ahead); u == nil || u.Install != "" || r.UpdateTo(ahead) != r.Version {
 		t.Fatalf("an app ahead of the master: %+v, its Update %q", u, r.UpdateTo(ahead))
 	}
-	if err := r.AskUpdate("n1"); err != nil || r.appAsks["n1"] != "" {
+	if _, err := r.ask("n1", noWait); err != nil || r.appAsks["n1"] != "" {
 		t.Fatalf("an Update of an app ahead asks only the build: %v, app %q", err, r.appAsks["n1"])
 	}
 	delete(r.updates, "n1")

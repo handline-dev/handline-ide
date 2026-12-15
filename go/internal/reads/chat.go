@@ -24,7 +24,6 @@ import (
 // chat.messages, chat.transcript, chat.locate and chat.search: the requests between the founder and an agent (or all of an agent's), as pages.
 
 const (
-	chatPage      = 10
 	searchDefault = 20
 	searchMax     = 100
 	perSource     = 500

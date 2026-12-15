@@ -34,7 +34,7 @@ func TestAnAgentsJobOnARunnerIsAdoptedInTheRunnersHome(t *testing.T) {
 	defer r.Close()
 	cl, sv := net.Pipe()
 	defer cl.Close()
-	go func() { r.Local().Serve(rpc.NewLineTransport(sv), 4242); sv.Close() }()
+	go func() { r.local.Serve(rpc.NewLineTransport(sv), 4242); sv.Close() }()
 	rd := bufio.NewReader(cl)
 	call := func(id int, method string, params map[string]any) map[string]any {
 		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})

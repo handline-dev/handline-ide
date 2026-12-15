@@ -60,14 +60,6 @@ func PolicyOf(cfg Config) string {
 // ManualSplit is whether config says account_split manual.
 func ManualSplit(cfg Config) bool { return cfg[SplitKey] == SplitManual }
 
-// SplitOf is account_split as config says it, SplitAuto when unset or unknown.
-func SplitOf(cfg Config) string {
-	if ManualSplit(cfg) {
-		return SplitManual
-	}
-	return SplitAuto
-}
-
 // The pace states (Account.pace.state).
 const (
 	PaceBehind = "behind"

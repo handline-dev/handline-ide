@@ -38,7 +38,7 @@ func TestAnAgentIsToldWhereTheImagesOfATasksTextsAre(t *testing.T) {
 	}
 	r.AdvanceCurrentTask(r.DB, "bob")
 	r.term.typed = nil
-	r.must(r.TellComment(r.DB, tid, "alice", "added", strings.Repeat("w", 420)+" ![m](attachment:"+comment.ID+")", "", true))
+	r.must(r.tellComment(r.DB, tid, "alice", "added", strings.Repeat("w", 420)+" ![m](attachment:"+comment.ID+")", "", atOnce))
 	if !strings.Contains(r.term.last(), line(1, comment)) {
 		t.Fatalf("a long comment still names its image: %q", r.term.last())
 	}

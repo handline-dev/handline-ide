@@ -109,13 +109,6 @@ func (u fakeUsage) MidTurn(_ db.Q, agent string) []string {
 	return slices.DeleteFunc(slices.Clone(u.midTurn), func(a string) bool { return a == agent })
 }
 
-func (u fakeUsage) ActiveOn(_ db.Q, acct, agent string) (int, error) {
-	if u.exclude != nil {
-		*u.exclude = agent
-	}
-	return u.others + u.active[acct], nil
-}
-
 // StartFit: an account listed in unfit does not fit; any other fits.
 func (u fakeUsage) StartFit(acct, _ string) string {
 	if u.unfit[acct] {
@@ -453,7 +446,7 @@ func TestAWalledWakeNamesTheAccountThatFreesFirst(t *testing.T) {
 		t.Fatal(got)
 	}
 	// One person-chosen account says what stands against it.
-	if got := r.l.CanTake("ann", "a", ForAPerson).Why; got != "cannot take it: 5h usage at the wall (97%)" {
+	if got := r.l.mayTake("ann", "a", ForAPerson).Why; got != "cannot take it: 5h usage at the wall (97%)" {
 		t.Fatal(got)
 	}
 	// A start with every account paused waits on one, as at a wall, rather than being refused at the launch.
@@ -491,15 +484,6 @@ func TestCommandForNamesTheLaunchAndQuotesWhatIsGiven(t *testing.T) {
 	}
 	if got := CommandFor("acct 2", "wake up", "boss", "ann"); got != "/x/hl launch ann --account 'acct 2' --why 'wake up' --by boss" {
 		t.Fatal(got)
-	}
-}
-
-// A launch record's stamp reads back.
-func TestALaunchRecordsStampReadsBack(t *testing.T) {
-	r := newLaunchRig(t)
-	rec, _ := r.l.LaunchRecord("ann")
-	if LaunchedAtOf(&db.AgentState{LaunchParts: sql.NullString{String: rec, Valid: true}}) == "" {
-		t.Fatal("the launch stamp was not read back")
 	}
 }
 
@@ -612,7 +596,7 @@ func TestPlaceGoesWhereThePickSaysOverTheAccountsItMayUse(t *testing.T) {
 	if got, why := r.l.Place("ann", map[string]string{"c": "did not start"}, ForTheDaemon); got != "b" || !slices.Equal(asked, []string{"a", "b"}) {
 		t.Fatalf("%q %q, the pick asked over %v", got, why, asked)
 	}
-	if why := r.l.CanTake("ann", "paused", ForAPerson).Why; why != "is paused" {
+	if why := r.l.mayTake("ann", "paused", ForAPerson).Why; why != "is paused" {
 		t.Fatalf("a move onto a paused account: %q", why)
 	}
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, ShortTrusted: func() *int { n := 99; return &n }()},

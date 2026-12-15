@@ -11,7 +11,7 @@
   "accounts/usage/rows.go": {"reads": 1, "writes": 2},
   "accounts/usage/samplecache.go": {"reads": 3, "writes": 0},
   "accounts/usage/subagent.go": {"reads": 1, "writes": 0},
-  "accounts/usage/tokenlog.go": {"reads": 1, "writes": 2},
+  "accounts/usage/tokenlog.go": {"reads": 0, "writes": 2},
   "accounts/usage/week.go": {"reads": 2, "writes": 0},
   "internal/agentview/view.go": {"reads": 1, "writes": 2},
   "internal/chatwrites/actions.go": {"reads": 2, "writes": 0},

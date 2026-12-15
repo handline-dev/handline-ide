@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func founderOn(t *testing.T, d *Daemon) *client {
@@ -55,7 +56,12 @@ func TestAResumeAtTheLatestSkipsWhatWasMissed(t *testing.T) {
 func TestAScreenReadSaysTheCursorItWasReadAt(t *testing.T) {
 	d := start(t, fakeAuth{key: "k"}, "")
 	for _, name := range stream.Stamped {
-		if !d.local.Has(name) {
+		served := false
+		d.local.Wrap(name, func(next func(*rpc.Conn, map[string]any) (any, error)) func(*rpc.Conn, map[string]any) (any, error) {
+			served = true
+			return next
+		})
+		if !served {
 			t.Errorf("%s is stamped but not served", name)
 		}
 	}

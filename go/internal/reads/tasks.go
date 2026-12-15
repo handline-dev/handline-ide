@@ -758,15 +758,6 @@ func waitingOf(t row, state string, waits []row, rec map[string]any, f *taskFact
 	return map[string]any{"on": cause, "text": setText(rec["why"]), "tasks": []int64{}, "since": ts(since)}, since
 }
 
-// personAsked is whether a question is open to person on task tid, and since when: their turn is on top (a --turn human comment, a Look
-// or Ready finish, an agent's handoff to them), or a request to them linked to the task is still open (a decision raised for them; a say
-// to them is news, not an ask). A task they only hold (a todo of their own, its brief kept settled, or one opened before it was) asks them nothing.
-func (e *Env) personAsked(tid int64, person string) (int64, bool, error) {
-	asked, err := e.askedIn([]int64{tid}, person)
-	since, ok := asked[tid]
-	return since, ok, err
-}
-
 // selfTodoSQL is a request r a person sent themselves, such as the brief of a todo of their own: it asks them nothing.
 const selfTodoSQL = "(r.requester = r.target)"
 

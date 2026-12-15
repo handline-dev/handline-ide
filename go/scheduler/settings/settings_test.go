@@ -78,32 +78,6 @@ func TestAHeldScreenGoesBackAfter30sUnlessSetAndZeroKeepsIt(t *testing.T) {
 	}
 }
 
-func TestSetFlagKeepsTheOtherSettingsAndRefusesToOverwriteWhatIsNotAMapping(t *testing.T) {
-	s := settingsWith(t, "park_timeout_s: 7\nignore_cache_expiry: false\n")
-	if s.Flag("ignore_cache_expiry", true) {
-		t.Fatal("read false as true")
-	}
-	if !s.Flag("absent", true) {
-		t.Fatal("default lost")
-	}
-	if err := s.SetFlag("ignore_cache_expiry", true); err != nil || !s.Flag("ignore_cache_expiry", false) {
-		t.Fatal(err)
-	}
-	if err := s.SetFlag("new_flag", true); err != nil || s.DefaultCloseTimeoutS() != 7 || !s.Flag("new_flag", false) {
-		t.Fatal(err)
-	}
-	list := settingsWith(t, "- a\n- b\n")
-	if err := list.SetFlag("x", true); err == nil {
-		t.Fatal("a list was overwritten")
-	}
-	if b, _ := os.ReadFile(paths.ConfigFile(list.Home)); string(b) != "- a\n- b\n" {
-		t.Fatalf("%q", b)
-	}
-	if fresh := settingsWith(t, ""); fresh.SetFlag("x", true) != nil || !fresh.Flag("x", false) {
-		t.Fatal("no config.yaml yet")
-	}
-}
-
 func TestTheHandoffAskIsTheAgentsOwnPromptThenTheGlobalThenTheBuiltIn(t *testing.T) {
 	ask := func(s *Settings, agent string) string {
 		return handoff.AskText(s.TextSetting(agent, handoff.PromptKey), "/n/"+agent+".md")

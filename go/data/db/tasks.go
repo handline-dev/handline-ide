@@ -231,22 +231,6 @@ func MarkTaskDone(q Q, tid int64, evidence, via string) (bool, error) {
 	return false, nil
 }
 
-// DiscardTask discards an open task, true only if this call ended it.
-func DiscardTask(q Q, tid int64, by, reason string) (bool, error) {
-	res, err := q.Exec("UPDATE tasks SET discarded_by = ?, discarded_at = ?, discard_reason = ? WHERE id = ? AND "+OpenSQL, by, Now(), reason, tid)
-	if err != nil {
-		return false, err
-	}
-	if err := unsend(q, tid); err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	if n > 0 {
-		return true, EndHeld(q, tid, "")
-	}
-	return false, nil
-}
-
 // StampTaskDelivered records that request rid reached its target's session, so the task it delivers to that
 // same owner is delivered from now. Once.
 func StampTaskDelivered(q Q, rid int64) error {
@@ -302,27 +286,6 @@ func TasksBlockedBy(q Q, tid int64) ([]int64, error) {
 
 const openDecisionCardsSQL = "(SELECT MIN(l.request_id) FROM task_requests l JOIN tasks t ON t.id = l.task_id " +
 	"WHERE t.owner GLOB 'p[0-9]*' AND t.discarded_by IS NULL AND t.done_evidence IS NULL GROUP BY t.id)"
-
-// TaskOfCard is the decision task whose card is request rid, in whatever state it is now; 0 for none.
-func TaskOfCard(q Q, rid int64) (int64, error) {
-	tasks, err := TasksForRequest(q, rid)
-	if err != nil {
-		return 0, err
-	}
-	for _, t := range tasks {
-		if t.Expects.String != "decision" {
-			continue
-		}
-		first, err := TaskRequests(q, t.ID)
-		if err != nil {
-			return 0, err
-		}
-		if len(first) > 0 && first[0].ID == rid {
-			return t.ID, nil
-		}
-	}
-	return 0, nil
-}
 
 // OpenDecisionCardIDs is the queued cards of the open decision tasks people hold, oldest first; about
 // agent (its requester) when given, whose body starts with prefix when given, and is exactly body when hasBody.

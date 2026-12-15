@@ -20,9 +20,6 @@ import (
 )
 
 const (
-	// SubmitWaitS is how long to wait for the agent to be ready, and then for its own hook to confirm it got the first task: one number,
-	// since they describe the same patience.
-	SubmitWaitS = 60
 	// StartedTimeoutS is how long to wait for a launched agent to show up in the process table before saying it did not: `hl launch`
 	// execs claude, which takes a few seconds to be visible.
 	StartedTimeoutS = 20
@@ -39,8 +36,6 @@ type Host interface {
 	Missing() string
 	// OpenTerminal runs cmd in a new terminal in cwd; handle "" with why "" is a terminal started whose handle could not be read.
 	OpenTerminal(cmd, cwd, title, agent string) (handle, why string)
-	WaitIdle(handle string, timeoutMs int) bool
-	Submit(handle, prompt string, timeoutS int)
 	HasRuns() bool
 	RunCurrent() string
 	RunExists(run string) bool
@@ -62,7 +57,6 @@ type Spawns struct {
 	Desks Desks
 	// Disk is the machine agent's project is on, or why it cannot be reached now (worktreepool.Pool.Disk); nil is this machine.
 	Disk  func(agent string) (worktreepool.Disk, string)
-	Sleep func(time.Duration)
 	Now   func() time.Time
 	Locks *AgentLocks
 	// TrustFolder marks folder trusted in every account agent's vendor may start it on, so the session opens without the folder-trust
@@ -109,14 +103,6 @@ func (s *Spawns) took(agent, handle, dir string) error {
 		return err
 	}
 	return NoteLaunch(s.Q, s.OnLaunch, agent)
-}
-
-func (s *Spawns) sleep(d time.Duration) {
-	if s.Sleep != nil {
-		s.Sleep(d)
-		return
-	}
-	time.Sleep(d)
 }
 
 // disk is the machine agent's project is on, or why it cannot be reached now.
@@ -211,24 +197,6 @@ func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `\'`) + "'"
 }
 
-// PromptLanded waits until the agent's own hook reports a submitted prompt. The host reports that input was accepted, which is not the
-// same as submitted - for the Claude TUI it cannot observe the difference at all. UserPromptSubmit is the agent itself saying it received
-// a task. It matches any prompt for that agent, so a human typing into the terminal first would also satisfy it: the question being
-// asked is whether this agent is taking instructions at all.
-func (s *Spawns) PromptLanded(agent string, sinceID int64, timeout time.Duration) (bool, error) {
-	deadline := s.now().Add(timeout)
-	for {
-		yes, err := db.HasEventAfter(s.Q, sinceID, agent, "UserPromptSubmit")
-		if err != nil || yes {
-			return yes, err
-		}
-		if !s.now().Before(deadline) {
-			return false, nil
-		}
-		s.sleep(2 * time.Second)
-	}
-}
-
 // Trust marks the folder the daemon is about to start agent in as trusted. Only a folder it launches in is marked, never one a caller names.
 // A folder on a runner is marked there, at its launch.
 func (s *Spawns) Trust(agent, folder string) {
@@ -313,13 +281,7 @@ func (s *Spawns) StartIn(agent, worktree, cmd string) (bool, string, error) {
 
 // SpawnOpts say how Spawn goes. Why is what the session's start is recorded as ("" for hl launch's own default).
 type SpawnOpts struct {
-	Base, Prompt, Why string
-	DryRun            bool
-}
-
-// Spawn starts the agent in a desk of repo (SpawnWith).
-func (s *Spawns) Spawn(agent, repo string) (bool, string, error) {
-	return s.SpawnWith(agent, repo, SpawnOpts{})
+	Base, Why string
 }
 
 // SpawnWith starts the agent in the desk of repo the pool gives it (worktreepool.Pool.Take: the one it holds, else its pinned one,
@@ -339,9 +301,6 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	cmd, err := s.Launch.CommandFor(agent, "", o.Why, "")
 	if err != nil {
 		return false, "", err
-	}
-	if o.DryRun {
-		return true, fmt.Sprintf("would take a desk of %s and run there:\n  %s", repo, cmd), nil
 	}
 	t, why, err := s.Desks.TakeFrom(agent, repo, o.Base)
 	if err != nil {
@@ -379,37 +338,6 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	lines = append(lines, "  terminal "+shown)
 	if problem := s.confirmSession(agent); problem != "" {
 		return false, strings.Join(append(lines, "  WARNING: "+problem), "\n"), nil
-	}
-	if o.Prompt != "" && handle == "" {
-		// Sending to a handle we could not read means typing into nothing and then blaming the agent's input box for a failure that
-		// happened here.
-		lines = append(lines, "  WARNING: could not read the terminal handle, so the first task was not sent. The agent is up; send it by hand.")
-		return false, strings.Join(lines, "\n"), nil
-	}
-	if o.Prompt != "" {
-		// Typing into a TUI that is still booting loses the opening characters and leaves the remainder sitting in the input box, unsent:
-		// three agents came up that way and did nothing at all, while the host had reported the send as accepted. So wait for the agent
-		// to be ready, then believe its own UserPromptSubmit rather than the send receipt.
-		since, err := db.MaxEventID(s.Q)
-		if err != nil {
-			return false, "", err
-		}
-		// A host without this wait would no-op silently and we would type into a booting TUI: the exact bug this exists to stop.
-		if !s.Host.WaitIdle(handle, SubmitWaitS*1000) {
-			lines = append(lines, "  WARNING: could not wait for the agent to be ready; the first task may have been typed into a booting TUI")
-		}
-		s.Host.Submit(handle, o.Prompt, 30)
-		landed, err := s.PromptLanded(agent, since, SubmitWaitS*time.Second)
-		if err != nil {
-			return false, "", err
-		}
-		if !landed {
-			// The agent exists and the worktree is real, but it was asked to do something and never got it. Anything driving spawns from
-			// a script reads the exit code, not this text.
-			lines = append(lines, fmt.Sprintf("  WARNING: %s never reported receiving the task. It is probably sitting in the input box unsent - check the terminal, clear it with an interrupt and send again.", agent))
-			return false, strings.Join(lines, "\n"), nil
-		}
-		lines = append(lines, "  first task submitted")
 	}
 	return true, strings.Join(lines, "\n"), nil
 }

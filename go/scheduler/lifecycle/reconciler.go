@@ -35,7 +35,6 @@ type ReconcilerPorts struct {
 	Agents           func() []string                                                                // the agents the daemon drives
 	Registered       func() ([]string, error)                                                       // the registered agents, an error where the listing cannot be read
 	Observe          func(agents []string, terminals map[string]string) map[string]session.Observed // what the process table shows of each agent's session
-	NoteSeen         func(seen map[string]session.Observed, at time.Time)                           // delivery's last look at the table
 	ResumeHandoff    func(q db.Q, h db.HandoffRow) error                                            // finishes a handoff from the step it reached
 	EnforceEdges     func(q db.Q, agent string) error                                               // denies waiting requests the routing table does not allow
 	WaitingFor       func(q db.Q, agent string) (bool, error)                                       // whether anything waits to be told to the agent
@@ -320,7 +319,6 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		terminals[a] = t
 	}
 	seen := r.Ports.Observe(names, terminals)
-	r.Ports.NoteSeen(seen, time.Unix(r.now(), 0))
 	type suspect struct {
 		agent string
 		row   *db.AgentState

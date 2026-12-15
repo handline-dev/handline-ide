@@ -41,17 +41,17 @@ func TestEndSessionClosesWhatIsThereAndRefusesWhatIsNot(t *testing.T) {
 	m, d, _ := newManager(t)
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	d.sessionUp = false
-	if ok, why, err := m.EndSession("a", "sess-1", SessionStatus{}, true, false); err != nil || ok || !strings.Contains(why, "no session process") {
+	if ok, why, err := m.end("a", "sess-1", SessionStatus{}, true, false); err != nil || ok || !strings.Contains(why, "no session process") {
 		t.Fatalf("%v %q %v", ok, why, err)
 	}
 	d.sessionUp = true
-	if ok, why, err := m.EndSession("a", "sess-1", SessionStatus{SessionID: "sess-1"}, true, false); err != nil || !ok || why != "a: session closed, terminal kept" {
+	if ok, why, err := m.end("a", "sess-1", SessionStatus{SessionID: "sess-1"}, true, false); err != nil || !ok || why != "a: session closed, terminal kept" {
 		t.Fatalf("%v %q %v", ok, why, err)
 	}
 	if row, _ := db.GetAgentState(m.Q, "a"); !isClosed(row) || row.ResumeSession.String != "sess-1" {
 		t.Fatalf("%+v", row)
 	}
-	if ok, why, _ := m.EndSession("none", "", SessionStatus{}, true, false); ok || why != "no terminal to close" {
+	if ok, why, _ := m.end("none", "", SessionStatus{}, true, false); ok || why != "no terminal to close" {
 		t.Fatalf("%v %q", ok, why)
 	}
 }
@@ -59,17 +59,17 @@ func TestEndSessionClosesWhatIsThereAndRefusesWhatIsNot(t *testing.T) {
 func TestACacheIsExpiredWhenNothingHasHappenedForTheWarmWindow(t *testing.T) {
 	m, _, _ := newManager(t)
 	now := m.now()
-	if yes, _ := m.CacheExpired("a", "", now); yes {
+	if yes, _ := m.cacheExpired("a", "", now); yes {
 		t.Fatal("no session: nothing to expire")
 	}
-	if yes, _ := m.CacheExpired("a", "s", now); !yes {
+	if yes, _ := m.cacheExpired("a", "s", now); !yes {
 		t.Fatal("no clock at all counts as cold")
 	}
 	db.AddEventAt(m.Q, now-10, "a", "Stop")
-	if yes, _ := m.CacheExpired("a", "s", now); yes {
+	if yes, _ := m.cacheExpired("a", "s", now); yes {
 		t.Fatal("it answered ten seconds ago")
 	}
-	if yes, _ := m.CacheExpired("a", "s", now+states.ResumeWarmS+10); !yes {
+	if yes, _ := m.cacheExpired("a", "s", now+states.ResumeWarmS+10); !yes {
 		t.Fatal("warm past the window")
 	}
 }
@@ -359,7 +359,7 @@ func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
 	now := m.now()
 	m.Handoff = clockHandoff{at: map[string]int64{"sess-1": now - 20*60, "": now - 30*60}}
 	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
-	if ok, why, err := m.EndSession("a", "sess-1", SessionStatus{SessionID: "sess-1"}, keepPane, !paneMayClose); err != nil || !ok {
+	if ok, why, err := m.end("a", "sess-1", SessionStatus{SessionID: "sess-1"}, keepPane, !paneMayClose); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, why, err)
 	}
 	if until, ok, err := m.CacheUntil("a"); err != nil || !ok || until != now+40*60-300 {
@@ -379,7 +379,7 @@ func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
 	}
 
 	check(db.SetTerminal(m.Q, "c", "t3", "/wt3"))
-	check(db.SetResumeSession(m.Q, "c", "no-transcript"))
+	m.Q.Exec("UPDATE agent_state SET resume_session = 'no-transcript' WHERE agent = 'c'")
 	if _, ok, err := m.CacheUntil("c"); err != nil || ok {
 		t.Fatalf("no transcript and no activity: nothing to go by, %v %v", ok, err)
 	}

@@ -38,15 +38,6 @@ type Trigger struct {
 	Kind, Reason   string
 }
 
-// QueueReason is why request rid, queued for agent, has not reached it. It is the one builder behind chat.messages'
-// sending_reason and the chat detector's chat.message events.
-//
-// No reason names a terminal: a structured agent has none, and its closed session is one of the "closed, ..." reasons.
-func (e *Env) QueueReason(agent string, rid int64) (string, error) {
-	why, err := e.queueReasons([]queuedFor{{agent, rid}})
-	return why[rid], err
-}
-
 // queuedFor is a request and the agent it is queued for.
 type queuedFor struct {
 	agent string

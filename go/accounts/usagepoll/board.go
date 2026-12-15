@@ -19,9 +19,7 @@ type Board struct {
 	// Recoverer earns a dead or ended account back with one real turn and records the reading itself (lifecycle.Recoverer.Recover).
 	Recoverer func(acct string) (ok bool, msg string)
 	Login     func(acct string) bool
-	// List lists the account names; nil is every directory under Home/accounts.
-	List func() []string
-	Log  func(format string, args ...any)
+	Log       func(format string, args ...any)
 }
 
 var _ State = (*Board)(nil)
@@ -33,9 +31,6 @@ func (b *Board) logf(format string, args ...any) {
 }
 
 func (b *Board) Accounts() []string {
-	if b.List != nil {
-		return b.List()
-	}
 	return paths.ListAccounts(b.Home)
 }
 

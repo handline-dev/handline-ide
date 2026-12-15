@@ -119,7 +119,7 @@ func TestDrivesAPageInItsOwnProfile(t *testing.T) {
 	}
 	ref := tree[strings.Index(tree, `button "Go" [`)+len(`button "Go" [`):]
 	ref = ref[:strings.Index(ref, "]")]
-	if err := p.Click(ref); err != nil {
+	if err := click(p, ref); err != nil {
 		t.Fatal(err)
 	}
 	if title, err := p.Eval("document.title"); err != nil || title != "Hi abc" {
@@ -138,4 +138,13 @@ func TestDrivesAPageInItsOwnProfile(t *testing.T) {
 	if Running(two) == nil {
 		t.Error("closing one agent's browser closed the other's")
 	}
+}
+
+// click clicks the middle of target, as the browser command does: its box, then a click there.
+func click(p *Page, target string) error {
+	b, err := p.Box(target)
+	if err != nil {
+		return err
+	}
+	return p.ClickAt(b)
 }

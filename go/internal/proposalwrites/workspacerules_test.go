@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/paths"
 )
 
 // rule is key's rule in force for workspace ws, nil for none.
@@ -41,7 +41,7 @@ func TestWorkspaceRuleSetKeepsTheOwnersRuleOnAWorkspaceOrTheMachine(t *testing.T
 	if k := rule(t, r, ws, "agent_cap"); k == nil || k.Value != int64(2) || k.Source != "workspace" || k.SetBy != actor.OwnerKey {
 		t.Fatalf("%+v", k)
 	}
-	if m := r.call("workspace.rule.set", `{"workspace":"`+paths.WorkspaceKey(r.home, "bob")+`","key":"agent_cap","value":null,"request_id":"r3"}`); m["result"] == nil {
+	if m := r.call("workspace.rule.set", `{"workspace":"`+teamtest.WorkspaceKey(t, r.home, "bob")+`","key":"agent_cap","value":null,"request_id":"r3"}`); m["result"] == nil {
 		t.Fatalf("null clears it, by the workspace's key too: %v", m)
 	}
 	if k := rule(t, r, ws, "agent_cap"); k == nil || k.Value != int64(5) || k.Source != "machine" {

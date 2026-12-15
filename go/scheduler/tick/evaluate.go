@@ -36,7 +36,6 @@ type Tick struct {
 	Sweeps    Sweeps
 	Passes    []NamedSweep // the guarded passes after the per-agent turns, in order
 	Observe   Observe
-	Config    Config
 	// View stores an agent's view at once, after SuperviseNow; nil leaves it to the next agent-view pass.
 	View func(agent string)
 	// Hold keeps what the tick reads of the machine (its terminals, its process table) for one Run, so its phases share one read; nil
@@ -46,7 +45,6 @@ type Tick struct {
 	Load func() float64
 
 	said, saidClose map[string]string
-	closedIdle      bool   // this tick closed a session idle past its window
 	spans           []span // this tick's stages and what each took (timed)
 }
 

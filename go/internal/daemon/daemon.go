@@ -107,14 +107,6 @@ type Config struct {
 	// to the home's tokens: the store is outside the home, so a test leaves it nil).
 	EnsureFounderKey func() bool
 
-	// Teller follows the task writes with what is told after their commit (the typed says, the deliveries): the supervisor's telling
-	// layer. Nil is the Env's own telling once its ports are all wired (OnOpen sets them), and tells nothing before that.
-	Teller taskwrites.Teller
-
-	// Env is the telling layer the chat, mailbox and say writes run on (supervisor.Env). Nil is an Env of this database and home alone: its
-	// writes are made, and what needs a port that has not landed is left to the tick.
-	Env *supervisor.Env
-
 	// Transcripts has hello say transcript, which clients read as chat.send taking parent_item (a reply to a chat.transcript item).
 	Transcripts bool
 	// Watch runs the detectors that turn the board's changes into rows of the stream.
@@ -263,23 +255,18 @@ func (d *Daemon) agentPanes() map[string]int {
 	return out
 }
 
-// env is the telling layer the writes run on.
+// env is the telling layer the writes run on: its ports are set once the tick is wired, and until then a write is made and what it tells is
+// left to the tick.
 func (d *Daemon) env() *supervisor.Env {
 	d.envOnce.Do(func() {
-		d.envMade = d.cfg.Env
-		if d.envMade == nil {
-			d.envMade = &supervisor.Env{DB: d.db, Home: d.cfg.Home, Log: d.cfg.Log}
-		}
+		d.envMade = &supervisor.Env{DB: d.db, Home: d.cfg.Home, Log: d.cfg.Log}
 	})
 	return d.envMade
 }
 
-// teller is what follows the task and chat writes: the configured one, else the supervisor Env once every port has its owner, since a
+// teller is what follows the task and chat writes: the supervisor Env once every port has its owner, since a
 // missing port is a nil call. Nil tells nothing; the tick does it later.
 func (d *Daemon) teller() taskwrites.Teller {
-	if d.cfg.Teller != nil {
-		return d.cfg.Teller
-	}
 	if e := d.env(); e.Ports.Wired() {
 		return e
 	}
@@ -328,7 +315,7 @@ func (d *Daemon) personLogsOut(person string) {
 func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	env := d.env()
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
-	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
+	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, ProposalView: rd.ProposalView,
 		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, AccountSet: d.adminEnv().AccountWrite,
 		SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools}
 	if d.tchan != nil {
@@ -338,11 +325,6 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 		h.Live = env.Observer.LiveSessions
 	}
 	return h
-}
-
-// askFounder opens a task for the founder, as proposal.decide's retire needs to put them a question; it answers the task's number.
-func (d *Daemon) askFounder(title, body string, tags ...string) (int64, error) {
-	return taskwrites.AskFounder(d.db, d.teller(), title, body, tags...)
 }
 
 // loginMoved says account's web login moved (accountChanged), and has its person's seats follow it.
@@ -575,7 +557,7 @@ func (d *Daemon) readsEnv() reads.Env {
 		renv.AgentMachine = d.placer.Machine
 	}
 	if d.load != nil {
-		renv.Resources, renv.Machine = d.load.Resources, d.load.LatestMachine
+		renv.Resources = d.load.Resources
 		renv.Load, renv.LoadSeries = d.load.View, d.load.Series
 	}
 	if d.logins != nil {

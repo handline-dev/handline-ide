@@ -122,7 +122,6 @@ type Telling interface {
 // Settings is config.yaml's global flags and its row's own booleans.
 type Settings interface {
 	Flag(key string, def bool) bool
-	SetFlag(key string, on bool) error
 	// AgentFlag is the agent's own boolean under key; ok is false when it sets none.
 	AgentFlag(agent, key string) (value, ok bool)
 	// TextSetting is the agent's own text under key, else config.yaml's, else "".
@@ -150,9 +149,6 @@ func noteKindKey(agent string) string { return "handoff_ask_kind:" + agent }
 
 // DefaultEnabled is the global switch: what an agent with no `handoff_note` of its own follows. On unless config.yaml says off.
 func (e *Env) DefaultEnabled() bool { return e.Note.Flag(NoteKey, true) }
-
-// SetDefaultEnabled turns the global switch on or off.
-func (e *Env) SetDefaultEnabled(on bool) error { return e.Note.SetFlag(NoteKey, on) }
 
 // Enabled is whether this agent writes a handoff note at all: its own handoff_note column, else the global switch.
 func (e *Env) Enabled(agent string) bool {

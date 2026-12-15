@@ -353,9 +353,9 @@ func TestStoppedAgentsAreToldToWhoeverWaitsOnThemOncePerSpell(t *testing.T) {
 	r.agentUp(r.k("alice"))
 	r.agentUp(r.k("bob"))
 	r.newTask(r.k("bob"), r.k(("alice")), "bob's job")
-	db.SetStalled(r.DB, r.k(("bob")), "send_dialog", "cannot get past a dialog: Trust?", nil)
+	db.SetStalled(r.DB, r.k(("bob")), "dialog", "cannot get past a dialog: Trust?", nil)
 	r.must(r.SweepStopped(r.clock))
-	if got := r.term.last(); !strings.Contains(r.named(got), "bob/lead is stalled: cannot get past a dialog: Trust?") {
+	if got := r.term.last(); !strings.Contains(r.named(got), "bob/lead is FATAL: cannot get past a dialog: Trust?") {
 		t.Fatalf("%q", got)
 	}
 	r.term.typed = nil

@@ -56,13 +56,6 @@ func (s *Store) MessageParts(q db.Q, rid int64, text string, withPath bool) []an
 	return s.PartsWith(infos, text, withPath)
 }
 
-// MessageMaps is ChatMessage.attachments: every image of the message, as Attachments; an image its text names that is no longer kept is
-// left out (its type and size are gone). nil for none.
-func (s *Store) MessageMaps(q db.Q, rid int64, text string) []any {
-	infos, _ := Of(q, rid)
-	return s.MapsWith(infos, text)
-}
-
 // MessageLines is what an agent is told after message rid: one path line per image of the message, then per image the texts in more name,
 // each once and numbered in that order, then one per path ref it was sent with. An image no longer kept is left out. "" for none.
 func (s *Store) MessageLines(q db.Q, rid int64, text string, more ...string) string {

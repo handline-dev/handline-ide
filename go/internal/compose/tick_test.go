@@ -65,7 +65,7 @@ func TestTheTickRunsItsPassesWithoutHarmingAnAgent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p.WaitForPlanAsks()
+	waitForPlanAsks(p)
 	mu.Lock()
 	defer mu.Unlock()
 	for _, l := range logs {

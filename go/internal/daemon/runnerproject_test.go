@@ -142,7 +142,7 @@ func TestAWorktreeOfAProjectOnARunnerIsMadeThere(t *testing.T) {
 		Base: func(g gitrun.Git, repo, _ string) (string, string, error) {
 			return lifecycle.PickBase(g, repo, gitrun.DefaultBranchOn(g, repo))
 		}}
-	got, why, err := pool.Take(bob, repo)
+	got, why, err := pool.TakeFrom(bob, repo, "")
 	if err != nil || why != "" || got.How != "new" || got.Branch != "bob-work" {
 		t.Fatalf("%+v %q %v", got, why, err)
 	}
@@ -161,7 +161,7 @@ func TestAWorktreeOfAProjectOnARunnerIsMadeThere(t *testing.T) {
 			t.Fatal("the runner's link did not end")
 		}
 	}
-	if _, why, _ := pool.Take(bob, repo); why != pause.MachineHeld("Mac mini is offline") {
+	if _, why, _ := pool.TakeFrom(bob, repo, ""); why != pause.MachineHeld("Mac mini is offline") {
 		t.Fatalf("offline: %q", why)
 	}
 }
@@ -196,9 +196,6 @@ func TestAProjectOnARunnerIsReadThere(t *testing.T) {
 	}
 	if !gitrun.IsDir(repo) || gitrun.Run(repo, "rev-parse", "HEAD").RC != 0 {
 		t.Fatal("the project is read over the link")
-	}
-	if fs, err := gitrun.TaskFiles(repo, 7); err != nil || len(fs) != 0 {
-		t.Fatalf("its task's commits: %v %v", fs, err)
 	}
 	tree, err := fileon.Open(repo)
 	if err != nil {

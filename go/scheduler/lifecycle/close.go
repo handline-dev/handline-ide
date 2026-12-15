@@ -112,15 +112,6 @@ func must2[A, B any](a A, b B, err error) (A, B) {
 	return a, b
 }
 
-// CacheExpired: should this closed agent start a fresh conversation rather than resume? Only when its prompt cache can no longer serve
-// the resume: the cache's real life less the margin a resume needs to reach its first request. Where the transcript gives no clock,
-// ResumeWarmS since it last did anything, or no clock at all, where a wrong "warm" costs the whole transcript and a wrong "cold" costs
-// a handoff. Unless the agent's own ignore_cache_expiry says its resume may reuse the cache regardless.
-func (m *Manager) CacheExpired(agent, session string, now int64) (yes bool, err error) {
-	defer catch(&err)
-	return m.cacheExpiredAt(agent, session, now), nil
-}
-
 // ShouldClose: is this agent holding memory for nothing? Closing is about the machine, not the account, so the question is whether
 // anyone is using this session and whether we can bring it back. It is not when the agent is working or being handed off, a human has
 // to look at it, someone is waiting on it (unless it is PARKED, or the cache is already gone), we cannot name the session we would
@@ -472,12 +463,6 @@ func (m *Manager) moveOwed(agent string, row *db.AgentState) map[string]any {
 func must3[A, B, C any](a A, b B, c C, err error) (A, B, C) {
 	check(err)
 	return a, b, c
-}
-
-// RestartOwed is restartOwed, for the callers outside.
-func (m *Manager) RestartOwed(agent string, row *db.AgentState) (owed map[string]any, err error) {
-	defer catch(&err)
-	return m.restartOwed(agent, row), nil
 }
 
 // RestartRetryWait is the seconds before the next try of a restart owed, after wakes that failed: 0 when none has.
@@ -862,13 +847,6 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, o CloseOpts
 		return true, agent + ": session closed, terminal kept"
 	}
 	return true, agent + ": session closed, " + m.closePane(agent, handle)
-}
-
-// EndSession is endSession for a handoff, which has already recorded the work and needs the session gone.
-func (m *Manager) EndSession(agent, resume string, st SessionStatus, keepPane, paneMayClose bool) (ok bool, why string, err error) {
-	defer catch(&err)
-	ok, why = m.endSession(agent, resume, st, CloseOpts{KeepPane: keepPane, PaneMayClose: paneMayClose})
-	return ok, why, nil
 }
 
 // LetGo closes a closed agent's terminal on the machine its last session ran on, as its workspace moves to another, so its next

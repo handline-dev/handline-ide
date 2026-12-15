@@ -28,19 +28,6 @@ const (
 	UnmeteredWhy = "unmetered - its vendor reports no usage; only agents that name it run there"
 )
 
-// SourceMark is the mark drawn beside a figure for each source, and IdleMark the one for an idle floor, in one place.
-var SourceMark = map[string]string{"live": " ", "carried": "~", "carried_old": "!", "quiet": "*", "unknown": " "}
-
-const IdleMark = "?"
-
-// Mark is how a figure's provenance is drawn.
-func Mark(src string) string {
-	if m, ok := SourceMark[src]; ok {
-		return m
-	}
-	return " "
-}
-
 // AcctWindow is one usage window as read back; a nil Pct is unknown, never coerced to 0.
 type AcctWindow struct {
 	Minutes int
@@ -151,11 +138,6 @@ func (s *AccountStatus) ShortAgeS() *float64 {
 	}
 	age = math.Max(0, age)
 	return &age
-}
-
-// IsLiveReading: a figure this payload reported, timestamped, not carried: the only kind a rate can be measured from.
-func (s *AccountStatus) IsLiveReading() bool {
-	return s.ShortSource() == "live" && s.Short.Pct != nil && s.Short.At != nil && *s.Short.At != 0
 }
 
 // ShortSource is which of the five cases this reading is: live, carried, carried_old, quiet, unknown. The window's `at`, not the
@@ -451,19 +433,6 @@ func (s *AccountStatus) IdleFloor(active int) (bool, string) {
 	return true, text + " - stale but idle"
 }
 
-// ShownShort is what the shortest window's column draws: the trusted figure and its mark, else the floor an idle account was last
-// seen at, marked "?".
-func (s *AccountStatus) ShownShort() (*int, string) {
-	if t := s.ShortTrusted(); t != nil {
-		return t, Mark(s.ShortSource())
-	}
-	if s.Exists && s.Error == "" && !s.Short.Lost && s.Stale() && s.Short.Pct != nil && s.Short.Readable &&
-		s.Short.Reset != 0 && float64(s.Short.Reset) > s.now() {
-		return s.Short.Pct, IdleMark
-	}
-	return nil, " "
-}
-
 // WindowReport is the shortest and, when the vendor has one, the longest window as a machine reader wants them.
 func (s *AccountStatus) WindowReport() []map[string]any {
 	var out []map[string]any
@@ -490,14 +459,4 @@ func ptrAny(p *int) any {
 		return nil
 	}
 	return *p
-}
-
-// ShortHeadroom is the remaining headroom in the shortest window in percent, nil when unknown.
-func (s *AccountStatus) ShortHeadroom() *int {
-	pct := s.ShortTrusted()
-	if pct == nil {
-		return nil
-	}
-	h := max(0, ShortBlock-*pct)
-	return &h
 }

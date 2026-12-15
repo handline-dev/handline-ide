@@ -197,7 +197,7 @@ func TestCloseRunOfAGoneWindowIsDone(t *testing.T) {
 	if _, err := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann, "command": "sleep 9", "block": "12:1"}); err != nil {
 		t.Fatal(err)
 	}
-	runs, _ := cmdruns.Of(r.e.DB, 12)
+	runs, _ := cmdruns.OfBlocks(r.e.DB, cmdruns.Block{Message: 12})
 	run := runs[0]
 	h.ended = map[string]term.PaneRun{run.Terminal: {Tag: "another"}}
 	if err := r.e.CloseRun(run); err == nil || len(h.closed) != 0 {
@@ -237,7 +237,7 @@ func TestShellOpenWithACommandRunsItAndRecordsTheRunOfItsBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := got.(map[string]any)
-	runs, _ := cmdruns.Of(r.e.DB, 12)
+	runs, _ := cmdruns.OfBlocks(r.e.DB, cmdruns.Block{Message: 12})
 	if len(runs) != 1 || runs[0].Block != "12:1" || runs[0].Terminal != m["terminal"] || runs[0].State != "running" ||
 		runs[0].Agent != r.ann || runs[0].Command != "go test ./..." || // the agent told how it ends, and what it ran
 		len(h.runs) != 1 || h.runs[0] != runs[0].Tag()+" go test ./..." || m["cwd"] != wt {
@@ -275,7 +275,7 @@ func TestShellOpenRunsABlockOfTheAgentsOwnReplyItem(t *testing.T) {
 	if len(runs) != 1 || runs[0].Block != "r1000:1" || runs[0].Terminal != got.(map[string]any)["terminal"] || len(h.runs) != 1 {
 		t.Fatalf("%+v %q", runs, h.runs)
 	}
-	if msgs, _ := cmdruns.Of(r.e.DB, 1000); len(msgs) != 0 {
+	if msgs, _ := cmdruns.OfBlocks(r.e.DB, cmdruns.Block{Message: 1000}); len(msgs) != 0 {
 		t.Fatalf("a reply's run is not message 1000's: %+v", msgs)
 	}
 }
@@ -412,7 +412,7 @@ func TestAShellAndACommandOfAnAgentOnARunnerOpenThereAndAnOfflineOneSaysSo(t *te
 	if err != nil || got.(map[string]any)["terminal"] != "box:%9" {
 		t.Fatalf("the run: %v %v", got, err)
 	}
-	if runs, _ := cmdruns.Of(r.e.DB, 12); len(runs) != 1 || runs[0].Terminal != "box:%9" {
+	if runs, _ := cmdruns.OfBlocks(r.e.DB, cmdruns.Block{Message: 12}); len(runs) != 1 || runs[0].Terminal != "box:%9" {
 		t.Fatalf("the run's row: %+v", runs)
 	}
 	if want := "shell box " + r.ann + " " + wt + ",run box " + r.ann + " " + wt + " make"; strings.Join(box.opened, ",") != want {

@@ -139,37 +139,6 @@ func (p *DollarPace) Rate(model string) (float64, string, int) {
 	return TypicalAgentUSDPerMin, "starting value", 0
 }
 
-// ModelRate is one model's line of the dollar pace, as the reads show it.
-type ModelRate struct {
-	Model     string  `json:"model"`
-	USDPerMin float64 `json:"usd_per_min"`
-	Source    string  `json:"source"`
-	Samples   int     `json:"samples"`
-}
-
-// ByModel is the rate of every model with samples, sorted, then the pool of all agents.
-func (p *DollarPace) ByModel() []ModelRate {
-	seen := map[string]bool{}
-	var models []string
-	for _, s := range p.Samples {
-		if s.M != "" && !seen[s.M] {
-			seen[s.M] = true
-			models = append(models, s.M)
-		}
-	}
-	sort.Strings(models)
-	out := []ModelRate{}
-	for _, m := range append(models, "") {
-		r, src, n := p.Rate(m)
-		name := m
-		if m == "" {
-			name = "all agents"
-		}
-		out = append(out, ModelRate{Model: name, USDPerMin: r, Source: src, Samples: n})
-	}
-	return out
-}
-
 // priced reads the calls charged to an agent in (lo, hi], priced, by agent in time order.
 func priced(q db.Q, table []priceEntry, query string, args ...any) (map[string][]PricedCall, error) {
 	rows, err := q.Query(query, args...)

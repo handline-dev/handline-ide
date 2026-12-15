@@ -47,7 +47,7 @@ func TestSettleEndsARunFromWhatItsWindowSays(t *testing.T) {
 		if err := Settle(q, answer(panes), 2000, nil); err != nil {
 			t.Fatal(err)
 		}
-		runs, err := Of(q, 7)
+		runs, err := OfBlocks(q, Block{Message: 7})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,19 +77,19 @@ func TestACommandThatCannotBeAskedAboutKeepsItsRunAndARerunReplacesIt(t *testing
 	if err := Settle(q, answer(nil), 500, nil); err != nil { // tmux could not answer: nothing ended
 		t.Fatal(err)
 	}
-	if runs, _ := Of(q, 3); len(runs) != 1 || runs[0].State != "running" {
+	if runs, _ := OfBlocks(q, Block{Message: 3}); len(runs) != 1 || runs[0].State != "running" {
 		t.Fatalf("%+v", runs)
 	}
 	Start(q, b, "%2", "", "", 600)
 	Start(q, Block{Message: 3, N: 1}, "%3", "", "", 550)
-	runs, _ := Of(q, 3)
+	runs, _ := OfBlocks(q, Block{Message: 3})
 	if len(runs) != 2 || runs[0].Block != "3:1" || runs[1].Terminal != "%2" {
 		t.Fatalf("a rerun is the block's last run, oldest start first: %+v", runs)
 	}
 	if _, ok := ParseBlock("3:x"); ok {
 		t.Fatal("a block is two numbers")
 	}
-	if got, _ := Of(q, 4); len(got) != 0 {
+	if got, _ := OfBlocks(q, Block{Message: 4}); len(got) != 0 {
 		t.Fatalf("another message has none: %+v", got)
 	}
 }
@@ -104,11 +104,11 @@ func TestAnEndedRunIsDroppedAfterThirtyDays(t *testing.T) {
 	Start(q, Block{Message: 5, N: 1}, "%2", "", "", 1000)
 	Settle(q, answer(map[string]term.PaneRun{"%1": {Tag: "5:0@1000", Dead: true, DeadTime: 1005}, "%2": {Tag: "5:1@1000"}}), 1010, nil)
 	Settle(q, answer(map[string]term.PaneRun{"%2": {Tag: "5:1@1000"}}), 1005+keep, nil)
-	if runs, _ := Of(q, 5); len(runs) != 2 {
+	if runs, _ := OfBlocks(q, Block{Message: 5}); len(runs) != 2 {
 		t.Fatalf("a run that ended just now stays: %+v", runs)
 	}
 	Settle(q, answer(map[string]term.PaneRun{"%2": {Tag: "5:1@1000"}}), 1006+keep, nil)
-	runs, _ := Of(q, 5)
+	runs, _ := OfBlocks(q, Block{Message: 5})
 	if len(runs) != 1 || runs[0].Block != "5:1" {
 		t.Fatalf("the ended one is gone, the running one stays: %+v", runs)
 	}
@@ -122,7 +122,7 @@ func TestADeadWindowWithNoEndTimeEndsNow(t *testing.T) {
 	defer q.Close()
 	Start(q, Block{Message: 2, N: 0}, "%1", "", "", 1000)
 	Settle(q, answer(map[string]term.PaneRun{"%1": {Tag: "2:0@1000", Dead: true, Status: 2}}), 1007, nil)
-	if runs, _ := Of(q, 2); len(runs) != 1 || runs[0].Ended != 1007 || runs[0].Seconds() != 7 || runs[0].State != "failed" {
+	if runs, _ := OfBlocks(q, Block{Message: 2}); len(runs) != 1 || runs[0].Ended != 1007 || runs[0].Seconds() != 7 || runs[0].State != "failed" {
 		t.Fatalf("%+v", runs)
 	}
 }
@@ -134,7 +134,7 @@ func TestARowThatIsNotItsOwnBlockIsNotARun(t *testing.T) {
 	}
 	defer q.Close()
 	q.Exec(`INSERT INTO meta(name, value, updated) VALUES('run:4:0', '{"block":"4:9","terminal":"%1","started":1,"state":"running"}', 1)`)
-	if runs, _ := Of(q, 4); len(runs) != 0 {
+	if runs, _ := OfBlocks(q, Block{Message: 4}); len(runs) != 0 {
 		t.Fatalf("%+v", runs)
 	}
 }
@@ -176,7 +176,7 @@ func TestAReplyItemsBlockIsKeptApartFromAMessagesOfTheSameID(t *testing.T) {
 	if err != nil || len(replies) != 1 || replies[0].Terminal != "%1" {
 		t.Fatalf("the reply's runs: %+v %v", replies, err)
 	}
-	msgs, err := Of(q, 7)
+	msgs, err := OfBlocks(q, Block{Message: 7})
 	if err != nil || len(msgs) != 1 || msgs[0].Terminal != "%2" {
 		t.Fatalf("the message's runs: %+v %v", msgs, err)
 	}
@@ -216,7 +216,7 @@ func TestARunWhoseTellFailedIsStillRunningAndToldNextTime(t *testing.T) {
 	if err := Settle(q, answer(panes), 1003, tell); err == nil {
 		t.Fatal("the failed tell is the settle's error")
 	}
-	if runs, _ := Of(q, 4); runs[0].State != "running" {
+	if runs, _ := OfBlocks(q, Block{Message: 4}); runs[0].State != "running" {
 		t.Fatalf("a run whose tell failed ended: %+v", runs[0])
 	}
 	if err := Settle(q, answer(panes), 1004, tell); err != nil {
@@ -224,7 +224,7 @@ func TestARunWhoseTellFailedIsStillRunningAndToldNextTime(t *testing.T) {
 	}
 	var n int
 	q.QueryRow("SELECT COUNT(*) FROM meta WHERE name = 'told'").Scan(&n)
-	if runs, _ := Of(q, 4); runs[0].State != "done" || n != 1 || len(told) != 2 {
+	if runs, _ := OfBlocks(q, Block{Message: 4}); runs[0].State != "done" || n != 1 || len(told) != 2 {
 		t.Fatalf("%+v told %v, %d rows", runs[0], told, n)
 	}
 	if err := Settle(q, answer(panes), 1005, tell); err != nil || len(told) != 2 {
@@ -253,7 +253,7 @@ func TestTheEndOfARunStartedAgainSinceItWasReadIsDropped(t *testing.T) {
 	}
 	var told int
 	q.QueryRow("SELECT COUNT(*) FROM meta WHERE name = 'told'").Scan(&told)
-	if runs, _ := Of(q, 4); len(runs) != 1 || runs[0].State != "running" || runs[0].Terminal != "%2" || told != 0 {
+	if runs, _ := OfBlocks(q, Block{Message: 4}); len(runs) != 1 || runs[0].State != "running" || runs[0].Terminal != "%2" || told != 0 {
 		t.Fatalf("%+v told %d", runs, told)
 	}
 }
@@ -282,7 +282,7 @@ func TestARunReplacedByARerunIsNotToldAndTheTellReadsOutsideTheLock(t *testing.T
 	if err := Settle(q, answer(panes), 1003, tell); err != nil {
 		t.Fatal(err)
 	}
-	if runs, _ := Of(q, 4); runs[0].State != "stopped" || runs[1].State != "done" || len(told) != 1 || told[0] != b.Block {
+	if runs, _ := OfBlocks(q, Block{Message: 4}); runs[0].State != "stopped" || runs[1].State != "done" || len(told) != 1 || told[0] != b.Block {
 		t.Fatalf("%+v told %v", runs, told)
 	}
 }
@@ -300,7 +300,7 @@ func TestARunReplacedAfterItsCommandEndedIsToldItsResult(t *testing.T) {
 	if err := Replaced(q, r, term.PaneRun{Tag: r.Tag(), Dead: true, Status: 2, DeadTime: 1002}, 1003, tell); err != nil {
 		t.Fatal(err)
 	}
-	runs, _ := Of(q, 4)
+	runs, _ := OfBlocks(q, Block{Message: 4})
 	var said string
 	q.QueryRow("SELECT body FROM requests WHERE target = 'bob'").Scan(&said)
 	if runs[0].State != "failed" || runs[0].Exit == nil || *runs[0].Exit != 2 || len(rows) != 1 || !strings.Contains(said, "boom") {
@@ -335,7 +335,7 @@ func TestARunStartedDuringASettleIsNotStopped(t *testing.T) {
 	if err := Settle(q, host, 1002, nil); err != nil {
 		t.Fatal(err)
 	}
-	runs, _ := Of(q, 3)
+	runs, _ := OfBlocks(q, Block{Message: 3})
 	states := map[string]string{}
 	for _, r := range runs {
 		states[r.Block] = r.State
@@ -363,7 +363,7 @@ func TestARunOnAMachineThatDidNotAnswerKeepsRunning(t *testing.T) {
 	if err := Settle(q, host, 500, nil); err != nil {
 		t.Fatal(err)
 	}
-	runs, _ := Of(q, 3)
+	runs, _ := OfBlocks(q, Block{Message: 3})
 	if len(runs) != 2 || runs[0].Terminal != "box:%9" || runs[0].State != "running" || runs[1].State != "stopped" {
 		t.Fatalf("%+v", runs)
 	}

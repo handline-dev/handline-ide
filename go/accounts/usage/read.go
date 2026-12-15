@@ -25,8 +25,6 @@ type Env struct {
 	LoginState func(acct string) (loggedIn, known bool)
 	// AgentConfig is an agent's settings. nil: the roster of Home.
 	AgentConfig func(agent string) (team.Config, error)
-	// Refresh asks the account fresh and records the answer, reporting whether it did. nil: never asks.
-	Refresh func(acct string) bool
 }
 
 func (e *Env) now() float64 {

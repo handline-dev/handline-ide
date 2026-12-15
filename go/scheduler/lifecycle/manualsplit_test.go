@@ -162,7 +162,7 @@ func TestManualSplitKeepsAColdWakeOnItsAccount(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetAccount(m.Q, "a", "own", "recorded")
 	db.SetClosed(m.Q, "a", "sess-1")
-	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); moved {
@@ -175,10 +175,10 @@ func TestManualSplitHoldsTheDaemonNotAPerson(t *testing.T) {
 	r := pinRig(t, "")
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, manual: true}
 	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
-	if v := r.l.CanTake("ann", "b", ForTheDaemon); v.OK || v.HeldTo != "a" || !strings.Contains(v.Why, "account_split manual") {
+	if v := r.l.mayTake("ann", "b", ForTheDaemon); v.OK || v.HeldTo != "a" || !strings.Contains(v.Why, "account_split manual") {
 		t.Fatalf("the daemon: %+v", v)
 	}
-	if v := r.l.CanTake("ann", "b", ForAPerson); !v.OK {
+	if v := r.l.mayTake("ann", "b", ForAPerson); !v.OK {
 		t.Fatalf("a person: %+v", v)
 	}
 }

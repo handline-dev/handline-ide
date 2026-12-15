@@ -367,7 +367,7 @@ func TestAMessagesImagesAreItsReferencesThenWhatItWasSentWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	var order []string
-	for _, m := range s.MessageMaps(q, 7, body) {
+	for _, m := range messageMaps(s, q, 7, body) {
 		order = append(order, m.(map[string]any)["id"].(string))
 	}
 	if fmt.Sprint(order) != fmt.Sprint(ids[:3]) {
@@ -547,4 +547,10 @@ func TestAPictureHangingInAnOfficeIsHeldAndOneTakenDownIsHeldFromThen(t *testing
 	if err != nil || len(held) != 2 || held[up.ID] != 99 || held[down.ID] != 40 {
 		t.Fatalf("held %v %v: want the hanging picture from now and the one taken down from its change", held, err)
 	}
+}
+
+// messageMaps is every image of the message, as Attachments.
+func messageMaps(s *Store, q db.Q, rid int64, text string) []any {
+	infos, _ := Of(q, rid)
+	return s.MapsWith(infos, text)
 }

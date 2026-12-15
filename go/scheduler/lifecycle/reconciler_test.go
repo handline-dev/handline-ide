@@ -8,7 +8,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
@@ -34,7 +33,6 @@ func newRec(t *testing.T, seen map[string]session.Observed) (*Reconciler, *[]str
 		Agents:           func() []string { return []string{"a"} },
 		Registered:       func() ([]string, error) { return []string{"a"}, nil },
 		Observe:          func([]string, map[string]string) map[string]session.Observed { return seen },
-		NoteSeen:         func(map[string]session.Observed, time.Time) {},
 		RefreshView:      func(db.Q, string) {},
 		StillDrawn:       func(string) bool { return false },
 		ResumableSession: func(db.Q, string) string { return "s1" },

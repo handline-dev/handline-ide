@@ -134,7 +134,7 @@ func TestASetAsideBoardListsWhatItWroteAfterTheSplit(t *testing.T) {
 func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 	f := newFork(t)
 	src := Local{DB: f.aside}
-	put, refused, err := PutBack(f.cur, src, board)
+	put, refused, err := putBack(f.cur, src, board)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 		return n
 	}
 	before := count()
-	if put, refused, err = PutBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 || count() != before {
+	if put, refused, err = putBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 || count() != before {
 		t.Fatalf("a second run put %+v, refused %+v (%v): want nothing", put, refused, err)
 	}
 	if got := wentBack(t, f.cur); got != "comment:2 done:1 say:1 task:2" {
@@ -206,7 +206,7 @@ func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
 	must[int64](t)(db.AddRequest(f.cur, db.NewRequest{Requester: "p1", Target: "a2", Body: "said here just now", Kind: "say"}))
 	look()
 	before := must[[]*stream.Event](t)(log.Since(0, []string{"chat", "inbox"}, "", 100))
-	if _, _, err := PutBack(f.cur, Local{DB: f.aside}, board); err != nil {
+	if _, _, err := putBack(f.cur, Local{DB: f.aside}, board); err != nil {
 		t.Fatal(err)
 	}
 	look()
@@ -241,14 +241,14 @@ func TestACommentWithNoTaskIsRefusedOnce(t *testing.T) {
 	if _, err := asideboard.KeepPutBack(f.cur, board, Key{Kind: KindTask, ID: f.later}, 0); err != nil {
 		t.Fatal(err)
 	}
-	put, refused, err := PutBack(f.cur, src, board)
+	put, refused, err := putBack(f.cur, src, board)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(refused) != 1 || refused[0].Kind != KindComment || refused[0].ID != f.onLater || len(put) != 4 {
 		t.Fatalf("put %+v, refused %+v: want the comment on the refused task refused alone", put, refused)
 	}
-	if put, refused, err = PutBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 {
+	if put, refused, err = putBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 {
 		t.Fatalf("a second run put %+v, refused %+v (%v): want the refused comment not asked again", put, refused, err)
 	}
 	if got := wentBack(t, f.cur); got != "comment:1 done:1 say:1 task:1" {
@@ -277,4 +277,13 @@ func wentBack(t *testing.T, q *sql.DB) string {
 		t.Fatal(err)
 	}
 	return strings.Join(out, " ")
+}
+
+// putBack enters every item List finds on cur.
+func putBack(cur *sql.DB, src Source, board string) (put, refused []Result, err error) {
+	l, err := List(cur, src, board)
+	if err != nil {
+		return nil, nil, err
+	}
+	return PutBackListed(cur, board, l)
 }

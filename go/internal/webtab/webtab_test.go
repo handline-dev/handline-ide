@@ -99,7 +99,7 @@ func TestTheAppTellsItsTabsAndTheyGoWithItsConnection(t *testing.T) {
 		}
 	}
 	list := tabs.List()
-	if len(list) != 1 || list[0].ID != "t1" || list[0].URL != "https://example.com/" || list[0].Title != "Example" || list[0].Endpoint() != endpoint {
+	if len(list) != 1 || list[0].ID != "t1" || list[0].URL != "https://example.com/" || list[0].Title != "Example" || list[0].endpoint != endpoint {
 		t.Fatalf("tabs: %+v", list)
 	}
 	// A retry with the same request id is carried out again, not answered from a kept reply: nothing of the call is kept.

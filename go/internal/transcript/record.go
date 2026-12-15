@@ -19,14 +19,10 @@ type Row struct {
 	Body map[string]any `json:"body"`
 }
 
-// Record stores what one line of a Claude Code session transcript holds for chat: an assistant entry's text blocks (kind text, each a
+// RecordUnder stores what one line of a Claude Code session transcript holds for chat: an assistant entry's text blocks (kind text, each a
 // reply item), thinking and tool calls (tool_use), and a user entry's tool results (tool_result, their output cut to ResultMax). A
-// subagent's line is stored only from its own transcript, under parent, the tool call that started it (RecordUnder); its text is no reply.
-func Record(q *sql.DB, agent, session string, line []byte) error {
-	return RecordUnder(q, agent, session, "", line)
-}
-
-// RecordUnder is Record for a line of the subagent the tool call parent started; "" is the session's own line.
+// subagent's line is stored only from its own transcript, under parent, the tool call that started it; its text is no reply. parent ""
+// is the session's own line.
 func RecordUnder(q *sql.DB, agent, session, parent string, line []byte) error {
 	at, rows := RowsUnder(line, parent)
 	if len(rows) == 0 {

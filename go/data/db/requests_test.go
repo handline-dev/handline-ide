@@ -189,24 +189,6 @@ func TestATaskDeliveryIsHeldUntilItsTaskEnds(t *testing.T) {
 	}
 }
 
-func TestSettlingLeftoverDeliveriesClosesOnlyThoseWhoseTasksAllEnded(t *testing.T) {
-	q := open(t)
-	t1, _ := NewTask(q, "x", "b", "a", 0, DefaultPriority, "", 0, "")
-	r1 := ask(t, q, "a", "b", "x", "task")
-	LinkRequest(q, t1, r1)
-	t2, _ := NewTask(q, "y", "b", "a", 0, DefaultPriority, "", 0, "")
-	r2 := ask(t, q, "a", "b", "y", "task")
-	LinkRequest(q, t2, r2)
-	MarkTaskDone(q, t1, "ok", "reason")
-	done, err := SettleLeftoverDeliveries(q)
-	if err != nil || len(done) != 1 || done[0] != r1 {
-		t.Fatal(done, err)
-	}
-	if ok, _ := IsStillQueued(q, r2); !ok {
-		t.Fatal("a live delivery was closed")
-	}
-}
-
 func TestNoticesAreBornLandedAndWaitForADigest(t *testing.T) {
 	q := open(t)
 	n, _ := AddRequest(q, NewRequest{Requester: NoticeRequester, Target: "b", Body: "T1 done by x: ok", Kind: "say", Notice: true})
@@ -228,11 +210,8 @@ func TestAStandingDenialIsTheSameMessageRefusedBefore(t *testing.T) {
 	q := open(t)
 	ask(t, q, "a", "b", "one", "ask")
 	d, _ := AddRequest(q, NewRequest{Requester: "a", Target: "b", Body: "dup", State: "denied"})
-	if id, _ := StandingDenial(q, "a", "b", "dup", "", 0); id != d {
+	if id, _ := StandingDenial(q, "a", "b", "dup", 0); id != d {
 		t.Fatal(id)
-	}
-	if id, _ := StandingDenial(q, "a", "b", "dup", "f.txt", 0); id != 0 {
-		t.Fatal("a different file is a different message")
 	}
 }
 

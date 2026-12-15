@@ -81,7 +81,6 @@ func (f fakeHandoff) ContextUsed(db.Q, string, string) (int64, bool)      { retu
 func (f fakeHandoff) ContextFull(db.Q, string, string) bool               { return f.full }
 func (fakeHandoff) PreviousSession(db.Q, string, string) (string, string) { return "s0", "/t/s0.jsonl" }
 func (fakeHandoff) RequestLine(db.Q, string) string                       { return "Your request: none." }
-func (fakeHandoff) MemoryLine(string) string                              { return "" }
 
 type fakeTerm struct {
 	Terminal
@@ -463,7 +462,7 @@ func TestARestartOwedIsFinishedByTheNextWakeAndBacksOff(t *testing.T) {
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", RestartOwedKind, db.KV{K: "by", V: "human"}, db.KV{K: "fresh", V: false})
 	row, _ := db.GetAgentState(m.Q, "a")
-	if owed, _ := m.RestartOwed("a", row); owed == nil {
+	if owed, _ := m.owed("a", row); owed == nil {
 		t.Fatal("not owed")
 	}
 	if c, _ := m.ClosedWakeCause("a", row); c == nil || c.Kind != "restart" {
@@ -479,7 +478,7 @@ func TestARestartOwedIsFinishedByTheNextWakeAndBacksOff(t *testing.T) {
 		t.Fatalf("%q", note)
 	}
 	db.AddEvent(m.Q, "a", "wake")
-	if owed, _ := m.RestartOwed("a", row); owed != nil {
+	if owed, _ := m.owed("a", row); owed != nil {
 		t.Fatal("still owed after a wake")
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// docBlock is a generated protocol block in a doc: the opening comment names the statements, the body is ProtocolBlock of them.
+// docBlock is a generated protocol block in a doc: the opening comment names the statements, the body is protocolBlock of them.
 var docBlock = regexp.MustCompile(`(?ms)^<!-- protocol: ([a-z -]+) -->\n(.*?)<!-- /protocol -->`)
 
 // TestProtocolDocsAreCurrent: AGENTS.md and skill/SKILL.md carry the protocol only as blocks generated from default_rules.md.
@@ -26,7 +26,7 @@ func TestProtocolDocsAreCurrent(t *testing.T) {
 		fresh := docBlock.ReplaceAllStringFunc(text, func(block string) string {
 			found++
 			head := docBlock.FindStringSubmatch(block)[1]
-			return "<!-- protocol: " + head + " -->\n" + ProtocolBlock(strings.Fields(head)) + "\n<!-- /protocol -->"
+			return "<!-- protocol: " + head + " -->\n" + protocolBlock(strings.Fields(head)) + "\n<!-- /protocol -->"
 		})
 		if found == 0 {
 			t.Errorf("%s has no protocol block", name)
@@ -58,7 +58,7 @@ func TestProtocolReadsEachStatementByKey(t *testing.T) {
 	if len(got) != 2 || got["a"] != "one line" || got["b-c"] != "two\nlines" {
 		t.Errorf("got %q", got)
 	}
-	if ProtocolBlock([]string{"terminal"}) != "- "+Protocol("terminal") {
+	if protocolBlock([]string{"terminal"}) != "- "+Protocol("terminal") {
 		t.Error("block")
 	}
 	defer func() {
@@ -67,4 +67,13 @@ func TestProtocolReadsEachStatementByKey(t *testing.T) {
 		}
 	}()
 	Protocol("no-such-statement")
+}
+
+// protocolBlock is the statements of these keys as one list, in their order.
+func protocolBlock(keys []string) string {
+	lines := make([]string, len(keys))
+	for i, k := range keys {
+		lines[i] = "- " + Protocol(k)
+	}
+	return strings.Join(lines, "\n")
 }

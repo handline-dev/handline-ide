@@ -20,11 +20,6 @@ import (
 
 var posInf = math.Inf(1)
 
-const (
-	// LiveRefreshMaxPerCall caps how many candidates one pick may ask fresh: one success per tick, mirrored as one attempt per call.
-	LiveRefreshMaxPerCall = 1
-)
-
 func spanF(secs float64) string {
 	if math.IsInf(secs, 0) || secs > 1e12 {
 		return "unbounded"
@@ -352,10 +347,10 @@ const StaleEndNote = " - but it is logged in and its usage reads fresh, so this 
 // outrightReason is the reason of an account refused before its room is weighed; an ended one notes an end day that may be stale.
 func (e *Env) outrightReason(n string, facts verdict.Account, read func(string) *AccountStatus) Reason {
 	why := verdict.Admit(facts).Reasons[0]
-	if !facts.Removing && !facts.Excluded && facts.NotFor == e.PausedWhy(n) {
+	if !facts.Removing && facts.NotFor == e.PausedWhy(n) {
 		return Reason{n, why, KindPaused}
 	}
-	if facts.Removing || facts.Excluded || facts.NotFor != e.EndedWhy(n) {
+	if facts.Removing || facts.NotFor != e.EndedWhy(n) {
 		return Reason{n, why, KindOther}
 	}
 	if in, known := e.loginState(n); known && in {
@@ -406,13 +401,9 @@ type PickOpts struct {
 	Candidates []string // nil: every account not known to be logged out
 	// Bootstrap makes a logged-in account with no status file at all pickable as a last resort: nothing else could ever give it one.
 	Bootstrap bool
-	Exclude   map[string]string // accounts to skip and why
-	Load      map[string]*Load  // nil reads it
+	Load      map[string]*Load // nil reads it
 	Agent     string
-	// LiveRefresh asks one stale candidate fresh before it is refused or admitted on an old floor; only a caller about to place an
-	// agent sets it, a display must not cost a network call.
-	LiveRefresh bool
-	Vendor      string // which vendor to pick for when no agent names one; Agent wins
+	Vendor    string // which vendor to pick for when no agent names one; Agent wins
 }
 
 // Pick picks the account for one more agent: among the accounts a start fits on, the largest positive week gap, else the longest runway
@@ -463,10 +454,8 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 	}
 	var usable []cand
 	var blank []string
-	refreshLeft := LiveRefreshMaxPerCall
 	for _, n := range names {
-		why, excluded := o.Exclude[n]
-		facts := verdict.Account{Removing: paths.Removing(e.Home, n), Excluded: excluded, ExcludeWhy: why, NotFor: e.NotFor(n, picking)}
+		facts := verdict.Account{Removing: paths.Removing(e.Home, n), NotFor: e.NotFor(n, picking)}
 		// Before anything about room: neither kind has any to weigh, and both would otherwise reach the bootstrap list.
 		if facts.Outright() {
 			reasons = append(reasons, e.outrightReason(n, facts, read))
@@ -477,22 +466,6 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 		active := 0
 		if ld != nil {
 			active = ld.Active
-		}
-		if in, known := e.loginState(n); o.LiveRefresh && refreshLeft > 0 && e.Refresh != nil && known && in {
-			// The two figures the rest of this function treats specially - a carried_old reading (refused below) and a floor IdleFloor
-			// would admit on (sized below) - are asked fresh once, in place, before either decision is made on the old one.
-			floor, _ := st.IdleFloor(active)
-			if st.ShortSource() == "carried_old" || (st.ShortTrusted() == nil && floor) {
-				refreshLeft--
-				if e.Refresh(n) {
-					st = read(n)
-					if ld != nil { // the fresh reading shows the starts placed before it
-						fresh := *ld
-						fresh.Starts = 0
-						ld = &fresh
-					}
-				}
-			}
 		}
 		var kind string
 		facts.Assignable, facts.AssignWhy, kind = st.takesWork(active)

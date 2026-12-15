@@ -12,8 +12,8 @@ import (
 func TestTheMemStoreKeepsAPushTokenOnAPairedDeviceOnly(t *testing.T) {
 	s := NewMemStore()
 	m := New(s)
-	code, _, _ := m.Pair(DefaultTTL)
-	token, d, err := m.Redeem(code, "phone", "", "", "")
+	code, _ := pair(m, DefaultTTL)
+	token, d, err := redeem(m, code, "phone", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,8 +52,8 @@ func TestAPushTokenFromADeviceNotPairedIsNotFound(t *testing.T) {
 func TestTheMemStoreDropsAPushTokenOnlyWhileItIsTheDevices(t *testing.T) {
 	s := NewMemStore()
 	m := New(s)
-	code, _, _ := m.Pair(DefaultTTL)
-	token, d, err := m.Redeem(code, "phone", "", "", "")
+	code, _ := pair(m, DefaultTTL)
+	token, d, err := redeem(m, code, "phone", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestTheMemStoreDropsAPushTokenOnlyWhileItIsTheDevices(t *testing.T) {
 // A code the daemon does not hold is refused in words a person reads.
 func TestADeadCodeSaysSo(t *testing.T) {
 	m := New(NewMemStore())
-	_, _, err := m.Redeem("NOT-A-CODE", "p", "", "", "h")
+	_, _, err := redeem(m, "NOT-A-CODE", "p", "", "", "h")
 	var e *rpc.Error
 	if !errors.As(err, &e) || e.Message != NoLongerValid {
 		t.Fatal(err)

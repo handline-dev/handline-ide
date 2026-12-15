@@ -18,7 +18,7 @@ func TestTheDaemonStartClearsStartAndWakeStallsOnly(t *testing.T) {
 	}
 	t.Cleanup(func() { d.Close() })
 	kinds := map[string]verdict.StuckKind{"s": verdict.StuckStart, "w": verdict.StuckWake, "l": verdict.StuckLogin,
-		"t": verdict.StuckTrust, "dl": verdict.StuckDialog, "sd": verdict.StuckSendDialog}
+		"t": verdict.StuckTrust, "dl": verdict.StuckDialog}
 	for agent, kind := range kinds {
 		if err := db.SetStalled(d, agent, string(kind), "stalled: "+string(kind), nil); err != nil {
 			t.Fatal(err)

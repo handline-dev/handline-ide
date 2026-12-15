@@ -244,10 +244,6 @@ func TestTheFoundersAnswerIsCarriedOutForAWorktreeThatHoldsWork(t *testing.T) {
 		t.Run(c.choice, func(t *testing.T) {
 			r := newRig(t)
 			main, wt, git := bobsWorktrees(t, r)
-			r.e.Ask = func(title, body string, tags ...string) (int64, error) {
-				t.Fatal("asked the founder: " + title)
-				return 0, nil
-			}
 			bob := r.who("bob") // before the retire, which ends the key's name
 			m := r.call("agent.retire", `{"agent":"bob","worktree":"`+c.choice+`","request_id":"w1"}`)
 			res, _ := m["result"].(map[string]any)
@@ -362,10 +358,6 @@ func TestAnAgentWhoseWorktreeCannotBeRemovedIsNotDeleted(t *testing.T) {
 	r := newRig(t)
 	bob := r.who("bob")
 	main, wt, git := bobsWorktrees(t, r)
-	r.e.Ask = func(title, body string, tags ...string) (int64, error) {
-		t.Fatal("asked the founder: " + title)
-		return 0, nil
-	}
 	git(main, "worktree", "lock", wt["done"])
 	m := r.call("agent.retire", `{"agent":"bob","worktree":"save","request_id":"l1"}`)
 	e, _ := m["error"].(map[string]any)
@@ -402,10 +394,6 @@ func TestAnApprovedRetireIsRefusedWhileAWorktreeHoldsWork(t *testing.T) {
 	r := newRig(t)
 	bob := r.who("bob")
 	_, wt, _ := bobsWorktrees(t, r)
-	r.e.Ask = func(title, body string, tags ...string) (int64, error) {
-		t.Fatal("asked the founder: " + title)
-		return 0, nil
-	}
 	prop := &Prop{pairs: []yamlcompat.Pair{{Key: "kind", Val: "retire"}, {Key: "agent", Val: bob}, {Key: "id", Val: "hr1"}}}
 	if ok, said, err := r.e.run(prop); err != nil || ok || !strings.Contains(said, wt["ahead"]+" holds work (") || !strings.Contains(said, "so "+addr.Ref(bob)+" is not deleted") {
 		t.Fatalf("an approved retire with held work: %v %q %v", ok, said, err)
@@ -469,10 +457,6 @@ func TestARunningAgentsRetireKeepsTheFoundersAnswerForItsTurnsEnd(t *testing.T) 
 	t.Parallel()
 	r := newRig(t)
 	_, wt, _ := bobsWorktrees(t, r)
-	r.e.Ask = func(title, body string, tags ...string) (int64, error) {
-		t.Error("asked the founder again: " + title)
-		return 0, nil
-	}
 	m := r.retireHeld(`{"agent":"bob","worktree":"force","request_id":"h2"}`, func(sweep func(bool)) { sweep(true) })
 	if res, _ := m["result"].(map[string]any); res == nil || !strings.Contains(res["said"].(string), wt["ahead"]+" is removed with what it held") {
 		t.Fatalf("%v", m)

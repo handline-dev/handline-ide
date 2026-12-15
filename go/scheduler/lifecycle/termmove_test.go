@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/settings"
 )
 
@@ -77,7 +79,9 @@ func newTermMoveRig(t *testing.T) *termMoveRig {
 	l := &moveLaunch{dest: "beta"}
 	m.Term, m.TermRun, m.Spawn, m.Launch = pane, run, sp, l
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetResumeSession(m.Q, "a", "sess-1")
+	if _, err := m.Q.Exec("UPDATE agent_state SET resume_session = 'sess-1' WHERE agent = 'a'"); err != nil {
+		t.Fatal(err)
+	}
 	g := newMoveRigOn(m, l)
 	return &termMoveRig{moveRig: g, run: run, pane: pane, sp: sp, d: d}
 }
@@ -323,7 +327,7 @@ func TestAClearPastBackgroundWorkGoesOnlyWithTheSettingAndOnlyWhenTheTurnHasEnde
 	}{{"on, idle with background", "context", true, true, true}, {"off", "context", false, true, false},
 		{"on, mid-turn", "context", true, false, false}, {"on, a usage move", "usage", true, true, false}} {
 		g := newTermMoveRig(t)
-		if err := g.m.Settings.SetFlag(settings.ClearPastBackgroundKey, c.on); err != nil {
+		if err := os.WriteFile(paths.ConfigFile(g.m.Settings.Home), fmt.Appendf(nil, "%s: %v\n", settings.ClearPastBackgroundKey, c.on), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		g.run.status, g.run.bgIdle, g.bg = "busy", c.bgIdle, "vite"

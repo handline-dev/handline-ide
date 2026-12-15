@@ -37,7 +37,7 @@ func TestTheTellerAfterADiscardAdvancesTheOwnerAndTypesTheSays(t *testing.T) {
 	first := r.newTask(r.k("bob"), r.k(("alice")), "current")
 	second := r.newTask(r.k("bob"), r.k(("alice")), "next")
 	r.AdvanceCurrentTask(r.DB, r.k(("bob")))
-	db.DiscardTask(r.DB, first, r.k(("alice")), "not needed")
+	r.discard(first, r.k(("alice")), "not needed")
 	r.term.typed = nil
 	say, _ := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T1 discarded by alice: not needed", Kind: "say"})
 	r.Discarded(r.k("bob"), []db.Notice{{RID: say, To: r.k(("bob")), Text: "T1 discarded by alice: not needed"}}, nil)
@@ -60,7 +60,7 @@ func TestTheTellerTypesTheNextTaskAtTheOwnerAfterADiscard(t *testing.T) {
 	rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: r.k(("alice")), Target: r.k(("bob")), Body: "the next one", Kind: "task"})
 	r.must(err)
 	r.must(db.LinkRequest(r.DB, second, rid))
-	db.DiscardTask(r.DB, first, r.k(("alice")), "not needed")
+	r.discard(first, r.k(("alice")), "not needed")
 	reqs, _ := db.TaskRequests(r.DB, first)
 	for _, q := range reqs {
 		db.CloseIfQueued(r.DB, q.ID, "dismissed", "")

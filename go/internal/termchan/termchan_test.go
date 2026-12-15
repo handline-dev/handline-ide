@@ -229,7 +229,7 @@ func TestOutputIsUnescapedAsBytesAndRepliesComeBackInOrder(t *testing.T) {
 		mu.Unlock()
 	})
 	done := make(chan []string, 1)
-	go func() { done <- l.Command("list-panes", time.Second) }()
+	l.BatchAsync([]string{"list-panes"}, []func([]string){func(lines []string) { done <- lines }})
 	if c := p.line(t); c != "list-panes" {
 		t.Fatalf("command %q", c)
 	}

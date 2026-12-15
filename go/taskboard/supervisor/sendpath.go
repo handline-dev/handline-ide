@@ -310,14 +310,6 @@ func (e *Env) deliveryUnknown(q db.Q, agent, op, outcome, advice string) {
 	}
 }
 
-// hasSession says whether the agent has a running session: a structured agent's is open, a terminal agent's is in its terminal.
-func (e *Env) hasSession(agent string) bool {
-	if e.structuredAgent(agent) {
-		return e.Agents.Live(agent)
-	}
-	return e.sessionPresent(agent)
-}
-
 // tellNowStructured tells a structured agent about request row at once, joining the running turn.
 func (e *Env) tellNowStructured(q db.Q, row *db.Request) (what string, err error) {
 	return e.tellStructured(q, row, delivery.Now)

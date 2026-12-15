@@ -160,43 +160,6 @@ func (e *Env) CancelTell(q db.Q, p *CancelPlan) (string, error) {
 	return out + "\n" + msg, nil
 }
 
-// RetirePlan is what RetireWrite leaves for RetireTell.
-type RetirePlan struct {
-	RID     int64
-	Row     *db.Request
-	Verdict string
-}
-
-// RetireWrite closes a request still queued, out from under whoever holds it: CancelWrite's close, reached from `hl task release` so it can
-// end a task's own open requests the same way.
-func (e *Env) RetireWrite(q db.Q, rid int64, verdict string) (plan *RetirePlan, ok bool, why string, err error) {
-	defer Catch(&err)
-	row := must(db.GetRequest(q, rid))
-	if row == nil {
-		return nil, false, fmt.Sprintf("%s is gone", db.MsgName(q, rid)), nil
-	}
-	if row.State != "queued" {
-		return nil, false, fmt.Sprintf("%s is already %s - nothing to retire", db.MsgName(q, rid), row.State), nil
-	}
-	if !e.closeWrite(q, rid, row, verdict) {
-		return nil, false, lostClose(q, rid, "retired", "retire"), nil
-	}
-	return &RetirePlan{rid, row, verdict}, true, "", nil
-}
-
-// RetireTell is what retire_open says once RetireWrite has committed.
-func (e *Env) RetireTell(q db.Q, p *RetirePlan) (string, error) {
-	target, msg, said, err := e.closeTell(q, p.RID, p.Row, p.Verdict)
-	if err != nil {
-		return "", err
-	}
-	out := fmt.Sprintf("%s to %s retired", db.MsgName(q, p.RID), addr.Ref(target))
-	if len(said) > 0 {
-		out += " (" + strings.Join(said, "; ") + ")"
-	}
-	return out + "\n" + msg, nil
-}
-
 // AfterClose is what follows moving a request out of 'queued', shared by resolve and cancel: the event log and whatever was behind it in
 // the target's own queue.
 func (e *Env) AfterClose(q db.Q, rid int64, row *db.Request, state string) (msg string, err error) {
@@ -225,8 +188,6 @@ type ResolveIn struct {
 	RID     int64
 	Verdict string
 	State   string // "": done
-	// OpenTasks opens tasks in the same transaction as the close; their numbers are appended to the verdict.
-	OpenTasks func(q db.Q) ([]int64, error)
 	// Effect is more to write in the transaction of the close: the daemon's record of it.
 	Effect func(q db.Q, message string) error
 }
@@ -250,20 +211,8 @@ func (e *Env) ResolveWrite(q db.Q, in ResolveIn) (r *Resolved, ok bool, msg stri
 	if row == nil {
 		return nil, false, fmt.Sprintf("request %d does not exist", in.RID), nil
 	}
-	verdict := in.Verdict
-	if in.OpenTasks != nil {
-		tids, err := in.OpenTasks(q)
-		if err != nil {
-			return nil, false, "", err
-		}
-		names := make([]string, len(tids))
-		for i, t := range tids {
-			names[i] = fmt.Sprintf("T%d", t)
-		}
-		verdict += "\n\nOpened as task(s): " + strings.Join(names, ", ")
-	}
 	// Conditional on 'queued', the same as cancel's close: two answers landing on the same row at once must not have the second overwrite the first.
-	closed := must(db.CloseIfQueued(q, in.RID, state, verdict))
+	closed := must(db.CloseIfQueued(q, in.RID, state, in.Verdict))
 	if closed && in.Effect != nil {
 		if err := in.Effect(q, fmt.Sprintf("%s answered", db.MsgName(q, in.RID))); err != nil {
 			return nil, false, "", err
@@ -276,7 +225,7 @@ func (e *Env) ResolveWrite(q db.Q, in ResolveIn) (r *Resolved, ok bool, msg stri
 		}
 		return nil, false, fmt.Sprintf("%s is already %s - nothing to resolve", db.MsgName(q, in.RID), fresh.State), nil
 	}
-	return &Resolved{in, row, verdict, state}, true, "", nil
+	return &Resolved{in, row, in.Verdict, state}, true, "", nil
 }
 
 // ResolveTell is what resolve says once ResolveWrite has committed.
@@ -285,10 +234,10 @@ func (e *Env) ResolveTell(q db.Q, r *Resolved) (string, error) {
 }
 
 // Resolve is ResolveWrite and ResolveTell in one, on the Q given: on the database each statement commits on its own, which serves
-// when there is no effect or tasks to open. With either, the caller holds a transaction and uses the halves.
+// when there is no effect. With one, the caller holds a transaction and uses the halves.
 func (e *Env) Resolve(q db.Q, in ResolveIn) (bool, string, error) {
-	if in.OpenTasks != nil || in.Effect != nil {
-		return false, "", fmt.Errorf("Resolve with OpenTasks or Effect needs a transaction: use ResolveWrite and ResolveTell")
+	if in.Effect != nil {
+		return false, "", fmt.Errorf("Resolve with Effect needs a transaction: use ResolveWrite and ResolveTell")
 	}
 	r, ok, msg, err := e.ResolveWrite(q, in)
 	if err != nil || !ok {

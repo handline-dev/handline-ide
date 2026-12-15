@@ -58,7 +58,7 @@ func TestTaskStateLadder(t *testing.T) {
 	if got := state(); got != "done" {
 		t.Fatal(got)
 	}
-	DiscardTask(q, other, "a", "no")
+	discardTask(t, q, other, "a", "no")
 	o, _ = GetTask(q, other)
 	if s, _ := TaskState(q, o); s != "discarded" {
 		t.Fatal(s)
@@ -88,7 +88,7 @@ func TestWaitsAndTheCurrentTask(t *testing.T) {
 		t.Fatal("a blocked current task does not hold its owner, child or not")
 	}
 	RemoveBlock(q, cur, child)
-	DiscardTask(q, child, "b", "x")
+	discardTask(t, q, child, "b", "x")
 	RemoveBlock(q, cur, blocker)
 	if yes, _ := CurrentTaskStillAsking(q, "b"); !yes {
 		t.Fatal("its own request is out")
@@ -384,5 +384,12 @@ func TestInHand(t *testing.T) {
 	}
 	if !in() {
 		t.Fatal("started")
+	}
+}
+
+func discardTask(t *testing.T, q Q, tid int64, by, reason string) {
+	t.Helper()
+	if _, err := q.Exec("UPDATE tasks SET discarded_by = ?, discarded_at = ?, discard_reason = ? WHERE id = ?", by, Now(), reason, tid); err != nil {
+		t.Fatal(err)
 	}
 }

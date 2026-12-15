@@ -108,7 +108,7 @@ func TestAStartupDialogNoTableRowAnswersIsLeftToThePersonWithNoTask(t *testing.T
 func TestALaunchThatStopsAtTheTrustScreenIsRaisedNotRetried(t *testing.T) {
 	r := trustManager(t)
 	db.SetClosed(r.m.Q, "a", "sess-1")
-	ok, why, err := r.m.WakeAgentLocked("a", WakeOpts{Force: true})
+	ok, why, err := r.m.wake("a", WakeOpts{Force: true})
 	if err != nil || ok || !strings.Contains(why, TrustStall) {
 		t.Fatalf("%v %q %v", ok, why, err)
 	}

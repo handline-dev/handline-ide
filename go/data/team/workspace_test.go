@@ -19,7 +19,7 @@ import (
 func TestCreateMakesTheWorkspaceItsLeadAndItsRules(t *testing.T) {
 	home := newHome(t)
 	repo := testfiles.GitCheckout(t)
-	key, err := NewRoster(home).Create("shop", repo)
+	key, err := NewRoster(home).CreateOn("shop", repo, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestCreateMakesTheWorkspaceItsLeadAndItsRules(t *testing.T) {
 	if in, err := db.CurrentInstruction(d, key, db.PartRules); err != nil || in == nil || in.Text != strings.TrimSpace(DefaultRules) || in.Actor != SeedActor {
 		t.Fatalf("its rules are the house rules: %+v %v", in, err)
 	}
-	if _, err := NewRoster(home).Create("shop", repo); err == nil || !strings.Contains(err.Error(), "exists already") {
+	if _, err := NewRoster(home).CreateOn("shop", repo, "", ""); err == nil || !strings.Contains(err.Error(), "exists already") {
 		t.Fatalf("a second Create of shop: %v", err)
 	}
 }
@@ -58,7 +58,7 @@ func TestAFolderInACheckoutIsItsTop(t *testing.T) {
 	repo := testfiles.GitCheckout(t)
 	sub := filepath.Join(repo, "app", "src")
 	os.MkdirAll(sub, 0o755)
-	if _, err := NewRoster(home).Create("shop", sub); err != nil {
+	if _, err := NewRoster(home).CreateOn("shop", sub, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := store.Shared(paths.DBFile(home))
@@ -72,7 +72,7 @@ func TestAFolderInACheckoutIsItsTop(t *testing.T) {
 func TestAPlainFolderIsAWorkspacesFolderAsItIs(t *testing.T) {
 	home := newHome(t)
 	plain := t.TempDir()
-	if _, err := NewRoster(home).Create("notes", plain); err != nil {
+	if _, err := NewRoster(home).CreateOn("notes", plain, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := store.Shared(paths.DBFile(home))
@@ -87,10 +87,10 @@ func TestAFolderSharedWithAnotherWorkspaceIsRefused(t *testing.T) {
 	home := newHome(t)
 	r := NewRoster(home)
 	repo := testfiles.GitCheckout(t)
-	if _, err := r.Create("shop", repo); err != nil {
+	if _, err := r.CreateOn("shop", repo, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Create("blog", repo); err == nil || !strings.Contains(err.Error(), "shares it") {
+	if _, err := r.CreateOn("blog", repo, "", ""); err == nil || !strings.Contains(err.Error(), "shares it") {
 		t.Fatalf("the same checkout: %v", err)
 	}
 	inner := filepath.Join(repo, "vendor", "lib")
@@ -98,12 +98,12 @@ func TestAFolderSharedWithAnotherWorkspaceIsRefused(t *testing.T) {
 	if out, err := runGit(inner, "init", "-q"); err != nil {
 		t.Fatal(out)
 	}
-	if _, err := r.Create("blog", inner); err == nil || !strings.Contains(err.Error(), "shares it") {
+	if _, err := r.CreateOn("blog", inner, "", ""); err == nil || !strings.Contains(err.Error(), "shares it") {
 		t.Fatalf("a checkout inside it: %v", err)
 	}
 	// moving a lead's folder onto another workspace's is refused the same way
 	other := testfiles.GitCheckout(t)
-	if _, err := r.Create("blog", other); err != nil {
+	if _, err := r.CreateOn("blog", other, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.Register("blog/lead", RegisterOpts{Repo: repo}); err == nil || !strings.Contains(err.Error(), "shares it") {
@@ -117,7 +117,7 @@ func TestAWorkspaceHoldsSeveralFoldersAndEachAgentWorksInOne(t *testing.T) {
 	home := newHome(t)
 	r := NewRoster(home)
 	web, api, notes := testfiles.GitCheckout(t), testfiles.GitCheckout(t), t.TempDir()
-	ws, err := r.Create("shop", web)
+	ws, err := r.CreateOn("shop", web, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestAWorkspaceHoldsSeveralFoldersAndEachAgentWorksInOne(t *testing.T) {
 	if fs, err := Folders(r.DB, id); err != nil || strings.Join(fs, ",") != strings.Join([]string{web, api, filepath.Clean(notes)}, ",") {
 		t.Fatalf("the default first, then the added ones: %v %v", fs, err)
 	}
-	if _, err := r.Create("blog", testfiles.GitCheckout(t)); err != nil {
+	if _, err := r.CreateOn("blog", testfiles.GitCheckout(t), "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.Register("blog/lead", RegisterOpts{Repo: api}); err == nil || !strings.Contains(err.Error(), "shares it") {

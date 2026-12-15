@@ -143,11 +143,11 @@ func (r *landRig) comments() string {
 
 func (r *landRig) watchError() string {
 	r.t.Helper()
-	w, err := db.TaskWatch(r.d, 1)
-	if err != nil || w == nil {
-		r.t.Fatal(w, err)
+	var e string
+	if err := r.d.QueryRow("SELECT COALESCE(watch_error, '') FROM tasks WHERE id = 1 AND watch_vendor IS NOT NULL").Scan(&e); err != nil {
+		r.t.Fatal(err)
 	}
-	return w.Error
+	return e
 }
 
 // A gate asked to close its task does it when the pull request merges: the daemon fetches the default branch of the holder's own

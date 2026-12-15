@@ -57,8 +57,8 @@ func TestEnrollIsAskedOnlyWithAKeyAndARelay(t *testing.T) {
 // Asking for a place leaves an event only when the device was registered, and why it got none is what the device is answered.
 func TestAskingForAPlaceOnTheRelayLeavesAnEventOnlyOnceRegistered(t *testing.T) {
 	m := New(NewMemStore())
-	code, _, _ := m.Pair(time.Minute)
-	_, d, err := m.Redeem(code, "a", "mac", "n1", "")
+	code, _ := pair(m, time.Minute)
+	_, d, err := redeem(m, code, "a", "mac", "n1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

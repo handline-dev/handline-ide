@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/testfiles"
@@ -70,7 +71,7 @@ func TestWorkspaceCreateRefusesBeforeAnyOperation(t *testing.T) {
 // While its workspace is being deleted, no agent is started or added there; a session there can still be stopped, which the delete may wait on.
 func TestNothingStartsInAWorkspaceBeingDeleted(t *testing.T) {
 	r, _, c := createRig(t)
-	release, ok := wslock.Delete(r.e.Home, paths.WorkspaceKey(r.e.Home, "ann"))
+	release, ok := wslock.Delete(r.e.Home, teamtest.WorkspaceKey(t, r.e.Home, "ann"))
 	if !ok {
 		t.Fatal("free")
 	}
@@ -233,7 +234,7 @@ func TestWorkspaceCreateTriesAFailedFirstStartAgain(t *testing.T) {
 	if err := r.e.Roster.Remove("shop/helper"); err != nil {
 		t.Fatal(err)
 	}
-	ws := paths.WorkspaceKey(r.e.Home, "shop")
+	ws := teamtest.WorkspaceKey(t, r.e.Home, "shop")
 	if _, err := r.e.DB.Exec("INSERT INTO tasks(title, owner, opened_by, created_at) VALUES('x', 'a999', ?, 0)", ws); err != nil {
 		t.Fatal(err)
 	}

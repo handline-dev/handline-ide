@@ -42,7 +42,7 @@ const heldDelivery = "(requests.state = 'landed' AND requests.kind = 'task' AND 
 type Request struct {
 	ID, TS, ChainDepth                                int64
 	Requester, Target, Body, State, Ref               string
-	Files, Kind, ChainID, TypedSess, Quote            sql.NullString
+	Kind, ChainID, TypedSess, Quote                   sql.NullString
 	ParentID, DeliveredAt, TypedAt, LandedAt, SendNow sql.NullInt64
 	Notice, ReadAt, StateAt, MootBy, EdgeOK           sql.NullInt64
 	QueueOrder                                        sql.NullFloat64
@@ -50,11 +50,11 @@ type Request struct {
 	Reason sql.NullString
 }
 
-const requestCols = "id, ts, requester, target, body, files, kind, chain_depth, parent_id, chain_id, state, queue_order, " +
+const requestCols = "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, " +
 	"delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, moot_by, edge_ok, ref, quote"
 
 func (r *Request) dest() []any {
-	return []any{&r.ID, &r.TS, &r.Requester, &r.Target, &r.Body, &r.Files, &r.Kind, &r.ChainDepth, &r.ParentID,
+	return []any{&r.ID, &r.TS, &r.Requester, &r.Target, &r.Body, &r.Kind, &r.ChainDepth, &r.ParentID,
 		&r.ChainID, &r.State, &r.QueueOrder, &r.DeliveredAt, &r.TypedAt, &r.TypedSess, &r.LandedAt, &r.SendNow, &r.Notice, &r.ReadAt,
 		&r.StateAt, &r.MootBy, &r.EdgeOK, &r.Ref, &r.Quote}
 }
@@ -116,7 +116,7 @@ func addReason(q Q, rid int64, text string) error {
 // NewRequest is what AddRequest takes; empty strings and zero pointers write NULL.
 type NewRequest struct {
 	Requester, Target, Body string
-	Files, Kind, ChainID    string
+	Kind, ChainID           string
 	ChainDepth              int64
 	ParentID                int64  // 0: none
 	State                   string // "": queued
@@ -159,9 +159,9 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	if n.ParentID != 0 {
 		parent = n.ParentID
 	}
-	res, err := q.Exec("INSERT INTO requests(ts, requester, target, body, files, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
-		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-		now, n.Requester, n.Target, n.Body, nullStr(n.Files), nullStr(n.Kind), n.ChainDepth, parent, state,
+	res, err := q.Exec("INSERT INTO requests(ts, requester, target, body, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
+		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		now, n.Requester, n.Target, n.Body, nullStr(n.Kind), n.ChainDepth, parent, state,
 		nullStr(n.ChainID), 1, landedAt, now, notice)
 	if err != nil {
 		return 0, err
@@ -213,33 +213,6 @@ func ChainMembers(q Q, chainID string) ([]*Request, error) {
 		kindArgs([]any{chainID}, neverReachedTarget)...)
 }
 
-// LeftoverDeliveries is the queued task deliveries nothing can be done with (leftoverDelivery), oldest first.
-func LeftoverDeliveries(q Q) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE state = 'queued' AND "+leftoverDelivery+" ORDER BY id")
-}
-
-// SettleLeftoverDeliveries closes quietly every queued delivery whose tasks have all ended.
-func SettleLeftoverDeliveries(q Q) ([]int64, error) {
-	rows, err := requestRows(q, "SELECT "+requestCols+" FROM requests WHERE state = 'queued' AND kind = 'task' "+
-		"AND EXISTS (SELECT 1 FROM task_requests l0 WHERE l0.request_id = requests.id) "+
-		"AND NOT EXISTS (SELECT 1 FROM task_requests l JOIN tasks t ON t.id = l.task_id "+
-		"WHERE l.request_id = requests.id AND t.done_evidence IS NULL AND t.discarded_by IS NULL) ORDER BY id")
-	if err != nil {
-		return nil, err
-	}
-	var done []int64
-	for _, r := range rows {
-		ok, err := CloseIfQueued(q, r.ID, "done", "its task is no longer this agent's to do")
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			done = append(done, r.ID)
-		}
-	}
-	return done, nil
-}
-
 // QueuedFor is what the target has in line, by queue_order.
 func QueuedFor(q Q, target string) ([]*Request, error) {
 	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND (state = 'queued' OR "+heldDelivery+") AND NOT "+leftoverDelivery+" ORDER BY queue_order, id", target)
@@ -276,24 +249,6 @@ func firstOf(rows []*Request, err error, keep func(*Request) bool) (*Request, er
 func HeadOfQueue(q Q, target string, skip int64) (*Request, error) {
 	rows, err := QueuedFor(q, target)
 	return firstOf(rows, err, func(r *Request) bool { return r.Kind.String != "say" && r.ID != skip })
-}
-
-// TaskHead is the task delivery to tell next, when its edge has been checked.
-func TaskHead(q Q, target string, skip int64) (*Request, error) {
-	rows, err := QueuedFor(q, target)
-	return firstOf(rows, err, func(r *Request) bool { return r.Kind.String == "task" && r.ID != skip })
-}
-
-// HeadOfQueueOrMarked is HeadOfQueue, else the first request marked send-now for target, nil when there is neither.
-func HeadOfQueueOrMarked(q Q, target string) (*Request, error) {
-	if h, err := HeadOfQueue(q, target, 0); h != nil || err != nil {
-		return h, err
-	}
-	rows, err := SendNowPending(q, target)
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	return rows[0], nil
 }
 
 // ClearEdge marks request rid's edge checked (edge_ok 1).
@@ -634,11 +589,6 @@ func FounderPending(q Q, target string) ([]*Request, error) {
 		" AND state = 'queued' AND delivered_at IS NULL ORDER BY queue_order, id", target)
 }
 
-// followupsPending is the requests to target that reply in the thread of its open head.
-func followupsPending(q Q, target string, head int64) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND state = 'queued' AND parent_id = ? AND delivered_at IS NULL ORDER BY queue_order, id", target, head)
-}
-
 // RetireIfUndelivered moves a still-queued, undelivered request to a terminal state, atomically.
 func RetireIfUndelivered(q Q, rid int64, state, verdict string) (bool, error) {
 	return closeWhere(q, rid, state, verdict, " AND delivered_at IS NULL")
@@ -691,10 +641,10 @@ func RequestHasEvent(q Q, kind string, rid int64) (bool, error) {
 }
 
 // StandingDenial is the id of an identical ask already refused inside the window, 0 for none.
-func StandingDenial(q Q, requester, target, body, files string, since int64) (int64, error) {
+func StandingDenial(q Q, requester, target, body string, since int64) (int64, error) {
 	var id int64
-	err := q.QueryRow("SELECT id FROM requests WHERE requester = ? AND target = ? AND body = ? AND files IS ? AND state = 'denied' AND ts >= ? ORDER BY id DESC LIMIT 1",
-		requester, target, body, nullStr(files), since).Scan(&id)
+	err := q.QueryRow("SELECT id FROM requests WHERE requester = ? AND target = ? AND body = ? AND state = 'denied' AND ts >= ? ORDER BY id DESC LIMIT 1",
+		requester, target, body, since).Scan(&id)
 	if err == sql.ErrNoRows {
 		return 0, nil
 	}

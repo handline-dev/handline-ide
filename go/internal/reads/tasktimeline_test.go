@@ -285,7 +285,7 @@ func TestAPersonsTaskViewLeavesOutTheTalkBetweenAnAgentAndItsTemps(t *testing.T)
 	if fmt.Sprint(rows) != fmt.Sprint(want) || fmt.Sprint(comments) != "[3 4 5]" {
 		t.Fatalf("the founder sees\n%q %v\nwant\n%q [3 4 5]", rows, comments, want)
 	}
-	if u, err := e.unreadOf(1); err != nil || u.n != 3 || u.first != 3 {
+	if u, err := unreadOf(e, 1); err != nil || u.n != 3 || u.first != 3 {
 		t.Fatalf("the founder's unread count: %+v %v, want the 3 comments it shows from comment 3", u, err)
 	}
 	if rows, comments = view(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: ui}}); len(rows) != 13 || len(comments) != 5 {
@@ -329,7 +329,7 @@ func TestAPersonsTaskViewKeepsATempsCommentPutBeforeThem(t *testing.T) {
 	if fmt.Sprint(ids) != "[2 3 5]" || files == nil {
 		t.Fatalf("the founder sees comments %v, the Ready's files %v; want [2 3 5] with its files", ids, files)
 	}
-	if u, err := e.unreadOf(1); err != nil || u.n != 3 || u.first != 2 {
+	if u, err := unreadOf(e, 1); err != nil || u.n != 3 || u.first != 2 {
 		t.Fatalf("the founder's unread count: %+v %v, want the 3 comments it shows from comment 2", u, err)
 	}
 }
@@ -378,4 +378,9 @@ func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
 	if fmt.Sprint(rows) != "[landed  which page?]" {
 		t.Fatalf("timeline %q: want only the other request", rows)
 	}
+}
+
+func unreadOf(e *Env, tid int64) (unread, error) {
+	all, err := e.unreadBy("AND m.task_id = ?4", tid)
+	return all[tid], err
 }

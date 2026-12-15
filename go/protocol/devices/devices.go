@@ -74,7 +74,6 @@ type Push struct {
 
 // Store keeps the paired devices; a token is only ever given to it as a hash.
 type Store interface {
-	Add(d Device, tokenHash string) error
 	AddReplacing(d Device, tokenHash, replaces string) (replaced bool, err error)
 	// Rejoin gives d.Person's machine with d.Node's id, else d.Machine's, tokenHash; found is false when there is none.
 	Rejoin(d Device, tokenHash, self string) (got Device, found bool, err error) // never self, the master's own node
@@ -191,12 +190,6 @@ func newCode() string {
 	return sb.String()
 }
 
-// Pair makes a one-time code that lives ttl on Handline's pick of door (none before DoorFor is set), and its link.
-func (m *Manager) Pair(ttl time.Duration) (c string, expires time.Time, link string) {
-	c, expires, door, _, _ := m.PairOn(ttl, "", "")
-	return c, expires, WebLink(door, c)
-}
-
 // PairOn makes a one-time code for a device of person on the door of host ("" for Handline's pick), opening it when none is. ok is
 // false, with no code made, when no door can serve host.
 func (m *Manager) PairOn(ttl time.Duration, host, person string) (c string, expires time.Time, door Door, pairing string, ok bool) {
@@ -285,13 +278,6 @@ const NoLongerValid = "This link is no longer valid: make a new one on the other
 
 func pairingRefused() *rpc.Error {
 	return rpc.Refused(NoLongerValid, "pairing_code", "")
-}
-
-// Redeem trades a code for a device token, once, on the local socket. kind is what the client says it is, "" for nothing; node is a
-// mac's or a server's node id, whose node row the device makes On. remote is the caller's host: wrong tries are counted per host.
-func (m *Manager) Redeem(c, name, kind, node, remote string) (token string, d Device, err error) {
-	token, d, _, _, err = m.RedeemReplacing(Redeeming{Code: c, Name: name, Kind: kind, Node: node, Remote: remote})
-	return token, d, err
 }
 
 // Redeeming is one device.redeem: the code and what the client says it is, the caller's host, and the IP of the door it came through

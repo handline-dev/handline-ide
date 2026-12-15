@@ -194,8 +194,6 @@ func (Screen) ScreenBlocker(tail []string) *term.Blocker {
 	return &term.Blocker{Kind: term.Unreadable}
 }
 
-func (Screen) TrustAnswer() string { return trustPromptDownArrow }
-
 // firstRunScreens are Claude Code's first-run setup steps as drawn (Claude Code 2.1.331): two lines of each, and the row each ends the
 // screen with. The theme picker opens with "Let's get started." only on a first run (/theme in a session does not); the security notes
 // end on "Press Enter to continue". The step's own last row is required at the bottom, so the same words in scrollback or in a file
@@ -222,7 +220,3 @@ func (Screen) FirstRunScreen(tail []string) bool {
 	}
 	return false
 }
-
-// Verified against a live prompt: one Down off the default cursor ("No, exit") lands on "Yes, I trust this folder"; a bare Enter
-// then confirms it. A bare Enter with no Down confirms "No, exit" instead.
-const trustPromptDownArrow = "\x1b[B"

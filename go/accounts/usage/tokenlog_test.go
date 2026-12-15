@@ -65,7 +65,7 @@ func TestIngestReadsAFileFromWhereItStoppedAndOnlyWholeLines(t *testing.T) {
 	if n, err := e.IngestTokens(q, "a", BytesPerTick); err != nil || n != 2 {
 		t.Fatalf("%d %v", n, err)
 	}
-	tot, _ := TokenTotals(q, "a", 0, 1<<40)
+	tot := totals(t, q, "a", 0)
 	if tot != (Tokens{3, 4, 5, 60, 2, 0}) {
 		t.Fatalf("one request streamed over two lines keeps its largest: %+v", tot)
 	}
@@ -82,10 +82,10 @@ func TestIngestReadsAFileFromWhereItStoppedAndOnlyWholeLines(t *testing.T) {
 	if n, _ := e.IngestTokens(q, "a", BytesPerTick); n != 1 {
 		t.Fatalf("the half line was finished, and is no call: %d", n)
 	}
-	if tot, _ = TokenTotals(q, "a", 0, 1<<40); tot.Inp != 6 {
+	if tot = totals(t, q, "a", 0); tot.Inp != 6 {
 		t.Fatalf("%+v", tot)
 	}
-	if tot, _ = TokenTotals(q, "a", 1791460800, 1<<40); tot != (Tokens{}) {
+	if tot = totals(t, q, "a", 1791460800); tot != (Tokens{}) {
 		t.Fatalf("(lo, hi] excludes lo: %+v", tot)
 	}
 }
@@ -250,7 +250,7 @@ func TestIngestReadsACodexAccountsRollouts(t *testing.T) {
 	if n, err := e.IngestTokens(q, "cx", BytesPerTick); err != nil || n != 2 {
 		t.Fatalf("%d %v", n, err)
 	}
-	if tot, _ := TokenTotals(q, "cx", 0, 1<<40); tot != (Tokens{Inp: 4258 + 611, CC: 100, CR: 10624 + 14720, Out: 78 + 102, Thinking: 27}) {
+	if tot := totals(t, q, "cx", 0); tot != (Tokens{Inp: 4258 + 611, CC: 100, CR: 10624 + 14720, Out: 78 + 102, Thinking: 27}) {
 		t.Fatalf("%+v", tot)
 	}
 	var cwd, model string
@@ -271,4 +271,15 @@ func TestIngestReadsACodexAccountsRollouts(t *testing.T) {
 			t.Errorf("%s was taken for a call", name)
 		}
 	}
+}
+
+// totals is the tokens of each class kept for the account after lo.
+func totals(t *testing.T, q db.Q, account string, lo int64) (n Tokens) {
+	t.Helper()
+	if err := q.QueryRow("SELECT COALESCE(SUM(inp),0), COALESCE(SUM(cc),0), COALESCE(SUM(cr),0), COALESCE(SUM(out),0), "+
+		"COALESCE(SUM(thinking),0), COALESCE(SUM(cc1h),0) FROM token_calls WHERE account = ? AND ts > ?", account, lo).
+		Scan(&n.Inp, &n.CC, &n.CR, &n.Out, &n.Thinking, &n.CC1h); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

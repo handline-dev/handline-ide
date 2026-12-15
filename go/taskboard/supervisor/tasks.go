@@ -523,16 +523,6 @@ func (e *Env) queueSay(q db.Q, owner, body string) int64 {
 	return rid
 }
 
-// TellComment types a comment's change, like a say, to each reader commentRecipients picks.
-func (e *Env) TellComment(q db.Q, tid int64, by, what, text, to string, now bool) error {
-	return e.TellCommentOf(q, tid, 0, by, what, text, to, now)
-}
-
-// TellCommentOf is TellComment for comment mid, whose tell to each reader is kept (db.LinkCommentTell) so the comment can show who has read it; mid 0 keeps none.
-func (e *Env) TellCommentOf(q db.Q, tid, mid int64, by, what, text, to string, now bool) error {
-	return e.TellCommentSkipping(q, tid, mid, by, what, text, to, now, nil)
-}
-
 // TellCommentSkipping is TellCommentOf that leaves the agents in skip out.
 func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to string, now bool, skip []string) (err error) {
 	defer Catch(&err)

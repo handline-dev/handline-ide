@@ -297,7 +297,7 @@ func TestAChangedPlanIsAnEventAndTheFirstSightingIsNot(t *testing.T) {
 	if err := w.SweepPlans(); err != nil {
 		t.Fatal(err)
 	}
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	var n int
 	w.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'plan_changed'").Scan(&n)
 	if n != 0 || w.meta("plan_seen:acme") != "pro" {
@@ -305,7 +305,7 @@ func TestAChangedPlanIsAnEventAndTheFirstSightingIsNot(t *testing.T) {
 	}
 	w.plans.recorded["acme"] = "max"
 	w.SweepPlans()
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	var payload, account string
 	w.DB.QueryRow("SELECT payload, account FROM events WHERE kind = 'plan_changed'").Scan(&payload, &account)
 	if payload != `{"from": "pro", "to": "max"}` || account != "acme" || w.meta("plan_seen:acme") != "max" {
@@ -322,16 +322,16 @@ func TestOneAccountIsAskedItsPlanAnHourAtATimeOldestFirst(t *testing.T) {
 	w.account("zeta")
 	w.plans.refresh["acme"] = "pro"
 	w.SweepPlans()
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	w.SweepPlans() // inside the hour: nobody
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if strings.Join(w.plans.asked, ",") != "acme,zeta" && strings.Join(w.plans.asked, ",") != "acme" {
 		t.Fatalf("asked %q", w.plans.asked)
 	}
 	first := len(w.plans.asked)
 	w.now = w.now.Add(PlanRefreshS * time.Second)
 	w.SweepPlans()
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if len(w.plans.asked) != first+1 {
 		t.Fatalf("asked %q", w.plans.asked)
 	}
@@ -343,7 +343,7 @@ func TestOneAccountIsAskedItsPlanAnHourAtATimeOldestFirst(t *testing.T) {
 	w.plans.fail = fmt.Errorf("boom")
 	w.now = w.now.Add(PlanRefreshS * time.Second)
 	w.SweepPlans()
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if got := w.logs[len(w.logs)-1]; got != "  zeta: plan question failed: boom" && got != "  acme: plan question failed: boom" {
 		t.Errorf("log %q", got)
 	}
@@ -355,13 +355,13 @@ func TestAnAccountAskedBeforeItsLoginIsAskedAgainOnceTheLoginLands(t *testing.T)
 	w := newWorld(t)
 	w.account("fresh")
 	w.SweepPlans()
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if strings.Join(w.plans.asked, ",") != "fresh" {
 		t.Fatalf("asked %q", w.plans.asked)
 	}
 	w.now = w.now.Add(30 * time.Second)
 	w.SweepPlans() // no login yet: nothing new to ask
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if len(w.plans.asked) != 1 {
 		t.Fatalf("asked %q before the login", w.plans.asked)
 	}
@@ -369,7 +369,7 @@ func TestAnAccountAskedBeforeItsLoginIsAskedAgainOnceTheLoginLands(t *testing.T)
 	w.now = w.now.Add(5 * time.Second)
 	w.plans.refresh["fresh"] = "max"
 	w.SweepPlans()
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if strings.Join(w.plans.asked, ",") != "fresh,fresh" {
 		t.Fatalf("asked %q after the login", w.plans.asked)
 	}
@@ -379,7 +379,7 @@ func TestAnAccountAskedBeforeItsLoginIsAskedAgainOnceTheLoginLands(t *testing.T)
 	w.loggedIn("fresh", w.now)
 	w.now = w.now.Add(5 * time.Second)
 	w.SweepPlans()
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if len(w.plans.asked) != 2 {
 		t.Fatalf("asked %q with a plan recorded", w.plans.asked)
 	}
@@ -407,7 +407,7 @@ func TestNoAccountsMeansNothingToAsk(t *testing.T) {
 	if err := w.Sweep(); err != nil {
 		t.Fatal(err)
 	}
-	w.WaitForPlanAsk()
+	w.wg.Wait()
 	if len(w.plans.asked) != 0 {
 		t.Errorf("asked %q", w.plans.asked)
 	}

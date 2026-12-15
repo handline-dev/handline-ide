@@ -288,9 +288,6 @@ func (e *Env) SweepPlans() error {
 	return nil
 }
 
-// WaitForPlanAsk lets the plan question the last tick started finish (tests).
-func (e *Env) WaitForPlanAsk() { e.wg.Wait() }
-
 // Sweep runs both sweeps.
 func (e *Env) Sweep() error {
 	if err := e.SweepEndings(); err != nil {
@@ -300,3 +297,6 @@ func (e *Env) Sweep() error {
 }
 
 func isNoRows(err error) bool { return err == sql.ErrNoRows }
+
+// WaitForPlanAsk lets the plan question the last tick started finish (tests).
+func (e *Env) WaitForPlanAsk() { e.wg.Wait() }

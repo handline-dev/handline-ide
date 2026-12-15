@@ -11,9 +11,6 @@ import (
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
 
-// DefaultsVendors are the vendors whose new agents take a model and effort from config.yaml (DefaultModelKey, DefaultEffortKey).
-var DefaultsVendors = []string{"claude", "codex"}
-
 // DefaultModelKey and DefaultEffortKey are config.yaml's names for the model and effort a new agent of vendor gets when it is registered
 // with none: default_model_claude, default_effort_codex and so on.
 func DefaultModelKey(vendor string) string  { return "default_model_" + vendor }

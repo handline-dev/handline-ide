@@ -174,42 +174,6 @@ func (e *Env) PushVerb(target string, rid int64) (bool, string) {
 	return true, e.PushAct(target, rid)
 }
 
-// NotifyCancelledCheck is the request NotifyCancelledVerb would tell about and why not: (row, "") or (nil, why). Pure reads.
-func (e *Env) NotifyCancelledCheck(q db.Q, rid int64) (row *db.Request, why string, err error) {
-	defer Catch(&err)
-	row = must(db.GetRequest(q, rid))
-	if row == nil {
-		return nil, "no such message", nil
-	}
-	if actor.IsPerson(row.Target) || !e.registered(row.Target) {
-		return nil, row.Target + " is not an agent", nil
-	}
-	if row.State != "landed" || !row.DeliveredAt.Valid || !must(db.ClosedUnder(q, row.ID)) {
-		return nil, fmt.Sprintf("%s was not cancelled after it was delivered", db.MsgName(q, row.ID)), nil
-	}
-	return row, "", nil
-}
-
-// NotifyCancelledAct types the cancel at the agent on a goroutine of its own.
-func (e *Env) NotifyCancelledAct(row *db.Request) string {
-	e.background(fmt.Sprintf("notify-cancelled-%d", row.ID), func() {
-		if _, _, err := e.NotifyCancelled(e.DB, row, row.Reason.String); err != nil {
-			e.log("  notify-cancelled-%d failed: %v", row.ID, err)
-		}
-	})
-	return Handed
-}
-
-// NotifyCancelledVerb tells an agent a request it was handed was closed under it. Only a delivered request already closed as rejected, and only
-// with the verdict on its row: what the daemon types is never the caller's words.
-func (e *Env) NotifyCancelledVerb(q db.Q, rid int64) (bool, string, error) {
-	row, why, err := e.NotifyCancelledCheck(q, rid)
-	if err != nil || why != "" {
-		return false, why, err
-	}
-	return true, e.NotifyCancelledAct(row), nil
-}
-
 // replyTo is whether request parent is person's own message: a reply to it goes to them, from a seat too.
 func (e *Env) replyTo(q db.Q, parent int64, person string) bool {
 	if parent == 0 {

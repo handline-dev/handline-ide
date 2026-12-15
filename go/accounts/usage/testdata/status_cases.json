@@ -23,7 +23,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -53,13 +52,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -120,7 +114,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -150,13 +143,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -217,7 +205,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -247,13 +234,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -320,7 +302,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -350,13 +331,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -420,7 +396,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -450,13 +425,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -548,7 +518,6 @@
     ],
     "last_known": "5h 40% (10s old), 7d 20%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -578,13 +547,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -676,7 +640,6 @@
     ],
     "last_known": "5h 40% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -706,13 +669,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -788,7 +746,6 @@
     ],
     "last_known": "5h 40% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -818,13 +775,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -911,7 +863,6 @@
     ],
     "last_known": "5h 40% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -941,13 +892,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -1024,7 +970,6 @@
     ],
     "last_known": "5h 40% (10s old), 7d 60% (reset since)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -1054,13 +999,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -1155,7 +1095,6 @@
     ],
     "last_known": "5h 40% (10s old), 7d 20%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -1185,13 +1124,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -1285,7 +1219,6 @@
     ],
     "last_known": "5h 40% (10s old), 7d 20%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -1315,13 +1248,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -1417,7 +1345,6 @@
     ],
     "last_known": "5h 40% (10s old), 7d 20%",
     "last_week_first": false,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -1447,13 +1374,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -1545,7 +1467,6 @@
     ],
     "last_known": "5h 40% (10s old), 7d 20%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -1575,13 +1496,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 60,
     "short_source": "live",
     "short_trusted": 40,
-    "shown_short": [
-     40,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -1665,7 +1581,6 @@
     ],
     "last_known": "5h 30% (10s old), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -1695,13 +1610,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": 70,
     "short_source": "carried_old",
     "short_trusted": 30,
-    "shown_short": [
-     30,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -1786,7 +1696,6 @@
     ],
     "last_known": "5h 0% (10s old), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -1816,13 +1725,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -1916,7 +1820,6 @@
     ],
     "last_known": "5h 69% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": true,
@@ -1946,13 +1849,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -2050,7 +1948,6 @@
     ],
     "last_known": "5h 1% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -2080,13 +1977,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 99,
     "short_source": "carried_old",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -2169,7 +2061,6 @@
     ],
     "last_known": "5h 1% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -2199,13 +2090,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -2286,7 +2172,6 @@
     ],
     "last_known": "7d 29% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -2316,13 +2201,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": 71,
     "short_source": "carried_old",
     "short_trusted": 29,
-    "shown_short": [
-     29,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -2398,7 +2278,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 101% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -2428,13 +2307,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -2523,7 +2397,6 @@
     ],
     "last_known": "5h 100% (unknown age), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -2553,13 +2426,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -2653,7 +2521,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -2683,13 +2550,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -2779,7 +2641,6 @@
     ],
     "last_known": "5h 99% (10s old), 7d 100% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -2809,13 +2670,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": 1,
     "short_source": "carried_old",
     "short_trusted": 99,
-    "shown_short": [
-     99,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -2903,7 +2759,6 @@
     ],
     "last_known": "5h 99% (0s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -2933,13 +2788,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -3015,7 +2865,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -3045,13 +2894,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -3145,7 +2989,6 @@
     ],
     "last_known": "5h 69% (0s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -3175,13 +3018,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": 31,
     "short_source": "live",
     "short_trusted": 69,
-    "shown_short": [
-     69,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -3248,7 +3086,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -3278,13 +3115,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -3377,7 +3209,6 @@
     ],
     "last_known": "5h 99% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -3407,13 +3238,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": 1,
     "short_source": "carried_old",
     "short_trusted": 99,
-    "shown_short": [
-     99,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -3482,7 +3308,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -3512,13 +3337,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -3609,7 +3429,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -3639,13 +3458,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -3737,7 +3551,6 @@
     ],
     "last_known": "5h 70% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -3767,13 +3580,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": 30,
     "short_source": "carried_old",
     "short_trusted": 70,
-    "shown_short": [
-     70,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -3842,7 +3650,6 @@
     ],
     "last_known": "5h 29% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -3872,13 +3679,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -3974,7 +3776,6 @@
     ],
     "last_known": "5h 1% (0s old), 7d 50%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -4004,13 +3805,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": 99,
     "short_source": "live",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -4107,7 +3903,6 @@
     ],
     "last_known": "5h 71% (14m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -4137,13 +3932,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 29,
     "short_source": "carried_old",
     "short_trusted": 71,
-    "shown_short": [
-     71,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -4231,7 +4021,6 @@
     ],
     "last_known": "5h 69% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -4261,13 +4050,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     69,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -4346,7 +4130,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -4376,13 +4159,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -4467,7 +4245,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -4497,13 +4274,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -4589,7 +4361,6 @@
     ],
     "last_known": "5h 50% (0s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -4619,13 +4390,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -4712,7 +4478,6 @@
     ],
     "last_known": "5h 101% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -4742,13 +4507,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     101,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -4842,7 +4602,6 @@
     ],
     "last_known": "5h 70% (15m old), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -4872,13 +4631,8 @@
      "reset": 1800777600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -4974,7 +4728,6 @@
     ],
     "last_known": "5h 69% (15m old), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -5004,13 +4757,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -5102,7 +4850,6 @@
     ],
     "last_known": "5h 29% (10s old, reset since), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -5132,13 +4879,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -5230,7 +4972,6 @@
     ],
     "last_known": "5h 71% (0s old), 7d 50%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -5260,13 +5001,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -5352,7 +5088,6 @@
     ],
     "last_known": "5h 29% (unknown age, reset since), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": true,
@@ -5382,13 +5117,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -5484,7 +5214,6 @@
     ],
     "last_known": "5h 100% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -5514,13 +5243,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -5588,7 +5312,6 @@
     ],
     "last_known": "5h 30% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -5618,13 +5341,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -5705,7 +5423,6 @@
     ],
     "last_known": "5h 50% (14m old), 7d 99%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -5735,13 +5452,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -5833,7 +5545,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -5863,13 +5574,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -5964,7 +5670,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -5994,13 +5699,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -6082,7 +5782,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -6112,13 +5811,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -6180,7 +5874,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 90% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -6210,13 +5903,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -6307,7 +5995,6 @@
     ],
     "last_known": "5h 70% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": true,
@@ -6337,13 +6024,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -6435,7 +6117,6 @@
     ],
     "last_known": "5h 90% (15m old), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": true,
@@ -6465,13 +6146,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -6564,7 +6240,6 @@
     ],
     "last_known": "5h 30% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -6594,13 +6269,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -6668,7 +6338,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -6698,13 +6367,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -6768,7 +6432,6 @@
     ],
     "last_known": "5h 71% (unknown age), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -6798,13 +6461,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -6894,7 +6552,6 @@
     ],
     "last_known": "5h 0% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -6924,13 +6581,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -7009,7 +6661,6 @@
     ],
     "last_known": "5h 71% (83m old), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -7039,13 +6690,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     71,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -7129,7 +6775,6 @@
     ],
     "last_known": "5h 30% (19h old, reset since), 7d 101% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -7159,13 +6804,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -7251,7 +6891,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -7281,13 +6920,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -7365,7 +6999,6 @@
     ],
     "last_known": "5h 71% (10s old, reset since), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -7395,13 +7028,8 @@
      "reset": 1799999995
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -7491,7 +7119,6 @@
     ],
     "last_known": "7d 90% (10s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -7521,13 +7148,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -7603,7 +7225,6 @@
     ],
     "last_known": "5h 100% (unknown age, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -7633,13 +7254,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -7714,7 +7330,6 @@
     ],
     "last_known": "5h 90% (14m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -7744,13 +7359,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -7845,7 +7455,6 @@
     ],
     "last_known": "7d 100% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -7875,13 +7484,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -7955,7 +7559,6 @@
     ],
     "last_known": "5h 1% (14m old), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -7985,13 +7588,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5000.0,
-    "short_headroom": 99,
     "short_source": "carried_old",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -8078,7 +7676,6 @@
     ],
     "last_known": "5h 69% (15m old), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -8108,13 +7705,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -8200,7 +7792,6 @@
     ],
     "last_known": "5h 50% (0s old), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -8230,13 +7821,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": 50,
     "short_source": "carried",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     "~"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -8330,7 +7916,6 @@
     ],
     "last_known": "5h 50% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -8360,13 +7945,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -8461,7 +8041,6 @@
     ],
     "last_known": "5h 1% (15m old), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -8491,13 +8070,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -8588,7 +8162,6 @@
     ],
     "last_known": "5h 50% (19h old), 7d 29% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -8618,13 +8191,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     50,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -8720,7 +8288,6 @@
     ],
     "last_known": "5h 71% (83m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -8750,13 +8317,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -8849,7 +8411,6 @@
     ],
     "last_known": "5h 50% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -8879,13 +8440,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -8953,7 +8509,6 @@
     ],
     "last_known": "5h 0% (unknown age), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -8983,13 +8538,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -9079,7 +8629,6 @@
     ],
     "last_known": "5h 71% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -9109,13 +8658,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -9200,7 +8744,6 @@
     ],
     "last_known": "5h 69% (14m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -9230,13 +8773,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -9315,7 +8853,6 @@
     ],
     "last_known": "5h 101% (unknown age), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -9345,13 +8882,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -9444,7 +8976,6 @@
     ],
     "last_known": "5h 70% (unknown age, reset since), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -9474,13 +9005,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -9574,7 +9100,6 @@
     ],
     "last_known": "5h 69% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -9604,13 +9129,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     69,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -9696,7 +9216,6 @@
     ],
     "last_known": "5h 1% (83m old), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -9726,13 +9245,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     1,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -9827,7 +9341,6 @@
     ],
     "last_known": "5h 100% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -9857,13 +9370,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -9938,7 +9446,6 @@
     ],
     "last_known": "5h 1% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -9968,13 +9475,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     1,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -10051,7 +9553,6 @@
     ],
     "last_known": "7d 50% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -10081,13 +9582,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5.0,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -10159,7 +9655,6 @@
     ],
     "last_known": "5h 101% (15m old), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -10189,13 +9684,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     101,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -10290,7 +9780,6 @@
     ],
     "last_known": "5h 99% (15m old, reset since), 7d 71% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -10320,13 +9809,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -10422,7 +9906,6 @@
     ],
     "last_known": "5h 99% (83m old, reset since), 7d 29% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -10452,13 +9935,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -10551,7 +10029,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -10581,13 +10058,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -10675,7 +10147,6 @@
     ],
     "last_known": "5h 70% (83m old, reset since), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -10705,13 +10176,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -10808,7 +10274,6 @@
     ],
     "last_known": "5h 50% (10s old), 7d 69% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -10838,13 +10303,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -10938,7 +10398,6 @@
     ],
     "last_known": "5h 100% (unknown age), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -10968,13 +10427,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -11062,7 +10516,6 @@
     ],
     "last_known": "5h 70% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -11092,13 +10545,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -11167,7 +10615,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -11197,13 +10644,8 @@
      "reset": 1800777600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -11299,7 +10741,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -11329,13 +10770,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -11408,7 +10844,6 @@
     ],
     "last_known": "5h 1% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -11438,13 +10873,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": 99,
     "short_source": "live",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -11529,7 +10959,6 @@
     ],
     "last_known": "5h 1% (unknown age), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -11559,13 +10988,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     1,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -11661,7 +11085,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -11691,13 +11114,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -11782,7 +11200,6 @@
     ],
     "last_known": "5h 99% (19h old), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -11812,13 +11229,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -11910,7 +11322,6 @@
     ],
     "last_known": "7d 29% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -11940,13 +11351,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -12024,7 +11430,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -12054,13 +11459,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -12127,7 +11527,6 @@
     ],
     "last_known": "5h 50% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -12157,13 +11556,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -12243,7 +11637,6 @@
     ],
     "last_known": "5h 0% (10s old), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -12273,13 +11666,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": 100,
     "short_source": "live",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -12365,7 +11753,6 @@
     ],
     "last_known": "5h 30% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -12395,13 +11782,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": 70,
     "short_source": "carried_old",
     "short_trusted": 30,
-    "shown_short": [
-     30,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -12481,7 +11863,6 @@
     ],
     "last_known": "5h 50% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -12511,13 +11892,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -12586,7 +11962,6 @@
     ],
     "last_known": "5h 1% (14m old), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -12616,13 +11991,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -12717,7 +12087,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -12747,13 +12116,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -12826,7 +12190,6 @@
     ],
     "last_known": "5h 101% (83m old, reset since), 7d 50%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -12856,13 +12219,8 @@
      "reset": 1799999995
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -12954,7 +12312,6 @@
     ],
     "last_known": "5h 29% (0s old), 7d 0%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -12984,13 +12341,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5.0,
-    "short_headroom": 71,
     "short_source": "live",
     "short_trusted": 29,
-    "shown_short": [
-     29,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -13073,7 +12425,6 @@
     ],
     "last_known": "5h 71% (15m old), 7d 50%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -13103,13 +12454,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     71,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -13197,7 +12543,6 @@
     ],
     "last_known": "5h 100% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -13227,13 +12572,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -13310,7 +12650,6 @@
     ],
     "last_known": "5h 30% (10s old), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -13340,13 +12679,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -13443,7 +12777,6 @@
     ],
     "last_known": "5h 1% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -13473,13 +12806,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     1,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -13553,7 +12881,6 @@
     ],
     "last_known": "5h 29% (0s old), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -13583,13 +12910,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 71,
     "short_source": "carried_old",
     "short_trusted": 29,
-    "shown_short": [
-     29,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -13676,7 +12998,6 @@
     ],
     "last_known": "5h 69% (14m old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -13706,13 +13027,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": 31,
     "short_source": "live",
     "short_trusted": 69,
-    "shown_short": [
-     69,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -13788,7 +13104,6 @@
     ],
     "last_known": "7d 70% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -13818,13 +13133,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -13901,7 +13211,6 @@
     ],
     "last_known": "5h 71% (unknown age), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -13931,13 +13240,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     71,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -14029,7 +13333,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -14059,13 +13362,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -14134,7 +13432,6 @@
     ],
     "last_known": "7d 99% (14m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -14164,13 +13461,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -14249,7 +13541,6 @@
     ],
     "last_known": "5h 50% (unknown age, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -14279,13 +13570,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -14363,7 +13649,6 @@
     ],
     "last_known": "5h 69% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -14393,13 +13678,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -14477,7 +13757,6 @@
     ],
     "last_known": "5h 29% (10s old, reset since), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -14507,13 +13786,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -14605,7 +13879,6 @@
     ],
     "last_known": "5h 29% (unknown age), 7d 1% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": true,
@@ -14635,13 +13908,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -14740,7 +14008,6 @@
     ],
     "last_known": "5h 29% (15m old), 7d 71%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -14770,13 +14037,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -14872,7 +14134,6 @@
     ],
     "last_known": "5h 0% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -14902,13 +14163,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": 100,
     "short_source": "live",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -14987,7 +14243,6 @@
     ],
     "last_known": "5h 100% (14m old, reset since), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -15017,13 +14272,8 @@
      "reset": 1799999995
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -15109,7 +14359,6 @@
     ],
     "last_known": "5h 71% (unknown age), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -15139,13 +14388,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -15236,7 +14480,6 @@
     ],
     "last_known": "7d 30% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -15266,13 +14509,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -15341,7 +14579,6 @@
     ],
     "last_known": "5h 100% (unknown age), 7d 99% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -15371,13 +14608,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -15471,7 +14703,6 @@
     ],
     "last_known": "5h 69% (19h old), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -15501,13 +14732,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     69,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -15602,7 +14828,6 @@
     ],
     "last_known": "5h 100% (10s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -15632,13 +14857,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -15712,7 +14932,6 @@
     ],
     "last_known": "5h 29% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -15742,13 +14961,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -15825,7 +15039,6 @@
     ],
     "last_known": "5h 100% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -15855,13 +15068,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -15950,7 +15158,6 @@
     ],
     "last_known": "7d 70% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -15980,13 +15187,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -16071,7 +15273,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": true,
@@ -16101,13 +15302,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -16200,7 +15396,6 @@
     ],
     "last_known": "5h 1% (14m old, reset since), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -16230,13 +15425,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -16322,7 +15512,6 @@
     ],
     "last_known": "5h 29% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -16352,13 +15541,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": 71,
     "short_source": "carried_old",
     "short_trusted": 29,
-    "shown_short": [
-     29,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -16441,7 +15625,6 @@
     ],
     "last_known": "5h 71% (unknown age, reset since), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -16471,13 +15654,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -16572,7 +15750,6 @@
     ],
     "last_known": "5h 70% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -16602,13 +15779,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": 30,
     "short_source": "carried",
     "short_trusted": 70,
-    "shown_short": [
-     70,
-     "~"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -16678,7 +15850,6 @@
     ],
     "last_known": "5h 0% (0s old), 7d 50%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -16708,13 +15879,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": 100,
     "short_source": "live",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -16811,7 +15977,6 @@
     ],
     "last_known": "5h 70% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -16841,13 +16006,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -16928,7 +16088,6 @@
     ],
     "last_known": "5h 99% (0s old), 7d 100% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -16958,13 +16117,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -17055,7 +16209,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -17085,13 +16238,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -17185,7 +16333,6 @@
     ],
     "last_known": "5h 100% (83m old, reset since), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -17215,13 +16362,8 @@
      "reset": 1799999995
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -17315,7 +16457,6 @@
     ],
     "last_known": "5h 100% (83m old), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -17345,13 +16486,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -17441,7 +16577,6 @@
     ],
     "last_known": "7d 90% (0s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -17471,13 +16606,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": 10,
     "short_source": "live",
     "short_trusted": 90,
-    "shown_short": [
-     90,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -17555,7 +16685,6 @@
     ],
     "last_known": "5h 50% (unknown age, reset since), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -17585,13 +16714,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -17679,7 +16803,6 @@
     ],
     "last_known": "5h 99% (15m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -17709,13 +16832,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -17799,7 +16917,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -17829,13 +16946,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -17918,7 +17030,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -17948,13 +17059,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -18051,7 +17157,6 @@
     ],
     "last_known": "5h 30% (10s old), 7d 29% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -18081,13 +17186,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": 70,
     "short_source": "carried_old",
     "short_trusted": 30,
-    "shown_short": [
-     30,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -18179,7 +17279,6 @@
     ],
     "last_known": "5h 90% (15m old, reset since), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -18209,13 +17308,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -18302,7 +17396,6 @@
     ],
     "last_known": "5h 71% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -18332,13 +17425,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -18408,7 +17496,6 @@
     ],
     "last_known": "5h 99% (unknown age), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -18438,13 +17525,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -18539,7 +17621,6 @@
     ],
     "last_known": "5h 1% (unknown age, reset since), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -18569,13 +17650,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -18668,7 +17744,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -18698,13 +17773,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -18782,7 +17852,6 @@
     ],
     "last_known": "5h 1% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -18812,13 +17881,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": 99,
     "short_source": "carried_old",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -18899,7 +17963,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -18929,13 +17992,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -19030,7 +18088,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -19060,13 +18117,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -19162,7 +18214,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -19192,13 +18243,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -19286,7 +18332,6 @@
     ],
     "last_known": "5h 0% (19h old), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -19316,13 +18361,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -19416,7 +18456,6 @@
     ],
     "last_known": "5h 100% (unknown age), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -19446,13 +18485,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -19537,7 +18571,6 @@
     ],
     "last_known": "5h 71% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -19567,13 +18600,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -19643,7 +18671,6 @@
     ],
     "last_known": "5h 29% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -19673,13 +18700,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -19758,7 +18780,6 @@
     ],
     "last_known": "5h 69% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -19788,13 +18809,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -19871,7 +18887,6 @@
     ],
     "last_known": "5h 99% (19h old, reset since), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -19901,13 +18916,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -20002,7 +19012,6 @@
     ],
     "last_known": "7d 69% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -20032,13 +19041,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -20117,7 +19121,6 @@
     ],
     "last_known": "5h 70% (14m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -20147,13 +19150,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": 30,
     "short_source": "carried_old",
     "short_trusted": 70,
-    "shown_short": [
-     70,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -20245,7 +19243,6 @@
     ],
     "last_known": "5h 90% (19h old), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": true,
@@ -20275,13 +19272,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     90,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -20374,7 +19366,6 @@
     ],
     "last_known": "5h 71% (15m old), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -20404,13 +19395,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -20500,7 +19486,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -20530,13 +19515,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -20612,7 +19592,6 @@
     ],
     "last_known": "5h 50% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -20642,13 +19621,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -20731,7 +19705,6 @@
     ],
     "last_known": "5h 99% (19h old, reset since), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -20761,13 +19734,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -20863,7 +19831,6 @@
     ],
     "last_known": "5h 71% (15m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -20893,13 +19860,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     71,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -20982,7 +19944,6 @@
     ],
     "last_known": "5h 69% (14m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -21012,13 +19973,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -21094,7 +20050,6 @@
     ],
     "last_known": "5h 100% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -21124,13 +20079,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     100,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -21216,7 +20166,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -21246,13 +20195,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -21339,7 +20283,6 @@
     ],
     "last_known": "5h 70% (14m old, reset since), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -21369,13 +20312,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -21463,7 +20401,6 @@
     ],
     "last_known": "5h 90% (19h old, reset since), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -21493,13 +20430,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -21585,7 +20517,6 @@
     ],
     "last_known": "5h 30% (0s old, reset since), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -21615,13 +20546,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -21717,7 +20643,6 @@
     ],
     "last_known": "7d 69% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -21747,13 +20672,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -21833,7 +20753,6 @@
     ],
     "last_known": "5h 0% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -21863,13 +20782,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -21944,7 +20858,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -21974,13 +20887,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -22073,7 +20981,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -22103,13 +21010,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -22203,7 +21105,6 @@
     ],
     "last_known": "5h 70% (15m old), 7d 29% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -22233,13 +21134,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -22324,7 +21220,6 @@
     ],
     "last_known": "5h 0% (unknown age), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -22354,13 +21249,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -22453,7 +21343,6 @@
     ],
     "last_known": "5h 29% (15m old, reset since), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -22483,13 +21372,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -22585,7 +21469,6 @@
     ],
     "last_known": "7d 71% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -22615,13 +21498,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     71,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -22702,7 +21580,6 @@
     ],
     "last_known": "5h 90% (19h old), 7d 30% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -22732,13 +21609,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     90,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -22833,7 +21705,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -22863,13 +21734,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -22964,7 +21830,6 @@
     ],
     "last_known": "5h 101% (19h old), 7d 1% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -22994,13 +21859,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     101,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -23092,7 +21952,6 @@
     ],
     "last_known": "5h 30% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -23122,13 +21981,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -23204,7 +22058,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -23234,13 +22087,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -23319,7 +22167,6 @@
     ],
     "last_known": "7d 30% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -23349,13 +22196,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -23431,7 +22273,6 @@
     ],
     "last_known": "5h 69% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -23461,13 +22302,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": 31,
     "short_source": "carried_old",
     "short_trusted": 69,
-    "shown_short": [
-     69,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -23558,7 +22394,6 @@
     ],
     "last_known": "5h 69% (unknown age), 7d 71%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -23588,13 +22423,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -23692,7 +22522,6 @@
     ],
     "last_known": "5h 71% (15m old), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -23722,13 +22551,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     71,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -23825,7 +22649,6 @@
     ],
     "last_known": "5h 100% (unknown age), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -23855,13 +22678,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -23953,7 +22771,6 @@
     ],
     "last_known": "7d 29% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -23983,13 +22800,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -24068,7 +22880,6 @@
     ],
     "last_known": "5h 90% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -24098,13 +22909,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -24183,7 +22989,6 @@
     ],
     "last_known": "5h 30% (83m old), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -24213,13 +23018,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -24317,7 +23117,6 @@
     ],
     "last_known": "5h 99% (15m old), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -24347,13 +23146,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -24445,7 +23239,6 @@
     ],
     "last_known": "5h 70% (15m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -24475,13 +23268,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -24566,7 +23354,6 @@
     ],
     "last_known": "5h 50% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -24596,13 +23383,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": 50,
     "short_source": "carried",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     "~"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -24687,7 +23469,6 @@
     ],
     "last_known": "5h 1% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -24717,13 +23498,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": 99,
     "short_source": "carried_old",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -24807,7 +23583,6 @@
     ],
     "last_known": "5h 29% (14m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -24837,13 +23612,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -24921,7 +23691,6 @@
     ],
     "last_known": "5h 71% (unknown age, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -24951,13 +23720,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -25035,7 +23799,6 @@
     ],
     "last_known": "5h 99% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -25065,13 +23828,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -25140,7 +23898,6 @@
     ],
     "last_known": "5h 100% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -25170,13 +23927,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": 0,
     "short_source": "carried_old",
     "short_trusted": 100,
-    "shown_short": [
-     100,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -25246,7 +23998,6 @@
     ],
     "last_known": "5h 0% (unknown age), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -25276,13 +24027,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     0,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -25370,7 +24116,6 @@
     ],
     "last_known": "5h 50% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -25400,13 +24145,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -25475,7 +24215,6 @@
     ],
     "last_known": "5h 99% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -25505,13 +24244,8 @@
      "reset": 1800777600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -25590,7 +24324,6 @@
     ],
     "last_known": "5h 29% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -25620,13 +24353,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -25695,7 +24423,6 @@
     ],
     "last_known": "7d 101% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -25725,13 +24452,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -25807,7 +24529,6 @@
     ],
     "last_known": "5h 101% (14m old), 7d 29%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -25837,13 +24558,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": 0,
     "short_source": "live",
     "short_trusted": 101,
-    "shown_short": [
-     101,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -25931,7 +24647,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -25961,13 +24676,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -26032,7 +24742,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -26062,13 +24771,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -26161,7 +24865,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -26191,13 +24894,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -26283,7 +24981,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -26313,13 +25010,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -26395,7 +25087,6 @@
     ],
     "last_known": "5h 30% (0s old), 7d 1%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -26425,13 +25116,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": 70,
     "short_source": "live",
     "short_trusted": 30,
-    "shown_short": [
-     30,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -26526,7 +25212,6 @@
     ],
     "last_known": "5h 70% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -26556,13 +25241,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -26642,7 +25322,6 @@
     ],
     "last_known": "5h 71% (unknown age, reset since), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": true,
@@ -26672,13 +25351,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -26763,7 +25437,6 @@
     ],
     "last_known": "5h 29% (15m old), 7d 70% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -26793,13 +25466,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -26891,7 +25559,6 @@
     ],
     "last_known": "7d 1% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -26921,13 +25588,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -27007,7 +25669,6 @@
     ],
     "last_known": "5h 29% (unknown age, reset since), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -27037,13 +25698,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -27133,7 +25789,6 @@
     ],
     "last_known": "5h 90% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -27163,13 +25818,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -27261,7 +25911,6 @@
     ],
     "last_known": "5h 50% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -27291,13 +25940,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -27382,7 +26026,6 @@
     ],
     "last_known": "5h 30% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -27412,13 +26055,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 70,
     "short_source": "carried_old",
     "short_trusted": 30,
-    "shown_short": [
-     30,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -27506,7 +26144,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -27536,13 +26173,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -27609,7 +26241,6 @@
     ],
     "last_known": "7d 29% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -27639,13 +26270,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -27727,7 +26353,6 @@
     ],
     "last_known": "5h 50% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -27757,13 +26382,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     50,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -27835,7 +26455,6 @@
     ],
     "last_known": "5h 70% (unknown age, reset since), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -27865,13 +26484,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -27962,7 +26576,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -27992,13 +26605,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -28070,7 +26678,6 @@
     ],
     "last_known": "5h 1% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -28100,13 +26707,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -28203,7 +26805,6 @@
     ],
     "last_known": "5h 1% (14m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -28233,13 +26834,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -28306,7 +26902,6 @@
     ],
     "last_known": "5h 69% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -28336,13 +26931,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": 31,
     "short_source": "carried_old",
     "short_trusted": 69,
-    "shown_short": [
-     69,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -28420,7 +27010,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -28450,13 +27039,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -28530,7 +27114,6 @@
     ],
     "last_known": "5h 29% (10s old), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -28560,13 +27143,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -28658,7 +27236,6 @@
     ],
     "last_known": "5h 29% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -28688,13 +27265,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -28773,7 +27345,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -28803,13 +27374,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -28903,7 +27469,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -28933,13 +27498,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -29029,7 +27589,6 @@
     ],
     "last_known": "5h 101% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -29059,13 +27618,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     101,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -29132,7 +27686,6 @@
     ],
     "last_known": "5h 99% (0s old), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -29162,13 +27715,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": 1,
     "short_source": "carried_old",
     "short_trusted": 99,
-    "shown_short": [
-     99,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -29255,7 +27803,6 @@
     ],
     "last_known": "7d 50% (14m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -29285,13 +27832,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -29367,7 +27909,6 @@
     ],
     "last_known": "5h 69% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -29397,13 +27938,8 @@
      "reset": 1799999995
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -29500,7 +28036,6 @@
     ],
     "last_known": "5h 29% (19h old), 7d 29% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -29530,13 +28065,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -29629,7 +28159,6 @@
     ],
     "last_known": "5h 101% (14m old), 7d 99% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -29659,13 +28188,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 0,
     "short_source": "live",
     "short_trusted": 101,
-    "shown_short": [
-     101,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -29768,7 +28292,6 @@
     ],
     "last_known": "5h 29% (14m old), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -29798,13 +28321,8 @@
      "reset": 1800777600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -29896,7 +28414,6 @@
     ],
     "last_known": "5h 70% (19h old), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -29926,13 +28443,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -30028,7 +28540,6 @@
     ],
     "last_known": "5h 29% (83m old, reset since), 7d 69% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -30058,13 +28569,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -30160,7 +28666,6 @@
     ],
     "last_known": "5h 100% (0s old, reset since), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -30190,13 +28695,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -30281,7 +28781,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -30311,13 +28810,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -30391,7 +28885,6 @@
     ],
     "last_known": "7d 50% (10s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -30421,13 +28914,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -30505,7 +28993,6 @@
     ],
     "last_known": "5h 69% (unknown age), 7d 71% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -30535,13 +29022,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -30626,7 +29108,6 @@
     ],
     "last_known": "5h 50% (19h old), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -30656,13 +29137,8 @@
      "reset": 1800777600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -30753,7 +29229,6 @@
     ],
     "last_known": "5h 71% (19h old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -30783,13 +29258,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -30881,7 +29351,6 @@
     ],
     "last_known": "5h 69% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -30911,13 +29380,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -30996,7 +29460,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -31026,13 +29489,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -31101,7 +29559,6 @@
     ],
     "last_known": "5h 70% (83m old), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -31131,13 +29588,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -31228,7 +29680,6 @@
     ],
     "last_known": "5h 71% (15m old, reset since), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -31258,13 +29709,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -31352,7 +29798,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -31382,13 +29827,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -31484,7 +29924,6 @@
     ],
     "last_known": "5h 70% (14m old), 7d 50% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -31514,13 +29953,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -31620,7 +30054,6 @@
     ],
     "last_known": "5h 99% (unknown age), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -31650,13 +30083,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -31750,7 +30178,6 @@
     ],
     "last_known": "5h 71% (19h old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -31780,13 +30207,8 @@
      "reset": 1799999995
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -31856,7 +30278,6 @@
     ],
     "last_known": "5h 71% (0s old, reset since), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -31886,13 +30307,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -31986,7 +30402,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 50%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -32016,13 +30431,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -32117,7 +30527,6 @@
     ],
     "last_known": "5h 50% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -32147,13 +30556,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     50,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -32231,7 +30635,6 @@
     ],
     "last_known": "7d 99% (0s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -32261,13 +30664,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -32345,7 +30743,6 @@
     ],
     "last_known": "5h 99% (0s old, reset since), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -32375,13 +30772,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -32473,7 +30865,6 @@
     ],
     "last_known": "5h 71% (14m old), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -32503,13 +30894,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": 29,
     "short_source": "carried_old",
     "short_trusted": 71,
-    "shown_short": [
-     71,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -32606,7 +30992,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -32636,13 +31021,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -32736,7 +31116,6 @@
     ],
     "last_known": "5h 29% (15m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -32766,13 +31145,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -32868,7 +31242,6 @@
     ],
     "last_known": "5h 30% (14m old), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -32898,13 +31271,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": 70,
     "short_source": "carried_old",
     "short_trusted": 30,
-    "shown_short": [
-     30,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -32997,7 +31365,6 @@
     ],
     "last_known": "5h 50% (19h old), 7d 101% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -33027,13 +31394,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -33129,7 +31491,6 @@
     ],
     "last_known": "5h 30% (unknown age, reset since), 7d 71%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -33159,13 +31520,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -33267,7 +31623,6 @@
     ],
     "last_known": "5h 50% (15m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -33297,13 +31652,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -33375,7 +31725,6 @@
     ],
     "last_known": "5h 30% (83m old), 7d 70% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -33405,13 +31754,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -33495,7 +31839,6 @@
     ],
     "last_known": "5h 90% (14m old, reset since), 7d 71%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": true,
@@ -33525,13 +31868,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -33629,7 +31967,6 @@
     ],
     "last_known": "5h 101% (0s old, reset since), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -33659,13 +31996,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -33758,7 +32090,6 @@
     ],
     "last_known": "5h 101% (19h old), 7d 101% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": true,
@@ -33788,13 +32119,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     101,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -33886,7 +32212,6 @@
     ],
     "last_known": "5h 99% (83m old), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -33916,13 +32241,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -34019,7 +32339,6 @@
     ],
     "last_known": "5h 69% (14m old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -34049,13 +32368,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 31,
     "short_source": "live",
     "short_trusted": 69,
-    "shown_short": [
-     69,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -34138,7 +32452,6 @@
     ],
     "last_known": "5h 101% (19h old), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -34168,13 +32481,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     101,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -34257,7 +32565,6 @@
     ],
     "last_known": "5h 100% (14m old, reset since), 7d 71%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -34287,13 +32594,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -34392,7 +32694,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -34422,13 +32723,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -34517,7 +32813,6 @@
     ],
     "last_known": "5h 69% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -34547,13 +32842,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -34626,7 +32916,6 @@
     ],
     "last_known": "5h 99% (14m old), 7d 29%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -34656,13 +32945,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": 1,
     "short_source": "live",
     "short_trusted": 99,
-    "shown_short": [
-     99,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -34754,7 +33038,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -34784,13 +33067,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -34868,7 +33146,6 @@
     ],
     "last_known": "5h 90% (10s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -34898,13 +33175,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -35007,7 +33279,6 @@
     ],
     "last_known": "5h 101% (83m old, reset since), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -35037,13 +33308,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -35136,7 +33402,6 @@
     ],
     "last_known": "5h 71% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -35166,13 +33431,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -35244,7 +33504,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -35274,13 +33533,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -35377,7 +33631,6 @@
     ],
     "last_known": "7d 29% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -35407,13 +33660,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -35491,7 +33739,6 @@
     ],
     "last_known": "5h 50% (19h old), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -35521,13 +33768,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     50,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -35629,7 +33871,6 @@
     ],
     "last_known": "5h 69% (83m old), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -35659,13 +33900,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -35759,7 +33995,6 @@
     ],
     "last_known": "5h 50% (0s old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -35789,13 +34024,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 50,
     "short_source": "carried_old",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -35892,7 +34122,6 @@
     ],
     "last_known": "5h 71% (0s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -35922,13 +34151,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -36006,7 +34230,6 @@
     ],
     "last_known": "5h 100% (0s old), 7d 29% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -36036,13 +34259,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": 0,
     "short_source": "carried_old",
     "short_trusted": 100,
-    "shown_short": [
-     100,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -36128,7 +34346,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -36158,13 +34375,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -36248,7 +34460,6 @@
     ],
     "last_known": "5h 99% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -36278,13 +34489,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": 1,
     "short_source": "live",
     "short_trusted": 99,
-    "shown_short": [
-     99,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -36369,7 +34575,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -36399,13 +34604,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -36468,7 +34668,6 @@
     ],
     "last_known": "5h 69% (10s old), 7d 1% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -36498,13 +34697,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5.0,
-    "short_headroom": 31,
     "short_source": "carried",
     "short_trusted": 69,
-    "shown_short": [
-     69,
-     "~"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -36602,7 +34796,6 @@
     ],
     "last_known": "5h 0% (83m old), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -36632,13 +34825,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     0,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -36731,7 +34919,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -36761,13 +34948,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -36847,7 +35029,6 @@
     ],
     "last_known": "5h 100% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -36877,13 +35058,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -36972,7 +35148,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -37002,13 +35177,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -37089,7 +35259,6 @@
     ],
     "last_known": "5h 69% (83m old), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -37119,13 +35288,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     69,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -37227,7 +35391,6 @@
     ],
     "last_known": "5h 90% (19h old), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -37257,13 +35420,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -37357,7 +35515,6 @@
     ],
     "last_known": "5h 100% (unknown age), 7d 90% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -37387,13 +35544,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -37491,7 +35643,6 @@
     ],
     "last_known": "5h 30% (0s old), 7d 0% (reset since)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999600,
      "carried": true,
@@ -37521,13 +35672,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": 70,
     "short_source": "live",
     "short_trusted": 30,
-    "shown_short": [
-     30,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -37610,7 +35756,6 @@
     ],
     "last_known": "5h 101% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -37640,13 +35785,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": 0,
     "short_source": "live",
     "short_trusted": 101,
-    "shown_short": [
-     101,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -37724,7 +35864,6 @@
     ],
     "last_known": "5h 70% (unknown age), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -37754,13 +35893,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -37845,7 +35979,6 @@
     ],
     "last_known": "5h 101% (unknown age, reset since), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -37875,13 +36008,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -37968,7 +36096,6 @@
     ],
     "last_known": "5h 101% (10s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -37998,13 +36125,8 @@
      "reset": 1799999900
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -38072,7 +36194,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -38102,13 +36223,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -38207,7 +36323,6 @@
     ],
     "last_known": "5h 1% (15m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -38237,13 +36352,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     1,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -38337,7 +36447,6 @@
     ],
     "last_known": "5h 71% (unknown age, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -38367,13 +36476,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -38456,7 +36560,6 @@
     ],
     "last_known": "5h 50% (14m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -38486,13 +36589,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 50,
     "short_source": "carried_old",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -38571,7 +36669,6 @@
     ],
     "last_known": "5h 29% (unknown age, reset since), 7d 99% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -38601,13 +36698,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -38698,7 +36790,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -38728,13 +36819,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -38806,7 +36892,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": true,
@@ -38836,13 +36921,8 @@
      "reset": 1799999995
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -38931,7 +37011,6 @@
     ],
     "last_known": "5h 71% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -38961,13 +37040,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -39046,7 +37120,6 @@
     ],
     "last_known": "5h 70% (unknown age), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -39076,13 +37149,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -39176,7 +37244,6 @@
     ],
     "last_known": "5h 69% (15m old, reset since), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -39206,13 +37273,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -39305,7 +37367,6 @@
     ],
     "last_known": "5h 101% (0s old, reset since), 7d 30% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -39335,13 +37396,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -39427,7 +37483,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 50% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -39457,13 +37512,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -39549,7 +37599,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -39579,13 +37628,8 @@
      "reset": 1799999995
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -39670,7 +37714,6 @@
     ],
     "last_known": "5h 1% (19h old), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -39700,13 +37743,8 @@
      "reset": 1800000060
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -39790,7 +37828,6 @@
     ],
     "last_known": "5h 99% (83m old), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -39820,13 +37857,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -39924,7 +37956,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -39954,13 +37985,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -40031,7 +38057,6 @@
     ],
     "last_known": "5h 69% (15m old), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -40061,13 +38086,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     69,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -40157,7 +38177,6 @@
     ],
     "last_known": "5h 50% (10s old), 7d 100% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -40187,13 +38206,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -40287,7 +38301,6 @@
     ],
     "last_known": "5h 69% (14m old), 7d 71%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": true,
@@ -40317,13 +38330,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -40409,7 +38417,6 @@
     ],
     "last_known": "5h 30% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -40439,13 +38446,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -40537,7 +38539,6 @@
     ],
     "last_known": "5h 1% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -40567,13 +38568,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -40649,7 +38645,6 @@
     ],
     "last_known": "5h 99% (83m old), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -40679,13 +38674,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -40776,7 +38766,6 @@
     ],
     "last_known": "5h 99% (83m old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -40806,13 +38795,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -40906,7 +38890,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -40936,13 +38919,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -41011,7 +38989,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -41041,13 +39018,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -41143,7 +39115,6 @@
     ],
     "last_known": "5h 90% (10s old), 7d 30%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -41173,13 +39144,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": 10,
     "short_source": "live",
     "short_trusted": 90,
-    "shown_short": [
-     90,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -41274,7 +39240,6 @@
     ],
     "last_known": "5h 100% (15m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -41304,13 +39269,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -41379,7 +39339,6 @@
     ],
     "last_known": "5h 99% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -41409,13 +39368,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -41482,7 +39436,6 @@
     ],
     "last_known": "5h 70% (unknown age), 7d 90% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -41512,13 +39465,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -41609,7 +39557,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -41639,13 +39586,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -41742,7 +39684,6 @@
     ],
     "last_known": "5h 99% (14m old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -41772,13 +39713,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 1,
     "short_source": "live",
     "short_trusted": 99,
-    "shown_short": [
-     99,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -41858,7 +39794,6 @@
     ],
     "last_known": "5h 50% (unknown age), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -41888,13 +39823,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -41987,7 +39917,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -42017,13 +39946,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -42118,7 +40042,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -42148,13 +40071,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -42236,7 +40154,6 @@
     ],
     "last_known": "5h 29% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -42266,13 +40183,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -42367,7 +40279,6 @@
     ],
     "last_known": "5h 101% (unknown age), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -42397,13 +40308,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -42497,7 +40403,6 @@
     ],
     "last_known": "5h 70% (19h old), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -42527,13 +40432,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -42620,7 +40520,6 @@
     ],
     "last_known": "5h 1% (15m old), 7d 0%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -42650,13 +40549,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     1,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -42742,7 +40636,6 @@
     ],
     "last_known": "5h 50% (14m old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": null,
      "carried": false,
@@ -42772,13 +40665,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": 50,
     "short_source": "live",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -42854,7 +40742,6 @@
     ],
     "last_known": "5h 71% (15m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -42884,13 +40771,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     71,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -42959,7 +40841,6 @@
     ],
     "last_known": "5h 29% (unknown age), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -42989,13 +40870,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -43088,7 +40964,6 @@
     ],
     "last_known": "5h 29% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -43118,13 +40993,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -43204,7 +41074,6 @@
     ],
     "last_known": "5h 29% (83m old, reset since), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -43234,13 +41103,8 @@
      "reset": 1799999995
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -43339,7 +41203,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -43369,13 +41232,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -43470,7 +41328,6 @@
     ],
     "last_known": "5h 71% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -43500,13 +41357,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -43582,7 +41434,6 @@
     ],
     "last_known": "5h 1% (10s old), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -43612,13 +41463,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -43711,7 +41557,6 @@
     ],
     "last_known": "5h 50% (15m old, reset since), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -43741,13 +41586,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -43839,7 +41679,6 @@
     ],
     "last_known": "5h 90% (19h old), 7d 69%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -43869,13 +41708,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -43962,7 +41796,6 @@
     ],
     "last_known": "5h 101% (0s old), 7d 50%",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -43992,13 +41825,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": 0,
     "short_source": "live",
     "short_trusted": 101,
-    "shown_short": [
-     101,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -44093,7 +41921,6 @@
     ],
     "last_known": "5h 29% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -44123,13 +41950,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -44217,7 +42039,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -44247,13 +42068,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -44350,7 +42166,6 @@
     ],
     "last_known": "5h 69% (0s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -44380,13 +42195,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": 31,
     "short_source": "carried_old",
     "short_trusted": 69,
-    "shown_short": [
-     69,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -44462,7 +42272,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -44492,13 +42301,8 @@
      "reset": 1800000060
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -44585,7 +42389,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -44615,13 +42418,8 @@
      "reset": 1800000060
     },
     "short_age_s": 400.0,
-    "short_headroom": 100,
     "short_source": "quiet",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "*"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -44720,7 +42518,6 @@
     ],
     "last_known": "5h 71% (10s old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -44750,13 +42547,8 @@
      "reset": 1799999900
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -44825,7 +42617,6 @@
     ],
     "last_known": "5h 29% (19h old), 7d 29% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -44855,13 +42646,8 @@
      "reset": 1800003600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -44948,7 +42734,6 @@
     ],
     "last_known": "5h 99% (unknown age), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -44978,13 +42763,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -45075,7 +42855,6 @@
     ],
     "last_known": "5h 99% (15m old), 7d 101%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -45105,13 +42884,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -45205,7 +42979,6 @@
     ],
     "last_known": "5h 1% (0s old), 7d 29%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -45235,13 +43008,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 99,
     "short_source": "carried_old",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -45331,7 +43099,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -45361,13 +43128,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -45437,7 +43199,6 @@
     ],
     "last_known": "5h 0% (14m old), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": true,
@@ -45467,13 +43228,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": 100,
     "short_source": "carried_old",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -45557,7 +43313,6 @@
     ],
     "last_known": "5h 100% (14m old), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -45587,13 +43342,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 0,
     "short_source": "carried_old",
     "short_trusted": 100,
-    "shown_short": [
-     100,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -45693,7 +43443,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -45723,13 +43472,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -45810,7 +43554,6 @@
     ],
     "last_known": "5h 30% (19h old), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -45840,13 +43583,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -45939,7 +43677,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -45969,13 +43706,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -46067,7 +43799,6 @@
     ],
     "last_known": "5h 29% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -46097,13 +43828,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -46198,7 +43924,6 @@
     ],
     "last_known": "5h 70% (10s old), 7d 50%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -46228,13 +43953,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 30,
     "short_source": "carried_old",
     "short_trusted": 70,
-    "shown_short": [
-     70,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -46331,7 +44051,6 @@
     ],
     "last_known": "5h 90% (15m old, reset since), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -46361,13 +44080,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -46455,7 +44169,6 @@
     ],
     "last_known": "5h 29% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -46485,13 +44198,8 @@
      "reset": 1800259200
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -46563,7 +44271,6 @@
     ],
     "last_known": "5h 69% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -46593,13 +44300,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -46694,7 +44396,6 @@
     ],
     "last_known": "5h 0% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -46724,13 +44425,8 @@
      "reset": null
     },
     "short_age_s": 5000.0,
-    "short_headroom": 100,
     "short_source": "carried_old",
     "short_trusted": 0,
-    "shown_short": [
-     0,
-     "!"
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -46802,7 +44498,6 @@
     ],
     "last_known": "5h 99% (83m old), 7d 100%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -46832,13 +44527,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     99,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -46932,7 +44622,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -46962,13 +44651,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -47052,7 +44736,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -47082,13 +44765,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -47174,7 +44852,6 @@
     ],
     "last_known": "5h 50% (10s old, reset since), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -47204,13 +44881,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -47305,7 +44977,6 @@
     ],
     "last_known": "5h 29% (unknown age), 7d 30%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -47335,13 +45006,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -47436,7 +45102,6 @@
     ],
     "last_known": "5h 99% (19h old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -47466,13 +45131,8 @@
      "reset": null
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -47548,7 +45208,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -47578,13 +45237,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -47676,7 +45330,6 @@
     ],
     "last_known": "5h 30% (83m old, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -47706,13 +45359,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -47787,7 +45435,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -47817,13 +45464,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -47889,7 +45531,6 @@
     ],
     "last_known": "5h 101% (unknown age)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -47919,13 +45560,8 @@
      "reset": 1800003600
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     101,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -48009,7 +45645,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -48039,13 +45674,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -48115,7 +45745,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": true,
@@ -48145,13 +45774,8 @@
      "reset": null
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -48246,7 +45870,6 @@
     ],
     "last_known": "5h 50% (14m old), 7d 99% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -48276,13 +45899,8 @@
      "reset": 1800777600
     },
     "short_age_s": 1000.0,
-    "short_headroom": 50,
     "short_source": "carried_old",
     "short_trusted": 50,
-    "shown_short": [
-     50,
-     "!"
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -48377,7 +45995,6 @@
     ],
     "last_known": "5h 29% (10s old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -48407,13 +46024,8 @@
      "reset": 1800003600
     },
     "short_age_s": 400.0,
-    "short_headroom": 71,
     "short_source": "live",
     "short_trusted": 29,
-    "shown_short": [
-     29,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -48507,7 +46119,6 @@
     ],
     "last_known": "5h 71% (83m old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -48537,13 +46148,8 @@
      "reset": 1800003600
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -48616,7 +46222,6 @@
     ],
     "last_known": "5h 0% (10s old), 7d 99%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -48646,13 +46251,8 @@
      "reset": null
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -48741,7 +46341,6 @@
     ],
     "last_known": "5h 99% (14m old)",
     "last_week_first": true,
-    "live": true,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -48771,13 +46370,8 @@
      "reset": 1800777600
     },
     "short_age_s": null,
-    "short_headroom": 1,
     "short_source": "live",
     "short_trusted": 99,
-    "shown_short": [
-     99,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -48860,7 +46454,6 @@
     ],
     "last_known": "5h 30% (unknown age, reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -48890,13 +46483,8 @@
      "reset": 1799999900
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -48964,7 +46552,6 @@
     ],
     "last_known": "5h 29% (19h old), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999000,
      "carried": false,
@@ -48994,13 +46581,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     29,
-     "?"
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -49093,7 +46675,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -49123,13 +46704,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -49226,7 +46802,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -49256,13 +46831,8 @@
      "reset": 1800000060
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -49358,7 +46928,6 @@
     ],
     "last_known": "5h 29% (15m old), 7d 1%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -49388,13 +46957,8 @@
      "reset": 1800777600
     },
     "short_age_s": 5.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -49483,7 +47047,6 @@
     ],
     "last_known": "5h 71% (0s old, reset since), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799995000,
      "carried": false,
@@ -49513,13 +47076,8 @@
      "reset": 1799999995
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -49609,7 +47167,6 @@
     ],
     "last_known": "",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -49639,13 +47196,8 @@
      "reset": 1799999900
     },
     "short_age_s": 5000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -49740,7 +47292,6 @@
     ],
     "last_known": "5h 29% (14m old), 7d 70%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": false,
@@ -49770,13 +47321,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 71,
     "short_source": "live",
     "short_trusted": 29,
-    "shown_short": [
-     29,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -49860,7 +47406,6 @@
     ],
     "last_known": "5h 99% (15m old), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999995,
      "carried": false,
@@ -49890,13 +47435,8 @@
      "reset": 1800259200
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -49990,7 +47530,6 @@
     ],
     "last_known": "7d 1% (10s old)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": false,
@@ -50020,13 +47559,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": 99,
     "short_source": "live",
     "short_trusted": 1,
-    "shown_short": [
-     1,
-     " "
-    ],
     "stale": false,
     "sub_end": null,
     "takes_work": [
@@ -50098,7 +47632,6 @@
     ],
     "last_known": "5h 70% (15m old), 7d 50%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1799999600,
      "carried": false,
@@ -50128,13 +47661,8 @@
      "reset": 1800259200
     },
     "short_age_s": 1000.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     70,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [
@@ -50228,7 +47756,6 @@
     ],
     "last_known": "5h 100% (19h old), 7d 70% (reset since)",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": null,
      "carried": true,
@@ -50258,13 +47785,8 @@
      "reset": null
     },
     "short_age_s": null,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     null,
-     " "
-    ],
     "stale": true,
     "sub_end": null,
     "takes_work": [
@@ -50359,7 +47881,6 @@
     ],
     "last_known": "5h 30% (unknown age), 7d 90%",
     "last_week_first": true,
-    "live": false,
     "long": {
      "at": 1800000500,
      "carried": true,
@@ -50389,13 +47910,8 @@
      "reset": 1800259200
     },
     "short_age_s": 400.0,
-    "short_headroom": null,
     "short_source": "unknown",
     "short_trusted": null,
-    "shown_short": [
-     30,
-     "?"
-    ],
     "stale": true,
     "sub_end": 1800057600.0,
     "takes_work": [

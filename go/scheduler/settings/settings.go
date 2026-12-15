@@ -1,13 +1,10 @@
 package settings
 
 import (
-	"errors"
-	"fmt"
 	"os"
 
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
@@ -82,7 +79,7 @@ const LeanPromptKey = "lean_prompt"
 // the owner.
 const ClusterNameKey = "cluster_name"
 
-// TranscriptRowsKey stores a running turn's replies, tool calls and results for chat (transcript.Record). Off by default.
+// TranscriptRowsKey stores a running turn's replies, tool calls and results for chat (transcript.RecordUnder). Off by default.
 const TranscriptRowsKey = "chat_transcript_rows"
 
 // RefsNeedGrantKey refuses chat.send when a ref is outside what the agent may read (contract x-access). Off by default.
@@ -174,69 +171,12 @@ func (s *Settings) ConfigSeconds(key string, def int64) int64 {
 	return def
 }
 
-// WholeUpTo is a whole number from 0 to max from config.yaml, or def when it is absent or not one.
-func (s *Settings) WholeUpTo(key string, def, max int64) int64 {
-	if n, ok := nonNegative(s.config()[key]); ok && n <= max {
-		return n
-	}
-	return def
-}
-
 // Flag is a true/false setting from config.yaml, or def when it is absent or not one.
 func (s *Settings) Flag(key string, def bool) bool {
 	if b, ok := s.config()[key].(bool); ok {
 		return b
 	}
 	return def
-}
-
-// SetFlag writes one global setting, keeping every other. A config.yaml that cannot be read as a map is not overwritten.
-func (s *Settings) SetFlag(key string, value bool) error {
-	path := paths.ConfigFile(s.Home)
-	var pairs []yamlcompat.Pair
-	b, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return fmt.Errorf("%s: %w", path, err)
-	default:
-		var ok bool
-		pairs, ok, err = yamlcompat.ParsePairs(string(b))
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		if !ok {
-			if len(bytesTrim(b)) != 0 {
-				return fmt.Errorf("%s is not a mapping; not overwriting it", path)
-			}
-			pairs = nil
-		}
-	}
-	set := false
-	for i := range pairs {
-		if pairs[i].Key == key {
-			pairs[i].Val, set = value, true
-		}
-	}
-	if !set {
-		pairs = append(pairs, yamlcompat.Pair{Key: key, Val: value})
-	}
-	text, err := yamlcompat.Dump(pairs)
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(path, text)
-}
-
-func bytesTrim(b []byte) []byte {
-	i, j := 0, len(b)
-	for i < j && (b[i] == ' ' || b[i] == '\n' || b[i] == '\t' || b[i] == '\r') {
-		i++
-	}
-	for j > i && (b[j-1] == ' ' || b[j-1] == '\n' || b[j-1] == '\t' || b[j-1] == '\r') {
-		j--
-	}
-	return b[i:j]
 }
 
 // DefaultCloseTimeoutS is the park timeout every agent without its own override follows.

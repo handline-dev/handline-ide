@@ -290,8 +290,8 @@ func TestRemoveAndRename(t *testing.T) {
 	if err := r.Rename(lead, "boss"); err != nil {
 		t.Fatalf("a lead with agents renames like any agent: %v", err)
 	}
-	if got := leadOf(); got != lead || paths.WorkspaceKey(home, "shop") == "" {
-		t.Fatalf("lead %s after its rename; the workspace keeps its name", got)
+	if got := leadOf(); got != lead {
+		t.Fatalf("lead %s after its rename", got)
 	}
 	if err := r.Remove("nobody"); !IsRefusal(err) {
 		t.Fatalf("a name with no row is refused, not removed: %v", err)
