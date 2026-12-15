@@ -18,7 +18,7 @@ person together when it first draws them (`apps/web/src/town/dress.ts`).
 ## The layers
 
 `people.json` holds `tops` (each body column's neck row), `kinds` (the kinds of top besides the sweater), `order` (the people in look order), the colours of the `sweaters` and
-the `trousers` by name, and, per person, which of them they wear. Their hands take their face's skin. An agent's look is any
+the `trousers` by name, and, per person, which of them they wear, the colour of their `skin`, face and hands alike, and of their `features` (eyes, brows and mouth lines, dark to light). An agent's look is any
 person's head with any of these colours; the daemon reads the names from the contract (`x-looks` in
 `contract/spec/agents.json`), which lists the same people.
 
@@ -29,13 +29,21 @@ person's head with any of these colours; the daemon reads the names from the con
   replace.
 - `body-<kind>.png`: the same body in another kind of top (hoodie, shirt, jacket over a white tee, t-shirt), drawn over `body.png`
   pixel for pixel in the same outline, ramps and cells, so each person's colours and placing apply to it unchanged (`people.py`
-  refuses one placed otherwise). A t-shirt's bare arms are in `SKIN`, so they take the face's skin as the hands do.
+  refuses one placed otherwise). A t-shirt's bare arms are in `SKIN`, so they take the face's skin as the hands do. What a kind
+  carries (a bag, a camera, an apron) keeps its own fixed colours, none of them a ramp's, and what hangs below the waist (that, or the
+  mug) lies over the legs on a chair.
+- `worn-<kind>.png`: what that kind wears over the head, in a head's three cells, to be drawn over any head on the same row:
+  `headphones`, `polo` and `vest` (a headset), `waistcoat` (a visor), `turtleneck` (a pencil, and its collar in `SWEATER`, which takes
+  the top's colour), `apron` (a beret), `hivis` (a hard hat).
+- The kinds not in `kinds` yet are drawn and not built: `headphones`, `blazer`, `tie`, `polo`, `waistcoat`, `turtleneck`,
+  `satchel`, `camera`, `megaphone`, `apron`, `labcoat`, `vest`, `hivis`.
 - `<name>-head.png`: a person's head, 48x56 cells: toward the viewer, away, to the left, each placed where the others are
-  (the face's skin over the same pixels, the chin on row 43). A head goes on the neck, its chin 4 rows down over it; what
+  (the face's skin over the same pixels, the chin on row 43). Its skin is drawn in `FACE` and its features in `FEATURES`
+  (`people.py`), so a head takes any skin; on a dark one the features are one near-black instead of the person's own. A head goes on the neck, its chin 4 rows down over it; what
   hangs below the chin (a scarf, braids) draws over the body.
 
 A new person: generate the three views of the head with an image model beside existing heads enlarged on the same grid,
-snap the result to its pixel grid, cut each view into a 48x56 cell placed as above, and add the name and clothes to
+snap the result to its pixel grid, cut each view into a 48x56 cell placed as above, and add the name, clothes, skin and features to
 `people.json` and to `x-looks`.
 
 A new kind of top: draw `body-<kind>.png` over `body.png`, and add its name to `kinds` in `people.json` and to `x-looks.kinds`.
