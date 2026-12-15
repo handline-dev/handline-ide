@@ -215,6 +215,7 @@ type Daemon struct {
 	app       appShell         // the Mac app around this daemon, as its shell tells it
 	upd       updates          // the cluster update
 	looks     ownLooks         // what the master's own heartbeat looks up on this machine
+	blocks    ownBlocks        // what stops agents on this machine, as nodes.changed last told it
 	up        upWatch          // each lent machine's Up as nodes.changed last told it
 	nodes     *nodes.Registry  // the runners linked to this master
 	unplace   func()           // stops git reads going to a runner's project folders
@@ -531,7 +532,7 @@ func (d *Daemon) readsEnv() reads.Env {
 		renv.NodeCopy = d.nodes.CopyOf
 	}
 	if d.placer != nil {
-		renv.NodeBlockers = func(node string, team []string) any { return d.placer.Blockers(node, team) }
+		renv.NodeBlockers = d.blockersOn
 		renv.MachineBusy = func() string { return d.placer.Busy(d.nodes.Self) }
 		renv.AgentMachine = d.placer.Machine
 	}

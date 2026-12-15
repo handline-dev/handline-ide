@@ -1,0 +1,138 @@
+package daemon
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/handline/handline/go/internal/placement"
+	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/scheduler/procload"
+	"github.com/handline/handline/go/scheduler/sysres"
+)
+
+// aloneMaster is a master with no other machine, whose one CLI is claude, with bob closed and ann mid-turn here, at a CPU limit of 50%.
+// burn samples its load after five seconds at pct of the whole machine.
+func aloneMaster(t *testing.T) (d *Daemon, burn func(pct float64)) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "hl") // short: a socket's path is bounded
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	used, at := 0.0, int64(1000)
+	// The daemon samples at its start and each few seconds, by the real clock: its first sample is held to the end, so only burn's count.
+	var held atomic.Bool
+	holding, release := make(chan struct{}), make(chan struct{})
+	table := func() ([]procload.Raw, error) {
+		if held.CompareAndSwap(false, true) {
+			close(holding)
+			<-release
+			return nil, errors.New("the test is over")
+		}
+		return []procload.Raw{{PID: 900, PPID: 1, CPUSecs: used, Start: 1, Cmd: "burn"}}, nil
+	}
+	d, err = Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), SocketFile: filepath.Join(dir, "d.sock"), Auth: fakeAuth{home: dir},
+		Load: &procload.Tracker{
+			Table:   table,
+			Listen:  func() ([]procload.Listener, error) { return nil, nil },
+			Machine: func() (sysres.Machine, error) { return sysres.Machine{}, nil },
+			Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	t.Cleanup(func() { close(release) })
+	<-holding
+	for _, q := range []string{
+		"INSERT OR IGNORE INTO nodes(id, joined_at, working) VALUES('" + d.nodes.Self + "', 1, 1)",
+		"UPDATE nodes SET cpu_limit_pct = 50",
+		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '/shop', 1)",
+		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1), (2, 1, 'ann', 'p1', 1)",
+		"INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a2', 'RUNNING', 1, 'hl-a2')",
+	} {
+		storetest.Exec(t, d.db, q)
+	}
+	burn = func(pct float64) {
+		t.Helper()
+		at += 5
+		used += 5 * pct / 100 * float64(runtime.NumCPU())
+		if err := d.load.Sample(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	burn(0) // the first sample has nothing to measure CPU from
+	return d, burn
+}
+
+// On a cluster of one machine no heartbeat writes a row, so the look made while node.status is followed tells what stops its agents: once
+// when its CPU limit, an account's pause or a session changes it, and never while it is the same.
+func TestTheMastersBlockersChangingTellNodesChangedOnce(t *testing.T) {
+	d, burn := aloneMaster(t)
+	var paused atomic.Bool
+	d.nodes.StartsOn = func(string, string) (ok bool, why, account string) {
+		if paused.Load() {
+			return false, "paused", "acct"
+		}
+		return true, "", ""
+	}
+	read := func() string {
+		var kinds []string
+		for _, b := range d.readsEnv().NodeBlockers(d.nodes.Self, []string{"a1", "a2"}).([]placement.Blocker) {
+			kinds = append(kinds, b.Kind+" "+strings.Join(b.Agents, ","))
+		}
+		return strings.Join(kinds, "; ")
+	}
+	told := func() (n int) {
+		t.Helper()
+		if err := d.db.QueryRow("SELECT COUNT(*) FROM stream_log WHERE type = 'nodes.changed'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// tells checks that the next look tells want times, the one after it nothing, and that a reader then reads row.
+	tells := func(what string, want int, row string) {
+		t.Helper()
+		before := told()
+		d.lookAgain()
+		if n := told() - before; n != want {
+			t.Fatalf("%s: told %d times, want %d", what, n, want)
+		}
+		if got := read(); got != row {
+			t.Fatalf("%s: the row reads %q, want %q", what, got, row)
+		}
+		d.lookAgain()
+		if n := told() - before; n != want {
+			t.Fatalf("%s: told again with nothing changed", what)
+		}
+	}
+	burn(90)
+	if got := read(); got != "load a1" {
+		t.Fatalf("at its CPU limit: %q", got)
+	}
+	tells("nothing since the read", 0, "load a1")
+	burn(10)
+	tells("back under its CPU limit", 1, "")
+	paused.Store(true)
+	tells("the account paused", 1, "login a1")
+	storetest.Exec(t, d.db, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'hl-a1')")
+	tells("bob's session opened", 1, "login ")
+	storetest.Exec(t, d.db, "UPDATE agent_state SET closed_at = 5 WHERE agent = 'a1'")
+	tells("bob's session closed", 1, "login a1")
+	paused.Store(false)
+	tells("the account resumed", 1, "")
+
+	paused.Store(true)
+	read()
+	paused.Store(false)
+	tells("changed and back between two looks, with a read in between", 1, "")
+}
