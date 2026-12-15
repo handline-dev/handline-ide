@@ -49,3 +49,14 @@ test('github.connect_cancel: an unknown login is not found, another person’s i
   cancel(second);
   assert.equal(state(), 'cancelled');
 });
+
+test('github.disconnect: forgets the caller’s connection on that machine alone, and refuses another person’s', () => {
+  const g = new FakeGithub({ emit: () => {} });
+  const at = (person: string, machine: string) => ({ person, login: 'octo', name: '', machine });
+  g.connections = [at('p2', 'm-1'), at('p2', 'm-2'), at('p3', 'm-3')];
+  const disconnect = (machine: string) => g.call('github.disconnect', { login: 'octo', machine }, { caller: 'p2', ok });
+  disconnect('m-1');
+  assert.deepEqual(g.connections, [at('p2', 'm-2'), at('p3', 'm-3')]);
+  assert.throws(() => disconnect('m-1'), { code: 'not_found' });
+  assert.throws(() => disconnect('m-3'), { code: 'refused' });
+});

@@ -95,7 +95,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
       <Page>
         <div className="flex flex-col gap-4 pb-8 pt-3">
           <div className="flex items-end justify-between gap-4">
-            <h1 className="text-xl font-semibold text-fg">AI accounts</h1>
+            <h1 className="text-xl font-semibold text-fg">Accounts</h1>
             <ClaudeNotice />
             <Installing tool="codex" />
             <span className="flex-1" />
@@ -103,7 +103,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
           </div>
           <div className="flex flex-col border-t border-border">
             {q.isPending && <RowsLoading rows={6} />}
-            {q.isError && <LoadFailed what="AI accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
+            {q.isError && <LoadFailed what="Accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
             {accounts.map((a) => (
               <Card
                 key={a.name}
