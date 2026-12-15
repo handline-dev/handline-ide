@@ -189,7 +189,6 @@ var layer = map[string]int{
 	"reads":                4,
 	"settingsreg":          4,
 	"taskboard/supervisor": 4,
-	"taskboard/costask":    4,
 	"taskboard/taskwrites": 4,
 	// L5 writes across domains
 	"setaside": 5,

@@ -98,7 +98,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [office](gen/office.md): 6 methods
 - [repos](gen/repos.md): 18 methods
 - [screen](gen/screen.md): 8 methods
-- [tasks](gen/tasks.md): 38 methods
+- [tasks](gen/tasks.md): 37 methods
 - [team](gen/team.md): 25 methods
 - [terminal](gen/terminal.md): 9 methods
 - [webtab](gen/webtab.md): 14 methods

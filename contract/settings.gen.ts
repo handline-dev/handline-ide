@@ -72,7 +72,6 @@ export const SETTINGS = {
   "blocker_alarm": { label: "Blocker alarm", group: "Tasks", scopes: ["cluster"], kind: "bool", default: false },
   "blocker_alarm_s": { label: "Tell the holder after", group: "Tasks", scopes: ["cluster"], kind: "int", min: 1, default: 3600 },
   "blocker_alarm_opener_s": { label: "Tell the opener after", group: "Tasks", scopes: ["cluster"], kind: "int", min: 1, default: 14400 },
-  "cost_ask_times": { label: "Ask why past times usual cost", group: "Tasks", scopes: ["cluster","agent"], kind: "int", min: 0, default: 0 },
   "chat_transcript_rows": { label: "Keep transcript rows", group: "Chat", scopes: ["cluster"], kind: "bool", default: false },
   "chat_refs_need_grant": { label: "Refs need access", group: "Chat", scopes: ["cluster"], kind: "bool", default: false, widens: "off" },
   "input_hold_idle_s": { label: "Input hold", group: "Chat", scopes: ["cluster"], kind: "int", min: 1, default: 600 },

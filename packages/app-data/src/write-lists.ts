@@ -20,7 +20,6 @@ export const NOT_FROM_UI = [
   'task.begin',
   'task.start',
   'task.progress',
-  'task.reason', // hl task reason: the holder says why its task costs what it does
   'task.handoff',
   // `hl withdraw`: the app takes a message back through chat.cancel.
   'request.withdraw',

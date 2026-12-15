@@ -107,9 +107,6 @@ func (e *Env) Week(q db.Q, since int64) (*WeekSpend, error) {
 	return out, nil
 }
 
-// UsualWindowS is how far back a task's usual cost looks: the tasks its holder finished in the last week.
-const UsualWindowS = 7 * 24 * 3600
-
 // Done is an agent's tasks finished in a time and the median of what they cost (TaskSpend: children included).
 type Done struct {
 	Tasks  int
@@ -118,11 +115,6 @@ type Done struct {
 
 // DoneMedians is each owner's tasks finished after since, not discarded, and their median cost.
 func (e *Env) DoneMedians(q db.Q, since int64) (map[string]Done, error) {
-	return e.doneMedians(q, since, false)
-}
-
-// doneMedians is DoneMedians; paid leaves out a task no call was charged to.
-func (e *Env) doneMedians(q db.Q, since int64, paid bool) (map[string]Done, error) {
 	byOwner := map[string][]int64{}
 	var ids []int64
 	rows, err := q.Query("SELECT id, owner FROM tasks WHERE done_at > ? AND discarded_at IS NULL", since)
@@ -153,27 +145,13 @@ func (e *Env) doneMedians(q db.Q, since int64, paid bool) (map[string]Done, erro
 		for _, id := range tids {
 			if s := spend[id]; s != nil {
 				costs = append(costs, s.USD)
-			} else if !paid {
+			} else {
 				costs = append(costs, 0)
 			}
 		}
 		if len(costs) > 0 {
 			out[owner] = Done{Tasks: len(tids), Median: median(costs)}
 		}
-	}
-	return out, nil
-}
-
-// Usual is each agent's usual task cost at now: the median of its tasks finished in the last UsualWindowS that any call was charged to, so
-// a task done with no work does not pull it to nothing; an agent with none has no entry.
-func (e *Env) Usual(q db.Q, now int64) (map[string]float64, error) {
-	done, err := e.doneMedians(q, now-UsualWindowS, true)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]float64, len(done))
-	for a, d := range done {
-		out[a] = d.Median
 	}
 	return out, nil
 }

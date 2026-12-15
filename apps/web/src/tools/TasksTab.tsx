@@ -24,7 +24,7 @@ import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, grouped, look } from '#src/ui/taskLook.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { DayReport } from '#src/tools/DayReport.tsx';
-import { CostAbove, usd } from '#src/tools/taskCost.tsx';
+import { usd } from '#src/tools/taskCost.tsx';
 import { NewTaskButton } from '#src/tools/NewTask.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
 
@@ -307,7 +307,7 @@ function Row({
         held,
         failedLine(t.evidence, t.title),
         t.done ? `Closed ${ago(t.done)}` : `Created ${ago(t.created)}`,
-        t.spent_usd != null && !t.above && usd(t.spent_usd),
+        t.spent_usd != null && usd(t.spent_usd),
       ];
   return (
     <div className={`flex items-center hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}>
@@ -328,7 +328,6 @@ function Row({
               </Fragment>
             ))}
           </div>
-          {!ask && <CostAbove t={t} />}
         </div>
       </button>
       {word && <span className="mr-3 flex min-w-0 shrink items-center">{word}</span>}

@@ -401,8 +401,6 @@ export type SettingsValues = {
   bg_grace_s?: number;
   /** How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. */
   move_background_wait_s?: number;
-  /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent. */
-  cost_ask_times?: number;
   /** How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. */
   screen_give_back_s?: number;
   /** Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent. */
@@ -507,8 +505,6 @@ export type SettingsChanges = {
   bg_grace_s?: number | null;
   /** How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. null removes the key (back to the default). */
   move_background_wait_s?: number | null;
-  /** When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default). */
-  cost_ask_times?: number | null;
   /** How long, in seconds, an agent's screen a person took stays theirs with no input from them before it goes back to the agent. 0 keeps it until they give it back. Per agent. null removes the key (back to the default). */
   screen_give_back_s?: number | null;
   /** Seconds after the first waiting notice before the agent is typed one digest, at its prompt. Per agent. null removes the key (back to the default). */

@@ -12,7 +12,6 @@ export const DEFAULTS: Settings['values'] = {
   dev_mode: false,
   bg_grace_s: 300,
   move_background_wait_s: 0,
-  cost_ask_times: 0,
   notice_digest_s: 300,
   token_prices: {},
   input_hold_idle_s: 600,

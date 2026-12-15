@@ -2516,12 +2516,6 @@
       "default": 0,
       "description": "How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent."
      },
-     "cost_ask_times": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0,
-      "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent."
-     },
      "screen_give_back_s": {
       "type": "integer",
       "minimum": 0,
@@ -2883,18 +2877,6 @@
        }
       ],
       "description": "How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. null removes the key (back to the default)."
-     },
-     "cost_ask_times": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default)."
      },
      "screen_give_back_s": {
       "oneOf": [

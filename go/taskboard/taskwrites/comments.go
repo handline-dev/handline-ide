@@ -100,7 +100,6 @@ func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages
 	s.Register("task.queue", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toQueued)})
 	s.Register("task.draft", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toDraft)})
 	s.Register("task.progress", rpc.Method{Handler: progress})
-	s.Register("task.reason", rpc.Method{Handler: reasonMethod})
 	s.Register("progress.get", rpc.Method{Handler: progressGet})
 	s.Register("task.begin", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) { return begin(c, p) }})
 	s.Register("task.handoff", rpc.Method{Waits: true, Handler: handoffMethod(home, tell)})
@@ -172,6 +171,14 @@ func refusal(msg string) error {
 		return e
 	}
 	return rpc.Refused(msg, "", "")
+}
+
+// refusalOr is err when there is one, else the refusal msg.
+func refusalOr(msg string, err error) error {
+	if err != nil {
+		return err
+	}
+	return refusal(msg)
 }
 
 func hasTask(tx *sql.Tx, tid int64) (bool, error) {

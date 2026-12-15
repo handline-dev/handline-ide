@@ -139,7 +139,6 @@
   "taskboard/taskwrites/merge.go": {"reads": 4, "writes": 11},
   "taskboard/taskwrites/new.go": {"reads": 1, "writes": 2},
   "taskboard/taskwrites/queue.go": {"reads": 2, "writes": 3},
-  "taskboard/taskwrites/reason.go": {"reads": 0, "writes": 1},
   "taskboard/taskwrites/release.go": {"reads": 0, "writes": 1},
   "taskboard/taskwrites/reopen.go": {"reads": 0, "writes": 3},
   "taskboard/taskwrites/reparent.go": {"reads": 0, "writes": 1},

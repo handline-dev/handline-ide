@@ -10,7 +10,6 @@ const KEYS = [
   'dev_mode',
   'bg_grace_s',
   'move_background_wait_s',
-  'cost_ask_times',
   'notice_digest_s',
   'token_prices',
   'input_hold_idle_s',
