@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -464,4 +465,33 @@ func loginAs(t *testing.T, dir, email string) {
 	if err := os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"`+email+`"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A login that lands or goes on a runner is told once, by the heartbeat that first says it (Config.AccountChanged).
+func TestALoginOnARunnerIsToldAsItsHeartbeatSaysIt(t *testing.T) {
+	master, _, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Accounts = nil })
+	told := make(chan string, 8)
+	master.cfg.AccountChanged = func(account string) { told <- account }
+	beat := func(want ...string) {
+		t.Helper()
+		if err := r.SendBeat(); err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for len(told) > 0 {
+			got = append(got, <-told)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("told %v, want %v", got, want)
+		}
+	}
+	beat()
+	dir := filepath.Join(paths.AccountsDir(home), paths.Unregistered, "alpha", ".claude")
+	loginAs(t, dir, "a@example.com")
+	beat("alpha")
+	beat()
+	if err := os.Remove(filepath.Join(dir, ".claude.json")); err != nil {
+		t.Fatal(err)
+	}
+	beat("alpha")
 }

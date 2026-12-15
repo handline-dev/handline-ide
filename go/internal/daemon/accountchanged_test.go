@@ -59,7 +59,7 @@ func loginDaemon(t *testing.T, script string) *Daemon {
 	d.logins = newLogins(d.cfg)
 	d.logins.Lookup = func(string) (string, error) { return bin, nil }
 	d.hub.Log = &stream.Log{DB: db}
-	d.logins.Changed = d.accountChanged
+	d.logins.Changed = d.loginMoved
 	t.Cleanup(d.logins.Close)
 	return d
 }
@@ -256,4 +256,33 @@ func TestAFailedLoginsReasonIsAnnouncedAndLogged(t *testing.T) {
 	if len(reasons) != 2 || reasons[0] != nil || reasons[1] != why {
 		t.Fatalf("reasons %v", reasons)
 	}
+}
+
+// An account added, and each move of its login, is told to AccountChanged, so its person's seats follow it at once.
+func TestAnAccountAddedAndEachMoveOfItsLoginIsToldForItsSeats(t *testing.T) {
+	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\ncat > /dev/null\n")
+	told := make(chan string, 8)
+	d.cfg.AccountChanged = func(account string) { told <- account }
+	next := func(when string) {
+		t.Helper()
+		select {
+		case a := <-told:
+			if a != "main" {
+				t.Fatalf("%s: told %q", when, a)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s: not told", when)
+		}
+	}
+	d.accountAdded("main")
+	next("added")
+	l, err := d.logins.Start("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next("the login waits")
+	if err := d.logins.Cancel(l.ID); err != nil {
+		t.Fatal(err)
+	}
+	next("cancelled")
 }

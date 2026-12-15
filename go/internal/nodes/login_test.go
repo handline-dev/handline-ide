@@ -121,3 +121,19 @@ func TestAFolderIsALoginsOnlyWhenTheMasterKnowsIt(t *testing.T) {
 		}
 	}
 }
+
+// Which accounts are logged in on a runner is not known (nil) until its first heartbeat, its hello included; one naming none says none.
+func TestARunnersAccountsAreUnknownUntilItsFirstHeartbeat(t *testing.T) {
+	r := registry(t)
+	if got := r.Accounts("n1"); got != nil {
+		t.Fatalf("nothing heard: %v", got)
+	}
+	r.beats["n1"] = heard{at: time.Now()} // its hello
+	if got := r.Accounts("n1"); got != nil {
+		t.Fatalf("its hello alone: %v", got)
+	}
+	r.Hear("n1", runner.Beat{Version: "v1"}, time.Now())
+	if got := r.Accounts("n1"); got == nil || len(got) != 0 {
+		t.Fatalf("a heartbeat naming none: %v", got)
+	}
+}

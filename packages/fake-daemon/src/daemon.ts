@@ -35,6 +35,7 @@ export type { FakeDaemonOptions };
 export type { FakeProposals } from '#src/proposals.ts';
 import { Replies } from '#src/replies.ts';
 import { stamped } from '#src/resume.ts';
+import { seatsFollow } from '#src/seatwait.ts';
 import { byTerminal, newSession, type Session } from '#src/session.ts';
 import { isCommand, sendCommand } from '#src/runs.ts';
 import { EventLog } from '#src/eventlog.ts';
@@ -120,6 +121,7 @@ export class FakeDaemon {
     this.serveBytes = opts.bytes ?? true;
     this.inbox = new FakeInbox(this, () => this.iso(), opts.inbox ?? true);
     this.accounts = new FakeAccounts(this, () => this.iso(), opts.accounts ?? true);
+    this.accounts.moved = (a) => seatsFollow(this, a);
     this.admin = new FakeAdmin({
       now: () => this.iso(),
       on: opts.admin ?? true,

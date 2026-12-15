@@ -134,6 +134,11 @@ func PersonSeats(q db.Q, agent string) (map[string]string, error) {
 	return out, rows.Err()
 }
 
+// SeatsOn is the seats of the person account is kept for.
+func SeatsOn(q db.Q, account string) ([]string, error) {
+	return agentKeys(q, "SELECT a.id FROM agents a WHERE a.owner = (SELECT owner FROM accounts WHERE name = ?) AND "+PersonSeatSQL("a")+" ORDER BY a.id", account)
+}
+
 // tempServes is whether temp works for person itself: person is its owner, or no person on the board.
 func tempServes(q db.Q, temp, person string) (bool, error) {
 	role, err := addr.PersonRole(q, person)

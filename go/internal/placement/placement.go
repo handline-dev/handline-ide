@@ -69,6 +69,7 @@ type need struct {
 	machine   string
 	workspace string
 	cli       string
+	anyLogin  bool // which accounts are logged in there holds nothing (HeldByMachine)
 }
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its
@@ -105,6 +106,21 @@ func (p *Placer) Held(agent string) string {
 	if err != nil {
 		return ""
 	}
+	return p.held(agent, n)
+}
+
+// HeldByMachine is Held with the logins there left out: a machine that could take agent's session but for an account to start it on does
+// not hold it.
+func (p *Placer) HeldByMachine(agent string) string {
+	n, err := p.needOf(agent)
+	if err != nil {
+		return ""
+	}
+	n.anyLogin = true
+	return p.held(agent, n)
+}
+
+func (p *Placer) held(agent string, n need) string {
 	p.mu.Lock()
 	why := p.holds[n.workspace]
 	p.mu.Unlock()
@@ -257,8 +273,10 @@ func (p *Placer) unfit(node string, n need) string {
 	if node == p.Reg.Self {
 		return ""
 	}
-	if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
-		return why
+	if !n.anyLogin {
+		if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
+			return why
+		}
 	}
 	b, _, _ := p.Reg.Heard(node)
 	for _, c := range b.Has.CLIs {

@@ -56,6 +56,9 @@ export class FakeAccounts {
   private now: () => Timestamp;
   private on: boolean;
 
+  /** Told an account just added, or whose login moved. */
+  moved: (a: Account) => void = () => {};
+
   /** `on` false is a daemon that does not serve accounts: it lists none of their methods. */
   constructor(host: Host, now: () => Timestamp, on: boolean) {
     this.host = host;
@@ -242,6 +245,7 @@ export class FakeAccounts {
     const vendor = p.vendor === undefined ? 'claude' : String(p.vendor);
     const added = this.add({ name, login_state: 'needs_login', vendor });
     this.emit(this.view(added));
+    this.moved(this.view(added));
     return accepted('Added.', { account: name });
   }
 
@@ -261,6 +265,7 @@ export class FakeAccounts {
     const name = this.freeName(p.account);
     const added = this.add({ name, login_state: 'ok', vendor: 'codex' });
     this.emit(this.view(added));
+    this.moved(this.view(added));
     return accepted('Added, using the login in ' + f.source + '.', { account: name });
   }
 
@@ -325,6 +330,7 @@ export class FakeAccounts {
     if (state === 'done' && !machine) r.login_state = 'ok';
     if (state === 'done' && machine && !r.machines.includes(machine)) r.machines.push(machine);
     this.emit(this.view(r));
+    this.moved(this.view(r));
   }
   private login(id: unknown): Account {
     const r = this.logins.get(String(id));

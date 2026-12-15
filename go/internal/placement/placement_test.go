@@ -307,3 +307,18 @@ func TestACPULimitHoldsOnlyWhileAnAgentWorksThereAndAPersonPassesIt(t *testing.T
 		t.Fatalf("a pass went past a machine set to Off: %q", held)
 	}
 }
+
+// A runner none of an agent's accounts can start on holds its start, but is no machine that is off: HeldByMachine leaves the logins out,
+// and still says it is Off.
+func TestAMachineWithNoLoginOfTheAgentsIsNotHeldByTheMachine(t *testing.T) {
+	p, _, _ := rig(t)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+	p.Reg.StartsOn = func(string, string) bool { return false }
+	if p.Held("bob") == "" || p.HeldByMachine("bob") != "" {
+		t.Fatalf("no login there: Held %q, HeldByMachine %q", p.Held("bob"), p.HeldByMachine("bob"))
+	}
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
+	if got := p.HeldByMachine("bob"); got != pause.MachineHeld("MacBook Air is set to Off") {
+		t.Fatalf("set to Off: %q", got)
+	}
+}

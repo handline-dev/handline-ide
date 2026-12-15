@@ -165,10 +165,14 @@ func (r *Registry) loginOf(node, person string, a runner.BeatAccount) string {
 
 // Accounts is, by board account, the config dir of each account logged in on node (its login not refused), in the master's home's terms (a launch built here
 // makes its paths node's): what an agent there starts on (lifecycle.DevicesPort). Two folders logged in as one email give one account.
+// nil while node has sent no heartbeat since this master started.
 func (r *Registry) Accounts(node string) map[string]string {
 	r.mu.Lock()
 	h := r.beats[node]
 	r.mu.Unlock()
+	if h.accounts == nil { // its hello alone, or nothing yet
+		return nil
+	}
 	out := map[string]string{}
 	for _, a := range h.beat.Accounts {
 		if board := h.accounts[a.Name]; board != "" && !a.LoginFailed && a.Dir != "" && filepath.IsLocal(a.Dir) && out[board] == "" {
@@ -176,6 +180,23 @@ func (r *Registry) Accounts(node string) map[string]string {
 		}
 	}
 	return out
+}
+
+// loginsMoved tells LoginMoved each board account logged in on a runner in only one of before and now (Accounts).
+func (r *Registry) loginsMoved(before, now map[string]string) {
+	if r.LoginMoved == nil {
+		return
+	}
+	for a := range before {
+		if now[a] == "" {
+			r.LoginMoved(a)
+		}
+	}
+	for a := range now {
+		if before[a] == "" {
+			r.LoginMoved(a)
+		}
+	}
 }
 
 // NoLogin is why no agent starts on machine, a runner whose heartbeat names no Claude login: the words the app shows.
@@ -371,6 +392,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	now := r.Now()
 	accounts := r.boardAccounts(node, b)
+	loggedIn := r.Accounts(node)
 	r.mu.Lock()
 	before, had := r.beats[node]
 	r.keep(node, b, now, accounts)
@@ -391,6 +413,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			r.Reading(board, *a.Reading)
 		}
 	}
+	r.loginsMoved(loggedIn, r.Accounts(node))
 	if !had || before.beat.Battery != b.Battery {
 		if err := r.battery(node, b.Battery); err != nil {
 			return nil, err

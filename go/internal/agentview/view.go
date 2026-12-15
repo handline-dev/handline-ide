@@ -98,8 +98,9 @@ type Env struct {
 	Walled func(agent string, row *db.AgentState) *Wall
 	// LoadHeld is why the machine's load holds the start of agent's waiting work, "" when it does not. Nil is never.
 	LoadHeld func(agent string) string
-	// SeatWait is why agent, a person's seat, cannot start (AgentView.seat_wait), "" when it can or it is no person's seat. Nil is never.
-	SeatWait func(agent string) string
+	// SeatWait is why agent, a person's seat, cannot start (AgentView.seat_wait), "" when it can or it is no person's seat, and the login
+	// that would let it (AgentView.seat_login), nil for none. Nil is never.
+	SeatWait func(agent string) (why string, login any)
 	// Doing is the running turn's newest tool call (its line and when it began), ok false for none. Nil is none.
 	Doing func(agent string) (text string, at int64, ok bool)
 	// Jobs is what runs behind agent's prompt now, oldest first (AgentView.background). Nil is nothing.
@@ -539,6 +540,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 			st.Text = "waiting for " + st.Text
 		}
 	}
+	seatWait, seatLogin := e.seatWait(agent)
 	return map[string]any{
 		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort,
 		"state": state, "state_detail": detail, "state_since": since,
@@ -548,19 +550,21 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		"account":               account, "task": task, "cache_until": cache, "ctx_pct": ctx,
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
 		"account_switch": must(e.switchView(row, now)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": e.servers(agent),
-		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": e.seatWait(agent),
+		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "seat_login": seatLogin,
 	}, nil
 }
 
-// seatWait is AgentView.seat_wait: why agent, a person's seat, cannot start, nil when it can or it is no person's seat.
-func (e *Env) seatWait(agent string) any {
+// seatWait is AgentView.seat_wait and seat_login: why agent, a person's seat, cannot start and the login that would let it, both nil when
+// it can or it is no person's seat.
+func (e *Env) seatWait(agent string) (wait, login any) {
 	if e.SeatWait == nil {
-		return nil
+		return nil, nil
 	}
-	if why := e.SeatWait(agent); why != "" {
-		return why
+	why, login := e.SeatWait(agent)
+	if why == "" {
+		return nil, nil
 	}
-	return nil
+	return why, login
 }
 
 // ownsLimitDialog is whether what would say a person must answer is only the usage-limit dialog the daemon is handling. The screen is read

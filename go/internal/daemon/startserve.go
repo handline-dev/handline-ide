@@ -221,7 +221,7 @@ func (d *Daemon) wireStream() {
 	views := &reads.Env{DB: db, Home: cfg.Home}
 	d.hub.Render, d.hub.Hides, d.hub.Shown = views.EventFor, views.EventHidden, views.ShownAs
 	if d.logins != nil { // a login's state moving is an account.changed on the accounts topic
-		d.logins.Changed = d.accountChanged
+		d.logins.Changed = d.loginMoved
 	}
 	if cfg.Watch || cfg.Load != nil { // made before the servers that read them; started below
 		d.load = cfg.Load

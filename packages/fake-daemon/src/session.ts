@@ -148,6 +148,8 @@ export function view(s: Session, tasks: TaskCounter): AgentView {
     waits_on: s.state === 'running' ? null : tasks.waitsOn(s.fx.name, s.fx.task?.id ?? null),
     steps: tasks.steps(s.fx.task?.id ?? null),
     held_on: null,
+    seat_wait: null,
+    seat_login: null,
     ...(lookOf(s) !== null && { look: lookOf(s)! }),
     session_mode_now: !s.open ? null : s.structured ? 'chat' : 'terminal', // as agent.open_terminal tells it
     ...s.fx.view,
