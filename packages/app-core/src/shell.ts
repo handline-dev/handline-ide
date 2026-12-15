@@ -67,8 +67,8 @@ export interface NavigateTo {
 /** What a look for an update asked by a person came to: a newer build installing, none, or a look that failed. */
 export type UpdateLooked = 'installing' | 'none' | 'failed';
 
-/** Where an update is: preparing (with its step and how far along), ready, put off until later, or failed (with the reason). `version` and
- * `notes` are the offered update's version and what it changes, newest first, kept while it installs; empty when the source does not say. */
+/** Where an update is: preparing (with its step and how far along), ready, put off until later, or failed (with the reason). `version` is
+ * the offered update's, kept while it installs; empty when the source does not say. */
 export interface ShellUpdate {
   phase: 'idle' | 'preparing' | 'ready' | 'later' | 'failed';
   step: string;
@@ -77,7 +77,6 @@ export interface ShellUpdate {
   /** Failed only: 'move' when the app must move to Applications first; its retry moves it. */
   fix?: 'move';
   version: string;
-  notes: string[];
   /** Where GitHub shows what the offered update changes: its release, else the commits it brings; absent or '' when the source has neither. */
   page?: string;
   /** The offered update is downloaded: its restart installs it at once. */
