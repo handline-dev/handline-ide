@@ -38,6 +38,8 @@ func (f *fakeRemote) Cancel(_, id string) error {
 	return nil
 }
 
+func (f *fakeRemote) Drop(string, string) error { return nil }
+
 func (f *fakeRemote) set(id string, l Login) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

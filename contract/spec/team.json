@@ -1398,6 +1398,62 @@
    ]
   },
   {
+   "name": "github.disconnect",
+   "summary": "Forget your own GitHub connection on one machine of the cluster.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "login",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The GitHub login connected there, as github.list names it."
+    },
+    {
+     "name": "machine",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The node id of the machine it is connected on, as github.list names it."
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "disconnect GitHub"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "description": "The machine forgets the token; nothing is revoked at GitHub, and the person's connections on other machines stay. A session of their agents already running there with it reaches GitHub as no one from then on. A new session there runs as for a person who has not connected one (github.connect). A login of theirs waiting on that machine is cancelled. people.changed is sent once it is gone. Refused (gate `role`) for another person's connection, and (gate `state`) while the machine is offline or when it did not answer, which leaves open whether it is gone. A login not connected there is not_found.",
+   "x-gates": [
+    "role",
+    "state"
+   ]
+  },
+  {
    "name": "workspaces.list",
    "summary": "Every workspace, so a client writes out a workspace key by name and groups agents by it.",
    "paramStructure": "by-name",

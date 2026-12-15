@@ -12,7 +12,7 @@ import (
 )
 
 // githubCalls are the runner.* calls of the people's GitHub connections here: the logins the master starts for its github.connect, its
-// asks of how one is, and the drop of a removed person's.
+// asks of how one is, and the drop of a connection its person ended or of a removed person's.
 var githubCalls = map[string]bool{"runner.github.start": true, "runner.github.state": true, "runner.github.cancel": true,
 	"runner.github.drop": true}
 
@@ -69,7 +69,7 @@ func (r *Runner) github(method string, p map[string]any) (any, error) {
 	return out, nil
 }
 
-// githubDrop ends a removed person's GitHub connection here (github.Drop), their login first; the heartbeat it sends at once tells the
+// githubDrop ends a person's GitHub connection here (github.Drop), their login first; the heartbeat it sends at once tells the
 // master it is gone.
 func (r *Runner) githubDrop(person string) (any, error) {
 	if k, _, ok := actor.Parse(person); !ok || k != actor.Person {

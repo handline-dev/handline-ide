@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/handline/handline/go/data/github"
 )
 
 // Remote runs GitHub logins on another machine of the cluster, which runs each with a Manager of its own. An error that is a Refusal is
@@ -14,6 +16,8 @@ type Remote interface {
 	// State is the login with id on node as it is now, never its page or code; ErrUnknown when node has no such login (it restarted).
 	State(node, id string) (Login, error)
 	Cancel(node, id string) error
+	// Drop ends person's connection on node, and their login there if one waits.
+	Drop(node, person string) error
 }
 
 // Every is how often a login on another machine is asked how it is.
@@ -59,6 +63,25 @@ func (m *Manager) StartOn(person, node string) (Login, error) {
 	m.changed(person)
 	go m.follow(r)
 	return l, nil
+}
+
+// DropOn ends person's GitHub connection on node, this machine for "" or Self, and their login there if one waits, which would
+// connect them again. The token is forgotten there only: GitHub is not told.
+func (m *Manager) DropOn(person, node string) error {
+	if node != "" && node != m.Self {
+		if m.Remote == nil {
+			return &Refusal{"there is no other machine to disconnect on"}
+		}
+		return m.Remote.Drop(node, person)
+	}
+	if l := m.Of(person); l != nil && l.Machine == "" {
+		_ = m.Cancel(l.ID)
+	}
+	if err := github.Drop(m.Home, person); err != nil {
+		return err
+	}
+	m.changed(person)
+	return nil
 }
 
 // follow asks the login's machine how it is every Every until it has ended there, and ends it here as it ended there. A machine that

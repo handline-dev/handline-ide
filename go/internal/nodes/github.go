@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
@@ -47,6 +48,38 @@ func (g GitHubLogins) State(node, id string) (ghlogin.Login, error) {
 func (g GitHubLogins) Cancel(node, id string) error {
 	_, err := g.R.Quick(node, "runner.github.cancel", map[string]any{"login_id": id})
 	return githubErr(g.R.nodeName(node), err)
+}
+
+func (g GitHubLogins) Drop(node, person string) error {
+	name := g.R.nodeName(node)
+	if !g.R.State(node).Up {
+		return &ghlogin.Refusal{Reason: name + " is offline: disconnect GitHub there once it is back"}
+	}
+	if _, err := g.R.Call(node, "runner.github.drop", map[string]any{"person": person}); err != nil {
+		err = githubErr(name, err)
+		if _, ok := errors.AsType[*ghlogin.Refusal](err); ok {
+			return err
+		}
+		g.R.log("nodes: %s did not drop the GitHub connection of %s: %v", name, person, err)
+		return &ghlogin.Refusal{Reason: name + " did not answer, so GitHub may still be connected there: try again"}
+	}
+	g.R.githubGone(node, person)
+	return nil
+}
+
+// githubGone takes person's GitHub connection out of node's kept heartbeat once it was dropped there: a launch before the next
+// heartbeat would run as it, and github.list name it.
+func (r *Registry) githubGone(node, person string) {
+	r.mu.Lock()
+	h, ok := r.beats[node]
+	if ok {
+		h.beat.GitHub = slices.DeleteFunc(slices.Clone(h.beat.GitHub), func(c runner.BeatGitHub) bool { return c.Person == person })
+		r.beats[node] = h
+	}
+	r.mu.Unlock()
+	if r.GitHubChanged != nil {
+		r.GitHubChanged()
+	}
 }
 
 // dropRemoved drops, on node, the GitHub connection of each removed person its heartbeat b names (runner.github.drop): a level trigger,

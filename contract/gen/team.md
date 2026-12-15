@@ -17,6 +17,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `github.list` | member |  | none | `{connections, login}` | `bad_request` |  | not cached |
 | `github.connect` | member | yes | `machine?`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused` | role, state | decided: connect GitHub |
 | `github.connect_cancel` | member | yes | `login_id`, `request_id` | `Accepted` | `refused`, `not_found` | role | decided: cancel GitHub login |
+| `github.disconnect` | member | yes | `login`, `machine`, `request_id` | `Accepted` | `refused`, `not_found` | role, state | decided: disconnect GitHub |
 | `workspaces.list` | agent |  | none | `{workspaces}` | `bad_request` |  | `workspaces`, fed by workspaces |
 | `workspace.create` | member | yes | `name?`, `folder?`, `machine?`, `account?`, `role?`, `base?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create workspace |
 | `workspace.set` | owner | yes | `workspace`, `name?`, `add_folder?`, `remove_folder?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | authored: rename workspace |
@@ -77,6 +78,10 @@ Connect your own GitHub account on this machine or another of the cluster: answe
 ### `github.connect_cancel`
 
 Stop a GitHub login in progress. Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found; another person's login is refused, gate `role`.
+
+### `github.disconnect`
+
+Forget your own GitHub connection on one machine of the cluster. The machine forgets the token; nothing is revoked at GitHub, and the person's connections on other machines stay. A session of their agents already running there with it reaches GitHub as no one from then on. A new session there runs as for a person who has not connected one (github.connect). A login of theirs waiting on that machine is cancelled. people.changed is sent once it is gone. Refused (gate `role`) for another person's connection, and (gate `state`) while the machine is offline or when it did not answer, which leaves open whether it is gone. A login not connected there is not_found.
 
 ### `workspaces.list`
 

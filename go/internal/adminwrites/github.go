@@ -19,6 +19,7 @@ func (e *Env) registerGitHub(s *rpc.Server) {
 	methods := map[string]rpc.Method{
 		"github.connect":        {Handler: e.githubConnect, Fresh: e.freshGitHubLogin},
 		"github.connect_cancel": {Handler: e.githubConnectCancel},
+		"github.disconnect":     {Handler: e.githubDisconnect},
 		"github.list":           {Read: true, Handler: e.githubList},
 	}
 	for name, m := range methods {
@@ -80,6 +81,41 @@ func (e *Env) githubConnectCancel(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, notFound("login", id, "no such login: "+id)
 	}
 	return wrote(c, "GitHub login cancelled", nil)
+}
+
+// githubDisconnect ends the caller's own connection as login on machine: the token is forgotten there, not revoked at GitHub.
+func (e *Env) githubDisconnect(c *rpc.Conn, p map[string]any) (any, error) {
+	login, _ := p["login"].(string)
+	if login == "" {
+		return nil, badParam("login is the GitHub login connected", "login")
+	}
+	node, _ := p["machine"].(string)
+	if node == "" {
+		return nil, badParam("machine is a node id", "machine")
+	}
+	conns := map[string]github.Who{}
+	if node == e.GitHub.Self {
+		conns = github.Connections(e.Home)
+	} else if e.GitHubOn != nil {
+		conns = e.GitHubOn(node)
+	}
+	me := devices.PersonOf(c)
+	if conns[me].Login != login {
+		for _, w := range conns {
+			if w.Login == login {
+				return nil, refused("this GitHub connection is another person's", "role")
+			}
+		}
+		return nil, notFound("connection", login, login+" is not connected on that machine")
+	}
+	err := e.GitHub.DropOn(me, node)
+	if no, ok := errors.AsType[*ghlogin.Refusal](err); ok {
+		return nil, refused(no.Reason, "state")
+	}
+	if err != nil {
+		return nil, refused("GitHub could not be disconnected", "")
+	}
+	return wrote(c, "GitHub disconnected", nil)
 }
 
 // githubList is each person's GitHub connection on each machine of the cluster (a runner's as its heartbeat names them), and the
