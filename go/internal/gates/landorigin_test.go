@@ -18,16 +18,16 @@ func TestAnOriginTheDaemonMayNotFetchGivesTheTaskBackAfterItsLooks(t *testing.T)
 	sha := r.merge("main")
 	for i := range UnlandedReads - 1 {
 		r.pass(int64(1000 + 60*i))
-		if e, _, _, b := r.task(2); e != "" || b != 1 {
+		if e, _, b := r.task(2); e != "" || b != 1 {
 			t.Fatalf("look %d: T2 %q, %d blockers", i+1, e, b)
 		}
-		if e, _, _, _ := r.task(1); e != "" || r.watchError() != "passed, merged "+sha+"; not closing T2 yet: "+sha[:7]+" is not on origin/main here" {
+		if e, _, _ := r.task(1); e != "" || r.watchError() != "passed, merged "+sha+"; not closing T2 yet: "+sha[:7]+" is not on origin/main here" {
 			t.Fatalf("look %d: the gate %q saying %q", i+1, e, r.watchError())
 		}
 	}
 	r.pass(2000)
-	e, _, _, blockers := r.task(2)
-	gate, _, _, _ := r.task(1)
+	e, _, blockers := r.task(2)
+	gate, _, _ := r.task(1)
 	if e != "" || blockers != 0 || !strings.HasPrefix(gate, "merged "+sha+"; T2 not closed: its merge commit "+sha[:7]+" is not on origin/main of ") ||
 		!strings.HasSuffix(gate, "and the daemon cannot fetch that repository's origin to look again (git fetch: transport 'file' not allowed: it fetches over https, ssh, git only)") {
 		t.Fatalf("T2 %q (%d blockers), the gate %q", e, blockers, gate)
@@ -41,7 +41,7 @@ func TestAnOriginTheDaemonMayNotFetchGivesTheTaskBackAfterItsLooks(t *testing.T)
 	sha = r.merge("main")
 	gitAt(t, r.repo, "fetch", "-q", "origin", "main") // someone at the clone fetched it
 	r.pass(1000)
-	if e, via, by, _ := r.task(2); e != sha || via != "sha" || by != r.bob {
-		t.Fatalf("a clone that holds the merge: T2 done %q via %q by %q", e, via, by)
+	if e, by, _ := r.task(2); e != sha || by != r.bob {
+		t.Fatalf("a clone that holds the merge: T2 done %q by %q", e, by)
 	}
 }

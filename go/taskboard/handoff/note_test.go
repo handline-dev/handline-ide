@@ -66,7 +66,7 @@ func TestTheSwitchIsTheAgentsOwnElseTheGlobalOne(t *testing.T) {
 	if !w.Enabled("a") || !w.DefaultEnabled() {
 		t.Fatal("on by default")
 	}
-	w.SetDefaultEnabled(false)
+	w.settings.global["handoff_note"] = false
 	if w.Enabled("a") {
 		t.Error("the global switch is off")
 	}
@@ -406,22 +406,6 @@ func TestAtLimitIsTheWallTheLastTurnEndedOn(t *testing.T) {
 	w.exec("DROP TABLE events")
 	if got, err := AtLimit(w.DB, "a"); err == nil || got != nil {
 		t.Errorf("an unreadable events table: %v %v", got, err)
-	}
-}
-
-func TestACommitIsRecordedOnceWithItsSubjectAndDiffstatCut(t *testing.T) {
-	w := newWorld(t)
-	for i := 0; i < 2; i++ {
-		if err := RecordCommit(w.DB, "a", "/r", "abc123", strings.Repeat("s", 250), strings.Repeat("d", 350)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var n int
-	var payload string
-	w.DB.QueryRow("SELECT COUNT(*), MIN(payload) FROM events WHERE kind = 'commit'").Scan(&n, &payload)
-	want := `{"repo": "/r", "sha": "abc123", "subject": "` + strings.Repeat("s", 200) + `", "diffstat": "` + strings.Repeat("d", 300) + `"}`
-	if n != 1 || payload != want {
-		t.Errorf("%d events, payload %q", n, payload)
 	}
 }
 

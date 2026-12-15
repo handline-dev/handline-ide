@@ -68,12 +68,6 @@ func (h termHost) OpenTerminal(cmd, cwd, title, agent string) (string, string) {
 	return h.t.CreateTerminal(cmd, cwd, title, agent)
 }
 
-func (h termHost) WaitIdle(handle string, ms int) bool { return h.t.WaitIdle(handle, ms) }
-
-// Submit would type the first prompt at the new session; it goes in through the session inbox, so none is typed here and the spawn reports
-// that the prompt did not land.
-func (termHost) Submit(string, string, int) {}
-
 // The orchestration runs were IDE A's: tmux has none.
 func (termHost) HasRuns() bool                       { return false }
 func (termHost) RunCurrent() string                  { return "" }

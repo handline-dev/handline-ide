@@ -28,7 +28,6 @@ export interface FakeDaemonOptions {
   retention?: number; // events kept for resume; older ones give `gap`
   now?: () => Date;
   accounts?: boolean; // serve the account methods (default); false is a daemon that does not yet
-  transcript?: boolean; // hello says chat.send takes parent_item (default); false is a daemon that does not yet
   admin?: boolean; // serve stats, outlook, settings, standing answers, repos and worktrees (default); false is a daemon that does not yet
   chat?: boolean; // serve the chat methods (default); false is a daemon that does not yet
   inbox?: boolean; // serve the inbox methods (default); false is a daemon that does not yet

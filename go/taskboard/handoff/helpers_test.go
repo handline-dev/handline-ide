@@ -48,7 +48,6 @@ func (f *fakeSettings) Flag(k string, def bool) bool {
 	}
 	return def
 }
-func (f *fakeSettings) SetFlag(k string, on bool) error { f.global[k] = on; return nil }
 func (f *fakeSettings) AgentFlag(agent, k string) (bool, bool) {
 	v, ok := f.agent[agent+"/"+k]
 	return v, ok

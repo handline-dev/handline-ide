@@ -24,11 +24,11 @@ type fakeRunner struct {
 
 func linkFakeRunner(t *testing.T, d *Daemon, node string, open func(p map[string]any) (any, error)) *fakeRunner {
 	t.Helper()
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	got := joinAs(t, d, code, "box", "server", node)["result"].(map[string]any)
 	f := &fakeRunner{token: got["token"].(string), asks: make(chan map[string]any, 8)}
 	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
-	ws, resp, err := dialer.Dial("wss://"+d.NetworkAddr()+"/rpc", nil)
+	ws, resp, err := dialer.Dial("wss://"+networkAddr(d)+"/rpc", nil)
 	if resp != nil {
 		resp.Body.Close()
 	}
@@ -61,7 +61,7 @@ func linkFakeRunner(t *testing.T, d *Daemon, node string, open func(p map[string
 // dialBack is a back-dial to d's /port for id with token: the WebSocket, or nil with the refusal's status and line.
 func dialBack(d *Daemon, token, id string) (*websocket.Conn, int, string) {
 	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
-	ws, resp, err := dialer.Dial("wss://"+d.NetworkAddr()+"/port?back="+id, http.Header{"Authorization": {"Bearer " + token}})
+	ws, resp, err := dialer.Dial("wss://"+networkAddr(d)+"/port?back="+id, http.Header{"Authorization": {"Bearer " + token}})
 	if resp != nil {
 		defer resp.Body.Close()
 	}
@@ -159,7 +159,7 @@ func TestPortRelayRefusesWithAStatusAndAReason(t *testing.T) {
 		}
 		return map[string]any{"accepted": true}, nil
 	})
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	joinAs(t, d, code, "mini", "mac", "n-mini")
 	for _, c := range []struct {
 		node   string

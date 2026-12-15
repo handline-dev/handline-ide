@@ -83,7 +83,7 @@ func TestAProjectOnAnotherMachineHasItsWorktreeMadeThere(t *testing.T) {
 			t.Fatalf("%q was not asked of the project's machine: %v", c, d.calls)
 		}
 	}
-	if _, why, err := r.pool.Take("off", r.repo); why != "MacBook Air is offline" || err != nil {
+	if _, why, err := r.pool.TakeFrom("off", r.repo, ""); why != "MacBook Air is offline" || err != nil {
 		t.Fatalf("an unreachable machine: %q %v", why, err)
 	}
 	n := len(d.calls)
@@ -104,7 +104,7 @@ func TestAMachineThatDoesNotAnswerEndsTheTakeAndKeepsThePool(t *testing.T) {
 	}
 	d.silent = true
 	before, _ := List(r.db, "")
-	if _, _, err := r.pool.Take("far", r.repo); err == nil || !strings.Contains(err.Error(), "did not answer") {
+	if _, _, err := r.pool.TakeFrom("far", r.repo, ""); err == nil || !strings.Contains(err.Error(), "did not answer") {
 		t.Fatalf("a take on a silent machine: %v", err)
 	}
 	if after, _ := List(r.db, ""); len(after) != len(before) {

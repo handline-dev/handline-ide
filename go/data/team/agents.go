@@ -274,25 +274,6 @@ func (r *Roster) SandboxOn(agent string, cfg Config) bool {
 	return strings.TrimSpace(v) == "on"
 }
 
-func pairsGet(p []yamlcompat.Pair, k string) (any, bool) {
-	for _, x := range p {
-		if x.Key == k {
-			return x.Val, true
-		}
-	}
-	return nil, false
-}
-
-func pairsSet(p []yamlcompat.Pair, k string, v any) []yamlcompat.Pair {
-	for i := range p {
-		if p[i].Key == k {
-			p[i].Val = v
-			return p
-		}
-	}
-	return append(p, yamlcompat.Pair{Key: k, Val: v})
-}
-
 func expandUser(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		return filepath.Join(paths.UserHome(), strings.TrimPrefix(p, "~"))

@@ -63,7 +63,7 @@ func TestQueueReasonInEachState(t *testing.T) {
 			run(t, e, c.after)
 		}
 		e.Delivery = c.d
-		got, err := e.QueueReason(bobKey(t, e), c.rid)
+		got, err := e.queueReason(bobKey(t, e), c.rid)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

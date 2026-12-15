@@ -133,9 +133,6 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 			parts = append(parts, "Your session could not be resumed, so this is a fresh one. Your handoff is in your system prompt above.")
 		} else {
 			parts = append(parts, "Your session could not be resumed, so this is a fresh one. There is no handoff.")
-			if note := m.Handoff.MemoryLine(agent); note != "" {
-				parts = append(parts, note)
-			}
 		}
 	default:
 		parts = append(parts, "You were parked; this is a fresh session and your context is empty. Your handoff record follows. If it names a request or task, carry on with it; if it says none, wait - the next item is typed to you when it comes.")
@@ -303,8 +300,6 @@ type WakeOpts struct {
 	Applying    []string
 	MovedTo     string
 	Stopped     string // WakePromptIn.Stopped
-	// HeldWork wakes an agent for the task it holds though nothing waits for it: one started elsewhere after its machine went silent.
-	HeldWork bool
 }
 
 // WakeAgent hands a cleared agent back its own handoff so it can carry on. The agent kept its account across the park, and the handoff is
@@ -317,13 +312,6 @@ func (m *Manager) WakeAgent(agent string, o WakeOpts) (ok bool, said string, err
 		return false, TypingElsewhere + "; not waking twice", nil
 	}
 	defer release()
-	ok, said = m.wakeAgent(agent, o)
-	return ok, said, nil
-}
-
-// WakeAgentLocked is a wake for callers already holding the terminal lock.
-func (m *Manager) WakeAgentLocked(agent string, o WakeOpts) (ok bool, said string, err error) {
-	defer catch(&err)
 	ok, said = m.wakeAgent(agent, o)
 	return ok, said, nil
 }
@@ -493,9 +481,6 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if err := m.Agents.ReadConfig(agent); err != nil {
 		panic(&ConfigError{err})
 	}
-	// Nothing ever delivers to a closed agent, so nothing has enforced its edges either - do it before waitingFor, which would otherwise
-	// not count a request still edge-unconfirmed.
-	must(m.Delivery.EnforceEdges(m.Q, agent))
 	// A handoff that asked for the agent's note and was closed before it went on goes on here, however late the wake: this wake is its
 	// new session, given the record with the note in it. It is taken at once, so the note wait ends now and nothing reads it as still
 	// writing while the wake waits.
@@ -506,7 +491,7 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	}
 	// A closed agent is brought back for a message. With none, there is nothing to tell it and no reason to spend a session on it; the
 	// message that arrives is what wakes it. A move is the exception: the agent was mid-work and its handoff is what it is started with.
-	if o.MovedTo == "" && !force && !o.HeldWork && !m.waitingFor(agent) {
+	if o.MovedTo == "" && !force && !m.waitingFor(agent) {
 		return false, NothingWaiting
 	}
 	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil {

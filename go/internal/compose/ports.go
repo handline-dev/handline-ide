@@ -12,7 +12,6 @@ import (
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
-	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -30,7 +29,6 @@ func (p *Parts) SupervisorPorts(lc *Lifecycle) supervisor.Ports {
 		Idle:      idle{set},
 		Sessions:  sessions{p: p, ho: lc.Handoff},
 		Lifecycle: lifecycleStarter{m: lc.Manager},
-		Evaluate:  evaluate{},
 		Stuck:     stuck{},
 	}
 }
@@ -48,7 +46,6 @@ func (o liveSessions) LiveSessions() (map[string]bool, bool) {
 type noDialogs struct{}
 
 func (noDialogs) PastDialog(db.Q, string, bool) (string, string) { return "", "" }
-func (noDialogs) DecisionAfterS() int64                          { return session.DecisionAfterS }
 
 // waits: no agent's permission prompt is held by this daemon, so none waits on one here.
 type waits struct{}
@@ -62,12 +59,11 @@ func (waits) AtLimit(q db.Q, agent string) bool {
 
 type idle struct{ s *settings.Settings }
 
-func (i idle) NoticeDigestS(agent string) int64           { return i.s.NoticeDigestS(agent) }
-func (i idle) CloseTimeoutS(agent string) int64           { return i.s.CloseTimeoutS(agent) }
-func (i idle) Never() int64                               { return i.s.Never() }
-func (i idle) BgGraceS(agent string) int64                { return i.s.BgGraceS(agent) }
-func (i idle) ConfigSeconds(name string, def int64) int64 { return i.s.ConfigSeconds(name, def) }
-func (idle) FooterCount(running string) int               { return session.FooterCount(running) }
+func (i idle) NoticeDigestS(agent string) int64 { return i.s.NoticeDigestS(agent) }
+func (i idle) CloseTimeoutS(agent string) int64 { return i.s.CloseTimeoutS(agent) }
+func (i idle) Never() int64                     { return i.s.Never() }
+func (i idle) BgGraceS(agent string) int64      { return i.s.BgGraceS(agent) }
+func (idle) FooterCount(running string) int     { return session.FooterCount(running) }
 
 // sessions: an agent's live session is the one stored with it; there is no context meter to read.
 type sessions struct {
@@ -82,8 +78,6 @@ func (s sessions) LiveSession(q db.Q, agent string) string {
 	}
 	return row.ResumeSession.String
 }
-
-func (sessions) ContextUse(db.Q, string) (int64, int64) { return -1, 0 }
 
 // KeepsTranscripts: the Claude CLI leaves a transcript under the account's config dir.
 func (s sessions) KeepsTranscripts(account string) bool {
@@ -136,14 +130,6 @@ func (l lifecycleStarter) AccountWait(q db.Q, agent string) (string, error) {
 		return "full", nil
 	}
 	return "wall", nil
-}
-
-// evaluate settles an agent's state between QUEUED and IDLE: QUEUED when something has not reached the agent yet, IDLE otherwise.
-type evaluate struct{}
-
-func (evaluate) QueuedOrIdle(q db.Q, agent, when string) error {
-	_, err := tick.QueuedOrIdle(q, agent, when)
-	return err
 }
 
 // stuck: no delivery is blocked by what a screen shows.

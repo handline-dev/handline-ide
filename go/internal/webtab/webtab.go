@@ -54,9 +54,6 @@ func (b *Bar) equal(o *Bar) bool {
 	return *b == *o
 }
 
-// Endpoint is the tab's DevTools endpoint, with its token.
-func (t Tab) Endpoint() string { return t.endpoint }
-
 // Tabs are the web tabs told now, and the agents that use them.
 type Tabs struct {
 	Hooks Hooks
@@ -344,12 +341,4 @@ func (t *Tabs) List() []Tab {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
-}
-
-// Get is the tab with that id.
-func (t *Tabs) Get(id string) (Tab, bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	tab, ok := t.tabs[id]
-	return tab, ok
 }

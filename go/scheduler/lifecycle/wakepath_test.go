@@ -64,7 +64,7 @@ func TestAWakeOnANewToolStartsFreshAndSaysSo(t *testing.T) {
 	m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
 	closedOn(t, m, "sess-1", "a")
 	ok(t, db.SetMeta(m.Q, db.SettingsByMeta("a"), "p1"))
-	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
@@ -111,7 +111,7 @@ func TestAWakeWhoseOwnAccountCannotTakeItGoesWherePlaceSends(t *testing.T) {
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	m.Launch = ownTaken{}
 	closedOn(t, m, "sess-1", "a")
-	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	_, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account")
@@ -128,7 +128,7 @@ func TestAWakeWhoseOwnAccountCanTakeItStays(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	closedOn(t, m, "sess-1", "a")
-	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); moved {

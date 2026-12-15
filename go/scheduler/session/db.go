@@ -6,17 +6,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 )
 
-// The states an agent is in.
-const (
-	Running  = "RUNNING"
-	Handoff  = "HANDOFF"
-	Stalled  = "STALLED"
-	Idle     = "IDLE"
-	Queued   = "QUEUED"
-	Parked   = "PARKED"
-	Degraded = "DEGRADED"
-)
-
 // AddEvent appends an event stamped now, its payload's keys in sorted order.
 func (e *Env) AddEvent(agent, kind string, payload map[string]any) error {
 	keys := make([]string, 0, len(payload))

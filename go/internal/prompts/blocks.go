@@ -108,7 +108,6 @@ type Block struct {
 	Fingerprint, Title  string
 	Panel               []string
 	Detail              map[string]any
-	WaitID              sql.NullInt64
 	Answerable          bool
 	FirstSeen, LastSeen int64
 	GoneAt              sql.NullInt64
@@ -121,14 +120,14 @@ type Block struct {
 // Settled is whether b is gone, or answered with the answer reaching its call: no answer reaches it any more.
 func (b *Block) Settled() bool { return b.GoneAt.Valid || b.AnsweredAt.Valid && b.AnswerOK.Valid && b.AnswerOK.Bool }
 
-const blockCols = "id, agent, kind, fingerprint, title, panel, detail, wait_id, answerable, first_seen, last_seen, gone_at, answered_at, " +
+const blockCols = "id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, " +
 	"answer_ok, answer_label, answer_by"
 
 func scanBlock(r interface{ Scan(...any) error }) (*Block, error) {
 	var b Block
 	var panel, detail string
 	var answerable int64
-	if err := r.Scan(&b.ID, &b.Agent, &b.Kind, &b.Fingerprint, &b.Title, &panel, &detail, &b.WaitID, &answerable,
+	if err := r.Scan(&b.ID, &b.Agent, &b.Kind, &b.Fingerprint, &b.Title, &panel, &detail, &answerable,
 		&b.FirstSeen, &b.LastSeen, &b.GoneAt, &b.AnsweredAt, &b.AnswerOK, &b.Label, &b.By); err != nil {
 		return nil, err
 	}

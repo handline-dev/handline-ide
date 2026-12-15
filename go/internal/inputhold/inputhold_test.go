@@ -42,8 +42,8 @@ func TestOneTakesAndAnotherIsRefusedUntilTheFirstReleasesOrGoesIdle(t *testing.T
 	if got := len(*told); got != 4 { // take, take, the idle loss (the daemon), take
 		t.Fatalf("told %v", *told)
 	}
-	if name, _ := s.HeldByOther("ann"); name != "sam" {
-		t.Fatalf("held by %q", name)
+	if r, _ := s.Holder("ann"); r == nil || r.Name != "sam" {
+		t.Fatalf("held by %+v", r)
 	}
 	s.Release("ann")
 	if v, _ := s.View("ann"); v[0]["kind"] != "daemon" {

@@ -396,15 +396,13 @@ func (h spawnHost) Missing() string { return h.t.Missing() }
 func (h spawnHost) OpenTerminal(cmd, cwd, title, agent string) (string, string) {
 	return h.t.CreateTerminal(cmd, cwd, title, agent)
 }
-func (h spawnHost) WaitIdle(handle string, ms int) bool { return h.t.WaitIdle(handle, ms) }
-func (spawnHost) Submit(string, string, int)            {}
-func (spawnHost) HasRuns() bool                         { return false }
-func (spawnHost) RunCurrent() string                    { return "" }
-func (spawnHost) RunExists(string) bool                 { return false }
-func (spawnHost) RunUse(string)                         {}
-func (spawnHost) RunCreate(string) string               { return "" }
-func (spawnHost) TaskCreate(_, _, _, _ string) string   { return "" }
-func (spawnHost) Dispatch(_, _, _ string) string        { return "" }
+func (spawnHost) HasRuns() bool                       { return false }
+func (spawnHost) RunCurrent() string                  { return "" }
+func (spawnHost) RunExists(string) bool               { return false }
+func (spawnHost) RunUse(string)                       {}
+func (spawnHost) RunCreate(string) string             { return "" }
+func (spawnHost) TaskCreate(_, _, _, _ string) string { return "" }
+func (spawnHost) Dispatch(_, _, _ string) string      { return "" }
 
 // noSession is a delivery that sees no session start: StartIn asks only that.
 type noSession struct{ lifecycle.Delivery }
@@ -471,7 +469,7 @@ func TestNodeForwardIsOnlyARunnersLinksForItsOwnAgents(t *testing.T) {
 	if r := phone.ask(forward); gate(r) != "node" {
 		t.Fatalf("a phone forwarded: %v", r)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
 	if r := helloAs(t, d, box["token"].(string)).ask(forward); gate(r) != "node" {
 		t.Fatalf("the runner's token on a connection that is not its link forwarded: %v", r)
@@ -509,7 +507,7 @@ func joinRunner(t *testing.T, master *Daemon) (home, node string, m joined.Maste
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, uri := master.dev.Pair(time.Minute)
+	_, uri := pairCode(master.dev)
 	m, err = hlclient.Join(home, uri, "box", "server", node, "")
 	if err != nil {
 		t.Fatal(err)

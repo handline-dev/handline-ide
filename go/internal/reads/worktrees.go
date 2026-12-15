@@ -191,41 +191,6 @@ func changed(path string) ([]any, int) {
 	return rows, total
 }
 
-// StatusLabelPrefix starts the meta name a worktree's status label is kept under: the prefix, then the worktree's real path.
-const StatusLabelPrefix = "worktree_status:"
-
-// LabelKey is the meta name of the label of the worktree at path, and whether an agent works there; false is not a worktree to label.
-func (e *Env) LabelKey(path string) (string, bool, error) {
-	kn, err := e.knownWorktrees()
-	if err != nil {
-		return "", false, err
-	}
-	root := realpath(path)
-	_, ok := kn.who[root]
-	return StatusLabelPrefix + root, ok, nil
-}
-
-// labels is the status labels people set, by worktree path.
-func (e *Env) labels() (map[string]string, error) {
-	rows, err := e.DB.Query("SELECT name, value FROM meta WHERE name LIKE ?", StatusLabelPrefix+"%")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]string{}
-	for rows.Next() {
-		var name string
-		var value sql.NullString
-		if err := rows.Scan(&name, &value); err != nil {
-			return nil, err
-		}
-		if value.String != "" {
-			out[strings.TrimPrefix(name, StatusLabelPrefix)] = value.String
-		}
-	}
-	return out, rows.Err()
-}
-
 // facts are what every worktree carries besides its changed files: the branch it merges into, its commits not on it, its changed and
 // untracked files and the size housekeeping last measured (nil until it has). The pull request is set later, by attachPRs.
 func (e *Env) facts(path string, files int) (map[string]any, error) {
@@ -240,7 +205,7 @@ func (e *Env) facts(path string, files int) (map[string]any, error) {
 	return map[string]any{"base": base.Branch, "commits_ahead": ahead, "files_changed": files, "size_bytes": size, "pr": nil}, nil
 }
 
-func (e *Env) worktree(path, owner string, labels map[string]string) (map[string]any, error) {
+func (e *Env) worktree(path, owner string) (map[string]any, error) {
 	ok, branch := git(path, "rev-parse", "--abbrev-ref", "HEAD")
 	ch, files := changed(path)
 	facts, err := e.facts(path, files)
@@ -255,9 +220,6 @@ func (e *Env) worktree(path, owner string, labels map[string]string) (map[string
 	status := "clean"
 	if len(ch) > 0 {
 		status = "dirty"
-	}
-	if label := labels[path]; label != "" { // the label a person set stands in for the daemon's own word
-		status = label
 	}
 	b := ""
 	if ok {
@@ -366,10 +328,6 @@ func (e *Env) worktreesList(_ *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	labels, err := e.labels()
-	if err != nil {
-		return nil, err
-	}
 	keys := append([]string(nil), kn.order...)
 	sort.Strings(keys)
 	out := []any{}
@@ -383,7 +341,7 @@ func (e *Env) worktreesList(_ *rpc.Conn, params map[string]any) (any, error) {
 				continue
 			}
 		}
-		wt, err := e.worktree(p, who, labels)
+		wt, err := e.worktree(p, who)
 		if err != nil {
 			return nil, err
 		}

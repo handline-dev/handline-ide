@@ -121,10 +121,7 @@ type Server struct {
 // so a port that adds one merges with the others instead of conflicting on a shared line.
 func baseCapabilities() map[string]any {
 	return map[string]any{
-		"chat":            false,
-		"review":          false,
 		"terminal_format": []any{},
-		"transcript":      false,
 	}
 }
 
@@ -192,9 +189,6 @@ func (s *Server) Register(name string, m Method) {
 	}
 	s.methods[name] = m
 }
-
-// Has is whether the method is registered.
-func (s *Server) Has(name string) bool { _, ok := s.methods[name]; return ok }
 
 // Wrap replaces a registered method's handler with wrap's; a name not registered is left alone.
 func (s *Server) Wrap(name string, wrap func(next func(*Conn, map[string]any) (any, error)) func(*Conn, map[string]any) (any, error)) {

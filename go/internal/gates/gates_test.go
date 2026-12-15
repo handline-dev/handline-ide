@@ -79,13 +79,13 @@ func gateState(t *testing.T, sdb *sql.DB) (evidence, result string, blocked int)
 	return e.String, r.String, len(bs)
 }
 
-func lastError(t *testing.T, sdb *sql.DB) string {
+func lastError(t *testing.T, sdb *sql.DB) (e string) {
 	t.Helper()
-	w, err := db.TaskWatch(sdb, 1)
-	if err != nil || w == nil {
-		t.Fatal(w, err)
+	err := sdb.QueryRow("SELECT COALESCE(watch_error, '') FROM tasks WHERE id = 1 AND watch_vendor IS NOT NULL").Scan(&e)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return w.Error
+	return e
 }
 
 // A gate opens with its vendor's evidence once the vendor answers passed or failed; the task it blocked is free and its holder is told by

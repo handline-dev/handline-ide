@@ -18,13 +18,13 @@ func TestAGateHeldAsPassedOpensAtItsDeadlineWithTheMergeItSaw(t *testing.T) {
 	r.fetchErr = errors.New("git fetch: fatal: unable to access the remote: Could not resolve host")
 	r.pass(1000)
 	r.pass(4940)
-	if e, _, _, b := r.task(2); e != "" || b != 1 || len(r.tell.done) != 0 {
+	if e, _, b := r.task(2); e != "" || b != 1 || len(r.tell.done) != 0 {
 		t.Fatalf("before the deadline: T2 %q, %d blockers, told of %v", e, b, r.tell.done)
 	}
 	r.pass(5000)
 	want := "merged " + sha + "; T2 not closed: git fetch: fatal: unable to access the remote: Could not resolve host (tried until the gate's deadline)"
-	gate, _, _, _ := r.task(1)
-	if e, _, _, b := r.task(2); e != "" || b != 0 || gate != want {
+	gate, _, _ := r.task(1)
+	if e, _, b := r.task(2); e != "" || b != 0 || gate != want {
 		t.Fatalf("at the deadline: T2 %q, %d blockers, the gate %q", e, b, gate)
 	}
 	var result string
@@ -59,7 +59,7 @@ func TestAReadThatFailsAfterTheMergeWasSeenDoesNotForgetIt(t *testing.T) {
 		t.Fatalf("after a read that failed the gate says %q", r.watchError())
 	}
 	r.pass(5000)
-	if e, _, _, _ := r.task(1); e != "merged "+sha+"; T2 not closed: git fetch: fatal: Could not resolve host (tried until the gate's deadline)" {
+	if e, _, _ := r.task(1); e != "merged "+sha+"; T2 not closed: git fetch: fatal: Could not resolve host (tried until the gate's deadline)" {
 		t.Fatalf("at the deadline the gate opened with %q", e)
 	}
 }
@@ -72,7 +72,7 @@ func TestAHeldGateWhoseTaskLeftItOpensAsPassedAndTouchesNothing(t *testing.T) {
 	r.pass(1000)
 	r.exec("DELETE FROM task_blocks WHERE task_id = 2")
 	r.pass(5000)
-	if e, _, _, _ := r.task(1); e != "merged "+sha || r.comments() != "" {
+	if e, _, _ := r.task(1); e != "merged "+sha || r.comments() != "" {
 		t.Fatalf("the gate %q, comments %q", e, r.comments())
 	}
 }
@@ -84,15 +84,15 @@ func TestAFetchThatFailsStillClosesFromACloneThatHoldsTheMerge(t *testing.T) {
 	sha := r.merge("main")
 	r.fetchErr = errors.New("git fetch timed out after 1m0s")
 	r.pass(1000)
-	if e, _, _, _ := r.task(2); e != "" || !strings.HasSuffix(r.watchError(), "; not closing T2 yet: git fetch timed out after 1m0s") {
+	if e, _, _ := r.task(2); e != "" || !strings.HasSuffix(r.watchError(), "; not closing T2 yet: git fetch timed out after 1m0s") {
 		t.Fatalf("the clone has no merge yet: T2 %q, the gate says %q", e, r.watchError())
 	}
 	gitAt(t, r.repo, "fetch", "-q", "origin", "main")
 	r.pass(1060)
-	if e, via, by, _ := r.task(2); e != sha || via != "sha" || by != r.bob {
-		t.Fatalf("T2 done %q via %q by %q, want the merge commit by its holder", e, via, by)
+	if e, by, _ := r.task(2); e != sha || by != r.bob {
+		t.Fatalf("T2 done %q by %q, want the merge commit by its holder", e, by)
 	}
-	if e, _, _, _ := r.task(1); e != "merged "+sha || r.watchError() != "" {
+	if e, _, _ := r.task(1); e != "merged "+sha || r.watchError() != "" {
 		t.Fatalf("the gate: %q, still saying %q", e, r.watchError())
 	}
 }

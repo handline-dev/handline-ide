@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -70,13 +69,6 @@ func (s *Store) Get(namespace, name string) (string, bool) {
 		return "", false
 	}
 	return string(b), true
-}
-
-// IsOff is whether the founder recorded off. A store that cannot be read or holds no entry is not off: a gate that reads it
-// stays on, so a sandbox can never switch one off by hiding the store.
-func (s *Store) IsOff(namespace, name string) bool {
-	v, ok := s.Get(namespace, name)
-	return ok && v == "off"
 }
 
 // InAgentSession is whether $HANDLINE_AGENT names an agent: anyone but the founder's own human.
@@ -155,32 +147,4 @@ func (s *Store) Delete(namespace, name string) error {
 		return err
 	}
 	return nil
-}
-
-// Exposure is what makes this store no lock at all, for hl doctor: it sits inside a folder the agents write, or something
-// other than its owner can write to it.
-func (s *Store) Exposure(home string) []string {
-	var out []string
-	here, err := filepath.EvalSymlinks(s.Root)
-	if err != nil {
-		here = s.Root
-	}
-	liveHome, err := filepath.EvalSymlinks(home)
-	if err != nil {
-		liveHome = home
-	}
-	if here == liveHome || strings.HasPrefix(here, liveHome+string(filepath.Separator)) {
-		out = append(out, fmt.Sprintf("%s is inside %s, which every agent can write", here, liveHome))
-	}
-	node := here
-	for {
-		if _, err := os.Stat(node); err == nil || filepath.Dir(node) == node {
-			break
-		}
-		node = filepath.Dir(node)
-	}
-	if st, err := os.Stat(node); err == nil && st.Mode().Perm()&0o022 != 0 {
-		out = append(out, fmt.Sprintf("%s can be written by its group or others", node))
-	}
-	return out
 }

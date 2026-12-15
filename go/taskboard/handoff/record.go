@@ -37,9 +37,7 @@ type Env struct {
 	// AgentSession is the session id and transcript path the agent's own status snapshot names for an account (usage/status
 	// read_for_agent); "" for what it does not know.
 	AgentSession func(agent, account string) (session, transcript string)
-	// MemoryLine is one line for the agent's next session when its memory needs tending, "" when it does not (team/memory).
-	MemoryLine func(agent string) string
-	Now        func() time.Time
+	Now          func() time.Time
 	// Note is what asking for and reading the agent's own note needs.
 	Note NoteEnv
 	// Fetch brings the agent's files here from the runner its session is on, before its note is read; nil when every session runs here.
@@ -61,10 +59,6 @@ const (
 
 // statusLines is enough to see what is in flight; the rest is `git status` away.
 const statusLines = 20
-
-// ProgressMax: the note is the agent's own words about what is done and what is left; the handoff is typed into a fresh session, so
-// it has to stay short.
-const ProgressMax = 1500
 
 func gitOut(worktree string, args ...string) (string, bool) {
 	r := gitrun.Run(worktree, args...)
@@ -102,38 +96,6 @@ func (e *Env) RequestLine(agent string) (string, error) {
 
 func progressKey(requestID int64) string { return fmt.Sprintf("progress:%d", requestID) }
 func taskProgressKey(tid int64) string   { return fmt.Sprintf("progress-task:%d", tid) }
-
-// SetProgress keeps note as the progress on the agent's delivered request (its effective head: the one it was actually told, not a
-// blocked true head it never saw), replacing the last one. With no request in progress it is kept on the task the agent holds, or
-// on the agent when it holds none, so a deferred agent can still leave a handoff note. An empty note clears it. ok is false, with
-// the reason in msg, for a note too long.
-func (e *Env) SetProgress(agent, note string) (ok bool, msg string, err error) {
-	head, err := e.EffectiveHead(e.DB, agent)
-	if err != nil {
-		return false, "", err
-	}
-	note = textsafe.Strip(textsafe.Text(note))
-	if n := len([]rune(note)); n > ProgressMax {
-		return false, fmt.Sprintf("%d characters; the handoff carries at most %d - keep what is done and what is left", n, ProgressMax), nil
-	}
-	if !delivered(head) {
-		tid, has, err := db.CurrentTask(e.DB, agent)
-		if err != nil {
-			return false, "", err
-		}
-		if has {
-			return true, fmt.Sprintf("T%d (no request in progress)", tid), db.SetMeta(e.DB, taskProgressKey(tid), note)
-		}
-		return true, "you (no request in progress)", db.SetMeta(e.DB, db.AgentProgressKey(agent), note)
-	}
-	return true, head.Name(e.DB), db.SetMeta(e.DB, progressKey(head.ID), note)
-}
-
-// ProgressOf is the progress note kept on this request, whether or not it is the head; "" for none.
-func (e *Env) ProgressOf(requestID int64) (string, error) {
-	v, _, err := db.Meta(e.DB, progressKey(requestID))
-	return v, err
-}
 
 // GetProgress is the note kept on the agent's effective head, or on the current task, else on the agent, when it has no request in
 // progress; "" for none.
@@ -409,11 +371,6 @@ func (e *Env) Capture(agent, closedSession string) (string, []string, error) {
 		return "", nil, err
 	}
 	lines = append(lines, progress...)
-	if e.MemoryLine != nil {
-		if note := e.MemoryLine(agent); note != "" {
-			lines = append(lines, note)
-		}
-	}
 	account, err := team.CurrentAccount(e.DB, agent)
 	if err != nil {
 		return "", nil, err

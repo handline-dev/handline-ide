@@ -27,25 +27,6 @@ func TestWallReasonCoversALimitAndAMovableParkOnly(t *testing.T) {
 	}
 }
 
-func TestADialogStandingLongEnoughStallsTheAgent(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	if r.stalledOnDialog(r.DB, r.k(("bob")), "a trust dialog") {
-		t.Fatal("stalled with no dialog standing")
-	}
-	db.SetCursor(r.DB, "dialog_since:"+r.k("bob"), r.clock-100)
-	if r.stalledOnDialog(r.DB, r.k(("bob")), "a trust dialog") {
-		t.Fatal("stalled too soon")
-	}
-	r.clock += 600
-	if !r.stalledOnDialog(r.DB, r.k(("bob")), "a trust dialog") {
-		t.Fatal("not stalled")
-	}
-	if s, _ := db.GetAgentState(r.DB, r.k(("bob"))); s.State != "STALLED" || s.Detail.String != "cannot get past a dialog: a trust dialog" {
-		t.Fatalf("%+v", s)
-	}
-}
-
 func TestPastDialogKeepsWhenThisDialogFirstProvedUnpassable(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
@@ -76,7 +57,6 @@ func TestPastDialogKeepsWhenThisDialogFirstProvedUnpassable(t *testing.T) {
 type stubDialogs struct{ why, title string }
 
 func (s stubDialogs) PastDialog(db.Q, string, bool) (string, string) { return s.why, s.title }
-func (stubDialogs) DecisionAfterS() int64                            { return 600 }
 
 func TestSessionPresenceNeedsAWitnessAndWaitsAreBounded(t *testing.T) {
 	r := newRig(t)
@@ -101,19 +81,5 @@ func TestSessionPresenceNeedsAWitnessAndWaitsAreBounded(t *testing.T) {
 	}
 	if r.WaitForSession(r.k("alice"), 1, "") {
 		t.Fatal("alice has no session")
-	}
-	// NoteSeen: a fresh sweep reading wins over a new table read
-	r.Observer = fakeObserver{map[string]bool{r.k(("bob")): false}}
-	r.NoteSeen(map[string]Seen{r.k(("bob")): {SessionSeen: true, HasPID: true, SessionPID: 7}})
-	if yes, known := r.TableListsSession(r.k("bob")); !yes || !known {
-		t.Fatal("ignored the sweep's reading")
-	}
-	r.NoteSeen(map[string]Seen{r.k(("bob")): {SessionSeen: false}})
-	if _, known := r.TableListsSession(r.k("bob")); known {
-		t.Fatal("an unreadable table is known")
-	}
-	r.clock += SeenFreshS + 1
-	if yes, known := r.TableListsSession(r.k("bob")); yes || !known {
-		t.Fatal("a stale sweep reading was kept")
 	}
 }

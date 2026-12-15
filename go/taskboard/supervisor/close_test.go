@@ -90,20 +90,11 @@ func TestCancelOfAnotherPersonsUndeliveredRequestIsTheirWithdrawal(t *testing.T)
 	}
 }
 
-// A link only allows a message: the founder's request carries no response kind, and its close wakes nobody.
-func TestTheFoundersRequestCarriesNoResponseAndItsCloseWakesNobody(t *testing.T) {
+func TestTheCloseOfTheFoundersRequestWakesNobody(t *testing.T) {
 	r := newRig(t)
 	rid := r.ask("human", r.k("bob"), "do x", "")
-	var unset bool
-	r.DB.QueryRow("SELECT relation IS NULL AND response IS NULL FROM requests WHERE id = ?", rid).Scan(&unset)
-	if !unset {
-		t.Fatal("relation and response are written NULL")
-	}
 	if ok, msg, err := r.Resolve(r.DB, ResolveIn{RID: rid, Verdict: "done"}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, msg, err)
-	}
-	if len(r.eval.calls) != 0 {
-		t.Fatalf("%v", r.eval.calls)
 	}
 }
 
@@ -129,45 +120,11 @@ func TestResolveRefusesToOverwriteAnAnswerAndWakesNobody(t *testing.T) {
 	if !ok || !strings.HasPrefix(r.ids(msg), "request #1 -> done") {
 		t.Fatalf("%v %q", ok, msg)
 	}
-	if len(r.eval.calls) != 0 {
-		t.Fatalf("%v", r.eval.calls)
-	}
 	if ok, msg, _ := r.Resolve(r.DB, ResolveIn{RID: rid, Verdict: "no"}); ok || r.ids(msg) != "#1 is already landed - nothing to resolve" {
 		t.Fatalf("%v %q", ok, msg)
 	}
 	if ok, msg, _ := r.Resolve(r.DB, ResolveIn{RID: 99}); ok || r.named(msg) != "request 99 does not exist" {
 		t.Fatal(msg)
-	}
-	// not while the asker still has another async ask out
-	a := r.ask("alice", r.k("bob"), "q1", "ask")
-	r.ask("alice", r.k("bob"), "q2", "ask")
-	r.eval.calls = nil
-	r.Resolve(r.DB, ResolveIn{RID: a, Verdict: "ok"})
-	if len(r.eval.calls) != 0 {
-		t.Fatalf("the asker is queued with another ask outstanding: %v", r.eval.calls)
-	}
-}
-
-func TestResolveOpensTasksInTheSameWriteAndNamesThem(t *testing.T) {
-	r := newRig(t)
-	rid := r.ask("alice", r.k("bob"), "plan?", "ask")
-	tx, err := r.DB.Begin()
-	r.must(err)
-	res, ok, msg, err := r.ResolveWrite(tx, ResolveIn{RID: rid, Verdict: "do it",
-		OpenTasks: func(q db.Q) ([]int64, error) {
-			a, _ := db.NewTask(q, "step", r.k("bob"), r.k("bob"), 0, db.DefaultPriority, "", 0, "")
-			return []int64{a}, nil
-		}})
-	r.must(err)
-	if !ok {
-		t.Fatal(msg)
-	}
-	r.must(tx.Commit())
-	if res.Verdict != "do it\n\nOpened as task(s): T1" {
-		t.Fatalf("%q", res.Verdict)
-	}
-	if row, _ := db.GetRequest(r.DB, rid); row.Reason.String != res.Verdict {
-		t.Fatalf("%q", row.Reason.String)
 	}
 }
 
@@ -186,41 +143,7 @@ func TestResolveRefusedLeavesNothingWhenItLostTheRace(t *testing.T) {
 	}
 }
 
-func TestRetireWriteClosesAHeldRequestAndLeavesItsDecisionTaskOpen(t *testing.T) {
-	r := newRig(t)
-	r.agentUp("alice")
-	card := r.ask("alice", r.k("human"), "decide", "")
-	tid, _ := db.TaskOfCard(r.DB, card)
-	if tid == 0 {
-		t.Fatal("no decision task")
-	}
-	plan, ok, why, err := r.RetireWrite(r.DB, card, "released")
-	r.must(err)
-	if !ok {
-		t.Fatal(why)
-	}
-	if task, _ := db.GetTask(r.DB, tid); task.Ended() {
-		t.Fatal("a release settled the task")
-	}
-	if _, err := r.RetireTell(r.DB, plan); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, why, _ := r.RetireWrite(r.DB, card, "again"); ok || r.ids(why) != "#1 is already withdrawn - nothing to retire" {
-		t.Fatalf("%v %q", ok, why)
-	}
-}
-
 // A name no agent directory backs has no state to queue: the write made `hl ps` list it as an agent.
-func TestResolveQueuesNoStateRowForARequesterThatIsNoAgent(t *testing.T) {
-	r := newRig(t)
-	rid := r.ask("ghost", r.k("bob"), "q", "ask")
-	_, _, err := r.Resolve(r.DB, ResolveIn{RID: rid, Verdict: "yes"})
-	r.must(err)
-	if len(r.eval.calls) != 0 {
-		t.Fatalf("a requester no agent has was queued: %v", r.eval.calls)
-	}
-}
-
 // 10-20 00:45: asked for its handoff note, an agent is told nothing more; what arrives waits for the session that follows.
 func TestNothingIsTypedAtASessionWritingItsHandoffNote(t *testing.T) {
 	r := newRig(t)
@@ -233,9 +156,6 @@ func TestNothingIsTypedAtASessionWritingItsHandoffNote(t *testing.T) {
 	r.task("bob", r.k("alice"), "a task")
 	if sent, _ := r.DeliverQueued(r.DB, r.k("bob")); sent {
 		t.Fatal("the queue was told")
-	}
-	if ok, msg, _ := r.SendMessage(r.DB, r.k("bob"), "a bare line"); !ok || strings.Contains(r.named(msg), "sent") {
-		t.Fatalf("a pending line: %v %q", ok, msg)
 	}
 	if last := r.term.last(); last != "" {
 		t.Fatalf("typed: %q", last)

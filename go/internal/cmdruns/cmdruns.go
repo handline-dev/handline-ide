@@ -135,9 +135,6 @@ func read(q db.Q, from string) ([]Run, error) {
 // All is every kept run.
 func All(q db.Q) ([]Run, error) { return read(q, prefix) }
 
-// Of is the runs of message id, oldest start first.
-func Of(q db.Q, id int64) ([]Run, error) { return OfBlocks(q, Block{Message: id}) }
-
 // OfMessages is Of for each of messages ids that has runs, in one statement: every kept run is read by the key's index (few are kept,
 // and only for keep), where a LIKE per message scans the table.
 func OfMessages(q db.Q, ids []int64) (map[int64][]Run, error) {

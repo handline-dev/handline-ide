@@ -221,7 +221,7 @@ func TestAHoldOutlivesItsProcesses(t *testing.T) {
 	m.Take(nil, Web, "a", true, 0, long)
 	m.Check([]procload.Proc{{PID: 9, Agent: "a", Cmd: "chrome"}})
 	m.Check(nil) // between two commands
-	if !m.Holds("a", Web) || m.Holds("a", Sim) || m.Holds("b", Web) {
+	if !holds(m, "a", Web) || holds(m, "a", Sim) || holds(m, "b", Web) {
 		t.Fatal("a hold ended with its processes")
 	}
 }
@@ -405,4 +405,11 @@ func TestTheLineForgetsALeaseThatEndedOverAnHourAgo(t *testing.T) {
 	if q := pool(m, Web).Queue; len(q) != 2 || q[0].Agent != "a2" || q[1].Agent != "b1" {
 		t.Fatalf("queue: %+v", q)
 	}
+}
+
+// holds is whether agent holds a lease of kind taken with --hold.
+func holds(m *Manager, agent, kind string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.ContainsFunc(m.held, func(l *Lease) bool { return l.Agent == agent && l.Kind == kind && l.Hold })
 }

@@ -155,7 +155,7 @@ func (e *Env) heldRequests(whose string) ([]any, error) {
 	out := []any{}
 	var b *board // read at the first request that waits
 	for _, r := range rows {
-		if r.Kind.String == "say" || r.EdgeOK.Int64 == 0 {
+		if r.Kind.String == "say" {
 			continue
 		}
 		if waits, err := db.HeadTaskBlocked(e.DB, whose, r); err != nil || !waits {

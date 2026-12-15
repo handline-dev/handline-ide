@@ -2352,13 +2352,6 @@
    "Capabilities": {
     "type": "object",
     "properties": {
-     "chat": {
-      "type": "boolean"
-     },
-     "review": {
-      "type": "boolean",
-      "description": "Worktree review beyond worktree.diff; false in v1, the UI hides the Review tab."
-     },
      "terminal_format": {
       "type": "array",
       "items": {
@@ -2380,14 +2373,6 @@
        }
       },
       "description": "Each terminal host the daemon has and the formats it serves there, e.g. {tmux: [text, bytes]}. Absent: text on the one host it has."
-     },
-     "transcript": {
-      "type": "boolean",
-      "description": "chat.send takes parent_item, a reply to one chat.transcript item. Absent means false."
-     },
-     "founder_typed": {
-      "type": "boolean",
-      "description": "The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false."
      },
      "patches": {
       "type": "boolean",

@@ -4,11 +4,9 @@ import (
 	"crypto/sha1"
 	"encoding/binary"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/delivery"
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 )
@@ -16,30 +14,15 @@ import (
 // Seeing and typing at an agent's session.
 
 const (
-	// SeenFreshS is how old the sweep's reading may be before a send looks again. A tick is 2s, so anything older came from another tick.
-	SeenFreshS = 10
 	// DrawnFreshS is how long one screen read's answer holds.
 	DrawnFreshS = 5
 	// ExitDialogWaitS is how long after typing /exit to look for the dialog it may raise.
 	ExitDialogWaitS = 6
 	EndPollS        = 1
-	// DialogStall begins the detail of an agent stalled on a dialog Handline cannot get past.
-	DialogStall = "cannot get past a dialog"
 )
 
 // TableListsSession is what the process table says: yes if it lists a session for the agent, no if not; known false when it could not be read.
 func (e *Env) TableListsSession(agent string) (yes, known bool) {
-	e.init()
-	e.mu.Lock()
-	o, have := e.seen[agent]
-	fresh := have && e.nowT().Sub(e.seenAt) <= SeenFreshS*time.Second
-	e.mu.Unlock()
-	if fresh {
-		if !o.SessionSeen {
-			return false, false
-		}
-		return o.HasPID, true
-	}
 	sessions, ok := e.Observer.LiveSessions()
 	if !ok {
 		return false, false
@@ -79,9 +62,6 @@ func (e *Env) WaitSessionGone(agent string) bool {
 	for {
 		sessions, ok := e.Observer.LiveSessions()
 		if ok && !sessions[agent] {
-			e.mu.Lock()
-			delete(e.seen, agent)
-			e.mu.Unlock()
 			return true
 		}
 		if !e.nowT().Before(deadline) {
@@ -151,17 +131,6 @@ func (e *Env) pastDialog(q db.Q, agent string, onlyLimit bool) string {
 		check(db.SetCursor(q, sinceKey, e.now()))
 	}
 	return why
-}
-
-// stalledOnDialog: a dialog Handline cannot get past, standing as long as a block takes to be raised with the founder, stops the agent.
-func (e *Env) stalledOnDialog(q db.Q, agent, why string) bool {
-	since := must(db.Cursor(q, "dialog_since:"+agent))
-	if since == 0 || e.now()-since < e.Dialogs.DecisionAfterS() {
-		return false
-	}
-	check(db.SetStalled(q, agent, string(verdict.StuckSendDialog), DialogStall+": "+why, map[string]string{"why": strings.TrimRight(strings.TrimSpace(why), ".")}))
-	e.log("  %s: STALLED - %s: %s", agent, DialogStall, why)
-	return true
 }
 
 // clearOwed is when the agent was told its clear is coming, 0 when none is owed.

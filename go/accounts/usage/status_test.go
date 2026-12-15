@@ -154,7 +154,6 @@ func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
 	}
 	roOK, roWhy := st.RolledOver()
 	ifOK, ifWhy := st.IdleFloor(0)
-	shown, mark := st.ShownShort()
 	var a1 any
 	if st.Error == "" {
 		o1, w1, _ := st.assignable(1)
@@ -186,11 +185,10 @@ func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
 		"short": winOut(st.Short), "long": winOut(st.Long),
 		"short_source": st.ShortSource(), "short_trusted": ip(st.ShortTrusted()),
 		"long_source": st.LongSource(), "long_trusted": ip(st.LongTrusted()), "stale": st.Stale(),
-		"age_s": fl(st.AgeS()), "short_age_s": fl(st.ShortAgeS()), "live": st.IsLiveReading(),
+		"age_s": fl(st.AgeS()), "short_age_s": fl(st.ShortAgeS()),
 		"assignable": []any{ok, why}, "assignable_active1": a1, "takes_work": []any{twOK, twWhy},
 		"rolled_over": []any{roOK, roWhy}, "idle_floor": []any{ifOK, ifWhy}, "last_known": st.LastKnown(),
-		"shown_short": []any{ip(shown), mark}, "window_report": st.WindowReport(),
-		"short_headroom":  ip(st.ShortHeadroom()),
+		"window_report":   st.WindowReport(),
 		"trusted_ctx_pct": ip(st.TrustedCtxPct()), "trusted_ctx_used": trustedUsed, "ctx_pct": ip(st.CtxPct), "ctx_used": ctxUsed,
 		"session_id": sessionID, "model_id": modelID, "cost_usd": cost,
 		"sub_end": subEnd, "last_week_first": st.LastWeekFirst,

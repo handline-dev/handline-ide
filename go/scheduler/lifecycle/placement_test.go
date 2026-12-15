@@ -1,9 +1,6 @@
 package lifecycle
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 
@@ -193,43 +190,10 @@ func TestAWakeChoosesAndHoldsItsSlotUnderThePlacementLock(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "")
 	db.AddEvent(m.Q, "a", "Stop")
-	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
+	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if len(missed) > 0 || held {
 		t.Fatalf("%v (still held: %v)", missed, held)
-	}
-}
-
-// E5: a reading that lands between the pick's first look and its choice is the one the choice uses. alpha's status is old (idle
-// floor), so the pick asks it fresh; the fresh reading says it is full, and nothing is placed there.
-func TestAPlacementUsesTheReadingThatLandedBeforeItsChoice(t *testing.T) {
-	r := newPlaceRig(t, "alpha")
-	stale := liveAccount(10, 10, 90000)
-	stale["collected_at"] = usageNow - usage.StaleAfterS - 60
-	for _, w := range stale["windows"].([]any) {
-		w.(map[string]any)["observed_at"] = usageNow - usage.StaleAfterS - 60
-	}
-	db.SetAgentState(r.q, "run-alpha", states.Idle, 0, "") // the idle floor needs nobody mid-turn
-	writeUsage(t, r.u.Env.Home, "alpha", stale)
-	asked := 0
-	r.u.Env.Refresh = func(acct string) bool {
-		asked++
-		writeUsage(t, r.u.Env.Home, acct, liveAccount(usage.WallPct, 10, 90000))
-		return true
-	}
-	if acct, err := r.l.place(machine{}, "x", false, ""); err != nil || acct != "" {
-		t.Fatalf("placed on %q (%v): the reading that landed said full", acct, err)
-	}
-	if asked != 1 {
-		t.Fatalf("asked fresh %d times: the test does not reach the read it means to", asked)
-	}
-}
-
-func writeUsage(t *testing.T, home, acct string, raw map[string]any) {
-	t.Helper()
-	b, _ := json.Marshal(raw)
-	if err := os.WriteFile(filepath.Join(teamtest.AccountDir(t, home, acct), "status.json"), b, 0o644); err != nil {
-		t.Fatal(err)
 	}
 }

@@ -126,13 +126,6 @@ func (w at) plain(folder string) bool {
 	return !w.path(filepath.Join(folder, ".git")).Exists
 }
 
-// Take gives agent its own worktree of repo with its branch checked out: the one it holds (made again at the same path when it was
-// deleted), else the free one it used last, else a new <name>-<hex>. It never takes another agent's. why is set, and nothing taken, when
-// the branch cannot be checked out (git says why).
-func (p *Pool) Take(agent, repo string) (t Taken, why string, err error) {
-	return p.TakeFrom(agent, repo, "")
-}
-
 // TakeFrom is Take with a new folder and a new branch started from base ("" the repo's default branch). A plain folder (no git) is
 // no pool: it is taken as it is, with no branch, and base is not read.
 func (p *Pool) TakeFrom(agent, repo, base string) (t Taken, why string, err error) {

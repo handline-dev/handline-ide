@@ -18,15 +18,12 @@ import (
 
 // Roles a relay token gives a connection.
 const (
-	RoleOwner  = "owner"
-	RoleDevice = "device"
-	RoleGuest  = "guest"
+	RoleOwner = "owner"
 )
 
 // Close codes the relay ends a connection with.
 const (
-	CodeReplaced = 4000 // another connection with the same device took its place
-	CodeExpired  = 4001 // the token expired: connect again with a new one
+	CodeExpired = 4001 // the token expired: connect again with a new one
 )
 
 // pingEvery keeps the connection seen as alive by both ends; a link that hears nothing for pongWait is dead.

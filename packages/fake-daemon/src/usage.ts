@@ -88,7 +88,6 @@ function byAccount({ past, now, head }: { past: Outlook['past']; now: number; he
       at: iso(t),
       five_left: five ? leftAt(five, t, now) : null,
       week_left: leftAt(week, t, now),
-      line_left: null,
     });
     const resets = [
       ...(five ? resetsOf(five, from, now + WEEK).map((t) => ({ at: iso(t), window: '5h' as const })) : []),

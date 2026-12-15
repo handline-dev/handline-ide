@@ -14,7 +14,7 @@ const account = (over: Partial<Account> = {}): Account => ({
   future: Array.from({ length: 96 }, (_, i) => {
     const h = (i + 1) * 1.75;
     const five = h < 3 ? Math.max(0, 40 - 20 * h) : Math.max(0, 100 - 20 * ((h - 3) % 5));
-    return { at: t(h), five_left: five, week_left: h < 100 ? 50 - h / 10 : 100 - (h - 100) / 10, line_left: null };
+    return { at: t(h), five_left: five, week_left: h < 100 ? 50 - h / 10 : 100 - (h - 100) / 10 };
   }),
   resets: [
     { at: t(-2), window: '5h' },

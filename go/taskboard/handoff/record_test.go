@@ -30,50 +30,27 @@ func TestTheRequestLineNamesTheDeliveredHeadOrSaysNone(t *testing.T) {
 	}
 }
 
-func TestProgressIsKeptOnTheRequestThenTheTaskThenTheAgent(t *testing.T) {
+func TestProgressIsReadFromTheRequestThenTheTaskThenTheAgent(t *testing.T) {
 	w := newWorld(t)
 	w.agent("a", "IDLE", "", "")
-	w.heads.heads["a"] = told(9, "b", "do it")
-	ok, where, err := w.SetProgress("a", "  done: x\x1b[31m  ")
-	if !ok || err != nil || where != "msg_0000009" {
-		t.Fatalf("%v %q %v", ok, where, err)
-	}
-	if got, _ := w.GetProgress("a"); got != "done: x[31m" && got != "done: x" {
-		t.Errorf("kept %q", got)
-	}
-	if got, _ := w.ProgressOf(9); got == "" {
-		t.Error("ProgressOf misses the note on the request")
-	}
-	if ok, _, _ := w.SetProgress("a", ""); !ok {
-		t.Fatal("clearing")
-	}
-	if got, _ := w.GetProgress("a"); got != "" {
-		t.Errorf("an empty note did not clear: %q", got)
-	}
-
-	delete(w.heads.heads, "a")
-	if _, where, _ := w.SetProgress("a", "on the agent"); where != "you (no request in progress)" {
-		t.Errorf("where %q", where)
-	}
-	if got, _ := w.GetProgress("a"); got != "on the agent" {
-		t.Errorf("got %q", got)
-	}
 	w.exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 't', 'a', 'b', 1)")
+	for k, v := range map[string]string{progressKey(9): "on the request", taskProgressKey(7): "on the task", db.AgentProgressKey("a"): "on the agent"} {
+		if err := db.SetMeta(w.DB, k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(note string) {
+		t.Helper()
+		if got, err := w.GetProgress("a"); err != nil || got != note {
+			t.Errorf("got %q %v, want %q", got, err, note)
+		}
+	}
+	w.heads.heads["a"] = told(9, "b", "do it")
+	want("on the request")
+	delete(w.heads.heads, "a")
+	want("on the agent")
 	w.exec("UPDATE agent_state SET current_task = 7")
-	if _, where, _ := w.SetProgress("a", "on the task"); where != "T7 (no request in progress)" {
-		t.Errorf("where %q", where)
-	}
-	if got, _ := w.GetProgress("a"); got != "on the task" {
-		t.Errorf("got %q", got)
-	}
-
-	ok, msg, _ := w.SetProgress("a", strings.Repeat("é", ProgressMax+1))
-	if ok || msg != "1501 characters; the handoff carries at most 1500 - keep what is done and what is left" {
-		t.Errorf("too long: %v %q", ok, msg)
-	}
-	if ok, _, _ := w.SetProgress("a", strings.Repeat("é", ProgressMax)); !ok {
-		t.Error("exactly the most is refused")
-	}
+	want("on the task")
 }
 
 func TestATranscriptIsFoundByItsIdUnderTheAccountThenTheOthers(t *testing.T) {
@@ -199,9 +176,10 @@ func TestCaptureIsTheFactsAndNamesWhatItCouldNotRead(t *testing.T) {
 	repo := gitRepo(t)
 	w.agent("a", "IDLE", "alpha", "repo-id::"+repo)
 	w.heads.heads["a"] = told(4, "b", "do the thing")
-	w.SetProgress("a", "done: x\nleft: y")
+	if err := db.SetMeta(w.DB, progressKey(4), "done: x\nleft: y"); err != nil {
+		t.Fatal(err)
+	}
 	w.status["a"] = [2]string{"s1", "/t/s1.jsonl"}
-	w.MemoryLine = func(string) string { return "memory: over budget" }
 
 	text, missing, err := w.Capture("a", "")
 	if err != nil || len(missing) != 0 {
@@ -209,7 +187,7 @@ func TestCaptureIsTheFactsAndNamesWhatItCouldNotRead(t *testing.T) {
 	}
 	lines := strings.Split(text, "\n")
 	want := []string{"# handoff · a", "captured: ", "request: msg_0000004 from b - do the thing", "progress (written by the agent):", "  done: x", "  left: y",
-		"memory: over budget", "previous session: s1, recorded at /t/s1.jsonl", "Grep it for what you need - do not read it whole, it is a JSONL transcript with every tool result in it.",
+		"previous session: s1, recorded at /t/s1.jsonl", "Grep it for what you need - do not read it whole, it is a JSONL transcript with every tool result in it.",
 		"worktree: " + repo}
 	for i, wl := range want {
 		if i == 1 {

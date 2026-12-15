@@ -49,8 +49,8 @@ func TestAnOldConnectionClosesOnlyAfterTheNewTokenIsAnswered(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := New(NewMemStore())
-			code, _, _ := m.Pair(time.Minute)
-			token, d, err := m.Redeem(code, "a", c.kind, c.node, "")
+			code, _ := pair(m, time.Minute)
+			token, d, err := redeem(m, code, "a", c.kind, c.node, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -81,7 +81,7 @@ func TestAnOldConnectionClosesOnlyAfterTheNewTokenIsAnswered(t *testing.T) {
 			s := rpc.NewServer(nil, "", 0, "network", t.Logf)
 			s.Net = m
 			Register(s, m, nil)
-			code, _, _ = m.Pair(time.Minute)
+			code, _ = pair(m, time.Minute)
 			params := map[string]any{"code": code, "name": "a", "kind": c.kind, "enc_pub": "PUB", "request_id": "r"}
 			if c.node != "" {
 				params["node"] = c.node
@@ -139,7 +139,7 @@ func TestAMachineAtTheMastersOwnDoorDoesNotWaitOnTheAccountServer(t *testing.T) 
 			s := rpc.NewServer(nil, "", 0, "network", t.Logf)
 			s.Net = m
 			Register(s, m, nil)
-			code, _, _ := m.Pair(time.Minute)
+			code, _ := pair(m, time.Minute)
 			call, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "device.redeem", "params": map[string]any{
 				"code": code, "name": "a", "kind": "mac", "node": "n1", "enc_pub": "PUB", "request_id": "r"}})
 			o := &oneCall{call: call, seen: func() {}, next: func() {}}
@@ -174,7 +174,7 @@ func TestAMachineThatJoinsAgainKeepsItsNewConnections(t *testing.T) {
 	m := New(NewMemStore())
 	join := func(closeOld func(func())) string {
 		t.Helper()
-		code, _, _ := m.Pair(time.Minute)
+		code, _ := pair(m, time.Minute)
 		token, _, _, _, err := m.RedeemReplacing(Redeeming{Code: code, Name: "a", Kind: "mac", Node: "n1", CloseOld: closeOld})
 		if err != nil {
 			t.Fatal(err)

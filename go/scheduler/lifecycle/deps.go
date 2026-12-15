@@ -45,7 +45,6 @@ type Delivery interface {
 	WaitSessionGone(agent string) bool
 	WaitForSession(agent string, timeoutS int, promptFile string) bool
 	WaitingPrompt(q db.Q, agent string) (text string, owed supervisor.Owed, ok bool, err error)
-	EnforceEdges(q db.Q, agent string) (bool, error)
 	SessionPresent(agent string) (bool, error)
 	PastDialog(q db.Q, agent string) (string, error) // gets past a dialog on screen: "", else why not
 }
@@ -57,7 +56,6 @@ type HandoffPort interface {
 	// Record takes and keeps the handoff record for a session; the gaps it could not read. closedSession names the session of a
 	// closed agent, "" for the live one.
 	Record(q db.Q, agent, closedSession string) (gaps []string, err error)
-	MemoryLine(agent string) string
 	// PreviousSession is the agent's previous session and its transcript's path ("" when none).
 	PreviousSession(q db.Q, agent, account string) (session, path string)
 	RequestLine(q db.Q, agent string) string
@@ -118,9 +116,7 @@ type Launch interface {
 	// Placing holds every other placement off until the returned func is called: the choice and its wake_reserved are one step.
 	Placing() func()
 	NoRoom(agent string) string
-	// CanTake is whether agent may run on acct now: the one check a start, a wake, a move and a handoff share.
-	CanTake(agent, acct string, by Asker) Verdict
-	// CanChoose is CanTake for an account a person chose knowing it has little room: only its wall is tested.
+	// CanChoose is canTake for an account a person chose knowing it has little room: only its wall is tested.
 	CanChoose(agent, acct string) Verdict
 	// Place is the account agent goes on, the one ranking, with the accounts this attempt found failing in exclude (name -> why); the
 	// second result says why none can take it.

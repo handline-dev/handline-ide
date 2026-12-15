@@ -107,22 +107,6 @@ func TestARelaunchTypesTheLineThenItsEnterAndAsksWhetherAnythingStarted(t *testi
 	}
 }
 
-func TestWaitingForTheTrustPromptToGoGivesUpAfterFiveSeconds(t *testing.T) {
-	trust := []string{"Quick safety check: Is this a project you created or one you trust?"}
-	h := &hostBackend{live: map[string]bool{"%1": true}, screen: func(n int) []string {
-		if n >= 0 {
-			return trust
-		}
-		return composer
-	}}
-	if hostTerm(h).WaitForTrustPrompt("%1", false) {
-		t.Fatal("it never went")
-	}
-	if !hostTerm(h).WaitForTrustPrompt("%1", true) {
-		t.Fatal("it was showing")
-	}
-}
-
 // Claude Code's first-run steps as a stuck agent's terminal drew them (Claude Code 2.1.331).
 var (
 	themeStep = []string{" Let's get started.", " Choose the text style that looks best with your terminal", " To change this later, run /theme",

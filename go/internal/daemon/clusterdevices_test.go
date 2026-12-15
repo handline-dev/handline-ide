@@ -47,7 +47,7 @@ func clusterOf(t *testing.T) (d *Daemon, own, box string, app *client) {
 	if _, own, err = devices.EnsureOwn(dbpkg.DeviceStore{DB: d.db}, d.nodes.Self, "this mac", "mac", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	box = joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)["device"].(string)
 	d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", Load: runner.Load{Cores: 4, CPU: new(50.0), RAMTotal: 16 << 30, RAMFree: 4 << 30}},
 		time.Now())

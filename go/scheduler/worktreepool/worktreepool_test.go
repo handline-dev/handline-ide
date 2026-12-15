@@ -59,7 +59,7 @@ func (r *rig) git(dir string, args ...string) string {
 
 func (r *rig) take(agent string) Taken {
 	r.t.Helper()
-	got, why, err := r.pool.Take(agent, r.repo)
+	got, why, err := r.pool.TakeFrom(agent, r.repo, "")
 	if err != nil || why != "" {
 		r.t.Fatalf("take %s: %v %s", agent, err, why)
 	}
@@ -139,7 +139,7 @@ func TestTwoTakesAtOnceNeverShareAFolder(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			tk, why, err := r.pool.Take(a, r.repo)
+			tk, why, err := r.pool.TakeFrom(a, r.repo, "")
 			if err != nil || why != "" {
 				t.Errorf("%s: %v %s", a, err, why)
 			}
@@ -420,7 +420,7 @@ func TestANewFolderWhoseBranchCannotBeCheckedOutIsTakenAway(t *testing.T) {
 	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
 	r.git(r.repo, "worktree", "add", "-q", elsewhere, "ann-work")
 	r.db.Exec("INSERT INTO agent_state(agent, state, updated, branch) VALUES('ann','IDLE',1,'ann-work')")
-	if _, why, err := r.pool.Take("ann", r.repo); err != nil || why == "" {
+	if _, why, err := r.pool.TakeFrom("ann", r.repo, ""); err != nil || why == "" {
 		t.Fatalf("taken: %v %q", err, why)
 	}
 	if all, _ := List(r.db, r.repo); len(all) != 0 {

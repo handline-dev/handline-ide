@@ -99,7 +99,9 @@ func TestTheReconcilerRecordsATerminalAgentWhoseSessionEndedAsClosedWithItsSessi
 	p, _, wt := termTickRig(t)
 	bob := teamtest.Key(t, p.home, "bob")
 	d := p.db
-	dbpkg.SetResumeSession(d, bob, "22222222-2222-4222-8222-222222222222")
+	if _, err := d.Exec("UPDATE agent_state SET resume_session = '22222222-2222-4222-8222-222222222222' WHERE agent = ?", bob); err != nil {
+		t.Fatal(err)
+	}
 	tk := p.Tick(cfgOf(p), TickConfig{Terminals: true})
 	// the pane is listed and no session runs in it: the session ended without us
 	actions := []string{}

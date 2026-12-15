@@ -43,9 +43,6 @@ type On interface {
 	Running(pid int, started int64) bool
 }
 
-// Here is this machine, with running for whether a process here still runs.
-func Here(running func(int, int64) bool) On { return here{running} }
-
 type here struct{ running func(int, int64) bool }
 
 func (here) Git(dir string, limit time.Duration, args ...string) gitrun.Result {

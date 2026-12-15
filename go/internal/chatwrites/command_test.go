@@ -56,7 +56,7 @@ func TestABangMessageRunsItsCommandAndIsNeverDelivered(t *testing.T) {
 	if r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND state = 'landed' AND body = '! make test' AND delivered_at IS NULL AND typed_at IS NULL", rid) != 1 {
 		t.Fatal("kept as written and never delivered")
 	}
-	if got, _ := cmdruns.Of(r.db, rid); len(got) != 1 || got[0].State != "running" {
+	if got, _ := cmdruns.OfBlocks(r.db, cmdruns.Block{Message: rid}); len(got) != 1 || got[0].State != "running" {
 		t.Fatalf("the run is the message's: %+v", got)
 	}
 
@@ -88,7 +88,7 @@ func TestABangRunsEndRidesOnTheNextMessageOnce(t *testing.T) {
 	r.runs = runs
 	s := r.server("")
 	rid := int64(r.result(r.one(s, "chat.send", `{"agent":"alice","body":"!make","request_id":"c1"}`))["request"].(float64))
-	run, _ := cmdruns.Of(r.db, rid)
+	run, _ := cmdruns.OfBlocks(r.db, cmdruns.Block{Message: rid})
 	runs.panes = map[string]term.PaneRun{"%9": {Tag: run[0].Tag(), Dead: true, Status: 2, DeadTime: 1003}} // ended, not settled yet
 	next := int64(r.result(r.one(s, "chat.send", `{"agent":"alice","body":"why did it fail?","request_id":"c2"}`))["request"].(float64))
 	after := int64(r.result(r.one(s, "chat.send", `{"agent":"alice","body":"and now?","request_id":"c3"}`))["request"].(float64))

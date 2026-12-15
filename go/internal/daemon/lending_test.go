@@ -54,7 +54,7 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	if _, err := d.db.Exec("INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	r := joinAs(t, d, code, "box", "server", "n-box")
 	box, _ := r["result"].(map[string]any)
 	if box == nil {
@@ -110,15 +110,15 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 		t.Fatalf("after the resume: %v", got)
 	}
 
-	again, _, _ := d.dev.Pair(time.Minute)
+	again, _ := pairCode(d.dev)
 	if r := joinAs(t, d, again, "box", "server", "n-mia"); gate(r) != "already_joined" || errText(r) != "box has already joined" {
 		t.Fatalf("a machine joined as another person's: %v", r)
 	}
-	again, _, _ = d.dev.Pair(time.Minute)
+	again, _ = pairCode(d.dev)
 	if r := joinAs(t, d, again, "box", "server", d.nodes.Self); gate(r) != "already_joined" || errText(r) != "box has already joined" {
 		t.Fatalf("a machine joined as the master's own: %v", r)
 	}
-	again, _, _ = d.dev.Pair(time.Minute)
+	again, _ = pairCode(d.dev)
 	rejoined, _ := joinAs(t, d, again, "box", "server", "n-box")["result"].(map[string]any)
 	if rejoined == nil || rejoined["device"] != box["device"] || rejoined["node"] != "n-box" {
 		t.Fatalf("a machine that joined again is not its one device and node: %v", rejoined)
@@ -148,18 +148,18 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 		_ = joined.Forget(home)
 		_ = joined.ForgetBoard(home)
 	})
-	_, _, uri := d.dev.Pair(time.Minute)
-	fp := d.NetworkFingerprint()
+	_, uri := pairCode(d.dev)
+	fp := networkFingerprint(d)
 	if _, err := hlclient.Join(home, strings.Replace(uri, fp, strings.Repeat("0", len(fp)), 1), "box", "server", "n-box", ""); err == nil {
 		t.Fatal("joined a master whose certificate is not the link's")
 	}
-	_, _, uri = d.dev.Pair(time.Minute)
+	_, uri = pairCode(d.dev)
 	m, err := hlclient.Join(home, uri, "box", "server", "n-box", "hw-box")
 	if err != nil {
 		t.Fatal(err)
 	}
 	known, _ := d.dev.Know(m.Token)
-	if kept, ok := joined.Of(home); !ok || !reflect.DeepEqual(kept, m) || m.Addr != d.NetworkAddr() || !known {
+	if kept, ok := joined.Of(home); !ok || !reflect.DeepEqual(kept, m) || m.Addr != networkAddr(d) || !known {
 		t.Fatalf("%+v %v", kept, ok)
 	}
 	if v, _ := joined.BoardOf(home); v != joined.OwnBoard { // its board, set aside at the runner's start, is its own to put back
@@ -178,7 +178,7 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	if err := joined.KeepBoard(again, "db.set-aside-100.sqlite"); err != nil {
 		t.Fatal(err)
 	}
-	_, _, uri = d.dev.Pair(time.Minute)
+	_, uri = pairCode(d.dev)
 	if m2, err := hlclient.Join(again, uri, "box", "server", "n-new", "hw-box"); err != nil || m2.Device != m.Device || joined.NodeIDOf(again) != "n-box" {
 		t.Fatalf("joined again: %+v %v, node %q", m2, err, joined.NodeIDOf(again))
 	}
@@ -191,7 +191,7 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 // load and battery are null before a heartbeat. The battery switch is a setting.
 func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	d := startNet(t)
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
 	c := helloAs(t, d, box["token"].(string))
 	dev := box["device"].(string)
@@ -265,7 +265,7 @@ func TestSwitchingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
 	c := helloAs(t, d, box["token"].(string))
 	for i := 0; i < 2; i++ { // the client sends every topic it follows in each subscribe

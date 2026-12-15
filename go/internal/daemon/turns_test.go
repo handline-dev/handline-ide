@@ -131,7 +131,7 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 // A person's for_you event reaches that person's connection only: Kim gets hers, the founder's device does not.
 func TestAPersonsEventReachesOnlyTheirConnections(t *testing.T) {
 	d := startNet(t)
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	kimKey, code := member(t, d, "Kim")
 	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))
@@ -254,7 +254,7 @@ func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
 // and waits on her, where the founder gets 1 unread and no wait on them.
 func TestATasksEventCarriesEachPersonsOwnUnreadCountAndTurn(t *testing.T) {
 	d := startNet(t)
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	kimKey, code := member(t, d, "Kim")
 	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))

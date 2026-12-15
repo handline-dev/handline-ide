@@ -2,7 +2,6 @@ package term
 
 import (
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -49,31 +48,6 @@ func ComposerText(tail []string) (string, bool) {
 	}
 	rows[0] = strings.TrimLeft(rows[0], "❯")
 	return strings.Join(strings.Fields(strings.Join(rows, "")), ""), true
-}
-
-// A scrolled box shows only part of a long text; less than this of it is not told from a person's draft.
-const ownPart = 20
-
-var pastedRE = regexp.MustCompile(`^\[Pastedtext#\d+\+(\d+)lines\]$`)
-
-// IsTextTyped is whether the composer's content is the text the daemon typed: equal ignoring whitespace, a stretch of it (what
-// a scrolled box shows, never longer than the text), or the placeholder a multi-line paste collapses to. Anything else, a person's
-// draft or words of theirs typed after ours, is not the daemon's to send.
-func IsTextTyped(box, typed string) bool {
-	want := strings.Join(strings.Fields(typed), "")
-	if box == "" || want == "" {
-		return false
-	}
-	if box == want || (len([]rune(box)) >= ownPart && strings.Contains(want, box)) {
-		return true
-	}
-	m := pastedRE.FindStringSubmatch(box)
-	if m == nil || !strings.Contains(typed, "\n") {
-		return false
-	}
-	n, _ := strconv.Atoi(m[1])
-	c := strings.Count(typed, "\n")
-	return n == c || n == c+1
 }
 
 // What claude prints as it exits, and what a shell shows after it: the old composer stays drawn above both, so a screen with a

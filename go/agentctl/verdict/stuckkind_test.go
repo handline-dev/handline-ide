@@ -11,7 +11,6 @@ func TestStuckKindParsesStoredWordsAndFoldsWhoAnswers(t *testing.T) {
 		{"", StuckNone, false},
 		{"trust", StuckTrust, true},
 		{"dialog", StuckDialog, true},
-		{"send_dialog", StuckSendDialog, true},
 		{"start", StuckStart, false},
 		{"wake", StuckWake, false},
 		{"login", StuckLogin, false},

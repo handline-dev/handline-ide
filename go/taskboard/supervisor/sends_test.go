@@ -77,31 +77,6 @@ func TestPushVerbsCheckTheirTargetsAndHandOver(t *testing.T) {
 	}
 }
 
-func TestNotifyCancelledVerbOnlyForADeliveredRequestClosedUnderIt(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	rid := r.ask(r.k("alice"), r.k(("bob")), "job", "ask")
-	if ok, msg, _ := r.NotifyCancelledVerb(r.DB, rid); ok || r.ids(msg) != "#1 was not cancelled after it was delivered" {
-		t.Fatal(msg)
-	}
-	if ok, msg, _ := r.NotifyCancelledVerb(r.DB, 99); ok || r.named(msg) != "no such message" {
-		t.Fatal(msg)
-	}
-	r.TellNow(r.DB, rid)
-	after := &After{}
-	plan, ok, _, err := r.CancelWrite(r.DB, "p1", after, rid, nil, nil)
-	r.must(err)
-	if !ok {
-		t.Fatal("not cancelled")
-	}
-	r.term.typed = nil
-	ok, msg, _ := r.NotifyCancelledVerb(r.DB, rid)
-	if !ok || msg != Handed || !strings.Contains(r.term.last(), "#1 from alice/lead was cancelled: withdrawn by the founder") {
-		t.Fatalf("%v %q %q", ok, msg, r.term.typed)
-	}
-	_ = plan
-}
-
 func TestASayToTheFounderThatNamesAMessageIsRefusedAndAsksForWords(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))

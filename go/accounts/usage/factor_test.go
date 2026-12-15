@@ -104,7 +104,7 @@ func TestRefreshFactorsPricesTheCallsOfEachStretch(t *testing.T) {
 	for i, pct := range []int{10, 13, 16} {
 		at := clock - 600 + int64(i)*300
 		b, _ := json.Marshal([]map[string]any{{"minutes": 300, "used_percent": pct, "resets_at": clock + 3600, "observed_at": at}})
-		if _, err := q.Exec("INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('a', ?, 1, ?)", at, string(b)); err != nil {
+		if _, err := q.Exec("INSERT INTO usage_samples(account, ts, windows) VALUES('a', ?, ?)", at, string(b)); err != nil {
 			t.Fatal(err)
 		}
 	}

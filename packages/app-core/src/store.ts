@@ -1,14 +1,8 @@
 // What the apps keep of the daemon outside the query cache (`@handline/app-data`): the connection, who the caller is and what it may call, the
-// error line, what happened to each agent while this page watched, and the one open agent page (phone). Screens subscribe to it.
+// error line, and the one open agent page (phone). Screens subscribe to it.
 import type { DaemonClient } from '@handline/client';
 import { RpcError, type ConnectionState, type Event as WireEvent, type TerminalView } from '@handline/client';
 
-export interface Note {
-  at: string;
-  kind: string;
-  text: string;
-  actor: string | null;
-}
 export type PageTab = 'chat' | 'terminal';
 /** The agent a one-page app has open: which tab shows, and its attached terminal, null for a structured agent, which has none (its row and detail are `useAgentDetail(agent)`). */
 export interface Page {
@@ -39,7 +33,6 @@ export interface StoreNotice {
 
 export class Store {
   client: DaemonClient;
-  notes = new Map<string, Note[]>(); // what happened to each agent while this page watched
   conn: ConnectionState = 'connecting';
   /** The last try to reach the daemon failed and another is coming: a screen with one connection bar says so there instead of raising a notice. */
   unreachable = false;
@@ -139,12 +132,6 @@ export class Store {
     if (e.type === 'agent.removed' && e.agent && this.page?.agent === e.agent) {
       this.tell({ level: 'fail', text: 'This agent was removed' });
       void this.closeAgent();
-    }
-    if (e.agent && e.type === 'agent.control') {
-      const d = e.data as { at: string; kind: string; text: string; actor: { name: string } | null };
-      const list = this.notes.get(e.agent) ?? [];
-      list.push({ at: d.at, kind: d.kind, text: d.text, actor: d.actor?.name ?? null });
-      this.notes.set(e.agent, list.slice(-200));
     }
     this.emit();
   }

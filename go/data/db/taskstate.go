@@ -27,10 +27,10 @@ func SinceRelease(task string) string {
 		"json_extract(r.payload, '$.task_id') = " + task + "), 0)"
 }
 
-// Begun is whether the task was begun by task_begin or task_self_start, and not released since.
+// Begun is whether the task was begun by task_begin and not released since.
 func Begun(q Q, tid int64) (bool, error) {
 	var one int
-	err := q.QueryRow("SELECT 1 FROM events WHERE kind IN ('task_begin', 'task_self_start') AND "+eventTask+" = ?"+SinceRelease("?")+" LIMIT 1", tid, tid).Scan(&one)
+	err := q.QueryRow("SELECT 1 FROM events WHERE kind = 'task_begin' AND "+eventTask+" = ?"+SinceRelease("?")+" LIMIT 1", tid, tid).Scan(&one)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -44,14 +44,14 @@ func InHand(q Q, agent string, tid int64) (bool, error) {
 	err := q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests tr JOIN requests r ON r.id = tr.request_id WHERE tr.task_id = ?1 AND r.target = ?2 "+
 		"AND r.kind = 'task' AND r.delivered_at IS NOT NULL AND r.delivered_at >= COALESCE((SELECT MAX(x.ts) FROM events x WHERE x.kind = 'release_task' "+
 		"AND json_valid(x.payload) AND json_extract(x.payload, '$.task_id') = ?1), 0)) + "+
-		"(SELECT COUNT(*) FROM events WHERE kind IN ('task_start', 'task_begin', 'task_self_start') AND "+eventTask+" = ?1"+SinceRelease("?1")+")", tid, agent).Scan(&n)
+		"(SELECT COUNT(*) FROM events WHERE kind IN ('task_start', 'task_begin') AND "+eventTask+" = ?1"+SinceRelease("?1")+")", tid, agent).Scan(&n)
 	return n > 0, err
 }
 
 // sessionTaskKinds are the events an agent writes under its own key that name a task it worked: filed, started, commented, turned, readied,
 // blocked, edited, handed a seat or marked done. The ones the daemon writes under the owner's key (task_unblocked, released_at_done,
 // task_end_told) are not among them.
-const sessionTaskKinds = "'task_new', 'task_request', 'task_start', 'task_begin', 'task_self_start', 'comment_add', 'task_turn_push', 'task_turn_ask', 'task_ready', " +
+const sessionTaskKinds = "'task_new', 'task_request', 'task_start', 'task_begin', 'comment_add', 'task_turn_push', 'task_turn_ask', 'task_ready', " +
 	"'block_task', 'edit_task', 'agent.hired', 'mark_task_done'"
 
 // SessionTies is what ties task tid to agent's session, which began at since and closed task prev last (0: none). ours: agent worked
@@ -278,7 +278,7 @@ func NewestRequest(q Q) (int64, error) {
 }
 
 // resetEvents are the events after which a task's earlier answers no longer mean it was handled.
-var resetEvents = []string{"reopen_task", "unblock_task", "task_unblocked", "queue_task", "reject_task"}
+var resetEvents = []string{"reopen_task", "unblock_task", "task_unblocked", "queue_task"}
 
 // WaitingTask is a task that could become current and its own queued request, nil when it was never delivered.
 type WaitingTask struct {

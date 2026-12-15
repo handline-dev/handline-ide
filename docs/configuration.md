@@ -131,7 +131,7 @@ a stall, a settled proposal, a sub-task's done, or a finish that lands on its ow
 
 ## Review
 
-With `review_flow` on, a finished task that serves the founder is Ready for their look.
+A finished task that serves the founder is Ready for their look.
 
 A finish handed to the land_by agent whose change has screen work waits for an OK,
 whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and

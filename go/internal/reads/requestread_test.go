@@ -41,8 +41,8 @@ func TestRequestReadIsTheRequestAsHlReadPrintsIt(t *testing.T) {
 	long := "which of the two branches should land first, the one with the fix or the other"
 	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 'aaaaaaaaaaa1', 10, 'bob', 'amy', ?, 'landed', 'ask', 1)", "\n"+long)
 	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 'aaaaaaaaaaa2', 20, 'bob', 'amy', ?, 'landed', NULL, 1)", long+"\r\nand why")
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, parent_id, relation, response, chain_depth) "+
-		"VALUES(3, 'aaaaaaaaaaa3', 30, 'amy', 'bob', 'the first', 'landed', 'say', 1, 2, 'peer', 'async', 2)")
+	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, parent_id, chain_depth) "+
+		"VALUES(3, 'aaaaaaaaaaa3', 30, 'amy', 'bob', 'the first', 'landed', 'say', 1, 2, 2)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(60, 'bob', 'request_reason', '{"request_id": 3, "reason": "done as asked"}')`)
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(4, 40, 'amy', 'bob', 'orphan', 'queued', 'say', 1, 99)")
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(5, 50, 'amy', 'bob', 'x', 'queued', 'say', 1, 1)")

@@ -171,7 +171,7 @@ def seed_files(home: Path, con: sqlite3.Connection) -> None:
 
 def seed_open_question(con: sqlite3.Connection, agent: str) -> None:
     """One open question from the agent to the person, for chat_parent.json."""
-    con.execute("INSERT INTO requests(ts, requester, target, body, response, kind, state) VALUES(?, ?, 'human', 'which one?', 'async', 'ask', 'delivered')",
+    con.execute("INSERT INTO requests(ts, requester, target, body, kind, state) VALUES(?, ?, 'human', 'which one?', 'ask', 'delivered')",
                 (int(time.time()), agent))
 
 
@@ -292,8 +292,8 @@ def seed_tool_items(con: sqlite3.Connection, agent: str) -> None:
             events.append(("tool_result", {"tool_result": {"tool_use_id": f"u{i}", "ok": True, **result}}))
         for kind, body in events:
             seq += 1
-            con.execute("INSERT OR REPLACE INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES(?,?,?,?,?,?,?,?)",
-                        (agent, seq, "seed", None, now, kind, None, json.dumps(body)))
+            con.execute("INSERT OR REPLACE INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?)",
+                        (agent, seq, now, kind, None, json.dumps(body)))
 
 
 def seed_typing_gates(home: Path, con: sqlite3.Connection) -> dict[str, str]:

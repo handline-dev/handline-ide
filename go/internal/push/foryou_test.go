@@ -155,7 +155,7 @@ func TestANoteGoesToItsPersonsDevicesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range []struct{ id, person, token string }{{"founder", "", "aaa"}, {"kim", "p2", "kkk"}} {
-		if err := store.Add(devices.Device{ID: d.id, Name: d.id, Person: d.person}, "hash"+d.id); err != nil {
+		if _, err := store.AddReplacing(devices.Device{ID: d.id, Name: d.id, Person: d.person}, "hash"+d.id, ""); err != nil {
 			t.Fatal(err)
 		}
 		store.SetPush(d.id, devices.Push{Platform: "apns", Token: d.token})

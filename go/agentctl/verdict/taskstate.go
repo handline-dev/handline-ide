@@ -3,7 +3,7 @@ package verdict
 // TaskFacts is what a task's state is decided from. The db reads them for one task and the board for many; neither decides.
 type TaskFacts struct {
 	Discarded, Done bool // written by a discard or a done
-	Begun           bool // begun by task_begin or task_self_start, not released since
+	Begun           bool // begun by task_begin, not released since
 	Sent            bool // its request was sent to its owner
 	Held            bool // it is the task its owner holds now (the founder and the gates hold all of theirs)
 	Blocked         bool // an open blocker

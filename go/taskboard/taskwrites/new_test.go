@@ -209,12 +209,19 @@ func TestNewRefusesATitleThatRepeatsAnOpenTaskUnderTheSameParent(t *testing.T) {
 	}
 }
 
-// A decision the daemon asks the founder (AskFounder) keeps its brief queued on their screen, where a todo of their own keeps it settled.
-func TestADecisionTheDaemonAsksTheFounderStaysOpenToThem(t *testing.T) {
+// A task of a person's own that expects a decision keeps its brief queued on their screen, where a todo of their own keeps it settled.
+func TestAPersonsOwnDecisionStaysOpenToThem(t *testing.T) {
 	t.Parallel()
 	db, _ := discardEnv(t)
-	tid, err := AskFounder(db, &fakeTeller{}, "trust this repo?", "the repo asks to be trusted")
+	tx, err := db.Begin()
 	if err != nil {
+		t.Fatal(err)
+	}
+	tid, asked, err := OpenTask(tx, &fakeTeller{}, "p1", NewIn{Owner: "p1", Title: "trust this repo?", Body: "the repo asks to be trusted", Expects: "decision"})
+	if err != nil || !asked.OK {
+		t.Fatal(asked, err)
+	}
+	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, db, fmt.Sprintf("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = %d "+

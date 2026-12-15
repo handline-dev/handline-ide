@@ -1,7 +1,6 @@
 package db
 
 import (
-	"database/sql"
 	"time"
 
 	"github.com/handline/handline/go/kit/policy"
@@ -64,19 +63,6 @@ const watchCols = "watch_vendor, watch_target, watch_until, watch_label, COALESC
 
 func (w *Watch) dest() []any {
 	return []any{&w.Vendor, &w.Target, &w.Until, &w.Label, &w.Result, &w.Error, &w.Since, &w.Closes}
-}
-
-// TaskWatch is what task tid watches, nil for a task that is no gate.
-func TaskWatch(q Q, tid int64) (*Watch, error) {
-	var w Watch
-	err := q.QueryRow("SELECT "+watchCols+" FROM tasks WHERE id = ? AND watch_vendor IS NOT NULL", tid).Scan(w.dest()...)
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &w, nil
 }
 
 // OpenGates are the gates still watching, oldest first, with their deadline (timeout_at, 0 for none).

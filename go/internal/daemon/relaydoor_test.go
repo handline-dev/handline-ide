@@ -86,8 +86,8 @@ func joinedDevice(t *testing.T, d *Daemon) (dv devices.Device, pub string) {
 	if _, err := d.startSignIn("browser-code"); err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
-	_, dv, err := d.dev.Redeem(code, "far", "server", "n-far", "hw-far")
+	code, _ := pairCode(d.dev)
+	_, dv, err := redeem(d.dev, code, "far", "server", "n-far", "hw-far")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,8 +229,8 @@ func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
 	if _, err := d.startSignIn("browser-code"); err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
-	_, dv, err := d.dev.Redeem(code, "far", "server", "n-far", "hw-far")
+	code, _ := pairCode(d.dev)
+	_, dv, err := redeem(d.dev, code, "far", "server", "n-far", "hw-far")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,8 +276,8 @@ func TestRegistrationsOfOneMachineAtOnceLeaveOneEntry(t *testing.T) {
 			if _, err := d.startSignIn("browser-code"); err != nil {
 				t.Fatal(err)
 			}
-			code, _, _ := d.dev.Pair(time.Minute)
-			_, dv, err := d.dev.Redeem(code, "far", "server", "n-far", "hw-far")
+			code, _ := pairCode(d.dev)
+			_, dv, err := redeem(d.dev, code, "far", "server", "n-far", "hw-far")
 			if err != nil {
 				t.Fatal(err)
 			}

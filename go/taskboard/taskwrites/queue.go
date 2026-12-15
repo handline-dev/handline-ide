@@ -364,34 +364,6 @@ func workKept(q *sql.DB, tid int64) (string, error) {
 		textsafe.Oneline(strings.TrimSpace(branch.Stdout)), strings.TrimSpace(head.Stdout), wt, strings.Join(has, ", ")), nil
 }
 
-// AskFounder opens a task for the install's owner, owned by them, that expects a decision: what only an owner decides (a setting, a
-// retire). It answers the task's number. The owner's answer is the task's close (tasks.decide).
-func AskFounder(d *sql.DB, tell Teller, title, body string, tags ...string) (int64, error) {
-	tx, err := d.Begin()
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	owner, err := actor.Owner(tx)
-	if err != nil {
-		return 0, err
-	}
-	tid, asked, err := OpenTask(tx, tell, owner, NewIn{Owner: owner, Title: title, Body: body, Tags: tags, Prio: db.DefaultPriority, Expects: "decision"})
-	if err != nil {
-		return 0, err
-	}
-	if !asked.OK {
-		return 0, fmt.Errorf("the founder's task was refused: %s", asked.Msg)
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
-	if asked.After != nil {
-		asked.After()
-	}
-	return tid, nil
-}
-
 // queueRefusal refuses by queueing or parking task tid: Run (queued) is a confirming act, any person's on the board; parking it as a
 // draft is the task's person's or an owner's.
 func queueRefusal(q db.Q, tid int64, by string, queued bool) error {

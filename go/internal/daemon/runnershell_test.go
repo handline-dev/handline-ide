@@ -62,7 +62,7 @@ func TestAShellAndACommandBesideAnAgentOnARunnerOpenOnTheRunner(t *testing.T) {
 		if err := master.tchan.SettleRuns(); err != nil {
 			t.Fatal(err)
 		}
-		runs, _ := cmdruns.Of(master.db, 12)
+		runs, _ := cmdruns.OfBlocks(master.db, cmdruns.Block{Message: 12})
 		if len(runs) == 1 && runs[0].Terminal == run && runs[0].State == "done" {
 			break
 		}

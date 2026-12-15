@@ -139,7 +139,9 @@ func phones(t *testing.T) db.DeviceStore {
 		{Platform: "apns", Token: "aaa"}, {Platform: "apns", Token: "bbb", Sandbox: true}, {Platform: "fcm", Token: "ccc"}, nil,
 	} {
 		id := fmt.Sprintf("dev_%d", i)
-		s.Add(devices.Device{ID: id, Name: "phone " + id}, "hash"+id)
+		if _, err := s.AddReplacing(devices.Device{ID: id, Name: "phone " + id}, "hash"+id, ""); err != nil {
+			t.Fatal(err)
+		}
 		if p != nil {
 			s.SetPush(id, *p)
 		}

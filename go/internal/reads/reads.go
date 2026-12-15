@@ -23,7 +23,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
-	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/watch"
 )
 
@@ -60,8 +59,6 @@ type Env struct {
 	// nil serves none.
 	Load       func() (procload.View, bool)
 	LoadSeries func(from int64) (map[string][]procload.Point, error)
-	// Machine is the latest measure of the machine alone (procload.Tracker.LatestMachine), for whether new starts are held; nil says none.
-	Machine func() *sysres.Machine
 	// NodeOnline is whether a machine of this master is online (nodes.Registry.Online); nil has only the master's own online.
 	NodeOnline func(node string) bool
 	// NodeCopy is how far a runner's copy of the board is (nodes.Registry.CopyOf), nil for one that keeps none; nil shows none.

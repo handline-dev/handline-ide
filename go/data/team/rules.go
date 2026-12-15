@@ -41,15 +41,6 @@ func Protocol(key string) string {
 	return text
 }
 
-// ProtocolBlock is the body of a generated doc block: each statement named, as one Markdown bullet.
-func ProtocolBlock(keys []string) string {
-	lines := make([]string, len(keys))
-	for i, k := range keys {
-		lines[i] = "- " + Protocol(k)
-	}
-	return strings.Join(lines, "\n")
-}
-
 // RulesTextLimit is the most bytes a workspace's rules should hold (docs/design/people-workspaces.md, Workspace rules).
 const RulesTextLimit = 2 << 10
 

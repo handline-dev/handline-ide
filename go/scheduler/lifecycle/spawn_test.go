@@ -104,7 +104,7 @@ func TestStartInOpensTheTerminalInTheKeptWorktreeAndChecksASessionCameUp(t *test
 	wt := t.TempDir()
 	q := openDB(t)
 	h := &fakeHost{handle: "t9"}
-	s := &Spawns{Q: q, Host: h, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}, Sleep: func(time.Duration) {}}
+	s := &Spawns{Q: q, Host: h, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}}
 	ok, said, _ := s.StartIn("a", wt, "hl launch a --why 'wake'")
 	if !ok || !strings.Contains(said, "a: started in "+wt+" (terminal t9)") {
 		t.Fatalf("%v %q", ok, said)
@@ -133,7 +133,7 @@ func TestStartInOpensTheTerminalInTheKeptWorktreeAndChecksASessionCameUp(t *test
 func TestSpawnHeldByNoMachineOnSaysTheWait(t *testing.T) {
 	s, h, repo := spawnRig(t)
 	h.refused = pause.MachineHeld("Mac mini is set to Off")
-	if ok, said, err := s.Spawn("a", repo); ok || err != nil || said != h.refused {
+	if ok, said, err := s.SpawnWith("a", repo, SpawnOpts{}); ok || err != nil || said != h.refused {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 }
@@ -145,7 +145,9 @@ func TestTheWorktreeIsTrustedBeforeItsTerminalOpens(t *testing.T) {
 	s.TrustFolder = func(agent, folder string) {
 		trusted = append(trusted, fmt.Sprintf("%s@%s, %d open", agent, folder, len(h.opened)))
 	}
-	s.Spawn("a", repo)
+	if _, _, err := s.SpawnWith("a", repo, SpawnOpts{}); err != nil {
+		t.Fatal(err)
+	}
 	wt := deskOf(t, s, "a")
 	s.StartIn("a", wt, "x")
 	if want := []string{"a@" + wt + ", 0 open", "a@" + wt + ", 1 open"}; !slices.Equal(trusted, want) || len(h.opened) != 2 {
@@ -161,7 +163,7 @@ func TestAWorktreeOnARunnerIsNotTrustedHere(t *testing.T) {
 	s, _, repo := spawnRig(t)
 	var trusted []string
 	s.TrustFolder = func(agent, folder string) { trusted = append(trusted, folder) }
-	if _, _, err := s.Spawn("a", repo); err != nil {
+	if _, _, err := s.SpawnWith("a", repo, SpawnOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	wt := deskOf(t, s, "a")
@@ -171,20 +173,6 @@ func TestAWorktreeOnARunnerIsNotTrustedHere(t *testing.T) {
 	}
 	if len(trusted) != 1 {
 		t.Fatalf("trusted here: %q", trusted)
-	}
-}
-
-func TestPromptLandedWaitsForTheAgentsOwnHook(t *testing.T) {
-	q := openDB(t)
-	now := time.Unix(0, 0)
-	s := &Spawns{Q: q, Now: func() time.Time { return now }, Sleep: func(d time.Duration) { now = now.Add(d) }}
-	if ok, _ := s.PromptLanded("a", 0, 10*time.Second); ok {
-		t.Fatal("landed with no event")
-	}
-	since, _ := db.MaxEventID(q)
-	db.AddEvent(q, "a", "UserPromptSubmit")
-	if ok, _ := s.PromptLanded("a", since, 10*time.Second); !ok {
-		t.Fatal("the hook was not believed")
 	}
 }
 
@@ -216,7 +204,7 @@ func spawnRig(t *testing.T) (*Spawns, *runHost, string) {
 	repo, _ := repoWithOrigin(t)
 	h := &runHost{fakeHost: fakeHost{handle: "t7"}, created: "run-1"}
 	q := teamtest.Seed(t, t.TempDir(), "a")
-	s := &Spawns{Q: q, Host: h, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}, Sleep: func(time.Duration) {}}
+	s := &Spawns{Q: q, Host: h, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}}
 	s.Desks = &worktreepool.Pool{DB: q, Setup: s.Prepare,
 		Base: func(g gitrun.Git, repo, branch string) (string, string, error) {
 			if branch == "" {
@@ -240,7 +228,7 @@ func deskOf(t *testing.T, s *Spawns, agent string) string {
 
 func TestSpawnTakesADeskFromThePoolAndOpensItsTerminal(t *testing.T) {
 	s, h, repo := spawnRig(t)
-	ok, said, _ := s.Spawn("a", repo)
+	ok, said, _ := s.SpawnWith("a", repo, SpawnOpts{})
 	wt := deskOf(t, s, "a")
 	if !ok || !strings.HasPrefix(filepath.Base(wt), "a-") || !strings.Contains(said, "a: desk "+wt+" (new, branch a)") ||
 		!strings.Contains(said, "from origin/main (fetched)") || !strings.Contains(said, "terminal t7") {
@@ -253,12 +241,12 @@ func TestSpawnTakesADeskFromThePoolAndOpensItsTerminal(t *testing.T) {
 		t.Fatalf("%v", h.opened)
 	}
 	// The desk it holds is kept: no second one is made.
-	if ok, said, _ := s.Spawn("a", repo); !ok || !strings.Contains(said, "a: desk "+wt+" (held, branch a)") {
+	if ok, said, _ := s.SpawnWith("a", repo, SpawnOpts{}); !ok || !strings.Contains(said, "a: desk "+wt+" (held, branch a)") {
 		t.Fatalf("%v %q", ok, said)
 	}
 }
 
-func TestSpawnWithSaysWhyItCannotAndWhatItWouldDo(t *testing.T) {
+func TestSpawnWithSaysWhyItCannot(t *testing.T) {
 	s, h, repo := spawnRig(t)
 	h.missing = "ide_a is not running"
 	if ok, said, err := s.SpawnWith("a", repo, SpawnOpts{}); ok || err != nil || said != "ide_a is not running" {
@@ -266,17 +254,13 @@ func TestSpawnWithSaysWhyItCannotAndWhatItWouldDo(t *testing.T) {
 	}
 	h.missing = ""
 	plain, _ := filepath.EvalSymlinks(t.TempDir()) // the pool keeps a folder by its real path
-	if ok, said, err := s.Spawn("a", plain); !ok || err != nil || !strings.HasPrefix(said, "a: folder "+plain+" (plain folder)") ||
+	if ok, said, err := s.SpawnWith("a", plain, SpawnOpts{}); !ok || err != nil || !strings.HasPrefix(said, "a: folder "+plain+" (plain folder)") ||
 		len(h.opened) != 1 || !strings.Contains(h.opened[0], plain) {
 		t.Fatalf("a plain folder is no desk: the agent starts in it, on no branch: %v %q %v %v", ok, said, err, h.opened)
 	}
 	h.opened = nil
-	ok, said, err := s.SpawnWith("a", repo, SpawnOpts{DryRun: true})
-	if err != nil || !ok || !strings.HasPrefix(said, "would take a desk of "+repo) || len(h.opened) != 0 {
-		t.Fatalf("%v %q %v %v", ok, said, err, h.opened)
-	}
 	s.Desks = nil
-	if ok, said, _ := s.Spawn("a", repo); ok || said != "no worktree pool to take a desk from" {
+	if ok, said, _ := s.SpawnWith("a", repo, SpawnOpts{}); ok || said != "no worktree pool to take a desk from" {
 		t.Fatalf("%v %q", ok, said)
 	}
 }
@@ -332,7 +316,7 @@ func TestGitThatCannotRunIsAnErrorNotAMissingBranch(t *testing.T) {
 	if ok, said, err := s.SpawnWith("a", gone, SpawnOpts{}); ok || err == nil {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if ok, said, err := s.Spawn("a", gone); ok || err == nil {
+	if ok, said, err := s.SpawnWith("a", gone, SpawnOpts{}); ok || err == nil {
 		t.Fatalf("Spawn returns the error too: %v %q %v", ok, said, err)
 	}
 }
@@ -373,7 +357,7 @@ func TestASpawnedWorktreeGetsItsReposSetup(t *testing.T) {
 	if err := worktreesetup.Put(s.Roster.Store, repo, worktreesetup.Setup{Script: "test -f .env && touch ready", Copy: []string{".env"}}); err != nil {
 		t.Fatal(err)
 	}
-	ok, said, _ := s.Spawn("a", repo)
+	ok, said, _ := s.SpawnWith("a", repo, SpawnOpts{})
 	if !ok || !strings.Contains(said, "setup done: copied .env") {
 		t.Fatalf("%v %q", ok, said)
 	}
@@ -386,7 +370,7 @@ func TestASpawnedWorktreeGetsItsReposSetup(t *testing.T) {
 	}
 
 	worktreesetup.Put(s.Roster.Store, repo, worktreesetup.Setup{Script: "exit 4"})
-	ok, said, _ = s.Spawn("b", repo)
+	ok, said, _ = s.SpawnWith("b", repo, SpawnOpts{})
 	if !ok || !strings.Contains(said, "setup FAILED: script exited 4") {
 		t.Fatalf("a failed setup still starts the agent, and says so: %v %q", ok, said)
 	}

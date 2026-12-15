@@ -98,7 +98,7 @@ func TestADueCompactWaitsForTheTaskInProgressAndLetsMessagesInBetweenTurns(t *te
 	if since, _ := db.CompactDueSince(g.m.Q, "a"); since == 0 {
 		t.Fatal("letting messages in forgot the compact is due")
 	}
-	if _, err := db.MarkTaskDone(g.m.Q, tid, "abc123", ""); err != nil {
+	if _, err := db.MarkTaskDone(g.m.Q, tid, "abc123"); err != nil {
 		t.Fatal(err)
 	}
 	if waits, _ := g.v.CompactWaits("a"); waits {

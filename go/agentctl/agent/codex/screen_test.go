@@ -97,9 +97,6 @@ func TestTrustScreen(t *testing.T) {
 	if _, shown := (Screen{}).TrustScreen(capture(t, "idle")); shown {
 		t.Fatal("idle shows no trust screen")
 	}
-	if (Screen{}).TrustAnswer() != "" {
-		t.Fatal("Trust and continue is already chosen: Enter alone")
-	}
 }
 
 // A draft that starts with a numbered item is the composer, not a dialog's chosen option.

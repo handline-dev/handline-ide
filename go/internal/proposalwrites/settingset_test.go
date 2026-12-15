@@ -3,6 +3,7 @@ package proposalwrites
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -261,11 +262,15 @@ func TestAnEnvironmentVariableTakesItsNarrowestValueAndResetFallsBackToTheWiderO
 	accepted(t, r.settingSet("", `"key":"env.PORT","agent":"bob","value":"3"`, "e4"))
 	env := func(agent string) map[string]string {
 		t.Helper()
-		m, err := team.AgentEnv(r.db, agent)
+		layers, err := team.EnvLayers(r.db, agent)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return m
+		given := map[string]string{}
+		for _, m := range layers {
+			maps.Copy(given, m)
+		}
+		return given
 	}
 	if m := env(bob); m["PORT"] != "3" || m["NODE_ENV"] != "production" {
 		t.Fatalf("the agent's own value wins: %v", m)

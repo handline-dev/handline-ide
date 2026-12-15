@@ -255,7 +255,7 @@ func (e *Env) touch(id, now int64, q *question, call callState) (bool, error) {
 	}
 	res, err := e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET last_seen = ?1, answerable = ?6, title = COALESCE(?2, title), "+
 		"panel = COALESCE(?3, panel), detail = COALESCE(?4, detail), answered_at = CASE WHEN ?2 IS NULL THEN answered_at END, "+
-		"answer_ok = CASE WHEN ?2 IS NULL THEN answer_ok END, answer_said = CASE WHEN ?2 IS NULL THEN answer_said END, "+
+		"answer_ok = CASE WHEN ?2 IS NULL THEN answer_ok END, "+
 		"answer_label = CASE WHEN ?2 IS NULL THEN answer_label END, answer_note = CASE WHEN ?2 IS NULL THEN answer_note END, "+
 		"answer_by = CASE WHEN ?2 IS NULL THEN answer_by END WHERE id = ?5 AND gone_at IS NULL", now, title, panel, detail, id, call)
 	if err != nil {

@@ -1,7 +1,6 @@
 package reads
 
 import (
-	"database/sql"
 	"encoding/base64"
 	"fmt"
 	"math"
@@ -17,7 +16,6 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/taskresult"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -143,7 +141,7 @@ func (e *Env) loadBoardOf(ids []int64) (*board, error) {
 		args = anySlice(ids)
 	}
 	begunTask := "CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.task_id') END"
-	rows, err := query(e.DB, "SELECT DISTINCT "+begunTask+" AS t FROM events e WHERE kind IN ('task_begin', 'task_self_start')"+
+	rows, err := query(e.DB, "SELECT DISTINCT "+begunTask+" AS t FROM events e WHERE kind = 'task_begin'"+
 		of(begunTask)+db.SinceRelease(begunTask), args...)
 	if err != nil {
 		return nil, err
@@ -758,15 +756,6 @@ func waitingOf(t row, state string, waits []row, rec map[string]any, f *taskFact
 	return map[string]any{"on": cause, "text": setText(rec["why"]), "tasks": []int64{}, "since": ts(since)}, since
 }
 
-// personAsked is whether a question is open to person on task tid, and since when: their turn is on top (a --turn human comment, a Look
-// or Ready finish, an agent's handoff to them), or a request to them linked to the task is still open (a decision raised for them; a say
-// to them is news, not an ask). A task they only hold (a todo of their own, its brief kept settled, or one opened before it was) asks them nothing.
-func (e *Env) personAsked(tid int64, person string) (int64, bool, error) {
-	asked, err := e.askedIn([]int64{tid}, person)
-	since, ok := asked[tid]
-	return since, ok, err
-}
-
 // selfTodoSQL is a request r a person sent themselves, such as the brief of a todo of their own: it asks them nothing.
 const selfTodoSQL = "(r.requester = r.target)"
 
@@ -1188,14 +1177,7 @@ func commentReaders(q db.Q, mid int64) ([]any, error) {
 			one["state"], one["at"] = "read", ts(r["read_at"])
 		case r.i("notice") == 2 && !r.set("delivered_at") && !r.set("send_now"):
 			one["state"], one["at"] = "held", ts(r["landed_at"])
-			// The digest goes a window after the agent's oldest waiting notice, which may be older than this one.
-			var first sql.NullInt64
-			if err := q.QueryRow("SELECT MIN(landed_at) FROM requests WHERE target = ? AND "+db.Held(""), r.str("reader")).Scan(&first); err != nil {
-				return nil, err
-			}
-			if first.Valid {
-				one["minutes"] = max(1, (first.Int64+settings.NoticeDigestS-time.Now().Unix()+59)/60)
-			}
+			one["minutes"] = 1 // a digest long due: no comment is held any more
 		case r.i("notice") != 2 && r.set("landed_at"): // a tell typed at once: its text is in the agent's session
 			one["state"], one["at"] = "read", ts(r["landed_at"])
 		default:

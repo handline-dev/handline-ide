@@ -442,7 +442,7 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 			return nil, err
 		}
 	}
-	won, err := db.MarkTaskDone(tx, tid, mark, via)
+	won, err := db.MarkTaskDone(tx, tid, mark)
 	if err != nil {
 		return nil, err
 	}

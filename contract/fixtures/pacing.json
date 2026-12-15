@@ -294,16 +294,6 @@
              "$type": "null"
             }
            ]
-          },
-          "line_left": {
-           "$oneOf": [
-            {
-             "$type": "number"
-            },
-            {
-             "$type": "null"
-            }
-           ]
           }
          }
         },
@@ -323,16 +313,6 @@
            ]
           },
           "week_left": {
-           "$oneOf": [
-            {
-             "$type": "number"
-            },
-            {
-             "$type": "null"
-            }
-           ]
-          },
-          "line_left": {
            "$oneOf": [
             {
              "$type": "number"

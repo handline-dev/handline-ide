@@ -242,7 +242,7 @@ func TestAnImageATaskNamesIsKeptWhileTheTaskIsOpenAndThirtyDaysAfter(t *testing.
 		"INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'see ![x](attachment:" + inBrief.ID + ")')",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'w', 'and ![y](attachment:" + inComment.ID + ")', 1)",
-		`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'reject_task', '{"task_id": 1, "note": "no\n![z](attachment:` + inNote.ID + `)"}')`,
+		`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'task_handoff', '{"task_id": 1, "note": "no\n![z](attachment:` + inNote.ID + `)"}')`,
 	} {
 		if _, err := q.Exec(stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -367,7 +367,7 @@ func TestAMessagesImagesAreItsReferencesThenWhatItWasSentWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	var order []string
-	for _, m := range s.MessageMaps(q, 7, body) {
+	for _, m := range messageMaps(s, q, 7, body) {
 		order = append(order, m.(map[string]any)["id"].(string))
 	}
 	if fmt.Sprint(order) != fmt.Sprint(ids[:3]) {
@@ -547,4 +547,10 @@ func TestAPictureHangingInAnOfficeIsHeldAndOneTakenDownIsHeldFromThen(t *testing
 	if err != nil || len(held) != 2 || held[up.ID] != 99 || held[down.ID] != 40 {
 		t.Fatalf("held %v %v: want the hanging picture from now and the one taken down from its change", held, err)
 	}
+}
+
+// messageMaps is every image of the message, as Attachments.
+func messageMaps(s *Store, q db.Q, rid int64, text string) []any {
+	infos, _ := Of(q, rid)
+	return s.MapsWith(infos, text)
 }

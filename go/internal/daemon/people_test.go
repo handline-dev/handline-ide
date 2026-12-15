@@ -46,7 +46,7 @@ func member(t *testing.T, d *Daemon, name string) (key, code string) {
 // code made for her, and keeps her in people.list as removed.
 func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 	d := startNet(t)
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	ownerDev := joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)
 	owner := helloAs(t, d, ownerDev["token"].(string))
 
@@ -152,7 +152,7 @@ func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 // An invite needs the inviting person's own name first, and a master signed in at the account server.
 func TestAnInviteAsksTheInvitersNameAndASignIn(t *testing.T) {
 	d := startNet(t)
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	if r := rpcAs(owner, "person.invite", `{"request_id":"inv"}`); gate(r) != "own_name" {
 		t.Fatalf("an invite before the owner named themself: %v", r)
@@ -199,7 +199,7 @@ func TestOnlyAnOwnerReadsAPendingInviteLink(t *testing.T) {
 	if _, err := d.startSignIn("browser-code"); err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	inviteLink(t, d, owner)
 	_, code = member(t, d, "Kim")
@@ -243,7 +243,7 @@ func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
 	if _, err := d.startSignIn("browser-code"); err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	link := inviteLink(t, d, owner)
 	if r := rpcAs(owner, "person.join", `{"name":"x","device_name":"x","request_id":"j"}`); gate(r) != "invite" {
@@ -314,7 +314,7 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 	if _, err := d.startSignIn("browser-code"); err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	in, err := hlclient.ReadInvite(inviteLink(t, d, owner))
 	if err != nil {
@@ -361,7 +361,7 @@ func TestAPersonPicksTheirOwnLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
 	kimKey, code := member(t, d, "Kim")
 	kim := helloAs(t, d, joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string))

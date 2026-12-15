@@ -9,7 +9,6 @@ import (
 
 	"github.com/handline/handline/go/kit/addr"
 
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
@@ -252,12 +251,8 @@ func (e *Env) SweepStopped(now int64) (err error) {
 			continue
 		}
 		check(db.SetCursor(q, key, 1))
-		what := "FATAL"
-		if verdict.ParseStuckKind(r.StallKind.String) == verdict.StuckSendDialog {
-			what = "stalled"
-		}
 		detail := firstRunes(oneSpace(textsafe.Oneline(r.Detail.String)), 300)
-		e.tellWaiting(q, agent, fmt.Sprintf("%s is %s: %s", addr.Ref(agent), what, detail), "is "+what)
+		e.tellWaiting(q, agent, fmt.Sprintf("%s is FATAL: %s", addr.Ref(agent), detail), "is FATAL")
 	}
 	return nil
 }
@@ -268,9 +263,6 @@ func (e *Env) SweepNotices(now int64) error {
 		return err
 	}
 	if err := e.SweepDigests(now); err != nil {
-		return err
-	}
-	if err := e.SweepHeldComments(now); err != nil {
 		return err
 	}
 	return e.SweepNoticeWatches(now)
