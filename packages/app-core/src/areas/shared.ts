@@ -1,4 +1,5 @@
-export { effortWord } from '#src/effort-word.ts';
+export { effortLabel, effortWord } from '#src/effort-word.ts';
+export { type ToolGroup, type ToolModel, listedModel, modelGroups, modelParts, modelWord, saysTool, toolOfModel } from '#src/models.ts';
 export { mismatch, sameBuild } from '#src/build.ts';
 export {
   type TimelineEntry,

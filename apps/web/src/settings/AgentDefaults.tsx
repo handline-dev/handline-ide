@@ -18,7 +18,6 @@ export const isAgentDefault = (s: SettingItem) => !!s.surface;
 
 export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCaptures: () => void }) {
   const list = useRead('settings.list', {}).data?.settings ?? [];
-  const models = useRead('agent.options', {}).data?.models;
   const shown = useLit(lit);
   const me = useMe();
   const groups = [...new Set(list.filter(isAgentDefault).map((s) => s.group))];
@@ -32,7 +31,7 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
           <section key={g} className="flex flex-col">
             <h2 className="pb-1 text-xs font-medium text-muted">{g}</h2>
             {rows.map((s) => (
-              <RegistryRow key={s.key} s={s} choices={s.key === 'model' ? models : undefined} lit={shown === s.key} after={AFTER[s.key]} />
+              <RegistryRow key={s.key} s={s} lit={shown === s.key} after={AFTER[s.key]} />
             ))}
             {g === 'Screen capture' && <Captures show={showCaptures} />}
           </section>

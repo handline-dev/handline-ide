@@ -1,6 +1,6 @@
 // What an office says about its people beyond where they sit (Marks.tsx draws it): the mark over one on hold or stopped, the
 // steps done of a task, and which tasks the papers on a desk are. Plain sums over what the town already holds, with no drawing in them.
-import { effortWord } from '@handline/app-core/shared';
+import { effortWord, modelWord } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { type Person } from '#src/town/model.ts';
 import { ACTIVITY_WORD, type Activity } from '#src/layout/agentList.ts';
@@ -35,7 +35,7 @@ export const tokensOf = (n: number) =>
  *  ("Context 120k (25%)"); null with none of them. */
 export function kindOf(p: Person, used?: number | null): string | null {
   const ctx = p.ctx == null ? null : used == null ? `Context ${Math.round(p.ctx)}%` : `Context ${tokensOf(used)} (${Math.round(p.ctx)}%)`;
-  const parts = [p.model, p.effort && effortWord(p.effort), ctx].filter(Boolean);
+  const parts = [p.model && modelWord(p.model), p.effort && effortWord(p.effort), ctx].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
 

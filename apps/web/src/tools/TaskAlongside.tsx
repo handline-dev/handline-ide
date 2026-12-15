@@ -11,12 +11,9 @@ import { activityOf } from '#src/layout/agentList.ts';
 import { running, stepLine } from '#src/chat/StepGroup.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
-import { kindOf } from '#src/chat/agent/AlongsideStrip.tsx';
 
 export interface Seat {
   key: string;
-  /** The model and effort the seat runs on, which can differ from its agent's. */
-  kind: string;
   /** Why it waits, while it does. */
   waits?: string;
   /** What it does now, while it works. */
@@ -33,7 +30,6 @@ export function useSeat(holder: string | undefined): Seat | null {
   const text = seat.status?.text;
   return {
     key: seat.key,
-    kind: kindOf(seat),
     waits: act === 'held' ? text : undefined,
     doing: act === 'working' ? (text ?? '') : undefined,
   };
