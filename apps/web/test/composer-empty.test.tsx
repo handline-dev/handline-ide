@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Attachments } from '#src/chat/attachments.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
+import { Undo2 } from 'lucide-react';
 
 vi.mock('@handline/app-data', async (real) => ({
   ...(await real<object>()),
@@ -50,7 +51,7 @@ function box(draft: string, over: { attach?: Attachments; locked?: boolean } = {
         locked={over.locked}
         onSend={on.send}
         sendLabel="Answer"
-        onEmpty={{ label: 'Give back', run: on.empty }}
+        onEmpty={{ label: 'Give back', icon: Undo2, run: on.empty }}
       />,
     ),
   );

@@ -1,7 +1,7 @@
 import { markStarts } from '@handline/app-core/shared';
 import { useSuggest, type Command } from '#src/chat/Suggest.tsx';
 import { DropHint, DropOver } from '#src/ui/fileDrop.tsx';
-import { ArrowUp, CornerDownLeft, Paperclip, Square, SquareTerminal } from 'lucide-react';
+import { ArrowUp, CornerDownLeft, Paperclip, Square, SquareTerminal, type LucideIcon } from 'lucide-react';
 import {
   useContext,
   useEffect,
@@ -70,7 +70,7 @@ export function Composer({
   /** A word on the send button beside its arrow (Answer while the box answers the founder's turn). */
   sendLabel?: string;
   /** Send with nothing written or going up runs this, with its label on the button, instead of staying disabled. */
-  onEmpty?: { label: string; run: () => void };
+  onEmpty?: { label: string; icon: LucideIcon; run: () => void };
   /** The box takes the focus each time this changes to something: a reply picked. */
   focusOn?: unknown;
 }) {
@@ -287,7 +287,7 @@ export function Composer({
             disabled={!ready && !empty}
             className={`flex h-7 shrink-0 items-center justify-center gap-1 rounded-md transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 ${label ? 'px-2.5 text-sm font-medium' : 'w-7'} ${bash ? 'bg-warning text-bg' : empty ? 'border border-border text-fg hover:bg-hover/30' : 'bg-accent text-accent-fg'}`}
           >
-            {bash ? <CornerDownLeft size={15} /> : <ArrowUp size={16} />}
+            {bash ? <CornerDownLeft size={15} /> : empty ? <empty.icon size={14} /> : <ArrowUp size={16} />}
             {label}
           </button>
         )}

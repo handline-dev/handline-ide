@@ -230,7 +230,7 @@ export function CommentBox({
         commands={commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
         sendLabel={backing ? 'Send back' : answering ? 'Answer' : undefined}
-        onEmpty={answering && !backing ? { label: 'Give back', run: () => void giveBack() } : undefined}
+        onEmpty={answering && !backing ? { label: 'Give back', icon: Undo2, run: () => void giveBack() } : undefined}
         locked={back.pending}
         focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
         above={
