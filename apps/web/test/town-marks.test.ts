@@ -28,7 +28,7 @@ describe('the mark over a person', () => {
   it('is for one on hold or stopped, or at rest waiting on another task', () => {
     const all: Activity[] = ['working', 'waking', 'you', 'held', 'error', 'resting'];
     expect(all.map((activity) => markOf({ activity }))).toEqual([null, null, null, 'held', 'error', null]);
-    const waits = { task: 7, holder: 'a2', more: 0 };
+    const waits = [{ task: 7, state: 'doing' as const, acting: 'a2', for: 6 }];
     expect(all.map((activity) => markOf({ activity, waits }))).toEqual([null, null, null, 'held', 'error', 'waits']);
   });
 });

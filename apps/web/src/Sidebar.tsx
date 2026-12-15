@@ -70,7 +70,7 @@ function RowWhy({ agent }: { agent: Merged }) {
   const waits = waitsOf(agent);
   const hold = holdLine(agent);
   if (!waits && !hold) return null;
-  return <div className="px-1 py-0.5 text-xs text-muted">{waits ? <WaitsLine w={waits} short /> : <Linked text={hold!} />}</div>;
+  return <div className="px-1 py-0.5 text-xs text-muted">{waits ? <WaitsLine tasks={waits} /> : <Linked text={hold!} />}</div>;
 }
 
 /** Resting on an agent's row shows what the row leaves out, its tasks, its device (when there are several) and what runs behind it. */

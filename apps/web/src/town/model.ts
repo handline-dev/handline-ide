@@ -2,7 +2,7 @@
 // turn the daemon counts in it.
 import type { AgentLook, AgentView, PendingRequest, Workspace } from '@handline/client';
 import { activityOf, holdLine, waitsOf, type Activity } from '#src/layout/agentList.ts';
-import type { Waits } from '#src/ui/WaitsOn.tsx';
+import type { Waited } from '#src/ui/waitWords.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
 import { withSeats } from '@handline/app-core/shared';
 import { lookOf } from '#src/town/sheet.ts';
@@ -33,7 +33,7 @@ export type Person = {
   ctx?: number | null;
   motion?: Motion | null;
   /** At rest because every task it holds waits on another's (AgentView.waits_on); null otherwise. */
-  waits?: Waits | null;
+  waits?: Waited[] | null;
   /** How many of its messages to the founder are unread. */
   unread?: number;
   /** Its temps at work on a task, who sit at a spare table (helpers.ts). */

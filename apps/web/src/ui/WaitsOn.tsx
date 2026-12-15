@@ -1,27 +1,43 @@
-// An agent that waits on another's task: an hourglass for its mark, and under its name the task it waits on, who acts on it, and how many more.
+// Why an agent at rest waits, in one line: what the viewer must do, then who else acts on which task.
+import { Fragment } from 'react';
 import { useNameOf } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import { Linked } from '#src/ui/Markdown.tsx';
-import { TaskTitle } from '#src/ui/TaskCard.tsx';
+import { type Part, waitParts, type Waited } from '#src/ui/waitWords.ts';
 
-export type Waits = { task: number; holder: string | null; more: number };
-
-/** "Waiting on <task> (holder) and 3 more tasks"; `short` (a sidebar row) drops the holder, which the number's hover card shows.
- * The number is the same task link as in chat text: it selects with the line, drags out as a tab and opens on click. */
-export function WaitsLine({ w, short = false }: { w: Waits; short?: boolean }) {
-  const nameOf = useNameOf();
-  const holder = w.holder ? nameOf(w.holder) : null;
-  const more = w.more > 0 && (short ? ` +${w.more} more` : ` and ${w.more} more ${w.more === 1 ? 'task' : 'tasks'}`);
+/** "Waits on you · Run 3 drafts of <task> · lander · Up next <task>". Each number is the same task link as in chat text. */
+export function WaitsLine({ tasks }: { tasks: readonly Waited[] }) {
+  const me = useMe();
+  const { mine, others } = waitParts(tasks, me);
   return (
-    <span className="flex min-w-0 items-center gap-1 text-xs text-muted">
-      <span className="shrink-0">Waiting on</span>
-      <span className="shrink-0 tabular-nums">
-        <Linked text={`T${w.task}`} />
-      </span>
-      <TaskTitle id={w.task} />
-      <span className="shrink-0">
-        {!short && holder && `(${holder})`}
-        {more}
-      </span>
+    <span className="text-xs text-muted">
+      {/* eslint-disable-next-line handline/copy -- the approved words: the parts after it already say "Your turn on" */}
+      {mine.length > 0 && <span className="font-medium text-warning">Waits on you</span>}
+      {mine.map((p) => (
+        <Fragment key={p.text + p.tasks[0]}>
+          {' · '}
+          <span className="text-fg">
+            <PartWords p={p} />
+          </span>
+        </Fragment>
+      ))}
+      {others.map((p, i) => (
+        <Fragment key={`${p.who} ${p.text}`}>
+          {(mine.length > 0 || i > 0) && ' · '}
+          <PartWords p={p} />
+        </Fragment>
+      ))}
     </span>
+  );
+}
+
+function PartWords({ p }: { p: Part }) {
+  const nameOf = useNameOf();
+  return (
+    <>
+      {p.who && `${nameOf(p.who)} · `}
+      {p.text && `${p.text} `}
+      <Linked text={p.tasks.map((id) => `T${id}`).join(', ')} />
+    </>
   );
 }

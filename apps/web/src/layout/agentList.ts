@@ -1,4 +1,5 @@
 import { dotOf, restartingLine, whyOf } from '@handline/app-core/shared';
+import { onViewer, type Waited } from '#src/ui/waitWords.ts';
 type DotFacts = Parameters<typeof dotOf>[0];
 export type AgentLike = { key: string; name: string; state: string } & Partial<Omit<DotFacts, 'state'>>;
 
@@ -56,15 +57,16 @@ export function holdLine(a: Pick<AgentLike, keyof DotFacts> & Partial<Parameters
   return line ? line[0].toUpperCase() + line.slice(1) : null;
 }
 
-/** What a resting or asleep agent waits on (AgentView.waits_on), or null: it then shows the hourglass and that line, not a plain rest. */
-export function waitsOf(a: Pick<AgentLike, keyof DotFacts> & { waits_on?: { task: number; holder: string | null; more: number } | null }) {
-  if (!a.waits_on) return null;
+/** The tasks a resting or asleep agent waits on (AgentView.waits_on), or null: it then shows the hourglass and that line, not a plain rest. */
+export function waitsOf(a: Pick<AgentLike, keyof DotFacts> & { waits_on?: { tasks?: Waited[] } | null }): Waited[] | null {
+  if (!a.waits_on?.tasks) return null;
   const act = activityOf(a);
-  return act === 'resting' || act === 'asleep' ? a.waits_on : null;
+  return act === 'resting' || act === 'asleep' ? a.waits_on.tasks : null;
 }
 
-/** The agent's mark: a wait on a task in `me`'s turn is their turn; any other wait shows as rest. */
-export const markActOf = (a: Parameters<typeof waitsOf>[0], me: string): Activity => (waitsOf(a)?.holder === me ? 'you' : activityOf(a));
+/** The agent's mark: a wait on `me`, for any of its tasks, is their turn; any other wait shows as rest. */
+export const markActOf = (a: Parameters<typeof waitsOf>[0], me: string): Activity =>
+  waitsOf(a)?.some((t) => onViewer(t, me)) ? 'you' : activityOf(a);
 
 /** What an agent at rest shows: idle while its prompt cache is `warm`, asleep once it ends, whether its session is closed or not. */
 export function restOf(act: Activity, { warm }: { warm: boolean }): Activity {

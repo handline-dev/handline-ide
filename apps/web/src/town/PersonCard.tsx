@@ -109,7 +109,7 @@ export function PersonCard({
       {waits ? (
         <div className="flex items-center gap-1.5">
           <ActivityIcon act={p.activity} />
-          <WaitsLine w={waits} />
+          <WaitsLine tasks={waits} />
         </div>
       ) : (
         <div className="flex items-start gap-1.5">

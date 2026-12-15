@@ -3,7 +3,7 @@ import { Hourglass } from 'lucide-react';
 import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { type Activity, activityOf, holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
-import { WaitsLine } from '#src/ui/WaitsOn.tsx';
+import { WaitsFoot } from '#src/chat/agent/WaitsList.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { Dots } from '#src/chat/Dots.tsx';
@@ -32,7 +32,7 @@ export function useHoldLine(agent: string) {
   const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   const shownElsewhere = asked || login || a?.needs_you?.source === 'daemon';
-  if (a && waits && !shownElsewhere) return { act: markActOf(a, me), line: (<WaitsLine w={waits} />) as ReactNode };
+  if (a && waits && !shownElsewhere) return { act: markActOf(a, me), line: (<WaitsFoot agent={agent} tasks={waits} />) as ReactNode };
   if (!a || !act || !line || shownElsewhere) return null;
   return { act, line: (<Linked text={line} />) as ReactNode };
 }
