@@ -627,8 +627,5 @@ func Record(q db.Q, scope, target, key, by string, now int64) error {
 	if err != nil {
 		return err
 	}
-	_, err = q.Exec("INSERT INTO setting_changes(scope, target, key, changed_by, changed_at) VALUES(?, ?, ?, ?, ?) "+
-		"ON CONFLICT(scope, target, key) DO UPDATE SET changed_by = excluded.changed_by, changed_at = excluded.changed_at",
-		scope, target, key, by, now)
-	return err
+	return db.RecordSettingChange(q, scope, target, key, by, now)
 }
