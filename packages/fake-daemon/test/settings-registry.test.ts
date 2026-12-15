@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
+import type { SettingKey } from '@handline/contract';
+import { newSession } from '#src/session.ts';
 
 test('settings.list answers each scope as the live daemon does: its rows, the cluster value as an agent default, its own value', async () => {
   const { client } = setup();
@@ -53,5 +55,48 @@ test('setting.set keeps a value at its scope and Reset takes it back; a wrong sc
   await fails({ key: 'undo_s', value: 31 }, 'bad_request');
   await fails({ key: 'nope', value: 1 }, 'bad_request');
   await fails({ key: 'update_channel', device: '', value: 'nightly' }, 'refused', 'app');
+  client.close();
+});
+
+test("a helper's variables, secrets and settings are its agent's; its effort stays its own", async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const agent = 'handline.auditor'; // local-ref-ok, a fake agent's key
+  const { fx } = daemon.sessions.get(agent)!;
+  daemon.sessions.set('a9', newSession({ ...fx, name: 'a9', view: { hired_from: agent } }, new Date().toISOString()));
+  const value = async (at: string, key: string) =>
+    (await client.call('settings.list', { agent: at })).settings.find((i) => i.key === key)!.value;
+  const both = async (key: string) => [await value(agent, key), await value('a9', key)];
+  const set = (at: string, key: SettingKey, v: unknown) =>
+    client.call('setting.set', { agent: at, key, value: v, request_id: `${at}${key}${v}` });
+
+  await set(agent, 'env.PORT', '9999');
+  assert.deepEqual(await both('env.PORT'), ['9999', '9999']);
+  await set('a9', 'env.PORT', '8888');
+  assert.deepEqual(await both('env.PORT'), ['8888', '8888']);
+  await client.call('setting.set', { agent: 'a9', key: 'env.PORT', reset: true, request_id: 'r1' });
+  assert.deepEqual(await both('env.PORT'), ['5173', '5173']);
+
+  const secrets = async (at: string) => (await client.call('secrets.list', { agent: at })).secrets.map((s) => [s.name, s.target]);
+  await client.call('secret.set', { agent: 'a9', name: 'TOK', value: 'x', request_id: 't1' });
+  assert.deepEqual([await secrets(agent), await secrets('a9')], [[['TOK', agent]], [['TOK', agent]]]);
+  await client.call('secret.remove', { agent: 'a9', name: 'TOK', request_id: 't2' });
+  assert.deepEqual([await secrets(agent), await secrets('a9')], [[], []]);
+
+  await set('a9', 'context_k', 250);
+  assert.deepEqual(await both('context_k'), [250, 250]);
+  const context = async (at: string) => (await client.call('agent.get', { agent: at })).settings?.context_k;
+  assert.deepEqual([await context(agent), await context('a9')], ['250', '250']);
+  daemon.sessions.get('a9')!.open = true;
+  assert.equal((await client.call('agent.strip', { agent: 'a9' })).ctx_limit, 250_000);
+  const on = true;
+  await set('a9', 'lean_prompt', on);
+  assert.deepEqual(await both('lean_prompt'), [on, on]);
+  assert.equal((await client.call('settings.get', { agent })).overrides?.lean_prompt, true);
+  assert.equal((await client.call('settings.get', { agent: 'a9' })).overrides?.lean_prompt, true);
+
+  const before = await value(agent, 'effort');
+  await set('a9', 'effort', 'max');
+  assert.deepEqual(await both('effort'), [before, 'max']);
   client.close();
 });

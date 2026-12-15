@@ -4,7 +4,7 @@ import { BANNER, type AgentFixture } from '#src/fixtures.ts';
 import { identOf } from '#src/names.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { lookOf } from '#src/looks.ts';
-import { defaultSettings } from '#src/settings.ts';
+import { defaultSettings, settingsOf } from '#src/settings.ts';
 import { budget } from '#src/usage-budget.ts';
 
 export const ROWS = 24,
@@ -157,7 +157,12 @@ export function view(s: Session, tasks: TaskCounter): AgentView {
 }
 
 /** agent.get; its session_mode in force is its own, else its workspace's (wsMode). */
-export function detail(s: Session, tasks: TaskCounter, wsMode: 'terminal' | 'chat' = 'terminal'): AgentDetail {
+export function detail(
+  s: Session,
+  { sessions, tasks }: { sessions: Map<string, Session>; tasks: TaskCounter },
+  wsMode: 'terminal' | 'chat' = 'terminal',
+): AgentDetail {
+  const settings = settingsOf(sessions, s);
   return {
     ...view(s, tasks),
     worktree: { path: s.fx.worktree, branch: s.fx.branch, repo: s.fx.repo ?? null },
@@ -169,7 +174,7 @@ export function detail(s: Session, tasks: TaskCounter, wsMode: 'terminal' | 'cha
     input_holders: s.structured ? [] : [s.holder],
     account_pick: { account: s.fx.account, reason: 'fixture' },
     prompt: s.prompt,
-    settings: { ...s.settings, session_mode_in_force: s.settings.session_mode || wsMode } as AgentDetail['settings'],
+    settings: { ...settings, session_mode_in_force: settings.session_mode || wsMode } as AgentDetail['settings'],
     mcp_servers: [
       { name: 'pencil', transport: 'stdio', target: 'pencil-mcp' },
       { name: 'vercel', transport: 'http', target: 'https://mcp.vercel.com' },

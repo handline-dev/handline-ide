@@ -20,6 +20,7 @@ import type { FakeSchedules } from '#src/schedules.ts';
 import { screenCall } from '#src/screen.ts';
 import { regKnows, settingsRegCall } from '#src/settingsreg.ts';
 import { isAgentField, setAgentField } from '#src/settings.ts';
+import { keeperOf } from '#src/tempview.ts';
 import { toolsOf } from '#src/toolmodels.ts';
 import { DEFAULTS } from '#src/settings-defaults.ts';
 import type { FakeScreens } from '#src/screens.ts';
@@ -111,7 +112,8 @@ function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null
   const s = typeof p.agent === 'string' ? d.sessions.get(p.agent) : undefined; // the registry's own sample agents have no session
   if (s && isAgentField(key)) {
     const tools = toolsOf(d.accounts.list().accounts, s.settings.vendor ?? 'claude');
-    setAgentField({ s, caller: c.caller, actor: d.actor(c), script: d.script, key, value, tools });
+    const keeper = d.sessions.get(keeperOf(d.sessions, s.fx.name, key)) ?? s;
+    setAgentField({ s, keeper, caller: c.caller, actor: d.actor(c), script: d.script, key, value, tools });
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
     if (!d.admin.overrides.set(p.agent, { [key]: value })) d.admin.set({ [key]: value }); // at an agent, its own

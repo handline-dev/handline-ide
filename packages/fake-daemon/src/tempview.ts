@@ -1,9 +1,20 @@
-// What a person's view leaves out, as the daemon reads it: the talk between an agent and its own temps.
+// An agent's own temps, as the daemon reads them: whose settings one works with, and what a person's view leaves out, the talk between
+// the two.
 
 /** The agent a temp was hired from, "" for anyone else. */
 export function hiredFrom(sessions: Map<string, unknown>, key: string): string {
   return (sessions.get(key) as { fx?: { view?: { hired_from?: string } } } | undefined)?.fx?.view?.hired_from ?? '';
 }
+
+/** The agent whose variables, secrets and settings key works with: the one a temp was hired from, else key itself. */
+export const agentOf = (sessions: Map<string, unknown>, key: string): string => hiredFrom(sessions, key) || key;
+
+/** The settings a temp holds itself, as the daemon keeps them (go/data/team/roster.go seatOwn and toolOwn, and its folder). */
+export const HELD = ['look', 'repo', 'vendor', 'model', 'effort'];
+
+/** The agent whose value of setting key agent reads and writes: a temp's is the agent's it was hired from, but for HELD. */
+export const keeperOf = (sessions: Map<string, unknown>, agent: string, key: string): string =>
+  HELD.includes(key) ? agent : agentOf(sessions, agent);
 
 /** Whether a and b are an agent and one of its own temps, either way. */
 export function between(sessions: Map<string, unknown>, a: string, b: string): boolean {

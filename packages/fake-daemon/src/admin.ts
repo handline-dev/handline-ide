@@ -29,7 +29,7 @@ export class FakeAdmin {
   private pairing: FakePairing;
   private on: boolean;
   private values: Settings['values'] = structuredClone(DEFAULTS);
-  readonly overrides = new Overrides();
+  readonly overrides: Overrides;
   private devices: Device[] = [
     {
       id: 'd1',
@@ -94,13 +94,16 @@ export class FakeAdmin {
     host,
     pairing,
     agentsOn,
+    agentOf,
   }: {
     now: () => Timestamp;
     on: boolean;
     host: PrefsHost;
     pairing: FakePairing;
     agentsOn: (node: string) => string[];
+    agentOf: (agent: string) => string;
   }) {
+    this.overrides = new Overrides(agentOf);
     this.pairing = pairing;
     this.agentsOn = agentsOn;
     this.now = now;

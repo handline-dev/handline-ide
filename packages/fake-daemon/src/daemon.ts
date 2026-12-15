@@ -13,6 +13,7 @@ import { FakePairing, TS_IP } from '#src/pairing.ts';
 import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
+import { agentOf } from '#src/tempview.ts';
 import { detailCarried, requestsCarried } from '#src/carried.ts';
 import { FakeRules } from '#src/workspacerules.ts';
 import { FakeAgentContext } from '#src/agentcontext.ts';
@@ -128,6 +129,7 @@ export class FakeDaemon {
       host: this,
       pairing: this.pairing,
       agentsOn: (node) => [...this.sessions.keys()].filter((a) => this.spaces.machineOf(a) === node),
+      agentOf: (a) => agentOf(this.sessions, a),
     });
     this.chat = new FakeChat(
       (type, agent, data) => this.emit('chat', type, { agent, data: data as unknown as Record<string, unknown> }),
