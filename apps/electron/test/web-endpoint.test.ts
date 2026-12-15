@@ -409,3 +409,18 @@ test('a command that takes the page to an address its agent may not go to is ref
   );
   c.ws.close();
 });
+
+test('what the page was refused comes with its log, before the answer and to the agent alone', async (t) => {
+  const lines = ['Refused http://localhost:1/: why'];
+  const endpoints = new PageEndpoints({ leases: new DebugLeases(), refusals: (p) => (p.id === 7 ? lines : []) });
+  t.after(() => endpoints.stop());
+  const f = fakePage();
+  const base = await endpoints.serve(f.page);
+  const c = await connect(`${base.replace('http', 'ws')}/devtools/page/page-7`);
+  await c.call('Runtime.enable');
+  assert.deepEqual(c.events, []);
+  await c.call('Log.enable');
+  const [e] = c.events as unknown as { method: string; params: { entry: { level: string; text: string } } }[];
+  assert.deepEqual([c.events.length, e.method, e.params.entry.level, e.params.entry.text], [1, 'Log.entryAdded', 'error', lines[0]]);
+  assert.deepEqual(f.sent, ['Runtime.enable', 'Log.enable'], 'nothing is run in the page for it');
+});

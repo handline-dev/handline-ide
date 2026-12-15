@@ -50,6 +50,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     if (opener !== from) setFrom(opener);
   }, [opener, from, setFrom]);
   const machine = useMachine(opener);
+  const on = machine ? { cluster: machine.cluster, node: machine.node } : opener ? undefined : null; // undefined: not known yet
   const remote = useWebRemote(tab);
   // The address bar follows the page where it moves (a click in it, an agent's open), as a browser's does.
   const live = useWebTitles()[tab];
@@ -167,7 +168,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
       </BrowserBar>
       {finding > 0 && url && <WebFind tab={tab} asked={finding} onClose={() => setFinding(0)} />}
       {url ? (
-        <WebSlot tab={tab} url={url} on={machine && { cluster: machine.cluster, node: machine.node }}>
+        <WebSlot tab={tab} url={url} on={on}>
           {failed && <WebFailed failed={failed} machine={remote ? machine : null} loading={!!live?.loading} onLoad={(u) => page.load(u)} />}
         </WebSlot>
       ) : (

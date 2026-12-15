@@ -24,27 +24,28 @@ type Node = { id: string; name: string; self?: boolean };
 
 const short = (name: string) => name.split('.')[0] || name;
 
-/** The agent's machine: the one its session is held on, else the master's own; null before the master is known. */
-export function machineOf(agent: Pick<AgentView, 'held_on'> | undefined, nodes: readonly Node[]) {
+/** The agent's machine: the one its session is held on, else the master's own; null before the agents and the master are read. */
+export function machineOf(agent: string, agents: readonly Pick<AgentView, 'key' | 'held_on'>[] | undefined, nodes: readonly Node[]) {
   const master = nodes.find((n) => n.self);
-  if (!master) return null;
-  const held = agent?.held_on;
+  if (!master || !agents) return null;
+  const held = agents.find((a) => a.key === agent)?.held_on;
   return held
     ? { node: held.node, name: short(held.machine), master: short(master.name), offline: held.silent_since !== null }
     : { node: master.id, name: short(master.name), master: short(master.name), offline: false };
 }
 
-/** The machine of the agent a tab was opened from, in the cluster the tab reads; null for a tab no agent opened. */
+/** The machine of the agent a tab was opened from, in the cluster the tab reads; null for a tab no agent opened, and until the
+ * agents and the machines are read. */
 export function useMachine(agent: string | null): Machine | null {
   const cluster = useCluster();
   const several = useJoined().length > 0;
-  const view = useAgents().data?.agents.find((a) => a.key === agent);
+  const agents = useAgents().data?.agents;
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const clusterName = useSettings().data?.values.cluster_name ?? '';
   const store = useStore();
   const subscribe = useCallback((cb: () => void) => store.subscribe(cb), [store]);
   const unreachable = useSyncExternalStore(subscribe, () => store.unreachable || store.conn === 'reconnecting');
-  const m = agent ? machineOf(view, nodes) : null;
+  const m = agent ? machineOf(agent, agents, nodes) : null;
   if (!m) return null;
   return { ...m, cluster, clusterName: several ? clusterName : '', unreachable };
 }

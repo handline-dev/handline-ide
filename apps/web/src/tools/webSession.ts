@@ -7,6 +7,8 @@ import { webTitles } from '#src/tools/webTitles.ts';
 
 /** The machine a tab's localhost is on: its cluster's real id and its node id. */
 export type On = { cluster: string; node: string };
+/** How long a localhost page waits for its machine before its tab says it did not load. */
+const KNOWN_MS = 5000;
 const OWN_SESSION = 'persist:preview';
 /** The tabs whose page loads in another machine's session. */
 const remote = new Set<string>();
@@ -21,8 +23,8 @@ export const setRemote = (tab: string, { remote: on }: { remote: boolean }) => {
 export const useWebRemote = (tab: string) => useSyncExternalStore(remoteSubs.subscribe, () => remote.has(tab));
 
 /** The session the page loads in: its machine's when its address is a loopback one as it loads, else this Mac's; null while the
- * shell readies it. */
-export function usePartition(tab: string, on: On | null, url: string): string | null {
+ * shell readies it, or while its machine is not known (`on` undefined). */
+export function usePartition(tab: string, on: On | null | undefined, url: string): string | null {
   const want = shell()?.webview && on && isLoopbackUrl(url) ? on : null;
   const key = want ? `${want.cluster}/${want.node}` : '';
   const [got, setGot] = useState<{ key: string; partition: string } | null>(null);
@@ -42,7 +44,13 @@ export function usePartition(tab: string, on: On | null, url: string): string | 
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names `want`
   }, [key]);
-  const partition = !key ? OWN_SESSION : got?.key === key ? got.partition : null;
+  const unknown = on === undefined && !!shell()?.webview && isLoopbackUrl(url);
+  useEffect(() => {
+    if (!unknown) return;
+    const late = setTimeout(() => webTitles.failed(tab, { url, code: -118, text: 'ERR_CONNECTION_TIMED_OUT' }), KNOWN_MS);
+    return () => clearTimeout(late);
+  }, [tab, url, unknown]);
+  const partition = unknown ? null : !key ? OWN_SESSION : got?.key === key ? got.partition : null;
   useEffect(() => {
     if (!partition) return;
     setRemote(tab, { remote: partition !== OWN_SESSION });

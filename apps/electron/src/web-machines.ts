@@ -53,10 +53,14 @@ export class WebMachines {
     this.d = d;
   }
 
+  /** Whether (cluster, node) is another machine than this Mac. */
+  away(cluster: string, node: string): boolean {
+    return !!node && node !== this.d.self(cluster);
+  }
+
   /** The partition a page on (cluster, node) loads in, readied before it is answered. */
   route(cluster: string, node: string): Promise<string> {
-    const self = this.d.self(cluster);
-    if (!node || node === self) return Promise.resolve(PARTITION);
+    if (!this.away(cluster, node)) return Promise.resolve(PARTITION);
     const partition = partitionOf(cluster, node);
     const had = this.machines.get(partition);
     if (had) return had.ready;

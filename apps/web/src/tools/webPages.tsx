@@ -12,6 +12,7 @@ import { setRemote, usePartition, type On } from '#src/tools/webSession.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
 import { followLive } from '#src/tools/webLive.ts';
+import { layerZ, MARKS, sized, STYLE, UNLAID } from '#src/tools/webBox.ts';
 import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { settingsOpen } from '#src/settings/open.ts';
@@ -31,10 +32,23 @@ type Webview = HTMLElement & {
   getURL(): string;
   getWebContentsId(): number;
 };
-/** What draws: the address it loads, the one its tab asked for, for an iframe the reloads (a reload is a new iframe), and the machine
- * of the agent it was opened from. `by`: the page was made blank for an agent going to that address, whose machine it is; its session
- * goes by these until the tab is asked for another address. */
-type Page = { tab: string; url: string; asked: string; reload: number; on: On | null; by?: { url: string; on: On | null } };
+/** What draws. */
+type Page = {
+  tab: string;
+  /** The address it loads. */
+  url: string;
+  /** The one its tab asked for. */
+  asked: string;
+  /** For an iframe, its reloads: each is a new iframe. */
+  reload: number;
+  /** The machine of the agent the tab was opened from, undefined until it is known. */
+  on: On | null | undefined;
+  /** The page was made anew for this address on this machine, for an agent going there (blank) or having gone there by itself: its
+   * session goes by these until the tab is asked for another address. */
+  by?: { url: string; on: On | null };
+  /** The machine of the agent that went on in the page as it is, which may have moved since. */
+  now?: On | null;
+};
 /** The page an agent's tab starts on: the agent goes to its address itself. */
 const BLANK = 'about:blank';
 
@@ -54,6 +68,10 @@ const changed = () => {
   emit();
 };
 const snapshot = () => list;
+/** The machine the page's session goes by: the agent's that went there, else the tab's. */
+const machineOf = (p: Page) => (p.by ? p.by.on : p.on);
+/** The machine whose localhost the page may go on to. */
+const nowOn = (p: Page) => (p.now === undefined ? machineOf(p) : p.now);
 
 /** The address a tab's page was asked for, which its tab opens with again so the page goes on where it is. */
 export const webAsked = (tab: string) => pages.get(tab)?.asked ?? null;
@@ -133,12 +151,13 @@ export function webPage(tab: string) {
       const w = WEBVIEW ? (el() as Webview | null) : null;
       if (!w) return false;
       const p = pages.get(tab);
-      if (p?.by) {
-        pages.set(tab, { ...p, url, by: undefined }); // the agent's address picked the session: this one picks its own
+      if (p?.by && p.url !== url) {
+        pages.set(tab, { ...p, url, by: undefined, now: undefined }); // the agent's address picked the session: this one picks its own
         changed();
         return true;
       }
-      void w.loadURL(url).catch(() => undefined); // a failed load shows as the page's own failure (WebFailed)
+      // A failed load shows as the page's own failure (WebFailed); a page not attached yet throws, and its src names the address.
+      void (async () => w.loadURL(url))().catch(() => undefined);
       return true;
     },
     /** Null for an iframe, or a webview not loaded yet. */
@@ -153,22 +172,25 @@ export function webPage(tab: string) {
 }
 
 /** Where the tab's page shows: an empty box its page is laid over. */
-export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null; children?: ReactNode }) {
+export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null | undefined; children?: ReactNode }) {
   const node = on?.node ?? '';
   const cluster = on?.cluster ?? '';
+  const unknown = on === undefined;
   useEffect(() => {
     const p = pages.get(tab);
-    const at = node ? { cluster, node } : null;
-    if (p?.asked !== url || p.on?.node !== at?.node || p.on?.cluster !== at?.cluster) {
+    const at = unknown ? p?.on : node ? { cluster, node } : null;
+    if (p?.asked !== url || (p.on === undefined) !== (at === undefined) || p.on?.node !== at?.node || p.on?.cluster !== at?.cluster) {
       // A page not open yet (after a restart) goes back to where it was; a new address asked for goes there.
       const start = !p ? webTitles.start(tab, url) : p.asked !== url ? url : p.url;
       closedByPerson.delete(tab);
-      const by = p?.asked === url ? p.by : undefined;
-      pages.set(tab, { tab, url: start, asked: url, reload: p?.reload ?? 0, on: at, by });
+      const moved = !!p && p.asked !== url && p.url === url; // the page went there by itself: it stays on that machine
+      const kept = p && (moved || p.asked === url) ? { by: p.by, now: p.now } : {};
+      pages.set(tab, { tab, url: start, asked: url, reload: p?.reload ?? 0, on: at, ...kept });
       heldHere(tab);
       changed();
+      if (moved) webPage(tab).load(url); // its src names the address already
     }
-  }, [tab, url, cluster, node]);
+  }, [tab, url, cluster, node, unknown]);
   const ref = (box: HTMLDivElement | null) => {
     if (!box) return;
     slots.set(tab, [...(slots.get(tab) ?? []), box]);
@@ -186,25 +208,8 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
   );
 }
 
-/** The box a page is drawn in: its slot, or a set size centred in it, cut to the slot where it is larger. */
-export function sized(r: { left: number; top: number; width: number; height: number }, size: { width: number; height: number } | null) {
-  if (!size) return r;
-  const width = Math.min(size.width, Math.floor(r.width));
-  const height = Math.min(size.height, Math.floor(r.height));
-  return { left: r.left + Math.floor((r.width - width) / 2), top: r.top + Math.floor((r.height - height) / 2), width, height };
-}
-
-const UNLAID = { width: 1280, height: 800 };
-
 /** While a tab is dragged, the pages let it through to the drop places under them. */
 let dragging = false;
-
-/** The z-index a page takes over `slot`: just over the layer the slot is drawn in, when that layer covers the app (`data-layer-z`, as
- *  Town's does), else STYLE's, under the menus and dialogs. */
-function layerZ(slot: HTMLElement | undefined): number {
-  const layer = slot?.closest<HTMLElement>('[data-layer-z]');
-  return layer ? Number(layer.dataset.layerZ) + 1 : STYLE.zIndex;
-}
 
 /** Lays each page over the newest slot of its tab on screen, or hides it; one loop for every page, writing only what changed. */
 const last = new Map<string, string>();
@@ -293,21 +298,26 @@ export function WebPages() {
   );
 }
 
+/** Tells the shell which page shows the tab, and the machine its localhost is on. */
+function tellPage(tab: string) {
+  const p = pages.get(tab);
+  if (!p) return;
+  try {
+    const id = (els.get(tab) as Webview).getWebContentsId(); // throws before did-attach, which tells again
+    void shell()
+      ?.webTab?.({ tab, id, open: opens.get(tab), here: takeGiven(tab), on: nowOn(p) })
+      .catch(() => undefined); // background bookkeeping the person did not ask for: no toast
+    opens.delete(tab);
+  } catch {
+    /* not ready yet: did-attach or dom-ready tells */
+  }
+}
+
 /** Tells the shell which page shows the tab once it is attached, so agents can be given it, and that it is gone when it goes. */
 function tellShell(tab: string) {
   const el = els.get(tab) as Webview | undefined;
   if (!el) return;
-  const tell = () => {
-    try {
-      const id = el.getWebContentsId(); // throws before dom-ready, which tells again
-      void shell()
-        ?.webTab?.({ tab, id, open: opens.get(tab), here: takeGiven(tab) })
-        .catch(() => undefined); // background bookkeeping the person did not ask for: no toast
-      opens.delete(tab);
-    } catch {
-      /* not ready yet: dom-ready tells */
-    }
-  };
+  const tell = () => tellPage(tab);
   // An agent's click moves the focus into the page: it goes back where it was, so the person's typing stays in the composer.
   const guard = () => {
     if (guardFocus(webAgents.get().tabs[tab], Date.now()) && had?.isConnected) had.focus();
@@ -319,7 +329,7 @@ function tellShell(tab: string) {
   };
   const on = [
     ['did-attach', tell],
-    ['dom-ready', tell], // its id is readable only after dom-ready, which may come after did-attach
+    ['dom-ready', tell],
     ['focus', guard],
     ['page-title-updated', title],
     ['did-navigate', moved],
@@ -334,14 +344,10 @@ function tellShell(tab: string) {
   };
 }
 
-// Under the menus, dialogs and Settings (z-40, z-50); hidden until the loop lays it over its slot.
-// White under the page, as a browser draws one that sets no background; the page's own background still covers it.
-const STYLE = { position: 'fixed', zIndex: 1, visibility: 'hidden', border: 0, background: 'white' } as const;
-// Over the page, taking no click; shown only with the page.
-const MARKS = { position: 'fixed', zIndex: 2, display: 'none', pointerEvents: 'none' } as const;
-
-function Laid({ page: { tab, url, reload, on, by } }: { page: Page }) {
-  const partition = usePartition(tab, by ? by.on : on, by?.url ?? url);
+function Laid({ page }: { page: Page }) {
+  const { tab, url, reload, by } = page;
+  const on = machineOf(page);
+  const partition = usePartition(tab, on, by?.url ?? url);
   const ref = (el: HTMLElement | null) => {
     if (!el) return;
     els.set(tab, el);
@@ -351,6 +357,10 @@ function Laid({ page: { tab, url, reload, on, by } }: { page: Page }) {
   };
   // A page moved to another session is a new webview: its listeners go on it.
   useEffect(() => (WEBVIEW && partition ? tellShell(tab) : undefined), [tab, partition]);
+  // A page that stays while its tab's machine changes is told again.
+  const now = nowOn(page);
+  const machine = now && `${now.cluster}/${now.node}`;
+  useEffect(() => (WEBVIEW ? tellPage(tab) : undefined), [tab, machine]);
   useEffect(() => {
     const el = WEBVIEW && partition ? els.get(tab) : undefined;
     return el ? followLive(tab, el) : undefined;
@@ -404,11 +414,20 @@ function openAsked() {
   if (s.opening.length || keptClosing(s).length || ended.length) changed();
 }
 
-/** An agent goes to an address of another session (webtab_go): its tab's page is made anew there. */
+/** An agent goes to an address (webtab_go): its tab's page is made anew where that loads in another session. */
 function goElsewhere(n: Extract<ShellWebTabNotice, { kind: 'webtab_go' }>) {
   const p = pages.get(n.tab);
   if (!p) return;
-  pages.set(n.tab, { ...p, url: BLANK, by: { url: n.url, on: askedOn(n) } });
+  const on = askedOn(n);
+  pages.set(n.tab, n.stays ? { ...p, now: on } : { ...p, url: BLANK, by: { url: n.url, on }, now: undefined });
+  changed();
+}
+
+/** The page went by itself to a localhost address of its tab's machine (webtab_move): it is made anew there, on that address. */
+function goOn(n: Extract<ShellWebTabNotice, { kind: 'webtab_move' }>) {
+  const p = pages.get(n.tab);
+  if (!p) return;
+  pages.set(n.tab, { ...p, url: n.url, by: { url: n.url, on: n.on }, now: undefined });
   changed();
 }
 
@@ -433,6 +452,7 @@ function serveAgents() {
   addEventListener('focusin', keep, { capture: true });
   const off = sh.onWebTabNotice((n) => {
     if (n.kind === 'webtab_go') goElsewhere(n);
+    else if (n.kind === 'webtab_move') goOn(n);
     else if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
     else if (n.kind === 'webtab_download')
       toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
