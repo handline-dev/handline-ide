@@ -106,8 +106,9 @@ type Config struct {
 
 // Waits are a runner's waits, each 0 for its own: how long a heartbeat waits for its answer before the link is ended (hlclient.Quick),
 // how long after a direct link ended only the direct door is dialled (DirectFirst), how often a relayed runner asks the direct
-// doors (AskDirectEvery), and how often one with no place on the relay asks for it (AskPlaceEvery).
-type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace time.Duration }
+// doors (AskDirectEvery), how often one with no place on the relay asks for it (AskPlaceEvery), and how long asking xcode-select or simctl
+// what the machine has may take (ProbeWait).
+type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe time.Duration }
 
 // Runner is one runner daemon.
 type Runner struct {
@@ -236,6 +237,7 @@ func Start(cfg Config) (*Runner, error) {
 	cfg.Waits.DirectFirst = cmp.Or(cfg.Waits.DirectFirst, DirectFirst)
 	cfg.Waits.AskDirect = cmp.Or(cfg.Waits.AskDirect, AskDirectEvery)
 	cfg.Waits.AskPlace = cmp.Or(cfg.Waits.AskPlace, AskPlaceEvery)
+	cfg.Waits.Probe = cmp.Or(cfg.Waits.Probe, ProbeWait)
 	if err := writeHooks(cfg.Home, cfg.HL); err != nil {
 		return nil, fmt.Errorf("hooks: %w", err)
 	}

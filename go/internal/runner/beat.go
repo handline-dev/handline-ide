@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/handline/handline/go/data/team"
@@ -469,6 +471,10 @@ func loggedIn(home string) []string {
 // hasEvery is how long what the machine has is kept before it is looked at again: asking for its simulators takes a second.
 const hasEvery = 10 * time.Minute
 
+// ProbeWait is how long one ask of xcode-select or simctl may take: a hung CoreSimulatorService blocks simctl for good, and the heartbeat
+// waits on it.
+const ProbeWait = 5 * time.Second
+
 // hasKept is what the machine has, as last looked at.
 type hasKept struct {
 	sync.Mutex
@@ -490,14 +496,26 @@ func (r *Runner) has() Has {
 		}
 	}
 	h.MCP = mcpPrograms(r.cfg.AccountsHome)
-	if out, err := exec.Command("xcode-select", "-p").Output(); err == nil && strings.TrimSpace(string(out)) != "" {
+	if out, err := r.probe("xcode-select", "-p"); err == nil && strings.TrimSpace(string(out)) != "" {
 		h.Xcode = true
-		if out, err := exec.Command("xcrun", "simctl", "list", "devices", "available").Output(); err == nil {
+		if out, err := r.probe("xcrun", "simctl", "list", "devices", "available"); err == nil {
 			h.Simulators = simulators(string(out))
 		}
 	}
 	r.hasKept.at, r.hasKept.has = time.Now(), h
 	return h
+}
+
+// probe is the output of a program asked what the machine has, its whole group killed after Waits.Probe: xcrun's simctl would
+// otherwise stay hung and hold the pipe open.
+func (r *Runner) probe(name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), r.cfg.Waits.Probe)
+	defer cancel()
+	c := exec.CommandContext(ctx, name, args...)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
+	c.WaitDelay = time.Second
+	return c.Output()
 }
 
 // simulators is the device names simctl list devices lists, once each.
