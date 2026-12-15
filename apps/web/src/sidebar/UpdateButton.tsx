@@ -113,15 +113,13 @@ function WhatChanged({ page }: { page: string | undefined }) {
   );
 }
 
-/** How far the whole update is, 0 to 1: (machines done + the share of the one under way) / machines; undefined while nothing says.
- *  Read once, in the status bar: it counts machines from when it mounts, so a popover opened later would count fewer. */
+/** How far the whole update is, 0 to 1: the cluster update's, else this Mac's own download; undefined while nothing says. */
 export function useUpdateShare(u: ShellUpdate | null): number | undefined {
   const cluster = useClusterUpdateStep();
   if (u?.phase !== 'preparing') return undefined;
   if (cluster) return cluster.fraction;
-  if (u.chain === 'master') return 0;
-  const mine = u.step === 'Downloading' ? u.fraction : u.step === 'Checking' || u.step === 'Restarting' ? 1 : undefined;
-  return u.chain === 'mac' ? (1 + (mine ?? 0)) / 2 : mine;
+  if (u.chain) return undefined;
+  return u.step === 'Downloading' ? u.fraction : u.step === 'Checking' || u.step === 'Restarting' ? 1 : undefined;
 }
 
 const updatingLabel = (what: string, share: number | undefined) => (share === undefined ? what : `${what} ${Math.round(share * 100)}%`);

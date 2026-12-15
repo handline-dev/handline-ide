@@ -2,7 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ShellUpdate } from '@handline/app-core/shared';
 import { afterEach, expect, test, vi } from 'vitest';
-vi.mock('#src/settings/data/devices.ts', () => ({ useClusterUpdateStep: () => undefined }));
+const cluster = vi.hoisted(() => ({ step: undefined as { done: number; total: number; fraction: number } | undefined }));
+vi.mock('#src/settings/data/devices.ts', () => ({ useClusterUpdateStep: () => cluster.step }));
 import { UpdateRow, useShellUpdate, useUpdateShare } from '#src/sidebar/UpdateButton.tsx';
 
 const view = (phase: ShellUpdate['phase'], over: Partial<ShellUpdate> = {}): ShellUpdate => ({
@@ -93,15 +94,17 @@ test('a ready update names no version and links its changes; the version shows w
   expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
 });
 
-test('an update through the master fills by both machines, and this Mac alone by its own download', () => {
+test('an update through the master fills by the cluster update, and this Mac alone by its own download', () => {
   const s = fakeShell();
+  cluster.step = { done: 0, total: 2, fraction: 0.31 };
   const at = (over: Partial<ShellUpdate>) => {
     s.send(view('preparing', { version: '0.1.9', ...over }));
     return buttons().at(-1)?.textContent;
   };
-  expect(at({ step: 'Updating the master', chain: 'master' })).toBe('Updating 0%');
+  expect(at({ step: 'Updating the master', chain: 'master' })).toBe('Updating 31%');
+  cluster.step = { done: 1, total: 2, fraction: 0.62 };
   expect(at({ step: 'Downloading', fraction: 0.24, chain: 'mac' })).toBe('Updating 62%');
   expect([...box.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['the master', 'This Mac']);
-  expect(at({ step: 'Restarting', fraction: 1, chain: 'mac' })).toBe('Updating 100%');
+  cluster.step = undefined;
   expect(at({ step: 'Downloading', fraction: 0.4 })).toBe('Updating 40%');
 });

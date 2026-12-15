@@ -9,7 +9,7 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 export const STALE_DAYS = 30;
 export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.now()): boolean =>
@@ -310,17 +310,9 @@ export function useUpdateFailures(u: { started: string; ended: boolean; failed: 
   }, [u]);
 }
 
-/** How far the cluster update under way is: the machines it has waited for at most, how many of them it no longer waits for, and the
- * fill (0-1) that also counts each waited-for machine's own download percent. undefined with none under way. The Cluster page's Update
- * all and the status bar's update read it, so both count alike. */
+/** How far the cluster update under way is, as the daemon counts it: the machines it got to, the machines it waits for, and the fill
+ * (0-1). undefined with none under way. The Cluster page's Update all and the status bar's update read it. */
 export function useClusterUpdateStep(): { done: number; total: number; fraction: number } | undefined {
-  const q = useDevices();
-  const started = q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.started : '';
-  const waited = q.rows.filter((r) => r.node?.updating);
-  const waiting = waited.length;
-  const partial = waited.reduce((sum, r) => sum + (r.node?.update_pct ?? 0) / 100, 0);
-  const [most, setMost] = useState({ started: '', total: 0 });
-  const total = most.started === started ? Math.max(most.total, waiting) : waiting;
-  if (started && (most.started !== started || most.total !== total)) setMost({ started, total });
-  return started && total > 0 ? { done: total - waiting, total, fraction: (total - waiting + partial) / total } : undefined;
+  const u = useDevices().clusterUpdate;
+  return u && !u.ended ? { done: u.done, total: u.total, fraction: u.pct / 100 } : undefined;
 }
