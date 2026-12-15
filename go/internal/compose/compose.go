@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/agentctl/chatport"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/agentview"
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/nodes"
@@ -87,6 +88,7 @@ type Parts struct {
 	polls    []*usagepoll.Poller  // each tick's usage read, which runs off it
 	acts     *tick.Acts           // agents the tick loop supervises at once between ticks (ActNow)
 	held     atomic.Pointer[proposalwrites.HeldPorts] // the tick's session calls for a held roster change, once Tick has built them
+	seats    sync.WaitGroup                           // the views RefreshSeatsOn is storing
 	movers   sync.Once
 	mover    *wsmove.Mover // workspace.move's (wsMover)
 }
@@ -99,8 +101,10 @@ func (p *Parts) HeldPorts() (proposalwrites.HeldPorts, bool) {
 	return proposalwrites.HeldPorts{}, false
 }
 
-// Wait returns once the heal steps and usage reads still running off the tick have ended: the daemon closes the database only after.
+// Wait returns once the heal steps, usage reads and seats' views still running off the tick have ended: the daemon closes the database only
+// after.
 func (p *Parts) Wait() {
+	p.seats.Wait()
 	if p.healer != nil {
 		p.healer.Wait()
 	}
@@ -147,6 +151,21 @@ func (p *Parts) RefreshView(agent string) {
 	if v := p.view.Load(); v != nil {
 		v.RefreshOne(agent)
 	}
+}
+
+// RefreshSeatsOn stores the view anew of each seat of the person account is kept for: it was added or its login moved, so what the seats
+// wait for (AgentView.seat_wait) may have changed. It does not wait for them: a view may ask a runner over the link whose heartbeat told
+// of the login, which answers nothing until that heartbeat is handled.
+func (p *Parts) RefreshSeatsOn(account string) {
+	p.seats.Go(func() {
+		seats, err := team.SeatsOn(p.db, account)
+		if err != nil {
+			p.log("  agent view: the seats on %s are not read, so they follow at the next tick: %v", account, err)
+		}
+		for _, s := range seats {
+			p.RefreshView(s)
+		}
+	})
 }
 
 // HoldAwake takes the sleep lock at the daemon's start, before the first tick: an agent may be mid-turn, so working holds too until

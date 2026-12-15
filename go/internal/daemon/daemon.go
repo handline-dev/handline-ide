@@ -143,6 +143,9 @@ type Config struct {
 	Session func() *sessionrpc.Env
 	// PromptChanged is told an agent whose prompt row opened or went, so its stored view follows the card at once. Nil leaves it to the tick.
 	PromptChanged func(agent string)
+	// AccountChanged is told an account that was added or whose login moved, here or on a runner, so the stored views of its person's seats
+	// follow at once. Nil leaves it to the tick.
+	AccountChanged func(account string)
 	// Held is the session calls a held roster change is carried by, false before the tick is built: a call waiting on one carries it
 	// itself, not only the tick. Nil leaves it to the tick.
 	Held func() (proposalwrites.HeldPorts, bool)
@@ -341,6 +344,12 @@ func (d *Daemon) askFounder(title, body string, tags ...string) (int64, error) {
 	return taskwrites.AskFounder(d.db, d.teller(), title, body, tags...)
 }
 
+// loginMoved says account's web login moved (accountChanged), and has its person's seats follow it.
+func (d *Daemon) loginMoved(account string, login weblogin.Login) {
+	d.accountChanged(account, login)
+	d.seatsFollow(account)
+}
+
 // accountChanged says an account changed (its web login moved) on the accounts topic, as accounts.list shows the account with the login in
 // the state the move made, not the one it has by now. Announcements arrive in any order; one numbered before the last published for the
 // account is dropped, so the topic never says an earlier state after a later one.
@@ -364,11 +373,19 @@ func (d *Daemon) accountChanged(name string, login weblogin.Login) {
 	d.acctSeq[name] = login.Seq
 }
 
+// seatsFollow has the stored views of the seats of account's person follow it (Config.AccountChanged).
+func (d *Daemon) seatsFollow(account string) {
+	if d.cfg.AccountChanged != nil {
+		d.cfg.AccountChanged(account)
+	}
+}
+
 // newLogins is the daemon's web logins, logging each end to the daemon's log.
 func newLogins(cfg Config) *weblogin.Manager { return &weblogin.Manager{Home: cfg.Home, Log: cfg.Log} }
 
 // accountAdded says an account was added on the accounts topic, as accounts.list shows it: registered, not logged in.
 func (d *Daemon) accountAdded(name string) {
+	defer d.seatsFollow(name)
 	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return nil }}).Account(name)
 	if !ok {
 		return

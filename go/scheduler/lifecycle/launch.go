@@ -136,7 +136,8 @@ type LaunchPorts struct {
 type DevicesPort interface {
 	// DeviceOf is the runner agent's session runs on, or opens on next, "" for this machine.
 	DeviceOf(agent string) string
-	// Accounts is, by board account, the config dir of each logged in on node, in this machine's home's terms.
+	// Accounts is, by board account, the config dir of each logged in on node, in this machine's home's terms; nil while that
+	// is not known, node not heard from since this daemon started.
 	Accounts(node string) map[string]string
 }
 

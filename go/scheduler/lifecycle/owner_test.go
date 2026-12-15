@@ -79,26 +79,108 @@ func TestAPersonsSeatRunsOnTheirAccountsOrSaysWhyItWaits(t *testing.T) {
 	if got := r.l.placed(seat); got != "a" {
 		t.Fatalf("Kim's seat on her own account, past the agent's pin to the owner's: %q", got)
 	}
-	if got := r.l.SeatWait(seat, ""); got != "" {
+	if got, _ := r.l.SeatWait(seat, ""); got != "" {
 		t.Fatalf("Kim's seat can start, yet waits for %q", got)
 	}
-	if got := r.l.SeatWait(seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
+	if got, _ := r.l.SeatWait(seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
 		t.Fatalf("on an offline machine: %q", got)
 	}
 	set("shop", team.RuleAccounts, []string{"b"})
-	if got, wait := r.l.placed(seat), r.l.SeatWait(seat, ""); got != "" || wait != SeatNotAllowed {
+	if got, wait := r.l.placed(seat), seatWord(r, seat); got != "" || wait != SeatNotAllowed {
 		t.Fatalf("with the rule naming only the owner's account Kim's seat went on %q and waits for %q", got, wait)
 	}
-	if got := r.l.SeatWait(seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
+	if got, _ := r.l.SeatWait(seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
 		t.Fatalf("an offline machine is told first: %q", got)
 	}
 	if _, err := r.l.Q.Exec("UPDATE accounts SET owner = 'p1'"); err != nil {
 		t.Fatal(err)
 	}
-	if got, wait := r.l.placed(seat), r.l.SeatWait(seat, ""); got != "" || wait != SeatNoAccount {
+	if got, wait := r.l.placed(seat), seatWord(r, seat); got != "" || wait != SeatNoAccount {
 		t.Fatalf("with no account of Kim's her seat went on %q and waits for %q", got, wait)
 	}
-	if got := r.l.SeatWait(shop, ""); got != "" {
+	if got, _ := r.l.SeatWait(shop, ""); got != "" {
 		t.Fatalf("the agent's own row is no seat: %q", got)
 	}
+}
+
+func seatWord(r *launchRig, seat string) string {
+	why, _ := r.l.SeatWait(seat, "")
+	return why
+}
+
+// loginsOf is fakeAccounts with only the accounts it names logged in.
+type loginsOf struct {
+	fakeAccounts
+	in map[string]bool
+}
+
+func (l loginsOf) MayStart(acct string) bool { return l.in[acct] }
+
+// A person's seat waits for an account until one of its tool is logged in on its machine, and names the login that ends the wait: its
+// tool, and the account they added already, the one the workspace's accounts rule names before another.
+func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T) {
+	r, keys, set := keptRig(t)
+	if _, err := r.l.Q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	seat, err := team.SeatFor(r.l.Q, keys["shop"], "p2", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]bool{"b": true} // the owner's
+	r.l.Ports.Accounts = loginsOf{in: in}
+	r.l.Ports.Vendors = toolVendors{pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "codex"}}, "codex"}
+	waits := func(when, why, account string) {
+		t.Helper()
+		got, login := r.l.SeatWait(seat, "")
+		if got != why {
+			t.Fatalf("%s: waits for %q, want %q", when, got, why)
+		}
+		if why != SeatNoAccount {
+			if login != nil {
+				t.Fatalf("%s: a login to make: %+v", when, login)
+			}
+			return
+		}
+		named := ""
+		if login != nil && login.Account != nil {
+			named = *login.Account
+		}
+		if login == nil || login.Vendor != "codex" || named != account {
+			t.Fatalf("%s: the login is %+v of %q, want codex's %q", when, login, named, account)
+		}
+	}
+	own := func(accounts string) {
+		t.Helper()
+		if _, err := r.l.Q.Exec("UPDATE accounts SET owner = 'p2' WHERE name IN (" + accounts + ")"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waits("none added", SeatNoAccount, "")
+	own("'a'")
+	in["a"] = true
+	waits("one of another tool", SeatNoAccount, "")
+	own("'c'")
+	waits("added, not logged in", SeatNoAccount, "c")
+	in["c"] = true
+	waits("logged in", "", "")
+	r.l.Ports.Devices = fakeDevices{"on": {seat: "box"}, "box": {"b": "/r/b"}}
+	waits("logged in, but not on its runner", SeatNoAccount, "c")
+	r.l.Ports.Devices = fakeDevices{"on": {seat: "box"}, "box": {"c": "/r/c"}}
+	in["c"] = false
+	waits("logged in on its runner alone", "", "")
+	r.l.Ports.Devices = nil
+
+	own("'b'")
+	in["b"] = false
+	set("shop", team.RuleAccounts, []string{"c"})
+	waits("two added, the rule naming the second", SeatNoAccount, "c")
+	in["b"] = true
+	waits("the one the rule leaves out logged in", SeatNoAccount, "c")
+	set("shop", team.RuleAccounts, []string{"a"})
+	in["b"] = false
+	waits("the rule naming none of the tool's, neither logged in", SeatNotAllowed, "")
+	set("shop", team.RuleAccounts, []string{"c"})
+	r.l.Ports.Devices = fakeDevices{"on": {seat: "box"}}
+	waits("its session on a runner not heard from yet", "", "")
 }

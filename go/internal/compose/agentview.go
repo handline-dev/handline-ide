@@ -90,7 +90,17 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 			}
 			return held
 		},
-		SeatWait: func(agent string) string { return lc.Launch.SeatWait(agent, lc.Gate.Held(agent)) },
+		SeatWait: func(agent string) (string, any) {
+			held := lc.Gate.Held(agent)
+			if pl, ok := placerOf(cfg); ok { // a login its machine lacks is SeatWait's own answer, not the machine's
+				held = pl.HeldByMachine(agent)
+			}
+			why, login := lc.Launch.SeatWait(agent, held)
+			if login == nil {
+				return why, nil
+			}
+			return why, login
+		},
 		Doing: func(agent string) (string, int64, bool) {
 			if cfg.Turns == nil || !terminals {
 				return "", 0, false
