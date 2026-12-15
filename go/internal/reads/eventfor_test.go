@@ -36,6 +36,32 @@ func TestAnAgentEventCarriesEachPersonsOwnLastWordAndUnseen(t *testing.T) {
 	}
 }
 
+// The task rows of a chat.line event carry Kim's own unread count; the owner reads the event as logged.
+func TestAChatLineCarriesEachPersonsOwnUnreadOfItsTasks(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', ?, 'p1', 1)", bob)
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'p1', 'by the owner', 1)")
+	line := &stream.Event{Topic: "chat", Type: "chat.line", Agent: &bob, Data: json.RawMessage(`{"item":{"id":5},"tasks":[{"id":1,"unread":0}]}`)}
+	if e.EventFor("p1", line) != nil {
+		t.Error("the owner's event was rendered again")
+	}
+	mine := e.EventFor("p2", line)
+	if mine == nil {
+		t.Fatal("Kim's is the owner's")
+	}
+	var d struct {
+		Item  struct{ ID int }
+		Tasks []struct{ ID, Unread int }
+	}
+	if err := json.Unmarshal(mine.Data, &d); err != nil || d.Item.ID != 5 || len(d.Tasks) != 1 || d.Tasks[0].ID != 1 || d.Tasks[0].Unread != 1 {
+		t.Errorf("Kim's line: %s %v", mine.Data, err)
+	}
+}
+
 // agents.list and agent.get answer Kim with what bob last said to her and how far she has seen it, as her agent.changed rows do, not
 // the owner's.
 func TestAgentReadsCarryTheCallersOwnLastWordAndSeen(t *testing.T) {

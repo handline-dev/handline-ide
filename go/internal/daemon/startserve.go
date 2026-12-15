@@ -271,7 +271,8 @@ func (d *Daemon) firstLook() (*watcher.Watcher, chan stream.Entry) {
 		Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home, AgentAway: d.agentAway}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, &watcher.AgentDetails{Reads: &reads.Env{DB: db, Home: cfg.Home}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 			&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 			&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
-			&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log}}}
+			&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log},
+			&watcher.ChatLines{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, AgentAway: d.agentAway}}}}
 	w.Scan()
 	return w, notes
 }

@@ -33,6 +33,17 @@ func RepliesIn(db *sql.DB, agent string, from, to int64) ([]Reply, error) {
 	return replies(db, "agent = ? AND at >= ? AND at < ? ORDER BY seq", agent, from, to)
 }
 
+// RepliesAt are agent's reply items among its rows seqs.
+func RepliesAt(db *sql.DB, agent string, seqs []int64) ([]Reply, error) {
+	return replies(db, "agent = ? AND seq IN (SELECT value FROM json_each(?)) ORDER BY seq", agent, jsonList(seqs))
+}
+
+// jsonList is ns as a JSON array, for json_each.
+func jsonList(ns []int64) string {
+	b, _ := json.Marshal(ns) // numbers always encode
+	return string(b)
+}
+
 func replies(db *sql.DB, where string, args ...any) ([]Reply, error) {
 	rows, err := db.QueryContext(context.Background(), "SELECT item, at, body FROM transcript_events WHERE kind = 'text' AND item IS NOT NULL AND "+where, args...)
 	if err != nil {
@@ -91,6 +102,7 @@ type Reply struct {
 // that started the subagent that made it, 0 for the session's own. Diff, Added and Removed are the file change its result made.
 type Tool struct {
 	ID, At     int64
+	Seq        int64 // its row's
 	Thinking   bool
 	Name       string
 	Text       string
@@ -108,10 +120,11 @@ type Tool struct {
 // ToolWindow is which of an agent's tool calls a page needs: at most Limit of them, the newest with an item id below Before, or with
 // Since the oldest from that second on. A zero is no bound. Calls share a second, so Before is held to the id itself: a call the page
 // would drop must not use up a slot. With ID, only the item of that id. With To, every call from second From up to, not in, second To,
-// whatever Limit says.
+// whatever Limit says; with Seqs, every one among the agent's rows of those numbers.
 type ToolWindow struct {
 	Before, Since, ID int64
 	From, To          int64
+	Seqs              []int64
 	Limit             int
 }
 
@@ -124,7 +137,9 @@ var toolItemSQL = "(at * 1000000 + " + strconv.Itoa(ItemTool*100000) + " + seq %
 func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 	query, args := "SELECT seq, at, kind, body FROM transcript_events WHERE agent = ? AND kind IN ('tool_use', 'thinking')", []any{agent}
 	order := "DESC"
-	if w.To > 0 {
+	if len(w.Seqs) > 0 {
+		query, args, w.Limit = query+" AND seq IN (SELECT value FROM json_each(?))", append(args, jsonList(w.Seqs)), -1
+	} else if w.To > 0 {
 		query, args, w.Limit = query+" AND at >= ? AND at < ?", append(args, w.From, w.To), -1
 	} else if w.ID > 0 {
 		query, args = query+" AND at = ? AND "+toolItemSQL+" = ?", append(args, w.ID/1_000_000, w.ID)
@@ -166,12 +181,12 @@ func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 			oldest = seq
 		}
 		if kind == "thinking" {
-			out = append(out, Tool{ID: ItemID(at, ItemTool, seq), At: at, Thinking: true, Text: b.Text})
+			out = append(out, Tool{ID: ItemID(at, ItemTool, seq), At: at, Seq: seq, Thinking: true, Text: b.Text})
 			continue
 		}
 		byUse[b.Use.ID] = len(out)
 		ids = append(ids, b.Use.ID)
-		out = append(out, Tool{ID: ItemID(at, ItemTool, seq), At: at, Name: b.Use.Tool, Text: turns.ToolText(b.Use.Input), UseID: b.Use.ID,
+		out = append(out, Tool{ID: ItemID(at, ItemTool, seq), At: at, Seq: seq, Name: b.Use.Tool, Text: turns.ToolText(b.Use.Input), UseID: b.Use.ID,
 			Desc:       description(b.Use.Input),
 			Background: b.Use.Tool == "Bash" && b.Use.Input["run_in_background"] == true})
 	}
@@ -238,8 +253,19 @@ type child struct {
 	seq int64
 }
 
+// CallSeq is the row of the call with tool_use id use that a row at seq came of, and its second: the newest before it, read back from there;
+// 0 when it is no longer kept.
+func CallSeq(db *sql.DB, agent string, seq int64, use string) (call, at int64, err error) {
+	err = db.QueryRowContext(context.Background(), "SELECT seq, at FROM transcript_events WHERE agent = ? AND seq < ? AND kind = 'tool_use' AND "+
+		"json_extract(body, '$.tool_use.id') = ? ORDER BY seq DESC LIMIT 1", agent, seq, use).Scan(&call, &at)
+	if err == sql.ErrNoRows {
+		return 0, 0, nil
+	}
+	return call, at, err
+}
+
 // parentItems sets each subagent item's Parent: the item id of the call, by its tool_use id in parents, that started the subagent. A call
-// among the items read is taken from them; another is the newest tool_use row with that id before its first child, read back from there.
+// among the items read is taken from them; another is the one its first child came of (CallSeq).
 func parentItems(db *sql.DB, agent string, parents map[string][]child, byUse map[string]int, out []Tool) error {
 	for use, children := range parents {
 		item := int64(0)
@@ -250,14 +276,12 @@ func parentItems(db *sql.DB, agent string, parents map[string][]child, byUse map
 			for _, c := range children {
 				first = min(first, c.seq)
 			}
-			var seq, at int64
-			err := db.QueryRow("SELECT seq, at FROM transcript_events WHERE agent = ? AND seq < ? AND kind = 'tool_use' AND "+
-				"json_extract(body, '$.tool_use.id') = ? ORDER BY seq DESC LIMIT 1", agent, first, use).Scan(&seq, &at)
-			if err == sql.ErrNoRows {
-				continue
-			}
+			seq, at, err := CallSeq(db, agent, first, use)
 			if err != nil {
 				return err
+			}
+			if seq == 0 {
+				continue
 			}
 			item = ItemID(at, ItemTool, seq)
 		}

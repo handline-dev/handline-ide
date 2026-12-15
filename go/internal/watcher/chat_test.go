@@ -392,7 +392,12 @@ func newBashRig(t *testing.T) *bashRig {
 
 func (r *bashRig) write(uuid, parent, content string) {
 	r.t.Helper()
-	b, _ := json.Marshal(map[string]any{"type": "user", "uuid": uuid, "parentUuid": parent, "timestamp": time.Now().UTC().Format(time.RFC3339Nano),
+	r.writeAt(time.Now().Unix(), uuid, parent, content)
+}
+
+func (r *bashRig) writeAt(at int64, uuid, parent, content string) {
+	r.t.Helper()
+	b, _ := json.Marshal(map[string]any{"type": "user", "uuid": uuid, "parentUuid": parent, "timestamp": time.Unix(at, 0).UTC().Format(time.RFC3339Nano),
 		"message": map[string]any{"content": content}})
 	f, err := os.OpenFile(filepath.Join(r.dir, bashTestSession+".jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {

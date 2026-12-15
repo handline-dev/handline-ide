@@ -101,6 +101,9 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 	event := func(typ string, id int) *stream.Event {
 		return &stream.Event{Topic: "chat", Type: typ, Agent: &bob, Data: json.RawMessage(fmt.Sprintf(`{"id": %d}`, id))}
 	}
+	line := func(agent, typ, data string) *stream.Event {
+		return &stream.Event{Topic: "chat", Type: typ, Agent: &agent, Data: json.RawMessage(data)}
+	}
 	seatEvent := &stream.Event{Topic: "chat", Type: "chat.transcript", Agent: &kims, Data: json.RawMessage(`{"id": 0}`)}
 	inbox := func(id int) *stream.Event {
 		return &stream.Event{Topic: "inbox", Type: "inbox.added", Agent: &bob, Data: json.RawMessage(fmt.Sprintf(`{"id": %d}`, id))}
@@ -116,6 +119,13 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		{"p1", event("chat.message", 4), false}, {"p2", event("chat.message", 6), false},
 		{"p1", event("chat.transcript", 0), false}, {"p2", event("chat.transcript", 0), true},
 		{"p1", seatEvent, true}, {"p2", seatEvent, false},
+		{"p1", line(kims, "chat.line", `{"message": {"id": 2}}`), true}, {"p2", line(kims, "chat.line", `{"message": {"id": 2}}`), false},
+		{"p1", line(kims, "chat.line_removed", `{"message": 3}`), true}, {"p2", line(kims, "chat.line_removed", `{"message": 3}`), false},
+		{"p1", line(kims, "chat.line", `{"message": {"id": 7}}`), true}, {"p2", line(kims, "chat.line", `{"message": {"id": 7}}`), false},
+		{"p1", line(bob, "chat.line", `{"message": {"id": 4}}`), false}, {"p2", line(bob, "chat.line", `{"message": {"id": 4}}`), true},
+		{"p1", line(bob, "chat.line_removed", `{"message": 6}`), false}, {"p2", line(bob, "chat.line_removed", `{"message": 6}`), true},
+		{"p1", line(bob, "chat.line", `{"item": {"id": 0}}`), false}, {"p2", line(bob, "chat.line", `{"item": {"id": 0}}`), true},
+		{"p1", line(bob, "chat.line_removed", `{"item": 0}`), false}, {"p2", line(bob, "chat.line_removed", `{"item": 0}`), true},
 		{"p2", event("chat.working", 0), false},
 		{"p1", inbox(2), true}, {"p2", inbox(2), false}, // Kim's word in bob's inbox
 		{"p1", inbox(3), true}, {"p2", inbox(3), false}, // an item of Kim's own inbox

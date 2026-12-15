@@ -37,6 +37,13 @@ func Held(a string) string {
 	return "(" + a + "notice = 2 AND " + a + "delivered_at IS NULL AND " + a + "read_at IS NULL)"
 }
 
+// Settling is a request whose delivery is still marked with no new state: not landed yet, a notice no digest listed yet, or one that landed in
+// the last minute and is still to be marked typed.
+func Settling(a string) string {
+	return "(" + a + "landed_at IS NULL OR " + a + "notice >= 1 AND " + a + "delivered_at IS NULL OR " + a + "typed_at IS NULL AND " +
+		a + "landed_at >= CAST(strftime('%s', 'now') AS INTEGER) - 60)"
+}
+
 // Unreached is a request handed to its reader's session that nothing says arrived: neither typed nor landed.
 func Unreached(a string) string {
 	return "(" + a + "delivered_at IS NOT NULL AND " + a + "typed_at IS NULL AND " + a + "landed_at IS NULL)"

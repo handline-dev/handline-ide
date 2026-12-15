@@ -233,6 +233,8 @@
    "data": {
     "chat.message": "ChatMessage",
     "chat.message_removed": "{id}",
+    "chat.line": "ChatLine",
+    "chat.line_removed": "ChatLineRemoved",
     "chat.transcript": "TranscriptItem",
     "chat.working": "Working",
     "attachment.removed": "AttachmentRemoved"

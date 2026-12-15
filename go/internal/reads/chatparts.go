@@ -118,9 +118,7 @@ func (p *parts) of(at int64) int {
 
 // ofMessage is the part of message id at second at: the one it begins, else as any line.
 func (p *parts) ofMessage(at, id int64) int {
-	m := partStart{at, id}
-	i := sort.Search(len(p.at), func(i int) bool { return !p.at[i].before(m) })
-	if i < len(p.at) && p.at[i] == m {
+	if i, begins := p.find(partStart{at, id}); begins {
 		return i
 	}
 	return p.of(at)
