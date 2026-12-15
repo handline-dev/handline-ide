@@ -65,7 +65,7 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 // A phone's public key is kept from its pairing and replaced by a later one; its notice switches are on until it turns one off.
 func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
 	m := devices.New(DeviceStore{DB: storetest.Open(t)})
-	code, _, _ := m.Pair(devices.DefaultTTL)
+	code, _, _, _, _ := m.PairOn(devices.DefaultTTL, "", "")
 	token, d, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K1"})
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
 	if got := kept(); got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K1" || told != 1 {
 		t.Fatalf("%+v told %d", got, told)
 	}
-	code, _, _ = m.Pair(devices.DefaultTTL)
+	code, _, _, _, _ = m.PairOn(devices.DefaultTTL, "", "")
 	var replaced bool
 	token, _, _, replaced, err = m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K2", Replaces: d.ID})
 	if got := kept(); err != nil || !replaced || got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K2" {

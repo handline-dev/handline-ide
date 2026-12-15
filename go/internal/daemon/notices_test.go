@@ -20,7 +20,7 @@ func TestASignedInMasterSendsAPhoneItsNotices(t *testing.T) {
 	if got := d.dev.PushPlatforms(); !reflect.DeepEqual(got, []string{"apns"}) {
 		t.Fatalf("signed in: %v", got)
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _, _, _, _ := d.dev.PairOn(time.Minute, "", "")
 	_, phone, _, _, err := d.dev.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: pub})
 	if err != nil {
 		t.Fatal(err)
