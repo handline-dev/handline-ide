@@ -148,20 +148,12 @@ func SetStalled(q Q, agent, kind, detail string, args map[string]string) error {
 	return err
 }
 
-// ClearStall puts an agent back in the queue with detail as its word, its failure counters at 0 and its dialog marks gone.
+// ClearStall puts an agent back in the queue with detail as its word and its failure counters at 0.
 func ClearStall(q Q, agent, detail string) error {
 	if err := SetAgentState(q, agent, "QUEUED", 0, detail); err != nil {
 		return err
 	}
-	if err := ResetFailures(q, agent); err != nil {
-		return err
-	}
-	for _, key := range []string{"dialog_since:", "dialog_title:"} {
-		if err := ClearCursor(q, key+agent); err != nil {
-			return err
-		}
-	}
-	return nil
+	return ResetFailures(q, agent)
 }
 
 // StallFacts are the facts the stall was raised with, empty when it was raised without any (or before they were kept).

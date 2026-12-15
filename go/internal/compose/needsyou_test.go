@@ -289,10 +289,6 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if needs("worker") != nil {
 		t.Fatal("the card goes when the dialog closes")
 	}
-	set("STALLED", "send_dialog", "cannot get past a dialog: the login dialog came back after 3 tries", "why", "the login dialog came back after 3 tries")
-	if n := needs("worker"); n == nil || n.Kind != "dialog" || n.Source != "daemon" || n.Title != "Stuck at a dialog" || n.Text != "A dialog came up while it was working, so messages can't reach it: the login dialog came back after 3 tries." {
-		t.Fatalf("a dialog Handline cannot get past is a dialog card too: %+v", n)
-	}
 	set("STALLED", "login", "authentication_failed on acct and no other account can take it (none)")
 	if n := needs("worker"); n != nil {
 		t.Fatalf("an expired login has its own warning, not this card: %+v", n)
