@@ -14,9 +14,11 @@ import { loginRunning } from '@handline/app-core/usage';
 import { olderCall, useAccounts, useAccountUsage, useSettings, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
+import { Menu, MenuItem } from '#src/ui/Menu.tsx';
+import { GithubRows, useConnectGithub } from '#src/usage/GithubAccount.tsx';
 import { openLoginCode } from '#src/usage/LoginCode.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -110,6 +112,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
                 onStarted={() => setFresh(null)}
               />
             ))}
+            <GithubRows />
             <div className="border-b border-border">
               <SplitSetting />
             </div>
@@ -132,12 +135,20 @@ function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: strin
     const name = free();
     add.mutate({ account: name }, { onSuccess: () => onAdded(name) });
   };
+  const github = useConnectGithub();
   return (
-    <div className="flex flex-col items-end gap-1">
-      <Button variant="primary" icon={<Plus />} busy={add.isPending} onClick={addAccount}>
-        Add account
-      </Button>
-    </div>
+    <Menu
+      align="end"
+      trigger={
+        <Button variant="primary" icon={<Plus />} busy={add.isPending || github.busy}>
+          Add account
+          <ChevronDown size={14} />
+        </Button>
+      }
+    >
+      <MenuItem onClick={addAccount}>Claude</MenuItem>
+      <MenuItem onClick={() => void github.start()}>GitHub</MenuItem>
+    </Menu>
   );
 }
 

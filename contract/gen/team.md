@@ -14,7 +14,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `person.join` | anonymous | yes | `name?`, `email?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
 | `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: remove |
-| `github.list` | member |  | none | `{connections, login}` | `bad_request` |  | not cached |
+| `github.list` | member |  | none | `{connections, login}` | `bad_request` |  | `github`, fed by people |
 | `github.connect` | member | yes | `machine?`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused` | role, state | decided: connect GitHub |
 | `github.connect_cancel` | member | yes | `login_id`, `request_id` | `Accepted` | `refused`, `not_found` | role | decided: cancel GitHub login |
 | `workspaces.list` | agent |  | none | `{workspaces}` | `bad_request` |  | `workspaces`, fed by workspaces |

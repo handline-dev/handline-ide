@@ -2,7 +2,7 @@
 import type { FakeDaemon } from '#src/daemon.ts';
 import { endInstall, installTool } from '#src/core.ts';
 import { task } from '#src/seedkit.ts';
-import { CHAT_SEEDS } from '#src/seeds-chat.ts';
+import { CHAT_SEEDS, SEAT_BY_NAME } from '#src/seeds-chat.ts';
 import { CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
 import { DEVICE_SEEDS } from '#src/seeds-devices.ts';
 import { LEARNING_SEEDS } from '#src/seeds-learning.ts';
@@ -448,6 +448,7 @@ export const BY_NAME = [
   'move',
   'usage-real',
   'screen-view-sim',
+  ...SEAT_BY_NAME,
 ];
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));
 

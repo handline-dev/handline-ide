@@ -3,11 +3,11 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
 import { knownUpTo, lastSaidBy, screenToOpen } from '@handline/app-core/chat';
-import { isPersonKey, turnMinutes } from '@handline/app-core/shared';
+import { turnMinutes } from '@handline/app-core/shared';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
 import { restartingLine } from '@handline/app-core/shared';
-import { useMe, useNearEnd } from '@handline/app-react';
+import { useNearEnd } from '@handline/app-react';
 import { LAST_CHAT } from '#src/chat/toChat.ts';
 import { write } from '#src/persist/kv.ts';
 import {
@@ -46,6 +46,7 @@ import { CornerDownRight, FoldVertical, Monitor, Square, SquareTerminal, X } fro
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
 import { Opening } from '#src/chat/Opening.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
+import { SeatWait } from '#src/chat/agent/SeatWait.tsx';
 import { AlongsideStrip, useAlongside } from '#src/chat/agent/AlongsideStrip.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { useDraft } from '#src/chat/drafts.ts';
@@ -110,10 +111,7 @@ export function Chat({ agent }: { agent: string }) {
   // The message the next one replies to, picked by Reference or Quote.
   const [reply, setReply] = useTabState<Reply | null>('reply', null);
   const alongside = useAlongside(agent);
-  // Another person's agent: its chat is its owner's, so they reach it by tasks and comments, with no box here.
-  const me = useMe();
-  const theirs = useAgents().data?.agents.find((a) => a.key === agent)?.owner;
-  const others = isPersonKey(me) && !!theirs && theirs !== me;
+  const row = useAgents().data?.agents.find((a) => a.key === agent);
   // The stream's scroll hears of a send through this, once the stream is drawn.
   const stream = useRef<{ sent: () => void }>(null);
   const loading = (
@@ -156,7 +154,9 @@ export function Chat({ agent }: { agent: string }) {
         {/* Outside the stream's loading and failure, so its button is there whatever the chat shows. */}
         <HoldCard agent={agent} />
         <SwitchWait agent={agent} />
-        {!others && (
+        {row?.seat_wait ? (
+          <SeatWait agent={row} wait={row.seat_wait} />
+        ) : (
           <Composer
             agent={agent}
             draft={draft}

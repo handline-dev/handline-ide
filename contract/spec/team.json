@@ -1266,7 +1266,10 @@
    },
    "x-role": "member",
    "x-write": false,
-   "x-app-cache": false,
+   "x-app-cache": {
+    "resource": "github",
+    "feed": "people"
+   },
    "x-since": 1,
    "errors": [
     {
