@@ -338,6 +338,44 @@ func TestAVariableSetOnAHelperIsItsAgents(t *testing.T) {
 	}
 }
 
+// Who changed a setting set on a helper is kept where its value is: its agent's for most, the helper's own for a model it holds itself.
+func TestWhoChangedASettingOnAHelperIsKeptWhereItsValueIs(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bob := r.who("bob")
+	seat, err := team.NewSeat(r.db, bob, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"context_k","agent":%q,"value":150`, seat), "c1"))
+	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"model","agent":%q,"value":"claude-sonnet-4-5"`, seat), "m1"))
+	changed := func(who, key string) string {
+		items, err := r.e.Settings.Items(settingsreg.Agent, who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			if it.Key == key {
+				return it.ChangedBy
+			}
+		}
+		t.Fatalf("%s lists no %s", who, key)
+		return ""
+	}
+	if at, of := changed(bob, "context_k"), changed(seat, "context_k"); at == "" || at != of {
+		t.Errorf("context_k changed by %q at the agent and %q at the helper: want the same, set", at, of)
+	}
+	if at, of := changed(bob, "model"), changed(seat, "model"); at != "" || of == "" {
+		t.Errorf("model changed by %q at the agent and %q at the helper: want the helper's alone", at, of)
+	}
+	if err := settingsreg.Record(r.db, settingsreg.Agent, seat, "repo", "p9", 1); err != nil {
+		t.Fatal(err)
+	}
+	if at, of := changed(bob, "repo"), changed(seat, "repo"); at != "" || of != "p9" {
+		t.Errorf("repo changed by %q at the agent and %q at the helper: want the helper's alone", at, of)
+	}
+}
+
 // An agent sets its own look, of the parts there are only, and a reset takes it away for the daemon to give one again.
 func TestAnAgentSetsItsLookAndResetClearsIt(t *testing.T) {
 	t.Parallel()
