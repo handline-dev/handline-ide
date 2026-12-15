@@ -237,9 +237,15 @@ func (d *Daemon) wireNodeReports() {
 		}
 		return (&usage.Env{Home: cfg.Home}).SaveCalls(db, account, node, calls)
 	}
-	// A Chat agent's rows are kept as one's here are: its holder on the runner is served here while its session runs (package chatrelay).
+	// Only a Chat agent's rows are kept, as of the sessions here. Its launch says so: its holder is served here (package chatrelay) only a
+	// while after this daemon starts, and no longer once its session ends.
 	d.nodes.Transcript = func(agent, session string, at int64, rows []transcript.Row) {
-		if !chatterm.Running(cfg.Home, agent) {
+		chat, err := dbpkg.RunsChat(db, agent)
+		if err != nil {
+			cfg.Log("  nodes: %s: transcript rows not kept, how its session runs could not be read: %v", agent, err)
+			return
+		}
+		if !chat {
 			return
 		}
 		if err := transcript.Write(db, agent, session, at, rows); err != nil {

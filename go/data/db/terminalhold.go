@@ -14,10 +14,15 @@ const (
 
 // TerminalHold is agent's hold, TerminalHoldNone for an agent with no row.
 func TerminalHold(q Q, agent string) (int64, error) {
+	return stateNumber(q, agent, "SELECT terminal_hold FROM agent_state WHERE agent = ?")
+}
+
+// stateNumber is the one number query reads of agent's row, 0 for an agent with no row.
+func stateNumber(q Q, agent, query string) (int64, error) {
 	var v int64
-	err := q.QueryRow("SELECT terminal_hold FROM agent_state WHERE agent = ?", agent).Scan(&v)
+	err := q.QueryRow(query, agent).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
-		return TerminalHoldNone, nil
+		return 0, nil
 	}
 	return v, err
 }
