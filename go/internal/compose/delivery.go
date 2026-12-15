@@ -1,7 +1,6 @@
 package compose
 
 import (
-	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/reads"
@@ -50,7 +49,7 @@ func (d queueReasons) ClosedWakeCause(agent string, row *db.AgentState) (string,
 	return c.What, nil
 }
 
-// AccountFull is the agent's account and its short-window percent, when that is at the block.
+// AccountFull is the agent's account and how full its limit is, when it is at one.
 func (d queueReasons) AccountFull(agent string) (string, int, bool) {
 	if d.p.LC == nil || d.p.db == nil {
 		return "", 0, false
@@ -59,11 +58,11 @@ func (d queueReasons) AccountFull(agent string) (string, int, bool) {
 	if err != nil || acct == "" {
 		return "", 0, false
 	}
-	pct := d.p.LC.usage.Read(acct).ShortTrusted()
-	if pct == nil || *pct < usage.ShortBlock {
+	wall := d.p.LC.usage.ReadAs(acct, agent).AtWall()
+	if wall == nil {
 		return acct, 0, false
 	}
-	return acct, *pct, true
+	return acct, wall.Pct, true
 }
 
 // Wall is the account that holds back a wake that is due: the lifecycle's wait for it, only while something is trying to wake the agent.

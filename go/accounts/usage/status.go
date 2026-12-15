@@ -101,6 +101,8 @@ type AccountStatus struct {
 	AsOf *float64
 	// Clock is the wall clock behind a nil AsOf, in unix seconds.
 	Clock func() float64
+	// RefusedAt is when the vendor refused a turn on the account at a usage limit since the reading, 0 for none: newer than any figure here.
+	RefusedAt int64
 	// SubEnd is when a one-month subscription stops being usable, 0 when none; LastWeekFirst spends the account first while its last
 	// week is short.
 	SubEnd        float64
@@ -374,6 +376,12 @@ func (s *AccountStatus) takesWork(active int) (bool, string, string) {
 	}
 	if ok && week != nil && *week >= LongBlock {
 		return false, s.weekWall(*week), KindWeekCap
+	}
+	if w := s.refusedWall(); ok && w != nil {
+		if w.Long {
+			return false, w.Words(), KindWeekCap
+		}
+		return false, w.Words(), KindFiveHourCap
 	}
 	return ok, why, kind
 }

@@ -306,11 +306,25 @@ type Wall struct {
 	Label string
 	Reset int64
 	Long  bool
+	// Refused: the vendor refused a turn at the limit, and no reading has come since.
+	Refused bool
+}
+
+// Words is the wall as the reason an account is not started on.
+func (w *Wall) Words() string {
+	switch {
+	case w.Refused:
+		return "a turn was refused there at its usage limit since the last reading"
+	case w.Long:
+		return fmt.Sprintf("%s usage %d%% at the wall", w.Label, w.Pct)
+	}
+	return fmt.Sprintf("%s usage at the wall (%d%%)", w.Label, w.Pct)
 }
 
 // AtWall is the one answer to whether an account is at its limit, nil when it is not; the shortest window first. A reading at the wall
-// counts, a stale one too while its window lasts: one older than the window cannot describe it. A missing or stale reading below the
-// wall is the account nobody has run on lately, and the session about to start writes a fresh one. The start, the wake's wait, the
+// counts, a stale one too while its window lasts: one older than the window cannot describe it, and so does a turn the vendor refused
+// at a limit since the reading (refusedWall). A missing or stale reading below the wall is the account nobody has run on lately, and the
+// session about to start writes a fresh one. The start, the wake's wait, the
 // pick and a launch by hand all ask it.
 func (s *AccountStatus) AtWall() *Wall {
 	if pct := s.ShortTrusted(); pct != nil && *pct >= ShortBlock {
@@ -331,19 +345,43 @@ func (s *AccountStatus) AtWall() *Wall {
 	if week := s.LongTrusted(); week != nil && *week >= LongBlock {
 		return &Wall{Pct: *week, Label: s.Long.Label(), Reset: s.Long.Reset, Long: true}
 	}
-	return nil
+	return s.refusedWall()
+}
+
+// refusedLongPct is how full the longest window must have read for a refusal to be put down to it: a session fills the shortest window
+// many times faster, and a wrong guess at the longest would hold the account for days.
+const refusedLongPct = 90
+
+// refusedWall is the wall a turn refused since the reading stands for (RefusedAt), nil without one. The vendor does not say which window
+// refused it: it is the shortest, or the longest when that read fuller and near its end, until that one resets. When the shortest is not
+// known to have been open then, the refusal stands for StaleAfterS, and the next one starts that again.
+func (s *AccountStatus) refusedWall() *Wall {
+	if s.RefusedAt == 0 {
+		return nil
+	}
+	wall := &Wall{Label: "usage", Pct: WallPct, Refused: true}
+	if short := s.Short; short.Pct != nil && short.Reset > s.RefusedAt {
+		wall.Label, wall.Reset = short.Label(), short.Reset
+		if long := s.Long; long.Pct != nil && long.Reset > s.RefusedAt && *long.Pct >= refusedLongPct && *long.Pct > *short.Pct {
+			wall.Label, wall.Reset, wall.Long = long.Label(), long.Reset, true
+		}
+	}
+	until := wall.Reset
+	if until == 0 {
+		until = s.RefusedAt + StaleAfterS
+	}
+	if float64(until) <= s.now() {
+		return nil
+	}
+	return wall
 }
 
 // wallFact is AtWall in the pick's words, "" when the account is not at its limit.
 func wallFact(st *AccountStatus) string {
-	w := st.AtWall()
-	switch {
-	case w == nil:
-		return ""
-	case w.Long:
-		return fmt.Sprintf("%s usage %d%% at the wall", w.Label, w.Pct)
+	if w := st.AtWall(); w != nil {
+		return w.Words()
 	}
-	return fmt.Sprintf("%s usage at the wall (%d%%)", w.Label, w.Pct)
+	return ""
 }
 
 // Unfit is why a session should not be started here, when what is known says so ("" otherwise): its wall.
