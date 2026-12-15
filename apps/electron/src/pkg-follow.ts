@@ -101,9 +101,11 @@ export class Follow {
       if (this.offering()) flow.idle();
       return;
     }
-    if (this.offering() && flow.view.version === offer) return;
+    if (was && this.offering() && flow.view.version === offer) return; // the first ask takes over a channel's offer of the same version
     if (flow.view.phase === 'preparing' || flow.view.phase === 'failed') return;
+    const putOff = flow.view.phase === 'later' && flow.view.version === offer;
     flow.ready({ version: offer, page: this.o.page(offer), restart: () => void this.press() });
+    if (putOff) flow.later();
   }
 
   /** A person's Update here: the master updates first, and this Mac installs its version once it runs it. */

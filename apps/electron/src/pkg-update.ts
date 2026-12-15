@@ -107,7 +107,8 @@ export class SelfUpdater implements PkgUpdater {
   private find: (channel: string) => Promise<Release | null>;
   /** One version's release, null when there is none. */
   private findVersion: (version: string) => Promise<Release | null>;
-  /** While this app follows a master (pkg-follow.ts), its own channel offers nothing. */
+  /** While this app follows a master (pkg-follow.ts), its own channel offers nothing. The first ask can come during any wait, and what the view
+   * shows by then is the master's: a channel read asks again after its last wait and then does nothing. */
   private following: () => boolean;
   /** A person's Update, put to the master (this Mac's own daemon) as a cluster update first: true when it took it, and then it has
    * this app install through app.update. */
@@ -233,12 +234,13 @@ export class SelfUpdater implements PkgUpdater {
       const at = await this.locate();
       if (!at) return 'none';
       const latest = parseLatest(await this.ports.text(`${this.base()}/${at.file}`));
+      if (this.following()) return 'none';
       if (!latest) return 'failed';
       if (!this.isNext(latest)) return 'none';
       void this.install(latest);
       return 'installing';
     } catch {
-      return 'failed';
+      return this.following() ? 'none' : 'failed';
     }
   }
 
@@ -254,15 +256,19 @@ export class SelfUpdater implements PkgUpdater {
       const latest = await this.read();
       const auto = this.auto;
       this.auto = false; // only the first check after a move that reads the release goes in by itself
+      if (this.following()) return this.know('');
       this.know(latest?.version ?? '');
       if (!latest) return;
       // Right after a move the person already pressed Update: it goes in at once.
       if (auto) return await this.install(latest);
       this.ahead.start(latest);
-      if (latest.version === this.flow.readyVersion || !(await this.ports.idle())) return; // owed: the next check offers again
-      this.offer(latest);
+      if (latest.version === this.flow.readyVersion) return;
+      const idle = await this.ports.idle();
+      if (this.following()) return this.know('');
+      if (idle) this.offer(latest); // else owed: the next check offers again
     } catch {
-      /* offline, or the release is being replaced: the next check tries again */
+      // Offline, or the release is being replaced: the next check tries again.
+      if (this.following()) this.know('');
     } finally {
       this.busy = false;
     }
@@ -292,7 +298,8 @@ export class SelfUpdater implements PkgUpdater {
   /** The offered update's button: the master's cluster update when it takes it, else this app alone. */
   private async pressed(latest: Latest): Promise<void> {
     if (this.pressing) return;
-    if (!(await this.clusterPress())) await this.install(latest);
+    if ((await this.clusterPress()) || this.following()) return;
+    await this.install(latest);
   }
 
   private async clusterPress(): Promise<boolean> {
@@ -401,9 +408,11 @@ export class SelfUpdater implements PkgUpdater {
     if (this.following()) return this.flow.idle(); // the master's version, not this channel's
     try {
       const latest = await this.read();
+      if (this.following()) return;
       if (!latest) return this.flow.idle();
       await this.install(latest);
     } catch (e) {
+      if (this.following()) return;
       this.flow.failed({
         reason: e instanceof Error ? e.message : String(e),
         retry: () => void this.tryAgain(),
