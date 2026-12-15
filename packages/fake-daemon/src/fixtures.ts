@@ -25,7 +25,6 @@ export interface AgentFixture {
       | 'ready'
       | 'wall'
       | 'fire'
-      | 'cache_ignored'
       | 'config_error'
       | 'needs_you'
       | 'has_dialog'

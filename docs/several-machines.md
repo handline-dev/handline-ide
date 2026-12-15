@@ -71,9 +71,9 @@ master.
    processes listen on (an agent's view lists them from it), what it has (agent CLIs,
    MCP servers, Xcode and simulators) and its Handline version. A runner on another version takes no
    work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
-   starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
+   starts again on it: at once on a machine of the owner's, else at its row's Update (`device.update`).
    **One build per cluster, and never back:** the cluster goes up to its newest release (the master's build, what the
-   master's channel has, what each Mac's app runs). The master goes there first, on Auto by itself once no window is open
+   master's channel has, what each Mac's app runs). The master goes there first, by itself once no window is open
    on it; the Mac app of a lent Mac then installs the master's release, never its own channel's newest and never an older
    one, as its engine does; only the master's Mac picks an update channel. Any Update a person presses on any Mac (the
    status bar's, the tray's, Settings', Devices') starts one cluster update (`devices.update_all`): the master keeps it
@@ -97,8 +97,6 @@ master.
 8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
    limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). Nothing
    new starts on a machine at or over it (section 7).
-9. **Battery:** with `node_battery_switch` on, a Mac taken off power is switched Off, and back On when plugged in, unless
-   its person switched it meanwhile.
 
 ## 2. Agents and sessions
 
@@ -167,8 +165,8 @@ person has their own devices. A turn that waits on a person names that person.
 ## 6. What the app reads
 
 `node.status` and the `nodes` topic (the master, each runner with its person, online or offline, load, accounts,
-sessions, its copy's lag); each machine's On · Off, what stops it taking work, its CPU limit (`cpu_limit_pct`) and the
-battery switch; each machine's CPU busy (`load.cpu_pct`: every process's CPU over its cores, the figure the status
+sessions, its copy's lag); each machine's On · Off, what stops it taking work and its CPU limit (`cpu_limit_pct`);
+each machine's CPU busy (`load.cpu_pct`: every process's CPU over its cores, the figure the status
 bar's load list shows for This Mac and the one its limit is checked against); why starts are held (`daemon.status`
 `starts_held`); under a runner, each agent of its workspaces that cannot start there now and why (`lacks`); each
 workspace's machine (`workspaces.list` `machine`); `node.promote`; the master number on every reply.

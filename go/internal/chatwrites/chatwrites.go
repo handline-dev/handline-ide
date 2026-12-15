@@ -20,8 +20,6 @@ import (
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/access"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/requestref"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -215,24 +213,6 @@ func refPaths(c *rpc.Conn, p map[string]any, ids int) ([]string, error) {
 	return paths, nil
 }
 
-// refsReadable refuses refs the agent may not read, gate access_needed, while chat_refs_need_grant is on (contract x-access).
-func (w *writes) refsReadable(agent string, refs []string) error {
-	if len(refs) == 0 || !(&settings.Settings{Home: w.e.Home}).Flag(settings.RefsNeedGrantKey, false) {
-		return nil
-	}
-	roots, err := access.Roots(w.e.DB, w.e.Home, agent)
-	if err != nil {
-		return err
-	}
-	out := access.Outside(roots, refs)
-	if len(out) == 0 {
-		return nil
-	}
-	e := rpc.Refused(agent+" may not read "+strings.Join(out, ", ")+": grant it first", "access_needed", "")
-	e.Data["agent"], e.Data["paths"] = agent, out
-	return e
-}
-
 func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	ids, err := imageIDs(p)
 	if err != nil {
@@ -288,9 +268,6 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	if _, err := w.agentNamed(p); err != nil {
-		return nil, err
-	}
-	if err := w.refsReadable(agent, refPathList); err != nil {
 		return nil, err
 	}
 	if agent, err = paths.Reaches(w.e.DB, agent); err != nil {

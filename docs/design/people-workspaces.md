@@ -114,6 +114,6 @@ is told to the founder once, and the done tasks it belongs to (by the Ready made
   the last hour, then first come first served.
 - With no lease free, `hl use` exits 75: the ask is queued, the agent's task is blocked on it and comes back when the lease is reserved
   for it. A reservation not claimed within 10 minutes goes to the next ask.
-- A lease ends when its command exits, on `--release`, at turn or session end, or at its `max_hold` (`<kind>_max_hold_min`; 30 minutes
+- A lease ends when its command exits, on `--release`, at turn or session end, or at its `max_hold` (30 minutes
   for a shared run, none for a port) when someone waits. `hl use --extend` adds a period, up to twice. A revoked command gets TERM, then
   KILL after 10 s. Leases are stored, so a restart keeps what is held.

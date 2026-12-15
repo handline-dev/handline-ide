@@ -10,7 +10,6 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 // fakeTermRun is the session file of one terminal agent: its pid and what it reports. The session dies with the pane unless survives.
@@ -312,41 +311,19 @@ func TestATerminalClearThatBackgroundWorkHoldsOffIsToldThroughItsSessionAndSettl
 	}
 }
 
-// With context_clear_past_background on, a context clear meets a turn that has ended with only background work running as between turns:
-// told, then cut off when its wait is up. Off, mid-turn, or for a usage move, it is deferred as before.
-func TestAClearPastBackgroundWorkGoesOnlyWithTheSettingAndOnlyWhenTheTurnHasEnded(t *testing.T) {
+// A context clear and a usage move wait for background work past a turn that has ended: deferred, with nothing told or owed.
+func TestAContextClearWaitsForBackgroundWorkPastTheTurn(t *testing.T) {
 	for _, c := range []struct {
-		name         string
-		kind         string
-		on, bgIdle   bool
-		toldAndClose bool
-	}{{"on, idle with background", "context", true, true, true}, {"off", "context", false, true, false},
-		{"on, mid-turn", "context", true, false, false}, {"on, a usage move", "usage", true, true, false}} {
+		name, kind string
+		bgIdle     bool
+	}{{"idle with background", "context", true}, {"mid-turn", "context", false}, {"a usage move", "usage", true}} {
 		g := newTermMoveRig(t)
-		if err := g.m.Settings.SetFlag(settings.ClearPastBackgroundKey, c.on); err != nil {
-			t.Fatal(err)
-		}
 		g.run.status, g.run.bgIdle, g.bg = "busy", c.bgIdle, "vite"
 		if ok, _ := g.v.PerformHandoff("a", HandoffTrigger{Kind: c.kind, Reason: "full"}, ""); !ok {
 			t.Fatalf("%s: degraded", c.name)
 		}
-		if told := len(g.run.told) == 1 && strings.Contains(g.run.told[0], "will be cleared in 5m"); told != c.toldAndClose || len(g.pane.handles) != 0 {
+		if len(g.run.told) != 0 || len(g.pane.handles) != 0 || g.v.clearOwed("a") != 0 {
 			t.Fatalf("%s: told %v closed %v", c.name, g.run.told, g.pane.handles)
-		}
-		if !c.toldAndClose {
-			if g.v.clearOwed("a") != 0 {
-				t.Fatalf("%s: a deferred clear is not owed", c.name)
-			}
-			continue
-		}
-		if owed, _ := g.v.SettleOwedClear("a"); !owed || len(g.pane.handles) != 0 {
-			t.Fatalf("%s: closed before its time: %v", c.name, g.pane.handles)
-		}
-		if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-settings.BgGraceS-1); err != nil {
-			t.Fatal(err)
-		}
-		if owed, _ := g.v.SettleOwedClear("a"); !owed || len(g.pane.handles) != 1 {
-			t.Fatalf("%s: not closed when its time was up: %v", c.name, g.pane.handles)
 		}
 	}
 }
@@ -375,7 +352,7 @@ func TestAnOwedClearAtTheWallComesWhenItsMinutesAreUp(t *testing.T) {
 		}
 		g.run.bgIdle = c.bgIdle
 		g.v.E.LimitDialogOpen = func(string) bool { return c.dialog }
-		if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-settings.BgGraceS); err != nil {
+		if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-states.BgGraceS); err != nil {
 			t.Fatal(err)
 		}
 		if owed, _ := g.v.SettleOwedClear("a"); !owed || (len(g.pane.handles) == 1) != c.closes {
@@ -474,7 +451,7 @@ func TestAnOwedClearWhoseOrphanExitsEndsLikeANormalClear(t *testing.T) {
 	g.bg = "npm test"
 	g.run.survives = true
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
-	if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-settings.BgGraceS-1); err != nil {
+	if err := db.SetCursor(g.m.Q, "clear_owed:a", g.m.now()-states.BgGraceS-1); err != nil {
 		t.Fatal(err)
 	}
 	g.v.SettleOwedClear("a") // times out: the pane closes, the session stays

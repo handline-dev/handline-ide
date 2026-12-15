@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -109,25 +108,17 @@ func TestAOnceGrantGivenNowIsTheRunningSessions(t *testing.T) {
 	}
 }
 
-// Roots are the worktree, the agent folder, the scratch root, the attachments folder and the grants; a folder covers what is under it,
+// A folder covers what is under it,
 // a path through a link is where the link leads (/tmp is /private/tmp), and /usr does not hold /usrx.
 func TestOutside(t *testing.T) {
 	t.Parallel()
-	d := storetest.Open(t)
 	home, wt := t.TempDir(), t.TempDir()
-	if err := db.SetTerminal(d, "a", "t1", wt); err != nil {
-		t.Fatal(err)
-	}
-	Put(d, "a", "/usr", "once", 1)
-	roots, err := Roots(d, home, "a")
-	if err != nil {
-		t.Fatal(err)
-	}
+	roots := []string{wt, filepath.Join(home, "attachments"), paths.ScratchRoot(), "/usr"}
 	os.WriteFile(filepath.Join(wt, "f"), []byte("x"), 0o600)
 	link := filepath.Join(t.TempDir(), "link")
 	os.Symlink(wt, link)
 	os.Symlink("/etc", filepath.Join(wt, "etc"))
-	in := []string{wt + "/src/x.go", paths.AgentDir(home, "a") + "/memory", filepath.Join(home, "attachments", "f.png"), "/usr/bin",
+	in := []string{wt + "/src/x.go", filepath.Join(home, "attachments", "f.png"), "/usr/bin",
 		"/usr", paths.ScratchRoot() + "/s", link + "/f"}
 	out := []string{"/usrx", "/etc/hosts", home + "/db.sqlite", wt + "x", wt + "/etc/hosts"}
 	if got := Outside(roots, append(append([]string{}, in...), out...)); !reflect.DeepEqual(got, out) {

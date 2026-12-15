@@ -309,11 +309,6 @@ func (a *at) agentValue(it *Item) error {
 			key = team.DefaultEffortKey(vendor)
 		}
 		it.Default = a.cluster[key]
-	case "handoff_note":
-		it.Default = a.cluster["handoff_note"]
-		if form[d.Key] == "default" {
-			it.Value = it.Default
-		}
 	case "sandbox":
 		it.Default = a.roster.SandboxOn("", team.Config{})
 	case "look": // no default: one the daemon gave, or none yet; a reset clears it and the daemon gives one again
@@ -344,7 +339,7 @@ func (a *at) form(agent string) (team.Settings, error) {
 	if f, ok := a.forms[agent]; ok {
 		return f, nil
 	}
-	f, err := a.roster.SettingsOf(a.s.DB, agent, "", func(int64) string { return "" })
+	f, err := a.roster.SettingsOf(a.s.DB, agent, "")
 	if err == nil {
 		a.forms[agent] = f
 	}

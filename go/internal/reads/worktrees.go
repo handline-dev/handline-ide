@@ -438,7 +438,7 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 	if !isDir(root) {
 		root = filepath.Join(realpath(filepath.Dir(path)), filepath.Base(path)) // its parent stays when it is deleted
 		if agent := e.sleeper(root); agent != "" {
-			// deleted while its agent sleeps (worktreepool.RemoveOnSleepKey): its work is all on its branch, read from the repository
+			// gone (deleted by hand, say) while its agent holds it: its work is all on its branch, read from the repository
 			return e.branchDiff(path, root, agent, file, hasFile, against)
 		}
 	}
@@ -507,7 +507,7 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 		"files": countRows(files)}, nil
 }
 
-// branchDiff is worktree.diff of a worktree deleted while its agent sleeps: nothing is uncommitted, so against head is empty, and
+// branchDiff is worktree.diff of a worktree that is gone (deleted by hand, say): nothing is uncommitted, so against head is empty, and
 // against base is its branch from the merge-base, read in its repository.
 func (e *Env) branchDiff(path, root, agent, file string, hasFile bool, against string) (any, error) {
 	repo, branch, err := e.goneFolder(root, agent)
@@ -547,7 +547,7 @@ func (e *Env) sleeper(root string) string {
 	return agent
 }
 
-// goneFolder is the repository and the branch of agent's worktree root, deleted while it sleeps; not_found when either is unknown.
+// goneFolder is the repository and the branch of agent's worktree root, its folder gone; not_found when either is unknown.
 func (e *Env) goneFolder(root, agent string) (repo, branch string, err error) {
 	var r, b sql.NullString
 	err = e.DB.QueryRow("SELECT (SELECT repo FROM worktree_folders WHERE path = ?), (SELECT branch FROM agent_state WHERE agent = ?)",

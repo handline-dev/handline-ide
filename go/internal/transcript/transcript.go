@@ -1,5 +1,5 @@
 // Package transcript reads an agent's stored transcript rows for chat: reply, tool and session items of chat.transcript.
-// Record writes these rows from a terminal session's transcript while chat_transcript_rows is on.
+// RecordUnder writes a Chat agent's rows from its session's transcript.
 package transcript
 
 import (

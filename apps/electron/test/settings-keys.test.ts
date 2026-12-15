@@ -6,7 +6,7 @@ import { Settings, type Sender } from '#src/bridge.ts';
 const ORIGIN = 'http://127.0.0.1:1';
 const window: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
 
-test('the idle close and keep-awake changes the Settings page writes pass the shell bridge', async () => {
+test('the notice and keep-awake changes the Settings page writes pass the shell bridge', async () => {
   const sent: unknown[] = [];
   const s = new Settings(ORIGIN, {
     get: async () => ({}) as never,
@@ -16,8 +16,8 @@ test('the idle close and keep-awake changes the Settings page writes pass the sh
     },
   });
   const changes: { key: keyof PageSettings; value?: unknown; reset?: true }[] = [
-    { key: 'park_timeout_s', value: 0 },
-    { key: 'park_timeout_s', reset: true },
+    { key: 'push_done', value: false },
+    { key: 'push_done', reset: true },
     { key: 'keep_awake', value: 'on' },
   ];
   for (const c of changes) assert.deepEqual(await s.set(window, c), { ok: true, result: { accepted: true } }, JSON.stringify(c));

@@ -1,7 +1,7 @@
 // Package worktreepool keeps each agent's worktree: one folder per agent under <repo>.worktrees.noindex, made the first time it starts and
 // never lent or renamed, since Claude keeps a conversation under the folder it runs in. The folders are worktree_folders' rows, held by
-// their agent for good; the one an agent works in is its agent_state.worktree, and its branch agent_state.branch. With Remove on, a closed
-// agent's folder is deleted and made again at the same path when it wakes.
+// their agent for good; the one an agent works in is its agent_state.worktree, and its branch agent_state.branch. A folder
+// that is gone is made again at the same path when its agent wakes.
 package worktreepool
 
 import (
@@ -25,9 +25,6 @@ import (
 // Founder is the pin of a folder kept for the founder's own work beside an agent: no agent takes it.
 const Founder = "founder"
 
-// RemoveOnSleepKey is the setting that deletes a closed agent's worktree (Pool.RemoveOnSleep); off by default.
-const RemoveOnSleepKey = "worktree_remove_on_sleep"
-
 // gitLimit is how long one checkout or worktree add may take; gitRead one read.
 const (
 	gitLimit = 120 * time.Second
@@ -46,13 +43,11 @@ type Pool struct {
 	Branch func(agent string) string
 	// Name is the word a new folder of agent's starts with (its name when the folder is made); nil is its key.
 	Name func(agent string) string
-	// RemoveOnSleep is whether a closed agent's folder is deleted (the setting); nil is never.
-	RemoveOnSleep func() bool
 	// Making is told before a folder of agent's is made, new or again; nil tells nobody.
 	Making func(agent string)
 	// Setup runs the project's setup in a desk just made on d, and is what to tell of it ("" for nothing). nil runs none.
 	Setup func(agent, repo, desk string, d Disk) string
-	// Running is whether a session still runs in desk: no take or give back touches it then. nil reads git's worktree lock there
+	// Running is whether a session still runs in desk: no take touches it then. nil reads git's worktree lock there
 	// (worktreelock.Held).
 	Running func(repo, desk string) bool
 	Now     func() time.Time
@@ -96,8 +91,6 @@ func (p *Pool) disk(agent string) (at, string) {
 	return on(d), why
 }
 
-func (p *Pool) removeOnSleep() bool { return p.RemoveOnSleep != nil && p.RemoveOnSleep() }
-
 func (p *Pool) now() int64 {
 	if p.Now != nil {
 		return p.Now().Unix()
@@ -112,7 +105,7 @@ type Folder struct {
 }
 
 // Taken is the folder a take gave: How is "held" (its own, there), "made again" (its
-// own, deleted while it slept), "new", "own" for a folder outside the pool the agent keeps, or "plain folder"; Said is what to tell.
+// own, gone meanwhile), "new", "own" for a folder outside the pool the agent keeps, or "plain folder"; Said is what to tell.
 type Taken struct {
 	Path, Branch, How string
 	Said              []string
@@ -341,105 +334,6 @@ func (p *Pool) checkout(w at, agent, repo, base, desk, branch string) (string, s
 	return branch, ""
 }
 
-// Given is what a give back did: Removed is whether the folder was deleted; Committed is the WIP commit made first, "" for none;
-// Untracked is the work git cannot simply commit that kept it.
-type Given struct {
-	Desk, Committed string
-	Removed         bool
-	Untracked       []string
-}
-
-// GiveBack is the close of agent's session in its folder. The folder stays its own; with RemoveOnSleep on it is deleted, after changes to
-// tracked files are committed on its branch as "WIP at close (T<task>)", never pushed (a detached HEAD gets a branch first). Untracked
-// files or an operation half done keep it: they would be lost.
-func (p *Pool) GiveBack(agent string, task int64) (g Given, err error) {
-	return p.giveBack(agent, task, "SELECT path, repo FROM worktree_folders WHERE holder = ?", agent)
-}
-
-// giveBack is GiveBack of the folder query finds (path, repo), with its machine's pool held.
-func (p *Pool) giveBack(agent string, task int64, query string, args ...any) (g Given, err error) {
-	if !p.removeOnSleep() {
-		return g, nil
-	}
-	w, why := p.disk(agent)
-	if why != "" { // its machine is not reachable now: the folder stays, and a later sweep gives it back
-		return g, nil
-	}
-	defer p.lock(w.d)()
-	var path, repo string
-	switch err := p.DB.QueryRow(query, args...).Scan(&path, &repo); {
-	case err == sql.ErrNoRows:
-		return g, nil
-	case err != nil:
-		return g, err
-	}
-	g.Desk = path
-	if !w.exists(path) || p.running(w, repo, path) {
-		return g, nil
-	}
-	tracked, untracked, why := w.status(path)
-	if why != "" {
-		return g, fmt.Errorf("%s: %s", path, why)
-	}
-	if op := w.midOperation(path); op != "" {
-		untracked = append(untracked, op) // a rebase, merge or cherry-pick half done is the agent's to finish or abort, never a WIP commit
-	}
-	if g.Untracked = untracked; len(untracked) > 0 {
-		return g, nil
-	}
-	if tracked {
-		if g.Committed, err = p.wip(w, agent, path, task); err != nil {
-			return g, err
-		}
-	}
-	if w.head(path) == "" && strings.TrimSpace(w.d.Git(path, gitRead, "for-each-ref", "--count=1", "--contains", "HEAD").Stdout) == "" {
-		g.Untracked = []string{"commits on no branch"} // a detached HEAD no ref holds: the folder's reflog is the only trace of them
-		return g, nil
-	}
-	if b := w.head(path); b != "" {
-		if err := db.SetBranch(p.DB, agent, b); err != nil {
-			return g, err
-		}
-	}
-	// a lock left by the session that closed refuses the remove
-	if _, err := worktreelock.Release(w.d, repo, path); err != nil {
-		return g, err
-	}
-	if r := w.d.Git(repo, gitLimit, "worktree", "remove", "--force", path); r.RC != 0 {
-		return g, fmt.Errorf("%s: git worktree remove: %s", path, strings.TrimSpace(r.Stderr))
-	}
-	g.Removed = true
-	return g, nil
-}
-
-// wip commits every tracked change in desk on agent's branch and is the commit's id.
-func (p *Pool) wip(w at, agent, desk string, task int64) (string, error) {
-	if w.head(desk) == "" {
-		_, branch, err := p.agentRow(agent)
-		if err != nil {
-			return "", err
-		}
-		if branch == "" || w.d.Git(desk, gitRead, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).RC == 0 {
-			branch = fmt.Sprintf("%s-wip-%d", agentBranch(p, agent), p.now()) // never moves a branch the detached HEAD is not on
-		}
-		branch = w.freeName(desk, branch, agent)
-		if r := w.d.Git(desk, gitRead, "checkout", "-q", "-b", branch); r.RC != 0 {
-			return "", fmt.Errorf("%s: no branch for the WIP commit: %s", desk, strings.TrimSpace(r.Stderr))
-		}
-	}
-	msg := "WIP at close"
-	if task > 0 {
-		msg = fmt.Sprintf("WIP at close (T%d)", task)
-	}
-	if r := w.d.Git(desk, gitRead, "add", "-u"); r.RC != 0 {
-		return "", fmt.Errorf("%s: git add -u: %s", desk, strings.TrimSpace(r.Stderr))
-	}
-	if r := w.d.Git(desk, gitLimit, "commit", "-q", "--no-verify", "-m", msg); r.RC != 0 {
-		return "", fmt.Errorf("%s: WIP commit: %s", desk, strings.TrimSpace(r.Stderr+r.Stdout))
-	}
-	return strings.TrimSpace(w.d.Git(desk, gitRead, "rev-parse", "--short", "HEAD").Stdout), nil
-}
-
 // freeName is branch when git can make it in repo, else one it can: a ref named like a folder of it (a branch "team" in the way of
 // "team/agent") or under it blocks the name, so the slashes become dashes and a short hash of agent keeps it the agent's own.
 func (w at) freeName(repo, branch, agent string) string {
@@ -579,24 +473,6 @@ func (p *Pool) forgetGone(w at, repo string) error {
 	return nil
 }
 
-// midOperation names a rebase, merge, cherry-pick or revert left half done in desk, "" for none.
-func (w at) midOperation(desk string) string {
-	for _, op := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"} {
-		r := w.d.Git(desk, gitRead, "rev-parse", "--git-path", op)
-		path := strings.TrimSpace(r.Stdout)
-		if r.RC != 0 || path == "" {
-			continue
-		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(desk, path)
-		}
-		if w.path(path).Exists {
-			return "a " + strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(op, "_HEAD"), "-merge")) + " in progress"
-		}
-	}
-	return ""
-}
-
 // List is repo's desks ("" for every repo's), the one used longest ago first.
 func List(q db.Q, repo string) ([]Folder, error) {
 	if repo != "" {
@@ -627,30 +503,6 @@ func (p *Pool) agentRow(agent string) (last, branch string, err error) {
 
 func (p *Pool) setAgent(agent, desk, branch string) error {
 	return db.SetDesk(p.DB, agent, desk, branch, p.now())
-}
-
-// status is whether desk has changes to tracked files, and its untracked files (ignored ones are not listed).
-func (w at) status(desk string) (tracked bool, untracked []string, why string) {
-	r := w.d.Git(desk, gitRead, "status", "--porcelain", "-z")
-	if r.RC != 0 {
-		return false, nil, "git status: " + strings.TrimSpace(r.Stderr)
-	}
-	entries := strings.Split(r.Stdout, "\x00")
-	for i := 0; i < len(entries); i++ {
-		e := entries[i]
-		if len(e) < 4 {
-			continue
-		}
-		if strings.HasPrefix(e, "?? ") {
-			untracked = append(untracked, e[3:])
-			continue
-		}
-		tracked = true
-		if e[0] == 'R' || e[0] == 'C' {
-			i++ // a rename or copy's source path follows as its own entry
-		}
-	}
-	return tracked, untracked, ""
 }
 
 // head is the branch checked out in desk, "" for a detached HEAD.
@@ -688,50 +540,6 @@ func nullStr(s string) any {
 		return nil
 	}
 	return s
-}
-
-// GraceS is how long after a take a closed agent keeps its desk: a wake takes the desk before its session starts, and the sweep must not
-// give it back in between.
-const GraceS = 600
-
-// Sweep gives back the folder of every agent whose session is closed (GiveBack), once its process has let go of it (Running) and GraceS
-// has passed since the take. Nothing is done with RemoveOnSleep off.
-func (p *Pool) Sweep(now int64) error {
-	if !p.removeOnSleep() {
-		return nil
-	}
-	rows, err := p.DB.Query("SELECT f.path, f.holder, COALESCE(s.current_task, 0) FROM worktree_folders f JOIN agent_state s ON s.agent = f.holder "+
-		"WHERE COALESCE(s.closed_at, 0) != 0 AND f.last_used < ?", now-GraceS)
-	if err != nil {
-		return err
-	}
-	type held struct {
-		desk, agent string
-		task        int64
-	}
-	var all []held
-	for rows.Next() {
-		var h held
-		if err := rows.Scan(&h.desk, &h.agent, &h.task); err != nil {
-			rows.Close()
-			return err
-		}
-		all = append(all, h)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	var errs []error
-	for _, h := range all {
-		// read again under the lock: a wake may have taken the folder (last_used) or started its session since the list above
-		_, err := p.giveBack(h.agent, h.task, "SELECT f.path, f.repo FROM worktree_folders f JOIN agent_state s ON s.agent = f.holder "+
-			"WHERE f.path = ? AND f.holder = ? AND COALESCE(s.closed_at, 0) != 0 AND f.last_used < ?", h.desk, h.agent, now-GraceS)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", h.agent, err))
-		}
-	}
-	return errors.Join(errs...)
 }
 
 // Find is the desk named by its path or its folder's name (desk-3); a name two projects share is not enough.

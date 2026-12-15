@@ -7,7 +7,6 @@ import { useEffect, useState } from 'react';
 import { RegistryRow, Row, rowId, type SettingItem } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { Lessons } from '#src/settings/AgentPage.tsx';
-import { WorktreeSleep } from '#src/settings/ProjectWorktrees.tsx';
 import { useMe } from '@handline/app-react';
 
 /** What a value means, said after it. */
@@ -37,7 +36,6 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
           </section>
         );
       })}
-      <WorktreeSleep />
       {me && <Lessons agent={me} founder />}
     </SettingsPage>
   );

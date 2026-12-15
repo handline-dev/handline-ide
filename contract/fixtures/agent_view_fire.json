@@ -54,7 +54,7 @@
   {
    "name": "agent.get.view_no_fire",
    "spec": "agent.get",
-   "about": "A closed agent, whose triggers do not apply: fire is null whatever its readings, cache_ignored is false and there is no config error. Needs --var view_plain_agent.",
+   "about": "A closed agent, whose triggers do not apply: fire is null whatever its readings and there is no config error. Needs --var view_plain_agent.",
    "as": "founder",
    "steps": [
     {
@@ -82,7 +82,6 @@
      "result": {
       "key": "{{view_plain_agent}}",
       "fire": null,
-      "cache_ignored": false,
       "config_error": null
      }
     },
@@ -98,59 +97,7 @@
        "$contains": {
         "key": "{{view_plain_agent}}",
         "fire": null,
-        "cache_ignored": false,
-        "config_error": null
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "agent.get.view_cache_ignored",
-   "spec": "agent.get",
-   "about": "An agent whose resume ignores cache expiry: cache_ignored is true. Needs --var view_ignored_agent.",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "agent.get",
-      "params": {
-       "agent": "{{view_ignored_agent}}"
-      }
-     },
-     "result": {
-      "key": "{{view_ignored_agent}}",
-      "cache_ignored": true
-     }
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 3,
-      "method": "agents.list",
-      "params": {}
-     },
-     "result": {
-      "agents": {
-       "$contains": {
-        "key": "{{view_ignored_agent}}",
-        "cache_ignored": true
+          "config_error": null
        }
       }
      }

@@ -1,8 +1,6 @@
 package compose
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -11,7 +9,6 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -52,21 +49,6 @@ func TestTheBackgroundCheckNamesWhatTheLastStopSaidRunsAndWhenEachStarted(t *tes
 	}
 	if got := (timeboxPorts{p: &Parts{}}).BgJobs(p.db, "alice", 0, 0); got != nil {
 		t.Fatalf("no tracker named %v", got)
-	}
-}
-
-// The time box reads blocker_alarm and its two thresholds from config.yaml, each in its place; unset, the alarm is off at 1h and 4h.
-func TestTheBlockerAlarmSettingsReachTheTimebox(t *testing.T) {
-	home := t.TempDir()
-	ports := timeboxPorts{set: &settings.Settings{Home: home}}
-	if on, h, l := ports.BlockerAlarm(); on || h != 3600 || l != 14400 {
-		t.Fatalf("defaults: %v %d %d", on, h, l)
-	}
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("blocker_alarm: true\nblocker_alarm_s: 5\nblocker_alarm_opener_s: 7\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if on, h, l := ports.BlockerAlarm(); !on || h != 5 || l != 7 {
-		t.Fatalf("set: %v %d %d", on, h, l)
 	}
 }
 

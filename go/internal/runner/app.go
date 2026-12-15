@@ -23,7 +23,7 @@ type App struct {
 }
 
 // AppUpdate is the master's release, which the app runs when it runs an older one, never one of its own channel's: Install says when
-// ("now" for its row's Update or a cluster update, "idle" on Auto once no window is open, "" at a person's Update); Newer is the
+// ("now" for its row's Update or a cluster update, "idle" for by itself once no window is open, "" at a person's Update); Newer is the
 // version the master's own Update installs, "" for none; Updating is the version a cluster update under way takes every machine to,
 // "" for none.
 type AppUpdate struct {

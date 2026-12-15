@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -20,13 +19,12 @@ import (
 // SupervisorPorts are the supervisor's ports for the terminal agents: the lifecycle, the transcript, the handoff and the terminal (its launch, its screen reads) are real; typing at a terminal session is not served. The caller
 // sets them on the Env, then calls SettlePeerSends with their Agents.
 func (p *Parts) SupervisorPorts(lc *Lifecycle) supervisor.Ports {
-	set := lc.Manager.Settings
 	return supervisor.Ports{
 		Agents:    p.agentsPort(),
 		Terminal:  termPort{lc.term},
 		Observer:  liveSessions{p: p},
 		Waits:     waits{},
-		Idle:      idle{set},
+		Idle:      idle{},
 		Sessions:  sessions{p: p, ho: lc.Handoff},
 		Lifecycle: lifecycleStarter{m: lc.Manager},
 		Evaluate:  evaluate{},
@@ -54,14 +52,9 @@ func (waits) AtLimit(q db.Q, agent string) bool {
 	return err == nil && at != nil
 }
 
-type idle struct{ s *settings.Settings }
+type idle struct{}
 
-func (i idle) NoticeDigestS(agent string) int64           { return i.s.NoticeDigestS(agent) }
-func (i idle) CloseTimeoutS(agent string) int64           { return i.s.CloseTimeoutS(agent) }
-func (i idle) Never() int64                               { return i.s.Never() }
-func (i idle) BgGraceS(agent string) int64                { return i.s.BgGraceS(agent) }
-func (i idle) ConfigSeconds(name string, def int64) int64 { return i.s.ConfigSeconds(name, def) }
-func (idle) FooterCount(running string) int               { return session.FooterCount(running) }
+func (idle) FooterCount(running string) int { return session.FooterCount(running) }
 
 // sessions: an agent's live session is the one stored with it; there is no context meter to read.
 type sessions struct {

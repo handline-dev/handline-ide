@@ -64,11 +64,7 @@ type wiredPorts struct{ live map[string]bool }
 func (w wiredPorts) LiveSessions() (map[string]bool, bool)   { return w.live, true }
 func (wiredPorts) WaitingOnPrompt(db.Q, *db.AgentState) bool { return false }
 func (wiredPorts) AtLimit(db.Q, string) bool                 { return false }
-func (wiredPorts) NoticeDigestS(string) int64                { return 900 }
-func (wiredPorts) CloseTimeoutS(string) int64                { return 600 }
 func (wiredPorts) Never() int64                              { return -1 }
-func (wiredPorts) BgGraceS(string) int64                     { return 300 }
-func (wiredPorts) ConfigSeconds(_ string, def int64) int64   { return def }
 func (wiredPorts) FooterCount(string) int                    { return 1 }
 func (wiredPorts) LiveSession(db.Q, string) string           { return "s1" }
 func (wiredPorts) ContextUse(db.Q, string) (int64, int64)    { return 5000, 200000 }

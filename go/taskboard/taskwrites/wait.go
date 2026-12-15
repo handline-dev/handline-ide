@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/watch"
@@ -30,7 +29,7 @@ func waitMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			return nil, err
 		}
 		if secs == 0 {
-			secs = gateDeadline(home, w)
+			secs = gateDeadline(w)
 		}
 		title := fmt.Sprintf("T%d waits on %s", tid, w.Label)
 		if p["then"] != nil {
@@ -149,12 +148,15 @@ func closeRefusal(tx *sql.Tx, by string, tid int64) (string, error) {
 		"the task's person or an owner. Without --then done the wait only gives it back to its holder", tid, addr.Ref(t.Owner), addr.Ref(t.reporter())), nil
 }
 
-// gateDeadline is a gate's time box when none is given: a day, or for a pull request waited on until it lands the founder's
-// landed_deadline_s (a week unless set), since a review can take days and a gate that timed out daily would bring its task back each
-// time to no use.
-func gateDeadline(home string, w *db.Watch) int64 {
+// landedDeadlineS is how long a gate that waits for a pull request to land watches when no time box is given: a review can take days, and
+// a gate that timed out daily would bring its task back each time to no use.
+const landedDeadlineS = 7 * 24 * 3600
+
+// gateDeadline is a gate's time box when none is given: a day, or landedDeadlineS for a pull request waited on until it
+// lands.
+func gateDeadline(w *db.Watch) int64 {
 	if watch.Lands(*w) {
-		return team.LandedDeadline(home)
+		return landedDeadlineS
 	}
 	return db.GateDeadlineS
 }

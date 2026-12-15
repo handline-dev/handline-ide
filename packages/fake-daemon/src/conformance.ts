@@ -34,13 +34,8 @@ export async function seedConformance(daemon: FakeDaemon): Promise<void> {
       },
     ],
     ['view.walled', 'closed', { kind: 'opus max', task_count: 0, ready: false, wall }],
-    [
-      'view.plain',
-      'closed',
-      { kind: 'opus max', task_count: 0, ready: false, wall: null, fire: null, cache_ignored: false, config_error: null },
-    ],
+    ['view.plain', 'closed', { kind: 'opus max', task_count: 0, ready: false, wall: null, fire: null, config_error: null }],
     ['view.fire', 'idle', { kind: 'opus high', fire: 'context' }],
-    ['view.ignored', 'idle', { kind: 'opus high', cache_ignored: true }],
     ['view.broken', 'closed', { config_error: 'agent.yaml: invalid YAML' }],
   ] as const) {
     daemon.sessions.set(name, newSession({ ...base, name, state, view }, new Date().toISOString()));

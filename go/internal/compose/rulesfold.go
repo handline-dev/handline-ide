@@ -10,16 +10,12 @@ import (
 	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
-// rulesFoldKey is the setting that turns the rules fold off ("off"); it runs by default.
-const rulesFoldKey = "rules_fold"
-
 // rulesFold is the daily fold of each person's comments into their rules, on that person's claude account logged in here and not paused
 // with the most headroom; none when no such account has any left, so it never takes what the agents need nor spends another person's
 // account or one they paused.
 func rulesFold(cfg Config, q *sql.DB, uenv *usage.Env) *rulesfold.Daily {
 	home := cfg.Home
 	return &rulesfold.Daily{DB: q, Log: cfg.Log, Now: nowOf(cfg.Now),
-		On: func() bool { return usage.LoadConfig(home)[rulesFoldKey] != "off" },
 		Model: func(person string) (rulesfold.Model, bool) {
 			theirs, err := team.AccountsOf(q, person)
 			if err != nil {

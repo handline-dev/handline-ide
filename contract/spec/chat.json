@@ -1741,7 +1741,7 @@
       },
       "maxItems": 6,
       "uniqueItems": true,
-      "description": "Files and folders on the daemon's machine named by absolute path, not copied (x-attachments, refs). Founder only: another caller is refused, gate role. Counted with attachments, at most 6 in all (bad_request, field refs). Then body may be empty. Not with task (bad_request, field refs). With chat_refs_need_grant on, a ref the agent may not read is refused, gate access_needed (x-access)."
+      "description": "Files and folders on the daemon's machine named by absolute path, not copied (x-attachments, refs). Founder only: another caller is refused, gate role. Counted with attachments, at most 6 in all (bad_request, field refs). Then body may be empty. Not with task (bad_request, field refs)."
      }
     },
     {
@@ -1820,7 +1820,6 @@
    ],
    "description": "To a structured agent the result holds `receipt`; to a terminal agent it does not. A repeat (the same request_id and params) returns replayed true and the receipt as it is now, not the first reply, and writes nothing; see x-delivery. A repeat of an operation that was withdrawn is refused (gate state): a retry does not bring back what the person took back. With attachments, the delivered text ends with one path line per attachment, then one per ref (x-attachments). With parent_item the delivered text begins with the reply quoted, each line after `> `, then a blank line, then the body. The quote is the reply's first 300 characters, counted as Unicode code points (not UTF-16 units), with no ellipsis added; the daemon cuts, once, and keeps the same text with the message (ChatMessage.parent_item), so a client draws it without reading the transcript again and the stored and the delivered quote are the same.",
    "x-gates": [
-    "access_needed",
     "role",
     "state"
    ]

@@ -66,27 +66,12 @@ func (r *rig) take(agent string) Taken {
 	return got
 }
 
-func (r *rig) give(agent string) Given {
-	r.t.Helper()
-	g, err := r.pool.GiveBack(agent, 42)
-	if err != nil {
-		r.t.Fatalf("give back %s: %v", agent, err)
-	}
-	return g
-}
-
 func (r *rig) holder(desk string) string {
 	var h sql.NullString
 	if err := r.db.QueryRow("SELECT holder FROM worktree_folders WHERE path = ?", desk).Scan(&h); err != nil {
 		r.t.Fatal(err)
 	}
 	return h.String
-}
-
-// sleeping turns RemoveOnSleep on and marks ann's session closed.
-func (r *rig) sleeping(agent string) {
-	r.pool.RemoveOnSleep = func() bool { return true }
-	r.db.Exec("UPDATE agent_state SET closed_at = 5 WHERE agent = ?", agent)
 }
 
 func TestANewFolderIsTheAgentsNameWithAHexEndOnItsBranchWithSetup(t *testing.T) {
@@ -119,7 +104,6 @@ func TestANewFolderIsTheAgentsNameWithAHexEndOnItsBranchWithSetup(t *testing.T) 
 func TestTwoAgentsNeverShareAFolderAndAClosedOnesStaysItsOwn(t *testing.T) {
 	r := newRig(t)
 	d := r.take("ann").Path
-	r.give("ann")
 	r.db.Exec("UPDATE agent_state SET closed_at = 5 WHERE agent = 'ann'")
 	for _, a := range []string{"bob", "cat", "dan"} {
 		if got := r.take(a); got.Path == d {
@@ -171,103 +155,16 @@ func TestAFounderPinnedFolderGoesToNoAgent(t *testing.T) {
 	}
 }
 
-func TestWithRemoveOnSleepOffAGiveBackLeavesTheFolderAsItIs(t *testing.T) {
+func TestAWakeMakesAFolderThatIsGoneAgainAtTheSamePath(t *testing.T) {
 	r := newRig(t)
 	d := r.take("ann").Path
 	os.WriteFile(filepath.Join(d, "a.txt"), []byte("two\n"), 0o644)
-	if g := r.give("ann"); g.Removed || g.Committed != "" || !here.exists(d) || here.head(d) != "ann-work" || r.holder(d) != "ann" {
-		t.Fatalf("%+v", g)
-	}
-}
-
-func TestRemoveOnSleepCommitsWIPDeletesTheFolderAndTheWakeMakesItAgainAtTheSamePath(t *testing.T) {
-	r := newRig(t)
-	d := r.take("ann").Path
-	os.WriteFile(filepath.Join(d, "a.txt"), []byte("two\n"), 0o644)
-	r.sleeping("ann")
-	g := r.give("ann")
-	if !g.Removed || g.Committed == "" || here.exists(d) || r.holder(d) != "ann" {
-		t.Fatalf("give back: %+v", g)
-	}
-	if msg := r.git(r.repo, "log", "-1", "--format=%s", "ann-work"); msg != "WIP at close (T42)" {
-		t.Fatalf("commit: %q", msg)
-	}
+	r.git(d, "commit", "-q", "-am", "two")
+	r.git(r.repo, "worktree", "remove", d)
 	r.take("bob") // another agent's wake in between neither takes the path nor drops its row
 	got := r.take("ann")
 	if got.Path != d || got.How != "made again" || here.head(d) != "ann-work" || r.git(d, "show", "HEAD:a.txt") != "two" {
 		t.Fatalf("made again: %+v", got)
-	}
-}
-
-func TestADetachedFolderGetsABranchBeforeItsWIPCommit(t *testing.T) {
-	r := newRig(t)
-	d := r.take("ann").Path
-	r.git(d, "checkout", "-q", "--detach")
-	os.WriteFile(filepath.Join(d, "a.txt"), []byte("three\n"), 0o644)
-	r.sleeping("ann")
-	g := r.give("ann")
-	var branch string
-	r.db.QueryRow("SELECT branch FROM agent_state WHERE agent = 'ann'").Scan(&branch)
-	if !g.Removed || !strings.HasPrefix(branch, "ann-work-wip-") || r.git(r.repo, "log", "-1", "--format=%s", branch) != "WIP at close (T42)" {
-		t.Fatalf("detached: %+v on %q", g, branch)
-	}
-}
-
-func TestUntrackedFilesOrAHalfDoneMergeKeepTheFolder(t *testing.T) {
-	r := newRig(t)
-	d := r.take("ann").Path
-	r.sleeping("ann")
-	os.WriteFile(filepath.Join(d, "new.txt"), []byte("x"), 0o644)
-	if g := r.give("ann"); g.Removed || !here.exists(d) || len(g.Untracked) != 1 {
-		t.Fatalf("untracked: %+v", g)
-	}
-	os.Remove(filepath.Join(d, "new.txt"))
-	os.WriteFile(filepath.Join(d, "a.txt"), []byte("ann\n"), 0o644)
-	r.git(d, "commit", "-q", "-am", "ann's")
-	r.git(r.repo, "checkout", "-q", "-b", "other", "main")
-	os.WriteFile(filepath.Join(r.repo, "a.txt"), []byte("other\n"), 0o644)
-	r.git(r.repo, "commit", "-q", "-am", "other's")
-	r.git(r.repo, "checkout", "-q", "main")
-	if res := gitrun.Run(d, "merge", "other"); res.RC == 0 {
-		t.Fatal("the merge was meant to conflict")
-	}
-	if g := r.give("ann"); g.Removed || g.Committed != "" || !here.exists(d) || !strings.Contains(strings.Join(g.Untracked, " "), "merge in progress") {
-		t.Fatalf("merge: %+v", g)
-	}
-}
-
-func TestTheSweepDeletesAClosedAgentsFolderOnlyWithTheSettingOnceItsSessionLetGoAndTheGraceIsOver(t *testing.T) {
-	r := newRig(t)
-	d := r.take("ann").Path
-	taken := r.at
-	running := true
-	r.pool.Running = func(string, string) bool { return running }
-	sweep := func(now int64) {
-		t.Helper()
-		if err := r.pool.Sweep(now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r.db.Exec("UPDATE agent_state SET closed_at = 5 WHERE agent = 'ann'")
-	running = false
-	sweep(taken + GraceS + 1)
-	if !here.exists(d) {
-		t.Fatal("deleted with the setting off")
-	}
-	r.sleeping("ann")
-	running = true
-	sweep(taken + GraceS + 1)
-	if !here.exists(d) {
-		t.Fatal("a process still in the folder keeps it")
-	}
-	running = false
-	sweep(taken + GraceS - 1)
-	if !here.exists(d) {
-		t.Fatal("a folder just taken by a wake is not deleted before its session starts")
-	}
-	sweep(taken + GraceS + 1)
-	if here.exists(d) || r.holder(d) != "ann" {
-		t.Fatal("deleted, and still ann's")
 	}
 }
 
@@ -387,7 +284,6 @@ func TestTheHashedBranchIsFoundAgainWithNoneOnRecord(t *testing.T) {
 	r.pool.Branch = func(agent string) string { return "team/" + agent }
 	r.git(r.repo, "branch", "team")
 	first := r.take("ann")
-	r.give("ann")
 	r.db.Exec("UPDATE agent_state SET branch = NULL WHERE agent = 'ann'")
 	if again := r.take("ann"); again.Branch != first.Branch {
 		t.Fatalf("took %q, then %q", first.Branch, again.Branch)
@@ -408,8 +304,8 @@ func TestAHeldFolderMidRebaseIsTakenAsItIs(t *testing.T) {
 		t.Fatal("the rebase was meant to stop on a conflict")
 	}
 	got := r.take("ann")
-	if got.Path != d || got.How != "held" || got.Branch != "ann-work" || here.midOperation(d) == "" {
-		t.Fatalf("%+v, %q", got, here.midOperation(d))
+	if got.Path != d || got.How != "held" || got.Branch != "ann-work" || here.head(d) != "" {
+		t.Fatalf("%+v, %q", got, here.head(d))
 	}
 }
 
@@ -429,19 +325,6 @@ func TestANewFolderWhoseBranchCannotBeCheckedOutIsTakenAway(t *testing.T) {
 	entries, _ := os.ReadDir(worktreepaths.Dir(r.repo))
 	if len(entries) != 0 {
 		t.Fatalf("folders left: %v", entries)
-	}
-}
-
-// Commits on a detached HEAD that no ref holds keep the folder: deleting it would lose them.
-func TestCommitsOnNoBranchKeepTheFolder(t *testing.T) {
-	r := newRig(t)
-	d := r.take("ann").Path
-	r.git(d, "checkout", "-q", "--detach")
-	os.WriteFile(filepath.Join(d, "a.txt"), []byte("loose\n"), 0o644)
-	r.git(d, "commit", "-q", "-am", "loose")
-	r.sleeping("ann")
-	if g := r.give("ann"); g.Removed || !here.exists(d) || len(g.Untracked) != 1 {
-		t.Fatalf("%+v", g)
 	}
 }
 

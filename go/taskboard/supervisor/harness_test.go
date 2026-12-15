@@ -79,12 +79,7 @@ func (w fakeWaits) AtLimit(_ db.Q, agent string) bool       { return w.limit[age
 
 type fakeIdle struct{}
 
-func (fakeIdle) NoticeDigestS(string) int64              { return 900 }
-func (fakeIdle) CloseTimeoutS(string) int64              { return 600 }
-func (fakeIdle) Never() int64                            { return -1 }
-func (fakeIdle) BgGraceS(string) int64                   { return 300 }
-func (fakeIdle) ConfigSeconds(_ string, def int64) int64 { return def }
-func (fakeIdle) FooterCount(string) int                  { return 1 }
+func (fakeIdle) FooterCount(string) int { return 1 }
 
 type fakeSessions struct {
 	live        string

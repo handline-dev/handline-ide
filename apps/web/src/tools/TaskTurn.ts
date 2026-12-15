@@ -2,7 +2,7 @@ import { isPerson, isPersonKey } from '@handline/app-core/shared';
 import type { ActivityItem } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import type { Reply } from '#src/tools/TaskComment.tsx';
-import { undoSeconds } from '#src/ui/held.ts';
+import { UNDO_MS } from '#src/ui/held.ts';
 import { keptScroll } from '#src/ui/keptScroll.ts';
 
 /** How long a page follows its end after the founder adds to it, past the time an answer is held for Undo: until the daemon's answer is drawn. */
@@ -124,7 +124,7 @@ export function toBottom(id: number) {
     clearTimeout(timer);
     for (const type of touched) host.removeEventListener(type, stop);
   };
-  const timer = setTimeout(stop, undoSeconds.get() * 1000 + FOLLOW_MS);
+  const timer = setTimeout(stop, UNDO_MS + FOLLOW_MS);
   for (const type of touched) host.addEventListener(type, stop, { passive: true });
   unfollow = stop;
 }

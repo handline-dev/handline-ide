@@ -49,14 +49,3 @@ func (h *Hour) Share(now int64) (pct float64, ok bool) {
 	}
 	return sum / float64(n), true
 }
-
-// MinutesAtOrOver is how many minutes of the hour before now were at or over pct on average.
-func (h *Hour) MinutesAtOrOver(now int64, pct float64) int {
-	n := 0
-	for _, m := range h.mins {
-		if m.minute > now/60-60 && m.minute <= now/60 && m.sum/float64(m.n) >= pct {
-			n++
-		}
-	}
-	return n
-}

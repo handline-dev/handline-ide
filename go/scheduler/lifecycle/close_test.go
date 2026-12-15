@@ -2,8 +2,6 @@ package lifecycle
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +10,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/scheduler/settings"
 )
 
 func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
@@ -44,7 +41,7 @@ func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
 	}
 }
 
-func TestAnAgentSetNeverToCloseLosesItsTerminalWithItsSessionToo(t *testing.T) {
+func TestACloseNeedsALiveSessionAndEndsItsTerminalWithIt(t *testing.T) {
 	m, _, tm := newManager(t)
 	run := sessionUp(m, tm)
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
@@ -53,9 +50,6 @@ func TestAnAgentSetNeverToCloseLosesItsTerminalWithItsSessionToo(t *testing.T) {
 		t.Fatalf("%v %q %v", ok, why, err)
 	}
 	run.status = "idle"
-	if err := os.WriteFile(filepath.Join(m.Home, "config.yaml"), []byte("park_timeout_s: 0\n"), 0o600); err != nil || m.Settings.CloseTimeoutS("a") != settings.Never {
-		t.Fatalf("not set never to close: %v", err)
-	}
 	if ok, why, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); err != nil || !ok || why != "a: session ended, terminal closed" {
 		t.Fatalf("%v %q %v", ok, why, err)
 	}
@@ -449,17 +443,16 @@ func TestCompactWritesTheAskForAnOpenAgentMidTurnAndRestartsAClosedOneFresh(t *t
 	m, d, tm := newManager(t)
 	tm.launchOK = true
 	d.waitingMsg, d.tookPrompt = "Restarted.", true
-	stop := func() error { t.Fatal("stopped a turn with compact_now_stops_turn off"); return nil }
-	if ok, said, _ := m.Compact("ghost", SessionStatus{}, "", stop); ok || said != "it has never been started" {
+	if ok, said, _ := m.Compact("ghost", SessionStatus{}, ""); ok || said != "it has never been started" {
 		t.Fatalf("%v %q", ok, said)
 	}
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetAgentState(m.Q, "a", states.Handoff, 0, "")
-	if ok, said, _ := m.Compact("a", SessionStatus{SessionID: "sess-1"}, "boss", stop); ok || said != "it is mid-handoff" {
+	if ok, said, _ := m.Compact("a", SessionStatus{SessionID: "sess-1"}, "boss"); ok || said != "it is mid-handoff" {
 		t.Fatalf("%v %q", ok, said)
 	}
 	db.SetAgentState(m.Q, "a", states.Running, 0, "")
-	if ok, said, err := m.Compact("a", SessionStatus{SessionID: "sess-1"}, "boss", stop); err != nil || !ok || !strings.Contains(said, "once its turn ends") {
+	if ok, said, err := m.Compact("a", SessionStatus{SessionID: "sess-1"}, "boss"); err != nil || !ok || !strings.Contains(said, "once its turn ends") {
 		t.Fatalf("mid-turn is waited for, not refused: %v %q %v", ok, said, err)
 	}
 	if _, p, ok, _ := db.LastEvent(m.Q, "a", states.CompactAskedKind); !ok || p["by"] != "boss" {
@@ -470,7 +463,7 @@ func TestCompactWritesTheAskForAnOpenAgentMidTurnAndRestartsAClosedOneFresh(t *t
 	}
 	db.SetTerminal(m.Q, "c", "t2", "/wt")
 	db.SetClosed(m.Q, "c", "sess-9")
-	if ok, said, err := m.Compact("c", SessionStatus{}, "", stop); err != nil || !ok {
+	if ok, said, err := m.Compact("c", SessionStatus{}, ""); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if _, _, asked, _ := db.LastEvent(m.Q, "c", states.CompactAskedKind); asked {

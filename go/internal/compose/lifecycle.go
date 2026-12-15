@@ -148,7 +148,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			return st.SessionID, st.Transcript
 		}}
 	settings := &settings.Settings{Home: home, Roster: roster}
-	ho.Note = handoff.NoteEnv{Settings: noteSettings{settings, roster}, Telling: lc.Env, Log: cfg.Log}
+	ho.Note = handoff.NoteEnv{Telling: lc.Env, Log: cfg.Log}
 	tm := cfg.Term
 	if tm == nil {
 		tm = newTerm(home, q, cfg.Nodes)
@@ -220,9 +220,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			}
 			return lifecycle.PickBase(g, repo, branch)
 		},
-		Branch:        func(agent string) string { return paths.AgentHandle(home, agent) },
-		Name:          func(agent string) string { return filepath.Base(paths.AgentHandle(home, agent)) },
-		RemoveOnSleep: func() bool { return settings.Flag(worktreepool.RemoveOnSleepKey, false) },
+		Branch: func(agent string) string { return paths.AgentHandle(home, agent) },
+		Name:   func(agent string) string { return filepath.Base(paths.AgentHandle(home, agent)) },
 		Making: func(agent string) {
 			if err := lifecycle.NoteMaking(q, onLaunch, agent); err != nil {
 				cfg.Log("  %s: making its worktree not recorded: %v", agent, err)
@@ -715,19 +714,4 @@ func (t terminalLock) TakeTerminal(agent string) (func(), bool) {
 		return nil, false
 	}
 	return h.Release, true
-}
-
-// noteSettings is handoff.Settings: config.yaml's flags, and an agent's own boolean column.
-type noteSettings struct {
-	*settings.Settings
-	roster *team.Roster
-}
-
-func (n noteSettings) AgentFlag(agent, key string) (value, ok bool) {
-	cfg, err := n.roster.Read(agent)
-	if err != nil {
-		return false, false
-	}
-	value, ok = cfg[key].(bool)
-	return value, ok
 }

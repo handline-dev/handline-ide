@@ -3,15 +3,12 @@ package daemon
 import (
 	"database/sql"
 	"sync"
-	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/internal/webtab"
-	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
@@ -56,8 +53,6 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 	h.TabHolder = func(agent, name string) { d.webtabs.Holder(agent, name) }
 	h.Log = d.cfg.Log
 	h.GaveBack = d.pageGivenBack
-	give := &settings.Settings{Home: d.cfg.Home, Roster: team.NewRoster(d.cfg.Home)}
-	h.IdleGiveBack = func(agent string) time.Duration { return time.Duration(give.ScreenGiveBackS(agent)) * time.Second }
 	if d.nodes != nil {
 		h.Stream, h.Call, h.NodeName = d.nodes.Stream, d.nodes.Call, d.nodes.NodeName
 		h.Node = func(agent string) string {

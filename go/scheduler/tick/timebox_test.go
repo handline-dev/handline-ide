@@ -28,16 +28,12 @@ type tbPorts struct {
 	handTries  int
 	bgStale    bool
 	bgOwes     bool
-	never      bool
 	silent     int64
 	haveSilent bool
 	since      int64
 	haveSince  bool
-	closeS     int64
-	graceS     int64
 	jobs       []BgJob
 	forgotten  *Forgotten
-	alarmOn    bool   // blocker_alarm, with 100 s for the holder and 400 s for the founder
 	contact    string // the workspace contact NoticeTarget falls back to; "" for none
 }
 
@@ -62,11 +58,8 @@ func (p *tbPorts) HandOffHeld(_ db.Q, tid int64, to, note string) error {
 func (p *tbPorts) TaskDoing(_ db.Q, t *db.Task) bool           { return p.doing[t.ID] }
 func (p *tbPorts) BgStale(db.Q, string, int64) bool            { return p.bgStale }
 func (p *tbPorts) BgOwesNothing(db.Q, string) bool             { return p.bgOwes }
-func (p *tbPorts) NeverCloses(string) bool                     { return p.never }
 func (p *tbPorts) BgSilentS(db.Q, string, int64) (int64, bool) { return p.silent, p.haveSilent }
 func (p *tbPorts) BgSince(db.Q, string) (int64, bool)          { return p.since, p.haveSince }
-func (p *tbPorts) CloseTimeoutS(string) int64                  { return p.closeS }
-func (p *tbPorts) BgGraceS(string) int64                       { return p.graceS }
 func (p *tbPorts) BgJobs(db.Q, string, int, int64) []BgJob     { return p.jobs }
 func (p *tbPorts) JobsCPU(_ db.Q, _ string, jobs []BgJob) []BgJob {
 	for i, j := range jobs {
@@ -74,8 +67,7 @@ func (p *tbPorts) JobsCPU(_ db.Q, _ string, jobs []BgJob) []BgJob {
 	}
 	return jobs
 }
-func (p *tbPorts) NudgeScheduleLen() int              { return 3 }
-func (p *tbPorts) BlockerAlarm() (bool, int64, int64) { return p.alarmOn, 100, 400 }
+func (p *tbPorts) NudgeScheduleLen() int { return 3 }
 func (p *tbPorts) ForgottenResolve(db.Q, string, *db.AgentState, int64) *Forgotten {
 	return p.forgotten
 }
@@ -318,7 +310,7 @@ func TestATaskOpenedByTheFounderTellsOnlyItsHolderAndLogsAnEvent(t *testing.T) {
 func TestForgottenBackgroundWorkIsToldOnceItsIdleWindowIsOver(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
-	p.bgOwes, p.closeS, p.graceS, p.haveSilent, p.silent = true, 600, 300, true, 599
+	p.bgOwes, p.haveSilent, p.silent = true, true, 599
 	p.since, p.haveSince, p.jobs = 100, true, []BgJob{{Name: "npm run dev", Started: 100}}
 	b.SweepBackground(tk, 1000)
 	if len(p.sent) != 0 {
@@ -339,12 +331,10 @@ func TestForgottenBackgroundWorkIsToldOnceItsIdleWindowIsOver(t *testing.T) {
 	if told, _ := db.Cursor(tk.Q, db.BgToldKey("a")); told != 1100 || len(p.sent) != 1 {
 		t.Fatalf("one notice a stretch: %d %v", told, p.sent)
 	}
-	// Owed work is not forgotten work until it is stale; an agent set to never close is not told.
+	// Owed work is not forgotten work until it is stale.
 	tk, w, b, p = timebox(t)
-	w.bgWork, p.bgOwes, p.closeS, p.haveSilent, p.silent = true, false, 600, true, 9999
+	w.bgWork, p.bgOwes, p.haveSilent, p.silent = true, false, true, 9999
 	b.SweepBackground(tk, 1000)
-	p.bgOwes, p.never = true, true
-	b.SweepBackground(tk, 1100)
 	if len(p.sent) != 0 {
 		t.Fatalf("%v", p.sent)
 	}
@@ -355,7 +345,7 @@ func TestForgottenBackgroundWorkIsToldOnceItsIdleWindowIsOver(t *testing.T) {
 func TestStaleBackgroundWorkIsToldOnceToItsSupervisor(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
-	p.bgStale, p.closeS, p.graceS, p.haveSilent, p.silent, p.since, p.haveSince, p.contact = true, 600, 300, true, 700, 100, true, "lead"
+	p.bgStale, p.haveSilent, p.silent, p.since, p.haveSince, p.contact = true, true, 700, 100, true, "lead"
 	if !toldOnce(b, tk, p, 1000, 1, "lead: a has had background work", "In 5m its session may be closed") ||
 		countEvents(t, tk, "a", "stale_background") != 1 {
 		t.Fatalf("its contact is told once: %v", p.sent)
@@ -385,7 +375,7 @@ func TestStaleBackgroundWorkIsToldOnceToItsSupervisor(t *testing.T) {
 func TestABackgroundMarkClearsWhenTheAgentChangesSides(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
-	p.bgStale, p.closeS, p.haveSilent, p.silent, p.contact = true, 600, true, 700, "lead"
+	p.bgStale, p.haveSilent, p.silent, p.contact = true, true, 700, "lead"
 	b.SweepBackground(tk, 1000)
 	p.bgOwes = true
 	if b.SweepBackground(tk, 1000+NoticeRetryS); len(p.sent) != 2 || !strings.HasPrefix(p.sent[1], "a: You have shown nothing") {
@@ -413,7 +403,7 @@ func TestTheBackgroundNoticeSaysEachJobsRunAndCPUTime(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.bgWork = true
 	line := `W=/x; xcodebuild test -project $W/a.xcodeproj > $L 2>&1`
-	p.bgOwes, p.closeS, p.haveSilent, p.silent, p.since, p.haveSince = true, 600, true, 700, 100, true
+	p.bgOwes, p.haveSilent, p.silent, p.since, p.haveSince = true, true, 700, 100, true
 	p.jobs = []BgJob{{Name: "shell: " + line, Words: "xcodebuild test", Started: 100}, {Name: "shell: vite dev", Started: 200}}
 	p.cpu = map[string]float64{"shell: " + line: 4.2}
 	b.SweepBackground(tk, 100+45*60)
@@ -750,194 +740,6 @@ func TestARefusedHandoffIsNotTriedAgainEveryTick(t *testing.T) {
 	}
 }
 
-// queuedBlocker is a queued task of a's, opened by boss, with task waiter blocked on it since 1000.
-func queuedBlocker(t *testing.T, tk *Tick) (blocker, waiter int64) {
-	t.Helper()
-	blocker, waiter = newTask(t, tk, "a", "boss", 0), newTask(t, tk, "b", "boss", 0)
-	if _, err := db.SetTaskQueued(tk.Q, blocker, "boss"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AddBlock(tk.Q, waiter, blocker); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tk.Q.Exec("UPDATE task_blocks SET created_at = 1000"); err != nil {
-		t.Fatal(err)
-	}
-	return blocker, waiter
-}
-
-func TestAQueuedTaskOthersWaitOnTellsItsHolderOnce(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	blocker, waiter := queuedBlocker(t, tk)
-	b.SweepQueuedBlockers(tk, 2000)
-	if len(p.batched) != 0 {
-		t.Fatalf("told with blocker_alarm off: %v", p.batched)
-	}
-	p.alarmOn = true
-	b.SweepQueuedBlockers(tk, 1099)
-	if len(p.batched) != 0 {
-		t.Fatalf("told before blocker_alarm_s: %v", p.batched)
-	}
-	b.SweepQueuedBlockers(tk, 1100)
-	want := fmt.Sprintf("a: T%d (the work on the thing), held by a, is queued, and T%d has waited on it for", blocker, waiter)
-	if len(p.batched) != 1 || !strings.HasPrefix(p.batched[0], want) || !strings.Contains(p.batched[0], fmt.Sprintf("hl task done T%d", blocker)) {
-		t.Fatalf("%v", p.batched)
-	}
-	b.SweepQueuedBlockers(tk, 1399)
-	if len(p.batched) != 1 {
-		t.Fatalf("the holder is told once: %v", p.batched)
-	}
-	b.SweepQueuedBlockers(tk, 1399)
-	if len(p.toldAbout) != 0 {
-		t.Fatalf("the opener is told before blocker_alarm_opener_s: %v", p.toldAbout)
-	}
-	b.SweepQueuedBlockers(tk, 1400)
-	b.SweepQueuedBlockers(tk, 9000)
-	if len(p.batched) != 1 {
-		t.Fatalf("no agent above the holder is told: %v", p.batched)
-	}
-	if len(p.toldAbout) != 1 || !strings.HasPrefix(p.toldAbout[0], fmt.Sprintf("boss queued_blocker T%d: ", blocker)) {
-		t.Fatalf("the opener is told once, watched: %v", p.toldAbout)
-	}
-	if n := countEvents(t, tk, "a", "queued_blocker_alarm"); n != 2 || len(p.sent) != 0 {
-		t.Fatalf("events %d, typed at once %v", n, p.sent)
-	}
-	// the wait ends and a new one starts: told again
-	if _, err := tk.Q.Exec("UPDATE tasks SET done_evidence = 'x' WHERE id = ?", waiter); err != nil {
-		t.Fatal(err)
-	}
-	b.SweepQueuedBlockers(tk, 9001)
-	other := newTask(t, tk, "c", "boss", 0)
-	if err := db.AddBlock(tk.Q, other, blocker); err != nil {
-		t.Fatal(err)
-	}
-	tk.Q.Exec("UPDATE task_blocks SET created_at = 9000 WHERE task_id = ?", other)
-	b.SweepQueuedBlockers(tk, 9100)
-	if len(p.batched) != 2 || !strings.Contains(p.batched[1], fmt.Sprintf("T%d has waited", other)) {
-		t.Fatalf("a new wait is told anew: %v", p.batched)
-	}
-	rows, _ := tk.Q.Query("SELECT json_extract(payload, '$.told') FROM events WHERE kind = 'queued_blocker_alarm' ORDER BY id")
-	var told []string
-	for rows.Next() {
-		var who string
-		rows.Scan(&who)
-		told = append(told, who)
-	}
-	rows.Close()
-	if strings.Join(told, ",") != "a,boss,a" {
-		t.Fatalf("each event names whom it told: %v", told)
-	}
-}
-
-func TestAReopenedTaskOthersStillWaitOnIsToldAgainCountingFromTheReopen(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	p.alarmOn = true
-	blocker, _ := queuedBlocker(t, tk)
-	b.SweepQueuedBlockers(tk, 1100)
-	b.SweepQueuedBlockers(tk, 1400)
-	// closed and reopened between two sweeps, twice: the cursors are still set, and the last reopen starts a new wait
-	for _, at := range []int{1500, 2000} {
-		if _, err := tk.Q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'boss', 'reopen_task', ?)`, at, fmt.Sprintf(`{"task_id":%d}`, blocker)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b.SweepQueuedBlockers(tk, 2099)
-	if len(p.batched) != 1 {
-		t.Fatalf("the reopened wait counts from the reopen: %v", p.batched)
-	}
-	b.SweepQueuedBlockers(tk, 2100)
-	b.SweepQueuedBlockers(tk, 2400)
-	if len(p.batched) != 2 || !strings.Contains(p.batched[1], "waited on it for 100s") {
-		t.Fatalf("%v", p.batched)
-	}
-	if _, err := tk.Q.Exec("UPDATE tasks SET done_evidence = 'x', done_at = 2450 WHERE id = ?", blocker); err != nil {
-		t.Fatal(err)
-	}
-	b.SweepQueuedBlockers(tk, 2500)
-	var n int
-	tk.Q.QueryRow("SELECT COUNT(*) FROM cursors WHERE name LIKE 'blocker_alarm%'").Scan(&n)
-	if n != 0 {
-		t.Fatalf("a closed task keeps %d alarm cursors", n)
-	}
-}
-
-func TestTheEarliestWaiterCountsWhateverItsNumberAndTheSweepRunsTheAlarm(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	p.alarmOn = true
-	blocker, _ := queuedBlocker(t, tk)
-	later := newTask(t, tk, "c", "boss", 0)
-	db.AddBlock(tk.Q, later, blocker)
-	tk.Q.Exec("UPDATE task_blocks SET created_at = 950 WHERE task_id = ?", later)
-	check(b.Sweep(tk, 1050))
-	if len(p.batched) != 1 || !strings.Contains(p.batched[0], "waited on it for 100s") {
-		t.Fatalf("%v", p.batched)
-	}
-}
-
-func TestOnlyAQueuedAgentTaskThatSomethingWaitsOnAlarms(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		set  func(tk *Tick, p *tbPorts, blocker, waiter int64)
-	}{
-		{"doing", func(tk *Tick, _ *tbPorts, blocker, _ int64) { holdSent(t, tk, "a", blocker) }},
-		{"itself waiting", func(tk *Tick, _ *tbPorts, blocker, _ int64) {
-			db.AddBlock(tk.Q, blocker, newTask(t, tk, "d", "boss", 0)) // its own blocker, a draft, is the head of the chain
-		}},
-		{"blocked on itself", func(tk *Tick, _ *tbPorts, blocker, waiter int64) {
-			tk.Q.Exec("DELETE FROM task_blocks")
-			tk.Q.Exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1000)", blocker, blocker)
-		}},
-		{"a draft", func(tk *Tick, _ *tbPorts, blocker, _ int64) { db.SetTaskQueued(tk.Q, blocker, "") }},
-		{"the founder's", func(tk *Tick, _ *tbPorts, blocker, _ int64) {
-			tk.Q.Exec("UPDATE tasks SET owner = ? WHERE id = ?", actor.OwnerKey, blocker)
-		}},
-		{"the gate's", func(tk *Tick, _ *tbPorts, blocker, _ int64) {
-			tk.Q.Exec("UPDATE tasks SET owner = ? WHERE id = ?", db.Gate, blocker)
-		}},
-		{"its waiter discarded", func(tk *Tick, _ *tbPorts, _, waiter int64) {
-			tk.Q.Exec("UPDATE tasks SET discarded_by = 'x' WHERE id = ?", waiter)
-		}},
-	} {
-		tk, _, b, p := timebox(t)
-		p.alarmOn = true
-		blocker, waiter := queuedBlocker(t, tk)
-		c.set(tk, p, blocker, waiter)
-		b.SweepQueuedBlockers(tk, 9000)
-		if len(p.batched) != 0 {
-			t.Errorf("%s: %v", c.name, p.batched)
-		}
-	}
-}
-
-func TestAQueuedChildItsParentWaitsOnAlarmsAndNamesEveryWaiter(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	p.alarmOn = true
-	parent := newTask(t, tk, "b", "boss", 0)
-	child, err := db.NewTask(tk.Q, "child", "a", "boss", parent, db.DefaultPriority, "report", 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.SetTaskQueued(tk.Q, child, "boss")
-	waiter := newTask(t, tk, "c", "boss", 0)
-	db.AddBlock(tk.Q, waiter, child)
-	db.AddBlock(tk.Q, parent, child) // the parent waits twice: as parent from 1000 and by a block from 1080
-	tk.Q.Exec("UPDATE tasks SET created_at = 1000 WHERE id = ?", child)
-	tk.Q.Exec("UPDATE task_blocks SET created_at = 1050")
-	tk.Q.Exec("UPDATE task_blocks SET created_at = 1080 WHERE task_id = ?", parent)
-	b.SweepQueuedBlockers(tk, 1099)
-	if len(p.batched) != 0 {
-		t.Fatalf("the earliest wait (the child's creation) counts: %v", p.batched)
-	}
-	b.SweepQueuedBlockers(tk, 1100)
-	if len(p.batched) != 1 || !strings.Contains(p.batched[0], "waited on it for 100s") {
-		t.Fatalf("the parent waits from the child's creation: %v", p.batched)
-	}
-	b.SweepQueuedBlockers(tk, 9000)
-	if len(p.batched) != 1 || !strings.Contains(p.batched[0], fmt.Sprintf("T%d and T%d have waited", parent, waiter)) {
-		t.Fatalf("%v", p.batched)
-	}
-}
-
 // holdSent makes tid sent to agent and the task it holds.
 func holdSent(t *testing.T, tk *Tick, agent string, tid int64) {
 	t.Helper()
@@ -946,25 +748,6 @@ func holdSent(t *testing.T, tk *Tick, agent string, tid int64) {
 	}
 	if err := db.SetCurrentTask(tk.Q, agent, tid, true); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestOneWaitIsToldOnceThoughItsFirstWaiterEndsOrTheTaskIsBegunAndPutBack(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	p.alarmOn = true
-	blocker, first := queuedBlocker(t, tk)
-	second := newTask(t, tk, "c", "boss", 0)
-	db.AddBlock(tk.Q, second, blocker)
-	tk.Q.Exec("UPDATE task_blocks SET created_at = 1050 WHERE task_id = ?", second)
-	b.SweepQueuedBlockers(tk, 1100)
-	tk.Q.Exec("UPDATE tasks SET done_evidence = 'x' WHERE id = ?", first)
-	b.SweepQueuedBlockers(tk, 1200)
-	holdSent(t, tk, "a", blocker)
-	b.SweepQueuedBlockers(tk, 1250)
-	db.SetCurrentTask(tk.Q, "a", 0, false)
-	b.SweepQueuedBlockers(tk, 1300)
-	if len(p.batched) != 1 {
-		t.Fatalf("one wait, one notice: %v", p.batched)
 	}
 }
 
@@ -1040,22 +823,6 @@ func TestManyWaitersAreNamedThreeThenCounted(t *testing.T) {
 	}
 }
 
-func TestADiscardedTaskDropsItsAlarmCursors(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	p.alarmOn = true
-	blocker, _ := queuedBlocker(t, tk)
-	b.SweepQueuedBlockers(tk, 1400)
-	if _, err := tk.Q.Exec("UPDATE tasks SET discarded_by = 'boss' WHERE id = ?", blocker); err != nil {
-		t.Fatal(err)
-	}
-	b.SweepQueuedBlockers(tk, 1500)
-	var n int
-	tk.Q.QueryRow("SELECT COUNT(*) FROM cursors WHERE name LIKE 'blocker_alarm%'").Scan(&n)
-	if len(p.batched) != 1 || n != 0 {
-		t.Fatalf("told %v, %d cursors left", p.batched, n)
-	}
-}
-
 // A task the founder's turn is on top of is the founder's to act on: its time box tells no agent and stands still until the turn ends.
 func TestATaskUnderTheFoundersTurnRemindsNoAgent(t *testing.T) {
 	tk, _, b, p := timebox(t)
@@ -1092,28 +859,6 @@ func TestATaskUnderAnAgentsTurnTellsThatAgent(t *testing.T) {
 	b.SweepTaskTimeouts(tk, 1000)
 	b.SweepTaskTimeouts(tk, 1200)
 	toldHolder(t, p, "a")
-}
-
-// The blocker alarm is about whoever acts on the queued task: an agent on top is told, whoever owns it.
-func TestTheBlockerAlarmTellsTheAgentOnTop(t *testing.T) {
-	tk, _, b, p := timebox(t)
-	p.alarmOn = true
-	blocker, _ := queuedBlocker(t, tk)
-	check(db.PushTurn(tk.Q, blocker, db.Turn{Agent: "c", By: "a", Since: 900}))
-	b.SweepQueuedBlockers(tk, 1100)
-	b.SweepQueuedBlockers(tk, 1400)
-	toldHolder(t, p, "c")
-	// a task the founder owns with an agent on top alarms that agent
-	tk2, _, b2, p2 := timebox(t)
-	p2.alarmOn = true
-	blocker2, _ := queuedBlocker(t, tk2)
-	_, err := tk2.Q.Exec("UPDATE tasks SET owner = ? WHERE id = ?", actor.OwnerKey, blocker2)
-	check(err)
-	check(db.PushTurn(tk2.Q, blocker2, db.Turn{Agent: "c", By: actor.OwnerKey, Since: 900}))
-	b2.SweepQueuedBlockers(tk2, 1100)
-	if len(p2.batched) != 1 || !strings.HasPrefix(p2.batched[0], "c: ") {
-		t.Fatalf("%v", p2.batched)
-	}
 }
 
 // An agent closed while it holds a doing task it acts on by a turn over another owner is asked to act on it.

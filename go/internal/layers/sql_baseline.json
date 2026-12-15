@@ -105,7 +105,7 @@
   "scheduler/tick/fresh.go": {"reads": 3, "writes": 0},
   "scheduler/tick/login.go": {"reads": 1, "writes": 0},
   "scheduler/tick/waitfor.go": {"reads": 2, "writes": 0},
-  "scheduler/worktreepool/worktreepool.go": {"reads": 8, "writes": 6},
+  "scheduler/worktreepool/worktreepool.go": {"reads": 5, "writes": 6},
   "taskboard/attachments/commentfiles.go": {"reads": 1, "writes": 0},
   "taskboard/attachments/link.go": {"reads": 1, "writes": 0},
   "taskboard/attachments/remove.go": {"reads": 1, "writes": 0},

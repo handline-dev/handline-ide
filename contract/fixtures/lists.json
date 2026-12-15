@@ -456,9 +456,6 @@
       "method": "settings.get"
      },
      "result": {
-      "timings": {
-       "$type": "object"
-      },
       "terminal_host": {
        "choice": {
         "$type": "string"
@@ -496,8 +493,8 @@
        }
       },
       "values": {
-       "park_timeout_s": {
-        "$type": "integer"
+       "compact_at_task_end": {
+        "$type": "boolean"
        }
       }
      }

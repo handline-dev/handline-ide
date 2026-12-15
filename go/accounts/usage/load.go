@@ -128,7 +128,7 @@ func (e *Env) LoadCosts(q db.Q) (*Costs, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Costs{pace: pace, factors: factors, kindOf: e.kindOf, now: now, prices: e.prices(), resume: resume, fresh: fresh}, nil
+	return &Costs{pace: pace, factors: factors, kindOf: e.kindOf, now: now, prices: InputPrices, resume: resume, fresh: fresh}, nil
 }
 
 func median(v []float64) float64 {

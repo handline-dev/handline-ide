@@ -250,22 +250,22 @@ test('settings: only get and set with checked arguments reach the daemon, and on
   });
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
   assert.equal((await s.get(evil, {})).ok, false);
-  assert.equal((await s.set(evil, { key: 'park_timeout_s', value: 3 })).ok, false);
+  assert.equal((await s.set(evil, { key: 'keep_awake', value: 'on' })).ok, false);
   const badSet = [
     undefined,
     null,
     {},
     { key: 'Bad Key', value: 1 },
     { key: 'dev_mode', value: true }, // a daemon setting the page does not edit
-    { key: 'park_timeout_s' },
-    { key: 'park_timeout_s', value: null },
-    { key: 'park_timeout_s', value: {} },
-    { key: 'park_timeout_s', value: Infinity },
-    { key: 'park_timeout_s', value: 3, reset: true },
-    { key: 'park_timeout_s', reset: false },
-    { key: 'park_timeout_s', value: 3, method: 'agent.remove' },
-    { key: 'park_timeout_s', value: 3, agent: '' },
-    { key: 'park_timeout_s', value: 3, agent: 7 },
+    { key: 'keep_awake' },
+    { key: 'keep_awake', value: null },
+    { key: 'keep_awake', value: {} },
+    { key: 'keep_awake', value: Infinity },
+    { key: 'keep_awake', value: 'on', reset: true },
+    { key: 'keep_awake', reset: false },
+    { key: 'keep_awake', value: 'on', method: 'agent.remove' },
+    { key: 'keep_awake', value: 'on', agent: '' },
+    { key: 'keep_awake', value: 'on', agent: 7 },
   ];
   for (const a of badSet) assert.deepEqual({ ...(await s.set(top, a)), message: '' }, { ok: false, code: 'bad_request', message: '' });
   for (const a of [[], 'x', { agent: 7 }, { extra: 1 }])
@@ -273,13 +273,13 @@ test('settings: only get and set with checked arguments reach the daemon, and on
   assert.deepEqual(calls, []);
   assert.equal((await s.get(top, undefined)).ok, true);
   assert.equal((await s.get(top, { agent: 'a.b' })).ok, true);
-  assert.equal((await s.set(top, { key: 'park_timeout_s', value: 3, agent: 'a.b' })).ok, true);
-  assert.equal((await s.set(top, { key: 'handoff_note', reset: true })).ok, true);
+  assert.equal((await s.set(top, { key: 'keep_awake', value: 'on', agent: 'a.b' })).ok, true);
+  assert.equal((await s.set(top, { key: 'push_done', reset: true })).ok, true);
   assert.deepEqual(calls, [
     ['get', undefined],
     ['get', 'a.b'],
-    ['set', { key: 'park_timeout_s', value: 3, agent: 'a.b' }],
-    ['set', { key: 'handoff_note', reset: true }],
+    ['set', { key: 'keep_awake', value: 'on', agent: 'a.b' }],
+    ['set', { key: 'push_done', reset: true }],
   ]);
 });
 
@@ -287,7 +287,7 @@ test('settings: a daemon refusal comes back as a result, never a throw', async (
   const refuse = Object.assign(new Error('not allowed'), { code: 'refused' });
   const s = new Settings(ORIGIN, { get: () => Promise.reject(refuse), set: () => Promise.reject(new Error('down')) });
   assert.deepEqual(await s.get(top, {}), { ok: false, code: 'refused', message: 'not allowed' });
-  assert.deepEqual(await s.set(top, { key: 'park_timeout_s', value: 1 }), { ok: false, code: 'unavailable', message: 'down' });
+  assert.deepEqual(await s.set(top, { key: 'keep_awake', value: 'on' }), { ok: false, code: 'unavailable', message: 'down' });
 });
 
 test('the page sees and links the carried hl only from the window, and a refusal comes back as a sentence', () => {

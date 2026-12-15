@@ -23,10 +23,8 @@ type Daily struct {
 	DB *sql.DB
 	// Model is the model to ask now for person's fold, on an account of theirs; false when none of theirs may be spent.
 	Model func(person string) (Model, bool)
-	// On is whether the fold runs (the rules_fold setting).
-	On  func() bool
-	Log func(format string, args ...any)
-	Now func() time.Time
+	Log   func(format string, args ...any)
+	Now   func() time.Time
 
 	running  atomic.Bool
 	lastLook time.Time
@@ -36,7 +34,7 @@ type Daily struct {
 // model. ctx ends a fold in flight.
 func (d *Daily) Check(ctx context.Context) {
 	now := d.Now()
-	if now.Sub(d.lastLook) < LookEvery || !d.On() || !d.running.CompareAndSwap(false, true) {
+	if now.Sub(d.lastLook) < LookEvery || !d.running.CompareAndSwap(false, true) {
 		return
 	}
 	d.lastLook = now

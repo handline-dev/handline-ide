@@ -416,7 +416,7 @@ func TestATaskWaitsForTheSubagentsItsOwnerRunsPastItsTurn(t *testing.T) {
 	if rec := readHold(r.DB, tid); rec == nil || rec.Able || !strings.Contains(rec.Why, "waits for its 2 subagents") {
 		t.Fatalf("%+v", rec)
 	}
-	running, since = 1, r.clock-r.Idle.BgGraceS(r.k("bob"))
+	running, since = 1, r.clock-states.BgGraceS
 	if r.SubagentWait(r.k("bob"), r.clock) != "" {
 		t.Fatal("a subagent whose end was never heard holds past the grace")
 	}

@@ -66,7 +66,7 @@ The desktop app says whether a watched web tab's page waits on a passkey or secu
 
 ### `webtab.held`
 
-The desktop app says the person typed in a password field of a web tab's page: the agent using it pauses. Their other clicks and keys hold nothing: the app only makes the agent's input wait for a short quiet (web_quiet_s). From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. The agent using the tab is held, as screen.take holds a source: each of its hl browser verbs is refused with `<person> has the page` until webtab.continue. A tab no agent uses is accepted and holds nothing. Keeps no reply and leaves no event.
+The desktop app says the person typed in a password field of a web tab's page: the agent using it pauses. Their other clicks and keys hold nothing: the app only makes the agent's input wait for a short quiet (2 s). From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. The agent using the tab is held, as screen.take holds a source: each of its hl browser verbs is refused with `<person> has the page` until webtab.continue. A tab no agent uses is accepted and holds nothing. Keeps no reply and leaves no event.
 
 ### `webtab.continue`
 

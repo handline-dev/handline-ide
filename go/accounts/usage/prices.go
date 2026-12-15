@@ -74,42 +74,6 @@ func containsWhole(s, pat string) bool {
 	return false
 }
 
-// PricesFromConfig is InputPrices with config.yaml's token_prices laid over it. A pattern the table has takes
-// the new price where it is; one it lacks goes first, in sorted order (the map has none). An entry that is not a positive number is ignored.
-func PricesFromConfig(cfg Config) []priceEntry {
-	out := append([]priceEntry(nil), InputPrices...)
-	given, _ := cfg["token_prices"].(map[string]any)
-	var added []priceEntry
-	for _, pat := range sortedKeys(given) {
-		f, ok := givenPrice(given[pat])
-		if !ok {
-			continue
-		}
-		set := false
-		for i := range out {
-			if out[i].Pattern == pat {
-				out[i].USD, set = f, true
-			}
-		}
-		if !set {
-			added = append(added, priceEntry{pat, f})
-		}
-	}
-	return append(added, out...)
-}
-
-func givenPrice(v any) (float64, bool) {
-	switch n := v.(type) {
-	case int:
-		return float64(n), n > 0
-	case int64:
-		return float64(n), n > 0
-	case float64:
-		return n, n > 0
-	}
-	return 0, false
-}
-
 // ClassCosts is the USD each kind of these tokens costs at list price, by kind. Thinking is a part of Out, so Out here
 // is what is left of it and they are priced once, as thinking.
 func ClassCosts(model string, t Tokens, table []priceEntry) map[string]float64 {

@@ -17,7 +17,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 )
@@ -584,25 +583,6 @@ func TestAColdWakeGoesToTheAccountWithTheMostHeadroomTakingItsSession(t *testing
 	}
 	if _, p, held, _ := db.LastEvent(m.Q, "a", "wake_reserved"); !held || p["account"] != "roomy" {
 		t.Fatalf("and holds the slot it moved to: %v %v", held, p)
-	}
-}
-
-func TestAColdWakeOfAnAgentThatIgnoresCacheExpiryStillGoesToTheMostHeadroom(t *testing.T) {
-	m, d, tm := newManager(t)
-	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
-	if err := os.WriteFile(paths.ConfigFile(m.Home), []byte("ignore_cache_expiry: true\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	asked := 0
-	m.Launch = headroomLaunch{asked: &asked}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetAccount(m.Q, "a", "own", "recorded")
-	db.SetClosed(m.Q, "a", "sess-1")
-	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
-		t.Fatalf("%v %q %v", ok, said, err)
-	}
-	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "roomy" {
-		t.Fatalf("its view is on no account, so its wake goes where the most headroom is: %v %v", moved, p)
 	}
 }
 

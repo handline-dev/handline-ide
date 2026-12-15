@@ -193,7 +193,7 @@ func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
 		"short_headroom":  ip(st.ShortHeadroom()),
 		"trusted_ctx_pct": ip(st.TrustedCtxPct()), "trusted_ctx_used": trustedUsed, "ctx_pct": ip(st.CtxPct), "ctx_used": ctxUsed,
 		"session_id": sessionID, "model_id": modelID, "cost_usd": cost,
-		"sub_end": subEnd, "last_week_first": st.LastWeekFirst,
+		"sub_end": subEnd,
 	}
 	for _, r := range []struct {
 		key  string

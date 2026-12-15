@@ -22,13 +22,7 @@ const OFFLINE_AFTER_MS = 60_000;
  * it runs (runs, as otherVersion says it: no workspace moves to it). Undefined for a node id no machine has. */
 export function moveSideIn(
   node: string,
-  {
-    rows,
-    devices,
-    masterOn,
-    buildAuto,
-    now,
-  }: { rows: Record<string, unknown>[]; devices: Device[]; masterOn: boolean; buildAuto: boolean; now: number },
+  { rows, devices, masterOn, now }: { rows: Record<string, unknown>[]; devices: Device[]; masterOn: boolean; now: number },
 ): MoveSide | undefined {
   if (node === SELF_NODE) return { name: 'mac', down: masterOn ? '' : 'mac is set to Off', offline: false, gone: false, runs: '' };
   const row = rows.find((n) => n.id === node);
@@ -37,7 +31,7 @@ export function moveSideIn(
   const offline = row.online === false || devices.find((d) => d.id === row.device)?.connected === false;
   const seen = typeof row.last_seen === 'string' ? Date.parse(row.last_seen) : NaN;
   const gone = offline && !(now - seen <= OFFLINE_AFTER_MS);
-  const runs = otherVersion(String(row.version), { auto: buildAuto });
+  const runs = otherVersion(String(row.version));
   if (row.on !== true) return { name, down: `${name} is set to Off`, offline, gone, runs };
   return { name, down: offline ? `${name} is offline` : '', offline, gone, runs };
 }

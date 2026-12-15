@@ -255,20 +255,14 @@ func TestSetFieldRefusesABadValueAndWritesAGoodOne(t *testing.T) {
 	for _, c := range []struct {
 		key string
 		v   any
-	}{{"model", "opus"}, {"context_k", float64(100)}, {"handoff_note", true}, {"browser", "chrome"}} {
+	}{{"model", "opus"}, {"context_k", float64(100)}, {"sandbox", true}, {"browser", "chrome"}} {
 		if why, err := r.SetField("worker", c.key, c.v); why != "" || err != nil {
 			t.Fatalf("%s: %q %v", c.key, why, err)
 		}
 	}
 	cfg, _ := r.Read("worker")
-	if cfg["model"] != "opus" || cfg["effort"] != "medium" || cfg["context_tokens"] != int64(100000) || cfg["chrome"] != true || cfg["handoff_note"] != true {
+	if cfg["model"] != "opus" || cfg["effort"] != "medium" || cfg["context_tokens"] != int64(100000) || cfg["chrome"] != true || cfg["sandbox"] != true {
 		t.Fatalf("%v", cfg)
-	}
-	if why, err := r.SetField("worker", "handoff_note", nil); why != "" || err != nil {
-		t.Fatalf("%q %v", why, err)
-	}
-	if cfg, _ := r.Read("worker"); cfg["handoff_note"] != nil {
-		t.Fatalf("handoff_note kept its own value: %v", cfg["handoff_note"])
 	}
 }
 

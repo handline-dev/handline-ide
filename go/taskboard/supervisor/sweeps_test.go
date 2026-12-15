@@ -270,11 +270,11 @@ func TestAnAgentThatWorkedSinceGetsItsDigestAtTheWindowNotBefore(t *testing.T) {
 	r.agentUp(r.k("bob"))
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
 	r.turnEnded("bob", r.clock+30)
-	r.must(r.SweepDigests(r.clock + 899))
+	r.must(r.SweepDigests(r.clock + 299))
 	if len(r.term.typed) != 0 {
 		t.Fatalf("typed before the window ran: %q", r.term.typed)
 	}
-	r.must(r.SweepDigests(r.clock + 900))
+	r.must(r.SweepDigests(r.clock + 300))
 	if !strings.Contains(r.term.last(), "Result digest - 1 result since ") {
 		t.Fatalf("%q", r.term.last())
 	}
@@ -326,7 +326,7 @@ func TestAnAgentAtItsPromptWithBackgroundWorkStillGetsItsDigest(t *testing.T) {
 	r.must(db.SetCursor(r.DB, "bgwork:"+r.k("bob"), 1))
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
 	r.turnEnded("bob", r.clock)
-	r.must(r.SweepDigests(r.clock + 900))
+	r.must(r.SweepDigests(r.clock + 300))
 	if !strings.Contains(r.term.last(), "Result digest - 1 result since ") {
 		t.Fatalf("the digest waited on background work: %q", r.term.typed)
 	}

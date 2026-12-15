@@ -21,7 +21,7 @@ import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
-import { PageEndpoints, QUIET_MS } from '#src/web-endpoint.ts';
+import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
 import { COMPOSING, givingBack, givingPress, hostComposes, hostPointer } from '#src/web-focus.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
@@ -212,18 +212,8 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
   const forward = (n: ShellWebTabNotice) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n));
   const sizes = new TabSizes();
-  let quiet = QUIET_MS;
-  const readQuiet = () =>
-    void client
-      .call('settings.get', {})
-      .then((r) => {
-        const s = r.values['web_quiet_s'];
-        if (typeof s === 'number') quiet = s * 1000;
-      })
-      .catch(() => undefined);
   const endpoints: PageEndpoints = new PageEndpoints({
     sized: (page, size) => sized(page as WebContents, size),
-    quiet: () => quiet,
     astray: (page, url) => tabs.astray(page, url),
     clip,
     refusals: (page) => own.refused(page.id),
@@ -311,7 +301,6 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
   client.webTab.add((n) => tabs.notice(n));
   client.onState((st) => {
     if (st !== 'open') return tabs.forget();
-    readQuiet();
     tabs.tellAll();
   });
   return (act, how) => {

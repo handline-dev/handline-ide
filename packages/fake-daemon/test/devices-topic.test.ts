@@ -35,8 +35,7 @@ test("device.update has a Mac on another build take the master's: its blocker go
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
   assert.match((await laptop()).blockers[0]?.detail ?? '', /^Runs Handline .*: it is starting again on the master's build$/);
-  await client.call('setting.set', { key: 'node_build_auto', value: false, request_id: 'du-1' });
-  assert.match((await laptop()).blockers[0]?.detail ?? '', /update to take work/);
+  await client.call('setting.set', { key: 'cluster_name', value: 'Home', request_id: 'du-1' });
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
   const before = changes();
@@ -115,7 +114,7 @@ test('a setting node.status shows and an agent field send nodes.changed', async 
   client.onEvent((e) => seen.push(e));
   await client.subscribe(['nodes']);
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
-  await client.call('setting.set', { key: 'node_build_auto', value: false, request_id: 'np-1' });
+  await client.call('setting.set', { key: 'cluster_name', value: 'Home', request_id: 'np-1' });
   await until(() => changes() === 1, 'nodes.changed after the setting');
   await client.call('setting.set', { key: 'model', agent: AUD, value: 'opus', request_id: 'np-2' });
   await until(() => changes() === 2, 'nodes.changed after an agent field is set');

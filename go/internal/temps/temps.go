@@ -18,7 +18,6 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/scheduler/worktreepool"
 )
 
 // The events a hire and a leave add, under the key of the agent the seat is of: lines in its chat.
@@ -42,8 +41,6 @@ type Env struct {
 	Close func(agent string) (ok bool, why string)
 	// Stop ends agent's session now, mid-turn too; nil stops none.
 	Stop func(agent string) (ok bool, why string)
-	// Desks is the pool a seat's desk goes back to; nil when there is none.
-	Desks *worktreepool.Pool
 	// HandOff hands task tid to agent as the daemon, with note (taskwrites.HandOffAsDaemon).
 	HandOff func(tid int64, agent, note string) error
 	Log     func(string, ...any)
@@ -309,13 +306,8 @@ func (e *Env) giveIdle(seat, origin string) {
 	}
 }
 
-// leave closes seat's hold of its worktree (GiveBack) and marks it idle, its hire for task tid over.
+// leave marks seat idle, its hire for task tid over.
 func (e *Env) leave(seat, origin string, tid int64) error {
-	if e.Desks != nil {
-		if _, err := e.Desks.GiveBack(seat, tid); err != nil {
-			return err
-		}
-	}
 	ended, line, err := endedAs(e.DB, seat, tid)
 	if err != nil {
 		return err

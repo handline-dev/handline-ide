@@ -33,9 +33,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false,"move_offer":false`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false`
 	}
-	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false,"move_offer":false`
+	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","update":null,"master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
@@ -128,82 +128,4 @@ func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
 	if !strings.Contains(string(b), `"blockers":[{"kind":"login","text":"bbbb"}]`) {
 		t.Fatalf("%s", b)
 	}
-}
-
-// A machine at or over its CPU limit for half the hour offers its projects a move while another machine that takes one is not.
-func TestTheMoveOfferNeedsAFullMachineAndAnotherWithRoom(t *testing.T) {
-	t.Parallel()
-	full := offerMachine{id: "mini", takes: true, full: true}
-	for _, c := range []struct {
-		name  string
-		other offerMachine
-		want  bool
-	}{
-		{"another with room", offerMachine{id: "air", takes: true}, true},
-		{"another full too", offerMachine{id: "air", takes: true, full: true}, false},
-		{"another that takes none", offerMachine{id: "air"}, false},
-	} {
-		got := moveOffers([]offerMachine{full, c.other})
-		if got["mini"] != c.want || got["air"] {
-			t.Errorf("%s: %v", c.name, got)
-		}
-	}
-	if got := moveOffers([]offerMachine{{id: "mini", takes: true}, {id: "air", takes: true}}); len(got) != 0 {
-		t.Errorf("no machine full: %v", got)
-	}
-}
-
-// node.status marks a machine's row with the offer only while the setting is on, reading its minutes at or over its own limit, and only
-// while the other machine is On, online and on the master's version.
-func TestNodeStatusMarksTheMoveOfferOnlyWhenOn(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	id, err := db.NodeID(e.Home, e.DB)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.KeepOwnNode(e.DB, id, 100); err != nil {
-		t.Fatal(err)
-	}
-	run(t, e, "UPDATE nodes SET cpu_limit_pct = 50 WHERE id = ?", id)
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 1)")
-	var asked float64
-	offline, otherVersion := false, false
-	e.Node = func(node string) NodeFacts {
-		return NodeFacts{Online: node == id || !offline, OtherVersion: node != id && otherVersion, MinutesOver: func(pct float64) int {
-			if node == id {
-				asked = pct
-				return 30
-			}
-			return 60
-		}}
-	}
-	offered := func() string {
-		v, err := e.nodeStatus(nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, _ := json.Marshal(v)
-		return string(b)
-	}
-	if strings.Contains(offered(), `"move_offer":true`) {
-		t.Fatal("offered with the setting off")
-	}
-	e.MoveOffer = func() bool { return true }
-	if b := offered(); strings.Count(b, `"move_offer":true`) != 1 || asked != 50 {
-		t.Fatalf("asked at %v: %s", asked, b)
-	}
-	none := func(why string) {
-		t.Helper()
-		if b := offered(); strings.Contains(b, `"move_offer":true`) {
-			t.Errorf("offered with the other machine %s: %s", why, b)
-		}
-	}
-	otherVersion = true
-	none("on another version")
-	otherVersion, offline = false, true
-	none("offline")
-	offline = false
-	run(t, e, "UPDATE nodes SET working = 0 WHERE id = 'bbbb'")
-	none("set to Off")
 }

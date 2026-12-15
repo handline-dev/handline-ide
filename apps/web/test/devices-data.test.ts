@@ -120,14 +120,13 @@ describe('deviceRows', () => {
 
 describe('a Mac on another build', () => {
   const m = { ...master, version: 'new' };
-  const row = (n: Partial<Node>, o: { me?: string; buildAuto?: boolean; person?: string } = {}) =>
+  const row = (n: Partial<Node>, o: { me?: string; person?: string } = {}) =>
     deviceRows({
       devices: [dev('d', { kind: 'mac', person: o.person ?? 'p1' })],
       nodes: [m, node('n', { device: 'd', version: 'old', ...n })],
       opts: {
         ...opts,
         me: o.me ?? 'p1',
-        buildAuto: o.buildAuto,
       },
     }).find((r) => r.id === 'd')!;
   it("is behind while online on a version that is not the master's", () => {
@@ -136,10 +135,9 @@ describe('a Mac on another build', () => {
     expect(row({ online: false }).behind).toBe(false);
     expect(row({ version: undefined }).behind).toBe(false);
   });
-  it("takes the master's build by itself under Auto on the owner's machine; else its own person updates it", () => {
+  it("takes the master's build by itself on the owner's machine; else its own person updates it", () => {
     expect(row({})).toMatchObject({ updating: true });
     expect(canUpdate(row({}))).toBe(false);
-    expect(canUpdate(row({}, { buildAuto: false }))).toBe(true);
     const bobs = row({ person: 'p2' }, { me: 'p2', person: 'p2' });
     expect(bobs.updating).toBe(false);
     expect(canUpdate(bobs)).toBe(true);

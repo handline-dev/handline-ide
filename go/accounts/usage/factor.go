@@ -229,12 +229,11 @@ func (e *Env) RefreshFactors(q db.Q, now int64, force bool) error {
 		return err
 	}
 	shortR, longR := readingsOf(rows)
-	table := e.prices()
-	short, err := perPoint(q, shortR, table)
+	short, err := perPoint(q, shortR, InputPrices)
 	if err != nil {
 		return err
 	}
-	long, err := perPoint(q, longR, table)
+	long, err := perPoint(q, longR, InputPrices)
 	if err != nil {
 		return err
 	}

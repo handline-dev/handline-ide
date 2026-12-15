@@ -106,28 +106,6 @@ func TestADueCompactWaitsForTheTaskInProgressAndLetsMessagesInBetweenTurns(t *te
 	}
 }
 
-func TestCompactNowStopsTheTurnUnderWayOnlyWithTheSetting(t *testing.T) {
-	for _, on := range []bool{false, true} {
-		g := newTermMoveRig(t)
-		if on {
-			setConfig(t, g, "compact_now_stops_turn: true\n")
-		}
-		db.SetAgentState(g.m.Q, "a", "RUNNING", 0, "")
-		g.run.status = "busy"
-		stopped := 0
-		ok, said, err := g.m.Compact("a", SessionStatus{SessionID: "sess-1"}, "boss", func() error { stopped++; return nil })
-		if err != nil || !ok {
-			t.Fatalf("on %v: %v %q %v", on, ok, said, err)
-		}
-		if want := map[bool]int{false: 0, true: 1}[on]; stopped != want {
-			t.Fatalf("on %v: stopped %d times: %q", on, stopped, said)
-		}
-		if _, p, asked, _ := db.LastEvent(g.m.Q, "a", "compact_asked"); !asked || p["by"] != "boss" {
-			t.Fatalf("on %v: the ask is not kept: %v %v", on, asked, p)
-		}
-	}
-}
-
 // A turn that has ended with background work behind its prompt is not held without bound: the work may never end.
 func TestAnIdleAgentWithBackgroundWorkIsNotHeldWithoutBound(t *testing.T) {
 	g := newTermMoveRig(t)

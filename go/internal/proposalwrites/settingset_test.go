@@ -48,8 +48,8 @@ func accepted(t *testing.T, res map[string]any) {
 func TestAnAgentChangesAValueDirectlyRecordedWithItsNameAndResetUndoesIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	accepted(t, r.settingSet("alice", `"key":"blocker_alarm","value":true`, "s1"))
-	it := r.item("blocker_alarm", settingsreg.Cluster, "")
+	accepted(t, r.settingSet("alice", `"key":"dev_mode","value":true`, "s1"))
+	it := r.item("dev_mode", settingsreg.Cluster, "")
 	if it.Value != true || !it.Differs || it.ChangedBy != r.who("alice") || it.ChangedAt == 0 {
 		t.Fatalf("cluster: %+v", it)
 	}
@@ -76,10 +76,6 @@ func TestAnAgentChangesAValueDirectlyRecordedWithItsNameAndResetUndoesIt(t *test
 	accepted(t, r.settingSet("alice", `"key":"agent_cap","reset":true`, "s7"))
 	if it := r.item("agent_cap", settingsreg.Cluster, ""); it.Value != nil || it.Differs {
 		t.Fatalf("a rule's reset: %+v", it)
-	}
-	accepted(t, r.settingSet("alice", `"key":"undo_s","value":0`, "s8"))
-	if it := r.item("undo_s", settingsreg.Cluster, ""); !settingsreg.Same(it.Value, 0) || !it.Differs || !settingsreg.Same(it.Default, 5) {
-		t.Fatalf("undo seconds: %+v", it)
 	}
 }
 
@@ -175,7 +171,7 @@ func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
 	r := newRig(t)
 	for i, p := range []string{`"key":"block_screen_capture","value":true`, `"key":"block_screen_capture","agent":"bob","value":true`,
 		`"key":"sandbox","agent":"bob","value":true`, `"key":"review_required","value":true`, `"key":"mode","agent":"bob","value":"plan"`,
-		`"key":"tools_deny","value":["WebFetch"]`, `"key":"mode_max","value":"default"`, `"key":"chat_refs_need_grant","value":true`} {
+		`"key":"tools_deny","value":["WebFetch"]`, `"key":"mode_max","value":"default"`} {
 		accepted(t, r.settingSet("alice", p, fmt.Sprintf("n%d", i))) // narrowing is an agent's to do
 	}
 	widen := []string{`"key":"block_screen_capture","value":false`, `"key":"block_screen_capture","agent":"bob","value":false`,
@@ -183,7 +179,7 @@ func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
 		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, `"key":"review_required","value":false`,
 		`"key":"review_required","reset":true`, `"key":"mode","agent":"bob","value":"acceptEdits"`, `"key":"mode_max","value":"auto"`,
 		`"key":"mode_max","reset":true`, `"key":"tools_deny","value":[]`, `"key":"browser","agent":"bob","value":"chrome"`,
-		`"key":"chat_refs_need_grant","value":false`, `"key":"push_sound","value":false`}
+		`"key":"push_sound","value":false`}
 	for i, p := range widen {
 		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
 			t.Errorf("%s: an agent widened an agent's power: %v", p, d)

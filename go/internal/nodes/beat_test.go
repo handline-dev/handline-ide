@@ -412,9 +412,6 @@ func TestABeatWithNoCPUReadingLeavesTheHourAsItWas(t *testing.T) {
 	if got, ok := r.BusyHour("n1", now); !ok || got != 80 {
 		t.Fatalf("share = %v %v, want 80", got, ok)
 	}
-	if got := r.MinutesAtOrOver("n1", now, 50); got != 1 {
-		t.Fatalf("minutes at or over 50 = %d, want 1", got)
-	}
 }
 
 // A runner's heartbeat over its link feeds its hour of CPU, as a test's Hear does.

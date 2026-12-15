@@ -20,20 +20,18 @@ export type Lent = Partial<{
   version: string;
   /** The Mac app around it: its version and the newer one ready ('' for none). */
   app: { version: string; ready: string } | null;
-  /** The Move offer marks it: it runs full while another machine has room. */
-  move_offer: boolean;
 }>;
 
-/** What a machine on another Handline version runs, and what ends that; '' on the master's. auto: it takes the master's build by itself. */
-export function otherVersion(version: string, { auto }: { auto: boolean }): string {
+/** What a machine on another Handline version runs, and what ends that; '' on the master's. */
+export function otherVersion(version: string): string {
   if (version === MASTER_VERSION) return '';
-  return `Handline ${version}, not the master's ${MASTER_VERSION}: ${auto ? "it is starting again on the master's build" : 'update to take work'}`;
+  return `Handline ${version}, not the master's ${MASTER_VERSION}: it is starting again on the master's build`;
 }
 
 /** node.status blockers of a lent machine: another build stops every agent whose workspace is on it, then what its seed says. */
-export function blockersOf(row: Lent, { auto, agents }: { auto: boolean; agents: string[] }): Blocker[] {
+export function blockersOf(row: Lent, agents: string[]): Blocker[] {
   const seeded = (row.blockers ?? []).map((b) => ({ agents: [], all: false, ...b }));
-  const runs = otherVersion(row.version ?? MASTER_VERSION, { auto });
+  const runs = otherVersion(row.version ?? MASTER_VERSION);
   if (!runs) return seeded;
   return [{ kind: 'version', text: 'Other version', detail: `Runs ${runs}`, agents, all: true }, ...seeded];
 }

@@ -24,19 +24,3 @@ func TestThinkingIsPricedOnceAndNeverMoreThanOut(t *testing.T) {
 		t.Fatalf("%v", by)
 	}
 }
-
-func TestConfigPricesLayOverTheTable(t *testing.T) {
-	table := PricesFromConfig(Config{"token_prices": map[string]any{"zzz": 7, "opus-5-5": 8.0, "bad": 0, "flag": true, "text": "x"}})
-	if table[0].Pattern != "zzz" || table[0].USD != 7 || len(table) != len(InputPrices)+1 {
-		t.Fatalf("a pattern the table lacks goes first: %v", table)
-	}
-	if priceOf(table, "opus-5-5") != 8 || PatternOf("an-zzz", table) != "zzz" {
-		t.Fatalf("%v", table)
-	}
-	if got := Cost("x-opus-5-5", Tokens{10, 10, 10, 10, 10, 0}, table); math.Abs(got-0.000584) > 1e-12 {
-		t.Fatalf("%v", got)
-	}
-	if len(PricesFromConfig(Config{})) != len(InputPrices) {
-		t.Fatal("no entry, no change")
-	}
-}
