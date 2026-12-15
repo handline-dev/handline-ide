@@ -221,7 +221,11 @@ func (d *Daemon) wireNodeReports() {
 		if (&usage.Env{Home: cfg.Home}).Read(acct).Unmetered {
 			return
 		}
-		r := usage.Reading{Account: acct, At: time.Now().Unix() - max(0, b.AgeS)} // by this clock: the runner's may differ
+		now := time.Now().Unix()
+		r := usage.Reading{Account: acct, At: now - max(0, b.AgeS)} // by this clock: the runner's may differ
+		if b.SaidAgeS != nil {
+			r.Said = now - max(0, *b.SaidAgeS)
+		}
 		for _, w := range b.Windows {
 			r.Windows = append(r.Windows, usage.ReadingWindow{Minutes: w.Minutes, Pct: w.Pct, Reset: w.Reset})
 		}

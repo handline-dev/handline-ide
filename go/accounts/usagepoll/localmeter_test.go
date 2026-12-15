@@ -51,10 +51,10 @@ func TestACodexAccountIsReadFromItsRollout(t *testing.T) {
 	if !usage.Metered(home, "cx") {
 		t.Fatal("a codex account is unmetered")
 	}
-	at := int64(1797207906)
+	at := int64(1797207966) // a minute after the figures were given
 	m := &Meter{Home: home, Now: func() time.Time { return time.Unix(at, 0) }, Open: nil}
 	r, refused := m.Read(context.Background(), "cx")
-	if r == nil || refused || r.At != at || len(r.Windows) != 2 || *r.Windows[0].Pct != 100 || r.Windows[0].Minutes != 300 ||
+	if r == nil || refused || r.At != at || r.Said != 1797207906 || len(r.Windows) != 2 || *r.Windows[0].Pct != 100 || r.Windows[0].Minutes != 300 ||
 		r.Windows[0].Reset != 1797211506 || *r.Windows[1].Pct != 40 || r.Windows[1].Minutes != 10080 {
 		t.Fatalf("%+v %v", r, refused)
 	}
@@ -64,5 +64,31 @@ func TestACodexAccountIsReadFromItsRollout(t *testing.T) {
 	}
 	if r, refused := (&Meter{Home: codexAccount(t, "")}).Read(context.Background(), "cx"); r != nil || refused {
 		t.Fatalf("no rollout: %+v %v", r, refused)
+	}
+}
+
+// A runner that keeps saying its older figures does not keep the master from reading its own files, which hold a later turn; and that
+// read, which starts no process, leaves the tick's one for an account asked of its CLI.
+func TestARunnersOlderFiguresDoNotHideATurnOnTheMaster(t *testing.T) {
+	r := newRig(t, "cx", "a")
+	if err := os.WriteFile(filepath.Join(teamtest.AccountDir(t, r.home, "cx"), "vendor"), []byte("codex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	said := func(at, said int64, pct int) usage.Reading {
+		rd := reading("cx", pct, 10, now+5000)
+		rd.At, rd.Said = at, said
+		return *rd
+	}
+	usage.Record(r.home, said(now-200, now-5000, 20))
+	usage.RecordNewer(r.home, said(now-10, now-9000, 5)) // the runner's, read after the master's turn at now-40
+	mine := said(now, now-40, 100)
+	r.m.give["cx"], r.m.give["a"] = &mine, reading("a", 1, 1, now+5000)
+	usage.Record(r.home, usage.Reading{Account: "a", At: now - 1, Windows: reading("a", 1, 1, now-1).Windows}) // due, and read last
+	r.p.Tick(t.Context())
+	if got := r.b.Env.Read("cx").ShortTrusted(); got == nil || *got != 100 {
+		t.Fatalf("cx reads %v, want the master's own later 100%%", got)
+	}
+	if len(r.m.asked) != 2 || r.m.asked[0] != "cx" || r.m.asked[1] != "a" {
+		t.Fatalf("one tick asked %v", r.m.asked)
 	}
 }

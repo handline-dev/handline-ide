@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	_ "github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -35,5 +36,21 @@ func TestEachAccountIsReadByOneMachine(t *testing.T) {
 	r.beats["n1"] = heard{at: now.Add(-2 * OfflineAfter), beat: r.beats["n1"].beat, accounts: r.beats["n1"].accounts}
 	if got := r.meterFolders("n2", two, boards); !slices.Equal(got, []string{"a1", "b", "c"}) {
 		t.Fatalf("with n1 down n2 reads %v", got)
+	}
+}
+
+// A Codex account is read on every machine it is logged in on, the master's own reading or not: each has only its own turns' figures.
+func TestACodexAccountIsReadByEveryMachine(t *testing.T) {
+	r := registry(t)
+	now := time.Now()
+	r.SetClock(func() time.Time { return now })
+	r.Polled = func(string) bool { return true }
+	b := runner.Beat{Accounts: []runner.BeatAccount{{Name: "cx-1", Vendor: "codex"}, {Name: "c", Email: "c@example.com"}, {Name: "cx", Vendor: "codex"}}}
+	r.links["n1"] = nil
+	r.beats["n1"] = heard{at: now, beat: b, accounts: map[string]string{"cx-1": "cx", "c": "claude"}}
+	for _, node := range []string{"n1", "n2"} {
+		if got := r.meterFolders(node, b, r.beats["n1"].accounts); !slices.Equal(got, []string{"cx-1"}) {
+			t.Errorf("%s reads %v, want the Codex account's folder alone", node, got)
+		}
 	}
 }

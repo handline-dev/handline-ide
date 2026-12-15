@@ -61,6 +61,8 @@ master.
    login's is not read, so the app logs each account in to a folder of its own there, and one made on the machine by hand
    is no account. An account removed is logged out of every machine the app logged it in on, one that is offline once it is
    back, and an account added later under its name never has the login it left.
+   One machine asks a Claude account's usage; a Codex account's is read on every machine it is logged in
+   on, whose files hold only the turns taken there, and the figures the vendor gave last stand.
 6. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:
    its load, its accounts with their newest usage readings and sessions, the sessions it runs with the servers each agent's
    processes listen on (an agent's view lists them from it), what it has (agent CLIs,

@@ -75,6 +75,14 @@ func accountsHome() string {
 	return h
 }
 
+// runnerMeter reads the usage of home's accounts: a Claude one's by running claude, a Codex one's from its own files with none.
+func runnerMeter(home, claude string) runner.Meter {
+	if claude == "" {
+		claude, _ = exec.LookPath("claude") // the one its agents run: a runner is not started with -claude
+	}
+	return &usagepoll.Meter{Home: home, Claude: claude}
+}
+
 // runRunner is a home that joined a master: runner mode, which keeps no board. The board it ran alone on is set aside first, unchanged.
 // door is where it would serve as master; accounts is the home whose logins it uses ("" for its own). again is true when it must start
 // again on exe: "" (made the master), or the master's build.
@@ -98,14 +106,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 	if !ok {
 		log.Fatalf("handlined: the terminal host %s cannot run a runner's sessions", agenthost.TerminalName(home))
 	}
-	if claude == "" {
-		claude, _ = exec.LookPath("claude") // the one its agents run: a runner is not started with -claude
-	}
-	var meter runner.Meter
-	if claude != "" {
-		meter = &usagepoll.Meter{Home: cmp.Or(accounts, home), Claude: claude}
-	}
-	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: meter,
+	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: runnerMeter(cmp.Or(accounts, home), claude),
 		DBFile: dbFile, Door: door, Listen: listen})
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)

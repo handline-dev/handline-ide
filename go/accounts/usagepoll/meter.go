@@ -106,23 +106,20 @@ func (m *Meter) Read(ctx context.Context, acct string) (r *usage.Reading, authFa
 	return r, false
 }
 
-// localReading is the limits the account's CLI wrote into its own files after its last turn, nil when none are there yet. It stands as of
-// now: the figures move only with a turn, and the turn writes the next ones; a window whose reset has passed since has nothing spent in it.
+// localReading is the limits the account's CLI wrote into its own files after its last turn here, nil when none are there yet. It stands
+// as of now: the figures move only with a turn, and the turn writes the next ones. One taken on another machine is written there, so the
+// reading says when its figures were given, and the newest stand (usage.Record).
 func (m *Meter) localReading(acct string) *usage.Reading {
 	l, ok := team.AccountLimits(m.Home, acct)
 	if !ok {
 		return nil
 	}
 	now := m.now().Unix()
-	r := &usage.Reading{Account: acct, At: now}
+	r := &usage.Reading{Account: acct, At: now, Said: min(l.At, now)}
 	for _, w := range l.Windows {
-		rw := usage.ReadingWindow{Minutes: w.Minutes, Pct: pctOf(w.Pct), Reset: w.Reset}
-		if w.Reset != 0 && w.Reset <= now {
-			zero := 0
-			rw.Pct, rw.Reset = &zero, 0
-		}
-		r.Windows = append(r.Windows, rw)
+		r.Windows = append(r.Windows, usage.ReadingWindow{Minutes: w.Minutes, Pct: pctOf(w.Pct), Reset: w.Reset})
 	}
+	r.Windows = usage.RolledOver(r.Windows, now)
 	return r
 }
 
