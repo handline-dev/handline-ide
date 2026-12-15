@@ -1,7 +1,7 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with what changed, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core/shared';
-import { ArrowUpRight, Check, Circle, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Check, Circle, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -69,17 +69,25 @@ export function UpdateRow({ u, share }: { u: ShellUpdate; share: number | undefi
   const busy = u.phase === 'preparing';
   const failed = u.phase === 'failed';
   const offer = u.downloaded ? 'Restart to update' : 'Update';
-  const label = busy ? updatingLabel('Updating', share) : failed ? 'Try again' : offer;
+  const move = failed && u.fix === 'move';
+  const label = busy ? updatingLabel('Updating', share) : move ? 'Move' : failed ? 'Try again' : offer;
   return (
     <div className="flex w-72 flex-col gap-2.5 p-1">
       <h2 className="text-base font-semibold">{ready ? 'Update ready' : busy ? `Updating to ${u.version}` : `Update to ${u.version}`}</h2>
-      {!busy && (
-        <p className="flex items-center gap-1.5 text-sm text-muted">
-          <Check size={14} className="shrink-0" />
-          Agents keep running through the update
+      {failed ? (
+        <p className="flex items-start gap-1.5 text-sm text-warning">
+          <TriangleAlert size={14} className="mt-0.5 shrink-0" />
+          {u.fix ? u.reason : `Did not finish: ${u.reason}`}
         </p>
+      ) : (
+        !busy && (
+          <p className="flex items-center gap-1.5 text-sm text-muted">
+            <Check size={14} className="shrink-0" />
+            Agents keep running through the update
+          </p>
+        )
       )}
-      {!busy && <WhatChanged page={u.page} />}
+      {!busy && u.fix !== 'move' && <WhatChanged page={u.page} />}
       {u.chain && <ChainSteps at={u.chain} master={master} failed={failed} />}
       <div className="flex gap-1.5">
         {ready && (
@@ -87,12 +95,17 @@ export function UpdateRow({ u, share }: { u: ShellUpdate; share: number | undefi
             Skip this version
           </Button>
         )}
+        {failed && u.fix !== 'move' && (
+          <Button busy={acting === 'details'} onClick={() => act('details')}>
+            Details
+          </Button>
+        )}
         <Button
           variant="primary"
           className="flex-1"
           busy={busy || acting === 'restart' || acting === 'retry'}
           progress={busy ? share : undefined}
-          icon={busy ? null : <RefreshCw />}
+          icon={busy || move ? null : <RefreshCw />}
           onClick={() => act(failed ? 'retry' : 'restart')}
         >
           <span className="tabular-nums">{label}</span>
