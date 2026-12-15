@@ -5,6 +5,7 @@ import type { Conn } from '#src/conn.ts';
 import type { Script } from '#src/script.ts';
 import type { Session } from '#src/session.ts';
 import { regDefault } from '#src/settingsreg.ts';
+import { HELD, hiredFrom } from '#src/tempview.ts';
 import { toolMove } from '#src/toolmodels.ts';
 
 /** What a new session starts with: every value a string, as an agent's settings keep it. */
@@ -56,9 +57,20 @@ function check(key: string, v: unknown): string {
   return v;
 }
 
+/** The settings s runs with: a temp's are its agent's but for those it holds itself. */
+export function settingsOf(sessions: Map<string, Session>, s: Session): Session['settings'] {
+  const of = sessions.get(hiredFrom(sessions, s.fx.name));
+  if (!of) return s.settings;
+  const its = Object.entries(of.settings).filter(([k]) => !HELD.includes(k));
+  const own = Object.entries(s.settings).filter(([k]) => HELD.includes(k));
+  return Object.fromEntries([...its, ...own]);
+}
+
 /** setting.set of an agent's own field (look aside, which the registry keeps): its settings keep it as text. */
 export function setAgentField(h: {
   s: Session;
+  /** Whose settings keep it: s, or the agent s was hired from (keeperOf). */
+  keeper: Session;
   caller: Conn['caller'];
   actor: Actor;
   script: Script;
@@ -67,7 +79,7 @@ export function setAgentField(h: {
   /** The tools the agent may move to (agent.options tools); a model of another refuses. */
   tools?: string[];
 }): void {
-  const { s, caller, actor, script, key } = h;
+  const { s, keeper, caller, actor, script, key } = h;
   if (caller.kind === 'agent' && !OWN_KEYS.has(key))
     throw refused({
       gate: 'founder',
@@ -83,7 +95,7 @@ export function setAgentField(h: {
     if ('refusal' in move) throw refused({ gate: '', reason: `not saved: ${move.refusal}` });
     s.settings = { ...s.settings, vendor: move.to }; // the tool goes with the model, in the same write
   }
-  s.settings = { ...s.settings, [key]: checked };
+  keeper.settings = { ...keeper.settings, [key]: checked };
   if (key === 'model' && s.state !== 'running') s.fx.model = text; // a working agent takes it when the work ends
   script.control({ s, actor, kind: 'setting.set', text: `${actor.name} set ${key}` });
 }

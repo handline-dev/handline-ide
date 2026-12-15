@@ -37,6 +37,6 @@ export function detailCarried(
   const s = d.sessions.get(agent);
   if (!s) return null;
   const row = view(s, d.tasks) as unknown as Record<string, unknown>;
-  const all = detail(s, d.tasks, d.spaces.modeOf(agent)) as unknown as Record<string, unknown>;
+  const all = detail(s, d, d.spaces.modeOf(agent)) as unknown as Record<string, unknown>;
   return { key: agent, ...Object.fromEntries(Object.entries(all).filter(([k]) => !(k in row))) };
 }

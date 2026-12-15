@@ -4,6 +4,7 @@ import { SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@hand
 import { badRequest, invalidParams, refused, unknownSetting } from '#src/errors.ts';
 import { lookIn, lookOf } from '#src/looks.ts';
 import type { Session } from '#src/session.ts';
+import { agentOf, keeperOf } from '#src/tempview.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
@@ -97,6 +98,10 @@ function scopeOf(p: Record<string, unknown>): { scope: Scope; target: string } {
   return { scope, target: scope === 'device' && !target ? 'local' : target };
 }
 
+/** Where own keeps key's value at scope and target: at a helper, its agent's unless it holds key itself (keeperOf). */
+const ownKey = (k: Kept, { scope, target }: { scope: Scope; target: string }, key: string) =>
+  `${scope}:${scope === 'agent' ? keeperOf(k.sessions, target, key) : target}:${key}`;
+
 /** A cluster row as it reads at scope and target: its own value there, else the cluster's, which is then its default; at the
  * cluster, the agents (a rule: the workspaces) whose own value differs from it. */
 function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
@@ -111,7 +116,7 @@ function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string 
   }
   const s = r.key === 'look' ? k.sessions.get(target) : undefined;
   if (s) return { ...r, value: s.settings.look || null, differs: lookOf(s) !== null, differ: undefined };
-  const mine = `${scope}:${target}:${r.key}`;
+  const mine = ownKey(k, { scope, target }, r.key);
   const value = k.own.has(mine) ? k.own.get(mine) : r.value;
   return { ...r, value, default: r.value, differs: !same(value, r.value), differ: undefined };
 }
@@ -148,8 +153,8 @@ function set(k: Kept, p: Record<string, unknown>): string {
     s.settings.look = reset ? '' : String(p.value); // reset: the daemon gives one again
   else if (scope === 'cluster') {
     k.rows[at] = reset ? { ...r, value: r.default, differs: false } : { ...r, value: p.value, differs: !same(p.value, r.default) };
-  } else if (reset) k.own.delete(`${scope}:${target}:${r.key}`);
-  else k.own.set(`${scope}:${target}:${r.key}`, p.value);
+  } else if (reset) k.own.delete(ownKey(k, { scope, target }, r.key));
+  else k.own.set(ownKey(k, { scope, target }, r.key), p.value);
   return reset ? `${r.key} back to its default` : `${r.key} set`;
 }
 
@@ -173,14 +178,14 @@ function spend(since: number): Methods['spend.week']['result'] {
   };
 }
 
-/** Secret names and set times by `<agent>`; a value is taken and dropped, as the live daemon never answers one. */
+/** Secret names and set times by `<agent>`, a helper's under its agent; a value is taken and dropped, as the live daemon never answers one. */
 const secrets = new WeakMap<object, Map<string, { name: string; set_at: string }[]>>();
 
-function secretCall(host: object, method: string, p: Record<string, unknown>): { value: unknown } | null {
+function secretCall(host: { sessions: Map<string, Session> }, method: string, p: Record<string, unknown>): { value: unknown } | null {
   if (method !== 'secrets.list' && method !== 'secret.set' && method !== 'secret.remove') return null;
   const all = secrets.get(host) ?? new Map([['handline.term-build', [{ name: 'RUNWARE_API_KEY', set_at: '2026-11-12T09:00:00Z' }]]]); // local-ref-ok
   secrets.set(host, all);
-  const agent = String(p.agent ?? '');
+  const agent = agentOf(host.sessions, String(p.agent ?? ''));
   const mine = (all.get(agent) ?? []).filter((s) => s.name !== p.name || method === 'secrets.list');
   if (method === 'secrets.list') return { value: { secrets: mine.map((s) => ({ ...s, scope: 'agent', target: agent })) } };
   if (method === 'secret.set') mine.push({ name: String(p.name), set_at: new Date().toISOString() });

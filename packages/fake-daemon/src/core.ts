@@ -181,7 +181,7 @@ export function coreCall({
       return nodeStatus(d);
     case 'agent.get': {
       const s = agent();
-      return detail(s, d.tasks, d.spaces.modeOf(s.fx.name));
+      return detail(s, d, d.spaces.modeOf(s.fx.name));
     }
     case 'subscribe': {
       c.topics = new Set(subscribeTopics(p, d.unservedTopics));
