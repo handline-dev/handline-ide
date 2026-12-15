@@ -119,8 +119,8 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
   return (
     // The name above its choices: side by side the last one (another point) was cut off at the card's edge.
     <div className="flex flex-col gap-1.5 px-2 py-1">
-      <span className="text-xs text-muted">Compact at</span>
-      <div role="radiogroup" aria-label="Compact at" className="flex gap-1 rounded-lg bg-surface p-1">
+      <span className="text-xs text-muted">Context limit</span>
+      <div role="radiogroup" aria-label="Context limit" className="flex gap-1 rounded-lg bg-surface p-1">
         {COMPACT_K.map((k) => (
           <button key={k} type="button" role="radio" aria-checked={k === chosen} onClick={() => apply(k)} className={seg}>
             {tokens(k * 1000)}
@@ -142,7 +142,7 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
             <input
               autoFocus
               inputMode="numeric"
-              aria-label="Compact at, in thousands of tokens"
+              aria-label="Context limit, in thousands of tokens"
               value={typed}
               onFocus={(e) => e.target.select()}
               onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
