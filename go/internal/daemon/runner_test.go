@@ -567,7 +567,10 @@ func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 			}
 		}
 	}
-	chatRunning(t, master.cfg.Home, bob)
+	const runsChat = true
+	if err := db.SetRunsChat(master.db, bob, runsChat); err != nil { // as his Chat launch keeps it
+		t.Fatal(err)
+	}
 	path := filepath.Join(home, "s1.jsonl")
 	os.WriteFile(path, nil, 0o644)
 	hook := func(event string) {
