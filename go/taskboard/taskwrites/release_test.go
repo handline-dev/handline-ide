@@ -3,6 +3,7 @@ package taskwrites
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/kit/store"
@@ -132,5 +133,20 @@ func TestTheOpenerIsToldWhenItsTaskIsReleased(t *testing.T) {
 	}
 	if toldTo(t, db, "task T1 released by worker: stuck") != "gp" {
 		t.Fatal("the opener is not told")
+	}
+}
+
+// The founder's release of a Ready task is refused, as their pass or send-back of its turn is: it would end the Ready with no verdict.
+func TestAReadyTaskIsNotReleased(t *testing.T) {
+	e := newScreenEnv(t)
+	e.draft(2)
+	e.edit("go/a.go", 0, 1, "daemon")
+	e.commit(2)
+	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for the founder") {
+		t.Fatal(got)
+	}
+	got := errText(e.as("", "task.release", `"task":2,`))
+	if got != readyRefusal(2) || !e.review(2).Ready {
+		t.Fatalf("%q, Ready %v, verdicts %d", got, e.review(2).Ready, e.verdicts(2))
 	}
 }
