@@ -3,8 +3,9 @@
 import { useOpensHere } from '#src/connection/clusters.tsx';
 import { Menu as M } from '@base-ui/react/menu';
 import { Copy, ExternalLink, Globe, PanelBottom, PanelRight, SquareArrowOutUpRight } from 'lucide-react';
-import { useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { howOf, useOpenTab, type Gesture } from '#src/layout/openTab.tsx';
+import { useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { howOf, PaneAgent, useOpenTab, type Gesture } from '#src/layout/openTab.tsx';
+import { askedIn } from '#src/layout/screenLayout.ts';
 import { openItems, type OpenItem } from '#src/layout/openItems.ts';
 import { copy } from '#src/ui/copy.ts';
 import { startTabDrag } from '#src/ui/dnd.tsx';
@@ -45,6 +46,7 @@ export function useNewTab(opens: string | null, options: Options = {}) {
 export function useOpenable(what: string | null, options: Options = {}) {
   const opens = useOpensHere(what);
   const go = useGo(opens, options);
+  const agent = useContext(PaneAgent);
   return {
     onClick: (e: MouseEvent) => go(howOf(e)),
     onAuxClick: (e: MouseEvent) => {
@@ -63,7 +65,7 @@ export function useOpenable(what: string | null, options: Options = {}) {
       draggable: true,
       onDragStart: (e: DragEvent) => {
         options.focus?.();
-        startTabDrag(e, { open: { opens, title: '' } });
+        startTabDrag(e, { open: { ...(agent === undefined ? { opens } : askedIn(opens, agent)), title: '' } });
       },
     }),
     ...(opens &&

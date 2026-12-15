@@ -21,6 +21,7 @@ import {
   type Pane,
 } from '#src/layout/tree.ts';
 import { mountKey, sameTab } from '#src/layout/address.ts';
+import { pageOf, type Asked } from '#src/layout/webFrom.ts';
 
 /** The one layout on screen, as in a browser window: a sidebar pick goes to the focused pane's shown tab, the panes stay.
  *  Kept per browser (persist/kv.ts), so a reload keeps it. `focus`: the pane last clicked or typed in. */
@@ -72,11 +73,17 @@ export function carryIn(opens: string, space: string | null): string {
   const named = carry(asked.agent, agent);
   return named === asked.agent ? opens : spaceOf(cluster, named);
 }
+/** `opens` asked from where agent `space` shows: a page is that agent's, or no one's in another cluster than its own. */
+export function askedIn(opens: string, space: string | null): Asked {
+  if (pageOf(opens) === null) return { opens };
+  const { cluster, agent } = splitSpace(space ?? '');
+  return { opens, from: space && splitSpace(opens).cluster === cluster ? agent : null };
+}
 const PAGES = new Set(pages.map((p) => p.kind));
 /** A tab a click never replaces, for what runs in it: a Web page, a terminal, an agent's screen. */
 export const isLiveTab = (opens?: string) => {
-  if (isWebTab(opens)) return true;
   const inner = splitSpace(opens ?? '').agent;
+  if (isWebTab(inner)) return true;
   const kind = ownedBy(inner)?.kind ?? inner;
   return kind === 'shell' || kind === 'newshell' || kind === 'screen' || kind.startsWith('shell:');
 };

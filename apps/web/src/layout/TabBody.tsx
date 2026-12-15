@@ -6,7 +6,7 @@ import { TabScope } from '#src/connection/clusters.tsx';
 import { viewOf } from '#src/persist/tabState.ts';
 import { mountKey } from '#src/layout/address.ts';
 import { labelOf, opened, ownedBy, shellHandle } from '#src/layout/kinds.tsx';
-import { PaneOpen, TabRoute, type How } from '#src/layout/openTab.tsx';
+import { PaneOpen, TabRoute, type Open } from '#src/layout/openTab.tsx';
 import { PageTab } from '#src/layout/pageTab.tsx';
 import type { Tab } from '#src/layout/tree.ts';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
@@ -36,7 +36,7 @@ export function TabBody({
   tab: Tab | undefined;
   cluster: string;
   who: string | null;
-  onOpen: (opens: string, how?: How, id?: string) => void;
+  onOpen: Open;
   onChoose: (opens: string, title: string) => void;
 }) {
   const own = ownedBy(current?.opens ?? '');
@@ -52,7 +52,9 @@ export function TabBody({
           {shellHandle(shown ?? '') && <AnyShellTab key={current!.id} agent={own ? who : null} handle={shellHandle(shown!)!} />}
           {shown === 'markdown' && who && <MarkdownTab key={current!.id} agent={who} tab={current!.id} />}
           {current?.opens === 'web' && <WebTab key={current.id} tab={current.id} agent={who} />}
-          {current?.opens?.startsWith('web:') && <WebTab key={current.id} tab={current.id} agent={who} start={current.opens.slice(4)} />}
+          {current?.opens?.startsWith('web:') && (
+            <WebTab key={current.id} tab={current.id} agent={who} start={current.opens.slice(4)} opened={current.from} />
+          )}
           {current?.opens?.startsWith('task:') && <TaskTab key={current.opens} id={Number(current.opens.slice(5))} />}
           {current?.opens?.startsWith('msg:') && <LocatedTab key={current.opens} request={Number(current.opens.slice(4))} />}
           <TabRoute.Provider value={(opens) => onChoose(opens, labelOf(opens))}>

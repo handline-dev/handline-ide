@@ -1,4 +1,5 @@
 import { Camera, ExternalLink, SquareDashedMousePointer } from 'lucide-react';
+import { opensIn, useCluster } from '#src/connection/clusters.tsx';
 import { LAST_CHAT, toChat } from '#src/chat/toChat.ts';
 import { chatOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
@@ -32,8 +33,16 @@ const barKey = (e: KeyboardEvent) => {
   return k === 'f' || place === 'KeyF' ? 'find' : k === 'l' || place === 'KeyL' ? 'address' : null;
 };
 
+type Props = {
+  tab: string;
+  agent: string | null;
+  start?: string;
+  /** The agent it was opened from, null for none; undefined when the one that opened it did not say. */
+  opened?: string | null;
+};
+
 /** A web page beside the chat, its address kept per tab: a <webview> in the shell (every site shows), an iframe in a browser. */
-export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: string | null; start?: string }) {
+export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
   // A Web tab names no agent: it sends to the one the focused tab shows, else the one it had last, else the last chat opened.
   const [last, setLast] = useState(shown);
   if (shown && shown !== last) setLast(shown);
@@ -45,7 +54,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   // The agent the tab was opened from (a link in its chat, its server picked here, its own open): its localhost is on its machine.
   const [from, setFrom] = usePersisted<string | null>(`tab/${tab}/from`, null);
   const owner = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().owners[tab] ?? null);
-  const opener = from ?? owner ?? (start && shown ? shown : null);
+  const opener = from ?? owner ?? (opened === undefined && start && shown ? shown : (opened ?? null));
   useEffect(() => {
     if (opener !== from) setFrom(opener);
   }, [opener, from, setFrom]);
@@ -89,8 +98,13 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     open(u);
   };
   const nav = (go: BarGo) => (go === 'reload' ? page.reload() : go === 'stop' ? page.stop() : page.go(go));
-  // Open Link in New Tab, picked in the page's menu, which the shell hands on.
-  useEffect(() => linkOpens.on(tab, (u) => openTab(webOf(u), 'here')), [tab, openTab]);
+  // A new-tab link pressed in the page, or Open Link in New Tab in its menu, which the shell hands on: its localhost is this page's.
+  const cluster = useCluster();
+  const openLink = useEffectEvent((u: string) => {
+    const opens = webOf(u);
+    openTab(opensIn(cluster, opens), 'here', { from: opener });
+  });
+  useEffect(() => linkOpens.on(tab, openLink), [tab]);
   // Cmd-F and Cmd-L the page left alone, which the shell hands on.
   useEffect(() => barKeys.on(tab, onBarKey), [tab]);
   // Cmd-F and Cmd-L while the focus is in the tab's bar.

@@ -4,7 +4,10 @@ import { MAC } from '#src/ui/keys.ts';
 import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 export type How = 'here' | 'tab' | 'side' | 'below';
-export type Open = (opens: string, how?: How, id?: string) => void;
+/** `id`: a Web tab made already, opened under its own id. `from`: the agent a page is opened from, when that is not the one shown where
+ * it was asked; null for no agent. */
+export type Made = { id?: string; from?: string | null };
+export type Open = (opens: string, how?: How, made?: Made) => void;
 
 /** How a click or key asks to open; 'here' is what a plain click does where it is: the shown tab goes there, as a browser's does. */
 export type Gesture = How;
@@ -19,6 +22,8 @@ export const SHORTCUT: Partial<Record<Gesture, string>> = { tab: MAC ? '⌘ clic
 
 /** The pane a view sits in opens tabs next to itself; set by the workspace around each pane. */
 export const PaneOpen = createContext<Open | null>(null);
+/** The agent the pane a view sits in shows, its key with its cluster: what is dragged out of it is opened from that agent. */
+export const PaneAgent = createContext<string | null | undefined>(undefined);
 /** Whether the pane a view is drawn in has the keys; true outside a pane. */
 export const PaneFocused = createContext(true);
 /** What every pane of the workspace shows now (its active tab's `opens`); empty outside a workspace. */
@@ -33,7 +38,7 @@ export const setShownWorkspace = (open: Open) => {
   shown = open;
 };
 /** Opens in the workspace on screen, whatever layer is over it. */
-export const openOnScreen: Open = (opens, how, id) => shown(opens, how, id);
+export const openOnScreen: Open = (opens, how, made) => shown(opens, how, made);
 let over: Open[] = [];
 /** While mounted and `on`, what opens from outside a pane opens through `open` (the latest given), not in the workspace under it. */
 export function useOpensOver(open: Open, on = true) {
@@ -43,7 +48,7 @@ export function useOpensOver(open: Open, on = true) {
   });
   useEffect(() => {
     if (!on) return;
-    const mine: Open = (opens, how, id) => latest.current(opens, how, id);
+    const mine: Open = (opens, how, made) => latest.current(opens, how, made);
     over = [...over, mine];
     return () => {
       over = over.filter((o) => o !== mine);
@@ -105,6 +110,6 @@ export const howIn = (how: How = 'here', { detail }: { detail: boolean }): How =
 export function useOpenTab(): Open {
   const pane = useContext(PaneOpen);
   const detail = useContext(InDetail);
-  const open: Open = pane ?? ((opens, how, id) => (over[over.length - 1] ?? shown)(opens, how, id));
-  return (opens, how, id) => open(opens, howIn(how, { detail }), id);
+  const open: Open = pane ?? ((opens, how, made) => (over[over.length - 1] ?? shown)(opens, how, made));
+  return (opens, how, made) => open(opens, howIn(how, { detail }), made);
 }

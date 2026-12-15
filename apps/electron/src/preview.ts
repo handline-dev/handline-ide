@@ -77,8 +77,9 @@ export function guardWebviews(w: BrowserWindow): void {
   w.webContents.on('did-attach-webview', (_e, guest) => guard(guest));
 }
 
-/** A web tab's page, or a popup of one: it stays on http(s) wherever it goes. A tab's new-tab link opens as a web tab; a window it
- *  opens with a size (a sign-in) is a popup under the same rules, which keeps window.opener. */
+/** A web tab's page, or a popup of one: it stays on http(s) wherever it goes. A tab's new-tab link opens as a web tab, or in
+ *  the same page when an agent pressed it; a window it opens with a size (a sign-in) is a popup under the same rules, which keeps
+ *  window.opener. */
 function guard(page: WebContents): void {
   page.setWindowOpenHandler(({ url, disposition }) =>
     showable(url) && !(disposition !== 'new-window' && toTab?.(page, url))
@@ -241,7 +242,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
   });
   toTab = (page, url) => {
     const tab = sizes.tabOf(page);
-    if (tab) forward({ kind: 'webtab_open_link', tab, url });
+    if (tab) tabs.link(tab, url);
     return tab !== null;
   };
   const sized = async (page: WebContents, size: Size | null) => {

@@ -116,6 +116,13 @@ export class WebTabs {
     return this.users.has(tab) && !this.mine.has(tab);
   }
 
+  /** A new-tab link pressed in the tab's page: an agent has one page at a time, so its own press loads there; a person's opens a tab. */
+  link(tab: string, url: string): void {
+    const page = this.elsewhere(tab) ? this.tabs.get(tab)?.page : undefined;
+    if (page) void page.loadURL(url).catch(() => undefined);
+    else this.d.forward({ kind: 'webtab_open_link', tab, url });
+  }
+
   /** Whether the input event the page fires now is a watch's. */
   watchInput(page: { id: number }): boolean {
     return this.watches.remote(page);

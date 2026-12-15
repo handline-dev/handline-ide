@@ -2,9 +2,9 @@
  * function here, so the view only dispatches and renders, and the rules are tested without a DOM. */
 
 import { uuid } from '#src/ui/uuid.ts';
-import { sameTab } from '#src/layout/address.ts';
+import { askedOf, isTab, type Asked, type From } from '#src/layout/webFrom.ts';
 
-export type Tab = {
+export type Tab = From & {
   id: string;
   title: string;
   /** What the tab shows; none means a new tab, which offers the choices. */
@@ -25,12 +25,12 @@ export type Target = { pane: string; index?: number; edge?: never } | { pane: st
 export type Action =
   | { type: 'select'; pane: string; tab: string }
   /** `id`: the tab's id when it is made already (a Web tab an agent asked for, its page laid before). */
-  | { type: 'open'; opens: string; title: string; to: Target; id?: string }
+  | ({ type: 'open'; title: string; to: Target; id?: string } & Asked)
   /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. */
-  | { type: 'show'; opens: string; title: string }
+  | ({ type: 'show'; title: string } & Asked)
   | { type: 'choose'; pane: string; tab: string; opens: string; title: string }
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
-  | { type: 'navigate'; pane: string; opens: string; title: string }
+  | ({ type: 'navigate'; pane: string; title: string } & Asked)
   | { type: 'closeTab'; pane: string; tab: string }
   /** Tabs of what is gone (a deleted agent or workspace): they leave as dropTabs drops them, with no reopen step. */
   | { type: 'drop'; tabs: string[] }
@@ -44,10 +44,19 @@ export type Action =
 export const newId = uuid;
 
 export const pane = (tabs: Tab[], active = tabs[0].id): Pane => ({ kind: 'pane', id: newId(), tabs, active });
+/** A new tab on what is asked. */
+const newTab = ({ opens, from }: Asked, title: string, id = newId()): Tab => ({
+  id,
+  title,
+  opens,
+  ...(from === undefined ? {} : { from }),
+});
 export const emptyTab = (): Tab => ({ id: newId(), title: 'New tab' });
 export const emptyPane = () => pane([emptyTab()]);
 /** A layout's first pane: on `opens` when given, else an Empty tab. */
-export const initial = (opens?: string, title = ''): Node => (opens ? pane([{ id: newId(), title, opens }]) : emptyPane());
+export const initial = (opens?: string, title = ''): Node => (opens ? paneOn({ opens }, title) : emptyPane());
+/** A pane of one new tab on what is asked. */
+export const paneOn = (asked: Asked, title: string): Pane => pane([newTab(asked, title)]);
 
 const split = (axis: 'x' | 'y', a: Node, b: Node): Split => ({ kind: 'split', id: newId(), axis, ratio: 0.5, a, b });
 const unit = (r: number) => Math.min(1, Math.max(0, r));
@@ -128,8 +137,8 @@ export function pickInto({
   if (chat) return { pane: chat.id, action: { type: 'navigate', pane: chat.id, opens, title } };
   return { pane: at.id, action: { type: 'open', opens, title, to: { pane: at.id } } };
 }
-/** Whether a tab already shows `opens` (a workspace holds one tab per thing it opens). */
-export const isOpen = (root: Node, opens: string) => panes(root).some((p) => p.tabs.some((t) => sameTab(t.opens, opens)));
+/** Whether a tab already shows what is asked (a workspace holds one tab per thing it opens). */
+export const isOpen = (root: Node, asked: Asked) => panes(root).some((p) => p.tabs.some((t) => isTab(t, asked)));
 
 /** `root` with node `id` replaced by f(node); null removes it and its sibling takes the parent split's place. */
 function edit(root: Node, id: string, f: (n: Node) => Node | null): Node | null {
@@ -221,16 +230,16 @@ function change(root: Node, action: Action): Node {
     case 'select':
       return onPane(root, action.pane, (p) => ({ ...p, active: action.tab }));
     case 'open': {
-      const tab = { id: action.id ?? newId(), title: action.title, opens: action.opens };
+      const tab = newTab(action, action.title, action.id);
       const to = action.to;
       return onPane(root, to.pane, (p) =>
         to.edge ? attach(p, to.edge, pane([tab])) : { ...insert({ p, tab, index: to.index }), back: p.active },
       );
     }
     case 'show': {
-      const at = panes(root).find((p) => p.tabs.some((t) => sameTab(t.opens, action.opens)));
-      if (at) return onPane(root, at.id, (p) => ({ ...p, active: p.tabs.find((t) => sameTab(t.opens, action.opens))!.id }));
-      return reduce(root, { type: 'open', opens: action.opens, title: action.title, to: { pane: panes(root)[0].id } });
+      const at = panes(root).find((p) => p.tabs.some((t) => isTab(t, action)));
+      if (at) return onPane(root, at.id, (p) => ({ ...p, active: p.tabs.find((t) => isTab(t, action))!.id }));
+      return reduce(root, { ...action, type: 'open', to: { pane: panes(root)[0].id } });
     }
     case 'choose':
       return onPane(root, action.pane, (p) => ({
@@ -239,7 +248,7 @@ function change(root: Node, action: Action): Node {
       }));
     case 'navigate':
       return onPane(root, action.pane, (p) => {
-        const tab = { id: newId(), title: action.title, opens: action.opens };
+        const tab = newTab(action, action.title);
         return { ...p, tabs: p.tabs.map((t) => (t.id === p.active ? tab : t)), active: tab.id };
       });
     case 'drop':
@@ -301,6 +310,9 @@ export const CLOSED_KEPT = 20;
 /** One close: the tabs it took (one, or a whole pane's) and where they stood. */
 export type Closed = { pane: string; tabs: { tab: Tab; index: number }[] };
 
+/** A closed tab as it opens again: what it kept in storage goes with it. */
+export const keptOf = <T extends { tab: Tab }>(c: T): T => ({ ...c, tab: { ...c.tab, ...askedOf({ ...c.tab, opens: c.tab.opens! }) } });
+
 /** What `action` closed, taking `root` to `after`, or null. Empty tabs and terminals are not kept: a closed terminal's shell is gone. */
 export function closedBy(root: Node, after: Node, action: Action): Closed | null {
   if (action.type !== 'closeTab' && action.type !== 'closePane') return null;
@@ -308,7 +320,8 @@ export function closedBy(root: Node, after: Node, action: Action): Closed | null
   if (!p || after === root) return null;
   const tabs = p.tabs
     .map((tab, index) => ({ tab, index }))
-    .filter(({ tab }) => (action.type === 'closePane' || tab.id === action.tab) && tab.opens && !tab.opens.startsWith('shell:'));
+    .filter(({ tab }) => (action.type === 'closePane' || tab.id === action.tab) && tab.opens && !tab.opens.startsWith('shell:'))
+    .map(keptOf);
   return tabs.length ? { pane: p.id, tabs } : null;
 }
 
@@ -316,10 +329,10 @@ export function closedBy(root: Node, after: Node, action: Action): Closed | null
 export function reopen(root: Node, c: Closed, fallback: string): Node {
   const there = !!findPane(root, c.pane);
   return c.tabs.reduce((n, { tab, index }) => {
-    const opens = tab.opens!;
-    if (isOpen(n, opens)) return reduce(n, { type: 'show', opens, title: tab.title });
+    const asked = { opens: tab.opens!, from: tab.from };
+    if (isOpen(n, asked)) return reduce(n, { type: 'show', ...asked, title: tab.title });
     const to = there ? { pane: c.pane, index } : { pane: findPane(n, fallback) ? fallback : panes(n)[0].id };
-    return reduce(n, { type: 'open', opens, title: tab.title, to });
+    return reduce(n, { type: 'open', ...asked, title: tab.title, to });
   }, root);
 }
 

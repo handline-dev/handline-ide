@@ -40,7 +40,7 @@ export function useOpenHere(agent: string) {
     write(`tab/${id}/from`, agent);
     giveHere(id, agent);
     setTab(id);
-    openTab(webOf(url), 'side', id);
+    openTab(webOf(url), 'side', { id });
   };
   return { open, busy: !!tab && !failed };
 }
