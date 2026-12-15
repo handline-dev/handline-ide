@@ -6,7 +6,9 @@ import { useAgentDetail, useNameOf, usePromptAnswer } from '@handline/app-data';
 import { ruleText } from '#src/settings/AllowRules.tsx';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert } from 'lucide-react';
+import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert, SquareTerminal } from 'lucide-react';
+import { withAgent } from '#src/layout/kinds.tsx';
+import { useOpenable } from '#src/layout/openable.tsx';
 import { useState, type SubmitEvent } from 'react';
 import { spring } from '#src/motion.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -34,6 +36,29 @@ export function PromptCard({ agent, commandWhole = false }: { agent: string; com
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** A prompt only its terminal can answer: Open terminal, and the panel's lines the card does not already show. */
+function NoChoices({ agent, p, title }: { agent: string; p: Prompt; title: string }) {
+  const hasTerminal = !!useAgentDetail(agent).data?.terminal;
+  const open = useOpenable(withAgent('shell', agent));
+  const said = new Set([title, p.reason ?? ''].map((l) => l.trim()));
+  const rest = p.command ? [] : p.lines.filter((l) => l.trim() && !said.has(l.trim()));
+  if (!hasTerminal && !rest.length) return null;
+  return (
+    <div className="flex flex-col items-start gap-2 pl-6">
+      {rest.length > 0 && (
+        <div className="w-full">
+          <CommandText text={rest.join('\n')} />
+        </div>
+      )}
+      {hasTerminal && (
+        <Button icon={<SquareTerminal />} {...open}>
+          Open terminal
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -69,9 +94,7 @@ function Card({ agent, p, commandWhole }: { agent: string; p: Prompt; commandWho
   };
   const shown =
     a.opts.length === 0 ? (
-      <div className="ml-6">
-        <CommandText text={p.lines.join('\n')} />
-      </div>
+      <NoChoices agent={agent} p={p} title={title} />
     ) : a.multi ? (
       <div className="flex flex-col gap-1.5 pl-6">
         {a.opts.map((o) => (
