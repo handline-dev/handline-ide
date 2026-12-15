@@ -26,11 +26,14 @@ export function isLoopbackHost(host: string): boolean {
   return LOOPBACK.has(bare ? host : host.replace(/:\d+$/, ''));
 }
 
-/** localhost, 127.x, [::1] and *.localhost: the addresses only a machine's own session reaches. */
+/** A machine's own addresses, as a URL's host is written: localhost and *.localhost (a last dot too), 127.x, [::1], the wildcards
+ * 0.0.0.0 and [::], which reach the machine itself, and the IPv4 ones mapped into IPv6. */
+const OWN_HOST = /^((.+\.)?localhost\.?|127(\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|\[::ffff:(7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)\])$/;
+
+/** Whether the address is a machine's own: only a machine's own session reaches it. */
 export function isLoopbackUrl(url: string): boolean {
   try {
-    const h = new URL(url).hostname.toLowerCase();
-    return h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+    return OWN_HOST.test(new URL(url).hostname.toLowerCase());
   } catch {
     return false;
   }

@@ -11,15 +11,30 @@ const nodes = [
 describe('the machine of a web tab’s agent', () => {
   it('is the one its session is held on, else the master’s own', () => {
     const held = { node: 'n-air', machine: 'air.local', silent_since: 5, restart_here: true };
-    expect(machineOf({ held_on: held }, nodes)).toEqual({ node: 'n-air', name: 'air', master: 'mini', offline: true });
-    expect(machineOf({ held_on: null }, nodes)).toEqual({ node: 'n-mini', name: 'mini', master: 'mini', offline: false });
-    expect(machineOf(undefined, [])).toBeNull();
+    expect(machineOf('a', [{ key: 'a', held_on: held }], nodes)).toEqual({ node: 'n-air', name: 'air', master: 'mini', offline: true });
+    expect(machineOf('a', [{ key: 'a', held_on: null }], nodes)).toEqual({ node: 'n-mini', name: 'mini', master: 'mini', offline: false });
+    expect(machineOf('a', [], [])).toBeNull();
+    expect(machineOf('a', undefined, nodes), 'the agents are not read yet').toBeNull();
   });
 
   it('takes a machine’s session only for a loopback address', () => {
-    for (const u of ['http://localhost:3000', 'http://127.0.0.1/', 'http://[::1]:8/', 'http://app.localhost/'])
-      expect(isLoopbackUrl(u)).toBe(true);
-    for (const u of ['https://example.com', 'http://192.168.0.2', 'nonsense']) expect(isLoopbackUrl(u)).toBe(false);
+    const own = [
+      'localhost:3000',
+      'localhost.',
+      'app.localhost',
+      'a.localhost.',
+      '127.0.0.1',
+      '127.1',
+      '127.9.8.7',
+      '[::1]:8',
+      '0.0.0.0',
+      '0',
+    ];
+    const mapped = ['[::]', '[::ffff:127.0.0.1]', '[::ffff:127.255.2.3]', '[::ffff:0.0.0.0]'];
+    for (const h of [...own, ...mapped]) expect(isLoopbackUrl(`http://${h}/`), h).toBe(true);
+    const others = ['example.com', '192.168.0.2', 'notlocalhost', 'localhost.example.com', '128.0.0.1', '[::2]', '[::ffff:192.168.0.2]'];
+    for (const h of others) expect(isLoopbackUrl(`http://${h}/`), h).toBe(false);
+    expect(isLoopbackUrl('nonsense')).toBe(false);
   });
 });
 

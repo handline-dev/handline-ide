@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 
 // The shell is there before the pages load: they read once whether it draws webviews.
 const shell = vi.hoisted(() => {
-  const s = { tell: (_n: ShellWebTabNotice): void => undefined, tabs: [] as string[] };
+  const s = { tell: (_n: ShellWebTabNotice): void => undefined, tabs: [] as string[], on: [] as unknown[] };
   const handline = {
     api: 1,
     webview: true,
@@ -15,8 +15,9 @@ const shell = vi.hoisted(() => {
       s.tell = cb;
       return () => undefined;
     },
-    webTab: async (a: { tab: string }) => {
+    webTab: async (a: { tab: string; id: number | null; on?: unknown }) => {
       s.tabs.push(a.tab);
+      if (a.id !== null) s.on.push(a.on);
       return { ok: true };
     },
   };
@@ -24,7 +25,7 @@ const shell = vi.hoisted(() => {
   Element.prototype.checkVisibility = () => true; // happy-dom has none
   return s;
 });
-import { WebPages, WebSlot, webPage } from '#src/tools/webPages.tsx';
+import { dropWebPages, WebPages, WebSlot, webPage } from '#src/tools/webPages.tsx';
 
 it("makes an agent's page blank in the session its address loads in, anew when told to, and by the person's address after", async () => {
   const box = document.createElement('div');
@@ -79,5 +80,67 @@ it("makes an agent's page blank in the session its address loads in, anew when t
   ready(2);
   await act(async () => void webPage(tab).load('http://localhost:8731/'));
   expect(at()).toEqual(['persist:preview-own-air', 'http://localhost:8731/']);
+  await act(async () => root.unmount());
+});
+
+it("tells the shell each page's machine, waits for it before a localhost page, and goes on there when told to", async () => {
+  dropWebPages(new Set(), { byPerson: false }); // the ones of the test before
+  const box = document.createElement('div');
+  document.body.append(box);
+  const root = createRoot(box);
+  const tab = 'w9';
+  const show = (url: string, on: { cluster: string; node: string } | null | undefined) =>
+    act(async () =>
+      root.render(
+        <>
+          <WebPages />
+          <WebSlot tab={tab} url={url} on={on} />
+        </>,
+      ),
+    );
+  const view = () => document.querySelector('webview');
+  const at = () => [view()?.getAttribute('partition'), view()?.getAttribute('src')];
+  const ready = (id: number) => {
+    Object.assign(view()!, { getWebContentsId: () => id, loadURL: async (u: string) => void loads.push(u) });
+    view()!.dispatchEvent(new Event('did-attach'));
+  };
+  const air = { cluster: '', node: 'air' };
+  const loads: string[] = [];
+
+  await show('http://localhost:8731/', undefined);
+  expect(view()).toBeNull();
+  await show('http://localhost:8731/', air);
+  expect(at()).toEqual(['persist:preview-own-air', 'http://localhost:8731/']);
+
+  await show('https://example.com/', air);
+  const page = view();
+  shell.on.length = 0;
+  ready(1);
+  await show('https://example.com/', undefined);
+  expect(view()).toBe(page);
+  await show('https://example.com/', { cluster: '', node: 'mini' });
+  await show('https://example.com/', null);
+  expect(view()).toBe(page);
+  expect(shell.on).toEqual([air, { cluster: '', node: 'mini' }, null]);
+
+  await show('https://example.com/', air);
+  await act(async () => shell.tell({ kind: 'webtab_move', tab, url: 'http://localhost:8731/cb', on: air }));
+  expect(at()).toEqual(['persist:preview-own-air', 'http://localhost:8731/cb']);
+  const moved = view();
+  expect(moved).not.toBe(page);
+
+  // Its src names the address already: Try again, or the address typed again, loads it.
+  ready(2);
+  await act(async () => void webPage(tab).load('http://localhost:8731/cb'));
+  await act(async () => shell.tell({ kind: 'webtab_move', tab, url: 'http://localhost:8731/cb', on: air }));
+  await show('http://localhost:8731/cb', air);
+  expect(loads).toEqual(['http://localhost:8731/cb', 'http://localhost:8731/cb']);
+  expect(view()).toBe(moved);
+
+  // Its agent, now on another machine, goes on in the page as it is.
+  shell.on.length = 0;
+  await act(async () => shell.tell({ kind: 'webtab_go', open: 'o1', tab, url: 'https://example.com/', node: 'mini', stays: true }));
+  expect(view()).toBe(moved);
+  expect(shell.on).toEqual([{ cluster: '', node: 'mini' }]);
   await act(async () => root.unmount());
 });
