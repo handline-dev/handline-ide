@@ -1,7 +1,7 @@
 import { Mark } from '#src/ui/Face.tsx';
 import { APP_LOCALE, foldSeats, type FoldedAgent } from '@handline/app-core/shared';
 import { creditsLine, unusedLine } from '@handline/app-core/usage';
-import { useNameOf, useOutlook, useRead } from '@handline/app-data';
+import { useAccountUsage, useNameOf, useOutlook, useRead, useSettings } from '@handline/app-data';
 import { activityOf } from '#src/layout/agentList.ts';
 import type { Account } from '@handline/client';
 import type { ReactNode, MouseEvent } from 'react';
@@ -47,6 +47,7 @@ export function AccountFacts({
   const [short, long] = useAccountWindows(a);
   const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
   const unused = unusedLine(mine?.forecast);
+  const held = useHeld(a.name);
   const rename = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     onRename?.();
@@ -97,6 +98,7 @@ export function AccountFacts({
             {credits && (
               <span className={`block text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>{credits.text}</span>
             )}
+            {held && <span className="block text-xs text-fg">No extra agents</span>}
           </div>
           <div className="min-w-24 flex-1">
             <AgentsBar account={a} />
@@ -105,6 +107,13 @@ export function AccountFacts({
       )}
     </div>
   );
+}
+
+/** Whether the pace policy keeps extra agents off this account: it is over its weekly pace line. */
+function useHeld(name: string): boolean {
+  const policy = (useSettings().data?.values as Record<string, unknown> | undefined)?.usage_policy ?? 'pace';
+  const pace = useAccountUsage().data?.accounts.find((u) => u.name === name)?.pace;
+  return policy === 'pace' && pace?.state === 'over';
 }
 
 /** At most this many circles in the stack, a +N one included. */
