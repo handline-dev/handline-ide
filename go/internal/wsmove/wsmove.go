@@ -49,6 +49,8 @@ type Mover struct {
 	// down for nodes.OfflineAfter has a project moved off it without it; nil reads every other machine down, none of them long enough.
 	Machine func(node string) (projectdir.Remote, error)
 	State   func(node string) nodes.State
+	// VersionWhy is why a machine takes no session for its Handline version (nodes.Registry.VersionWhy), "" when it does; nil is never.
+	VersionWhy func(node string) string
 	// Reclaim takes back node's sessions of agents (their keys), why it was, giving each one's task in progress a comment that ends
 	// with pushed's sentence for that task (nodes.Registry.ReclaimOf).
 	Reclaim func(node, why string, agents []string, pushed func(task int64) string) error
@@ -106,8 +108,8 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if why := m.down(from, fromName); why != "" {
 		return "", rpc.Refused(why+": move "+w.Name+" when it is back.", "state", "")
 	}
-	if why := m.down(to, toName); why != "" {
-		return "", rpc.Refused(why+": "+w.Name+" can move there when it is back.", "state", "")
+	if err := m.cannotTake(to, toName, w.Name); err != nil {
+		return "", err
 	}
 	src, err := m.machine(from)
 	if err != nil {
@@ -321,6 +323,20 @@ func (m *Mover) down(node, name string) string {
 		return name + " is offline"
 	}
 	return ""
+}
+
+// cannotTake refuses a move of workspace ws to node, called name: it is down, or on a Handline version ws's agents would wait for.
+func (m *Mover) cannotTake(node, name, ws string) error {
+	if why := m.down(node, name); why != "" {
+		return rpc.Refused(why+": "+ws+" can move there when it is back.", "state", "")
+	}
+	if m.VersionWhy == nil {
+		return nil
+	}
+	if why := m.VersionWhy(node); why != "" {
+		return rpc.Refused(name+strings.TrimPrefix(why, "it")+".", "state", "")
+	}
+	return nil
 }
 
 // state is node's State; this machine is always up, and another is down when there is no State to ask.
