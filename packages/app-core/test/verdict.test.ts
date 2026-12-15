@@ -10,19 +10,21 @@ test('verdictOf: the answer to the newest Ready, at the time its turn came off',
   const at = '2026-01-01T10:05:00Z';
   const earlier = pop('2026-01-01T09:00:00Z');
   const last = pop(at);
-  assert.deepEqual(verdictOf(task({ ok: true }, earlier, last), 'human'), { ok: true, at });
-  assert.deepEqual(verdictOf(task({ redo: 1 }, last), 'human'), { ok: false, at });
+  assert.deepEqual(verdictOf(task({ ok: true }, earlier, last)), { ok: true, at });
+  assert.deepEqual(verdictOf(task({ redo: 1 }, last)), { ok: false, at });
+  const another = pop(at, 'p2 → ui');
+  assert.deepEqual(verdictOf(task({ ok: true }, another)), { ok: true, at }, "another person's turn");
 });
 
-test('verdictOf: none while it waits, for an automatic OK, or with no turn of the person given back since', () => {
+test("verdictOf: none while it waits, for an automatic OK, or with no person's turn given back since", () => {
   const at = '2026-01-01T10:05:00Z';
   const earlier = pop('2026-01-01T09:00:00Z');
   const last = pop(at);
   const other = pop(at, 'ui → architect');
-  assert.equal(verdictOf(task({ ready: true, redo: 1 }, last), 'human'), null);
-  assert.equal(verdictOf(task({ ok: true, auto: true }, last), 'human'), null);
-  assert.equal(verdictOf(task({}, last), 'human'), null);
-  assert.equal(verdictOf(task({ redo: 1 }, earlier, other), 'human'), null);
+  assert.equal(verdictOf(task({ ready: true, redo: 1 }, last)), null);
+  assert.equal(verdictOf(task({ ok: true, auto: true }, last)), null);
+  assert.equal(verdictOf(task({}, last)), null);
+  assert.equal(verdictOf(task({ redo: 1 }, earlier, other)), null);
 });
 
 test('pendingVerdictRow: the answer pressed, until the task as read has it or it is taken back', () => {
