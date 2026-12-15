@@ -17,7 +17,7 @@ import (
 var ClaudeFamilies = []string{"fable", "mythos", "opus", "sonnet", "haiku"}
 
 // ToolMovedKind is the event a start on a new tool leaves, a line in the agent's chat: from and to are the vendors, by who changed its
-// model ("" for no one named), at_limit a move because every account of the old tool it may use was at its limit.
+// model ("" for no one named).
 const ToolMovedKind = "tool_moved"
 
 // ToolTitle is vendor's CLI as a person knows it ("Claude Code", "Codex"); the vendor's own name for one that gives none.

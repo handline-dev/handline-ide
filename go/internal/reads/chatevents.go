@@ -155,9 +155,8 @@ func ownItemOf(ev row) (map[string]any, bool) {
 		if b := text(p["by"]); b != "" {
 			by = b
 		}
-		atLimit, _ := p["at_limit"].(bool)
 		return map[string]any{"id": id, "at": at, "kind": "tool_moved", "tool_moved": map[string]any{"from": team.ToolTitle(text(p["from"])),
-			"to": team.ToolTitle(text(p["to"])), "by": by, "at_limit": atLimit}}, true
+			"to": team.ToolTitle(text(p["to"])), "by": by}}, true
 	case db.MoveFailedKind:
 		return map[string]any{"id": id, "at": at, "kind": "move_failed",
 			"move_failed": map[string]any{"to": text(p["to"]), "reason": text(p["reason"])}}, true

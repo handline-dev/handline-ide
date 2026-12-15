@@ -82,12 +82,12 @@ func TestAWakeOnANewToolStartsFreshAndSaysSo(t *testing.T) {
 	}
 }
 
-func TestToolMoveNoticeSaysWhoOrTheLimit(t *testing.T) {
-	if got := ToolMoveNotice("Codex", "Claude Code", "", MovedAtLimit, ""); got != "You were moved from Codex to Claude Code because every Codex account this work "+
-		"may use is at its limit. The task record is the authority; your last session's transcript: not found." {
+func TestToolMoveNoticeSaysWho(t *testing.T) {
+	if got := ToolMoveNotice("Codex", "Claude Code", "p1", ""); !strings.HasPrefix(got, "You were moved from Codex to Claude Code by ") ||
+		!strings.HasSuffix(got, "your last session's transcript: not found.") {
 		t.Fatal(got)
 	}
-	if got := ToolMoveNotice("Claude Code", "Codex", "", MovedByPerson, "/x.jsonl"); got != "You were moved from Claude Code to Codex. The task record is the authority; your last session's transcript: /x.jsonl." {
+	if got := ToolMoveNotice("Claude Code", "Codex", "", "/x.jsonl"); got != "You were moved from Claude Code to Codex. The task record is the authority; your last session's transcript: /x.jsonl." {
 		t.Fatal(got)
 	}
 }

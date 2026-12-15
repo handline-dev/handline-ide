@@ -420,7 +420,7 @@ func TestANewAgentTakesItsVendorsDefaults(t *testing.T) {
 
 // A temp has its agent's settings as they are now, not as they were when it was hired: a context limit or model changed on the agent
 // after the temp exists is what the temp's next session reads, and a setting set through the temp is the agent's. Its look and
-// schedules stay its own.
+// schedules stay its own, and so do its tool, model and effort once set on it (TestATempsOwnModelFollowsUntilSetAndResetsOnReuse).
 func TestATempReadsItsAgentsSettingsNow(t *testing.T) {
 	home := newHome(t)
 	r := NewRoster(home)
@@ -441,14 +441,71 @@ func TestATempReadsItsAgentsSettingsNow(t *testing.T) {
 	if err != nil || ContextTokensOf(cfg) != 250000 || cfg["model"] != "sonnet" || cfg["schedules"] != nil {
 		t.Fatalf("the temp reads %v %v: want its agent's context limit and model now, and no schedules", cfg, err)
 	}
-	if err := r.SetKeys(seat, []yamlcompat.Pair{{Key: "effort", Val: "low"}, {Key: "look", Val: "x"}}); err != nil {
+	if err := r.SetKeys(seat, []yamlcompat.Pair{{Key: "park_timeout_s", Val: int64(60)}, {Key: "look", Val: "x"}}); err != nil {
 		t.Fatal(err)
 	}
-	if of, _ := r.Read(lead); of["effort"] != "low" || of["look"] == "x" {
-		t.Fatalf("the agent reads %v: an effort set through its temp is the agent's, a look the temp's own", of)
+	if of, _ := r.Read(lead); of["park_timeout_s"] != int64(60) || of["look"] == "x" {
+		t.Fatalf("the agent reads %v: an idle close set through its temp is the agent's, a look the temp's own", of)
 	}
 	var stored sql.NullInt64
 	if err := d.QueryRow("SELECT context_tokens FROM agents WHERE id = (SELECT id FROM agents WHERE hired_from = ?)", lead).Scan(&stored); err != nil || stored.Valid {
 		t.Fatalf("the temp's row keeps a context limit of its own: %v %v", stored, err)
 	}
+}
+
+// A temp follows its agent's tool, model and effort until one is set on it; then all three are its own, the agent's (and its pin) are
+// untouched, and a later change to the agent does not reach it. Reused for a new task (ClearToolOwn) it follows its agent again.
+func TestATempsOwnModelFollowsUntilSetAndResetsOnReuse(t *testing.T) {
+	home := toolsHome(t)
+	r := NewRoster(home)
+	if _, err := r.Register("shop/lead", RegisterOpts{Model: strp("opus"), Effort: strp("high"), Account: strp("main")}); err != nil {
+		t.Fatal(err)
+	}
+	lead := keyer(home)("shop/lead")
+	d, _ := store.Shared(paths.DBFile(home))
+	seat, err := NewSeat(d, lead, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, m, _ := Parts(readOK(t, r, seat)); v != DefaultVendor || m != "opus" {
+		t.Fatalf("a new temp runs %s %s: want its agent's", v, m)
+	}
+	if why, err := r.SetField(seat, "model", "gpt-6-luna"); why != "" || err != nil {
+		t.Fatalf("%q %v", why, err)
+	}
+	if err := r.SetKeys(lead, []yamlcompat.Pair{{Key: "effort", Val: "low"}}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := readOK(t, r, seat)
+	if v, m, _ := Parts(cfg); v != "codex" || m != "gpt-6-luna" || cfg["account"] != nil {
+		t.Fatalf("the temp runs %s %s on pin %v: want its own codex model, its agent's claude pin left out", v, m, cfg["account"])
+	}
+	cfg = readOK(t, r, lead)
+	if v, m, e := Parts(cfg); v != DefaultVendor || m != "opus" || e != "low" || cfg["account"] != "main" {
+		t.Fatalf("the agent runs %s %s %s on pin %v: a model set on its temp is the temp's alone", v, m, e, cfg["account"])
+	}
+	if why, err := r.SetField(seat, "model", "haiku"); why != "" || err != nil {
+		t.Fatalf("%q %v", why, err)
+	}
+	if v, m, _ := Parts(readOK(t, r, seat)); v != DefaultVendor || m == "opus" {
+		t.Fatalf("back on Claude Code by its own pick, the temp runs %s %s: want its own haiku", v, m)
+	}
+	if had, err := ClearToolOwn(d, seat); err != nil || !had {
+		t.Fatalf("%v %v", had, err)
+	}
+	if _, m, _ := Parts(readOK(t, r, seat)); m != "opus" {
+		t.Fatalf("the reused temp runs %s: want its agent's model now", m)
+	}
+	if had, _ := ClearToolOwn(d, seat); had {
+		t.Fatal("a temp that follows its agent says it held its own")
+	}
+}
+
+func readOK(t *testing.T, r *Roster, who string) Config {
+	t.Helper()
+	cfg, err := r.Read(who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
 }

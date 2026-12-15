@@ -201,8 +201,6 @@ export type TranscriptItem = {
     /** The tool it runs now. */
     to: string;
     by: string | null;
-    /** Moved because every account of the old tool it may use was at its limit. */
-    at_limit: boolean;
   };
   /** Kind move_failed: a person's kept move could not run when the turn ended or the note was in, and is dropped, not retried. */
   move_failed?: {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/jsontext"
 )
 
@@ -15,9 +16,8 @@ import (
 // prompt its conversation began with, so a resume would cost the turn and the cache and apply nothing. They are owed until its next
 // fresh start (a cold-cache wake, a handoff when context fills). Changed team rules are told once, in a message.
 // A launch flag a person changed (setting.set, an approved proposal, a kept grant; who is kept in db.SettingsByMeta) is applied at an idle
-// moment as a handoff note and a fresh start; one nobody changed is owed like the prompt parts. SettingsApplied is the meta key
+// moment as a handoff note and a fresh start; one nobody changed is owed like the prompt parts. team.SettingsApplied is the meta key
 // prefix that keeps what a restart was for.
-const SettingsApplied = "settings_applied:"
 
 // Part is one named setting a launch reads, in launch order.
 type Part struct {
@@ -139,7 +139,7 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		return jsontext.Spaced(obj, sortKeys, ensureASCII)
 	}
 	text := flagsText()
-	if applied, _ := must2(db.Meta(t.Q, SettingsApplied+agent)); applied == text {
+	if applied, _ := must2(db.Meta(t.Q, team.SettingsApplied+agent)); applied == text {
 		check(db.SetSettingsOwed(t.Q, agent, names, now, false)) // a launch cannot give it: the next fresh start tries again
 		return
 	}
@@ -167,7 +167,7 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	}
 	ok, said := t.Lifecycle.RestartAgent(t.Q, agent, st, by, names, "settings_applied", true)
 	if ok {
-		check(db.SetMeta(t.Q, SettingsApplied+agent, text))
+		check(db.SetMeta(t.Q, team.SettingsApplied+agent, text))
 		check(db.SetSettingsOwed(t.Q, agent, nil, 0, false))
 		// A change written while the restart was starting is not what it applied: who made it stays, so the next tick restarts for it.
 		// The flags tell it, not who: the same person changing the model twice writes the same name.

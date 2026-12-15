@@ -1,11 +1,12 @@
 // Package temps gives a task that comes to an agent mid-turn on another to a seat of it (supervisor.Env.hireTemps): a row of its own named
-// after the agent with a number, whose settings are the agent's as they are now (team.Roster.Read) and whose role (paths.KnowsAs),
+// after the agent with a number, whose settings are the agent's as they are now, but for a model set on the seat itself (team.Roster.Read), and whose role (paths.KnowsAs),
 // lessons and memory folder (paths.LearnsAs) are the agent's. A hire takes the agent's lowest idle seat, or adds one when every seat is at work, and starts it
 // on a fresh conversation in a desk of its own. Once the task is over and the turn has ended the seat closes its session, gives its desk
 // back and sits idle; a word sent to it then reaches the agent (paths.Reaches). The hire and the leave are events in the agent's own chat.
 package temps
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -140,7 +141,7 @@ func (e *Env) seatFor(origin string) (string, error) {
 	return team.NewSeat(e.DB, origin, e.now())
 }
 
-// fresh has seat's next session start a new conversation with nothing carried from its last task.
+// fresh has seat's next session start a new conversation with nothing carried from its last task, on its agent's tool and model.
 func (e *Env) fresh(seat string) error {
 	if err := db.ForgetResume(e.DB, seat); err != nil {
 		return err
@@ -148,10 +149,31 @@ func (e *Env) fresh(seat string) error {
 	if err := db.ClearHandoff(e.DB, seat); err != nil {
 		return err
 	}
+	if err := e.followAgent(seat); err != nil {
+		return err
+	}
 	if err := os.Remove(paths.HandoffNoteFile(e.Home, seat)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil
+}
+
+// followAgent has seat run its agent's tool and model again. One that held its own forgets its last account, which may be of a tool it no
+// longer runs: its next start is then no move between tools.
+func (e *Env) followAgent(seat string) error {
+	tx, err := e.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	had, err := team.ClearToolOwn(tx, seat)
+	if err != nil || !had {
+		return err
+	}
+	if err := db.SetAccount(tx, seat, "", "assumed"); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Waiting is whether agent has a seat at work with no session whose work has not reached it yet: one hired that has not started, or could

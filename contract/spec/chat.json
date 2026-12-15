@@ -739,17 +739,12 @@
           "type": "null"
          }
         ]
-       },
-       "at_limit": {
-        "type": "boolean",
-        "description": "Moved because every account of the old tool it may use was at its limit."
        }
       },
       "required": [
        "from",
        "to",
-       "by",
-       "at_limit"
+       "by"
       ]
      },
      "move_failed": {

@@ -73,9 +73,14 @@ var settingKinds = map[string]byte{
 }
 
 // seatOwn are the settings a temp keeps on its own row: its look, which the daemon matches to its agent's (AssignLooks), and its
-// schedules, which it never has, since its agent's would run twice. Every other setting of a temp is its agent's, read and written on the
-// agent's row, so a change to the agent reaches the temp's next session.
+// schedules, which it never has, since its agent's would run twice. Every other setting of a temp but toolOwn is its agent's, read and
+// written on the agent's row, so a change to the agent reaches the temp's next session.
 var seatOwn = []string{"look", "schedules"}
+
+// toolOwn are the settings a temp holds of its own once one of them is set on it: its tool, model and effort, which go together. A temp's
+// vendor column set is the sign: then all three are read from its row, else from its agent's. A temp reused for a new task starts on its
+// agent's again (ClearToolOwn).
+var toolOwn = []string{"vendor", "model", "effort"}
 
 // settingsID is the id of the row that holds the settings of the agent of row id: the agent a seat (a temp or a person's seat) is of, else
 // id itself.
@@ -214,6 +219,9 @@ func (r *Roster) read(name string) (Config, error) {
 		if slices.Contains(seatOwn, k) {
 			cols[i] = "a." + k
 		}
+		if slices.Contains(toolOwn, k) {
+			cols[i] = "CASE WHEN a.vendor IS NOT NULL AND " + TempSQL("a") + " THEN a." + k + " ELSE s." + k + " END"
+		}
 	}
 	if err := r.DB.QueryRow("SELECT "+strings.Join(cols, ", ")+" FROM agents a JOIN agents s ON s.id = ? WHERE a.id = ?", from, at.id).
 		Scan(vals...); err != nil {
@@ -238,8 +246,25 @@ func (r *Roster) read(name string) (Config, error) {
 		if err := dropOthersPin(r.DB, at.id, cfg); err != nil {
 			return nil, err
 		}
+		r.dropOtherToolPin(cfg)
 	}
 	return cfg, nil
+}
+
+// dropOtherToolPin leaves out of a seat's settings cfg its agent's pin when the pin is an account of another tool than the seat's own: a
+// temp set to the other tool is placed among that tool's accounts.
+func (r *Roster) dropOtherToolPin(cfg Config) {
+	pin, _ := cfg["account"].(string)
+	if pin == "" || r.Home == "" {
+		return
+	}
+	pin = strings.TrimSpace(pin)
+	if _, err := os.Stat(paths.AccountDir(r.Home, pin)); err != nil {
+		return // an account this home has no folder for says nothing of its tool
+	}
+	if vendor, _, _ := Parts(cfg); AccountVendor(r.Home, pin) != vendor {
+		delete(cfg, "account")
+	}
 }
 
 // dropOthersPin leaves out of the settings cfg of a person's seat (row id) its agent's pin when it names an account its person did not add:
@@ -304,7 +329,14 @@ func (r *Roster) set(q db.Q, at row, set []yamlcompat.Pair) error {
 			return err
 		}
 		id := at.id
-		if !slices.Contains(seatOwn, kv.Key) {
+		own, err := toolOwnOf(q, at.id, kv.Key)
+		if err != nil {
+			return err
+		}
+		if own && kv.Key == "vendor" && v == nil { // the column keeps the default tool as none; set, it marks the three as the temp's own
+			v = DefaultVendor
+		}
+		if !own && !slices.Contains(seatOwn, kv.Key) {
 			if id, err = settingsID(q, at.id); err != nil {
 				return err
 			}
@@ -315,6 +347,65 @@ func (r *Roster) set(q db.Q, at row, set []yamlcompat.Pair) error {
 		}
 	}
 	return nil
+}
+
+// toolOwnOf is whether key is written on row id's own row as one of toolOwn: id is a temp and key is its tool, model or effort. The first
+// such write copies its agent's three onto it, so the two it does not name stay as they were.
+func toolOwnOf(q db.Q, id int64, key string) (bool, error) {
+	if !slices.Contains(toolOwn, key) {
+		return false, nil
+	}
+	var vendor sql.NullString
+	if err := q.QueryRow("SELECT vendor FROM agents a WHERE id = ? AND "+TempSQL("a"), id).Scan(&vendor); errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	if vendor.Valid {
+		return true, nil
+	}
+	of, err := settingsID(q, id)
+	if err != nil {
+		return false, err
+	}
+	_, err = q.Exec(`UPDATE agents SET vendor = (SELECT COALESCE(s.vendor, ?) FROM agents s WHERE s.id = ?),
+		model = (SELECT s.model FROM agents s WHERE s.id = ?), effort = (SELECT s.effort FROM agents s WHERE s.id = ?) WHERE id = ?`,
+		DefaultVendor, of, of, of, id)
+	return true, err
+}
+
+// isTemp is whether agent is a temp (a helper of an agent), whose tool, model and effort may be its own.
+func (r *Roster) isTemp(agent string) (bool, error) {
+	at, err := find(r.DB, agent)
+	if err != nil {
+		return false, err
+	}
+	var one int
+	err = r.DB.QueryRow("SELECT 1 FROM agents a WHERE a.id = ? AND "+TempSQL("a"), at.id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// SettingsApplied, with an agent after it, is the meta key of the launch flags the agent was last restarted for (tick.ApplySettings).
+const SettingsApplied = "settings_applied:"
+
+// ClearToolOwn has temp seat (its key) follow its agent's tool, model and effort again: a seat reused for a new task starts on its agent's
+// current settings. had says it held its own; then the flags it was last restarted for go too, so the same model set on it again restarts it.
+func ClearToolOwn(q db.Q, seat string) (had bool, err error) {
+	_, id, ok := actor.Parse(seat)
+	if !ok {
+		return false, fmt.Errorf("%s is not an agent's key", seat)
+	}
+	r, err := q.Exec("UPDATE agents SET vendor = NULL, model = NULL, effort = NULL WHERE id = ? AND vendor IS NOT NULL AND "+TempSQL("agents"), id)
+	if err != nil {
+		return false, err
+	}
+	if n, err := r.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	return true, db.ClearMeta(q, SettingsApplied+seat)
 }
 
 // column is v as the column of kind holds it; nil stays nil (the default).
