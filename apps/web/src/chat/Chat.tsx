@@ -69,8 +69,6 @@ export function Chat({ agent }: { agent: string }) {
   // Whether a turn is running, for Stop: the same read the stream suspends on, here without suspending.
   const running = useChat(agent).working.turn_running;
   const run = useVerbRun(agent);
-  const compacting = useCompacting(agent);
-  const switchLock = useSwitchLock(agent);
   const compactNow = useCompactNow(agent);
   // eslint-disable-next-line no-restricted-syntax -- the /terminal command has no click: it opens the terminal beside
   const openTab = useOpenTab();
@@ -160,7 +158,6 @@ export function Chat({ agent }: { agent: string }) {
             }
             trailing={<ContextRing agent={agent} />}
             running={running}
-            locked={!!compacting || !!switchLock}
             onStop={stop}
             commands={commands}
             focusOn={reply}
@@ -210,7 +207,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const { entries, rows } = lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const heldOff = view?.held_on != null && view.held_on.silent_since !== null;
-  // A compaction, a move or a restart under way takes the turn's row, in place of the box being locked.
+  // A compaction, a move or a restart under way takes the turn's row; a message sent meanwhile waits for the new session.
   const compacting = useCompacting(agent);
   const switching = useSwitchLock(agent);
   const restart =

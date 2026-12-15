@@ -1,7 +1,7 @@
 import { useAgents, usePending, useServes, useWrite } from '@handline/app-data';
 
-/** Where a compaction stands, for the message box: `writing` from the ask, `fresh` when a finished task starts a new session for the next one, (the daemon waits for the turn to end) while the agent writes its handoff, `starting`
- * while the new one comes up; null when none, and the box takes messages again. */
+/** Where a compaction stands, for the turn's row: `writing` from the ask, `fresh` when a finished task starts a new session for the next one, (the daemon waits for the turn to end) while the agent writes its handoff, `starting`
+ * while the new one comes up; null when none. */
 export function useCompacting(agent: string): 'writing' | 'fresh' | 'starting' | null {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const asked = usePending('session.compact').some((p) => p.agent === agent);

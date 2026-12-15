@@ -6,7 +6,7 @@ import { clockTime, dateTime, shortSpan } from '#src/time.ts';
 
 export type SwitchPhase = 'saving' | 'switching' | 'starting' | 'waiting';
 
-/** The words the message box shows while it is locked for a switch; a wait does not lock it. */
+/** The words the chat's turn row shows during a switch; null for a wait, which has its own line. */
 export function switchWords(s: { phase: SwitchPhase; to: string | null; waits?: string | null }): string | null {
   if (s.phase === 'saving') return s.waits ? `Preparing to change accounts… · ${waitsWords(s.waits)}` : 'Preparing to change accounts…';
   if (s.phase === 'switching') return `Switching to ${s.to ?? 'another account'}…`;

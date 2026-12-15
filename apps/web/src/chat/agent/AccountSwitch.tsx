@@ -20,7 +20,7 @@ import { clockOrDay } from '#src/format/time.ts';
 
 const useSwitch = (agent: string) => useAgents().data?.agents.find((a) => a.key === agent);
 
-/** The message box's words while the agent saves, switches or starts on a new account; null when it takes messages. */
+/** The turn row's words while the agent saves, switches or starts on a new account; null when it does none. */
 export function useSwitchLock(agent: string): string | null {
   const s = useSwitch(agent)?.account_switch;
   const label = useAccountLabel();
