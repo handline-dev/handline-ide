@@ -105,7 +105,12 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 		if e := EffortFor(r.Home, vendor, model, effort); e != effort {
 			o.Effort = strp(e)
 		}
-		if pin, _ := cfg["account"].(string); vendor != own && (pin == "" || AccountVendor(r.Home, pin) != vendor) {
+		temp, err := r.isTemp(agent)
+		if err != nil {
+			return "", err
+		}
+		// a helper's pin is its agent's: it is placed among its own tool's accounts when the pin is of another (dropOtherToolPin)
+		if pin, _ := cfg["account"].(string); !temp && vendor != own && (pin == "" || AccountVendor(r.Home, pin) != vendor) {
 			o.Account = strp(PinFor(r.Home, vendor)) // as a new agent of the tool is pinned; a pin to the old tool's account goes
 		}
 	case "effort":

@@ -435,8 +435,7 @@ func (l *Launcher) noteToolMoved(agent, from, to string) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.AddEvent(l.Q, agent, team.ToolMovedKind, db.KV{K: "from", V: from}, db.KV{K: "to", V: to}, db.KV{K: "by", V: by},
-		db.KV{K: "at_limit", V: false})
+	_, err = db.AddEvent(l.Q, agent, team.ToolMovedKind, db.KV{K: "from", V: from}, db.KV{K: "to", V: to}, db.KV{K: "by", V: by})
 	return err
 }
 

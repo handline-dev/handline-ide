@@ -119,3 +119,18 @@ func changes(t *testing.T, db *sql.DB) int {
 	}
 	return n
 }
+
+// afterStep is what read, one text, gives once the rows of inserts, kept at version v, went through the step name.
+func afterStep(t *testing.T, v int, name, read string, inserts ...string) (got string) {
+	t.Helper()
+	db := atVersion(t, v)
+	for _, q := range append(inserts, step(t, name)) {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := db.QueryRow(read).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}

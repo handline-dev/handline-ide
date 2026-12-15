@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -234,12 +235,12 @@ func TestARestartThatDidNotHappenIsLoggedAndTriedAgainNextTick(t *testing.T) {
 	if !w.logged("changed settings (model) not applied yet - mid-turn") {
 		t.Fatalf("%v", w.logs)
 	}
-	if v, _, _ := db.Meta(tk.Q, SettingsApplied+"a"); v != "" {
+	if v, _, _ := db.Meta(tk.Q, team.SettingsApplied+"a"); v != "" {
 		t.Fatalf("a restart that failed was remembered as applied: %q", v)
 	}
 	w.restartOK = true
 	a.Sweep(tk, 10_030)
-	if v, _, _ := db.Meta(tk.Q, SettingsApplied+"a"); v == "" {
+	if v, _, _ := db.Meta(tk.Q, team.SettingsApplied+"a"); v == "" {
 		t.Fatal("the next tick did not apply it")
 	}
 }

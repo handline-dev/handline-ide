@@ -16,6 +16,7 @@ import (
 	. "github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/kit/yamlcompat"
 )
 
 func TestMain(m *testing.M) { storetest.Main(m, []string{"HANDLINE_AGENT", "HANDLINE_TERMINAL"}, nil) }
@@ -494,4 +495,45 @@ func TestAPersonsSeatIsNoTempAndStopsOnceItsPersonIsRemoved(t *testing.T) {
 	if len(stopped) != 1 || stopped[0] != kims || len(r.closed) != 0 {
 		t.Fatalf("with Kim removed the sweep stopped %v and closed %v, want her seat %s stopped", stopped, r.closed, kims)
 	}
+}
+
+// A model set on a helper is its own for its task; reused for its next task it starts on its agent's again, its last task's account
+// forgotten.
+func TestAReusedHelperStartsOnItsAgentsModel(t *testing.T) {
+	r := newRig(t)
+	ui := r.key("team/ui")
+	roster := team.NewRoster(r.home)
+	seat, tid := r.hire(ui)
+	if err := roster.SetKeys(seat, []yamlcompat.Pair{{Key: "model", Val: "sonnet"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, m, _ := team.Parts(must(roster.Read(seat))); m != "sonnet" {
+		t.Fatalf("the helper runs %s: want its own sonnet", m)
+	}
+	if err := db.SetAccount(r.db, seat, "work", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetMeta(r.db, team.SettingsApplied+seat, "sonnet's flags"); err != nil {
+		t.Fatal(err)
+	}
+	r.over(seat, tid)
+	if again, _ := r.hire(ui); again != seat {
+		t.Fatalf("took %s, not the idle seat", again)
+	}
+	if applied, _, _ := db.Meta(r.db, team.SettingsApplied+seat); applied != "" {
+		t.Fatalf("reused, the helper still reads as restarted for %s: the same model set again would not be applied", applied)
+	}
+	if _, m, _ := team.Parts(must(roster.Read(seat))); m != "opus" {
+		t.Fatalf("reused, the helper runs %s: want its agent's opus", m)
+	}
+	if acct := must(team.CurrentAccount(r.db, seat)); acct != "" {
+		t.Fatalf("reused off its own model, the helper is still on %q: its next start would read as a move between tools", acct)
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

@@ -8,22 +8,11 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 )
 
-// MoveReason is why an agent was moved to another tool: a person's change of its model, or every account of its old tool at its limit.
-type MoveReason int
-
-const (
-	MovedByPerson MoveReason = iota
-	MovedAtLimit
-)
-
 // ToolMoveNotice is what the fresh session on a new tool opens with: the tool it was moved from and to, by whom (a key, "" for no one
-// named) or because every account of the old tool it may use was at its limit, and where its last session's transcript is.
-func ToolMoveNotice(from, to, by string, reason MoveReason, transcript string) string {
+// named), and where its last session's transcript is.
+func ToolMoveNotice(from, to, by, transcript string) string {
 	why := ""
-	switch {
-	case reason == MovedAtLimit:
-		why = " because every " + from + " account this work may use is at its limit"
-	case by != "":
+	if by != "" {
 		why = " by " + addr.Ref(by)
 	}
 	if transcript == "" {
@@ -46,5 +35,5 @@ func (m *Manager) toolNote(agent, by string) string {
 		by, _ = must2(db.Meta(m.Q, db.SettingsByMeta(agent)))
 	}
 	_, path := m.Handoff.PreviousSession(m.Q, agent, m.Agents.CurrentAccount(m.Q, agent))
-	return ToolMoveNotice(team.ToolTitle(from), team.ToolTitle(to), by, MovedByPerson, path)
+	return ToolMoveNotice(team.ToolTitle(from), team.ToolTitle(to), by, path)
 }

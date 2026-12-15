@@ -111,7 +111,7 @@ func TestAStartOnANewToolLeavesItsChatLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, p, found, err := db.LastEvent(r.l.Q, "ann", team.ToolMovedKind)
-	if err != nil || !found || p["from"] != "codex" || p["to"] != "claude" || p["by"] != "p1" || p["at_limit"] != false {
+	if err != nil || !found || p["from"] != "codex" || p["to"] != "claude" || p["by"] != "p1" {
 		t.Fatalf("%v %v %v", found, p, err)
 	}
 }
