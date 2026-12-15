@@ -48,6 +48,7 @@ h1 {
   position: relative;
   display: inline-flex;
 }
+.button,
 .split-main,
 .split-more {
   display: inline-flex;
@@ -60,9 +61,15 @@ h1 {
   text-decoration: none;
   cursor: pointer;
 }
+.button,
 .split-main {
   gap: var(--sp-2);
   padding: 0 var(--sp-4);
+}
+.button {
+  border-radius: var(--r-s);
+}
+.split-main {
   border-radius: var(--r-s) 0 0 var(--r-s);
 }
 .split-more {
@@ -78,6 +85,16 @@ h1 {
 .split-more[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
+.secondary .split-main,
+.secondary .split-more {
+  background: var(--bg-0);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+.secondary .split-more {
+  border-left: 0;
+}
+.button:focus-visible,
 .split-main:focus-visible,
 .split-more:focus-visible,
 .menu a:focus-visible {
@@ -133,6 +150,42 @@ li {
 }
 li::marker {
   color: var(--ink-3);
+}
+
+.join {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.join h1 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-size: 24px;
+  margin: var(--sp-5) 0 0;
+}
+/* A short name stays whole on one line; one wider than the page still breaks. */
+.join-cluster {
+  display: inline-block;
+  max-width: 100%;
+}
+.join-role {
+  color: var(--ink-3);
+  font-size: var(--fs-lg);
+  margin: var(--sp-2) 0 0;
+}
+.join-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-5);
+}
+.join-actions .download {
+  margin-top: 0;
 }
 
 footer {

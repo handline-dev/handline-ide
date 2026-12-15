@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronIcon, DownloadIcon } from '#src/icons.tsx';
 import { releasesPage, useRelease } from '#src/release.ts';
 
-/** Download for Mac (Apple silicon), with a chevron beside it that lists both Mac files. */
-export function Download() {
+/** Download for Mac (Apple silicon), with a chevron beside it that lists both Mac files. Secondary is the outlined one, without the
+ * version line, for beside a page's main button. */
+export function Download({ look = 'primary' }: { look?: 'primary' | 'secondary' }) {
   const release = useRelease();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -35,7 +36,7 @@ export function Download() {
   };
 
   return (
-    <div className="download">
+    <div className={`download ${look}`}>
       <div className="split" ref={wrap} onKeyDown={onKey}>
         <a className="split-main" href={release.arm64}>
           <DownloadIcon />
@@ -66,14 +67,16 @@ export function Download() {
           </div>
         )}
       </div>
-      <span className="note">
-        {release.version && (
-          <>
-            <a href={releasesPage}>{release.version}</a> ·{' '}
-          </>
-        )}
-        Apple silicon and Intel
-      </span>
+      {look === 'primary' && (
+        <span className="note">
+          {release.version && (
+            <>
+              <a href={releasesPage}>{release.version}</a> ·{' '}
+            </>
+          )}
+          Apple silicon and Intel
+        </span>
+      )}
     </div>
   );
 }

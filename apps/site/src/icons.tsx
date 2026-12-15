@@ -16,6 +16,12 @@ export const DownloadIcon = () => (
   </svg>
 );
 
+export const ArrowIcon = () => (
+  <svg {...props}>
+    <path d="M2.5 8h11M9 3.5 13.5 8 9 12.5" />
+  </svg>
+);
+
 /** A > turned 90 degrees, so it points down. */
 export const ChevronIcon = () => (
   <svg {...props}>
