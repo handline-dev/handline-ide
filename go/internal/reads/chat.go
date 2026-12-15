@@ -1039,7 +1039,11 @@ func (e *Env) transcriptItems(agent string, tools []transcript.Tool) ([]map[stri
 		return nil, err
 	}
 	for _, b := range blocks {
-		items = append(items, promptItemOf(agent, b))
+		item := promptItemOf(agent, b)
+		if item["prompt"], err = e.promptFor(item["prompt"].(map[string]any)); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
 	}
 	starts, err := chatStarts(e.DB, "agent = ?", agent)
 	if err != nil {

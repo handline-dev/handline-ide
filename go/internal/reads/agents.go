@@ -544,7 +544,7 @@ func (e *Env) openPrompt(name string) (any, error) {
 	if err != nil || r == nil || time.Now().Unix()-r.i("last_seen") > promptStaleS {
 		return nil, err
 	}
-	return promptOf(name, r), nil
+	return e.promptFor(promptOf(name, r))
 }
 
 // promptOf is a prompt_blocks row as the spec's Prompt.
