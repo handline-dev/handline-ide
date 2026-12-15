@@ -5,7 +5,6 @@ import { badRequest } from '#src/errors.ts';
 
 const PARTS = 8;
 const STEPS = 400;
-const PARENT_WORDS = 300;
 
 interface Start {
   at: number;
@@ -45,11 +44,9 @@ export function partsOf({
     .map((s): Part => ({ ...s, messages: [], items: [] }));
   const at = (time: string) => parts.filter((p) => p.at <= second(time)).at(-1)!;
   const ofMessage = (m: ChatMessage) => parts.find((p) => p.id === m.id) ?? at(m.at);
-  const words = new Map(sent.map((m) => [m.id, [...m.body].slice(0, PARENT_WORDS).join('')]));
   for (const m of [...listed].sort((a, b) => second(a.at) - second(b.at) || a.id - b.id)) {
     const p = ofMessage(m);
-    const parent = m.parent == null ? '' : words.get(m.parent);
-    p.messages.push({ ...m, part: p.id, ...(parent ? { parent_text: parent } : {}) });
+    p.messages.push({ ...m, part: p.id });
   }
   const line = new Map(sent.map((m) => [m.id, m]));
   for (const i of items.filter((x) => ownLine(x, agent))) {

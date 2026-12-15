@@ -1,6 +1,6 @@
 // The app's one way to a chat message from outside its chat: a search hit and a schedule's last run both open this tab. It draws
-// chat.locate's window (the page of messages around the message and the agent's transcript of the same span) as the chat draws them, so the
-// message shows however far back it is, with no paging to it. It is a still window on the past, not the live chat: Open chat goes there.
+// chat.locate's window (the whole parts of the chat around the message, as many as the daemon gives) as the chat draws them, so the message
+// shows however far back it is, with no paging to it. It is a still window on the past, not the live chat: Open chat goes there.
 import { useNameOf, useRead, why } from '@handline/app-data';
 import type { Methods } from '@handline/client';
 import { MessageSquare } from 'lucide-react';
@@ -14,12 +14,10 @@ import { Button } from '#src/ui/Button.tsx';
 import { Page } from '#src/ui/Page.tsx';
 
 type Located = Methods['chat.locate']['result'];
-/** Messages in the window, about half of them older than the one found. */
-const WINDOW = 40;
 
 export function LocatedTab({ request }: { request: number }) {
   // The daemon names the chat that lists the message and reads its window there.
-  const found = useRead('chat.locate', { request, limit: WINDOW });
+  const found = useRead('chat.locate', { request });
   // A window already drawn stays when reading it again fails: only a first read that fails says so.
   if (found.isError && !found.data)
     return (
