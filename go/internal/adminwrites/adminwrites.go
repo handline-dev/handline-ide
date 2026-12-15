@@ -32,6 +32,10 @@ type Env struct {
 	Run func(argv []string, env map[string]string) int
 	// LogOutElsewhere logs an account out of every other machine it is logged in on, or says where it could not; nil logs out nowhere else.
 	LogOutElsewhere func(account string) error
+	// LoginsElsewhere is, by node id, the folders an account may be logged in to on the other machines; nil knows none.
+	LoginsElsewhere func(account string) (map[string][]string, error)
+	// LogOutLeft begins logging out the logins removed accounts left on the other machines (team.LogoutsLeft); nil begins nothing.
+	LogOutLeft func()
 	// Changed tells the accounts topic that an account was added; nil tells no one.
 	Changed func(account string)
 	// NodesChanged tells the nodes topic that a setting node.status shows was written (node_build_auto, cluster_name); nil tells no one.

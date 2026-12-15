@@ -322,9 +322,9 @@ func (e *RemoveRefused) Error() string { return e.Why }
 // Remove logs the account out and takes it off the roster, the confirmation having been asked already. run runs
 // the vendor's logout and answers its exit code (-1 when it could not run). Refused while an agent is on the account and when the logout
 // fails. The vendor removes its own credential first; then the directory is deleted (the conversations stay in the database). Answers
-// the line to say.
-func (a Accounts) Remove(q *sql.DB, acct string, run func(argv []string, env map[string]string) int) (string, error) {
-	return a.remove(q, acct, run, a.RemovePlan)
+// the line to say. elsewhere is, by node id, the account's folders on other machines, kept as LogoutsLeft there.
+func (a Accounts) Remove(q *sql.DB, acct string, run func(argv []string, env map[string]string) int, elsewhere map[string][]string) (string, error) {
+	return a.remove(q, acct, run, a.RemovePlan, elsewhere)
 }
 
 // RemoveOfRemoved is Remove for an account of a person who was removed: their agents run on no account (OthersAccounts), so a session
@@ -335,11 +335,11 @@ func (a Accounts) RemoveOfRemoved(q *sql.DB, acct string, run func(argv []string
 			return false, fmt.Sprintf("no account '%s'", acct), nil
 		}
 		return true, "", nil
-	})
+	}, nil)
 }
 
 func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map[string]string) int,
-	plan func(q *sql.DB, acct string) (bool, string, error)) (string, error) {
+	plan func(q *sql.DB, acct string) (bool, string, error), elsewhere map[string][]string) (string, error) {
 	ok, why, err := plan(q, acct)
 	if err != nil {
 		return "", err
@@ -381,6 +381,13 @@ func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map
 		// A closed agent's resume id lives under the directory deleted: it starts fresh on whatever account has room.
 		if err := db.ClearAccountOfAgents(tx, acct); err != nil {
 			return err
+		}
+		for node, folders := range elsewhere {
+			for _, folder := range folders {
+				if err := db.SetCursor(tx, leftMark+node+"/"+folder, 1); err != nil {
+					return err
+				}
+			}
 		}
 		_, err := tx.Exec("DELETE FROM accounts WHERE name = ?", acct) // a new account of the name starts at the defaults
 		return err

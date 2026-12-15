@@ -48,30 +48,7 @@ func TestACodexLoginOnARunnerEndsItsSeatsWait(t *testing.T) {
 		t.Fatalf("before the login the seat waits for %q, %+v", why, login)
 	}
 
-	l, err := nodes.Logins{R: master.nodes}.Start(node, "cx", "codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder, err := team.LoginFolder(master.db, node, "cx")
-	if err != nil || folder == "" {
-		t.Fatalf("its folder there: %q, %v", folder, err)
-	}
-	rel := filepath.Join("accounts", paths.Unregistered, folder, ".codex")
-	if err := os.WriteFile(filepath.Join(home, rel, "release"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for end := time.Now().Add(hangWait); ; time.Sleep(20 * time.Millisecond) {
-		got, err := nodes.Logins{R: master.nodes}.State(node, l.ID)
-		if err != nil || time.Now().After(end) {
-			t.Fatalf("the login: %+v, %v", got, err)
-		}
-		if got.State == weblogin.Done {
-			break
-		}
-	}
-	if err := r.SendBeat(); err != nil {
-		t.Fatal(err)
-	}
+	rel := codexLogin(t, master, r, node, home, "cx")
 	want := map[string]string{"cx": filepath.Join(mhome, rel)}
 	if got := master.nodes.Accounts(node); !maps.Equal(got, want) {
 		t.Fatalf("the runner's accounts are %v, want %v", got, want)
@@ -104,7 +81,8 @@ func TestACodexLoginOnARunnerEndsItsSeatsWait(t *testing.T) {
 		}
 	}
 	none("added under the name")
-	if l, err = (nodes.Logins{R: master.nodes}).Start(node, "cx", "codex"); err != nil {
+	l, err := nodes.Logins{R: master.nodes}.Start(node, "cx", "codex")
+	if err != nil {
 		t.Fatal(err)
 	}
 	none("its login waits")
@@ -112,4 +90,105 @@ func TestACodexLoginOnARunnerEndsItsSeatsWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	none("its login cancelled")
+}
+
+// codexLogin logs acct in on the runner r of home from the master, and answers its config dir in home once a heartbeat named it.
+func codexLogin(t *testing.T, master *Daemon, r *runner.Runner, node, home, acct string) (rel string) {
+	t.Helper()
+	l, err := nodes.Logins{R: master.nodes}.Start(node, acct, "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, err := team.LoginFolder(master.db, node, acct)
+	if err != nil || folder == "" {
+		t.Fatalf("its folder there: %q, %v", folder, err)
+	}
+	rel = filepath.Join("accounts", paths.Unregistered, folder, ".codex")
+	if err := os.WriteFile(filepath.Join(home, rel, "release"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(hangWait); ; time.Sleep(20 * time.Millisecond) {
+		got, err := nodes.Logins{R: master.nodes}.State(node, l.ID)
+		if err != nil || time.Now().After(end) {
+			t.Fatalf("the login: %+v, %v", got, err)
+		}
+		if got.State == weblogin.Done {
+			break
+		}
+	}
+	if err := r.SendBeat(); err != nil {
+		t.Fatal(err)
+	}
+	return rel
+}
+
+// Removing an account logs it out on the runner it is logged in on: at once when the runner is up, else at a heartbeat of it.
+func TestARemovedAccountIsLoggedOutOnItsRunner(t *testing.T) {
+	bin, err := filepath.Abs(filepath.Join("testdata", "codexlogin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	master, node, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Accounts = nil })
+	accts := team.Accounts{Home: master.cfg.Home}
+	login := func(acct string) (folder string) {
+		t.Helper()
+		if _, err := accts.Add(acct, "codex"); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Dir(filepath.Join(home, codexLogin(t, master, r, node, home, acct)))
+	}
+	gone := func(folder string) {
+		t.Helper()
+		for end := time.Now().Add(hangWait); ; time.Sleep(20 * time.Millisecond) {
+			_, err := os.Stat(folder)
+			left, lerr := team.LogoutsLeft(master.db, node)
+			if os.IsNotExist(err) && lerr == nil && len(left) == 0 {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("its folder there: %v; still to be logged out: %v, %v", err, left, lerr)
+			}
+		}
+	}
+
+	away := login("away")
+	there, err := nodes.Logins{R: master.nodes}.Of("away")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := accts.Remove(master.db, "away", team.RunLogout, there); err != nil { // as when the runner was offline: nothing asked of it
+		t.Fatal(err)
+	}
+	if err := r.SendBeat(); err != nil {
+		t.Fatal(err)
+	}
+	gone(away)
+
+	// A login begun in a folder with one left in it logs that out first.
+	again := login("again")
+	storetest.Exec(t, master.db, "INSERT INTO cursors(name, row_id, updated) VALUES('runner_logout:"+node+"/"+filepath.Base(again)+"', 1, 0)")
+	l, err := nodes.Logins{R: master.nodes}.Start(node, "again", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(again, ".codex", "auth.json")); !os.IsNotExist(err) {
+		t.Fatalf("the login left there is still in the folder: %v", err)
+	}
+
+	up := login("up")
+	app := helloAs(t, master, mustPair(t, master))
+	remove := func(acct string) {
+		t.Helper()
+		if res := rpcAs(app, "account.remove", `{"account":"`+acct+`","confirm":"`+acct+`","request_id":"rm-`+acct+`"}`); res["result"] == nil {
+			t.Fatalf("%v", res)
+		}
+	}
+	remove("up")
+	gone(up)
+	remove("again") // its login still waits: it ends with the account
+	gone(again)
+	if got, err := (nodes.Logins{R: master.nodes}).State(node, l.ID); err != nil || got.State != weblogin.Cancelled {
+		t.Fatalf("the login of a removed account: %+v, %v", got, err)
+	}
 }

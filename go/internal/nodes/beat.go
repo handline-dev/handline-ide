@@ -36,11 +36,39 @@ const (
 	MoveOfferDefault = false
 )
 
-// heard is a runner's newest heartbeat and when it came, with the board's account for each of its account folders, by folder.
+// heard is a runner's newest heartbeat and when it came, with the board's account for each of its account folders, by folder: its name,
+// and the key its row had then, as a name may since be another account's (live).
 type heard struct {
 	beat     runner.Beat
 	at       time.Time
 	accounts map[string]string
+	keys     map[string]string
+}
+
+// removedKey is, in heard.keys, the key of a folder whose account was removed: no row has it.
+const removedKey = "removed"
+
+// live is h's accounts without those removed since, now being the board's account keys by name; nil before a first heartbeat.
+func (h heard) live(now map[string]string) map[string]string {
+	if h.accounts == nil {
+		return nil
+	}
+	out := make(map[string]string, len(h.accounts))
+	for folder, acct := range h.accounts {
+		if now[acct] == h.keys[folder] {
+			out[folder] = acct
+		}
+	}
+	return out
+}
+
+// accountKeys is the key of each account of the board, by name.
+func (r *Registry) accountKeys() map[string]string {
+	keys, err := team.AccountKeys(r.DB)
+	if err != nil {
+		r.log("nodes: the accounts cannot be read, so no runner's count: %v", err)
+	}
+	return keys
 }
 
 // Heard is node's newest heartbeat and when it came; ok false when none came since this master started.
@@ -54,18 +82,20 @@ func (r *Registry) Heard(node string) (b runner.Beat, at time.Time, ok bool) {
 // Hear keeps b as node's newest heartbeat, heard at at over a link: a test's runner, which has none of its own, reads linked (with no
 // link to call it over).
 func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
-	accounts := r.boardAccounts(node, b)
+	h := r.boardAccounts(node, b)
+	h.at = at
 	r.mu.Lock()
 	if _, ok := r.links[node]; !ok {
 		r.links[node] = nil
 	}
-	r.keep(node, b, at, accounts)
+	r.keep(node, h)
 	r.mu.Unlock()
 }
 
-// keep makes b node's newest heartbeat, heard at at, and adds its CPU to node's hour and its minute (Devices) when it carries a reading; r.mu is held.
-func (r *Registry) keep(node string, b runner.Beat, at time.Time, accounts map[string]string) {
-	r.beats[node] = heard{beat: b, at: at, accounts: accounts}
+// keep makes now node's newest heartbeat, and adds its CPU to node's hour and its minute (Devices) when it carries a reading; r.mu is held.
+func (r *Registry) keep(node string, now heard) {
+	r.beats[node] = now
+	b, at := now.beat, now.at
 	if b.Load.CPU == nil {
 		return
 	}
@@ -98,11 +128,12 @@ func (r *Registry) MinutesAtOrOver(node string, now time.Time, pct float64) int 
 	return 0
 }
 
-// boardAccounts is, by account folder, the board's account for each one b names (AccountFor): an email is one account on every machine.
+// boardAccounts is b with, by account folder, the board's account for each one it names (AccountFor): an email is one account on every machine.
 // A folder a login the master started made keeps the account it was made for, and its owner (loginOf); one logged in as an email the
 // board has no account for gets one, kept for the person whose machine node is; where that person or an account cannot be found or made, it is left out. A folder named as in node's heartbeat before keeps its account,
-// but one with no email (another vendor's than Claude), whose account may be gone and its name another's.
-func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
+// but one with no email (another vendor's than Claude), whose account may be gone and its name another's. A login left by an account
+// removed is the account its email has on the board now, else none: no account is made for it, nor takes it by its name.
+func (r *Registry) boardAccounts(node string, b runner.Beat) heard {
 	r.mu.Lock()
 	before := r.beats[node]
 	r.mu.Unlock()
@@ -117,22 +148,50 @@ func (r *Registry) boardAccounts(node string, b runner.Beat) map[string]string {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		r.log("nodes: %s: whose machine it is cannot be read, so its new emails make no account: %v", node, err)
 	}
-	out := make(map[string]string, len(b.Accounts))
+	left, err := team.LogoutsLeft(r.DB, node)
+	if err != nil {
+		r.log("nodes: %s: the logins left there cannot be read: %v", node, err)
+	}
+	keys := r.accountKeys()
+	out := heard{beat: b, accounts: make(map[string]string, len(b.Accounts)), keys: map[string]string{}}
 	for _, a := range b.Accounts {
-		if board := before.accounts[a.Name]; board != "" && a.Email != "" && was[a.Name] == a.Email {
-			out[a.Name] = board
+		had := ""
+		if a.Email != "" && was[a.Name] == a.Email {
+			had = before.accounts[a.Name]
+		}
+		waits := slices.Contains(left, a.Name) // to be logged out there
+		gone := had != "" && keys[had] != before.keys[a.Name]
+		if had != "" && !gone && !waits {
+			out.accounts[a.Name], out.keys[a.Name] = had, before.keys[a.Name]
 			continue
+		}
+		f := team.MachineFolder{Email: a.Email, Folder: a.Name, Vendor: a.Vendor}
+		if !waits && !gone {
+			f.Person, f.LoginOf = person, r.loginOf(node, person, a)
 		}
 		board := a.Name
 		var err error
 		if r.AccountFor != nil {
-			board, err = r.AccountFor(team.MachineFolder{Email: a.Email, Folder: a.Name, Vendor: a.Vendor, Person: person, LoginOf: r.loginOf(node, person, a)})
+			board, err = r.AccountFor(f)
 		}
 		if err != nil {
 			r.log("nodes: %s: no account for its folder %s: %v", node, a.Name, err)
 		}
-		if board != "" {
-			out[a.Name] = board
+		switch {
+		case board != "":
+			key, err := paths.AccountKeyIn(r.DB, board)
+			if err != nil {
+				r.log("nodes: %s: the account of its folder %s cannot be read: %v", node, a.Name, err)
+				continue
+			}
+			out.accounts[a.Name], out.keys[a.Name] = board, key
+			if waits {
+				if err := team.LoggedOutThere(r.DB, node, a.Name); err != nil {
+					r.log("nodes: %s: its folder %s: %v", node, a.Name, err)
+				}
+			}
+		case waits || gone: // kept as a removed account's while heartbeats name it, so none of them makes an account for it
+			out.accounts[a.Name], out.keys[a.Name] = a.Name, removedKey
 		}
 	}
 	return out
@@ -182,9 +241,10 @@ func (r *Registry) Accounts(node string) map[string]string {
 	if h.accounts == nil { // its hello alone, or nothing yet
 		return nil
 	}
+	accounts := h.live(r.accountKeys())
 	out := map[string]string{}
 	for _, a := range h.beat.Accounts {
-		if board := h.accounts[a.Name]; board != "" && !a.LoginFailed && a.Dir != "" && filepath.IsLocal(a.Dir) && out[board] == "" {
+		if board := accounts[a.Name]; board != "" && !a.LoginFailed && a.Dir != "" && filepath.IsLocal(a.Dir) && out[board] == "" {
 			out[board] = filepath.Join(r.Home, a.Dir)
 		}
 	}
@@ -227,12 +287,14 @@ func (r *Registry) AccountsWhy(agent, node string) string {
 
 // LoggedIn is, by board account, the runners whose newest heartbeat names it logged in (its login not refused), by node id.
 func (r *Registry) LoggedIn() map[string][]string {
+	keys := r.accountKeys()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := map[string][]string{}
 	for node, h := range r.beats {
+		accounts := h.live(keys)
 		for _, a := range h.beat.Accounts {
-			if board := h.accounts[a.Name]; board != "" && !a.LoginFailed && !slices.Contains(out[board], node) {
+			if board := accounts[a.Name]; board != "" && !a.LoginFailed && !slices.Contains(out[board], node) {
 				out[board] = append(out[board], node)
 			}
 		}
@@ -400,11 +462,13 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.BadRequestError("the heartbeat is a runner's beat", "beat", rpc.InvalidParams)
 	}
 	now := r.Now()
-	accounts := r.boardAccounts(node, b)
+	newest := r.boardAccounts(node, b)
+	newest.at = now
+	accounts := newest.live(r.accountKeys())
 	loggedIn := r.Accounts(node)
 	r.mu.Lock()
 	before, had := r.beats[node]
-	r.keep(node, b, now, accounts)
+	r.keep(node, newest)
 	opening := map[string]bool{}
 	for a := range r.opening[node] {
 		opening[a] = true
@@ -427,6 +491,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
 		r.GitHubChanged()
 	}
+	r.logOutLeft(node, retryLogout)
 	if !had || before.beat.Battery != b.Battery {
 		if err := r.battery(node, b.Battery); err != nil {
 			return nil, err
@@ -530,15 +595,19 @@ func (r *Registry) meterFolders(node string, b runner.Beat, accounts map[string]
 		beats[n] = h
 	}
 	r.mu.Unlock()
-	beats[node] = heard{beat: b, accounts: accounts}
+	keys := r.accountKeys()
 	reader := map[string]string{} // board account -> the node that reads it
 	for _, n := range order {
 		h, ok := beats[n]
+		boards := h.live(keys)
+		if n == node {
+			h, ok, boards = heard{beat: b}, true, accounts
+		}
 		if !ok || (n != node && !r.State(n).Up) {
 			continue
 		}
 		for _, a := range h.beat.Accounts {
-			if board := h.accounts[a.Name]; board != "" && !a.LoginFailed && reader[board] == "" {
+			if board := boards[a.Name]; board != "" && !a.LoginFailed && reader[board] == "" {
 				reader[board] = n
 			}
 		}
@@ -710,11 +779,11 @@ func reclaimComment(machine, why, on, pushed string) string {
 // under the folder's own name it could land on another email's account.
 func (r *Registry) accountHere(node, account string) (board string, named bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	h := r.beats[node]
+	r.mu.Unlock()
 	for _, a := range h.beat.Accounts {
 		if a.Name == account {
-			return h.accounts[account], true
+			return h.live(r.accountKeys())[account], true
 		}
 	}
 	return "", false

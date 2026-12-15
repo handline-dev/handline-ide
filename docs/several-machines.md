@@ -59,7 +59,8 @@ master.
 5. **Accounts:** a runner uses the accounts logged in on it; the master's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count. A Claude login is known by its email; a Codex
    login's is not read, so the app logs each account in to a folder of its own there, and one made on the machine by hand
-   is no account.
+   is no account. An account removed is logged out of every machine the app logged it in on, one that is offline once it is
+   back, and an account added later under its name never has the login it left.
 6. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:
    its load, its accounts with their newest usage readings and sessions, the sessions it runs with the servers each agent's
    processes listen on (an agent's view lists them from it), what it has (agent CLIs,

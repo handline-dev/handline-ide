@@ -60,7 +60,7 @@ Make a codex account that uses a codex login already on this Mac (accounts.disco
 
 ### `account.remove`
 
-Log an account out and take it off the roster; dry_run names what would happen. The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A dry run writes nothing and records nothing.
+Log an account out and take it off the roster; dry_run names what would happen. The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing.
 
 ### `stats.get`
 

@@ -144,13 +144,22 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	if run == nil {
 		run = team.RunLogout
 	}
-	said, err := accts.Remove(e.DB, acct, run)
+	var elsewhere map[string][]string
+	if e.LoginsElsewhere != nil {
+		if elsewhere, err = e.LoginsElsewhere(acct); err != nil {
+			return nil, err
+		}
+	}
+	said, err := accts.Remove(e.DB, acct, run, elsewhere)
 	var no *team.RemoveRefused
 	if errors.As(err, &no) {
 		return nil, refused(no.Why, "state")
 	}
 	if err != nil {
 		return nil, err
+	}
+	if e.LogOutLeft != nil {
+		e.LogOutLeft()
 	}
 	if rid, ok := p["request_id"].(string); ok {
 		if err := c.RecordWrite("account.remove", rid); err != nil {
