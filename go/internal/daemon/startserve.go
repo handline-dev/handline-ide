@@ -94,6 +94,7 @@ func (d *Daemon) wireTerminals() {
 	d.logins.Self, d.logins.Remote = d.nodes.Self, nodes.Logins{R: d.nodes}
 	d.ghLogins.Self, d.ghLogins.Remote = d.nodes.Self, nodes.GitHubLogins{R: d.nodes}
 	d.nodes.GitHubChanged = d.githubChanged
+	d.nodes.AppProgressed = d.updateMoved
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
 	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged, IdleS: func() int64 {
 		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)

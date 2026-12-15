@@ -187,7 +187,7 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.nodes.Gate = &d.master.writes
 	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
-	d.app.machine, d.app.readyChanged = d.ownName, d.nodesChanged
+	d.app.machine, d.app.readyChanged, d.app.progressed = d.ownName, d.nodesChanged, d.updateMoved
 	if err := d.readNumber(); err != nil {
 		return err
 	}

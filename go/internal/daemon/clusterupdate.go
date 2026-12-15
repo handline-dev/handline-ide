@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -37,6 +38,11 @@ type clusterUpdate struct {
 	Machines []string        `json:"machines"`
 	Ended    int64           `json:"ended,omitempty"`
 	Failed   []failedMachine `json:"failed,omitempty"`
+	// Shares is the highest download percent each machine told since the press, and Arrived the machines seen on To: kept with the
+	// update and only ever raised, so its pct never goes back when an app quits to install, a heartbeat tells none or the master
+	// starts again.
+	Shares  map[string]int `json:"shares,omitempty"`
+	Arrived []string       `json:"arrived,omitempty"`
 }
 
 type failedMachine struct {
@@ -218,9 +224,79 @@ func (d *Daemon) nodeUpdating(node string) bool {
 	return u != nil && u.Ended == 0 && slices.Contains(u.Machines, node) && d.machineUpdating(node, u.To)
 }
 
+// noteShares raises the shares of the cluster update under way to what each machine it waits for tells now, and marks each one on its
+// release as arrived; it returns the update kept, nil for none, and whether a share moved.
+func (d *Daemon) noteShares() (*clusterUpdate, bool) {
+	u := d.clusterUpdate()
+	if u == nil || u.Ended != 0 {
+		return u, false
+	}
+	arrived := map[string]bool{}
+	told := map[string]int{}
+	for _, n := range u.Machines {
+		if !d.machineUpdating(n, u.To) {
+			arrived[n] = true
+		} else if p := d.updatePct(n); p != nil {
+			told[n] = *p
+		}
+	}
+	d.upd.mu.Lock()
+	defer d.upd.mu.Unlock()
+	if d.upd.cur == nil || d.upd.cur.ID != u.ID || d.upd.cur.Ended != 0 {
+		return u, false // pressed again, or given up, meanwhile
+	}
+	v := *d.upd.cur
+	v.Shares, v.Arrived = maps.Clone(v.Shares), slices.Clone(v.Arrived)
+	moved := false
+	for _, n := range v.Machines {
+		if arrived[n] && !slices.Contains(v.Arrived, n) {
+			v.Arrived, moved = append(v.Arrived, n), true
+		}
+		if p, ok := told[n]; ok && p > v.Shares[n] {
+			if v.Shares == nil {
+				v.Shares = map[string]int{}
+			}
+			v.Shares[n], moved = p, true
+		}
+	}
+	if moved {
+		pending := d.upd.pending
+		d.keepUpdate(&v)
+		d.upd.pending = pending
+	}
+	out := v
+	return &out, moved
+}
+
+// updateMoved tells node.status when a machine's share of the cluster update under way rose.
+func (d *Daemon) updateMoved() {
+	if _, moved := d.noteShares(); moved {
+		d.nodesChanged()
+	}
+}
+
+// progress is how far u is: the machines it waits for, those arrived, and pct, 0 to 100, which counts an arrived one whole and each
+// other by its share.
+func (u *clusterUpdate) progress() (done, total, pct int) {
+	total = len(u.Machines)
+	if total == 0 {
+		return 0, 0, 0
+	}
+	sum := 0
+	for _, n := range u.Machines {
+		if slices.Contains(u.Arrived, n) {
+			done++
+			sum += 100
+		} else {
+			sum += u.Shares[n]
+		}
+	}
+	return done, total, sum / total
+}
+
 // updateView is node.status's update: the cluster update under way, or the last one that gave up; nil for none.
 func (d *Daemon) updateView() any {
-	u := d.clusterUpdate()
+	u, _ := d.noteShares()
 	if u == nil {
 		return nil
 	}
@@ -228,7 +304,9 @@ func (d *Daemon) updateView() any {
 	for _, f := range u.Failed {
 		failed = append(failed, map[string]any{"node": f.Node, "name": f.Name, "reason": f.Reason})
 	}
-	return map[string]any{"to": u.To, "started": time.Unix(u.Started, 0).UTC().Format(time.RFC3339), "ended": u.Ended != 0, "failed": failed}
+	done, total, pct := u.progress()
+	return map[string]any{"to": u.To, "started": time.Unix(u.Started, 0).UTC().Format(time.RFC3339), "ended": u.Ended != 0, "failed": failed,
+		"done": done, "total": total, "pct": pct}
 }
 
 // clusterUpdateLoop steps the cluster update, and tells a lent machine's Up turning (checkUp), every clusterUpdateEvery until stop.
@@ -254,7 +332,10 @@ func (d *Daemon) clusterUpdateLoop() {
 // stepUpdate ends a cluster update every machine got through, gives up one past its wait naming the machines that did not, and tells
 // node.status of each change; with none under way, the master starts its own Auto update.
 func (d *Daemon) stepUpdate(now time.Time) {
-	u := d.clusterUpdate()
+	u, moved := d.noteShares()
+	if moved {
+		d.nodesChanged()
+	}
 	if u == nil || u.Ended != 0 {
 		d.autoUpdate(now)
 		return
@@ -278,6 +359,7 @@ func (d *Daemon) stepUpdate(now time.Time) {
 		d.keepUpdate(nil)
 		d.cfg.Log("update: every machine runs %s", u.To)
 	case now.Sub(time.Unix(u.Started, 0)) >= clusterUpdateWait:
+		u = new(*d.upd.cur) // with the shares told since
 		u.Ended = now.Unix()
 		for _, n := range pending {
 			u.Failed = append(u.Failed, failedMachine{Node: n, Name: names[n],

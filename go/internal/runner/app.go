@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // App is the Mac app around this runner, as its shell wrote it.
@@ -44,6 +45,17 @@ func appOf(home string) *App {
 		return nil
 	}
 	return &a
+}
+
+// appWatchEvery is how often the heartbeat looks at app.json for a moved download percent, which the app writes in steps of 5.
+const appWatchEvery = time.Second
+
+// appProgressOf is the download percent the app around the runner of home told, -1 for none.
+func appProgressOf(home string) int {
+	if a := appOf(home); a != nil && a.Progress != nil {
+		return *a.Progress
+	}
+	return -1
 }
 
 // keepAppUpdate keeps the answer's app_update for the shell whole, or removes the one kept when the answer names none: the file says

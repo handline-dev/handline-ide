@@ -273,6 +273,12 @@ export interface DevicesMethods {
       started: string;
       /** It gave up: failed names the machines that did not get there. An update every machine got through is gone. */
       ended: boolean;
+      /** How many of the machines it waits for got to it. */
+      done: number;
+      /** The machines it waits for: the master and each one online at the press. */
+      total: number;
+      /** How far it is, 0 to 100: each machine that got to it counts whole, each other by the most of its update download it told since the press. It never goes back: not when an app quits to install, a heartbeat tells none, or the master starts again. */
+      pct: number;
       failed: {
         node: string;
         name: string;

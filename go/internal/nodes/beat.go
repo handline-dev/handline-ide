@@ -443,6 +443,14 @@ func short(sha string) string {
 	return sha
 }
 
+// appProgress is the download percent a beat's Mac app told, -1 for none.
+func appProgress(b runner.Beat) int {
+	if b.App == nil || b.App.Progress == nil {
+		return -1
+	}
+	return *b.App.Progress
+}
+
 // heartbeat is node.heartbeat: the newest beat is kept, in memory and as the node row's last_seen. The answer names the sessions the
 // runner holds that the master no longer places there (it reclaimed them, or opened the agent elsewhere): the runner puts what they
 // left on a rescue branch and stops them.
@@ -490,6 +498,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	r.dropRemoved(node, b)
 	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
 		r.GitHubChanged()
+	}
+	if r.AppProgressed != nil && appProgress(before.beat) != appProgress(b) {
+		r.AppProgressed()
 	}
 	r.logOutLeft(node, retryLogout)
 	if !had || before.beat.Battery != b.Battery {
