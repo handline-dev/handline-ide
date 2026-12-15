@@ -10,6 +10,7 @@ import { useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen } f
 import { CommentRow, EventRow, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
 import { ChevronRight, Play } from 'lucide-react';
+import { TaskNumber } from '#src/tools/TaskNumber.tsx';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
 import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
@@ -175,10 +176,10 @@ export function TaskTab({
               </span>
               <h1
                 title={t.title}
-                className={`min-w-0 text-lg font-semibold ${back ? 'order-last line-clamp-2 basis-full' : stack ? 'order-last line-clamp-2 basis-full @[40rem]:line-clamp-none' : 'order-last line-clamp-2 basis-full @[40rem]:order-none @[40rem]:line-clamp-none @[40rem]:flex-1 @[40rem]:basis-auto'}`}
+                className={`-ml-1 min-w-0 pl-1 text-lg font-semibold ${back ? 'order-last line-clamp-2 basis-full' : stack ? 'order-last line-clamp-2 basis-full @[40rem]:line-clamp-none' : 'order-last line-clamp-2 basis-full @[40rem]:order-none @[40rem]:line-clamp-none @[40rem]:flex-1 @[40rem]:basis-auto'}`}
               >
                 {!stack && <span className="hidden @[40rem]:inline">{stateMark}</span>}
-                <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
+                <TaskNumber id={t.id} />
                 <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
               </h1>
               <span className={`flex-1 ${stack ? '' : '@[40rem]:hidden'}`} />
