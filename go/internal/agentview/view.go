@@ -739,11 +739,7 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 		return map[string]any{"cause": causeWord(kind), "phase": phase, "since": stamp(since)}
 	}
 	if h != nil && h.State == "in_flight" {
-		since := h.Updated
-		if h.Deadline.Valid {
-			since = h.Deadline.Int64 - states.HandoffDeadlineS
-		}
-		return view(h.TriggerKind.String, "writing", since), nil
+		return view(h.TriggerKind.String, "writing", handoffBegan(h)), nil
 	}
 	// A close during the wait keeps its mark, for the wake to start fresh by: nobody writes in a closed session.
 	if kind, since, ok, err := db.NoteWaitKept(e.Q, agent, now); err != nil {
@@ -762,8 +758,13 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 	if k := h.TriggerKind.String; k == "usage" || k == "usage_7d" || k == states.ByHandMark {
 		return nil, nil
 	}
+	// A move that landed started its next session before its last step was written. One that did not is parked, and starts another.
+	since := handoffBegan(h)
+	if row.State == states.Parked {
+		since = h.Updated
+	}
 	last, err := db.LastBoundSessionStart(e.Q, agent)
-	if err != nil || last >= h.Updated {
+	if err != nil || last >= since {
 		return nil, err
 	}
 	// A wake that gave up after it (held at its machine's CPU limit, or failed) starts nothing now: the status says what holds it.
@@ -771,6 +772,14 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 		return nil, err
 	}
 	return view(h.TriggerKind.String, "starting", h.Updated), nil
+}
+
+// handoffBegan is when the handoff's row was opened.
+func handoffBegan(h *db.HandoffRow) int64 {
+	if h.Deadline.Valid {
+		return h.Deadline.Int64 - states.HandoffDeadlineS
+	}
+	return h.Updated
 }
 
 // restartView is a restart for changed settings, or one a person asked for, in the handoff's shape with the settings it applies: waiting

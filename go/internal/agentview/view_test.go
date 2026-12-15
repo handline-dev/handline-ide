@@ -571,6 +571,43 @@ func TestANoteWaitWhoseSessionWasClosedShowsNoHandoff(t *testing.T) {
 	}
 }
 
+// A move starts its next session, then writes its last step: an agent closed soon after it is not waking.
+func TestAnAgentClosedSoonAfterItsMoveShowsNoHandoff(t *testing.T) {
+	r := newRig(t, "a")
+	r.state(t, "a", states.Idle, "")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(db.StartHandoff(r.env.Q, "h1", "a", "s1", "forced", 4950+states.HandoffDeadlineS))
+	must(db.AdvanceHandoff(r.env.Q, "h1", "released", "done", ""))
+	const resumed = true
+	_, err := db.NoteSessionStart(r.env.Q, "a", "move", resumed, "s1", "", "", "", "", "")
+	must(err)
+	start := func(ts int64) any {
+		t.Helper()
+		_, err := r.env.Q.Exec("UPDATE session_starts SET ts = ? WHERE agent = 'a'", ts)
+		must(err)
+		r.env.RefreshOne("a")
+		return r.stored(t, "a")["handoff"]
+	}
+	_, err = r.env.Q.Exec("UPDATE handoff SET updated = 4980 WHERE id = 'h1'")
+	must(err)
+	must(db.SetClosed(r.env.Q, "a", "s1"))
+	if h, _ := start(4940).(map[string]any); h["phase"] != "starting" {
+		t.Fatalf("only the session before the move has started: %v", h)
+	}
+	if h := start(4960); h != nil {
+		t.Fatalf("the move's session started and was closed: %v", h)
+	}
+	r.state(t, "a", states.Parked, "")
+	if h, _ := start(4960).(map[string]any); h["phase"] != "starting" {
+		t.Fatalf("the start did not take and the agent is parked for another: %v", h)
+	}
+}
+
 func TestALaunchReadsStartingFromWhatIsRecordedUntilItsSessionsFirstHook(t *testing.T) {
 	r := newRig(t, "new", "busy")
 	r.state(t, "new", states.Idle, "")

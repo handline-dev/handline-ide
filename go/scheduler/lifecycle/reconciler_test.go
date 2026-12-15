@@ -395,6 +395,31 @@ func TestASessionRunningLiftsAWakeStallWhateverTheStreak(t *testing.T) {
 	}
 }
 
+// An agent closed while its handoff waited for the note, then started by hand: the wait was the old session's.
+func TestASessionStartedByHandEndsTheNoteWaitOfTheClosedOne(t *testing.T) {
+	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
+	r, _ := newRec(t, alive)
+	if err := db.SetTerminal(r.Q, "a", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkNoteWait(r.Q, "a", "context", db.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetClosed(r.Q, "a", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	var acts []string
+	if err := r.Sweep(&acts); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := db.GetAgentState(r.Q, "a"); row.ClosedAt.Int64 != 0 {
+		t.Fatalf("still closed: %v", acts)
+	}
+	if kind, _, kept, _ := db.NoteWait(r.Q, "a"); kept {
+		t.Fatalf("the new session is held to the closed one's %s handoff", kind)
+	}
+}
+
 func TestARunningSessionDoesNotEndTheStreak(t *testing.T) {
 	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
 	r, _ := newRec(t, alive)
