@@ -253,16 +253,19 @@ func (v *Mover) closeFor(agent, kind string) (bool, string) {
 	here := m.Agents.CurrentAccount(m.Q, agent)
 	st := m.Status.ReadForAgent(agent, here)
 	if !keepsConversation(kind) || st.SessionID == "" || m.carried(agent, st.SessionID) == "" {
-		ok, why := m.endForMove(agent, st)
+		ok, why := m.endSession(agent, "", st, nil)
 		if ok {
 			m.afterFreshClose(agent)
 		}
 		return ok, why
 	}
-	ok, why := m.endTerminalByPane(agent, st.SessionID, st)
+	ok, why := m.endSession(agent, st.SessionID, st, nil)
 	if row := must(db.GetAgentState(m.Q, agent)); ok && isClosed(row) {
 		check(db.SetCursor(m.Q, wallCutKey(agent), row.ClosedAt.Int64))
 		m.Handoff.ClearNote(m.Q, agent)
+	}
+	if !ok { // one that outlives its terminal starts fresh from its record once it ends: that is what its wake is owed for
+		check(db.SetMeta(m.Q, orphanResumeKey(agent), ""))
 	}
 	return ok, why
 }
@@ -651,7 +654,7 @@ func (v *Mover) reclaim(agent, kind string) (bool, string) {
 	}
 	v.log("  %s: %s is up with background work still running (%s) - closing", agent, timefmt.Ago(grace), running)
 	ok, why := v.closeNow(agent, kind)
-	if ok || must(db.Cursor(m.Q, orphanKey(agent))) != 0 { // a session that outlives its pane is cut off when it ends
+	if ok || m.stillEnding(agent) { // a session that outlives its pane is cut off when it ends
 		rec := must(db.GetHandoff(m.Q, agent))
 		check(db.SetHandoff(m.Q, agent, fmt.Sprintf("%s\n\n## Cut off by the clear\nThis session was cleared with background work still running (%s); it was told %s earlier and asked to stop it. That work is gone - rerun it if it still matters.\n", rec, running, timefmt.Ago(now-since))))
 	}
@@ -673,16 +676,25 @@ func (v *Mover) closeNow(agent, kind string) (bool, string) {
 	return ok, why
 }
 
+func (v *Mover) settleEnding(agent string) bool {
+	defer v.M.lockAgent(agent)()
+	return v.M.SettleOrphanedClose(agent)
+}
+
+// SettleEnding is the part of SettleOwedClear a stalled agent gets too: a session that outlived its terminal is recorded closed once it
+// ends.
+func (v *Mover) SettleEnding(agent string) (err error) {
+	defer catch(&err)
+	v.settleEnding(agent)
+	return nil
+}
+
 // SettleOwedClear is true while this agent's clear is owed: the close comes once its background work has ended or its time is up,
 // and the agent is parked as the handoff would have. Past its time only a running turn holds it, whatever the trigger. False when nothing is owed or the session it was owed for is gone.
 func (v *Mover) SettleOwedClear(agent string) (owed bool, err error) {
 	defer catch(&err)
 	m := v.M
-	var ended bool
-	func() {
-		defer m.lockAgent(agent)()
-		ended = m.SettleOrphanedClose(agent)
-	}()
+	ended := v.settleEnding(agent)
 	if v.clearOwed(agent) == 0 {
 		return false, nil
 	}
@@ -693,7 +705,7 @@ func (v *Mover) SettleOwedClear(agent string) (owed bool, err error) {
 		v.parkOwed(agent)
 		return true, nil
 	}
-	if must(db.Cursor(m.Q, orphanKey(agent))) != 0 {
+	if m.stillEnding(agent) {
 		return true, nil // the close went and its session is still ending: nothing is closed twice
 	}
 	row := must(db.GetAgentState(m.Q, agent))

@@ -427,3 +427,14 @@ func TestADeferredTriggerThatNoLongerFiresIsForgotten(t *testing.T) {
 		t.Fatal("the deferred mark is kept with no trigger firing")
 	}
 }
+
+// A stalled agent waits for a person, yet its session that outlived its terminal is still recorded closed once it ends.
+func TestAStalledAgentsEndingSessionIsSettled(t *testing.T) {
+	tk, w := newWorld(t)
+	setState(t, tk, "a", states.Stalled, 0)
+	var actions []string
+	tk.Supervise("a", 1000, &actions)
+	if len(w.ended) != 1 || w.ended[0] != "a" {
+		t.Fatalf("settled %v", w.ended)
+	}
+}

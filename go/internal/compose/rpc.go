@@ -162,6 +162,9 @@ func (c controls) Start(call sessionrpc.Call, agent, repo, base string) (bool, s
 		ok, why, err := m.WakeAgent(agent, lifecycle.WakeOpts{Force: true, Person: call.Person})
 		return ok, addr.Ref(agent) + ": " + why, err
 	}
+	if ending, err := m.StillEnding(agent); err != nil || ending {
+		return false, addr.Ref(agent) + ": " + lifecycle.StillEndingWhy, err
+	}
 	if !m.Launch.ChooseAccount(m.Q, agent) {
 		return false, fmt.Sprintf("%s: not started - %s", addr.Ref(agent), m.Launch.NoRoom(agent)), nil
 	}

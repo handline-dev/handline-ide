@@ -1128,6 +1128,7 @@ func TestTheLoadDoesNotHoldTheWakeThatCompletesAHandoff(t *testing.T) {
 		m, d, tm := newManager(t)
 		m.LoadHeld = func(string) string { return held + " - load 2.00 per core, limit 1.50" }
 		d.waitingMsg, d.tookPrompt, tm.launchOK = "hi", true, true
+		sessionUp(m, tm)
 		db.SetTerminal(m.Q, "a", "t1", "/wt")
 		return m, tm
 	}

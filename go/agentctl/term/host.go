@@ -172,36 +172,6 @@ func (t *Term) endHeadless(handle string) {
 	}
 }
 
-// CloseSession ends the agent's session and leaves its terminal standing, with a shell at the prompt in the same directory. The program
-// is ended through the host, not by typing an exit command at it: no key reaches a session after its launch. The same guards as before
-// apply, since ending a session mid-turn throws away work nothing has recorded: it waits for the turn to end and does nothing at a modal.
-// "Ok" means the shell was restarted; whether the session's process ended is the caller's to confirm.
-func (t *Term) CloseSession(handle string) (bool, string) {
-	if !t.Alive(handle) {
-		return false, "terminal " + handle + " is not alive"
-	}
-	if !t.WaitIdle(handle, IdleTimeoutMs) {
-		return false, "agent is mid-turn; not closing"
-	}
-	if t.headless(handle) {
-		if err := t.Chat.EndInput(handle); err != nil {
-			return false, "could not end the session: " + Cut(err.Error(), 200)
-		}
-		return true, "session ended"
-	}
-	if blocked := t.DialogUp(handle); blocked != nil {
-		return false, blocked.Reason() + "; not ending the session under it"
-	}
-	h := t.host()
-	if h == nil {
-		return false, "the " + t.Backend.Name() + " terminal host cannot restart a terminal's shell"
-	}
-	if ok, why := h.RespawnTerminal(handle); !ok {
-		return false, "could not end the session: " + Cut(why, 200)
-	}
-	return true, "session ended"
-}
-
 // LaunchEnterDelay is between a launch line and the Enter that runs it.
 const LaunchEnterDelay = 500 * time.Millisecond
 

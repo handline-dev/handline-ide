@@ -82,11 +82,15 @@ type Lifecycle interface {
 	CloseAgent(q db.Q, agent string, st Status) (bool, string)
 	RestartAgent(q db.Q, agent string, st Status, by string, applying []string, cause string, fresh bool) (bool, string)
 	TriggersApply(row *db.AgentState) bool
+	// CannotStart is why the agent's machine can start no session of its now, whatever its load; "" when it can.
+	CannotStart(agent string) string
 }
 
 // Handoff is the handoff, the move between accounts and the handoff note.
 type Handoff interface {
 	SettleOwedClear(q db.Q, agent string) bool
+	// SettleEnding records the close of a session that outlived its terminal once it has ended.
+	SettleEnding(q db.Q, agent string)
 	// RunPendingMove runs a person's move the agent keeps once its turn (or move_now's note) is over; whether it acted.
 	RunPendingMove(q db.Q, agent string) bool
 	// Movable is whether the trigger kind may be answered by a move to another account.

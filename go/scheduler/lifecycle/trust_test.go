@@ -47,18 +47,11 @@ func trustManager(t *testing.T) *trustRig {
 	r := &trustRig{m: m, tm: &screenTerm{trust: true, folder: dir}, ag: &trustAgents{}}
 	m.Term, m.Agents = r.tm, r.ag
 	m.Log = func(f string, a ...any) { r.logs = append(r.logs, f) }
-	m.Blocked = blockedWith{}
 	if err := db.SetTerminal(m.Q, "a", "t1", dir); err != nil {
 		t.Fatal(err)
 	}
 	return r
 }
-
-type blockedWith struct{}
-
-func (blockedWith) NoteCloseFailure(db.Q, string)          {}
-func (blockedWith) PastDialog(db.Q, string) (bool, string) { return false, "" }
-func (blockedWith) StopWorkAndExit(db.Q, string) bool      { return false }
 
 func TestNothingShowingIsClear(t *testing.T) {
 	r := trustManager(t)

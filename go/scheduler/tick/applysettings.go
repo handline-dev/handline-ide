@@ -2,6 +2,7 @@ package tick
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -154,6 +155,11 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		waits()
 		return
 	}
+	if why := t.Lifecycle.CannotStart(agent); why != "" { // asked before the note, which would be written for nothing
+		waits()
+		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), why))
+		return
+	}
 	// A session never prompted has nothing to hand off: it starts again at once, with no note asked and no wait shown.
 	unused := must(db.NeverPrompted(t.Q, agent, st.SessionID))
 	if !unused {
@@ -177,6 +183,6 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		t.logf("  %s: restarted to apply changed settings (%s), as a new conversation", agent, strings.Join(names, ", "))
 	} else {
 		waits()
-		t.logf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), said)
+		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), said))
 	}
 }

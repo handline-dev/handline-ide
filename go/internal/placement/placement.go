@@ -190,6 +190,20 @@ func (p *Placer) release(agent string) {
 	}
 }
 
+// CannotStart is why agent's machine can start no session of its now, "" when it can or only its CPU limit holds it.
+func (p *Placer) CannotStart(agent string) string {
+	n, err := p.needOf(agent)
+	if err != nil {
+		return "where it starts could not be read"
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if why, busy := p.lacks(n); !busy {
+		return why
+	}
+	return ""
+}
+
 // Lacks is why agent's session cannot start on node now, "" when it can or node is not its machine: what node.status shows for each agent.
 func (p *Placer) Lacks(agent, node string) string {
 	n, err := p.needOf(agent)

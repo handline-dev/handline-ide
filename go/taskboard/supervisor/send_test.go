@@ -27,57 +27,6 @@ func TestWallReasonCoversALimitAndAMovableParkOnly(t *testing.T) {
 	}
 }
 
-func TestADialogStandingLongEnoughStallsTheAgent(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	if r.stalledOnDialog(r.DB, r.k(("bob")), "a trust dialog") {
-		t.Fatal("stalled with no dialog standing")
-	}
-	db.SetCursor(r.DB, "dialog_since:"+r.k("bob"), r.clock-100)
-	if r.stalledOnDialog(r.DB, r.k(("bob")), "a trust dialog") {
-		t.Fatal("stalled too soon")
-	}
-	r.clock += 600
-	if !r.stalledOnDialog(r.DB, r.k(("bob")), "a trust dialog") {
-		t.Fatal("not stalled")
-	}
-	if s, _ := db.GetAgentState(r.DB, r.k(("bob"))); s.State != "STALLED" || s.Detail.String != "cannot get past a dialog: a trust dialog" {
-		t.Fatalf("%+v", s)
-	}
-}
-
-func TestPastDialogKeepsWhenThisDialogFirstProvedUnpassable(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	r.Dialogs = stubDialogs{why: "a dialog", title: "Trust?"}
-	if why := r.pastDialog(r.DB, r.k(("bob")), false); why != "a dialog" {
-		t.Fatal(why)
-	}
-	first, _ := db.Cursor(r.DB, "dialog_since:"+r.k("bob"))
-	r.clock += 30
-	r.pastDialog(r.DB, r.k(("bob")), false)
-	if again, _ := db.Cursor(r.DB, "dialog_since:"+r.k("bob")); again != first {
-		t.Fatal("the same dialog restarted its clock")
-	}
-	r.Dialogs = stubDialogs{why: "a dialog", title: "Another?"}
-	r.pastDialog(r.DB, r.k(("bob")), false)
-	if again, _ := db.Cursor(r.DB, "dialog_since:"+r.k("bob")); again == first {
-		t.Fatal("a different dialog kept the old clock")
-	}
-	r.Dialogs = stubDialogs{}
-	if why := r.pastDialog(r.DB, r.k(("bob")), false); why != "" {
-		t.Fatal(why)
-	}
-	if n, _ := db.Cursor(r.DB, "dialog_since:"+r.k("bob")); n != 0 {
-		t.Fatal("clock kept after the dialog went")
-	}
-}
-
-type stubDialogs struct{ why, title string }
-
-func (s stubDialogs) PastDialog(db.Q, string, bool) (string, string) { return s.why, s.title }
-func (stubDialogs) DecisionAfterS() int64                            { return 600 }
-
 func TestSessionPresenceNeedsAWitnessAndWaitsAreBounded(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
@@ -89,13 +38,7 @@ func TestSessionPresenceNeedsAWitnessAndWaitsAreBounded(t *testing.T) {
 	if r.sessionPresent(r.k("bob")) {
 		t.Fatal("no witness, still present")
 	}
-	if r.WaitSessionGone(r.k("bob")) != true {
-		t.Fatal("a session out of the table is gone")
-	}
 	r.Observer = fakeObserver{map[string]bool{r.k(("bob")): true}}
-	if r.WaitSessionGone(r.k("bob")) {
-		t.Fatal("a session still in the table is gone")
-	}
 	if r.WaitForSession(r.k("bob"), 1, "") != true {
 		t.Fatal("not waited for")
 	}

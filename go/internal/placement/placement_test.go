@@ -137,8 +137,14 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	here.CPU = 60
 	working(t, p, "m0")
 	busy("Mac mini is at its CPU limit")
+	if why := p.CannotStart("bob"); why != "" {
+		t.Fatalf("a load is no reason it cannot start: %q", why)
+	}
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
 	waits("Mac mini is set to Off")
+	if why := p.CannotStart("bob"); why != "Mac mini is set to Off" {
+		t.Fatalf("CannotStart: %q", why)
+	}
 
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")

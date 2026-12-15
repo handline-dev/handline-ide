@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
@@ -54,17 +53,17 @@ const (
 	MoveOwedKind    = "move_owed"
 	IdleCloseKind   = "idle_close"
 	Unconfirmed     = "the process table could not be confirmed just now"
-	PaneMark        = "its terminal was closed with it"
+	StillEndingWhy  = "not started - its last session is still running past its closed terminal"
 	NothingWaiting  = "nothing is waiting for it; it is woken when something is sent to it"
 )
 
-// CloseOpts are the ways a close can differ: a restart keeps the pane and may force a working agent; a fresh start discards the
-// conversation on purpose; a restart asked for by name may close a terminal whose screen cannot be read; the tick's idle close is
-// recorded (IdleCloseKind), so the start after it says why.
+// CloseOpts are the ways a close can differ: Force waits for a working agent's turn to end; Discard is a fresh start, which gives up the
+// conversation on purpose; Idle is the tick's close, recorded (IdleCloseKind), so the start after it says why.
 type CloseOpts struct {
-	KeepPane, Force, Discard, PaneMayClose, Idle bool
+	Force, Discard, Idle bool
 	// StopSubagents ends a session whose own subagents run past its turn, and them with it: a person's restart.
 	StopSubagents bool
+	restart       *owedRestart // the restart this close is for, nil for none
 }
 
 func (m *Manager) cacheExpiredAt(agent, session string, now int64) bool {
@@ -186,7 +185,7 @@ func closeVerdict(in closeInput) bool {
 	case in.TimeoutNever:
 		return false
 	case in.CloseFailed && in.Now-in.CloseFailedAt < in.IdleCloseS:
-		return false // /exit did not end it; asking every tick types it every tick
+		return false // the close did not end it; it is not tried again every tick
 	case !in.IdleKnown:
 		return false // nothing has ever been seen from it
 	}
@@ -334,9 +333,9 @@ func (m *Manager) waitingFor(agent string) bool {
 		len(must(db.SendNowPending(m.Q, agent))) > 0 || len(must(db.ListPending(m.Q, agent))) > 0
 }
 
-// coldBeforeTyping closes an open session whose cache has expired instead of typing into it: a line typed into it makes the vendor
-// re-read the whole transcript uncached, and closing lets the wake, which starts a cold agent fresh on its handoff, deliver the same
-// line. Only when there is something to type. closed is false with tried false when the session is warm or there is nothing to say.
+// ColdBeforeTyping closes an open session whose cache has expired instead of telling it what waits, when the wake that follows would start
+// a fresh one (freshOrResume) and deliver the same line there. A session the wake would only resume stays open and is told: the resume
+// reads the whole transcript again just as the line does. closed is false with tried false when none of this applies.
 func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, st SessionStatus) (tried, closed bool, err error) {
 	defer catch(&err)
 	if must(m.Delivery.BgHolds(m.Q, agent, now)) || !m.cacheExpiredAt(agent, st.SessionID, now) {
@@ -349,7 +348,7 @@ func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, 
 	told := head != nil && must(db.Cursor(m.Q, "notify:"+agent)) == head.ID && !must(m.Delivery.SessionChanged(m.Q, agent))
 	found := must(m.Delivery.ForgottenResolve(m.Q, agent, row, now))
 	nudge := found != nil && found.IdleS >= supervisor.NudgeAfterS && must(db.Cursor(m.Q, "nudge:"+agent)) != found.Head.ID
-	if !((head != nil && !told) || nudge) {
+	if (head == nil || told) && !nudge || !m.wakesFresh(agent, row, st.SessionID, now) {
 		return false, false, nil
 	}
 	ok, _, err := m.CloseAgent(agent, st, CloseOpts{})
@@ -364,6 +363,15 @@ func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, 
 		check(db.SetCursor(m.Q, "nudge:"+agent, found.Head.ID))
 	}
 	return true, ok, nil
+}
+
+// wakesFresh is whether the wake of this open agent, were its session closed now, would start a new one (freshOrResume).
+func (m *Manager) wakesFresh(agent string, row *db.AgentState, session string, now int64) bool {
+	const restartFresh, warm = false, false
+	closed := *row
+	closed.ResumeSession.String, closed.ResumeSession.Valid = session, session != ""
+	kind, owes := must2(db.CloseOwedHandoff(m.Q, agent, now, now))
+	return m.freshOrResume(agent, &closed, WakeOpts{}, restartFresh, warm, noteOwed{owes: owes, kind: kind}).Why != ""
 }
 
 // noteAbandoned says why the work behind this agent's prompt is being stopped, once a stretch: the close that stops it is the only
@@ -381,7 +389,7 @@ func (m *Manager) noteAbandoned(agent string, now int64) {
 		db.KV{K: "why", V: "background work still running " + timefmt.Ago(grace) + " after the agent was told to finish or stop it, with nothing shown"}))
 }
 
-// CloseAgent gives the machine back an idle agent's memory, keeping its terminal. This is not a handoff: no context is reclaimed,
+// CloseAgent gives the machine back an idle agent's memory, its terminal closed with its session. This is not a handoff: no context is reclaimed,
 // because nothing is wrong with this agent's context - it is simply not being used. The session id is recorded so waking can resume
 // that same session, and so is a handoff record. The id is the caller's reading, the one ShouldClose approved: reading it again here
 // would let the predicate check one value and the act store another, in the one place where the difference means closing with no way
@@ -558,11 +566,11 @@ type RestartOpts struct {
 	Cause        string
 }
 
-// RestartAgent ends this agent's session and starts it again at once, in the same terminal: the close and the wake, nothing of its own.
+// RestartAgent ends this agent's session and starts it again at once, in a new terminal: the close and the wake, nothing of its own.
 // By default it resumes the same conversation, whatever its prompt cache says, so it picks up the launch flags (model, permissions and the
 // like) but not the prompt parts, which claude keeps from the conversation's start (PromptParts); Fresh starts a new one from the
-// handoff record. A working agent is refused unless Force, which closes it as any close does (the handoff record first,
-// /exit once its turn has ended) and so waits for that turn. Work queued for it is the resume's first prompt, after the line that says it
+// handoff record. A working agent is refused unless Force, which closes it as any close does (the handoff record first, the end once
+// its turn has ended) and so waits for that turn. Work queued for it is the resume's first prompt, after the line that says it
 // was restarted, by By.
 func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (ok bool, said string, err error) {
 	defer catch(&err)
@@ -583,13 +591,14 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if live && m.agentState(agent).Busy() && !o.Force {
 		return false, "it is mid-turn (--force waits for the turn to end first)", nil
 	}
-	paneBefore, _ := must2(db.LastEventID(m.Q, agent, "terminal_closed"))
-	byPane := false
-	if live || o.Fresh {
-		// A restart asked for by name is not left standing at a screen that cannot be read: past every other guard of the close, its
-		// terminal is closed with the session in it.
-		c := CloseOpts{KeepPane: true, Force: o.Force, PaneMayClose: true, StopSubagents: o.Person}
-		if o.Fresh {
+	if why := m.restartHeld(agent); live && why != "" {
+		return false, why, nil
+	}
+	restart := &owedRestart{By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying}
+	ending := m.stillEnding(agent) // the close keeps the restart for when that session is gone, whatever the row says
+	if live || o.Fresh || ending {
+		c := CloseOpts{Force: o.Force, StopSubagents: o.Person, Discard: o.Fresh, restart: restart}
+		if o.Fresh && !ending {
 			ok, said, err = m.CloseFresh(agent, st, c)
 		} else {
 			ok, said, err = m.CloseAgent(agent, st, c)
@@ -597,11 +606,8 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 		if err != nil || !ok {
 			return false, said, err
 		}
-		after, _ := must2(db.LastEventID(m.Q, agent, "terminal_closed"))
-		byPane = after != paneBefore
 	}
-	must(db.AddEvent(m.Q, agent, RestartOwedKind, db.KV{K: "by", V: o.By}, db.KV{K: "fresh", V: o.Fresh}, db.KV{K: "cause", V: o.Cause},
-		db.KV{K: "applying", V: o.Applying}))
+	m.oweRestart(agent, restart)
 	ok, why, err := m.WakeAgent(agent, WakeOpts{Force: true, Warm: !o.Fresh, Cause: o.Cause, RestartedBy: o.By, Applying: o.Applying})
 	if err != nil {
 		return false, "", err
@@ -609,43 +615,59 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if !ok {
 		return false, "it was closed but not started again - " + why, nil
 	}
-	note := ""
-	if byPane {
-		note = "; its screen could not be read, so its terminal was closed with it"
-	}
 	how := ", resuming its conversation"
 	if o.Fresh {
 		how = " as a new conversation"
 	}
-	return true, agent + ": restarted" + how + note, nil
+	return true, agent + ": restarted" + how, nil
 }
 
-// RestartHung restarts an agent whose turn is hung without waiting for that turn, which a forced RestartAgent does: its terminal is closed
-// with the session in it, the agent recorded closed, and woken in a new terminal - resuming its conversation, or with fresh a new one from
-// its handoff record (CloseFresh). The wake is owed until a session is up, as any restart's is.
+// restartHeld is why a restart leaves the session that runs: the agent's machine could not start the next one. "" when it can.
+func (m *Manager) restartHeld(agent string) string {
+	if m.CannotStart == nil {
+		return ""
+	}
+	if why := m.CannotStart(agent); why != "" {
+		return why + "; not ending a session that could not start again"
+	}
+	return ""
+}
+
+// RestartHung restarts an agent whose turn is hung without waiting for that turn, which a forced RestartAgent does: its session is ended
+// past the guards of a close, and woken in a new terminal - resuming its conversation, or with fresh a new one from its handoff record
+// (CloseFresh). The wake is owed until a session is up, as any restart's is.
 func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, cause string) (ok bool, said string, err error) {
 	defer catch(&err)
-	handle := must(db.Terminal(m.Q, agent))
-	if handle == "" || !m.Term.Available() {
-		return false, "no terminal to close", nil
+	if why := m.restartHeld(agent); why != "" {
+		return false, why, nil
 	}
-	if ok, why := m.Term.CloseTerminal(handle); !ok {
-		return false, "its terminal would not close: " + why, nil
+	restart := &owedRestart{By: by, Fresh: fresh, Cause: cause}
+	release, mine := m.Typing.TakeTerminal(agent) // until its session is gone, so no start takes it for an agent without one
+	if !mine {
+		return false, TypingElsewhere + "; not restarting", nil
 	}
-	wt := ""
-	if row := must(db.GetAgentState(m.Q, agent)); row != nil {
-		wt = row.Worktree.String
+	ok, said = func() (bool, string) {
+		defer release()
+		kept := must(db.GetHandoff(m.Q, agent)) != ""
+		if fresh {
+			m.recordUnlessKept(agent, st.SessionID, "fresh start with no handoff")
+		}
+		ok, why := m.endSession(agent, ifTrue(!fresh, st.SessionID), st, restart)
+		if !ok && fresh && !kept && !m.stillEnding(agent) {
+			check(db.ClearHandoff(m.Q, agent))
+		}
+		return ok, why
+	}()
+	if !ok {
+		return false, said, nil
 	}
-	check(db.SetTerminal(m.Q, agent, "", wt))
-	must(db.AddEvent(m.Q, agent, "terminal_closed", db.KV{K: "handle", V: handle}))
-	check(db.SetClosed(m.Q, agent, st.SessionID))
 	check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its hung turn was ended"))
 	if fresh {
 		if ok, said, err := m.CloseFresh(agent, st, CloseOpts{}); err != nil || !ok {
 			return false, said, err
 		}
 	}
-	must(db.AddEvent(m.Q, agent, RestartOwedKind, db.KV{K: "by", V: by}, db.KV{K: "fresh", V: fresh}, db.KV{K: "cause", V: cause}))
+	m.oweRestart(agent, restart)
 	ok, why, err := m.WakeAgent(agent, WakeOpts{Force: true, Warm: !fresh, Cause: cause, RestartedBy: by})
 	if err != nil || !ok {
 		return false, "its terminal was closed but it was not started again - " + why, err
@@ -663,8 +685,8 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 	if handoff := row != nil && row.State == states.Handoff; handoff || midTurn && !o.Force {
 		// ShouldClose refuses these, and every path that closes on a schedule goes through it - but a human's key does not, and a turn
 		// can start between the moment they press it and the moment they confirm. Closing then throws away work nothing has recorded.
-		// A handoff is the exception and calls endSession itself: it is the one path that has already recorded the work, and then needs
-		// the session gone to start the next one somewhere else. Force is a restart's own call for a working agent.
+		// A handoff calls endSession itself: it has already recorded the work, and needs the session gone to start the next one
+		// somewhere else. Force is a restart's own call for a working agent.
 		doing := "mid-turn"
 		if handoff {
 			doing = "mid-handoff"
@@ -693,8 +715,12 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 			wrote = text
 		}
 	}
-	ok, why := m.endSession(agent, st.SessionID, st, o)
-	if !ok && wrote != "" {
+	why := m.endHeld(agent, o) // asked last, as a turn can start while the record is taken
+	ok := false
+	if why == "" {
+		ok, why = m.endSession(agent, ifTrue(!o.Discard, st.SessionID), st, o.restart)
+	}
+	if !ok && wrote != "" && !m.stillEnding(agent) {
 		check(db.ClearHandoff(m.Q, agent))
 	}
 	if ok {
@@ -711,164 +737,36 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 	return ok, why
 }
 
-// answerExitDialog: the /exit just typed can raise a dialog offering to stop background work: decline it (Esc keeps the session). Only
-// with stop - the work is stale and the founder has had their say - is it answered the other way, and then only by the narrow match; a
-// dialog that does not match is declined as ever. True when one was declined; a dialog that would not be, or none, is left to the
-// session-still-running report. Stops when the session is gone, or after the wait.
-func (m *Manager) answerExitDialog(agent string, stop bool) bool {
-	handle := must(db.Terminal(m.Q, agent))
-	for range min(supervisor.ExitDialogWaitS, supervisor.EndWaitS) / supervisor.EndPollS {
-		if sessions, ok := m.Observe.LiveSessions(); ok && sessions[agent] == 0 {
-			return false
-		}
-		var seen *term.Blocker
-		if handle != "" {
-			seen = m.Term.ScreenBlocker(handle)
-		}
-		if seen != nil && seen.Kind == term.Modal {
-			if stop && m.Blocked.StopWorkAndExit(m.Q, agent) {
-				return false
-			}
-			ok, _ := m.Blocked.PastDialog(m.Q, agent)
-			return !ok
-		}
-		m.sleep(supervisor.EndPollS * time.Second)
-	}
-	return false
-}
-
 // bgMayEnd is whether a close may end the agent's background work: it is stale and the founder was told, or it is the agent's subagents
 // and a person restarts it.
 func (m *Manager) bgMayEnd(agent string, now int64, o CloseOpts) bool {
 	return must(m.Delivery.BgMayStop(m.Q, agent, now)) || o.StopSubagents && m.Delivery.SubagentWait(agent, now) != ""
 }
 
-// closeUnreadable closes the terminal of a session whose screen cannot be read, and drops its handle: it points at nothing now, whether
-// or not the session ends with it. A screen that can be read stays, refused for why.
-func (m *Manager) closeUnreadable(agent, handle, why string) (bool, string) {
-	if seen := m.Term.ScreenBlocker(handle); seen == nil || seen.Kind != term.Unreadable {
-		return false, why
-	}
-	ok, why := m.Term.CloseTerminal(handle)
-	if !ok {
-		return false, "its screen could not be read and its terminal would not close: " + why
-	}
-	wt := ""
-	if row := must(db.GetAgentState(m.Q, agent)); row != nil {
-		wt = row.Worktree.String
-	}
-	check(db.SetTerminal(m.Q, agent, "", wt))
-	must(db.AddEvent(m.Q, agent, "terminal_closed", db.KV{K: "handle", V: handle}))
-	return true, why
-}
-
-// endSession types /exit at this agent, and records what may bring it back. Once the session is gone its pane is closed and the handle
-// dropped: the wake opens a new terminal in the same worktree, so an idle agent holds no window. KeepPane is for the callers that start
-// a session in it again at once, and an agent that never closes keeps its pane. PaneMayClose lets a screen that cannot be read be
-// answered by closing the terminal with the session in it, once every guard has passed: /exit is never typed at a screen nobody can
-// read. resume is the session id to come back to, "" when nothing may: a session id exists only under its own account's config
-// directory, so a close that precedes a move to another account must record none.
-func (m *Manager) endSession(agent, resume string, st SessionStatus, o CloseOpts) (bool, string) {
+// endHeld is why a close leaves the agent's session running now, "" when it may end it: a turn that has not ended, a dialog waiting on a
+// person, or background work that is not ours to stop. A screen that cannot be read counts as a dialog unless the session itself says it
+// is idle.
+func (m *Manager) endHeld(agent string, o CloseOpts) string {
 	handle := must(db.Terminal(m.Q, agent))
-	if handle == "" || !m.Term.Available() {
-		return false, "no terminal to close"
+	if handle == "" || !m.sessionAlive(agent) {
+		return "" // nothing to hold: endSession says so
 	}
-	if present := must(m.Delivery.SessionPresent(agent)); !present {
-		// /exit typed at the shell exits the shell, and the terminal goes with it - so the one path that turns a recoverable state into
-		// an unrecoverable one is closing something that already closed itself.
-		return false, "no session process; nothing to close"
+	idle := m.agentState(agent).Typeable()
+	if !idle && !m.Term.WaitIdle(handle) {
+		return "its turn was not seen to end; not closing"
 	}
-	// Work the session says it still runs is not ours to stop: an agent with background work is not idle, whichever path is closing it -
-	// unless it may end (bgMayEnd).
+	if d := m.Term.DialogUp(handle); d != nil && (!idle || d.Kind != term.Unreadable) {
+		return d.Reason() + "; not ending the session under it"
+	}
 	now := m.now()
-	mayStop := m.bgMayEnd(agent, now, o)
 	running, _ := m.Term.BackgroundWork(handle)
-	if running != "" && !mayStop {
-		return false, fmt.Sprintf("background work is running (%s); not closing", running)
+	if running != "" && !m.bgMayEnd(agent, now, o) {
+		return fmt.Sprintf("background work is running (%s); not closing", running)
 	}
 	if running != "" && must(m.Delivery.BgOwesNothing(m.Q, agent)) {
 		m.noteAbandoned(agent, now)
 	}
-	// A dialog on screen is what /exit would answer instead of ending anything. Past it first, so the close is one act and not a refusal
-	// the next tick meets again; when it cannot be, the refusal says why.
-	stuck := must(m.Delivery.PastDialog(m.Q, agent))
-	ok, why := m.Term.CloseSession(handle)
-	paneGone := false
-	if !ok && o.PaneMayClose {
-		ok, why = m.closeUnreadable(agent, handle, why)
-		paneGone = ok
-	}
-	if !ok && stuck != "" {
-		why = fmt.Sprintf("%s (%s)", why, stuck)
-	}
-	if !ok {
-		// Refused outright - most often a dialog already on screen - is Handline's own doing exactly as much as a /exit that was typed and
-		// never landed, so it is on the list the same way: at once, not on the blocked sweep's own next pass over this agent.
-		m.Blocked.NoteCloseFailure(m.Q, agent)
-		return false, why
-	}
-	// A dialog that offers to stop background work only appears now; declining it is the answer, so this is a refusal, not a failed close.
-	if !paneGone && m.answerExitDialog(agent, mayStop) {
-		why = "background work is running; the exit dialog was declined, session kept"
-		must(db.AddEvent(m.Q, agent, "close_failed", db.KV{K: "why", V: why}, db.KV{K: "pid", V: nil}))
-		return false, why
-	}
-	// Typed is not ended: the /exit can be eaten or slow, and a closed row over a live process is cleared by the sweep, while a relaunch
-	// typed at that terminal reaches the old session as a prompt. A session that does not end is reported, neither retried (a second
-	// /exit goes to whatever ate the first) nor killed (that skips its own shutdown); the sweep records the close if it ends later.
-	gone := m.Delivery.WaitSessionGone(agent)
-	onScreen := gone && !paneGone && m.Delivery.SessionStillDrawn(handle, true)
-	if !gone || onScreen {
-		sessions, _ := m.Observe.LiveSessions()
-		pid := sessions[agent]
-		typed := "/exit was typed"
-		if paneGone {
-			typed = "its terminal was closed"
-		}
-		var pv any
-		if !gone {
-			if pid != 0 {
-				why = fmt.Sprintf("%s but the session is still running (pid %d) after %ds; not marked closed", typed, pid, supervisor.EndWaitS)
-			} else {
-				why = fmt.Sprintf("%s but the session is still running after %ds; not marked closed", typed, supervisor.EndWaitS)
-			}
-		} else {
-			why = "/exit was typed and the process table lists no session, but one is still drawn on the terminal's screen; not marked closed"
-		}
-		if pid != 0 {
-			pv = pid
-		}
-		must(db.AddEvent(m.Q, agent, "close_failed", db.KV{K: "why", V: why}, db.KV{K: "pid", V: pv}))
-		m.Blocked.NoteCloseFailure(m.Q, agent)
-		return false, why
-	}
-	check(db.SetClosed(m.Q, agent, resume))
-	// RUNNING describes a session that exists. Leaving the label on a closed one makes every screen say the opposite of what happened,
-	// and the daemon skips RUNNING agents when it decides what to close next.
-	if row := must(db.GetAgentState(m.Q, agent)); row != nil && row.State == states.Running {
-		check(db.SetAgentState(m.Q, agent, states.Idle, row.WakeAt.Int64, "session closed while idle"))
-	}
-	var sv any
-	if st.SessionID != "" {
-		sv = st.SessionID
-	}
-	must(db.AddEvent(m.Q, agent, "close", db.KV{K: "session", V: sv}, db.KV{K: "ctx_pct", V: st.CtxPct}))
-	m.Log("  %s: session closed (resume %s)", agent, orUnknown(st.SessionID))
-	if paneGone {
-		m.Log("  %s: its screen could not be read; terminal closed with the session", agent)
-		return true, agent + ": session ended, " + PaneMark
-	}
-	if o.KeepPane || m.Settings.CloseTimeoutS(agent) == settings.Never {
-		return true, agent + ": session closed, terminal kept"
-	}
-	return true, agent + ": session closed, " + m.closePane(agent, handle)
-}
-
-// EndSession is endSession for a handoff, which has already recorded the work and needs the session gone.
-func (m *Manager) EndSession(agent, resume string, st SessionStatus, keepPane, paneMayClose bool) (ok bool, why string, err error) {
-	defer catch(&err)
-	ok, why = m.endSession(agent, resume, st, CloseOpts{KeepPane: keepPane, PaneMayClose: paneMayClose})
-	return ok, why, nil
+	return ""
 }
 
 // LetGo closes a closed agent's terminal on the machine its last session ran on, as its workspace moves to another, so its next
@@ -901,7 +799,7 @@ func (m *Manager) ForgetConversation(agent string) (err error) {
 	return nil
 }
 
-// closePane closes the terminal a closed session left behind. The handle is dropped only once the host has closed the pane, and the
+// closePane closes the shell a session that ended by itself left behind. The handle is dropped only once the host has closed the pane, and the
 // worktree stays on the row, where the wake starts it again. A pane that stays is only a shell: the next wake types into it as before,
 // and the sweep drops the handle if it is gone anyway.
 func (m *Manager) closePane(agent, handle string) string {

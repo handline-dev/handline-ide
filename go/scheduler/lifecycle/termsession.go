@@ -1,12 +1,15 @@
 package lifecycle
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -90,10 +93,13 @@ func (m *Manager) tellSession(agent, op, text string) error {
 	return m.TermRun.Tell(agent, op, text)
 }
 
-// endTerminalByPane ends a terminal agent's session by closing its pane: the relaunch opens a new terminal, so the old one must not stay.
-// The end is proved by the session's pid, which the pane close alone does not show; a session still running after EndWaitS is reported
-// and never relaunched over. The pane is gone by then, so the row no longer names it; SettleOrphanedClose records the close once the pid is gone.
-func (m *Manager) endTerminalByPane(agent, resume string, st SessionStatus) (bool, string) {
+// endSession is the one way a session is ended: its terminal is closed with it, and the next start opens a new one in the same worktree.
+// Whether it may end is the caller's (endHeld for a close). The end is proved by the session's pid, which the terminal's close alone does
+// not show, and on a runner, whose processes are not seen from here, by the runner's word that it closed the terminal. A session still
+// running after EndWaitS is reported and never relaunched over. The terminal is gone by then, so the row no longer names it;
+// SettleOrphanedClose records the close once the pid is gone. resume is the session the next start resumes, "" for none; restart is the
+// restart this end is for, nil for none, kept until the session is gone.
+func (m *Manager) endSession(agent, resume string, st SessionStatus, restart *owedRestart) (bool, string) {
 	fail := func(why string, pid int) (bool, string) {
 		var pv any
 		if pid != 0 {
@@ -102,23 +108,45 @@ func (m *Manager) endTerminalByPane(agent, resume string, st SessionStatus) (boo
 		must(db.AddEvent(m.Q, agent, "close_failed", db.KV{K: "why", V: why}, db.KV{K: "pid", V: pv}))
 		return false, why
 	}
+	follows := ""
+	if restart != nil {
+		follows = "; it is started again once that session ends"
+	}
+	if m.stillEnding(agent) {
+		if restart != nil {
+			m.keepRestart(agent, restart)
+		}
+		return false, "its last session is still running past its closed terminal" + follows
+	}
 	pid, status := m.termSession(agent)
 	handle := must(db.Terminal(m.Q, agent))
+	_, _, onRunner := term.OnRunner(handle)
 	switch {
-	case status == "":
-		return false, "no session process; nothing to close"
-	case pid == 0:
-		return fail("its session file cannot be read, so the end could not be proved; not closing", 0)
 	case handle == "" || !m.Term.Available():
 		return false, "no terminal to close"
+	case status == "":
+		return false, "no session process; nothing to close"
+	case pid == 0 && !onRunner:
+		return fail("its session file cannot be read, so the end could not be proved; not closing", 0)
 	}
 	// Read before the close: once the pane is gone nothing says where the pid ran. A session outside this pane is not the one the close
 	// ends; the pane's own session goes with it.
 	stray := false
-	if holds, known := m.TermRun.PaneHolds(handle, pid); known && !holds {
-		stray = true
+	if pid != 0 {
+		holds, known := m.TermRun.PaneHolds(handle, pid)
+		stray = known && !holds
+	}
+	if pid != 0 && !stray {
+		// Kept from before the terminal goes: with it gone nothing else finds the session. SettleOrphanedClose looks at it every tick, so a
+		// daemon stopped here starts nothing over it.
+		check(db.SetMeta(m.Q, orphanResumeKey(agent), resume))
+		m.keepRestart(agent, restart)
+		check(db.SetCursor(m.Q, orphanKey(agent)+":start", m.TermRun.PidStart(pid)))
+		check(db.SetCursor(m.Q, orphanKey(agent)+":since", m.now()))
+		check(db.SetCursor(m.Q, orphanKey(agent), int64(pid)))
 	}
 	if ok, why := m.Term.CloseTerminal(handle); !ok {
+		clearOrphan(m, agent)
 		return fail("its terminal would not close: "+why, pid)
 	}
 	// The handle points at nothing now, whether or not the session ends with it.
@@ -135,29 +163,59 @@ func (m *Manager) endTerminalByPane(agent, resume string, st SessionStatus) (boo
 		m.recordClosed(agent, resume, st)
 		return true, agent + ": terminal closed; a second session is still running"
 	}
-	gone := m.TermRun.PidGone(pid)
+	gone := pid == 0 || m.TermRun.PidGone(pid)
 	for waited := 0; !gone && waited < supervisor.EndWaitS; waited += supervisor.EndPollS {
 		m.sleep(supervisor.EndPollS * time.Second)
 		gone = m.TermRun.PidGone(pid)
 	}
 	if !gone {
-		// The pid is kept: with the pane gone nothing else finds the session, and SettleOrphanedClose looks again every tick.
-		check(db.SetCursor(m.Q, orphanKey(agent), int64(pid)))
-		check(db.SetCursor(m.Q, orphanKey(agent)+":start", m.TermRun.PidStart(pid)))
-		check(db.SetCursor(m.Q, orphanKey(agent)+":since", m.now()))
-		return fail(fmt.Sprintf("its terminal was closed but the session is still running (pid %d) after %ds; not marked closed", pid, supervisor.EndWaitS), pid)
+		return fail(fmt.Sprintf("its terminal was closed but the session is still running (pid %d) after %ds; not marked closed", pid, supervisor.EndWaitS)+follows, pid)
 	}
-	clearOrphan(m, agent)
 	m.recordClosed(agent, resume, st)
+	clearOrphan(m, agent)
 	return true, agent + ": session ended, terminal closed"
 }
 
-// endForMove ends the session a move or a clear replaces, with no resume id, by closing its pane.
-func (m *Manager) endForMove(agent string, st SessionStatus) (bool, string) {
-	return m.endTerminalByPane(agent, "", st)
+func orphanKey(agent string) string { return "close_pending:" + agent }
+
+// orphanResumeKey is the meta row of the session the next start resumes once the one that outlived its terminal has ended.
+func orphanResumeKey(agent string) string { return orphanKey(agent) + ":resume" }
+
+// orphanRestartKey is the meta row of the restart (owedRestart) to owe once the session that outlived its terminal has ended.
+func orphanRestartKey(agent string) string { return orphanKey(agent) + ":restart" }
+
+// owedRestart is the restart a session is ended for: the payload of its restart_owed event.
+type owedRestart struct {
+	By       string   `json:"by"`
+	Fresh    bool     `json:"fresh"`
+	Cause    string   `json:"cause"`
+	Applying []string `json:"applying"`
 }
 
-func orphanKey(agent string) string { return "close_pending:" + agent }
+func (m *Manager) oweRestart(agent string, r *owedRestart) {
+	must(db.AddEvent(m.Q, agent, RestartOwedKind, db.KV{K: "by", V: r.By}, db.KV{K: "fresh", V: r.Fresh}, db.KV{K: "cause", V: r.Cause},
+		db.KV{K: "applying", V: r.Applying}))
+}
+
+// keepRestart is kept beside the session that is ending; nil keeps none.
+func (m *Manager) keepRestart(agent string, r *owedRestart) {
+	text := ""
+	if r != nil {
+		text = string(must(json.Marshal(r)))
+	}
+	check(db.SetMeta(m.Q, orphanRestartKey(agent), text))
+}
+
+// stillEnding is whether the agent's last session has not ended though its terminal is closed: nothing is started over it.
+func (m *Manager) stillEnding(agent string) bool {
+	return must(db.Cursor(m.Q, orphanKey(agent))) != 0
+}
+
+// StillEnding is stillEnding, for the callers outside.
+func (m *Manager) StillEnding(agent string) (yes bool, err error) {
+	defer catch(&err)
+	return m.stillEnding(agent), nil
+}
 
 // OrphanGiveUpS is how long a session that outlived its pane is waited for: past it the agent is reported as needing a person, and the
 // session is still never started over.
@@ -167,6 +225,8 @@ func clearOrphan(m *Manager, agent string) {
 	for _, k := range []string{orphanKey(agent), orphanKey(agent) + ":start", orphanKey(agent) + ":since", orphanKey(agent) + ":told"} {
 		check(db.ClearCursor(m.Q, k))
 	}
+	check(db.SetMeta(m.Q, orphanResumeKey(agent), ""))
+	check(db.SetMeta(m.Q, orphanRestartKey(agent), ""))
 }
 
 // orphanEnded is whether the session that outlived its pane is over: its pid is gone, or a process of that number started at another time
@@ -180,16 +240,30 @@ func (m *Manager) orphanEnded(agent string, pid int) bool {
 	return start != 0 && now != 0 && now != start
 }
 
-// SettleOrphanedClose records the close of a terminal session that outlived its pane once its pid is gone, so the wake that follows starts
-// a new one. True when it recorded the close. The pid is read from the database each tick: a restart loses nothing. A session still there
-// after OrphanGiveUpS is reported once as needing a person, and left alone.
+// SettleOrphanedClose records the close of a terminal session that outlived its pane once its pid is gone, with the session that close kept
+// to resume and the restart owed with it, so the wake that follows goes on as it would have. True when it recorded the close. The pid is
+// read from the database each tick: a restart loses nothing. A session still there after OrphanGiveUpS is reported once as needing a
+// person, and left alone.
 func (m *Manager) SettleOrphanedClose(agent string) bool {
-	pid := int(must(db.Cursor(m.Q, orphanKey(agent))))
-	if pid == 0 || m.TermRun == nil {
+	if m.TermRun == nil || !m.stillEnding(agent) {
 		return false
 	}
-	if row := must(db.GetAgentState(m.Q, agent)); row == nil || isClosed(row) {
+	release, mine := m.Typing.TakeTerminal(agent)
+	if !mine {
+		return false // the close itself still waits for it
+	}
+	defer release()
+	pid := int(must(db.Cursor(m.Q, orphanKey(agent)))) // under the lock: the close may have just recorded its own end
+	if pid == 0 {
+		return false
+	}
+	row := must(db.GetAgentState(m.Q, agent))
+	if row == nil {
 		clearOrphan(m, agent)
+		return false
+	}
+	if holds, known := m.TermRun.PaneHolds(row.Terminal.String, pid); row.Terminal.String != "" && known && holds && !m.orphanEnded(agent, pid) {
+		clearOrphan(m, agent) // the daemon stopped before it closed the terminal: the session goes on as it was
 		return false
 	}
 	if !m.orphanEnded(agent, pid) {
@@ -202,9 +276,20 @@ func (m *Manager) SettleOrphanedClose(agent string) bool {
 		}
 		return false
 	}
+	resume, _ := must2(db.Meta(m.Q, orphanResumeKey(agent)))
+	m.recordClosed(agent, resume, m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))) // again when the sweep marked it closed
+	if resume == "" {
+		m.afterFreshClose(agent)
+	}
+	if text, _ := must2(db.Meta(m.Q, orphanRestartKey(agent))); text != "" {
+		var restart owedRestart
+		check(json.Unmarshal([]byte(text), &restart))
+		if row.State == states.Stalled {
+			check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its stalled session was ended by a restart"))
+		}
+		m.oweRestart(agent, &restart) // after the close, which ends one owed before it
+	}
 	clearOrphan(m, agent)
-	m.recordClosed(agent, "", m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent)))
-	m.afterFreshClose(agent)
 	m.Log("  %s: the session that outlived its terminal has ended (pid %d)", agent, pid)
 	return true
 }

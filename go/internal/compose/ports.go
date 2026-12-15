@@ -17,7 +17,7 @@ import (
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
-// SupervisorPorts are the supervisor's ports for the terminal agents: the lifecycle, the transcript, the handoff and the terminal (its launch, its screen reads) are real; typing at a terminal session and the dialogs are not served. The caller
+// SupervisorPorts are the supervisor's ports for the terminal agents: the lifecycle, the transcript, the handoff and the terminal (its launch, its screen reads) are real; typing at a terminal session is not served. The caller
 // sets them on the Env, then calls SettlePeerSends with their Agents.
 func (p *Parts) SupervisorPorts(lc *Lifecycle) supervisor.Ports {
 	set := lc.Manager.Settings
@@ -25,7 +25,6 @@ func (p *Parts) SupervisorPorts(lc *Lifecycle) supervisor.Ports {
 		Agents:    p.agentsPort(),
 		Terminal:  termPort{lc.term},
 		Observer:  liveSessions{p: p},
-		Dialogs:   noDialogs{},
 		Waits:     waits{},
 		Idle:      idle{set},
 		Sessions:  sessions{p: p, ho: lc.Handoff},
@@ -44,11 +43,6 @@ func (o liveSessions) LiveSessions() (map[string]bool, bool) {
 	}
 	return out, true
 }
-
-type noDialogs struct{}
-
-func (noDialogs) PastDialog(db.Q, string, bool) (string, string) { return "", "" }
-func (noDialogs) DecisionAfterS() int64                          { return session.DecisionAfterS }
 
 // waits: no agent's permission prompt is held by this daemon, so none waits on one here.
 type waits struct{}

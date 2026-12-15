@@ -243,12 +243,8 @@ func DecliningKey(d *Dialog) (string, string) {
 	return "", "none of its options only declines"
 }
 
-const (
-	exitOverWorkTitle = "background work is running"
-	exitAndStopLabel  = "exit and stop tasks"
-	// Enter is the key name for a bare Enter, as the readers' pickers return it.
-	Enter = "enter"
-)
+// Enter is the key name for a bare Enter, as the readers' pickers return it.
+const Enter = "enter"
 
 // highlighted is the dialog's body line marked as the highlighted option, when exactly one is.
 func highlighted(d *Dialog) []string {
@@ -262,22 +258,6 @@ func highlighted(d *Dialog) []string {
 		return nil
 	}
 	return OptionLabelRE.FindStringSubmatch(marked[0])
-}
-
-// StoppingKey is Enter, when this is the exit dialog over background work and the highlighted option is the one that stops the
-// tasks and exits. The one place the daemon chooses to stop a session's work, so as narrow as the parse allows.
-func StoppingKey(d *Dialog) (string, string) {
-	if strings.ToLower(strings.TrimSpace(d.Title)) != exitOverWorkTitle {
-		return "", "it is not the exit dialog over background work"
-	}
-	if !strings.Contains(d.Footer, "Enter to confirm") {
-		return "", "its footer does not say Enter confirms"
-	}
-	m := highlighted(d)
-	if m == nil || NormLabel(m[2]) != exitAndStopLabel {
-		return "", "its highlighted option is not 'Exit and stop tasks'"
-	}
-	return Enter, ""
 }
 
 // highlightedNumber is the number of the one option marked as highlighted, or 0.

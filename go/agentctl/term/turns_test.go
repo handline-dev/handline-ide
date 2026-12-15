@@ -60,32 +60,6 @@ func TestAFooterShowingNothingRunningOutranksAStaleStopEntry(t *testing.T) {
 	}
 }
 
-func TestASettledSessionIsEndedUnlessItsConversationMovedToTheBackground(t *testing.T) {
-	// The screen shows a permission prompt, so a read refuses the close: only a settled turn gets past it.
-	h := &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return permissionPrompt }}
-	tm := hostTerm(h)
-	for _, turns := range []fakeTurns{{}, {idle: true, known: true}} {
-		tm.Turns = turns
-		if ok, why := tm.CloseSession("%1"); ok || len(h.respawn) != 0 {
-			t.Fatalf("%+v: ended under a modal: %q", turns, why)
-		}
-	}
-	tm.Turns = fakeTurns{idle: true, known: true, settled: true}
-	if ok, why := tm.CloseSession("%1"); !ok || len(h.respawn) != 1 {
-		t.Fatalf("a settled session was not ended: %q", why)
-	}
-	picker := []string{"Conversation moved to the background", rule, "│ > │", rule, "  enter to open"}
-	h = &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return picker }}
-	tm = hostTerm(h)
-	if b := tm.ScreenBlocker("%1"); b == nil || b.Kind != term.Backgrounded {
-		t.Fatalf("the fixture is not the picker: %+v", b)
-	}
-	tm.Turns = fakeTurns{idle: true, known: true, settled: true}
-	if ok, why := tm.CloseSession("%1"); ok || len(h.respawn) != 0 {
-		t.Fatalf("ended under the session picker: %q", why)
-	}
-}
-
 func TestTheHooksSayWhetherASessionIsThereBeforeTheScreenIsRead(t *testing.T) {
 	reads := 0
 	tm := newTerm(&fakeHost{screenAt: func(int) []string { reads++; return singleDefault }})

@@ -105,6 +105,15 @@ func (t *Tick) init() {
 	}
 }
 
+// sayOnce logs what holds key's restart back, once per reason: it comes round every tick.
+func (t *Tick) sayOnce(key, why string) {
+	t.init()
+	if t.saidClose[key] != why {
+		t.saidClose[key] = why
+		t.logf("%s", why)
+	}
+}
+
 // QueuedOrIdle writes QUEUED when something has not reached the agent yet, IDLE otherwise - and returns which. Shared by every writer of a
 // due wake_at, so QUEUED stays a claim about the queue everywhere.
 func QueuedOrIdle(q db.Q, agent, when string) (string, error) {

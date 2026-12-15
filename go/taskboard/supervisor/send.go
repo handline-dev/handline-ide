@@ -1,14 +1,10 @@
 package supervisor
 
 import (
-	"crypto/sha1"
-	"encoding/binary"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/delivery"
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 )
@@ -20,11 +16,8 @@ const (
 	SeenFreshS = 10
 	// DrawnFreshS is how long one screen read's answer holds.
 	DrawnFreshS = 5
-	// ExitDialogWaitS is how long after typing /exit to look for the dialog it may raise.
-	ExitDialogWaitS = 6
-	EndPollS        = 1
-	// DialogStall begins the detail of an agent stalled on a dialog Handline cannot get past.
-	DialogStall = "cannot get past a dialog"
+	// EndPollS is the pause between two looks at whether a session has ended, within EndWaitS.
+	EndPollS = 1
 )
 
 // TableListsSession is what the process table says: yes if it lists a session for the agent, no if not; known false when it could not be read.
@@ -57,7 +50,7 @@ func (e *Env) screenDrawsSession(agent string) bool {
 		return hit.yes
 	}
 	handle := must(db.Terminal(e.DB, agent))
-	answer := handle != "" && e.Terminal.Available() && e.SessionStillDrawn(handle, false)
+	answer := handle != "" && e.Terminal.Available() && e.SessionStillDrawn(handle)
 	e.mu.Lock()
 	e.drawn[agent] = drawnAt{e.nowT(), answer}
 	e.mu.Unlock()
@@ -73,43 +66,13 @@ func (e *Env) sessionPresent(agent string) bool {
 	return e.screenDrawsSession(agent)
 }
 
-// WaitSessionGone is whether the agent's session is out of a fresh reading of the process table, within EndWaitS. An unreadable table is a no.
-func (e *Env) WaitSessionGone(agent string) bool {
-	deadline := e.nowT().Add(EndWaitS * time.Second)
-	for {
-		sessions, ok := e.Observer.LiveSessions()
-		if ok && !sessions[agent] {
-			e.mu.Lock()
-			delete(e.seen, agent)
-			e.mu.Unlock()
-			return true
-		}
-		if !e.nowT().Before(deadline) {
-			return false
-		}
-		e.sleep(EndPollS * time.Second)
-	}
-}
-
-// SessionStillDrawn is whether an agent's session is still drawn on this terminal's screen; with wait the screen is given EndWaitS to
-// clear. A screen that cannot be read is not a yes.
-func (e *Env) SessionStillDrawn(handle string, wait bool) bool {
+// SessionStillDrawn is whether an agent's session is still drawn on this terminal's screen. A screen that cannot be read is not a yes.
+func (e *Env) SessionStillDrawn(handle string) bool {
 	if handle == "" {
 		return false
 	}
-	deadline := e.nowT()
-	if wait {
-		deadline = deadline.Add(EndWaitS * time.Second)
-	}
-	for {
-		if session, known := e.Terminal.SessionOnScreen(handle); !session || !known {
-			return false
-		}
-		if !e.nowT().Before(deadline) {
-			return true
-		}
-		e.sleep(EndPollS * time.Second)
-	}
+	session, known := e.Terminal.SessionOnScreen(handle)
+	return session && known
 }
 
 // WaitForSession is whether the launch typed started a session, within timeoutS. With a prompt file, the session counts only once that
@@ -129,40 +92,6 @@ func (e *Env) WaitForSession(agent string, timeoutS int, prompt string) bool {
 }
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
-
-// pastDialog gets past a dialog before typing an exit or a clear: "" when nothing stands in the way, else why. While a reason stands,
-// when the dialog first proved unpassable is kept by its title.
-func (e *Env) pastDialog(q db.Q, agent string, onlyLimit bool) string {
-	why, title := e.Dialogs.PastDialog(q, agent, onlyLimit)
-	sinceKey, titleKey := "dialog_since:"+agent, "dialog_title:"+agent
-	if why == "" {
-		check(db.ClearCursor(q, sinceKey))
-		check(db.ClearCursor(q, titleKey))
-		return ""
-	}
-	// A dialog whose title did not parse is never the same as the last: its clock restarts, which errs toward not stalling.
-	var mark int64
-	if title != "" {
-		sum := sha1.Sum([]byte(title))
-		mark = int64(binary.BigEndian.Uint32(sum[:4]))
-	}
-	if mark == 0 || must(db.Cursor(q, titleKey)) != mark || must(db.Cursor(q, sinceKey)) == 0 {
-		check(db.SetCursor(q, titleKey, mark))
-		check(db.SetCursor(q, sinceKey, e.now()))
-	}
-	return why
-}
-
-// stalledOnDialog: a dialog Handline cannot get past, standing as long as a block takes to be raised with the founder, stops the agent.
-func (e *Env) stalledOnDialog(q db.Q, agent, why string) bool {
-	since := must(db.Cursor(q, "dialog_since:"+agent))
-	if since == 0 || e.now()-since < e.Dialogs.DecisionAfterS() {
-		return false
-	}
-	check(db.SetStalled(q, agent, string(verdict.StuckSendDialog), DialogStall+": "+why, map[string]string{"why": strings.TrimRight(strings.TrimSpace(why), ".")}))
-	e.log("  %s: STALLED - %s: %s", agent, DialogStall, why)
-	return true
-}
 
 // clearOwed is when the agent was told its clear is coming, 0 when none is owed.
 func (e *Env) clearOwed(q db.Q, agent string) int64 { return must(db.Cursor(q, "clear_owed:"+agent)) }

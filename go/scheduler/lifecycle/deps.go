@@ -41,13 +41,10 @@ type Delivery interface {
 	EffectiveHead(q db.Q, agent string) (*db.Request, error)
 	ForgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) (*supervisor.Forgotten, error)
 	SessionChanged(q db.Q, agent string) (bool, error)
-	SessionStillDrawn(handle string, wait bool) bool
-	WaitSessionGone(agent string) bool
+	SessionStillDrawn(handle string) bool
 	WaitForSession(agent string, timeoutS int, promptFile string) bool
 	WaitingPrompt(q db.Q, agent string) (text string, owed supervisor.Owed, ok bool, err error)
 	EnforceEdges(q db.Q, agent string) (bool, error)
-	SessionPresent(agent string) (bool, error)
-	PastDialog(q db.Q, agent string) (string, error) // gets past a dialog on screen: "", else why not
 }
 
 // HandoffPort is the handoff record, the handoff note and the prompt cache's clock as the lifecycle uses them.
@@ -79,7 +76,7 @@ type HandoffPort interface {
 	Archive(q db.Q, agent, text string) error
 }
 
-// Terminal is the terminal host as the lifecycle uses it: its screen reads, closing a session or its pane, and relaunching.
+// Terminal is the terminal host as the lifecycle uses it: its screen reads, closing a terminal with its session, and relaunching.
 type Terminal interface {
 	Available() bool
 	WaitIdle(handle string) bool
@@ -88,19 +85,12 @@ type Terminal interface {
 	BackgroundWork(handle string) (running string, known bool)
 	TrustPromptShowing(handle string) bool
 	TrustPromptFolder(handle string) string
-	CloseSession(handle string) (bool, string)  // types /exit
-	CloseTerminal(handle string) (bool, string) // closes the pane
+	// DialogUp is the dialog at handle that waits on a person, of kind Unreadable when the screen cannot be read.
+	DialogUp(handle string) *term.Blocker
+	CloseTerminal(handle string) (bool, string)
 	Relaunch(handle, cmd string, started func() bool) (bool, string)
 	// DriverScope holds one driver lookup for the calls made inside it; the returned func ends it.
 	DriverScope() func()
-}
-
-// Blocked is what the lifecycle does about a session a dialog or a failed close holds up.
-type Blocked interface {
-	NoteCloseFailure(q db.Q, agent string)
-	// PastDialog gets past a dialog on screen; ok is whether it went.
-	PastDialog(q db.Q, agent string) (ok bool, why string)
-	StopWorkAndExit(q db.Q, agent string) bool
 }
 
 // Launch is what a wake launches and where it can.
@@ -202,7 +192,6 @@ type Manager struct {
 	Delivery Delivery
 	Handoff  HandoffPort
 	Term     Terminal
-	Blocked  Blocked
 	Launch   Launch
 	Spawn    Spawner
 	// Runners is the runner Macs a closed agent's terminal may be on; nil is none.
@@ -232,6 +221,9 @@ type Manager struct {
 	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, "" when it does not
 	// (loadgate); nil holds nothing.
 	LoadHeld func(agent string) string
+	// CannotStart is why agent's machine can start no session of its now, whatever its load (it is set to Off, its workspace is moving):
+	// a restart does not end the one that runs. "" when it can; nil holds nothing.
+	CannotStart func(agent string) string
 	// PassLoad lets agent's next session past its machine's CPU limit (loadgate.Gate.Pass), so the launch keeps a start's choice to go
 	// past it: a person's message is marked delivered before its terminal opens, and the machine asked then sees none waiting; nil passes
 	// nothing.

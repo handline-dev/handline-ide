@@ -26,13 +26,6 @@ type Observer interface {
 	LiveSessions() (sessions map[string]bool, ok bool)
 }
 
-// Dialogs is getting past a dialog, and how long one stands before the founder is told.
-type Dialogs interface {
-	// PastDialog gets past a dialog standing before a type at the agent: "" when nothing stands in the way, else why and the dialog's title.
-	PastDialog(q db.Q, agent string, onlyLimit bool) (why, title string)
-	DecisionAfterS() int64 // how long a dialog stands before the founder is told
-}
-
 // Waits is whether the agent's screen is on a permission prompt, and whether its last turn ended on the limit.
 type Waits interface {
 	WaitingOnPrompt(q db.Q, row *db.AgentState) bool
@@ -106,7 +99,6 @@ type Ports struct {
 	Agents    Agents // optional: nil is all-terminal
 	Terminal  Terminal
 	Observer  Observer
-	Dialogs   Dialogs
 	Waits     Waits
 	Idle      Idle
 	Sessions  Sessions
@@ -119,6 +111,6 @@ type Ports struct {
 // Wired says every port has its owner: only then can a write's telling run, since a missing port is a nil call. A daemon that serves the
 // writes before the ports land makes them and leaves the telling to the tick.
 func (p Ports) Wired() bool {
-	return p.Terminal != nil && p.Observer != nil && p.Dialogs != nil && p.Waits != nil && p.Idle != nil && p.Sessions != nil &&
+	return p.Terminal != nil && p.Observer != nil && p.Waits != nil && p.Idle != nil && p.Sessions != nil &&
 		p.Lifecycle != nil && p.Evaluate != nil && p.Stuck != nil
 }

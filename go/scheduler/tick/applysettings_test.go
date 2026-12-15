@@ -227,6 +227,29 @@ func TestAChangedSettingWaitsForAnIdleMomentAndAnOpenRunnableSession(t *testing.
 	}
 }
 
+// The agent's machine could start no new session: the change waits without its note being asked, and the log says so once.
+func TestAChangedSettingWaitsWhileItsMachineCanStartNoSession(t *testing.T) {
+	tk, w, a := settled(t)
+	byPerson(t, tk)
+	w.cannotStart = "Mac mini is set to Off"
+	check(a.Sweep(tk, 10_000))
+	check(a.Sweep(tk, 10_030))
+	said := 0
+	for _, l := range w.logs {
+		if strings.Contains(l, "not applied yet - Mac mini is set to Off") {
+			said++
+		}
+	}
+	if said != 1 || w.did("restart") {
+		t.Fatalf("said %d times: %v %v", said, w.logs, w.calls)
+	}
+	w.cannotStart, w.restartOK = "", true
+	check(a.Sweep(tk, 10_060))
+	if !w.did("restart") {
+		t.Fatal("not applied once its machine could")
+	}
+}
+
 func TestARestartThatDidNotHappenIsLoggedAndTriedAgainNextTick(t *testing.T) {
 	tk, w, a := settled(t)
 	byPerson(t, tk)

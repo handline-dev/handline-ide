@@ -72,11 +72,6 @@ type fakeObserver struct{ sessions map[string]bool }
 
 func (o fakeObserver) LiveSessions() (map[string]bool, bool) { return o.sessions, true }
 
-type fakeDialogs struct{}
-
-func (fakeDialogs) PastDialog(db.Q, string, bool) (string, string) { return "", "" }
-func (fakeDialogs) DecisionAfterS() int64                          { return 600 }
-
 type fakeWaits struct{ limit map[string]bool }
 
 func (fakeWaits) WaitingOnPrompt(db.Q, *db.AgentState) bool { return false }
@@ -174,7 +169,7 @@ func newRig(t *testing.T) *rig {
 		return row != nil && row.State == states.Running
 	}
 	r.Env.Log = func(f string, a ...any) { r.logs = append(r.logs, r.named(fmt.Sprintf(f, a...))) }
-	r.Ports = Ports{Agents: &sessionAgents{r: r, live: map[string]bool{}}, Terminal: r.term, Observer: fakeObserver{map[string]bool{keyOf(t, home, "alice"): true, keyOf(t, home, "bob"): true}}, Dialogs: fakeDialogs{}, Waits: fakeWaits{limit: map[string]bool{}},
+	r.Ports = Ports{Agents: &sessionAgents{r: r, live: map[string]bool{}}, Terminal: r.term, Observer: fakeObserver{map[string]bool{keyOf(t, home, "alice"): true, keyOf(t, home, "bob"): true}}, Waits: fakeWaits{limit: map[string]bool{}},
 		Idle: fakeIdle{}, Sessions: r.sessions, Lifecycle: r.life, Evaluate: r.eval, Stuck: fakeStuck{}}
 	return r
 }
