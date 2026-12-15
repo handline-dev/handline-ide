@@ -745,9 +745,10 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 		}
 		return view(h.TriggerKind.String, "writing", since), nil
 	}
+	// A close during the wait keeps its mark, for the wake to start fresh by: nobody writes in a closed session.
 	if kind, since, ok, err := db.NoteWaitKept(e.Q, agent, now); err != nil {
 		return nil, err
-	} else if ok {
+	} else if ok && (row == nil || row.ClosedAt.Int64 == 0) {
 		return view(kind, "writing", since), nil
 	}
 	if v, err := e.restartView(agent, row, now); err != nil {
