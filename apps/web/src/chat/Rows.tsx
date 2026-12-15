@@ -6,16 +6,18 @@ import {
   drawsNothing,
   dropFirstSession,
   noMessageYet,
+  keepRecordNames,
   onePerTask,
+  placesOf,
   taskRuns,
   type ChatSource,
   type TaskEvent,
 } from '@handline/app-core/chat';
 import { foldBash, joinRuns, mergeRestarts, foldTurns } from '@handline/app-core/shared';
-import { useAgentDetail, useNameOf, useProposals, useTasks } from '@handline/app-data';
+import { useAgentDetail, useNameOf, useProposals, useTasksById } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { moveNoteAfter } from '#src/chat/agent/AccountSwitch.tsx';
 import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
@@ -29,9 +31,13 @@ import { fade } from '#src/motion.ts';
 const NO_EVENTS: TaskEvent[] = [];
 const NO_RUNS: Proposal[] = [];
 
+/** Where each agent's chat last drew its rows: the line a reader left (keptScroll) is there under the same name when they are back. */
+const keptPlaces = new Map<string, ReturnType<typeof placesOf>>();
+
 /** The lines of `agent`'s chat as it draws them: each task once, as a row where it first came up. `live`: the task changes heard since
- * the chat opened, which the live stream adds at its end. */
-export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[] = NO_EVENTS) {
+ * the chat opened, which the live stream adds at its end. `keepPlaces`: the rows stand where they last stood when the chat opens again. */
+export function useChatRows(source: ChatSource, agent: string, opts: { live?: TaskEvent[]; keepPlaces?: boolean } = {}) {
+  const live = opts.live ?? NO_EVENTS;
   const nameOf = useNameOf();
   const me = useMe();
   // The lines the daemon lists for this chat, drawn by its own rules (mine): no tool lines; what the agent says to other agents shows as quiet lines.
@@ -41,13 +47,15 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const view = chatView(source, agent, { asked: runs, steps: true });
   const { entries, bash } = foldBash(dropFirstSession(view.entries, { older: view.older }));
   const turns = foldTurns(asksAsSteps(entries, me));
-  const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf, live }));
+  // What is drawn keeps its place as older pages land above it.
+  const [places, setPlaces] = useState(() => (opts.keepPlaces ? keptPlaces.get(agent) : undefined));
+  const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf, live }), places);
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
   const inside = (r: (typeof tasked)[number]) =>
     !('events' in r) && r.kind === 'item' && !!r.item.session?.resumed && r.item.session.cause !== 'move';
   // A compaction stands as its own line, so it is never merged into a restart taken into a run of steps.
   const merge = (a: (typeof tasked)[number], b: (typeof tasked)[number]) => (inside(a) && !inside(b) ? null : mergeRestarts(a, b));
-  const joined = joinRuns({ rows: tasked, quiet, inside, merge });
+  const joined = keepRecordNames(joinRuns({ rows: tasked, quiet, inside, merge }), places);
   const isRecord = (r: (typeof joined)[number]) => !('events' in r) && r.kind === 'record';
   const hold = holdTopRecord(joined, {
     older: view.older,
@@ -60,11 +68,16 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   if (!hold.held && !shown && joined.some(isRecord)) setShownFor(agent);
   const held = hold.held && !shown;
   const rows = held ? hold.rows : joined;
-  // Every card's tasks in one read, so the cards draw with their state at once; an older page keeps the last answer while it reads.
+  const now = placesOf(rows, places);
+  if (now !== places) setPlaces(now);
+  useEffect(() => {
+    if (opts.keepPlaces) keptPlaces.set(agent, now);
+  }, [agent, now, opts.keepPlaces]);
+  // Every card's tasks read together, so the cards draw with their state at once; an older page reads only the tasks it brings.
   const taskIds = [...new Set(rows.flatMap((r) => ('events' in r ? r.events.map((e) => Number(e.id.slice(1))) : [])))].sort(
     (a, b) => a - b,
   );
-  const tasksRead = useTasks({ ids: taskIds }, { enabled: taskIds.length > 0, keepRows: true });
+  const tasks = useTasksById(taskIds);
   return {
     entries,
     /** What each ! line ran and printed, by its message. */
@@ -74,9 +87,9 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     opening: !view.older && noMessageYet(entries),
     /** The top record is held back until the line above it is read: a skeleton stands in for it. */
     held,
-    tasks: tasksRead.data?.items ?? null,
-    /** The cards' tasks were read once, failed, or there are none: only the first read hides the chat; a later one keeps the last answer. */
-    cardsReady: taskIds.length === 0 || !!tasksRead.data || tasksRead.isError,
+    tasks: tasks.items,
+    /** Every card's task is read, or its read failed. */
+    cardsReady: tasks.ready,
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),
     me,
@@ -116,6 +129,7 @@ export function ChatRows({
           <motion.div
             key={r.id}
             data-id={r.key}
+            data-top={r.events[0]?.key}
             initial={i <= known ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={fade}

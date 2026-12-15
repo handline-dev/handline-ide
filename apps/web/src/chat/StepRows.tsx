@@ -63,10 +63,15 @@ function Folded({
   const liveGroup = !!live && !!last && folds(last[0]) && !last.every((i) => i.kind === 'reply');
   return [
     ...parts.map((p) =>
-      p.every((i) => i.kind === 'reply') ? null : folds(p[0]) ? (
-        <StepGroup key={p[0].id} items={p} rows={rowList(p, under, extra)} live={p === last ? live : undefined} />
-      ) : (
-        <Rows key={p[0].id} items={p} under={under} extra={extra} />
+      p.every((i) => i.kind === 'reply') ? null : (
+        // Its first and last step, so the reader's line is found again as the group gains steps (useChatScroll).
+        <div key={p[0].id} data-id={`step:${p[0].id}`} data-last-step={p.at(-1)!.id} className="flex min-w-0 flex-col gap-3 empty:hidden">
+          {folds(p[0]) ? (
+            <StepGroup items={p} rows={rowList(p, under, extra)} live={p === last ? live : undefined} />
+          ) : (
+            <Rows items={p} under={under} extra={extra} />
+          )}
+        </div>
       ),
     ),
     live && !liveGroup && <LiveLine key="live" words="Working" minutes={live} />,

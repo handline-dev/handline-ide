@@ -7,6 +7,7 @@ export * from '#src/step.ts';
 export * from '#src/errors.ts';
 export * from '#src/provider.ts';
 export * from '#src/read.ts';
+export { useTasksById } from '#src/tasks-by-id.ts';
 export * from '#src/reads.ts';
 export * from '#src/send-ops.ts';
 export * from '#src/verbs.ts';

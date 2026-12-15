@@ -216,7 +216,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
   // Each task once, as a row where it first came up, changed in place by what comes later.
   const activity = useTaskActivity(agent);
-  const lines = useChatRows(chat, agent, activity);
+  const lines = useChatRows(chat, agent, { live: activity, keepPlaces: true });
   const { entries, rows } = lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const heldOff = view?.held_on != null && view.held_on.silent_since !== null;
@@ -237,7 +237,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const fade = useScrollFade(stream);
   // Enters at the bottom, follows new lines while there, and keeps a reader above it on their line when
   // older pages or images land (the legacy chat's scroll, shared logic in app-core).
-  const shown = useFilled({ agent, chat, stream, content });
+  const shown = useFilled({ agent, chat, stream, content, drawn: lines.cardsReady });
   const scroll = useChatScroll({ stream, content, ready: shown, agent, reading: chat.holdPlace });
   useImperativeHandle(ref, () => ({ sent: scroll.sent }), [scroll.sent]);
   // Lines added at the end (not an older page landing at the top): counted from the last line known.
@@ -304,7 +304,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
             {/* What sits under the rows waits for them too, so the chat appears in one frame. */}
-            {!lines.cardsReady ? (
+            {!lines.cardsReady && !shown ? (
               <ChatSkeleton />
             ) : (
               <>
@@ -353,23 +353,26 @@ function useFilled({
   chat,
   stream,
   content,
+  drawn,
 }: {
   agent: string;
   chat: { hasOlder: boolean; loadingOlder: boolean; olderFailed: boolean; loadOlder: () => void };
   stream: RefObject<HTMLDivElement | null>;
   content: RefObject<HTMLDivElement | null>;
+  /** The rows are in the page, so their height can be judged: until then no older page is asked. */
+  drawn: boolean;
 }): boolean {
   const filled = useSyncExternalStore(hearFilled, () => filledChats.has(agent));
   // Each render of new rows measures again: the chat object is new whenever its lines are.
   useLayoutEffect(() => {
     const box = stream.current;
-    if (filled || !box) return;
+    if (filled || !box || !drawn) return;
     const first = content.current?.querySelector('[data-id]');
     const full = !!first && first.getBoundingClientRect().top <= box.getBoundingClientRect().top;
     // A failed older page shows what is there rather than asking again and again.
     if (!chat.hasOlder || full || chat.olderFailed) markFilled(agent);
     else if (!chat.loadingOlder) chat.loadOlder();
-  }, [agent, filled, chat, stream, content]);
+  }, [agent, filled, chat, stream, content, drawn]);
   return filled;
 }
 
