@@ -122,9 +122,9 @@ func TestTheBoardWritesNothingToTheFounder(t *testing.T) {
 	r.must(db.AddBlock(r.DB, waiting, child))
 	_, err := r.DB.Exec("UPDATE tasks SET parent_task = ? WHERE id = ?", waiting, child)
 	r.must(err)
-	_, err = db.DiscardTask(r.DB, child, r.k((r.k("alice"))), "not needed")
+	err = r.discard(child, r.k((r.k("alice"))))
 	r.must(err)
-	_, err = db.DiscardTask(r.DB, blocker, r.k((r.k("alice"))), "not needed")
+	err = r.discard(blocker, r.k((r.k("alice"))))
 	r.must(err)
 	if _, err := r.ReleaseEndedBlockers(); err != nil {
 		t.Fatal(err)

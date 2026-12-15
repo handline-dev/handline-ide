@@ -76,7 +76,9 @@ func newTermMoveRig(t *testing.T) *termMoveRig {
 	l := &moveLaunch{dest: "beta"}
 	m.Term, m.TermRun, m.Spawn, m.Launch = pane, run, sp, l
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetResumeSession(m.Q, "a", "sess-1")
+	if _, err := m.Q.Exec("UPDATE agent_state SET resume_session = 'sess-1' WHERE agent = 'a'"); err != nil {
+		t.Fatal(err)
+	}
 	g := newMoveRigOn(m, l)
 	return &termMoveRig{moveRig: g, run: run, pane: pane, sp: sp, d: d}
 }

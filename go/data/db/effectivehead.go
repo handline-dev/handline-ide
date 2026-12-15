@@ -154,8 +154,7 @@ func EffectiveTaskHead(q Q, agent string) (*Request, error) {
 	return firstUnblocked(q, agent, func(r *Request) bool { return r.Kind.String == "task" })
 }
 
-// firstUnblocked is the first queued request keep takes whose task is not blocked; as firstOf, one whose edge is unchecked stops the
-// walk.
+// firstUnblocked is the first queued request keep takes whose task is not blocked.
 func firstUnblocked(q Q, agent string, keep func(*Request) bool) (*Request, error) {
 	rows, err := QueuedFor(q, agent)
 	if err != nil {
@@ -164,9 +163,6 @@ func firstUnblocked(q Q, agent string, keep func(*Request) bool) (*Request, erro
 	for _, r := range rows {
 		if !keep(r) {
 			continue
-		}
-		if r.EdgeOK.Int64 == 0 {
-			return nil, nil
 		}
 		if blocked, err := HeadTaskBlocked(q, agent, r); err != nil || !blocked {
 			return r, err

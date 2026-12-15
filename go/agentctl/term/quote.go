@@ -2,8 +2,6 @@ package term
 
 import (
 	"fmt"
-	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -37,21 +35,3 @@ func Quote(s string) string {
 	b.WriteString(q)
 	return b.String()
 }
-
-func quoteList(keys []string) string {
-	parts := make([]string, len(keys))
-	for i, k := range keys {
-		parts[i] = Quote(k)
-	}
-	return "[" + strings.Join(parts, ", ") + "]"
-}
-
-func intList(xs []int) string {
-	parts := make([]string, len(xs))
-	for i, x := range xs {
-		parts[i] = strconv.Itoa(x)
-	}
-	return "[" + strings.Join(parts, ", ") + "]"
-}
-
-func sortInts(xs []int) { sort.Ints(xs) }

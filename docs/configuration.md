@@ -116,7 +116,7 @@ A phone gets these while the master is signed in at the account server, sealed s
 
 ## Review
 
-With `review_flow` on, a finished task that serves the founder is Ready for their look.
+A finished task that serves the founder is Ready for their look.
 
 A finish handed to the land_by agent whose change has screen work waits for an OK,
 whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and

@@ -35,16 +35,18 @@ func TestAReadSentBehindAWriteThatMayWakeASessionIsAnsweredFirst(t *testing.T) {
 		"proposal.withdraw"} {
 		t.Run(name, func(t *testing.T) {
 			s := d.newServer("local")
-			if !s.Has(name) {
-				t.Fatal("not served")
-			}
 			release := make(chan struct{})
+			served := false
 			s.Wrap(name, func(func(*rpc.Conn, map[string]any) (any, error)) func(*rpc.Conn, map[string]any) (any, error) {
+				served = true
 				return func(*rpc.Conn, map[string]any) (any, error) {
 					<-release
 					return map[string]any{}, nil
 				}
 			})
+			if !served {
+				t.Fatal("not served")
+			}
 			cl, sv := net.Pipe()
 			done := make(chan struct{})
 			go func() { s.Serve(rpc.NewLineTransport(sv), 0); sv.Close(); close(done) }()

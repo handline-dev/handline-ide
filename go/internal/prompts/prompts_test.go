@@ -33,11 +33,11 @@ func TestMain(m *testing.M) {
 
 func openPrompt(t *testing.T, e *Env, agent string) map[string]any {
 	t.Helper()
-	p, err := (&reads.Env{DB: e.DB, Home: e.Home, Started: time.Now()}).OpenPrompt(agent)
+	got, err := (&reads.Env{DB: e.DB, Home: e.Home, Started: time.Now()}).AgentDetailExtra(agent, func(s string) string { return s })
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(p)
+	b, _ := json.Marshal(got["prompt"])
 	var m map[string]any
 	json.Unmarshal(b, &m)
 	return m

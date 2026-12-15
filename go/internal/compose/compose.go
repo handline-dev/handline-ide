@@ -84,9 +84,9 @@ type Parts struct {
 	healer   *heal.Healer                  // the tick's, once Tick has built it
 	view     atomic.Pointer[agentview.Env] // the tick's too; a move reached over RPC may ask for it first
 	awake    *keepawake.Holder
-	plans    []*subscriptions.Env // each tick's subscriptions pass, whose plan question runs off it
-	polls    []*usagepoll.Poller  // each tick's usage read, which runs off it
-	acts     *tick.Acts           // agents the tick loop supervises at once between ticks (ActNow)
+	plans    []*subscriptions.Env                     // each tick's subscriptions pass, whose plan question runs off it
+	polls    []*usagepoll.Poller                      // each tick's usage read, which runs off it
+	acts     *tick.Acts                               // agents the tick loop supervises at once between ticks (ActNow)
 	held     atomic.Pointer[proposalwrites.HeldPorts] // the tick's session calls for a held roster change, once Tick has built them
 	seats    sync.WaitGroup                           // the views RefreshSeatsOn is storing
 	movers   sync.Once
@@ -110,13 +110,6 @@ func (p *Parts) Wait() {
 	}
 	for _, u := range p.polls {
 		u.Wait()
-	}
-}
-
-// WaitForPlanAsks returns once the plan questions the ticks started have ended (tests: one may run for as long as the vendor's CLI).
-func (p *Parts) WaitForPlanAsks() {
-	for _, s := range p.plans {
-		s.WaitForPlanAsk()
 	}
 }
 
@@ -170,7 +163,9 @@ func (p *Parts) RefreshSeatsOn(account string) {
 
 // HoldAwake takes the sleep lock at the daemon's start, before the first tick: an agent may be mid-turn, so working holds too until
 // the tick knows.
-func (p *Parts) HoldAwake() { p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(p.home)), keepawake.AgentWorking) }
+func (p *Parts) HoldAwake() {
+	p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(p.home)), keepawake.AgentWorking)
+}
 
 // ReleaseAwake lets the lock HoldAwake took go: the daemon runs no tick.
 func (p *Parts) ReleaseAwake() { p.awake.Sync(keepawake.Off, keepawake.NoneWorking) }

@@ -42,21 +42,21 @@ const heldDelivery = "(requests.state = 'landed' AND requests.kind = 'task' AND 
 type Request struct {
 	ID, TS, ChainDepth                                int64
 	Requester, Target, Body, State, Ref               string
-	Files, Kind, ChainID, TypedSess, Quote            sql.NullString
+	Kind, ChainID, TypedSess, Quote                   sql.NullString
 	ParentID, DeliveredAt, TypedAt, LandedAt, SendNow sql.NullInt64
-	Notice, ReadAt, StateAt, MootBy, EdgeOK           sql.NullInt64
+	Notice, ReadAt, StateAt, EdgeOK                   sql.NullInt64
 	QueueOrder                                        sql.NullFloat64
 
 	Reason sql.NullString
 }
 
-const requestCols = "id, ts, requester, target, body, files, kind, chain_depth, parent_id, chain_id, state, queue_order, " +
-	"delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, moot_by, edge_ok, ref, quote"
+const requestCols = "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, " +
+	"delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, quote"
 
 func (r *Request) dest() []any {
-	return []any{&r.ID, &r.TS, &r.Requester, &r.Target, &r.Body, &r.Files, &r.Kind, &r.ChainDepth, &r.ParentID,
+	return []any{&r.ID, &r.TS, &r.Requester, &r.Target, &r.Body, &r.Kind, &r.ChainDepth, &r.ParentID,
 		&r.ChainID, &r.State, &r.QueueOrder, &r.DeliveredAt, &r.TypedAt, &r.TypedSess, &r.LandedAt, &r.SendNow, &r.Notice, &r.ReadAt,
-		&r.StateAt, &r.MootBy, &r.EdgeOK, &r.Ref, &r.Quote}
+		&r.StateAt, &r.EdgeOK, &r.Ref, &r.Quote}
 }
 
 func requestRows(q Q, query string, args ...any) ([]*Request, error) {
@@ -116,14 +116,12 @@ func addReason(q Q, rid int64, text string) error {
 // NewRequest is what AddRequest takes; empty strings and zero pointers write NULL.
 type NewRequest struct {
 	Requester, Target, Body string
-	Files, Kind, ChainID    string
+	Kind, ChainID           string
 	ChainDepth              int64
 	ParentID                int64  // 0: none
 	State                   string // "": queued
 	Verdict                 string
 	Notice                  bool
-	// Comment makes it a notice that is a comment's tell (notice 2): its writer is told when it goes unread an hour (UnreadCommentsBefore).
-	Comment bool
 	// Asks makes it a notice that asks its target to act (notice 3): its digest is typed at an idle target's prompt too.
 	Asks bool
 }
@@ -131,9 +129,8 @@ type NewRequest struct {
 // NoticeAsks is the notice level of a notice that asks its target to act.
 const NoticeAsks = 3
 
-// AddRequest writes a request and answers its id. A notice, or a say to the founder, is born landed. The edge of a request written here is
-// checked (edge_ok 1): a request made inside an agent's session, which waits for the daemon's check, is written by the hl
-// command, not here.
+// AddRequest writes a request and answers its id. A notice, or a say to the founder, is born landed. Its edge_ok is 1: the writers
+// check who may ask whom.
 func AddRequest(q Q, n NewRequest) (int64, error) {
 	state := n.State
 	if state == "" {
@@ -142,8 +139,6 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	now := Now()
 	var landedAt, notice, parent any
 	switch {
-	case n.Comment:
-		notice = 2
 	case n.Asks:
 		notice = NoticeAsks
 	case n.Notice:
@@ -159,9 +154,9 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	if n.ParentID != 0 {
 		parent = n.ParentID
 	}
-	res, err := q.Exec("INSERT INTO requests(ts, requester, target, body, files, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
-		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-		now, n.Requester, n.Target, n.Body, nullStr(n.Files), nullStr(n.Kind), n.ChainDepth, parent, state,
+	res, err := q.Exec("INSERT INTO requests(ts, requester, target, body, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
+		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		now, n.Requester, n.Target, n.Body, nullStr(n.Kind), n.ChainDepth, parent, state,
 		nullStr(n.ChainID), 1, landedAt, now, notice)
 	if err != nil {
 		return 0, err
@@ -213,33 +208,6 @@ func ChainMembers(q Q, chainID string) ([]*Request, error) {
 		kindArgs([]any{chainID}, neverReachedTarget)...)
 }
 
-// LeftoverDeliveries is the queued task deliveries nothing can be done with (leftoverDelivery), oldest first.
-func LeftoverDeliveries(q Q) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE state = 'queued' AND "+leftoverDelivery+" ORDER BY id")
-}
-
-// SettleLeftoverDeliveries closes quietly every queued delivery whose tasks have all ended.
-func SettleLeftoverDeliveries(q Q) ([]int64, error) {
-	rows, err := requestRows(q, "SELECT "+requestCols+" FROM requests WHERE state = 'queued' AND kind = 'task' "+
-		"AND EXISTS (SELECT 1 FROM task_requests l0 WHERE l0.request_id = requests.id) "+
-		"AND NOT EXISTS (SELECT 1 FROM task_requests l JOIN tasks t ON t.id = l.task_id "+
-		"WHERE l.request_id = requests.id AND t.done_evidence IS NULL AND t.discarded_by IS NULL) ORDER BY id")
-	if err != nil {
-		return nil, err
-	}
-	var done []int64
-	for _, r := range rows {
-		ok, err := CloseIfQueued(q, r.ID, "done", "its task is no longer this agent's to do")
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			done = append(done, r.ID)
-		}
-	}
-	return done, nil
-}
-
 // QueuedFor is what the target has in line, by queue_order.
 func QueuedFor(q Q, target string) ([]*Request, error) {
 	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND (state = 'queued' OR "+heldDelivery+") AND NOT "+leftoverDelivery+" ORDER BY queue_order, id", target)
@@ -265,7 +233,7 @@ func firstOf(rows []*Request, err error, keep func(*Request) bool) (*Request, er
 			live = append(live, r)
 		}
 	}
-	if len(live) == 0 || live[0].EdgeOK.Int64 == 0 {
+	if len(live) == 0 {
 		return nil, nil
 	}
 	return live[0], nil
@@ -276,30 +244,6 @@ func firstOf(rows []*Request, err error, keep func(*Request) bool) (*Request, er
 func HeadOfQueue(q Q, target string, skip int64) (*Request, error) {
 	rows, err := QueuedFor(q, target)
 	return firstOf(rows, err, func(r *Request) bool { return r.Kind.String != "say" && r.ID != skip })
-}
-
-// TaskHead is the task delivery to tell next, when its edge has been checked.
-func TaskHead(q Q, target string, skip int64) (*Request, error) {
-	rows, err := QueuedFor(q, target)
-	return firstOf(rows, err, func(r *Request) bool { return r.Kind.String == "task" && r.ID != skip })
-}
-
-// HeadOfQueueOrMarked is HeadOfQueue, else the first request marked send-now for target, nil when there is neither.
-func HeadOfQueueOrMarked(q Q, target string) (*Request, error) {
-	if h, err := HeadOfQueue(q, target, 0); h != nil || err != nil {
-		return h, err
-	}
-	rows, err := SendNowPending(q, target)
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	return rows[0], nil
-}
-
-// ClearEdge marks request rid's edge checked (edge_ok 1).
-func ClearEdge(q Q, rid int64) error {
-	_, err := q.Exec("UPDATE requests SET edge_ok = 1 WHERE id = ?", rid)
-	return err
 }
 
 // PromoteToFront moves a queued request ahead of the other undelivered requests queued for its target, never ahead of one delivered.
@@ -327,14 +271,7 @@ func PromoteToFront(q Q, rid int64) error {
 // UnreachedCount is how much is still owed the agent because it has not reached it.
 func UnreachedCount(q Q, agent string) (int, error) {
 	u, err := UndeliveredFor(q, agent)
-	if err != nil {
-		return 0, err
-	}
-	p, err := ListPending(q, agent)
-	if err != nil {
-		return 0, err
-	}
-	return len(u) + len(p), nil
+	return len(u), err
 }
 
 // QueueDepth is how many requests target has in line (QueuedFor).
@@ -411,11 +348,6 @@ func AgentsWithNotices(q Q) ([]NoticeWaiting, error) {
 		out = append(out, n)
 	}
 	return out, rows.Err()
-}
-
-// UnreadCommentsBefore is every comment's tell that landed at or before `before` and has been neither shown nor read, oldest first.
-func UnreadCommentsBefore(q Q, before int64) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE "+Held("")+" AND state = 'landed' AND landed_at <= ? ORDER BY id", before)
 }
 
 // MarkNoticesDigested marks these landed notices delivered, once.
@@ -634,11 +566,6 @@ func FounderPending(q Q, target string) ([]*Request, error) {
 		" AND state = 'queued' AND delivered_at IS NULL ORDER BY queue_order, id", target)
 }
 
-// followupsPending is the requests to target that reply in the thread of its open head.
-func followupsPending(q Q, target string, head int64) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND state = 'queued' AND parent_id = ? AND delivered_at IS NULL ORDER BY queue_order, id", target, head)
-}
-
 // RetireIfUndelivered moves a still-queued, undelivered request to a terminal state, atomically.
 func RetireIfUndelivered(q Q, rid int64, state, verdict string) (bool, error) {
 	return closeWhere(q, rid, state, verdict, " AND delivered_at IS NULL")
@@ -691,10 +618,10 @@ func RequestHasEvent(q Q, kind string, rid int64) (bool, error) {
 }
 
 // StandingDenial is the id of an identical ask already refused inside the window, 0 for none.
-func StandingDenial(q Q, requester, target, body, files string, since int64) (int64, error) {
+func StandingDenial(q Q, requester, target, body string, since int64) (int64, error) {
 	var id int64
-	err := q.QueryRow("SELECT id FROM requests WHERE requester = ? AND target = ? AND body = ? AND files IS ? AND state = 'denied' AND ts >= ? ORDER BY id DESC LIMIT 1",
-		requester, target, body, nullStr(files), since).Scan(&id)
+	err := q.QueryRow("SELECT id FROM requests WHERE requester = ? AND target = ? AND body = ? AND state = 'denied' AND ts >= ? ORDER BY id DESC LIMIT 1",
+		requester, target, body, since).Scan(&id)
 	if err == sql.ErrNoRows {
 		return 0, nil
 	}
@@ -716,18 +643,6 @@ func ReopenLanded(q Q, rid int64) (bool, error) {
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
-}
-
-// CloseCommentAsks closes the open asks that task comments raised (requests.comment_id) and that match where, with args: state "landed" is
-// answered (read as well), "withdrawn" is taken back. It answers how many it closed.
-func CloseCommentAsks(q Q, state, where string, args ...any) (int64, error) {
-	res, err := q.Exec("UPDATE requests SET state = ?1, state_at = ?2, landed_at = CASE WHEN ?1 = 'landed' THEN ?2 END, "+
-		"read_at = CASE WHEN ?1 = 'landed' THEN COALESCE(read_at, ?2) ELSE read_at END, queue_order = NULL "+
-		"WHERE comment_id IS NOT NULL AND state = 'queued' AND "+where, append([]any{state, Now()}, args...)...)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
 }
 
 // TakeBackSay takes back say rid while it is queued and undelivered: withdrawn, or, when a notice digest was folded into it

@@ -39,7 +39,8 @@ func TestRecordSampleWritesWhatTheStatusHeldAndPruneKeepsTwoWeeks(t *testing.T) 
 	if err := e.RecordSample(q, "a", st, 0, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.RecordSample(q, "a", &AccountStatus{Account: "b", Error: "unreadable", Short: AcctWindow{Readable: true}, Long: AcctWindow{Readable: true}}, *now-15*86400, false); err != nil {
+	const loggedOut = false
+	if err := e.RecordSample(q, "a", &AccountStatus{Account: "b", Short: AcctWindow{Readable: true}, Long: AcctWindow{Readable: true}}, *now-15*86400, loggedOut); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := readSamples(q, 0)
@@ -47,10 +48,10 @@ func TestRecordSampleWritesWhatTheStatusHeldAndPruneKeepsTwoWeeks(t *testing.T) 
 		t.Fatalf("%v %v", rows, err)
 	}
 	old, fresh := rows[0], rows[1]
-	if ws, isList := old["windows"].([]any); old["error"] != "unreadable" || !isList || len(ws) != 0 || old["collected_at"] != nil {
-		t.Fatalf("a status with no windows and an error: %v", old)
+	if ws, isList := old["windows"].([]any); !isList || len(ws) != 0 || old["collected_at"] != nil {
+		t.Fatalf("a status with no windows: %v", old)
 	}
-	if fresh["ts"] != json.Number(itoa(int(clock))) || fresh["exists_"] != json.Number("1") {
+	if fresh["ts"] != json.Number(itoa(int(clock))) {
 		t.Fatalf("stamped now: %v", fresh)
 	}
 	es := entries(fresh)

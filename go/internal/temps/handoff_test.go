@@ -8,10 +8,6 @@ import (
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
-type noEval struct{}
-
-func (noEval) QueuedOrIdle(db.Q, string, string) error { return nil }
-
 // noStart starts nothing: the seat stays without a session, as one waiting for room does.
 type noStart struct{}
 
@@ -24,7 +20,7 @@ func (noStart) AccountWait(db.Q, string) (string, error) { return "", nil }
 func TestASeatThatTookItsTaskAndEndedHoldsNoHireBack(t *testing.T) {
 	r := newRig(t)
 	tell := &supervisor.Env{DB: r.db, Home: r.home, Log: func(string, ...any) {},
-		Ports: supervisor.Ports{Evaluate: noEval{}, Lifecycle: noStart{}}}
+		Ports: supervisor.Ports{Lifecycle: noStart{}}}
 	r.env.HandOff = func(tid int64, agent, note string) error {
 		return taskwrites.HandOffAsDaemon(r.db, r.home, tell, tid, agent, note)
 	}

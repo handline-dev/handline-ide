@@ -335,9 +335,6 @@ func (r *Runner) Close() {
 	r.wg.Wait()
 }
 
-// Local is the runner's local socket server, for a connection a test serves.
-func (r *Runner) Local() *rpc.Server { return r.local }
-
 func (r *Runner) accept() {
 	defer r.wg.Done()
 	for {

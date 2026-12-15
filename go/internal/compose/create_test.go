@@ -59,7 +59,7 @@ func TestAnAgentOfAWorkspacesSecondRepoGetsItsDeskThere(t *testing.T) {
 	p, _, _, _ := wiredWith(t, ft)
 	web, _ := filepath.EvalSymlinks(gitRepo(t))
 	api, _ := filepath.EvalSymlinks(gitRepo(t))
-	ws := paths.WorkspaceKey(p.home, "alice")
+	ws := teamtest.WorkspaceKey(t, p.home, "alice")
 	p.db.Exec("UPDATE workspaces SET folder = ? WHERE name = 'alice'", web)
 	if err := team.NewRoster(p.home).AddFolder(ws, api); err != nil {
 		t.Fatal(err)

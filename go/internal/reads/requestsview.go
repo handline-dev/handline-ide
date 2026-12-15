@@ -15,7 +15,6 @@ import (
 const (
 	decidedPage = 10
 	decidedMax  = 200
-	ever        = "1970-01-01T00:00:00Z"
 )
 
 // requests.view: the whole Requests tab in one reply: the founder's turn, the rows put off, what they decided, and the counts.

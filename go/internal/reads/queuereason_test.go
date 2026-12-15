@@ -105,7 +105,7 @@ func TestQueueReasonSaysWhyALineWaits(t *testing.T) {
 			run(t, e, c.after)
 		}
 		e.Delivery = c.d
-		got, err := e.QueueReason(bobKey(t, e), 1)
+		got, err := e.queueReason(bobKey(t, e), 1)
 		if err != nil || got != c.want {
 			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
 		}
@@ -122,16 +122,16 @@ func TestQueueReasonNamesTheLineAheadAndASay(t *testing.T) {
 	queue(t, e, 2, "task")
 	queue(t, e, 3, "say")
 	for id, want := range map[int64]string{2: "behind an earlier message", 3: "mid-turn"} { // a say is told now, so only the agent's state holds it
-		if got, _ := e.QueueReason(bobKey(t, e), id); got != want {
+		if got, _ := e.queueReason(bobKey(t, e), id); got != want {
 			t.Errorf("#%d: %q, want %q", id, got, want)
 		}
 	}
-	if got, _ := e.QueueReason(bobKey(t, e), 1); got != "mid-turn" {
+	if got, _ := e.queueReason(bobKey(t, e), 1); got != "mid-turn" {
 		t.Errorf("the head: %q", got)
 	}
 	run(t, e, "UPDATE agent_state SET state = 'IDLE'")
 	e.Delivery = nil
-	if got, _ := e.QueueReason(bobKey(t, e), 3); got != "sending now" {
+	if got, _ := e.queueReason(bobKey(t, e), 3); got != "sending now" {
 		t.Errorf("a say with nothing in the way: %q", got)
 	}
 }
@@ -146,10 +146,10 @@ func TestQueueReasonSaysTheHeadsOwnTaskIsBlocked(t *testing.T) {
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', ?, 'p1', 1), (2, 'u', ?, 'p1', 1)", bobKey(t, e), bobKey(t, e))
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)")
-	if got, _ := e.QueueReason(bobKey(t, e), 1); got != "its own task waits on another" {
+	if got, _ := e.queueReason(bobKey(t, e), 1); got != "its own task waits on another" {
 		t.Errorf("the blocked head: %q", got)
 	}
-	if got, _ := e.QueueReason(bobKey(t, e), 2); got != "waiting for the agent" {
+	if got, _ := e.queueReason(bobKey(t, e), 2); got != "waiting for the agent" {
 		t.Errorf("the line the blocked head hands the queue to is the effective head: %q", got)
 	}
 }
@@ -167,8 +167,14 @@ func TestQueueReasonSaysABlockedRequestIsHeldByItsOwnTaskWhereverItSits(t *testi
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(9, 'first', 'amy', 'amy', 1)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 9, 1), (2, 9, 1)")
 	for id, want := range map[int64]string{1: "its own task waits on another", 2: "its own task waits on another", 3: "waiting for the agent"} {
-		if got, err := e.QueueReason(bobKey(t, e), id); err != nil || got != want {
+		if got, err := e.queueReason(bobKey(t, e), id); err != nil || got != want {
 			t.Errorf("#%d: %q %v, want %q", id, got, err, want)
 		}
 	}
+}
+
+// queueReason is why request rid, queued for agent, has not reached it.
+func (e *Env) queueReason(agent string, rid int64) (string, error) {
+	why, err := e.queueReasons([]queuedFor{{agent, rid}})
+	return why[rid], err
 }

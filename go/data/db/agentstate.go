@@ -294,12 +294,6 @@ func SetClosed(q Q, agent, session string) error {
 	return err
 }
 
-// SetResumeSession records the session a structured agent runs under: the id a restart or a wake resumes. A closed mark is not touched.
-func SetResumeSession(q Q, agent, session string) error {
-	_, err := q.Exec("UPDATE agent_state SET resume_session = ?, updated = ? WHERE agent = ?", nullStr(session), Now(), agent)
-	return err
-}
-
 // ForgetResume leaves the agent closed still, with no session to resume.
 func ForgetResume(q Q, agent string) error {
 	_, err := q.Exec("UPDATE agent_state SET resume_session = NULL, updated = ? WHERE agent = ?", Now(), agent)
@@ -405,11 +399,6 @@ func kindArgs(prefix []any, kinds []string) []any {
 func LastActivity(q Q, agent string) (int64, bool, error) {
 	return maxInt(q, "SELECT MAX(t) FROM (SELECT MAX(ts) AS t FROM events WHERE agent = ? AND kind IN ("+marks(len(ActivityKinds))+
 		") UNION ALL SELECT at FROM agent_heard WHERE agent = ?)", append(kindArgs([]any{agent}, ActivityKinds), agent)...)
-}
-
-// LastActivityBefore is the newest activity event before ts (agent_heard keeps no history).
-func LastActivityBefore(q Q, agent string, ts int64) (int64, bool, error) {
-	return maxInt(q, "SELECT MAX(ts) FROM events WHERE agent = ? AND ts < ? AND kind IN ("+marks(len(ActivityKinds))+")", kindArgs([]any{agent, ts}, ActivityKinds)...)
 }
 
 // LastActivityID is the id of the agent's latest event of one of kinds.
@@ -526,19 +515,6 @@ func LastEvent(q Q, agent, kind string) (id int64, payload map[string]any, ok bo
 		}
 	}
 	return id, payload, true, nil
-}
-
-// MaxEventID is the newest event's id, 0 when there are none.
-func MaxEventID(q Q) (int64, error) {
-	n, _, err := maxInt(q, "SELECT MAX(id) FROM events")
-	return n, err
-}
-
-// HasEventAfter is whether the agent has an event of kind newer than event id since.
-func HasEventAfter(q Q, since int64, agent, kind string) (bool, error) {
-	var n int
-	err := q.QueryRow("SELECT COUNT(*) FROM events WHERE id > ? AND agent = ? AND kind = ?", since, agent, kind).Scan(&n)
-	return n > 0, err
 }
 
 // MidTurnOn is whether an agent's open session on node is mid-turn; self also counts the sessions placed on no machine, which run on

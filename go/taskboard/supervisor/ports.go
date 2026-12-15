@@ -41,8 +41,6 @@ type Idle interface {
 type Sessions interface {
 	// LiveSession is the id of the session the agent is in now, "" when unknown.
 	LiveSession(q db.Q, agent string) string
-	// ContextUse is the context the session has used and its limit, for the clear notice; used < 0 when unknown.
-	ContextUse(q db.Q, agent string) (used, limit int64)
 	// KeepsTranscripts says whether the account's vendor leaves a transcript to read.
 	KeepsTranscripts(account string) bool
 	// FindTranscript is the transcript file of a session under an account, "" when none.
@@ -61,11 +59,6 @@ type Lifecycle interface {
 	// AccountWait is what holds back waking the agent on its account: "wall" at a usage limit, "full" when nothing may start (its
 	// account is paused or its workspace is at its agent_cap), "" for neither.
 	AccountWait(q db.Q, agent string) (string, error)
-}
-
-// Evaluate sets the state an agent returns to once nothing it asked is outstanding.
-type Evaluate interface {
-	QueuedOrIdle(q db.Q, agent, why string) error
 }
 
 // Stuck says why work is not reaching an agent, in the daemon's own words.
@@ -98,7 +91,6 @@ type Ports struct {
 	Idle      Idle
 	Sessions  Sessions
 	Lifecycle Lifecycle
-	Evaluate  Evaluate
 	Stuck     Stuck
 	Temps     Temps // optional: nil hires none
 }
@@ -107,5 +99,5 @@ type Ports struct {
 // writes before the ports land makes them and leaves the telling to the tick.
 func (p Ports) Wired() bool {
 	return p.Terminal != nil && p.Observer != nil && p.Waits != nil && p.Idle != nil && p.Sessions != nil &&
-		p.Lifecycle != nil && p.Evaluate != nil && p.Stuck != nil
+		p.Lifecycle != nil && p.Stuck != nil
 }

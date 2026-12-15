@@ -41,9 +41,6 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	healer := &heal.Healer{Ports: healPorts{lc: lc, home: cfg.Home, needs: p.needsYou()}, Log: func(s string) { cfg.Log("%s", s) }}
 	p.healer = healer
 	held := &proposalwrites.Env{DB: lc.Env.DB, Home: cfg.Home, Say: lc.Env, Log: cfg.Log,
-		Ask: func(title, body string, tags ...string) (int64, error) {
-			return taskwrites.AskFounder(lc.Env.DB, lc.Env, title, body, tags...)
-		},
 		ProposalView: (&reads.Env{DB: lc.Env.DB, Home: cfg.Home}).ProposalView, Gone: cfg.Gone}
 	if lc.Env.Observer != nil {
 		held.Live = lc.Env.Observer.LiveSessions
@@ -132,7 +129,7 @@ func heldPorts(tk *tick.Tick, q db.Q, h healPorts) proposalwrites.HeldPorts {
 type waitDecider struct{ lc *Lifecycle }
 
 func (w waitDecider) RaiseDecision(q db.Q, who, text, source string) error {
-	_, err := w.lc.Env.RaiseDecision(q, who, text, source, "", "", 0, 0)
+	_, err := w.lc.Env.RaiseDecision(q, who, text, source, "", 0, 0)
 	return err
 }
 

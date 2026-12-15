@@ -47,7 +47,7 @@ func (r *pageRig) request(id, at int64, from, to, kind, set string) {
 func (r *pageRig) tool(at int64) {
 	r.t.Helper()
 	r.seq++
-	run(r.t, r.e, "INSERT INTO transcript_events(agent, seq, session, at, kind, body) VALUES(?, ?, 's', ?, 'tool_use', ?)", r.bob, r.seq, at,
+	run(r.t, r.e, "INSERT INTO transcript_events(agent, seq, at, kind, body) VALUES(?, ?, ?, 'tool_use', ?)", r.bob, r.seq, at,
 		fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":"Bash","input":{"command":"at %d"}}}`, r.seq, at))
 }
 

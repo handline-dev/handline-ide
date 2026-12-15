@@ -911,24 +911,12 @@
               "type": "null"
              }
             ]
-           },
-           "line_left": {
-            "oneOf": [
-             {
-              "type": "number",
-              "description": "What the week would have left on the pace line at that time (100 - line_pct); null where its reset is not known or pacing is off."
-             },
-             {
-              "type": "null"
-             }
-            ]
            }
           },
           "required": [
            "at",
            "five_left",
-           "week_left",
-           "line_left"
+           "week_left"
           ]
          },
          "description": "What usage samples recorded, at the same points as `past`."
@@ -963,24 +951,12 @@
               "type": "null"
              }
             ]
-           },
-           "line_left": {
-            "oneOf": [
-             {
-              "type": "number",
-              "description": "What the week would have left on the pace line at that time (100 - line_pct); null where its reset is not known or pacing is off."
-             },
-             {
-              "type": "null"
-             }
-            ]
            }
           },
           "required": [
            "at",
            "five_left",
-           "week_left",
-           "line_left"
+           "week_left"
           ]
          },
          "description": "The guess of `future` for this account, at the same points: the week at its pace since it began, the 5h window at its use over the last day, starting again from nothing at each reset, so its line is a saw."

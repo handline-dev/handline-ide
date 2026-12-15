@@ -96,16 +96,7 @@ func TestDialogParsingTakesTheRuleAboveTheFooterAndNeverGuesses(t *testing.T) {
 	}
 }
 
-func TestPermissionFieldsAreOnlyWhatTheScreenStates(t *testing.T) {
-	if got := term.PermissionFields("Edit file", []string{"src/a.py", "│ a reason"}); got != (term.Fields{}) {
-		t.Fatalf("an edit approval's title was never captured: %+v", got)
-	}
-	if got := term.PermissionFields("Bash command", nil); got != (term.Fields{Tool: "Bash"}) {
-		t.Fatalf("%+v", got)
-	}
-	if got := term.PermissionFields("Bash command", []string{"│ ls", "│ -la"}); got != (term.Fields{"Bash", "ls\n-la", ""}) {
-		t.Fatalf("a boxed command alone has no reason: %+v", got)
-	}
+func TestADialogIsAnExitConfirmationByItsOptions(t *testing.T) {
 	if term.DialogKind([]string{"Yes", "No"}) != "dialog" || term.DialogKind([]string{"Exit now", "Stay"}) != "exit_confirm" {
 		t.Fatal("a dialog is an exit confirmation by an option that exits")
 	}
@@ -124,9 +115,6 @@ func TestComposerAndShellReadings(t *testing.T) {
 	}
 	if !term.ShellPromptIn(append(append([]string{}, box[:3]...), "me@host ~ %")) {
 		t.Fatal("a prompt under the box is a shell")
-	}
-	if !term.IsTextTyped("hellothere", "hello there") || term.IsTextTyped("hellothere", "something else") {
-		t.Fatal("the composer holds what was typed, whitespace aside")
 	}
 	if !(claudecode.Screen{}).IdleWithBackground(box) || (claudecode.Screen{}).IdleWithBackground(append(append([]string{}, box...), "esc to interrupt")) {
 		t.Fatal("idle with background work is the count without a turn drawn")

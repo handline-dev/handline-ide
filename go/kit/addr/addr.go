@@ -367,9 +367,6 @@ type NewTask struct {
 	Parent, Request    int64
 }
 
-// NewTaskPerson is TaskPerson of a task as t, which need not be opened yet.
-func NewTaskPerson(q Q, t NewTask) (string, error) { return taskPerson(q, t, 0) }
-
 // taskPerson is TaskPerson of task tid, or with tid 0 of a task as t.
 func taskPerson(q Q, t NewTask, tid int64) (string, error) {
 	who, err := ChainPerson(q, t, tid)

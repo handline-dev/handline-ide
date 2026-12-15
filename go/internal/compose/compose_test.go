@@ -110,7 +110,7 @@ func rigWith(t *testing.T, edit func(*Config)) (*Parts, string) {
 		cfg.Term = newFakeTerminals().term() // no test reaches a real tmux
 	}
 	p := New(cfg)
-	t.Cleanup(func() { p.Wait(); p.WaitForPlanAsks() }) // a heal step or plan question still running writes into home
+	t.Cleanup(func() { p.Wait(); waitForPlanAsks(p) }) // a heal step or plan question still running writes into home
 	rigConfigs.Store(p, cfg)
 	return p, home
 }
@@ -435,5 +435,12 @@ func TestAFixedRepoClearsItsNoticeOnTheTick(t *testing.T) {
 	mended := events()
 	if err := RecheckRepos(p.db, home, env, func(string, ...any) {}); err != nil || events() != mended {
 		t.Fatalf("a pass after the mend wrote %d records: %v", events()-mended, err)
+	}
+}
+
+// waitForPlanAsks returns once the plan questions the ticks started have ended: one may run for as long as the vendor's CLI.
+func waitForPlanAsks(p *Parts) {
+	for _, s := range p.plans {
+		s.WaitForPlanAsk()
 	}
 }

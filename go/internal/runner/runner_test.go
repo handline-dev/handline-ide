@@ -106,11 +106,11 @@ func TestTheMastersCallsReachTheTerminalAndOnlyOverTheLink(t *testing.T) {
 	if strings.Join(tm.typed, ",") != "claude,ls" {
 		t.Fatalf("typed: %v", tm.typed)
 	}
-	_, err = r.Local().Dispatch(r.Local().AgentCaller("bob"), "hl", "", "runner.terminal.open", map[string]any{"agent": "bob", "folder": home})
+	_, err = r.local.Dispatch(r.local.AgentCaller("bob"), "hl", "", "runner.terminal.open", map[string]any{"agent": "bob", "folder": home})
 	if e, ok := err.(*rpc.Error); !ok || e.Data["gate"] != "link" {
 		t.Fatalf("an agent opened a terminal itself: %v", err)
 	}
-	_, err = r.Local().Dispatch(r.Local().AgentCaller("bob"), "hl", "", "say", nil)
+	_, err = r.local.Dispatch(r.local.AgentCaller("bob"), "hl", "", "say", nil)
 	if e, ok := err.(*rpc.Error); !ok || e.Data["gate"] != "master" {
 		t.Fatalf("a call with no link to the master: %v", err)
 	}

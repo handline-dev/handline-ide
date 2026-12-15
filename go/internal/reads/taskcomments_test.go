@@ -39,7 +39,7 @@ func TestAFounderCommentShowsWhereItsTellStandsForEachReader(t *testing.T) {
 	if fmt.Sprint(states) != "[a:held b:sent c:read d:read]" {
 		t.Fatalf("%v", states)
 	}
-	if m, ok := comments[0].(map[string]any)["readers"].([]any)[0].(map[string]any)["minutes"].(int64); !ok || m < 1 {
+	if m, ok := comments[0].(map[string]any)["readers"].([]any)[0].(map[string]any)["minutes"]; !ok || m != 1 {
 		t.Fatalf("a held reader says how long until its digest: %v", comments[0])
 	}
 	if _, ok := comments[1].(map[string]any)["readers"]; ok {

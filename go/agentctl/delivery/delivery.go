@@ -23,9 +23,6 @@ const (
 	Queued    State = "queued"
 	Sent      State = "sent"
 	Confirmed State = "confirmed"
-	// Unknown: the message was written, and the daemon or the CLI died before the echo. The CLI may or may not have run it, so it is
-	// never written again; the sender is told.
-	Unknown State = "unknown"
 	// Withdrawn: the message was held and its sender took it back before any write began. It is never written.
 	Withdrawn State = "withdrawn"
 )

@@ -88,7 +88,6 @@ type fakeSessions struct {
 }
 
 func (s *fakeSessions) LiveSession(db.Q, string) string         { return s.live }
-func (s *fakeSessions) ContextUse(db.Q, string) (int64, int64)  { return 5000, 200000 }
 func (s *fakeSessions) KeepsTranscripts(string) bool            { return len(s.transcripts) > 0 }
 func (s *fakeSessions) FindTranscript(session, _ string) string { return s.transcripts[session] }
 func (s *fakeSessions) MovableTrigger(kind string) bool         { return kind == "usage" }
@@ -113,13 +112,6 @@ func (l *fakeLife) WakeAgent(_ db.Q, a string) (bool, string) {
 
 func (l *fakeLife) AccountWait(db.Q, string) (string, error) { return l.wait, nil }
 
-type fakeEval struct{ calls []string }
-
-func (e *fakeEval) QueuedOrIdle(_ db.Q, a, why string) error {
-	e.calls = append(e.calls, a+": "+why)
-	return nil
-}
-
 type fakeStuck struct{ why string }
 
 func (s fakeStuck) DeliveryBlock(db.Q, string) (string, bool) { return s.why, false }
@@ -132,7 +124,6 @@ type rig struct {
 	term     *fakeTerm
 	sessions *fakeSessions
 	life     *fakeLife
-	eval     *fakeEval
 	clock    int64
 	logs     []string
 }
@@ -154,7 +145,7 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { d.Close() })
 	teamtest.Seed(t, home, "alice", "bob")
-	r := &rig{t: t, home: home, term: newFakeTerm(), sessions: &fakeSessions{live: "s1"}, life: &fakeLife{}, eval: &fakeEval{}, clock: 100000}
+	r := &rig{t: t, home: home, term: newFakeTerm(), sessions: &fakeSessions{live: "s1"}, life: &fakeLife{}, clock: 100000}
 	db.Now = func() int64 { return r.clock }
 	t.Cleanup(func() { db.Now = func() int64 { return time.Now().Unix() } })
 	r.term.db, r.term.name = d, namer(home)
@@ -165,7 +156,7 @@ func newRig(t *testing.T) *rig {
 	}
 	r.Env.Log = func(f string, a ...any) { r.logs = append(r.logs, r.named(fmt.Sprintf(f, a...))) }
 	r.Ports = Ports{Agents: &sessionAgents{r: r, live: map[string]bool{}}, Terminal: r.term, Observer: fakeObserver{map[string]bool{keyOf(t, home, "alice"): true, keyOf(t, home, "bob"): true}}, Waits: fakeWaits{limit: map[string]bool{}},
-		Idle: fakeIdle{}, Sessions: r.sessions, Lifecycle: r.life, Evaluate: r.eval, Stuck: fakeStuck{}}
+		Idle: fakeIdle{}, Sessions: r.sessions, Lifecycle: r.life, Stuck: fakeStuck{}}
 	return r
 }
 
@@ -225,3 +216,36 @@ func (r *rig) logged(sub string) bool {
 }
 
 var _ = sql.ErrNoRows
+
+// taskOfCard is the decision task whose card is request rid; 0 for none.
+func (r *rig) taskOfCard(rid int64) int64 {
+	r.t.Helper()
+	tasks, err := db.TasksForRequest(r.DB, rid)
+	r.must(err)
+	for _, t := range tasks {
+		if t.Expects.String == "decision" {
+			return t.ID
+		}
+	}
+	return 0
+}
+
+func (r *rig) discard(tid int64, by string) error {
+	_, err := r.DB.Exec("UPDATE tasks SET discarded_by = ?, discarded_at = ?, discard_reason = 'not needed' WHERE id = ?", by, r.clock, tid)
+	return err
+}
+
+// done finishes the task with evidence.
+func (r *rig) done(tid int64, evidence string) {
+	r.t.Helper()
+	_, err := db.MarkTaskDone(r.DB, tid, evidence)
+	r.must(err)
+}
+
+// atOnce and later are whether a comment is told now or with the agent's next notices.
+const atOnce, later = true, false
+
+// tellComment types a comment's change to each reader commentRecipients picks, keeping no link to a comment.
+func (r *rig) tellComment(q db.Q, tid int64, by, what, text, to string, now bool) error {
+	return r.TellCommentSkipping(q, tid, 0, by, what, text, to, now, nil)
+}

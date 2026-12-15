@@ -3,10 +3,8 @@ package verdict
 // Account is what Admit reads of one account for one agent: each field is a fact the usage package worked out, a "why" string
 // being "" when nothing stands against the account on that count.
 type Account struct {
-	Removing   bool   // the account is being removed
-	Excluded   bool   // the caller set it aside
-	ExcludeWhy string // and why
-	NotFor     string // why no agent of this vendor is ever placed on it (another vendor's, unreadable, its cycle ended)
+	Removing bool   // the account is being removed
+	NotFor   string // why no agent of this vendor is ever placed on it (another vendor's, unreadable, its cycle ended)
 
 	// Assignable and AssignWhy are whether a reading lets new work go here (status Assignable, or TakesWork for a stale one).
 	Assignable bool
@@ -23,13 +21,10 @@ type Admission struct {
 	Reasons              []string
 }
 
-// Outright is whether the account is refused before any reading is looked at: being removed, set aside, or not for this vendor.
-func (a Account) Outright() bool { return a.Removing || a.Excluded || a.NotFor != "" }
+// Outright is whether the account is refused before any reading is looked at: being removed, or not for this vendor.
+func (a Account) Outright() bool { return a.Removing || a.NotFor != "" }
 
-// OK is whether any tier admits the account.
-func (a Admission) OK() bool { return a.Best || a.NeverRun || a.Fits }
-
-// Admit is the one rule set for whether an agent's session may start on an account. Being removed, set aside or another vendor's
+// Admit is the one rule set for whether an agent's session may start on an account. Being removed or another vendor's
 // refuses it outright. Otherwise the pick needs a reading that admits work. A never-run account has no
 // reading, which is not a reason against it: the session that starts there writes the first one. Fits asks only what is known:
 // a missing or stale reading does not count against it, a reading at the wall does.
@@ -37,8 +32,6 @@ func Admit(a Account) Admission {
 	switch {
 	case a.Removing:
 		return Admission{Reasons: []string{"being removed"}}
-	case a.Excluded:
-		return Admission{Reasons: []string{a.ExcludeWhy}}
 	case a.NotFor != "":
 		return Admission{Reasons: []string{a.NotFor}}
 	}

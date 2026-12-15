@@ -27,10 +27,6 @@ type auth struct{ agent string }
 func (a auth) AgentOf(int) string         { return a.agent }
 func (a auth) FounderKeyOK(k string) bool { return a.agent == "" && k == "founder" }
 
-type fakeEval struct{}
-
-func (fakeEval) QueuedOrIdle(dbpkg.Q, string, string) error { return nil }
-
 type rig struct {
 	t    *testing.T
 	db   *sql.DB
@@ -51,7 +47,7 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { d.Close() })
 	teamtest.Seed(t, home, "alice", "bob")
-	env := &supervisor.Env{DB: d, Home: home, Log: func(string, ...any) {}, Ports: supervisor.Ports{Evaluate: fakeEval{}}}
+	env := &supervisor.Env{DB: d, Home: home, Log: func(string, ...any) {}, Ports: supervisor.Ports{}}
 	return &rig{t: t, db: d, home: home, env: env}
 }
 

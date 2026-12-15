@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/paths"
 )
 
 // proposeRules raises a rules proposal as alice and answers its number and what proposal.list shows of it.
@@ -33,7 +33,7 @@ func TestARulesProposalIsSetByTheFoundersApprove(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	n, v := proposeRules(t, r, "bob", `{"land_by":"kid","land_check":"hl land check","agent_cap":"","tools_deny":"WebFetch, Bash","review_required":"true"}`)
-	wsKey := paths.WorkspaceKey(r.home, "bob")
+	wsKey := teamtest.WorkspaceKey(t, r.home, "bob")
 	want := "agent_cap: 2 -> (none)\nland_by: (none) -> " + addr.Ref(kid) + "\nland_check: (none) -> hl land check\n" +
 		"review_required: (none) -> true\ntools_deny: (none) -> WebFetch, Bash"
 	if v["kind"] != "rules" || v["agent"] != wsKey || v["state"] != "open" || v["diff"] != want {

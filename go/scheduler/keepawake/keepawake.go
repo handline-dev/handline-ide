@@ -64,12 +64,6 @@ type Holder struct {
 	failed bool
 }
 
-// Holding is whether the lock is held now.
-func (h *Holder) Holding() bool {
-	held, _ := h.State()
-	return held
-}
-
 // State is whether the lock is held now, and since when.
 func (h *Holder) State() (held bool, since time.Time) {
 	h.mu.Lock()

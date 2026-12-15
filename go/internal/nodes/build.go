@@ -142,17 +142,11 @@ func (r *Registry) appBehind(b runner.Beat) string {
 	return ""
 }
 
-// AskUpdate has node's next heartbeat answer name the master's build, as one of the owner's machines is told unasked (its row's Update), and have its Mac app
-// install the master's release; refused when node can take neither.
-func (r *Registry) AskUpdate(node string) error {
-	_, err := r.ask(node, false)
-	return err
-}
-
 // DefaultUpdateWait is how long an Update waits for its hand-over: a runner beats every 15 s after an answer (runner.BeatEvery).
 const DefaultUpdateWait = 45 * time.Second
 
-// UpdateNode is a row's Update with its final result: it asks as AskUpdate does and returns once a heartbeat answer to node handed the
+// UpdateNode is a row's Update with its final result: it has node's next heartbeat answer name the master's build, as Auto would, and
+// its Mac app install the master's release (refused when node can take neither), and returns once a heartbeat answer to node handed the
 // update over. With none in UpdateWait it is refused and, when no other Update of it waits, the ask dropped, so the machine does not
 // update after the refusal.
 func (r *Registry) UpdateNode(node string) error {

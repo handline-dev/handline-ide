@@ -113,7 +113,7 @@ func Unusable(errType string) bool { return unusable[errType] }
 
 // Stalled is the account's stall, when there is one (login_expired.json). The credential is still there, so its
 // presence says nothing; its modification time does: a login writes it anew, and the stall then ends. A vendor that cannot give the
-// time keeps the stall until it is woken.
+// time keeps the stall until a turn on the account ends well.
 func (a Accounts) Stalled(acct string) *Stall {
 	b, err := os.ReadFile(a.stallFile(acct))
 	if err != nil {
@@ -198,23 +198,6 @@ func (a Accounts) GoneSince(acct string, now float64) (float64, bool) {
 		return now, true
 	}
 	return 0, false
-}
-
-// LoginWord is a login state in words; known false is the sandboxed one.
-func LoginWord(loggedIn, known, short bool) string {
-	switch {
-	case !known && short:
-		return "?"
-	case !known:
-		return "unknown (sandboxed)"
-	case short && loggedIn:
-		return "yes"
-	case short:
-		return "no"
-	case loggedIn:
-		return "logged in"
-	}
-	return "NOT logged in"
 }
 
 // LoginCommand is the line a human runs to log in to the account.
@@ -418,20 +401,6 @@ func (a Accounts) LogoutArgv(acct string) ([]string, map[string]string) {
 		return nil, nil
 	}
 	return facts(AccountVendor(a.Home, acct)).LogoutArgv(), a.EnvFor(acct, "")
-}
-
-// AccountNamedBy is the account a config-dir variable's value points into, or "" for a directory that is not one of ours.
-func (a Accounts) AccountNamedBy(value string) string {
-	root, ok := resolved(paths.AccountsDir(a.Home))
-	if !ok {
-		return ""
-	}
-	v, ok := resolved(value)
-	if !ok || !strings.HasPrefix(v, root+"/") {
-		return ""
-	}
-	first, _, _ := strings.Cut(strings.TrimPrefix(v, root+"/"), "/")
-	return paths.AccountOfFolder(a.Home, first)
 }
 
 // underAccounts is whether a config-dir variable's value points into this home's accounts folder, an account's or not.

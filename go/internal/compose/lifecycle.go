@@ -580,7 +580,7 @@ func (a agentsPort) MeasureBegin(q db.Q, agent, account string) {
 
 // RaiseDecision puts a decision in front of the founder about an agent: a task of theirs with the request as its card.
 func (a agentsPort) RaiseDecision(q db.Q, agent, text, reason string) error {
-	_, err := a.env.RaiseDecision(q, agent, text, reason, "", "", 0, 0)
+	_, err := a.env.RaiseDecision(q, agent, text, reason, "", 0, 0)
 	return err
 }
 
@@ -610,13 +610,6 @@ func (h *handoffPort) Capture(_ db.Q, agent string) (string, []string, error) {
 
 func (h *handoffPort) Record(_ db.Q, agent, closedSession string) ([]string, error) {
 	return h.env.Record(agent, closedSession)
-}
-
-func (h *handoffPort) MemoryLine(agent string) string {
-	if h.env.MemoryLine == nil {
-		return ""
-	}
-	return h.env.MemoryLine(agent)
 }
 
 func (h *handoffPort) PreviousSession(_ db.Q, agent, account string) (string, string) {

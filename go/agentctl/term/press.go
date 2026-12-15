@@ -447,7 +447,6 @@ func (t *Term) Alive(handle string) bool { m := t.TerminalsOf(handle); return m 
 // Wait idle: IdleTimeoutMs and IdleProbeMs are how long the daemon waits on a busy agent.
 const (
 	IdleTimeoutMs = 120_000
-	IdleProbeMs   = 3_000
 )
 
 // Turns is what a session's hooks say of its turn (package turns); known false leaves the question to the screen.

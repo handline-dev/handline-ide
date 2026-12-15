@@ -23,7 +23,7 @@ func TestADeviceIsRenamedAndARejoinKeepsTheName(t *testing.T) {
 	m := devices.New(DeviceStore{DB: db})
 	join := func(name, node string) devices.Device {
 		t.Helper()
-		code, _, _ := m.Pair(devices.DefaultTTL)
+		code := pair(m)
 		_, d, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: name, Kind: "mac", Node: node, Machine: "hw-" + node})
 		if err != nil {
 			t.Fatal(err)

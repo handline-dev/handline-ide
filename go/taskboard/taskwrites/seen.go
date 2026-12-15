@@ -17,9 +17,9 @@ func markResultSeen(tx db.Q, person string, tid int64) error {
 // MarkSeen moves person's read marker only forward (to the newest comment when upto is 0), and marks an ended task's result seen for
 // them; a queued question is never read away.
 func MarkSeen(tx db.Q, person string, tid, upto int64) (bool, error) {
-	if ended, err := taskEnded(tx, tid); err != nil {
+	if t, err := db.GetTask(tx, tid); err != nil {
 		return false, err
-	} else if ended {
+	} else if t != nil && t.Ended() {
 		if err := markResultSeen(tx, person, tid); err != nil {
 			return false, err
 		}
