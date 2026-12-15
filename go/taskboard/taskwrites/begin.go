@@ -35,10 +35,10 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, badParam("why is text", "why")
 	}
 	if p["body"] != nil {
-		return nil, badParam("body is not served yet: a task's words are its title and the founder's message it links", "body")
+		return nil, badParam("body is not served yet: a task's words are its title and the owner's message it links", "body")
 	}
 	if p["message"] == nil {
-		return nil, badParam("message is the founder's message it answers", "message")
+		return nil, badParam("message is the owner's message it answers", "message")
 	}
 	prio := int64(db.DefaultPriority)
 	if p["priority"] != nil {
@@ -53,7 +53,7 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		if actor.IsPerson(me) {
-			return nil, refusal("a task is begun by an agent, never in the founder's name")
+			return nil, refusal("a task is begun by an agent, never in the owner's name")
 		}
 		chat, err := requestref.Resolve(tx, p["message"], me, "message")
 		if name, missing := requestref.Missing(err); missing {
@@ -67,7 +67,7 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 		if !actor.IsPerson(req.Requester) || req.Target != me {
-			return nil, refusal(fmt.Sprintf("request %s is not a message from the founder to %s: only that lets you start a task without approval", db.MsgName(tx, chat), me))
+			return nil, refusal(fmt.Sprintf("request %s is not a message from the owner to %s: only that lets you start a task without approval", db.MsgName(tx, chat), me))
 		}
 		used, err := db.TasksForRequest(tx, chat)
 		if err != nil {
@@ -99,7 +99,7 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 		if err := addEvent(tx, me, "task_begin", ev...); err != nil {
 			return nil, err
 		}
-		msg := fmt.Sprintf("task T%d begun from founder message %s", tid, db.MsgName(tx, chat))
+		msg := fmt.Sprintf("task T%d begun from owner message %s", tid, db.MsgName(tx, chat))
 		if !has {
 			msg += " and is now your current task"
 		} else {

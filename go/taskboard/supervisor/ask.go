@@ -207,7 +207,7 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	// A loop is stopped and raised to the founder, never silently dropped.
 	if detect := cycleInChain(q, chainID, requester, in.Target, in.Kind); detect != "" {
 		eid := e.stopRunaway(q, requester, in.Target, in.Body, in.Files, chainID, depth, in.ParentID, detect)
-		o := refuse(fmt.Sprintf("%s\nRaised to the founder as %s.", detect, db.MsgName(q, eid)))
+		o := refuse(fmt.Sprintf("%s\nRaised to the owner as %s.", detect, db.MsgName(q, eid)))
 		o.After = after
 		return o, nil
 	}
@@ -231,7 +231,7 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 		// Hitting the depth limit is a runaway, not an ordinary refusal.
 		if strings.Contains(d.Reason, "chain depth") && !actor.IsPerson(in.Target) {
 			eid := e.stopRunaway(q, requester, in.Target, in.Body, in.Files, chainID, depth, in.ParentID, d.Reason)
-			o := refuse(fmt.Sprintf("%s\nRaised to the founder as %s.", d.Reason, db.MsgName(q, eid)))
+			o := refuse(fmt.Sprintf("%s\nRaised to the owner as %s.", d.Reason, db.MsgName(q, eid)))
 			o.After = after
 			return o, nil
 		}

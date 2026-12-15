@@ -189,7 +189,7 @@ func (c *change) apply(op Op) *Refusal {
 		}
 	case "lock", "unlock", "share":
 		if !c.who.Founder {
-			return refused("role", "only the founder may %s a piece", op.Op)
+			return refused("role", "only the owner may %s a piece", op.Op)
 		}
 	default:
 		return refused("state", "no op %q: move, place, remove, hang, unhang, lock, unlock or share", op.Op)
@@ -203,7 +203,7 @@ func (c *change) apply(op Op) *Refusal {
 	}
 	p := &c.l.Pieces[i]
 	if p.Lock && !c.who.Founder && (op.Op == "move" || op.Op == "remove") {
-		return refused("state", "%s is locked: only the founder moves it", p.ID)
+		return refused("state", "%s is locked: only the owner moves it", p.ID)
 	}
 	c.touch(p.ID)
 	switch op.Op {
@@ -224,7 +224,7 @@ func (c *change) apply(op Op) *Refusal {
 			return refused("state", "%s holds no %s", p.ID, op.PinID)
 		}
 		if !c.who.Founder && p.Pins[k].By != c.who.Key {
-			return refused("role", "%s was hung by %s: only they or the founder take it down", op.PinID, p.Pins[k].By)
+			return refused("role", "%s was hung by %s: only they or the owner take it down", op.PinID, p.Pins[k].By)
 		}
 		p.Pins = slices.Delete(p.Pins, k, k+1)
 	case "lock", "unlock":
@@ -275,10 +275,10 @@ func (l *Layout) shiftTo(b Rect, col, row int) [2]int {
 func (c *change) remove(i int) *Refusal {
 	p := c.l.Pieces[i]
 	if p.Kind == "founderDesk" {
-		return refused("state", "%s is the founder's desk, which stays", p.ID)
+		return refused("state", "%s is the owner's desk, which stays", p.ID)
 	}
 	if k := slices.IndexFunc(p.Pins, func(x Pin) bool { return x.By != c.who.Key }); k >= 0 && !c.who.Founder {
-		return refused("role", "%s holds %s, hung by %s: only they or the founder take it down", p.ID, p.Pins[k].ID, p.Pins[k].By)
+		return refused("role", "%s holds %s, hung by %s: only they or the owner take it down", p.ID, p.Pins[k].ID, p.Pins[k].By)
 	}
 	c.l.Pieces = slices.Delete(c.l.Pieces, i, i+1)
 	c.index[p.ID] = i

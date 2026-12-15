@@ -366,14 +366,13 @@ importers:
         version: link:../config
 
   packages/client:
-    dependencies:
-      '@handline/contract':
-        specifier: workspace:*
-        version: link:../../contract
     devDependencies:
       '@handline/config':
         specifier: workspace:*
         version: link:../config
+      '@handline/contract':
+        specifier: workspace:*
+        version: link:../../contract
 
   packages/client-node:
     dependencies:

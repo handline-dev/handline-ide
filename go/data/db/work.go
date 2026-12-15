@@ -9,31 +9,6 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 )
 
-// The kinds of work a task's changed files make it.
-const (
-	WorkContract = "contract" // contract and data: the contract, migrations, a store's schema
-	WorkScreen   = "screen"   // files that draw a screen (IsScreen)
-	WorkDaemon   = "daemon"   // other code
-	WorkDocs     = "docs"     // docs, markdown, or a change of only deletions
-)
-
-// Works are the kinds of work in order.
-var Works = []string{WorkContract, WorkScreen, WorkDaemon, WorkDocs}
-
-// WorkOf is the kind of work a change to the file at p is; ui answers for its JavaScript package (IsScreen).
-func WorkOf(p string, ui UIPackages) string {
-	switch top, _, _ := strings.Cut(p, "/"); {
-	case top == "contract" || slices.Contains(strings.Split(path.Dir(p), "/"), "migrations") ||
-		path.Ext(p) == ".sql" && strings.Contains(path.Base(p), "schema"):
-		return WorkContract
-	case IsScreen(p, ui):
-		return WorkScreen
-	case top == "docs" || path.Ext(p) == ".md":
-		return WorkDocs
-	}
-	return WorkDaemon
-}
-
 // screenExts are the files that draw a screen whatever project they are in: views, styles, images, shaders and 3D models.
 var screenExts = []string{".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".html", ".swift", ".kt", ".dart",
 	".png", ".svg", ".jpg", ".jpeg", ".webp", ".gif", ".metal", ".glsl", ".wgsl", ".obj", ".mtl", ".usdz", ".gltf", ".glb"}
@@ -137,25 +112,4 @@ func TestPath(p string) bool {
 	}
 	base := path.Base(p)
 	return strings.HasSuffix(strings.TrimSuffix(base, path.Ext(base)), "_test") || strings.Contains(base, ".test.") || strings.Contains(base, ".spec.")
-}
-
-// WorksOf are the kinds of work a task that changed files is, in Works order: docs alone for only deletions outside contract and data,
-// none for no files.
-func WorksOf(files []gitrun.TaskFile, ui UIPackages) []string {
-	seen := map[string]bool{}
-	onlyDeleted := len(files) > 0
-	for _, f := range files {
-		seen[WorkOf(f.Path, ui)] = true
-		onlyDeleted = onlyDeleted && f.Deleted
-	}
-	if onlyDeleted && !seen[WorkContract] {
-		return []string{WorkDocs}
-	}
-	var out []string
-	for _, w := range Works {
-		if seen[w] {
-			out = append(out, w)
-		}
-	}
-	return out
 }

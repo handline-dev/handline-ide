@@ -198,7 +198,7 @@ func refPaths(c *rpc.Conn, p map[string]any, ids int) ([]string, error) {
 		return nil, nil
 	}
 	if c.Caller.Role != "owner" {
-		return nil, rpc.Refused("refs name paths on the daemon's machine: the founder's only", "role", "")
+		return nil, rpc.Refused("refs name paths on the daemon's machine: the owner's only", "role", "")
 	}
 	list, ok := v.([]any)
 	if !ok || len(list) == 0 || len(list)+ids > attachments.MaxPerMessage || p["task"] != nil {

@@ -22,7 +22,7 @@ func TestOnlyTheFounderMakesAReadyTaskADraft(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for the founder") {
+			if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for human") {
 				t.Fatal(got)
 			}
 			draft := func(by string) string { return errText(e.as(by, "task.draft", `"tasks":[2],`)) }

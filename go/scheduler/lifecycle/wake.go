@@ -13,7 +13,6 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -37,9 +36,6 @@ func shlexQuote(s string) string {
 // restarted to apply. A restart usually means something went wrong, so it is told to retry that.
 func RestartNotice(by string, resumed bool, settings []string, changed string) string {
 	who := addr.Ref(by)
-	if actor.IsPerson(by) {
-		who = "the founder"
-	}
 	line := "---------- restarted"
 	if changed != "" {
 		line += ": " + changed + ","

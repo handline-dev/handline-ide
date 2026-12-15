@@ -35,6 +35,7 @@ type screenRead struct {
 	unread bool // the change could not be read: due, and no fix
 	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
 	unnamed bool
+	landed  string   // where work that landed is, for what unnamed refuses: origin's copy of the default branch, else the local one
 	read    bool     // the agent's repo was read for the change: the land_by agent is told what was found
 	commits []string // the change's commits, which a sha the note names is checked against; nil when they could not be listed
 	picks   int      // how many of commits are not merges: what a lander picks
@@ -125,7 +126,7 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	}
 	held, _ := landok.Holds(q, repo, tid, ch) // what cannot be read holds nothing
 	if ch.ID == "" {
-		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), read: true, held: held}
+		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), landed: gitrun.BaseOf(repo).Ref(), read: true, held: held}
 	}
 	ui := db.UIPackagesAt(repo, ch.Tip)
 	s := screenRead{change: ch, screen: landok.Screen(ch, ui), limit: team.ScreenFixLinesOf(home, cfg), read: true, held: held}
@@ -163,7 +164,7 @@ func screenFix(files []gitrun.ChangedFile, ui db.UIPackages, limit int64) (fix b
 			return false, 0, "a new file, " + f.Path
 		case f.Status == 'D':
 			return false, 0, "a deleted file, " + f.Path
-		case db.WorkOf(f.Path, ui) != db.WorkScreen:
+		case !db.IsScreen(f.Path, ui):
 			return false, 0, "a file outside the screens, " + f.Path
 		case db.TestPath(f.Path):
 			return false, 0, "a test file, " + f.Path
@@ -225,11 +226,11 @@ func autoWhy(s screenRead) string {
 	return fmt.Sprintf("a fix to a screen, %d lines of at most %d; content %s at %s", s.lines, s.limit, shortID(s.change.ID), shortID(s.change.Tip))
 }
 
-// okNote is how the founder's OK of a Ready opens its note to the land_by agent: with the commit he saw, when a change was read.
-func okNote(r *db.Review, evidence int64) string {
-	who := "the founder"
+// okNote is how approver's OK of a Ready opens its note to the land_by agent: with the commit they saw, when a change was read.
+func okNote(r *db.Review, approver string, evidence int64) string {
+	who := addr.Ref(approver)
 	if evidence != 0 {
-		who = fmt.Sprintf("the founder's comment %d", evidence)
+		who = fmt.Sprintf("%s's comment %d", who, evidence)
 	}
 	if r.Tip == "" {
 		return fmt.Sprintf("Approved (%s). ", who)
@@ -240,7 +241,7 @@ func okNote(r *db.Review, evidence int64) string {
 // heldLine is the line a finish handed to its land_by agent is told by when an OK already holds for its change (s.held), so no Ready
 // comes.
 func heldLine(tid int64, s screenRead, landBy string) string {
-	who := "the founder's OK"
+	who := "the owner's OK"
 	if s.held.Auto {
 		who = "an automatic OK"
 	}

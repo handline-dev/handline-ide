@@ -199,7 +199,7 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, rpc.Refused(refused+" Nothing was deleted.", "worktree", "")
 		}
 	}
-	prop, err := newProp(bundle, "workspace "+w.name, c.Caller.Actor(), "workspace "+w.name+" deleted by the founder")
+	prop, err := newProp(bundle, "workspace "+w.name, c.Caller.Actor(), "workspace "+w.name+" deleted by the owner")
 	if err != nil {
 		return nil, err
 	}

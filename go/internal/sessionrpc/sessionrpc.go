@@ -330,7 +330,7 @@ func (e *Env) restart(c *rpc.Conn, params map[string]any) (any, error) {
 // move is agent.move. A forced move ends a session, which is the founder's call (a person's, from a terminal or the screen), not an agent's.
 func (e *Env) move(c *rpc.Conn, params map[string]any) (any, error) {
 	if !c.Caller.Allows("member") {
-		return nil, rpc.Refused("a forced move ends a session: it is the founder's, from a terminal or the screen, not an agent's", "role", "")
+		return nil, rpc.Refused("a forced move ends a session: it is the owner's, from a terminal or the screen, not an agent's", "role", "")
 	}
 	account, _ := params["account"].(string)
 	if account == "" {

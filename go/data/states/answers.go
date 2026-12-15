@@ -76,14 +76,14 @@ func AnswerVerb(q db.Q, head *db.Request) (string, error) {
 		}
 	}
 	if actor.IsPerson(head.Requester) {
-		return fmt.Sprintf("answer the founder now, before other work: `hl say human --parent %s \"...\"` - if it is work, one line on what you will do or who has it (`hl task begin \"<title>\" --chat <msg>` takes it, `hl task request <msg>` gives it to another); a decision you need from the founder goes on the task it is about with `--turn human`, not here", head.Name(q)), nil
+		return fmt.Sprintf("answer the owner now, before other work: `hl say human --parent %s \"...\"` - if it is work, one line on what you will do or who has it (`hl task begin \"<title>\" --chat <msg>` takes it, `hl task request <msg>` gives it to another); a decision you need from the owner goes on the task it is about with `--turn human`, not here", head.Name(q)), nil
 	}
 	if head.Kind.String == "say" {
 		tid, err := db.SeatAskTask(q, head.ID, head.Target)
 		if err != nil || tid == 0 {
 			return "it asks nothing", err
 		}
-		return fmt.Sprintf("answer the founder in one comment: `hl task comment T%d add \"...\"`", tid), nil
+		return fmt.Sprintf("answer the owner in one comment: `hl task comment T%d add \"...\"`", tid), nil
 	}
 	return fmt.Sprintf("answer with `hl say %s --parent %s \"<answer>\"`", addr.Address(q, head.Target, head.Requester), head.Name(q)), nil
 }

@@ -62,7 +62,7 @@ func deskPin(c *rpc.Conn, p map[string]any) (any, error) {
 	case actor.KindOf(to) == actor.Agent:
 		pin = to
 	default:
-		return nil, rpc.BadRequestError("to names an agent or the founder, or is left out to unpin", "to", rpc.InvalidParams)
+		return nil, rpc.BadRequestError("to names an agent or the owner, or is left out to unpin", "to", rpc.InvalidParams)
 	}
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		path, err := worktreepool.Find(tx, desk)
@@ -75,11 +75,7 @@ func deskPin(c *rpc.Conn, p map[string]any) (any, error) {
 		if pin == "" {
 			return said(fmt.Sprintf("%s goes to any agent", filepath.Base(path)), nil), nil
 		}
-		who := "the founder"
-		if pin != worktreepool.Founder {
-			who = addr.Ref(pin)
-		}
-		return said(fmt.Sprintf("%s is kept for %s", filepath.Base(path), who), nil), nil
+		return said(fmt.Sprintf("%s is kept for %s", filepath.Base(path), addr.Ref(to)), nil), nil
 	})
 }
 

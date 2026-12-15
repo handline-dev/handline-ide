@@ -103,9 +103,9 @@ const untaskedWindowS = 3600
 // temp, or how a temp gets work when there is none.
 func selfAskReason(q db.Q, agent string, now int64) string {
 	if ref := must(db.UntaskedFounderMessage(q, agent, now-untaskedWindowS)); ref != "" {
-		return "an agent cannot ask itself; to give the founder's message to a temp: " + toTemp(q, ref)
+		return "an agent cannot ask itself; to give the owner's message to a temp: " + toTemp(q, ref)
 	}
-	return "an agent cannot ask itself; a temp takes a task someone else assigns you, or the founder's message you give it with `hl task request <msg> \"<title>\"`"
+	return "an agent cannot ask itself; a temp takes a task someone else assigns you, or the owner's message you give it with `hl task request <msg> \"<title>\"`"
 }
 
 // besideLine is the line after a founder's message to agent while it is mid-turn or a seat of it is at work, "" otherwise: how the message

@@ -239,13 +239,23 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	return argv
 }
 
-// CacheEnv is the Go, npm and pnpm caches of a sandboxed session, in its own folder: a cache the sandbox may write is one an unsandboxed
-// build reads from, so the shared ones stay out of its reach.
+// cacheVars are the variables the common build tools read their cache folder from, each with its folder in a session's cache folder.
+// Cargo and Gradle have one folder for the cache and the person's own settings of the tool, so a sandboxed session has neither.
+var cacheVars = [][2]string{
+	{"GOCACHE", "go-build"}, {"GOMODCACHE", "go-mod"}, {"GOPATH", "go-path"},
+	{"npm_config_cache", "npm"}, {"npm_config_store_dir", "pnpm-store"}, {"npm_config_cache_dir", "pnpm-cache"},
+	{"npm_config_state_dir", "pnpm-state"}, {"YARN_GLOBAL_FOLDER", "yarn"}, {"BUN_INSTALL_CACHE_DIR", "bun"}, {"DENO_DIR", "deno"},
+	{"PIP_CACHE_DIR", "pip"}, {"UV_CACHE_DIR", "uv"}, {"POETRY_CACHE_DIR", "poetry"},
+	{"CARGO_HOME", "cargo"}, {"BUNDLE_USER_CACHE", "bundle"}, {"COMPOSER_CACHE_DIR", "composer"},
+	{"GRADLE_USER_HOME", "gradle"}, {"NUGET_PACKAGES", "nuget"}, {"PUB_CACHE", "pub"},
+}
+
+// CacheEnv is the build tools' caches of a sandboxed session (cacheVars), in its own folder: a cache the sandbox may write is one an
+// unsandboxed build reads from, so the shared ones stay out of its reach.
 func CacheEnv(dir string) [][2]string {
-	var env [][2]string
-	for _, kv := range [][2]string{{"GOCACHE", "go-build"}, {"GOMODCACHE", "go-mod"}, {"GOPATH", "go-path"}, {"npm_config_cache", "npm"},
-		{"npm_config_store_dir", "pnpm-store"}, {"npm_config_cache_dir", "pnpm-cache"}, {"npm_config_state_dir", "pnpm-state"}} {
-		env = append(env, [2]string{kv[0], dir + "/" + kv[1]})
+	env := make([][2]string, len(cacheVars))
+	for i, kv := range cacheVars {
+		env[i] = [2]string{kv[0], dir + "/" + kv[1]}
 	}
 	return env
 }

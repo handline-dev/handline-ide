@@ -96,7 +96,7 @@ func TestAnOfficeIsChangedOnlyByWhomItsRulesLetAndOnlyFromWhatTheyRead(t *testin
 		t.Fatal(err)
 	}
 	mine := result(t, moveSofa(worker, 1, "[0,0]", ""))
-	refusedRPC(t, call(worker, "office.undo", w+`,"change":1`), "only the founder")
+	refusedRPC(t, call(worker, "office.undo", w+`,"change":1`), "only the owner")
 	result(t, call(worker, "office.undo", fmt.Sprintf(`%s,"change":%v`, w, mine["change"])))
 	list := result(t, call(worker, "office.changes", w))["changes"].([]any)
 	if len(list) != 3 || list[2].(map[string]any)["said"] != "the sofa stays" || list[1].(map[string]any)["undone_by"] != list[0].(map[string]any)["id"] {

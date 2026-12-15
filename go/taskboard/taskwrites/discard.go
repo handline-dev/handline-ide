@@ -323,10 +323,10 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 			open = append(open, fmt.Sprintf("%s (with %s)", db.MsgName(tx, r.ID), r.Target))
 		}
 		if allLanded(live) {
-			return nil, refusal(fmt.Sprintf("task T%d is in its holder's hands (%s) - only %s, who it answers to, or the founder can discard it now",
+			return nil, refusal(fmt.Sprintf("task T%d is in its holder's hands (%s) - only %s, who it answers to, or the owner can discard it now",
 				tid, strings.Join(open, ", "), who))
 		}
-		return nil, refusal(fmt.Sprintf("task T%d still has a request open: %s - withdraw it first (the founder's discard withdraws it), "+
+		return nil, refusal(fmt.Sprintf("task T%d still has a request open: %s - withdraw it first (the owner's discard withdraws it), "+
 			"or its target keeps working on thrown-away work", tid, strings.Join(open, ", ")))
 	}
 	res, err := tx.Exec("UPDATE tasks SET discarded_by = ?, discarded_at = ?, discard_reason = ? WHERE id = ? AND "+openSQL, by, time.Now().Unix(), said, tid)

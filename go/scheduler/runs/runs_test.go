@@ -255,24 +255,24 @@ func TestOnlyTheFounderChangesOrRemovesARunHeSet(t *testing.T) {
 			t.Fatalf("%s: %q", what, got)
 		}
 	}
-	ok("", "run.set", `"name":"sim","scope":"mac","cmds":["@simulator"]`, "the founder's run")
+	ok("", "run.set", `"name":"sim","scope":"mac","cmds":["@simulator"]`, "the owner's run")
 	for _, c := range []struct{ method, params string }{
 		{"run.set", `"name":"sim","scope":"mac","cmds":["@simulator"],"at_once":2,"why":"my build"`},
 		{"run.remove", `"name":"sim","scope":"mac"`},
 	} {
-		if got := errText(run(worker, c.method, c.params)); got != "set by the founder; ask him on your task" {
+		if got := errText(run(worker, c.method, c.params)); got != "set by <@p1>; ask them on your task" {
 			t.Fatalf("an agent's %s of the founder's run: %q", c.method, got)
 		}
 	}
 	ok(worker, "run.set", `"name":"e2e","scope":"workspace","cmds":["pnpm e2e"],"why":"one browser"`, "an agent's run")
 	ok(dev, "run.set", `"name":"e2e","scope":"workspace","cmds":["pnpm e2e"],"at_once":2,"why":"two fit"`, "another agent's change")
 	ok("", "run.set", fmt.Sprintf(`"name":"e2e","scope":"workspace","workspace":"w%d","cmds":["pnpm e2e"],"why":"x"`, gp),
-		"the founder's change of an agent's run")
-	if got := errText(run(dev, "run.remove", `"name":"e2e","scope":"workspace"`)); got != "set by the founder; ask him on your task" {
+		"the owner's change of an agent's run")
+	if got := errText(run(dev, "run.remove", `"name":"e2e","scope":"workspace"`)); got != "set by <@p1>; ask them on your task" {
 		t.Fatalf("the run is the founder's once he changed it: %q", got)
 	}
-	ok("", "run.set", `"name":"sim","scope":"mac","cmds":["@simulator"],"at_once":2`, "the founder's change of his own")
-	ok("", "run.remove", `"name":"sim","scope":"mac"`, "the founder's remove")
+	ok("", "run.set", `"name":"sim","scope":"mac","cmds":["@simulator"],"at_once":2`, "the owner's change of his own")
+	ok("", "run.remove", `"name":"sim","scope":"mac"`, "the owner's remove")
 	if rs, _ := All(d); len(rs) != 1 || rs[0].Name != "e2e" || rs[0].AtOnce != 1 {
 		t.Fatalf("left: %+v", rs)
 	}

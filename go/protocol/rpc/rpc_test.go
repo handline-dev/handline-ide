@@ -383,7 +383,7 @@ func TestARefusedFoundersCallIsLoggedWithWhatItsHelloSaid(t *testing.T) {
 		{"no key", fakeAuth{key: "k"}, `{"client":"electron","protocol":1}`, []string{"only.founder"},
 			[]string{`refused only.founder: needs owner, caller is anonymous; hello from "electron" with no key`}},
 		{"a wrong key", fakeAuth{key: "k"}, `{"client":"electron","protocol":1,"key":"old"}`, []string{"only.founder"},
-			[]string{`hello from "electron" with a key that is not the founder's`}},
+			[]string{`hello from "electron" with a key that is not the owner's`}},
 		{"no hello", fakeAuth{key: "k"}, "", []string{"only.founder"}, nil}, // bad_request: the first call is hello
 		{"a retry", fakeAuth{key: "k"}, `{"client":"electron","protocol":1}`, []string{"only.founder", "only.founder", "also.founder"},
 			[]string{"refused only.founder", "refused also.founder"}},

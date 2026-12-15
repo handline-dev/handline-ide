@@ -141,7 +141,7 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 		}
 		title := shortTitle(row.Title)
 		text := fmt.Sprintf("T%d (%s), held by %s, has been doing past its %s timeout.%s Do it, hand it on (`hl task handoff T%d <agent> \"<note>\"`), "+
-			"mark what blocks it (`hl task edit T%d --blocked-by T<n>`), or put the founder on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`). "+
+			"mark what blocks it (`hl task edit T%d --blocked-by T<n>`), or put the owner on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`). "+
 			"`hl task release T%d \"<reason>\"` takes it back.",
 			tid, title, addr.Ref(row.Acting), timefmt.Ago(box), behindLine(t, row.Acting, tid), tid, tid, tid, tid)
 		var notified []string
@@ -349,7 +349,7 @@ func (b *Timebox) tellStale(t *Tick, agent string, silent, now int64) {
 		since = now
 	}
 	text := fmt.Sprintf("%s has had background work for %s and shown nothing for %s: %s. In %s its session may be closed, which stops that "+
-		"work, unless it shows activity or the founder sets its idle timeout to never in the app's settings.", addr.Ref(agent),
+		"work, unless it shows activity or the owner sets its idle timeout to never in the app's settings.", addr.Ref(agent),
 		timefmt.Ago(now-since), timefmt.Ago(silent), b.backgroundListing(t, agent, now), timefmt.Ago(b.Ports.BgGraceS(agent)))
 	who, about := b.answerer(t, agent, 0)
 	if who == "" {
@@ -527,7 +527,7 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 		}
 		if asked == 0 {
 			text := fmt.Sprintf("You hold T%d (%s) and your session was closed.%s Do it, hand it on (`hl task handoff T%d <agent> \"<note>\"`), "+
-				"mark what blocks it (`hl task edit T%d --blocked-by T<n>`), or put the founder on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`).",
+				"mark what blocks it (`hl task edit T%d --blocked-by T<n>`), or put the owner on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`).",
 				tid, shortTitle(task.Title), behindLine(t, agent, tid), tid, tid, tid)
 			rid := must(b.Ports.SayNow(t.Q, agent, text))
 			check(db.SetCursor(t.Q, key, now))

@@ -282,7 +282,7 @@ func (e *Env) removed(key string) error {
 // founderStays refuses a change to the founder's person (actor.OwnerKey): the daemon names them as the owner wherever it has no caller.
 func founderStays(id int64) error {
 	if actor.Key(actor.Person, id) == actor.OwnerKey {
-		return rpc.Refused("the founder stays an owner", "last_owner", "")
+		return rpc.Refused("the first owner stays an owner", "last_owner", "")
 	}
 	return nil
 }

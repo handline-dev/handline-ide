@@ -24,7 +24,7 @@ var (
 )
 
 // ErrNotTheFounder is what a write from an agent's session gets.
-var ErrNotTheFounder = errors.New("this is the founder's to set, from a terminal or the screen, not an agent's")
+var ErrNotTheFounder = errors.New("this is the owner's to set, from a terminal or the screen, not an agent's")
 
 // Human is the founder's own name as a caller: not an agent.
 const Human = "human"

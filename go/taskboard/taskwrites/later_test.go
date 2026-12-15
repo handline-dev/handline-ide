@@ -291,7 +291,7 @@ func TestAReadyIsNotTakenBack(t *testing.T) {
 	e.task(1)
 	e.write("apps/web/src/new.tsx", 3)
 	e.commit(1)
-	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	if got := errText(e.as(e.worker, "task.turn.pop", `"task":1,"outcome":"pass","note":"never mind",`)); !strings.Contains(got, "is Ready for") {

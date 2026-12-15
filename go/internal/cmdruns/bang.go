@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -103,7 +104,7 @@ func Carried(q db.Q, rid int64) (string, error) {
 		if who == "" {
 			continue
 		}
-		line := fmt.Sprintf("Before this, the founder ran in your worktree: `%s`, ", shownCommand(r.Command))
+		line := fmt.Sprintf("Before this, %s ran in your worktree: `%s`, ", addr.Ref(who), shownCommand(r.Command))
 		if r.Exit == nil {
 			parts = append(parts, line+"stopped")
 			continue

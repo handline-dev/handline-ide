@@ -146,7 +146,7 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 		if ready, err := readyNow(tx, tid); err != nil {
 			return queuedSet{}, err
 		} else if ready {
-			return queuedSet{}, refusal(fmt.Sprintf("task T%d is Ready for the founder: only they can make it a draft, Approve it or Send it back", tid))
+			return queuedSet{}, refusal(fmt.Sprintf("task T%d is Ready for the owner: only they can make it a draft, Approve it or Send it back", tid))
 		}
 	}
 	if st != other && (queued || st != "doing") {
@@ -381,7 +381,7 @@ func AskFounder(d *sql.DB, tell Teller, title, body string, tags ...string) (int
 		return 0, err
 	}
 	if !asked.OK {
-		return 0, fmt.Errorf("the founder's task was refused: %s", asked.Msg)
+		return 0, fmt.Errorf("the owner's task was refused: %s", asked.Msg)
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err

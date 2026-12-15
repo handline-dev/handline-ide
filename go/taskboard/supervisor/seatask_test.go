@@ -28,7 +28,7 @@ func TestTheFoundersQuestionOnATempsReadyTaskIsTheAgentsToAnswer(t *testing.T) {
 	var rid int64
 	r.must(r.DB.QueryRow("SELECT MAX(id) FROM requests WHERE target = ? AND kind = 'say'", alice).Scan(&rid))
 	head := mustReq(r, rid)
-	if !strings.Contains(head.Body, "what did you do?") || !strings.Contains(head.Body, fmt.Sprintf("answer the founder in one comment on T%d", second)) {
+	if !strings.Contains(head.Body, "what did you do?") || !strings.Contains(head.Body, fmt.Sprintf("answer <@p1> in one comment on T%d", second)) {
 		t.Fatalf("alice was told %q", head.Body)
 	}
 	if v, err := states.AnswerVerb(r.DB, head); err != nil || !strings.Contains(v, fmt.Sprintf("hl task comment T%d add", second)) {
@@ -40,7 +40,7 @@ func TestTheFoundersQuestionOnATempsReadyTaskIsTheAgentsToAnswer(t *testing.T) {
 	if rv, err := db.TaskReview(r.DB, second); err != nil || rv == nil || !rv.Ready || r.acting(second) != actor.OwnerKey {
 		t.Fatalf("no longer Ready: %+v %v, acting %s", rv, err, r.acting(second))
 	}
-	answer := fmt.Sprintf("Answer the founder on T%d in one comment", second)
+	answer := fmt.Sprintf("Answer the owner on T%d in one comment", second)
 	if note := r.seatNote(seat, second, "n1", "I fixed the typo."); !strings.HasSuffix(note, answer+": `hl task comment T"+fmt.Sprint(second)+" add \"...\"`.") {
 		t.Fatalf("the temp's note while the founder waits: %q", note)
 	}
@@ -52,7 +52,7 @@ func TestTheFoundersQuestionOnATempsReadyTaskIsTheAgentsToAnswer(t *testing.T) {
 	if rv, err := db.TaskReview(r.DB, second); err != nil || rv == nil || !rv.Ready {
 		t.Fatalf("the agent's answer took the Ready away: %+v %v", rv, err)
 	}
-	if note := r.seatNote(seat, second, "n2", "done"); strings.Contains(note, answer) || !strings.Contains(note, "only what the founder must hear") {
+	if note := r.seatNote(seat, second, "n2", "done"); strings.Contains(note, answer) || !strings.Contains(note, "only what the owner must hear") {
 		t.Fatalf("the temp's note once answered: %q", note)
 	}
 }

@@ -62,7 +62,7 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 	}
 	if s.unnamed {
 		return gate{}, refusal(fmt.Sprintf("no commit on your branch names T%[1]d, so no OK can be bound to this screen work: amend the newest "+
-			"commit's subject to end with (T%[1]d) and hand it off again, or leave the branch (git switch --detach origin/main)", tid))
+			"commit's subject to end with (T%[1]d) and hand it off again, or leave the branch (git switch --detach %[2]s)", tid, s.landed))
 	}
 	landBy, err := landByOf(tx, tid)
 	if err != nil {
@@ -74,7 +74,7 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 	}
 	for _, u := range turns {
 		if actor.IsPerson(u.Agent) {
-			return gate{}, refusal(fmt.Sprintf("T%d has the founder's turn open: it goes to %s once they answer it", tid, addr.Ref(to)))
+			return gate{}, refusal(fmt.Sprintf("T%d has %s's turn open: it goes to %s once they answer it", tid, addr.Ref(u.Agent), addr.Ref(to)))
 		}
 	}
 	g, err := dueGate(tx, tid, r, s, record)
@@ -82,7 +82,7 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 		return gate{}, err
 	}
 	if g.readies() && t.Acting != by {
-		return gate{}, refusal(fmt.Sprintf("T%d goes to the founder before %s: %s, who works it, finishes it", tid, addr.Ref(to), addr.Ref(t.Acting)))
+		return gate{}, refusal(fmt.Sprintf("T%d goes to the owner before %s: %s, who works it, finishes it", tid, addr.Ref(to), addr.Ref(t.Acting)))
 	}
 	g.landBy = landBy
 	return g, nil
@@ -92,7 +92,7 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 func dueGate(tx *sql.Tx, tid int64, r *db.Review, s screenRead, record bool) (gate, error) {
 	switch {
 	case r != nil && !r.OK && r.Redo > 0: // the newest verdict is a Send back
-		return gate{kind: gateReady, why: "sent back by the founder"}, nil
+		return gate{kind: gateReady, why: "sent back by the owner"}, nil
 	case s.held.Holds && s.read && !s.held.Same(r):
 		return gate{kind: gateReady, why: "its OK changed while it was read"}, nil
 	case s.held.Holds:

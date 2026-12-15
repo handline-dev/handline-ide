@@ -96,7 +96,7 @@ func TestNotifyCancelledVerbOnlyForADeliveredRequestClosedUnderIt(t *testing.T) 
 	}
 	r.term.typed = nil
 	ok, msg, _ := r.NotifyCancelledVerb(r.DB, rid)
-	if !ok || msg != Handed || !strings.Contains(r.term.last(), "#1 from alice/lead was cancelled: withdrawn by the founder") {
+	if !ok || msg != Handed || !strings.Contains(r.term.last(), "#1 from alice/lead was cancelled: withdrawn by the owner") {
 		t.Fatalf("%v %q %q", ok, msg, r.term.typed)
 	}
 	_ = plan

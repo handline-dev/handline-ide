@@ -60,7 +60,7 @@ func (e *Env) noteFounder(agent, kind, key, field string, id int64) (bool, error
 
 // FounderNudgeText is the feedback the Stop hook gives for holding the agent.
 func FounderNudgeText(name string) string {
-	return fmt.Sprintf("The founder's message %s has no answer: your own text is not shown to them. "+
+	return fmt.Sprintf("The owner's message %s has no answer: your own text is not shown to them. "+
 		"Answer it with hl say, then stop.", name)
 }
 
@@ -108,7 +108,7 @@ const SeatAskNudgeKind, SeatAskDeferKind = "seat_ask_nudged", "seat_ask_nudge_de
 
 // SeatAskNudgeText is the feedback the Stop hook gives for holding the agent over the founder's comment on task tid.
 func SeatAskNudgeText(tid int64) string {
-	return fmt.Sprintf("The founder's comment on T%d has no answer from you: answer it in one comment on T%d, then stop.", tid, tid)
+	return fmt.Sprintf("The owner's comment on T%d has no answer from you: answer it in one comment on T%d, then stop.", tid, tid)
 }
 
 // seatAskNudge holds the agent once per comment for the founder's comment on a task its temp holds that waits for its answer

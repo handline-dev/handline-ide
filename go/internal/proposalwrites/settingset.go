@@ -128,7 +128,7 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name
 		case !byOwner:
 			return rpc.Refused(fmt.Sprintf("comment %d is not an owner's: only an owner's own comment is their OK", mid), "founder", "")
 		case holder != c.Caller.Key || !open:
-			return rpc.Refused(fmt.Sprintf("comment %d is not on an open task you hold: name the founder's comment on your task", mid), "founder", "")
+			return rpc.Refused(fmt.Sprintf("comment %d is not on an open task you hold: name the owner's comment on your task", mid), "founder", "")
 		}
 		return nil
 	}
@@ -142,7 +142,7 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name
 		}
 		ask += " --" + cur.Scope + " " + name
 	}
-	return rpc.Refused(fmt.Sprintf("%s %s widens what an agent may do, which takes the founder's OK: ask with `%s --why \"...\"`, or name the founder's comment that orders it (--comment <id>)",
+	return rpc.Refused(fmt.Sprintf("%s %s widens what an agent may do, which takes the owner's OK: ask with `%s --why \"...\"`, or name the owner's comment that orders it (--comment <id>)",
 		d.Key, whatWidens(d), ask), "founder", "")
 }
 

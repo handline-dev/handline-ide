@@ -17,7 +17,7 @@ import (
 )
 
 // newForFounder is the refusal when an agent opens a task for the founder: the task is the agent's, and the founder's decision is a turn on it.
-const newForFounder = "An agent opens no task for the founder. Open it as yours, and when only the founder can decide, " +
+const newForFounder = "An agent opens no task for the owner. Open it as yours, and when only the owner can decide, " +
 	"put them on it: hl task comment T<n> add \"<the decision, and what you recommend>\" --turn human."
 
 // unserved are the parameters the contract names and no action is behind yet.

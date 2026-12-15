@@ -87,7 +87,7 @@ func TestAFoldKeepsTheFoundersOK(t *testing.T) {
 	e.commit(1)
 	e.edit("apps/web/src/a.tsx", 50, 52, "label")
 	e.commit(1)
-	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("%q", got)
 	}
 	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {
@@ -96,7 +96,7 @@ func TestAFoldKeepsTheFoundersOK(t *testing.T) {
 	e.back(1)
 	e.git("reset", "-q", "--soft", "main")
 	e.commit(1)
-	if got := e.finish(1, noRecord); !strings.HasPrefix(got, "T1's change already has the founder's OK") {
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, "T1's change already has the owner's OK") {
 		t.Fatalf("the folded change: %q", got)
 	}
 	if ok, why, err := landok.Check(e.d, e.home, e.worker, e.git("rev-parse", "HEAD")); err != nil || !ok || why != "" {

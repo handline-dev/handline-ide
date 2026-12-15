@@ -33,7 +33,7 @@ func MissingTaskRef(q Q, text string) (string, error) {
 			return "", err
 		}
 		return fmt.Sprintf("not sent: there is no task T%s (the newest is T%d). Name a task by the number a command printed; "+
-			"to tell the founder of a task you open, give hl task new --say '<text>'", m[1], newest.Int64), nil
+			"to tell the owner about a task you open, give hl task new --say '<text>'", m[1], newest.Int64), nil
 	}
 	return "", nil
 }

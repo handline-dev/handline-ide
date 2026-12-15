@@ -98,7 +98,7 @@ func (e *Env) moveOffWaiting(q db.Q, agent string, now int64) {
 	if key, told := fmt.Sprintf("overdue_ping:%d", cur.ID), must(db.TimeoutNotices(q, cur.ID)).LastID; must(db.Cursor(q, key)) != told {
 		check(db.SetCursor(q, key, told))
 		e.typeSay(q, agent, fmt.Sprintf("T%d (%s) is %s. Do it, hand it on (`hl task handoff T%d <agent> \"<note>\"`), mark what blocks it (`hl task edit T%d --blocked-by T<n>`), "+
-			"or put the founder on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`).", cur.ID, textsafe.Oneline(cur.Title), why, cur.ID, cur.ID, cur.ID), "overdue task, idle holder")
+			"or put the owner on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`).", cur.ID, textsafe.Oneline(cur.Title), why, cur.ID, cur.ID, cur.ID), "overdue task, idle holder")
 	}
 }
 
@@ -128,7 +128,7 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 		}
 		note := fmt.Sprintf("You are a temp of %s, given this while it is busy: you have its role, lessons and memory, not its conversation. "+
 			"You report to %s only: what you write on this task (a comment, a turn) goes to it alone, a say reaches it alone, "+
-			"and it answers you or asks the founder for you. When the founder asked for the task, hand it to %s with the result, and it reports; "+
+			"and it answers you or asks the owner for you. When the owner asked for the task, hand it to %s with the result, and it reports; "+
 			"else your done is the report. You may still hand a branch to land, or work, to another agent. You go idle once the task is over.",
 			addr.Ref(agent), addr.Ref(agent), addr.Ref(agent))
 		if brief := briefOf(q, t); brief != t.Title {

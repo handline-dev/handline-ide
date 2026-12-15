@@ -72,7 +72,7 @@ func (w *DiskWatch) hold(q db.Q, now, free int64) error {
 		}
 		return db.ClearCursor(q, diskFullFree)
 	case since == 0 && free < floor:
-		w.Log(fmt.Sprintf("disk: %d GB free, under the floor of %d GB - the founder has a needs-you item", free/GB, floor/GB))
+		w.Log(fmt.Sprintf("disk: %d GB free, under the floor of %d GB - the owner has a needs-you item", free/GB, floor/GB))
 		if err := db.SetCursor(q, diskFullSince, now); err != nil {
 			return err
 		}

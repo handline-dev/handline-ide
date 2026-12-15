@@ -240,13 +240,15 @@ func judge(q db.Q, repo, base string, commits []gitrun.Commit) (*Unapproved, err
 	return &Unapproved{From: commits[0], To: last, Content: ch.ID, Tasks: tasks}, nil
 }
 
-// Screen is whether ch has screen work, as the screen gate reads a finish's change; ui reads the packages at its tip (db.UIPackagesAt).
+// Screen is whether ch has screen work (db.IsScreen), as the screen gate reads a finish's change; a change of only deletions has none. ui
+// reads the packages at its tip (db.UIPackagesAt).
 func Screen(ch gitrun.Change, ui db.UIPackages) bool {
-	files := make([]gitrun.TaskFile, len(ch.Files))
-	for i, f := range ch.Files {
-		files[i] = gitrun.TaskFile{Path: f.Path, Deleted: f.Status == 'D'}
+	screen, kept := false, false
+	for _, f := range ch.Files {
+		screen = screen || db.IsScreen(f.Path, ui)
+		kept = kept || f.Status != 'D'
 	}
-	return slices.Contains(db.WorksOf(files, ui), db.WorkScreen)
+	return screen && kept
 }
 
 func shas(cs []gitrun.Commit) []string {

@@ -254,7 +254,7 @@ func tryChange(q db.Q, c *rpc.Conn, p map[string]any, files *attachments.Store, 
 	l := r.layout
 	if l == nil {
 		if l = r.offered; l == nil {
-			return tried{}, rpc.Refused("nobody has drawn this office yet: the founder opens it in the town once", "state", "")
+			return tried{}, rpc.Refused("nobody has drawn this office yet: the owner opens it in the town once", "state", "")
 		}
 	}
 	me := w.who(c)
@@ -348,7 +348,7 @@ func mayUndo(me Who, m made, l *Layout) *Refusal {
 		return nil
 	}
 	if m.by != me.Key {
-		return refused("role", "only the founder undoes a change %s did not make", me.Key)
+		return refused("role", "only the owner undoes a change %s did not make", me.Key)
 	}
 	bare := func(p *Piece) *Piece {
 		if p == nil {
@@ -361,13 +361,13 @@ func mayUndo(me Who, m made, l *Layout) *Refusal {
 	for _, t := range m.touched {
 		arranged := !same(bare(t.Before), bare(t.After))
 		if i := l.find(t.ID); arranged && i >= 0 && l.Pieces[i].Lock {
-			return refused("state", "%s is locked: only the founder moves it", t.ID)
+			return refused("state", "%s is locked: only the owner moves it", t.ID)
 		}
 		if !me.Arrange && arranged {
-			return refused("role", "the office's rules no longer let %s arrange it, so only the founder undoes this change", me.Key)
+			return refused("role", "the office's rules no longer let %s arrange it, so only the owner undoes this change", me.Key)
 		}
 		if !me.Hang && !arranged && !same(t.Before, t.After) {
-			return refused("role", "the office's rules no longer let %s hang things in it, so only the founder undoes this change", me.Key)
+			return refused("role", "the office's rules no longer let %s hang things in it, so only the owner undoes this change", me.Key)
 		}
 	}
 	return nil

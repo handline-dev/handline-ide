@@ -172,7 +172,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/r/.git\", \"/h/caches/a\"]}, \"network\": {\"allowedDomains\": [\"registry.npmjs.org\", \"expo.dev\"]}, \"enabled\": true}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\"}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/r/.git\", \"/h/caches/a\"]}, \"network\": {\"allowedDomains\": [\"registry.npmjs.org\", \"expo.dev\"]}, \"enabled\": true}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\", \"YARN_GLOBAL_FOLDER\": \"/h/caches/a/yarn\", \"BUN_INSTALL_CACHE_DIR\": \"/h/caches/a/bun\", \"DENO_DIR\": \"/h/caches/a/deno\", \"PIP_CACHE_DIR\": \"/h/caches/a/pip\", \"UV_CACHE_DIR\": \"/h/caches/a/uv\", \"POETRY_CACHE_DIR\": \"/h/caches/a/poetry\", \"CARGO_HOME\": \"/h/caches/a/cargo\", \"BUNDLE_USER_CACHE\": \"/h/caches/a/bundle\", \"COMPOSER_CACHE_DIR\": \"/h/caches/a/composer\", \"GRADLE_USER_HOME\": \"/h/caches/a/gradle\", \"NUGET_PACKAGES\": \"/h/caches/a/nuget\", \"PUB_CACHE\": \"/h/caches/a/pub\"}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {
@@ -191,7 +191,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/h/caches/a\"]}, \"enabled\": true, \"enableWeakerNetworkIsolation\": true, \"excludedCommands\": [\"pnpm install\", \"pnpm install --frozen-lockfile\"]}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\"}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/h/caches/a\"]}, \"enabled\": true, \"enableWeakerNetworkIsolation\": true, \"excludedCommands\": [\"pnpm install\", \"pnpm install --frozen-lockfile\"]}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\", \"YARN_GLOBAL_FOLDER\": \"/h/caches/a/yarn\", \"BUN_INSTALL_CACHE_DIR\": \"/h/caches/a/bun\", \"DENO_DIR\": \"/h/caches/a/deno\", \"PIP_CACHE_DIR\": \"/h/caches/a/pip\", \"UV_CACHE_DIR\": \"/h/caches/a/uv\", \"POETRY_CACHE_DIR\": \"/h/caches/a/poetry\", \"CARGO_HOME\": \"/h/caches/a/cargo\", \"BUNDLE_USER_CACHE\": \"/h/caches/a/bundle\", \"COMPOSER_CACHE_DIR\": \"/h/caches/a/composer\", \"GRADLE_USER_HOME\": \"/h/caches/a/gradle\", \"NUGET_PACKAGES\": \"/h/caches/a/nuget\", \"PUB_CACHE\": \"/h/caches/a/pub\"}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {

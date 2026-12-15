@@ -29,7 +29,7 @@ var driverFiles embed.FS
 
 type ios struct{ e *Env }
 
-const noXcode = "iOS: Xcode is not installed or not selected (xcrun simctl is missing). Install Xcode from the App Store, open it once to accept the licence, and run `xcode-select -s /Applications/Xcode.app`; then hl sim works. Install it yourself, and ask the founder only for the Apple login Xcode wants."
+const noXcode = "iOS: Xcode is not installed or not selected (xcrun simctl is missing). Install Xcode from the App Store, open it once to accept the licence, and run `xcode-select -s /Applications/Xcode.app`; then hl sim works. Install it yourself, and ask the owner only for the Apple login Xcode wants."
 
 func (i *ios) list() ([]Device, error) {
 	out, err := i.e.runOut("xcrun", "simctl", "list", "devices", "available", "-j")

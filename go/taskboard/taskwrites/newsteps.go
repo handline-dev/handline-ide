@@ -178,7 +178,7 @@ func (r *newReq) readSay(c *rpc.Conn, p map[string]any, tell Teller) error {
 		return nil
 	}
 	if c.Caller.Role != "agent" || tell == nil {
-		return badParam("say is an agent's word to the founder about the task it opens", "say")
+		return badParam("say is an agent's word to the owner about the task it opens", "say")
 	}
 	if strings.Contains(r.say, "\n") {
 		return badParam("say is one line: the line of the task's card", "say")
@@ -247,7 +247,7 @@ func (n *newRun) servedRequest(tx *sql.Tx) (sql.NullInt64, error) {
 		return req, err
 	}
 	if !req.Valid {
-		return req, refusal(fmt.Sprintf("T%d serves no founder request: open the task without --request", n.serves))
+		return req, refusal(fmt.Sprintf("T%d serves no owner request: open the task without --request", n.serves))
 	}
 	return req, nil
 }
@@ -305,7 +305,7 @@ func (n *newRun) opened() string {
 	}
 	msg := n.asked.Msg
 	if actor.IsPerson(n.owner) { // the one line the telling gives a founder's task needs no session
-		msg += "\nit is on the founder's screen (`hl`)"
+		msg += "\nit is on " + addr.Ref(n.owner) + "'s screen (`hl`)"
 	}
 	if n.asked.After != nil {
 		// The telling can start a closed session and wait on it: the task is open, so it runs off the call, one the daemon waits on.
@@ -314,12 +314,12 @@ func (n *newRun) opened() string {
 	}
 	if n.said != nil {
 		n.said()
-		msg += "\nyour say is in the founder's chat, on this task's card"
+		msg += "\nyour say is in the owner's chat, on this task's card"
 	}
 	if n.took.Valid {
-		what := fmt.Sprintf("it serves the founder's request T%d", n.took.Int64)
+		what := fmt.Sprintf("it serves the owner's request T%d", n.took.Int64)
 		if n.took.Int64 == n.tid {
-			what = "it is a founder's request, from the message he sent you this turn"
+			what = "it is an owner's request, from the message they sent you this turn"
 		}
 		msg += fmt.Sprintf("\n%s; if not, `hl task edit T%d --request T<n>|none`", what, n.tid)
 	}

@@ -116,7 +116,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		said := strings.TrimSpace(textsafe.Text(note))
 		toFounder := actor.IsPerson(to) && !actor.IsPerson(me) // an agent's handoff to a person is that person's turn, hung on the note as a comment
 		if toFounder && said == "" {
-			return nil, badParam("a handoff to the founder says what they decide, and what you recommend", "note")
+			return nil, badParam("a handoff to the owner says what they decide, and what you recommend", "note")
 		}
 		var screen screenRead // a finish's change, when it goes to the land_by agent: read before the write
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
@@ -160,7 +160,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			}
 			in.out.gate = g
 			if g.readies() && said == "" {
-				return nil, refusal(fmt.Sprintf("T%d goes to the founder before %s, so say in note what you did; they read it as its result",
+				return nil, refusal(fmt.Sprintf("T%d goes to the owner before %s, so say in note what you did; they read it as its result",
 					tid, addr.Ref(g.landBy)))
 			}
 			if why, err := summaryRefusal(tx, tid, me, g.readies(), sum); err != nil || why != "" {
@@ -171,7 +171,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, refusalOr(why, err)
 			}
 			if len(files) > 0 && !toFounder && g.landBy == "" {
-				return nil, badParam("files go with a note the founder reads, or with a finish: a handoff to the founder or to the land_by agent", "files")
+				return nil, badParam("files go with a note the owner reads, or with a finish: a handoff to the owner or to the land_by agent", "files")
 			}
 			switch {
 			case toFounder || g.readies():

@@ -71,7 +71,7 @@ func TestACycleInAChainIsRaisedToTheFounderButASayBackIsNot(t *testing.T) {
 	out, err := r.Ask(r.DB, AskIn{Target: r.k("alice"), Body: "back to you", Requester: r.k("bob"), ParentID: first.RID, Kind: "ask"})
 	r.must(err)
 	if out.OK || !strings.Contains(r.ids(r.named(out.Message)), fmt.Sprintf("cycle: alice already asked bob in this chain (request #%d), and this would send it straight back", first.RID)) ||
-		!strings.Contains(r.ids(r.named(out.Message)), "Raised to the founder as #") {
+		!strings.Contains(r.ids(r.named(out.Message)), "Raised to the owner as #") {
 		t.Fatalf("%+v", out)
 	}
 	out.Finish()

@@ -76,7 +76,7 @@ func TestAHookQuestionIsAnsweredThroughItsCall(t *testing.T) {
 	if _, err := e.answer(asRon(), map[string]any{"agent": backendKey(e), "prompt": b.Fingerprint, "choice": "deny", "note": " use the script "}); err != nil {
 		t.Fatal(err)
 	}
-	if r := reply(t, call); r["behavior"] != "deny" || r["message"] != "The founder said no: use the script" {
+	if r := reply(t, call); r["behavior"] != "deny" || r["message"] != "Your person said no: use the script" {
 		t.Fatalf("%v", r)
 	}
 	if left, _ := e.OpenOf(backendKey(e)); left != nil {

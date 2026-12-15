@@ -65,7 +65,7 @@ func TestAFinishAnswersItsLinesWithATestItsChangeTouchesOrAPictureOnIt(t *testin
 	e := answersEnv(t)
 	for answer, want := range map[string]string{
 		`{"n":1,"test":"TestA"}`:             "test TestA in go/x_test.go is not changed by the change",
-		`{"n":1,"test":"TestZ"}`:             "no test TestZ in a test file of the change",
+		`{"n":1,"test":"TestZ"}`:             "no test TestZ in a file of the change",
 		`{"n":3,"test":"TestB"}`:             "T1 does not cover line 3: it covers lines 1, 2",
 		`{"n":2,"picture":"/elsewhere.png"}`: "line 2: /elsewhere.png is not a file attached on this finish",
 	} {
@@ -77,7 +77,7 @@ func TestAFinishAnswersItsLinesWithATestItsChangeTouchesOrAPictureOnIt(t *testin
 		t.Fatalf("a refused finish keeps nothing: %+v", got)
 	}
 	// TestB's body alone changed; TestC is new.
-	if got := e.handIn(`{"n":1,"test":"TestB"},{"n":1,"test":"TestC"},{"n":2,"picture":"AFTER"}`); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.handIn(`{"n":1,"test":"TestB"},{"n":1,"test":"TestC"},{"n":2,"picture":"AFTER"}`); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	got, err := db.TaskAnswers(e.d, 1)
@@ -96,11 +96,38 @@ func TestAFinishAnswersItsLinesWithATestItsChangeTouchesOrAPictureOnIt(t *testin
 	}
 	e.edit("go/a.go", 0, 1, "more")
 	e.commit(1)
-	if got := e.handIn(`{"n":2,"test":"TestC"}`); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.handIn(`{"n":2,"test":"TestC"}`); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	if got, _ := db.TaskAnswers(e.d, 1); len(got) != 1 || got[0].N != 2 || got[0].Name != "TestC" {
 		t.Fatalf("the newest finish: %+v", got)
+	}
+}
+
+// In a language whose tests are not read, a test is taken when a file of the change names it, whole, wherever that language keeps tests.
+func TestATestOfAnotherLanguageIsTakenFromAFileOfTheChange(t *testing.T) {
+	e := answersEnv(t)
+	for p, src := range map[string]string{"src/lib.rs": "#[test]\nfn opens_twice() {}\n", "NOTES.md": "opens_once\n", "ci.yml": "skip: opens_once\n",
+		"testdata/out.rs": "opens_once\n"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(e.repo, p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(e.repo, p), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.git("add", p)
+	}
+	e.commit(1)
+	for _, name := range []string{"opens", "opens_once"} {
+		if got := e.handIn(fmt.Sprintf(`{"n":1,"test":%q}`, name)); !strings.Contains(got, "no test "+name+" in a file of the change") {
+			t.Fatalf("%s: %q", name, got)
+		}
+	}
+	if got := e.handIn(`{"n":1,"test":"opens_twice"}`); !strings.Contains(got, "is Ready for") {
+		t.Fatal(got)
+	}
+	if got, _ := db.TaskAnswers(e.d, 1); len(got) != 1 || got[0].File != "src/lib.rs" {
+		t.Fatalf("%+v", got)
 	}
 }
 
@@ -168,7 +195,7 @@ func TestAMovedTestFileAndAReopen(t *testing.T) {
 	if got := e.handIn(`{"n":1,"test":"TestA"}`); !strings.Contains(got, "test TestA in go/y_test.go is not changed") {
 		t.Fatal(got)
 	}
-	if got := e.handIn(`{"n":1,"test":"TestB"}`); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.handIn(`{"n":1,"test":"TestB"}`); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	if got, _ := db.TaskAnswers(e.d, 1); len(got) != 1 || got[0].File != "go/y_test.go" {

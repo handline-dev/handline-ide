@@ -214,7 +214,7 @@ func TestCheckRefusesAPushOfScreenWorkWithNoOKAndLetsARebasedOKdOneThrough(t *te
 	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
 	tip := e.commit("the badge (T8)")
 	ok, why, err := Check(d, home, lander, tip)
-	if err != nil || ok || !strings.Contains(why, "T8") || !strings.Contains(why, "no OK") || !strings.HasSuffix(why, "\n"+Next) {
+	if err != nil || ok || !strings.Contains(why, "T8") || !strings.Contains(why, "no OK") || !strings.HasSuffix(why, "\n"+Next("main")) {
 		t.Fatalf("Check = %v %q, %v; want a refusal naming T8", ok, why, err)
 	}
 	e.ok(8, base, tip)
@@ -360,8 +360,24 @@ func TestCheckSendsNoPartBackToItsAuthor(t *testing.T) {
 	e.git("checkout", "-q", "-b", "pick", base)
 	e.git("cherry-pick", tip)
 	ok, why, err := Check(d, home, lander, e.git("rev-parse", "HEAD"))
-	if err != nil || ok || !strings.Contains(why, "lands 1 of the 2 commits") || strings.Contains(why, Next) {
+	if err != nil || ok || !strings.Contains(why, "lands 1 of the 2 commits") || strings.Contains(why, "hand the task back") {
 		t.Fatalf("Check = %v %q, %v; want the part named and no hand-back", ok, why, err)
+	}
+}
+
+// What a file is makes it screen work, whatever its top folder is called; a change of only deletions is none.
+func TestScreenWorkIsToldByTheFileNotItsFolder(t *testing.T) {
+	plain := func(string) bool { return false }
+	one := func(p string, status byte) gitrun.Change {
+		return gitrun.Change{Files: []gitrun.ChangedFile{{Path: p, Status: status}}}
+	}
+	for _, p := range []string{"contract/App.tsx", "app/migrations/Banner.tsx"} {
+		if !Screen(one(p, 'M'), plain) || Screen(one(p, 'D'), plain) {
+			t.Errorf("%s: changed %v, deleted %v", p, Screen(one(p, 'M'), plain), Screen(one(p, 'D'), plain))
+		}
+	}
+	if Screen(one("contract/Token.sol", 'M'), plain) {
+		t.Error("a contract's source is screen work")
 	}
 }
 

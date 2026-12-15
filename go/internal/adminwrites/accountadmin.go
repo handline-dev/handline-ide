@@ -138,7 +138,7 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 		return map[string]any{"accepted": true, "said": strings.Join(lines, "\n"), "would_remove": would, "plan": lines}, nil
 	}
 	if strings.TrimSpace(confirm) != acct {
-		return nil, badParam(fmt.Sprintf("confirm is the account's name, %q, as the founder typed it", acct), "confirm")
+		return nil, badParam(fmt.Sprintf("confirm is the account's name, %q, as the owner typed it", acct), "confirm")
 	}
 	run := e.Run
 	if run == nil {

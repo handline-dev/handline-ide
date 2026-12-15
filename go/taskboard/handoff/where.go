@@ -117,7 +117,7 @@ func messageLines(q db.Q, agent, lead string) ([]string, error) {
 	if err := rows.Err(); err != nil || len(ms) == 0 {
 		return nil, err
 	}
-	head := "last messages with the founder"
+	head := "last messages with the owner"
 	if lead != "" && !actor.IsPerson(lead) {
 		head += " and " + addr.Ref(lead)
 	}

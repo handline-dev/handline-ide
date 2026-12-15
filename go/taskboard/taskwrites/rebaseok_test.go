@@ -35,7 +35,7 @@ func (e *screenEnv) verdicts(id int) int {
 }
 
 // rebasedHeld is the line a finish whose change is the OK'd one rebased is told by.
-const rebasedHeld = "T1's change already has the founder's OK (content "
+const rebasedHeld = "T1's change already has the owner's OK (content "
 
 // An OK'd screen change rebased onto a main that edited a line beside its hunk has a new content id but the same own lines: the OK
 // holds, so it goes on with no record, no Ready and no new verdict, and the land check passes it. A change of one of its own lines
@@ -45,14 +45,14 @@ func TestAnOKHoldsThroughARebaseThatKeepsTheChangesOwnLines(t *testing.T) {
 	e.task(1)
 	e.edit("apps/web/src/a.tsx", 10, 12, "badge")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("%q", got)
 	}
 	e.okd(1)
 	okd := e.review(1).Judged
 
 	e.rebaseOnto(1, "apps/web/src/a.tsx", 13, 14)
-	got := e.finish(1, false)
+	got := e.finish(1, noRecord)
 	r := e.review(1)
 	if !strings.HasPrefix(got, rebasedHeld) || !strings.Contains(got, "rebased from") || r.Judged != okd || r.Content != okd {
 		t.Fatalf("a rebase beside the hunk: %q, %+v", got, r)
@@ -72,7 +72,7 @@ func TestAnOKHoldsThroughARebaseThatKeepsTheChangesOwnLines(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 11, 12, "bolder")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "no fresh-eyes record") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") || !strings.Contains(got, "no fresh-eyes record") {
 		t.Fatalf("one of its own lines changed: %q", got)
 	}
 }
@@ -83,16 +83,16 @@ func TestARebaseAfterASendBackGoesToTheFounder(t *testing.T) {
 	e.task(1)
 	e.edit("apps/web/src/a.tsx", 10, 12, "badge")
 	e.commit(1)
-	e.finish(1, false)
+	e.finish(1, noRecord)
 	e.okd(1)
 	e.edit("apps/web/src/a.tsx", 40, 41, "more")
 	e.commit(1)
-	e.finish(1, false)
+	e.finish(1, noRecord)
 	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":1,"note":"again","ready":%d,`, e.review(1).Comment))); got != "" {
 		t.Fatal(got)
 	}
 	e.rebaseOnto(1, "apps/web/src/a.tsx", 42, 43)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "sent back by the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") || !strings.Contains(got, "sent back by the owner") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -107,7 +107,7 @@ func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	exec(t, e.d, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'gp', 'task_new', '{"task_id": 1, "draft": true}')`)
 	e.edit("go/b.go", 5, 6, "daemon")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("%q", got)
 	}
 	e.okd(1)
@@ -125,7 +125,7 @@ func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 	e.back(1)
 	e.edit("go/b.go", 12, 13, "own")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("an own line changed: %q", got)
 	}
 }
@@ -142,7 +142,7 @@ func TestASendBackAfterTheReadIsReady(t *testing.T) {
 	if err := db.AddVerdict(e.d, 1, "p1", db.VerdictRedo, 0); err != nil {
 		t.Fatal(err)
 	}
-	if g := e.gate(1, s, noRecord); g.kind != gateReady || g.why != "sent back by the founder" {
+	if g := e.gate(1, s, noRecord); g.kind != gateReady || g.why != "sent back by the owner" {
 		t.Fatalf("a Send back after the read still keeps the OK: %+v", g)
 	}
 }
@@ -167,7 +167,7 @@ func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 	e.task(1)
 	e.edit("apps/web/src/a.tsx", 10, 12, "badge")
 	e.commit(1)
-	e.finish(1, false)
+	e.finish(1, noRecord)
 	e.okd(1)
 
 	e.redoneOnto(1, "apps/web/src/a.tsx", 10, 11, 10, 12, "badge")
@@ -188,7 +188,7 @@ func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.redoneOnto(1, "apps/web/src/a.tsx", 12, 13, 10, 12, "badge main")
-	if got := e.finish(1, false); !strings.Contains(got, "sent back by the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "sent back by the owner") {
 		t.Fatalf("after a Send back: %q", got)
 	}
 }
@@ -204,7 +204,7 @@ func (e *screenEnv) onStack(word string) {
 	e.git("commit", "-q", "-m", "lower part")
 	e.edit("apps/web/src/a.tsx", 30, 31, "upper")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		e.t.Fatalf("%q", got)
 	}
 	e.okd(1)
@@ -225,7 +225,7 @@ func (e *screenEnv) onStack(word string) {
 func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
 	e := newScreenEnv(t)
 	e.onStack("badge")
-	got := e.finish(1, false)
+	got := e.finish(1, noRecord)
 	if !strings.HasPrefix(got, rebasedHeld) || e.holder(1) != e.lander {
 		t.Fatalf("the stack's lower part landed: %q", got)
 	}
@@ -237,7 +237,7 @@ func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
 	e.onStack("badge")
 	e.edit("apps/web/src/a.tsx", 31, 32, "more")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("a line more: %q", got)
 	}
 

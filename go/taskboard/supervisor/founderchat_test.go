@@ -146,13 +146,13 @@ func TestAnAgentAskingItselfIsToldHowTheFoundersMessageGoesToATemp(t *testing.T)
 		}
 		return out.Message
 	}
-	general := "an agent cannot ask itself; a temp takes a task someone else assigns you, or the founder's message you give it with " +
+	general := "an agent cannot ask itself; a temp takes a task someone else assigns you, or the owner's message you give it with " +
 		"`hl task request <msg> \"<title>\"`"
 	if got := selfAsk(); got != general {
 		t.Fatalf("with no founder message: %q", got)
 	}
 	rid := r.founderSays(r.k("bob"), "fix the footer; a temp can do it")
-	want := "an agent cannot ask itself; to give the founder's message to a temp: `hl task request " + db.MsgName(r.DB, rid) + " \"<title>\"`"
+	want := "an agent cannot ask itself; to give the owner's message to a temp: `hl task request " + db.MsgName(r.DB, rid) + " \"<title>\"`"
 	if got := selfAsk(); got != want {
 		t.Fatalf("with the founder's message: %q\nwant %q", got, want)
 	}
@@ -183,6 +183,30 @@ func TestAWakeHandsTheFoundersWordsAsTypedAndTheirRecordLandsThem(t *testing.T) 
 	r.must(r.LandingSweep(r.DB, r.k("bob")))
 	if row, _ := db.GetRequest(r.DB, rid); row.State != db.Landed || !row.LandedAt.Valid {
 		t.Fatalf("%+v", row)
+	}
+}
+
+// A typed message that names someone is typed with the name written out, so the transcript is searched for it as it was typed.
+func TestATypedMessageNamingAnAgentIsSeenInTheTranscript(t *testing.T) {
+	r, _, _ := typedRig(t)
+	bob := r.k("bob")
+	r.must(db.SetAccount(r.DB, bob, "acct", "recorded"))
+	tr := filepath.Join(r.home, "s1.jsonl")
+	r.sessions.transcripts = map[string]string{"s1": tr}
+	r.must(os.WriteFile(tr, nil, 0o644))
+	rid := r.founderSays(bob, "ask <@"+r.k("alice")+"> for it")
+	text, told, ok, err := r.WaitingPrompt(r.DB, bob)
+	r.must(err)
+	typed := forReader(r.DB, bob, text)
+	if !ok || typed == text || !strings.HasPrefix(typed, "ask @alice") {
+		t.Fatalf("%v %q", ok, typed)
+	}
+	r.must(told.Told("", SayLeftForSweep))
+	line, _ := json.Marshal(map[string]any{"type": "user", "origin": map[string]any{"kind": "human"}, "message": map[string]any{"content": typed}})
+	r.must(os.WriteFile(tr, append(line, '\n'), 0o644))
+	r.must(r.LandingSweep(r.DB, bob))
+	if row, _ := db.GetRequest(r.DB, rid); row.State != db.Landed {
+		t.Fatalf("it is owed again: %+v", row)
 	}
 }
 
@@ -220,7 +244,7 @@ func TestAWakeThatNoTranscriptWillShowLandsTheFoundersLineAtOnce(t *testing.T) {
 func TestTheFoundersEndedCommandsRideAboveHisNextMessage(t *testing.T) {
 	r := newRig(t)
 	bob := r.k("bob")
-	ran := "Before this, the founder ran in your worktree: `git pull`, exit 0"
+	ran := "Before this, the owner ran in your worktree: `git pull`, exit 0"
 	r.Carried = func(db.Q, int64) (string, error) { return ran, nil }
 	row := mustReq(r, r.founderSays(bob, "rebase now"))
 	if got := founderText(r.DB, row, "", r.carried(r.DB, row)); got != ran+"\n\nrebase now" {

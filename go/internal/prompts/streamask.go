@@ -95,9 +95,9 @@ func (e *Env) askQuestions(ctx context.Context, agentName, request string, input
 // denyMessage is what the model reads for a person's no, with their reason.
 func denyMessage(note string) string {
 	if note == "" {
-		return "The founder said no."
+		return "Your person said no."
 	}
-	return "The founder said no: " + note
+	return "Your person said no: " + note
 }
 
 // questionChoice is a question row's answer for choice: an option's key, several keys on a multi-select, or {text} typed; esc cancels.

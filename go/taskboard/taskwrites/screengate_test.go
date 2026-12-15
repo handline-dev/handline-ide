@@ -188,7 +188,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.write("apps/web/src/new.tsx", 3)
 	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
 	e.commit(1)
-	if got := e.finish(1, true); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "a new file, apps/web/src/new.tsx") {
+	if got := e.finish(1, withRecord); !strings.Contains(got, "is Ready for human") || !strings.Contains(got, "a new file, apps/web/src/new.tsx") {
 		t.Fatalf("a new screen file: %q", got)
 	}
 	r := e.review(1)
@@ -210,7 +210,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.git("commit", "-q", "-m", "elsewhere")
 	e.git("checkout", "-q", "t1")
 	e.git("rebase", "-q", "main")
-	held := "T1's change already has the founder's OK (content " + shortID(r.Content) + " at " + shortID(r.Tip) + "): it goes to "
+	held := "T1's change already has the owner's OK (content " + shortID(r.Content) + " at " + shortID(r.Tip) + "): it goes to "
 	if got := e.finish(1, withRecord); !strings.HasPrefix(got, held) || e.holder(1) != e.lander {
 		t.Fatalf("a clean rebase with files: %q", got)
 	}
@@ -229,7 +229,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 10, 13, "spacing")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "no fresh-eyes record") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "no fresh-eyes record") {
 		t.Fatalf("a fix with no record: %q", got)
 	}
 	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {
@@ -238,7 +238,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 20, 21, "color")
 	e.commit(1)
-	if got := e.finish(1, true); !strings.Contains(got, "with an automatic approval (a fix to a screen, 2 lines of at most 150") {
+	if got := e.finish(1, withRecord); !strings.Contains(got, "with an automatic approval (a fix to a screen, 2 lines of at most 150") {
 		t.Fatalf("a small fix with its record: %q", got)
 	}
 	r = e.review(1)
@@ -258,7 +258,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 0, 100, "redone")
 	e.commit(1)
-	if got := e.finish(1, true); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "over screen_fix_lines 150") {
+	if got := e.finish(1, withRecord); !strings.Contains(got, "is Ready for human") || !strings.Contains(got, "over screen_fix_lines 150") {
 		t.Fatalf("a large change after the OK: %q", got)
 	}
 	if !e.review(1).Ready {
@@ -272,27 +272,27 @@ func TestOnlyASmallEditOfExistingScreenFilesIsAFix(t *testing.T) {
 	e.task(1)
 	e.edit("apps/web/test/a.test.tsx", 0, 1, "kept")
 	e.commit(1)
-	if got := e.finish(1, true); !strings.Contains(got, "a test file, apps/web/test/a.test.tsx") {
+	if got := e.finish(1, withRecord); !strings.Contains(got, "a test file, apps/web/test/a.test.tsx") {
 		t.Fatalf("a test-only change: %q", got)
 	}
 	e.task(2)
 	e.edit("apps/web/src/a.tsx", 0, 3, "wider")
 	e.commit(2)
 	exec(t, e.d, fmt.Sprintf("UPDATE agents SET screen_fix_lines = 4 WHERE id = %s", strings.TrimPrefix(e.worker, "a")))
-	if got := e.finish(2, true); !strings.Contains(got, "6 lines, over screen_fix_lines 4") {
+	if got := e.finish(2, withRecord); !strings.Contains(got, "6 lines, over screen_fix_lines 4") {
 		t.Fatalf("over the agent's own limit: %q", got)
 	}
 	e.task(3)
 	e.edit("go/a.go", 0, 1, "daemon")
 	e.commit(3)
-	if got := e.finish(3, false); !strings.HasPrefix(got, "T3 handed to") {
+	if got := e.finish(3, noRecord); !strings.HasPrefix(got, "T3 handed to") {
 		t.Fatalf("daemon work: %q", got)
 	}
 	e.task(4)
 	e.edit("apps/web/src/a.tsx", 30, 31, "tidy")
 	e.edit("go/a.go", 2, 3, "too")
 	e.commit(4)
-	if got := e.finish(4, true); !strings.Contains(got, "a file outside the screens, go/a.go") {
+	if got := e.finish(4, withRecord); !strings.Contains(got, "a file outside the screens, go/a.go") {
 		t.Fatalf("screen and daemon work: %q", got)
 	}
 	e.task(5) // script in a React package is screen work, so a small edit of it is a fix
@@ -312,7 +312,7 @@ func TestAHandoffToTheLanderWaitsForAnOpenFounderTurn(t *testing.T) {
 	if got := errText(e.as(e.worker, "task.comment.add", `"task":1,"text":"merge now or after the release?","turn":"p1",`)); got != "" {
 		t.Fatal(got)
 	}
-	if got := e.finish(1, false); !strings.Contains(got, "has the founder's turn open") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "has human's turn open") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -327,7 +327,7 @@ func TestScreenWorkNoCommitNamesIsRefusedUnderTheLandCheck(t *testing.T) {
 	e.task(5)
 	e.edit("apps/web/src/a.tsx", 20, 22, "other")
 	e.git("commit", "-q", "-m", "part (T1)")
-	if got := e.finish(5, false); !strings.HasPrefix(got, "T5 handed to") {
+	if got := e.finish(5, noRecord); !strings.HasPrefix(got, "T5 handed to") {
 		t.Fatalf("no land check in the workspace: %q", got)
 	}
 	if err := team.SetRule(e.d, gp, team.RuleLandCheck, "hl land check", "p1", 1); err != nil {
@@ -337,24 +337,24 @@ func TestScreenWorkNoCommitNamesIsRefusedUnderTheLandCheck(t *testing.T) {
 	e.task(2)
 	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
 	e.git("commit", "-q", "-m", "part (T1)")
-	if got := e.finish(2, false); !strings.Contains(got, "no commit on your branch names T2") || !strings.Contains(got, "git switch --detach origin/main") {
+	if got := e.finish(2, noRecord); !strings.Contains(got, "no commit on your branch names T2") || !strings.Contains(got, "git switch --detach main") {
 		t.Fatalf("screen work no commit names: %q", got)
 	}
 	e.git("commit", "-q", "--amend", "-m", "part (T1, T2)")
-	if got := e.finish(2, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("a commit naming it among others: %q", got)
 	}
 
 	e.task(3)
 	e.git("checkout", "-q", "main")
-	if got := e.finish(3, false); !strings.HasPrefix(got, "T3 handed to") {
+	if got := e.finish(3, noRecord); !strings.HasPrefix(got, "T3 handed to") {
 		t.Fatalf("nothing on the desk: %q", got)
 	}
 
 	e.task(4)
 	e.edit("go/a.go", 0, 1, "daemon")
 	e.git("commit", "-q", "-m", "daemon part (T1)")
-	if got := e.finish(4, false); !strings.HasPrefix(got, "T4 handed to") {
+	if got := e.finish(4, noRecord); !strings.HasPrefix(got, "T4 handed to") {
 		t.Fatalf("no screen work: %q", got)
 	}
 }

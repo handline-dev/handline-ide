@@ -307,7 +307,7 @@ func tempDoneRefusal(tx *sql.Tx, by string, t *task) error {
 	if err != nil || !actor.IsPerson(t.Owner) && !actor.IsPerson(to) {
 		return err
 	}
-	return refusal(fmt.Sprintf("%s reports to %s only: hand T%d to it (hl task handoff T%d %s '<the result>'), and it reports to the founder",
+	return refusal(fmt.Sprintf("%s reports to %s only: hand T%d to it (hl task handoff T%d %s '<the result>'), and it reports to the owner",
 		addr.For(tx, by, by), addr.For(tx, by, from), t.ID, t.ID, addr.For(tx, by, from)))
 }
 

@@ -153,7 +153,7 @@ func (d *Daemon) catchUp() {
 	}
 	// Before the socket takes a call: without the founder key it would serve no founder call.
 	if cfg.EnsureFounderKey != nil && !cfg.EnsureFounderKey() {
-		cfg.Log("founder key: could not make one - the socket will serve no founder call")
+		cfg.Log("founder key: could not make one - the socket will serve no owner call")
 	}
 }
 

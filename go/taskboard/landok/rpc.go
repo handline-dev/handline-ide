@@ -34,8 +34,11 @@ func Register(s *rpc.Server, d *sql.DB, home string) {
 }
 
 // Next is the refusal's last line, unless each stretch is part of an OK'd change: the step that gets the change an OK, from its author's handoff, never an ask to the founder.
-const Next = "hand the task back to its author to rebase onto origin/main and hand off again: a rebase that keeps its own lines goes on " +
-	"with an automatic OK, anything else is Ready for the founder"
+// base is where landed work is (gitrun.Base.Ref).
+func Next(base string) string {
+	return "hand the task back to its author to rebase onto " + base + " and hand off again: a rebase that keeps its own lines goes on " +
+		"with an automatic OK, anything else is Ready for the owner"
+}
 
 // Gated is whether a workspace with rules holds the land gate: its land_check runs Command.
 func Gated(rules []team.KeptRule) bool {
@@ -105,7 +108,7 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 		whole = whole || u.Part == nil
 	}
 	if whole {
-		lines = append(lines, Next)
+		lines = append(lines, Next(b.Ref()))
 	}
 	return len(lines) == 0, strings.Join(lines, "\n"), nil
 }

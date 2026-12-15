@@ -830,7 +830,7 @@ func TestTheProposerIsToldHowEachDecisionWentInTheWordsTheOldCLIUsed(t *testing.
 	got := r.told("alice")
 	if len(got) != 4 || got[0] != "proposal aaaa0011 was rejected: not now" || got[1] != "proposal aaaa0012 was rejected." ||
 		!strings.HasPrefix(got[2], "proposal aaaa0013 applied: ") ||
-		!strings.HasPrefix(got[3], "proposal aaaa0014 was allowed but not applied, so it waits for the founder again: step 2 of 2 (rename dave) failed") {
+		!strings.HasPrefix(got[3], "proposal aaaa0014 was allowed but not applied, so it waits for the owner again: step 2 of 2 (rename dave) failed") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -1124,10 +1124,10 @@ func TestAHeldChangeWhoseDraftChangedWhileItWaitedIsNotApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.sweepEnded(func(string) (bool, string) { return true, "" })
-	if st := r.state("aaaa000a"); st != "proposed" || !strings.Contains(r.file("proposals", "aaaa000a.yaml"), "was changed after the founder approved it") {
+	if st := r.state("aaaa000a"); st != "proposed" || !strings.Contains(r.file("proposals", "aaaa000a.yaml"), "was changed after the owner approved it") {
 		t.Fatalf("open again, with why: %s\n%s", st, r.file("proposals", "aaaa000a.yaml"))
 	}
-	if m := answer(); gate(m) != "state" || !strings.Contains(m["error"].(map[string]any)["message"].(string), "was changed after the founder approved it") {
+	if m := answer(); gate(m) != "state" || !strings.Contains(m["error"].(map[string]any)["message"].(string), "was changed after the owner approved it") {
 		t.Fatalf("the approve is refused with why: %v", m)
 	}
 	if yml := r.rosterText(); !strings.Contains(yml, "  bob: {}") || strings.Contains(yml, "mallory") {

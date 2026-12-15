@@ -54,11 +54,11 @@ func TestCancelClosesADeliveredRequestAndTellsItsAgentToStop(t *testing.T) {
 	if !strings.HasPrefix(r.ids(out), "#1 to bob cancelled (bob was told to stop)\nrequest #1 -> rejected") {
 		t.Fatalf("%q", out)
 	}
-	if got := r.ids(r.term.last()); got != "#1 from alice/lead was cancelled: withdrawn by the founder. Stop work on it; it is closed and needs no resolve. `hl read #1` shows it." {
+	if got := r.ids(r.term.last()); got != "#1 from alice/lead was cancelled: withdrawn by the owner. Stop work on it; it is closed and needs no resolve. `hl read #1` shows it." {
 		t.Fatalf("%q", got)
 	}
 	row, _ := db.GetRequest(r.DB, rid)
-	if row.State != "landed" || row.Reason.String != "withdrawn by the founder" {
+	if row.State != "landed" || row.Reason.String != "withdrawn by the owner" {
 		t.Fatalf("%+v", row)
 	}
 	if yes, _ := db.ClosedUnder(r.DB, rid); !yes {

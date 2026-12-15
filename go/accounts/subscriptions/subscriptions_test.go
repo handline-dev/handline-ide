@@ -181,7 +181,7 @@ func TestTheFounderIsToldOnceInsideTheWarningWindow(t *testing.T) {
 	if w.meta("sub_ending_told:acme") != "2026-10-12" || w.meta("sub_ending_task:acme") != "1" {
 		t.Errorf("told %q task %q", w.meta("sub_ending_told:acme"), w.meta("sub_ending_task:acme"))
 	}
-	if !strings.Contains(strings.Join(w.logs, "\n"), "acme: subscription ends 2026-10-12 - founder told") {
+	if !strings.Contains(strings.Join(w.logs, "\n"), "acme: subscription ends 2026-10-12 - owner told") {
 		t.Errorf("logs %q", w.logs)
 	}
 	w.now = w.now.Add(time.Hour)
