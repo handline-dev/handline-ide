@@ -26,6 +26,16 @@ export function isLoopbackHost(host: string): boolean {
   return LOOPBACK.has(bare ? host : host.replace(/:\d+$/, ''));
 }
 
+/** localhost, 127.x, [::1] and *.localhost: the addresses only a machine's own session reaches. */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a door on `host` (with or without its port) may be reached without a pinned certificate: a loopback link stays on this
  * machine, and Tailscale encrypts its own link and knows the machine at its other end. Anywhere else a plain link would carry the
  * device token in clear text. */

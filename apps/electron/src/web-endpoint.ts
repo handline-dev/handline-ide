@@ -73,6 +73,14 @@ export function refusal(method: string, params: Record<string, unknown>): string
   return null;
 }
 
+/** The address a command takes the page to: named by it, or a history entry's. */
+async function goesTo(page: EndpointPage, method: string, params: Record<string, unknown>): Promise<string | undefined> {
+  if (method === 'Page.navigate') return typeof params.url === 'string' ? params.url : undefined;
+  if (method !== 'Page.navigateToHistoryEntry') return;
+  const h = (await page.debugger.sendCommand('Page.getNavigationHistory')) as { entries: { id: number; url: string }[] };
+  return h.entries.find((e) => e.id === params.entryId)?.url;
+}
+
 const SIZE_METHODS = new Set(['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride']);
 
 /** The tab size an agent's command asks for: a width and height of 0 clears it, as DevTools has it. */
@@ -111,7 +119,17 @@ export class PageEndpoints {
   /** When the person last pressed or typed on each page: the agent's input waits until that is quiet() ms old. */
   private person = new Map<number, number>();
   private quiet: () => number;
-  constructor(d: { leases?: DebugLeases; sized?: (page: EndpointPage, size: Size | null) => Promise<void>; quiet?: () => number } = {}) {
+  /** Why the agent driving the page may not go to this address in it, or null (web-tabs.ts). */
+  private astray?: (page: EndpointPage, url: string) => Promise<string | null>;
+  constructor(
+    d: {
+      leases?: DebugLeases;
+      sized?: (page: EndpointPage, size: Size | null) => Promise<void>;
+      quiet?: () => number;
+      astray?: (page: EndpointPage, url: string) => Promise<string | null>;
+    } = {},
+  ) {
+    this.astray = d.astray;
     this.leases = d.leases ?? appLeases;
     this.sized = d.sized;
     this.quiet = d.quiet ?? (() => QUIET_MS);
@@ -305,11 +323,20 @@ export class PageEndpoints {
       if (m.sessionId !== undefined) throw new Error('this endpoint has the page only');
       check();
       if (m.method.startsWith('Input.')) await this.waitQuiet(s, check);
+      await this.keepOn(s.page, m.method, params);
+      check(); // a person may have taken the page in either wait
       reply = { id: m.id, result: (await this.run(s.page, m.method, params)) ?? {} };
     } catch (e) {
       reply = { id: m.id, error: { code: -32000, message: e instanceof Error ? e.message : String(e) } };
     }
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(reply));
+  }
+
+  /** Refuses a command that takes the page where its agent may not go in it. */
+  private async keepOn(page: EndpointPage, method: string, params: Record<string, unknown>): Promise<void> {
+    const to = this.astray && !page.isDestroyed() ? await goesTo(page, method, params) : undefined;
+    const stray = to === undefined ? null : await this.astray?.(page, to);
+    if (stray) throw new Error(stray);
   }
 
   private async run(page: EndpointPage, method: string, params: Record<string, unknown>): Promise<unknown> {

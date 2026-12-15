@@ -43,6 +43,8 @@ function setup() {
   const notices: unknown[] = [];
   const joined: [number, unknown][] = [];
   const dialled: string[] = [];
+  const asked: [number, string, string][] = [];
+  const session = { right: true }; // whether the page is in the session an address loads in
   const agentActs = { on: false };
   const scripts: string[] = [];
   const focus = { password: false }; // whether the page's focused field is a password field
@@ -85,8 +87,9 @@ function setup() {
       sendCommand: async (method: string) => (method === 'Runtime.evaluate' ? { result: { value: true } } : {}),
     },
   });
+  const remade = { ...page, id: 5 } as TabPage; // the page the window makes in its place
   const tabs = new WebTabs(ORIGIN, {
-    page: (id) => (id === 3 ? page : null),
+    page: (id) => (id === 3 ? page : id === 5 ? remade : null),
     endpoints: {
       serve: async () => {
         served.push('serve');
@@ -106,6 +109,10 @@ function setup() {
       return { close: () => undefined, id } as unknown as WebSocket;
     },
     node: () => 'mini',
+    inSession: async (p, url, node) => {
+      asked.push([p.id, url, node]);
+      return session.right;
+    },
     forward: (n) => {
       forwarded.push(n.kind);
       notices.push(n);
@@ -123,6 +130,9 @@ function setup() {
     notices,
     joined,
     dialled,
+    asked,
+    session,
+    remade,
     agentActs,
     scripts,
     focus,
@@ -506,4 +516,95 @@ test('a tab opened with Open here takes the agent’s page once it is told, and 
   await u.tabs.show(caller, { tab: 'w1', id: 3, here: 'gp.ann' });
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(u.notices.slice(-1), [{ kind: 'webtab_here_failed', tab: 'w1', message: 'relay refused' }]);
+});
+
+const tick = () => new Promise((r) => setImmediate(r));
+const go = (open: string, node?: string) =>
+  ({ kind: 'webtab_go', open, tab: 'w1', url: 'http://localhost:8731/', ...(node ? { node } : {}) }) as const;
+
+test('an agent goes to an address: its page stays where that loads in its session, else the window makes it anew and the tab keeps its agent', async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  await tick();
+  t.calls.length = 0;
+  t.forwarded.length = 0;
+  t.tabs.notice(go('o1'));
+  await tick();
+  assert.deepEqual(t.asked, [[3, 'http://localhost:8731/', 'mini']], "an agent of the master's: its node");
+  assert.deepEqual(
+    t.calls.map(([m, p]) => [m, p.open]),
+    [['webtab.set', 'o1']],
+  );
+  assert.deepEqual(t.forwarded, [], 'the window makes nothing');
+
+  t.session.right = false;
+  t.calls.length = 0;
+  t.tabs.notice(go('o2', 'air'));
+  await tick();
+  assert.deepEqual(t.notices.at(-1), go('o2', 'air'));
+  await t.tabs.astray({ id: 3 }, 'http://localhost:8731/');
+  assert.equal(t.asked.at(-1)?.[2], 'air', 'the agent moved to another machine since it was given the tab');
+  t.emit('destroyed'); // the old page goes, then the window says so, then the new one shows
+  await t.tabs.show(caller, { tab: 'w1', id: null });
+  assert.equal(t.calls.length, 0, 'the daemon keeps the tab meanwhile');
+  await t.tabs.show(caller, { tab: 'w1', id: 5 });
+  assert.deepEqual(
+    t.calls.map(([m, p]) => [m, p.open]),
+    [['webtab.set', 'o2']],
+  );
+  assert.equal(t.tabs.elsewhere('w1'), true, 'the agent drives it still');
+  t.emit('destroyed');
+  assert.equal(t.calls.at(-1)?.[0], 'webtab.drop', 'a page that goes later takes its tab');
+});
+
+test('a tab whose page was never made anew goes: closed by the person, let go of, or asked for again', async () => {
+  const ends = {
+    closed: (t: ReturnType<typeof setup>) => t.tabs.show(caller, { tab: 'w1', id: null, closed: true }),
+    'let go of': (t: ReturnType<typeof setup>) => t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: null }),
+    'asked for again': (t: ReturnType<typeof setup>) => t.tabs.notice(go('o2')),
+  };
+  for (const [how, end] of Object.entries(ends)) {
+    const t = setup();
+    await t.tabs.show(caller, { tab: 'w1', id: 3 });
+    t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+    t.session.right = false;
+    t.tabs.notice(go('o1'));
+    await tick();
+    await t.tabs.show(caller, { tab: 'w1', id: null });
+    t.calls.length = 0;
+    await end(t);
+    const drops = t.calls.filter(([m]) => m === 'webtab.drop').map(([, p]) => !!p.closed);
+    assert.deepEqual(drops, [how === 'closed'], how);
+  }
+});
+
+test('a page the person just took is not made anew under them', async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ann' });
+  await tick();
+  t.session.right = false;
+  t.forwarded.length = 0;
+  t.tabs.notice(go('o1'));
+  await tick();
+  assert.deepEqual(t.forwarded, []);
+});
+
+test("a loopback address is refused in a page outside its agent's machine's session, and only there", async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.session.right = false;
+  assert.equal(await t.tabs.astray({ id: 3 }, 'http://localhost:8731/'), null, 'no agent drives it');
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann', node: 'air' });
+  await tick();
+  assert.match(
+    (await t.tabs.astray({ id: 3 }, 'http://localhost:8731/')) ?? '',
+    /localhost:8731 in this page is not on the machine you run on/,
+  );
+  assert.deepEqual(t.asked.at(-1), [3, 'http://localhost:8731/', 'air']);
+  assert.equal(await t.tabs.astray({ id: 3 }, 'https://example.com/'), null);
+  t.session.right = true;
+  assert.equal(await t.tabs.astray({ id: 3 }, 'http://127.0.0.1:8731/'), null);
 });

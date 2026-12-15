@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isLoopback, machineOf, type Machine } from '#src/tools/webMachine.ts';
+import { isLoopbackUrl } from '@handline/client';
+import { machineOf, type Machine } from '#src/tools/webMachine.ts';
 import { failWords } from '#src/tools/webAddress.ts';
 
 const nodes = [
@@ -17,8 +18,8 @@ describe('the machine of a web tab’s agent', () => {
 
   it('takes a machine’s session only for a loopback address', () => {
     for (const u of ['http://localhost:3000', 'http://127.0.0.1/', 'http://[::1]:8/', 'http://app.localhost/'])
-      expect(isLoopback(u)).toBe(true);
-    for (const u of ['https://example.com', 'http://192.168.0.2', 'nonsense']) expect(isLoopback(u)).toBe(false);
+      expect(isLoopbackUrl(u)).toBe(true);
+    for (const u of ['https://example.com', 'http://192.168.0.2', 'nonsense']) expect(isLoopbackUrl(u)).toBe(false);
   });
 });
 

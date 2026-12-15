@@ -23,6 +23,7 @@ type host struct {
 	local        bool
 	used         int64 // when the person last pressed or typed in the app, in unix ms; 0 when it has not said
 	order        int   // when it began serving, among the serves counted
+	readies      bool  // it answers webtab_go; an app from before that does not
 }
 
 func (t *Tabs) answerWait() time.Duration {
@@ -131,7 +132,7 @@ func (t *Tabs) retellLocked(id string) {
 	if a == "" {
 		return
 	}
-	t.tellTabLocked(id, "webtab_user", map[string]any{"tab": id, "agent": a})
+	t.tellUserLocked(id, a)
 	if t.taken[id] && t.holders[id] != "" {
 		t.tellTabLocked(id, "webtab_holder", map[string]any{"tab": id, "name": t.holders[id]})
 	}
@@ -177,6 +178,7 @@ func (t *Tabs) serve(c *rpc.Conn, p map[string]any) (any, error) {
 		})
 	}
 	h.used = max(h.used, int64(used))
+	h.readies, _ = p["readies"].(bool)
 	for id, tab := range t.tabs { // a window that came back is told who uses its tabs again, and which are watched
 		if tab.conn == conn && !tab.away {
 			t.retellLocked(id)

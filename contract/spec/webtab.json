@@ -64,7 +64,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The webtab_open notice's open this tab answers: a tab the app opened because an agent asked for one."
+      "description": "The open of the webtab_open or webtab_go notice this tab answers: a tab the app opened because an agent asked for one, or readied for the address its agent goes to."
      }
     },
     {
@@ -156,6 +156,14 @@
      }
     },
     {
+     "name": "readies",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "True: the app answers webtab_go. One that does not say so is not asked, and an agent's tab is given as it is."
+     }
+    },
+    {
      "name": "used",
      "required": false,
      "schema": {
@@ -204,7 +212,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The address the new tab opens; about:blank when absent."
+      "description": "The http(s) address the agent goes to next over the endpoint: the page is in the session it loads in. Absent: the page as it is, a new one blank."
      }
     },
     {
@@ -260,7 +268,7 @@
     "input_holder",
     "web_tab_away"
    ],
-   "description": "The caller is the agent itself, on this machine. The tab it uses is answered while it is on the app the person used last, or nobody has said which that is; otherwise a new one opens by the order of webtab.serve and the old one is let go of (closed when it was opened for the agent). One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app. Refused the same, gate web_tab_away, while the tab it uses is on an app that is gone and may come back."
+   "description": "The caller is the agent itself, on this machine. The tab it uses is answered while it is on the app the person used last, or nobody has said which that is; with url its page is first readied for that address (webtab_go), made anew where it loads in another session; otherwise a new one opens by the order of webtab.serve and the old one is let go of (closed when it was opened for the agent). One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app. Refused the same, gate web_tab_away, while the tab it uses is on an app that is gone and may come back."
   },
   {
    "name": "webtab.use",

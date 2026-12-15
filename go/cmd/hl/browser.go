@@ -190,7 +190,7 @@ func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration
 	switch {
 	case verb == "open" && !p.flags["--own"]:
 		var why string
-		if b, why, err = openWebTab(c); err != nil {
+		if b, why, err = openWebTab(c, p.pos[0]); err != nil {
 			return err
 		}
 		if b != nil && b.On != "" {

@@ -64,10 +64,10 @@ func movedRefuses(verb string) bool {
 	return true
 }
 
-// openWebTab is the agent's web tab, a new one the app opens when it has none; nil with why when there is none to have (no app, another
+// openWebTab is the agent's web tab readied for url, a new one the app opens when it has none; nil with why when there is none to have (no app, another
 // machine, a daemon that cannot be asked): the agent's own browser is used then.
-func openWebTab(c *hlclient.Client) (b *browser.Browser, why string, err error) {
-	res, err := c.Call("webtab.open", map[string]any{"request_id": newRequestID()})
+func openWebTab(c *hlclient.Client, url string) (b *browser.Browser, why string, err error) {
+	res, err := c.Call("webtab.open", map[string]any{"url": url, "request_id": newRequestID()})
 	if err := held(err); err != nil {
 		return nil, "", err
 	}

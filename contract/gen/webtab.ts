@@ -16,7 +16,7 @@ export interface WebtabMethods {
   can_forward?: boolean;
   /** True while the page loads. */
   loading?: boolean;
-  /** The webtab_open notice's open this tab answers: a tab the app opened because an agent asked for one. */
+  /** The open of the webtab_open or webtab_go notice this tab answers: a tab the app opened because an agent asked for one, or readied for the address its agent goes to. */
   open?: string;
   request_id: RequestId;
 }; result: Accepted };
@@ -28,12 +28,14 @@ export interface WebtabMethods {
   "webtab.serve": { params: {
   /** True: this connection no longer serves web tabs (its window closed); webtab.open is refused at once. */
   stop?: boolean;
+  /** True: the app answers webtab_go. One that does not say so is not asked, and an agent's tab is given as it is. */
+  readies?: boolean;
   /** When the person last pressed or typed in this app, in unix ms; said again when it changes. An agent's new page opens in the app used last. */
   used?: number;
   request_id: RequestId;
 }; result: Accepted };
   "webtab.open": { params: {
-  /** The address the new tab opens; about:blank when absent. */
+  /** The http(s) address the agent goes to next over the endpoint: the page is in the session it loads in. Absent: the page as it is, a new one blank. */
   url?: string;
   request_id: RequestId;
 }; result: {

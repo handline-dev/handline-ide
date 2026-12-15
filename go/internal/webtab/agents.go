@@ -2,6 +2,7 @@ package webtab
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"time"
 
@@ -112,19 +113,27 @@ func (t *Tabs) answer(agent, tab, endpoint string) (any, error) {
 
 // given is answer for a tab the agent has already: one still being given to it (its page made new and emptied) has no endpoint yet.
 func (t *Tabs) given(agent, tab, endpoint string) (any, error) {
+	if err := t.givable(agent, tab); err != nil {
+		return nil, err
+	}
+	return t.answer(agent, tab, endpoint)
+}
+
+// givable refuses a tab of agent's whose page it may not have now: a person holds it, its app is away, or it is still being given.
+func (t *Tabs) givable(agent, tab string) error {
 	t.mu.Lock()
 	pending, cur := t.pending[tab], t.tabs[tab]
 	t.mu.Unlock()
 	if err := t.heldErr(agent); err != nil {
-		return nil, err
+		return err
 	}
 	if cur.away {
-		return nil, rpc.Refused(cur.Machine+", where your page is, does not answer: hl browser open <url> opens the page elsewhere", ErrAwayGate, "")
+		return rpc.Refused(cur.Machine+", where your page is, does not answer: hl browser open <url> opens the page elsewhere", ErrAwayGate, "")
 	}
 	if pending {
-		return nil, rpc.Refused("the web tab is still being given to you: try again", "input_holder", "")
+		return rpc.Refused("the web tab is still being given to you: try again", "input_holder", "")
 	}
-	return t.answer(agent, tab, endpoint)
+	return nil
 }
 
 // interrupted is the refusal of a call giving agent the tab when a person took the page meanwhile. Taken in the tab it stays the agent's:
@@ -217,6 +226,10 @@ func (t *Tabs) fresh(c *rpc.Conn, tab, agent, was string) (string, error) {
 // assign makes agent (or "" for none) the tab's user, atomically: with free, a tab another agent uses is refused. The agent's other
 // tab is let go of. It says the user the tab had and the endpoint it was served on. The app, the views and a hold left behind follow.
 func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err error) {
+	node := ""
+	if agent != "" {
+		node, _ = t.runsOn(agent)
+	}
 	t.mu.Lock()
 	cur, ok := t.tabs[tab]
 	was = t.users[tab]
@@ -239,7 +252,7 @@ func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err e
 				t.tellTabLocked(id, "webtab_user", map[string]any{"tab": id, "agent": nil})
 			}
 		}
-		t.users[tab] = agent
+		t.users[tab], t.nodes[agent] = agent, node
 	} else {
 		delete(t.users, tab)
 	}
@@ -249,7 +262,7 @@ func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err e
 		if agent != "" {
 			t.pending[tab] = true
 		}
-		t.tellTabLocked(tab, "webtab_user", map[string]any{"tab": tab, "agent": orNil(agent)})
+		t.tellUserLocked(tab, agent)
 	}
 	t.broadcast()
 	t.mu.Unlock()
@@ -261,6 +274,16 @@ func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err e
 		t.changedAgent(agent)
 	}
 	return was, cur.endpoint, nil
+}
+
+// tellUserLocked tells the app of tab that agent uses it ("" for none), with the runner the agent runs on, whose localhost its pages
+// load: under mu.
+func (t *Tabs) tellUserLocked(tab, agent string) {
+	told := map[string]any{"tab": tab, "agent": orNil(agent)}
+	if node := t.nodes[agent]; node != "" {
+		told["node"] = node
+	}
+	t.tellTabLocked(tab, "webtab_user", told)
 }
 
 // left is an agent that no longer uses a tab: a person's hold of it ends, as there is no page left to give back.
@@ -322,16 +345,20 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, refusedState("the app's web tabs are not reached over the relay")
 	}
 	address, _ := p["url"].(string)
-	if address == "" {
-		address = "about:blank"
+	if u, err := url.Parse(address); err != nil || u.Scheme != "http" && u.Scheme != "https" { // a web tab opens no other: the page says so
+		address = blank
 	}
 	t.reopen(agent)
 	old, endpoint, has := t.Mine(agent)
 	t.mu.Lock()
 	cur, here := t.tabs[old], t.hereLocked()
+	host := t.hosts[cur.conn]
 	if has && !cur.away && (here == nil || here == cur.conn) { // where the person is, or nobody has said where that is
 		t.mu.Unlock()
-		return t.given(agent, old, endpoint)
+		if address == blank || host == nil || !host.readies {
+			return t.given(agent, old, endpoint)
+		}
+		return t.goTo(c, agent, node, old, address)
 	}
 	cands := t.candidatesLocked()
 	switch {
@@ -387,6 +414,71 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		t.tellTab(tab, "webtab_close", map[string]any{"tab": tab})
 	}
 	return nil, err
+}
+
+// blank is the address of a tab's page before its agent goes anywhere.
+const blank = "about:blank"
+
+// goTo readies the page of agent's tab for address and answers its endpoint. The app makes the page anew when address loads in another
+// session than the page's (a loopback address loads in that of node, the runner agent runs on, "" for this machine), else leaves it as
+// it is, and tells the tab with the ask's id either way. No refusal sends the agent to its own browser while the tab is still its own.
+func (t *Tabs) goTo(c *rpc.Conn, agent, node, tab, address string) (any, error) {
+	if err := t.givable(agent, tab); err != nil {
+		return nil, err
+	}
+	t.mu.Lock()
+	if t.opening[agent] {
+		t.mu.Unlock()
+		return nil, rpc.Refused("your web tab is going to another address: try again", "input_holder", "")
+	}
+	cur := t.tabs[tab]
+	t.opening[agent], t.nodes[agent] = true, node
+	t.opens++
+	id, got := fmt.Sprintf("o%d", t.opens), make(chan string, 1)
+	t.waiting[id] = waiting{asked: cur.conn, agent: agent, got: got}
+	ask := map[string]any{"open": id, "tab": tab, "url": address}
+	if node != "" {
+		ask["node"] = node
+	}
+	t.tellTabLocked(tab, "webtab_go", ask)
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		delete(t.opening, agent)
+		delete(t.waiting, id)
+		t.mu.Unlock()
+	}()
+	deadline := time.After(t.wait())
+	for told := false; ; {
+		t.mu.Lock()
+		ch, mine, shut, endpoint := t.changed, t.users[tab] == agent, t.shut[agent], t.tabs[tab].endpoint
+		t.mu.Unlock()
+		switch {
+		case shut:
+			return nil, errShut()
+		case !mine:
+			return nil, rpc.Refused("your web tab changed meanwhile: try again", "input_holder", "")
+		}
+		if err := t.givable(agent, tab); err != nil {
+			return nil, err
+		}
+		if told {
+			return t.answer(agent, tab, endpoint)
+		}
+		select {
+		case <-got:
+			told = true // whose the tab is, is looked at again
+		case <-ch:
+		case <-c.Done():
+			return nil, refusedState("the call ended")
+		case <-deadline:
+			return nil, rpc.Refused(cur.Machine+", where your page is, did not ready it for that address in time: try again", ErrAwayGate, "")
+		}
+	}
+}
+
+func errShut() error {
+	return rpc.Refused("the person closed your web tab: hl browser open <url> opens a new one", ErrClosedGate, "")
 }
 
 func isDone(c *rpc.Conn) bool {
@@ -518,7 +610,7 @@ func (t *Tabs) mine(c *rpc.Conn, _ map[string]any) (any, error) {
 	shut := t.shut[agent]
 	t.mu.Unlock()
 	if shut {
-		return nil, rpc.Refused("the person closed your web tab: hl browser open <url> opens a new one", ErrClosedGate, "")
+		return nil, errShut()
 	}
 	return map[string]any{"tab": nil, "endpoint": nil}, nil
 }

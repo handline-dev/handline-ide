@@ -5,7 +5,7 @@ import { listeners } from '#src/persist/store.ts';
 
 export type Look = { act: string; box: { x: number; y: number; width: number; height: number } | null; at: number };
 /** Where the page of an agent's ask loads its localhost: the master that asked, in this Mac's own cluster (''), not this Mac. */
-export const askedOn = (o: Opening): { cluster: string; node: string } | null => (o.node ? { cluster: '', node: o.node } : null);
+export const askedOn = (o: { node: string }): { cluster: string; node: string } | null => (o.node ? { cluster: '', node: o.node } : null);
 /** `touched`: when the person last pressed or typed on the page. */
 export type Driven = { agent: string | null; look: Look | null; held: boolean; touched: number | null };
 /** `node`: the master that asked, where the agent's localhost is ('' when not known). */

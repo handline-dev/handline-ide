@@ -85,6 +85,9 @@ export class FakeWebTabs {
       if (this.server && this.demo) this.notify(c, 'webtab_open', { open: 'demo', agent: this.demo, url: PAGE });
     }
     if (method === 'webtab.set' && typeof p.endpoint === 'string') this.endpoint = p.endpoint;
+    // Given the tab, its page blank, the agent goes to its address.
+    const toAgent = method === 'webtab.set' && !p.open && !!this.timer;
+    if (toAgent && p.url === 'about:blank' && this.endpoint) void drive(this.endpoint, [['Page.navigate', { url: PAGE }]]);
     if (method === 'webtab.set' && p.open === 'demo' && this.demo) this.play(String(p.tab));
     return { accepted: true, said: 'ok' };
   }
