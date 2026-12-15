@@ -21,7 +21,7 @@ func TestTheStorysHolderIsToldItsOpenLinesWhenItsLastSubTaskCloses(t *testing.T)
 		r.must(err)
 	}
 	r.must(db.SetTaskCovers(r.DB, sub, story, []int64{1, 2, 3}))
-	_, err := db.MarkTaskDone(r.DB, sub, "built it", "reason")
+	_, err := db.MarkTaskDone(r.DB, sub, "built it")
 	r.must(err)
 	_, err = db.AddEvent(r.DB, r.k("alice"), "mark_task_done", append([]db.KV{{K: "task_id", V: sub}},
 		db.AnswersKV([]db.LineAnswer{{N: 2, Kind: db.AnswerTest, Name: "TestTwo", File: "a_test.go", Sha: "abc"}})...)...)

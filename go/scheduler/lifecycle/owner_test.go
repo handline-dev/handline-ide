@@ -192,7 +192,7 @@ func TestStartsOnTakesThisMachinesLoginsAsLastLookedAt(t *testing.T) {
 	seen := map[string]bool{"a": true}
 	r.l.Ports.OwnLogins = func() map[string]bool { return seen }
 	starts := func() bool { ok, _ := r.l.StartsOn(keys["shop"], ""); return ok }
-	if !starts() || len(r.l.mayStartAccounts(keys["shop"])) != 0 {
+	if !starts() || len(r.l.mayStartOn(machine{}, keys["shop"])) != 0 {
 		t.Fatal("an account seen logged in starts no one, or a launch took it without reading its login")
 	}
 	seen = nil

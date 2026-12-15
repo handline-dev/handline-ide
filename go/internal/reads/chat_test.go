@@ -80,7 +80,7 @@ func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
 		{"tool_result", `{"tool_result":{"tool_use_id":"u1","ok":true,"text":"1\n2\n","truncated":true,"dropped_lines":8}}`},
 		{"tool_use", `{"tool_use":{"id":"u2","tool":"Bash","input":{"command":"true"}}}`},
 	} {
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('`+bob+`', ?, 's', NULL, 1000, ?, NULL, ?)`, i+1, ev.kind, ev.body); err != nil {
+		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, 1000, ?, NULL, ?)`, i+1, ev.kind, ev.body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -134,7 +134,7 @@ func TestChatTranscriptListsTheConversationsAnAgentBeganAmongItsItems(t *testing
 		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(8, '` + bob + `', 1007, 's2', 'move', 1, '', '')`,
 		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(9, '` + bob + `', 1008, 's2', 'idle_close', 1, '', '')`,
 		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, changed) VALUES(10, '` + bob + `', 1009, 's2', 'wake', 1, '', '', 'effort changed (high -> low)')`,
-		`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('` + bob + `', 1, 's1', NULL, 1002, 'tool_use', NULL, '{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"true"}}}')`,
+		`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('` + bob + `', 1, 1002, 'tool_use', NULL, '{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"true"}}}')`,
 	} {
 		if _, err := e.DB.Exec(q); err != nil {
 			t.Fatal(err)
@@ -201,7 +201,7 @@ func TestPagingBackThroughToolCallsThatShareASecondServesEachOnce(t *testing.T) 
 	bob := teamtest.Key(t, e.Home, "bob")
 	for i, at := range []int{101, 102, 103, 104, 105, 105} { // parallel calls share a second
 		body := fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":"Bash","input":{"command":"c%d"}}}`, i, i)
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('`+bob+`', ?, 's', NULL, ?, 'tool_use', NULL, ?)`, i+1, at, body); err != nil {
+		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, ?, 'tool_use', NULL, ?)`, i+1, at, body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -236,7 +236,7 @@ func TestSinceServesEveryToolCallFromItsSecondUpToWhatAPageKeeps(t *testing.T) {
 	bob := teamtest.Key(t, e.Home, "bob")
 	for i := 0; i < 60; i++ { // more than a default page of 50 calls in one second
 		body := fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":"Bash","input":{"command":"c%d"}}}`, i, i)
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('`+bob+`', ?, 's', NULL, 500, 'tool_use', NULL, ?)`, i+1, body); err != nil {
+		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, 500, 'tool_use', NULL, ?)`, i+1, body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -467,7 +467,7 @@ func TestChatLocateTakesAMessageNameAndReturnsTheTranscriptOfItsWindow(t *testin
 	}
 	for i, at := range []int64{500, 1500, 2000, 2500, 3500} {
 		body := fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":"Bash","input":{"command":"at %d"}}}`, i, at)
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('bob', ?, 's', NULL, ?, 'tool_use', NULL, ?)`, i+1, at, body); err != nil {
+		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('bob', ?, ?, 'tool_use', NULL, ?)`, i+1, at, body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -534,7 +534,7 @@ func TestChatTranscriptServesAReplysRuns(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	for i, item := range []int64{1000, 1002} {
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, session, turn, at, kind, item, body) VALUES('`+bob+`', ?, 's', NULL, 1000, 'text', ?, '{"text":"run it"}')`, i+1, item); err != nil {
+		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, 1000, 'text', ?, '{"text":"run it"}')`, i+1, item); err != nil {
 			t.Fatal(err)
 		}
 	}

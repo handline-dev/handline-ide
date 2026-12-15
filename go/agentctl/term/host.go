@@ -274,22 +274,8 @@ func (t *Term) terminalNote(handle string) string {
 }
 
 const (
-	promptWait = 5 * time.Second
 	promptPoll = 500 * time.Millisecond
 )
-
-// WaitForTrustPrompt polls until the trust prompt shows (or, with showing false, is gone) or gives up: the vendor's redraw after
-// the answer is not instant, and reading on the very next line risks the screen it was still drawing.
-func (t *Term) WaitForTrustPrompt(handle string, showing bool) bool {
-	deadline := t.now().Add(promptWait)
-	for t.TrustPromptShowing(handle) != showing {
-		if !t.now().Before(deadline) {
-			return false
-		}
-		t.sleep(promptPoll)
-	}
-	return true
-}
 
 // DriverScope holds one driver lookup for the calls made inside it; the returned func ends it. The lookup here is a function of the
 // handle with nothing to hold.

@@ -71,12 +71,6 @@ const rules: Record<string, Rule> = {
   },
   // Every agent's: a temp's sessions start with the rules of the agent it was hired from, and the event names one of them.
   'access.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'access.list') }),
-  // The store keeps the notes; the detail is read again, since a control changes what it shows.
-  'agent.control': ({ qc, d }, e) => {
-    if (!e.agent) return;
-    reread(qc, { queryKey: qk.agent(d, e.agent) });
-    reread(qc, { queryKey: qk.resource(d, 'agent.timeline') });
-  },
   // Each cached list takes the task in place, out or in by its own filter; only a list the patch cannot judge is read again.
   'task.changed': ({ qc, d }, e) => {
     const t = data<Task>(e);

@@ -143,13 +143,3 @@ var founderMention = regexp.MustCompile(`^\s*@human(?:[^A-Za-z0-9_-]|$)`)
 func ToPerson(body string) bool {
 	return actor.IsPerson(addr.Lead(body)) || founderMention.MatchString(body)
 }
-
-// CommentWriter is who wrote the comment that request rid tells its reader about, "" when rid tells no comment.
-func CommentWriter(q Q, rid int64) (string, error) {
-	var author string
-	err := q.QueryRow("SELECT m.author FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id WHERE t.request_id = ? LIMIT 1", rid).Scan(&author)
-	if err == sql.ErrNoRows {
-		return "", nil
-	}
-	return author, err
-}

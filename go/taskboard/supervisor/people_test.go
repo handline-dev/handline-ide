@@ -17,7 +17,7 @@ func TestAnAgentsDecisionGoesToItsOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rid, err := r.RaiseDecision(r.DB, r.k("bob"), "A or B?", "test", "", "", 0, 0)
+	rid, err := r.RaiseDecision(r.DB, r.k("bob"), "A or B?", "test", "", 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestAnAgentsDecisionGoesToItsOwner(t *testing.T) {
 	if err != nil || len(tasks) != 1 || tasks[0].Owner != "p2" {
 		t.Fatalf("the decision task is the member's: %+v %v", tasks, err)
 	}
-	other, err := r.RaiseDecision(r.DB, r.k("alice"), "C or D?", "test", "", "", 0, 0)
+	other, err := r.RaiseDecision(r.DB, r.k("alice"), "C or D?", "test", "", 0, 0)
 	if req, _ := db.GetRequest(r.DB, other); err != nil || req.Target != "p1" {
 		t.Fatalf("an owner's agent's card goes to the owner: %+v %v", req, err)
 	}

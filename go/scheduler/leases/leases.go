@@ -735,18 +735,6 @@ func (m *Manager) ReleaseAgent(agent, kind string, holdsOnly bool, why string) i
 	return len(ids)
 }
 
-// Holds is whether agent holds a lease of kind taken with --hold.
-func (m *Manager) Holds(agent, kind string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, l := range m.held {
-		if l.Agent == agent && l.Kind == kind && l.Hold {
-			return true
-		}
-	}
-	return false
-}
-
 // Check notes each lease's processes from a sample and frees a command's lease once its hl use process and every process last seen
 // under it are gone, so a killed run holds nothing. A reservation not taken in ClaimS goes to the next ask; its task asks again at its
 // next hl use. An ask or a reservation whose task ended or left its agent is dropped, and a lease gate no ask names is closed. It also

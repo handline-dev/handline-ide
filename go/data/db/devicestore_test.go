@@ -18,8 +18,8 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 	}
 	defer db.Close()
 	m := devices.New(DeviceStore{DB: db})
-	code, _, _ := m.Pair(devices.DefaultTTL)
-	token, d, err := m.Redeem(code, "phone", "", "", "")
+	code := pair(m)
+	token, d, err := redeem(m, code, "phone", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 // A phone's public key is kept from its pairing and replaced by a later one; its notice switches are on until it turns one off.
 func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
 	m := devices.New(DeviceStore{DB: storetest.Open(t)})
-	code, _, _ := m.Pair(devices.DefaultTTL)
+	code, _, _, _, _ := m.PairOn(devices.DefaultTTL, "", "")
 	token, d, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K1"})
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
 	if got := kept(); got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K1" || told != 1 {
 		t.Fatalf("%+v told %d", got, told)
 	}
-	code, _, _ = m.Pair(devices.DefaultTTL)
+	code, _, _, _, _ = m.PairOn(devices.DefaultTTL, "", "")
 	var replaced bool
 	token, _, _, replaced, err = m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K2", Replaces: d.ID})
 	if got := kept(); err != nil || !replaced || got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K2" {
@@ -107,8 +107,8 @@ func TestDroppingAPushTokenSparesANewerOne(t *testing.T) {
 	defer db.Close()
 	s := DeviceStore{DB: db}
 	m := devices.New(s)
-	code, _, _ := m.Pair(devices.DefaultTTL)
-	token, d, err := m.Redeem(code, "phone", "", "", "")
+	code := pair(m)
+	token, d, err := redeem(m, code, "phone", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,13 +136,13 @@ func TestADeviceKeepsItsKindClientAndNewName(t *testing.T) {
 	}
 	defer db.Close()
 	m := devices.New(DeviceStore{DB: db})
-	code, _, _ := m.Pair(devices.DefaultTTL)
-	token, d, err := m.Redeem(code, "phone", "ios", "", "")
+	code := pair(m)
+	token, d, err := redeem(m, code, "phone", "ios")
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ = m.Pair(devices.DefaultTTL)
-	_, other, _ := m.Redeem(code, "laptop", "", "", "")
+	code = pair(m)
+	_, other, _ := redeem(m, code, "laptop", "")
 	row := func(id string) map[string]any {
 		t.Helper()
 		rows, err := m.List(d.ID, "")
@@ -186,8 +186,8 @@ func TestALoginNamesTheDevicesPerson(t *testing.T) {
 	}
 	defer db.Close()
 	m := devices.New(DeviceStore{DB: db})
-	code, _, _ := m.Pair(devices.DefaultTTL)
-	token, _, err := m.Redeem(code, "phone", "", "", "")
+	code := pair(m)
+	token, _, err := redeem(m, code, "phone", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 	m := devices.New(DeviceStore{DB: db})
 	join := func(name, node, machine string) (string, devices.Device) {
 		t.Helper()
-		code, _, _ := m.Pair(devices.DefaultTTL)
+		code := pair(m)
 		token, d, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: name, Kind: "mac", Node: node, Machine: machine})
 		if err != nil {
 			t.Fatal(err)
@@ -293,7 +293,7 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 	if _, other := join("Mini", "n3", "hw2"); other.ID == first.ID || other.Node != "n3" {
 		t.Fatal("another machine took the first one's device", other)
 	}
-	code, _, _ := m.Pair(devices.DefaultTTL)
+	code := pair(m)
 	if _, _, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: "copy", Kind: "mac", Node: "n1", Machine: "hw9"}); err == nil {
 		t.Fatal("another machine with a copied node id took the node")
 	}

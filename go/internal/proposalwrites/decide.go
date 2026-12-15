@@ -32,8 +32,6 @@ type Env struct {
 	// Live is the agents with a running session; ok is false when the process table could not be read. An agent's rename needs it, and without it is refused.
 	Live func() (sessions map[string]bool, ok bool)
 	Log  func(format string, args ...any)
-	// Ask opens a task for the founder with title, body and tags and answers its number; nil asks nothing.
-	Ask func(title, body string, tags ...string) (int64, error)
 	// ProposalView is the Proposal proposal.list shows for the stored proposal with this id (reads.Env.ProposalView), nil for one it never lists.
 	ProposalView func(pid string) map[string]any
 	// Wait is how long a call that answers with its outcome waits for a held change to be applied; 0 is outcome.Limit.

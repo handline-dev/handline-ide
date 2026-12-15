@@ -13,20 +13,20 @@ func TestTheLockIsHeldPerModeAndReleasedWhenNoLongerWanted(t *testing.T) {
 	}}
 	h.Sync(Off, true)
 	h.Sync(Working, false)
-	if held != 0 || h.Holding() {
+	if held != 0 || holding(h) {
 		t.Fatal("off, or working with no agent mid-turn, holds nothing")
 	}
 	h.Sync(Working, true)
 	h.Sync(Working, true)
-	if held != 1 || !h.Holding() {
+	if held != 1 || !holding(h) {
 		t.Fatalf("held once while an agent works: %d", held)
 	}
 	h.Sync(Working, false)
-	if released != 1 || h.Holding() {
+	if released != 1 || holding(h) {
 		t.Fatal("released when the last agent stops")
 	}
 	h.Sync(On, false)
-	if held != 2 || !h.Holding() {
+	if held != 2 || !holding(h) {
 		t.Fatal("on holds with nothing running")
 	}
 	h.Sync(Off, false)
@@ -65,7 +65,7 @@ func TestALockWhoseProcessDiedIsTakenAgain(t *testing.T) {
 	}}
 	h.Sync(On, false)
 	alive = false
-	if h.Holding() {
+	if holding(h) {
 		t.Fatal("a dead lock is not held")
 	}
 	alive = true
@@ -108,7 +108,7 @@ func TestHandOverBridgesOnlyAHeldLock(t *testing.T) {
 	}
 	h.Sync(On, NoneWorking)
 	h.HandOver(Bridged)
-	if len(bridged) != 1 || bridged[0] != Bridged || released != 0 || h.Holding() {
+	if len(bridged) != 1 || bridged[0] != Bridged || released != 0 || holding(h) {
 		t.Fatalf("bridged %v, released %d", bridged, released)
 	}
 	h.Sync(On, NoneWorking)
@@ -117,4 +117,9 @@ func TestHandOverBridgesOnlyAHeldLock(t *testing.T) {
 	if len(bridged) != 1 {
 		t.Fatal("a lock whose process died is not bridged")
 	}
+}
+
+func holding(h *Holder) bool {
+	held, _ := h.State()
+	return held
 }

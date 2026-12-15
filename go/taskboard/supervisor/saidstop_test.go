@@ -54,23 +54,8 @@ func TestAnAgentThatWroteToTheFounderAndStoppedWithADoingTaskIsToldOncePerTurn(t
 	}
 }
 
-func TestNoNoticeOnceTheTaskIsTheFoundersOrWithNoDoingTask(t *testing.T) {
+func TestNoNoticeWithNoDoingTask(t *testing.T) {
 	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	tid := r.beginCurrent(r.k("bob"), r.k(("alice")), "the PR")
-	r.turn(r.k("bob"), true)
-	mid, err := db.AddComment(r.DB, tid, r.k(("bob")), "`@human` may I open the PR?") // the task waits on the founder in a comment ask
-	r.must(err)
-	ask, err := db.AddRequest(r.DB, db.NewRequest{Requester: r.k(("bob")), Target: actor.OwnerKey, Body: "may I open the PR?", Kind: "ask"})
-	r.must(err)
-	r.must(db.LinkRequest(r.DB, tid, ask))
-	_, err = r.DB.Exec("UPDATE requests SET comment_id = ? WHERE id = ?", mid, ask)
-	r.must(err)
-	r.must(r.SweepSaidAndStopped())
-	if n := r.saidStopNotices(r.k("bob"), tid); n != 0 {
-		t.Fatalf("told about a task that waits on the founder in a comment ask: %v", r.saysTo(r.k("bob")))
-	}
-
 	r.agentUp(r.k("alice"))
 	r.turn(r.k("alice"), true) // a say with no task held
 	r.must(r.SweepSaidAndStopped())

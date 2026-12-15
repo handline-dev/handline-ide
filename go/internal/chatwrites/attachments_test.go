@@ -166,7 +166,7 @@ func TestSayCarriesTheImageFilesItNamesAndRefusesAnythingElse(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Mime != "image/png" || got[0].Name != "shot.png" {
 		t.Fatalf("the say carries %v %v", got, err)
 	}
-	if maps := attachments.New(r.home).MessageMaps(r.db, rid, "look"); len(maps) != 1 {
+	if maps := attachments.New(r.home).MapsWith(got, "look"); len(maps) != 1 {
 		t.Fatalf("chat.messages shows %v", maps)
 	}
 	for i, f := range []string{dir + "/notes.md", dir + "/fake.png"} {

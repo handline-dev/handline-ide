@@ -519,16 +519,6 @@ func (e *Env) queueSay(q db.Q, owner, body string) int64 {
 	return rid
 }
 
-// TellComment types a comment's change, like a say, to each reader commentRecipients picks.
-func (e *Env) TellComment(q db.Q, tid int64, by, what, text, to string, now bool) error {
-	return e.TellCommentOf(q, tid, 0, by, what, text, to, now)
-}
-
-// TellCommentOf is TellComment for comment mid, whose tell to each reader is kept (db.LinkCommentTell) so the comment can show who has read it; mid 0 keeps none.
-func (e *Env) TellCommentOf(q db.Q, tid, mid int64, by, what, text, to string, now bool) error {
-	return e.TellCommentSkipping(q, tid, mid, by, what, text, to, now, nil)
-}
-
 // TellCommentSkipping is TellCommentOf that leaves the agents in skip out.
 func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to string, now bool, skip []string) (err error) {
 	defer Catch(&err)
@@ -769,29 +759,4 @@ func commentLine(tid, mid int64, what, by, text string) string {
 		t = attachments.KeepRefs(string(r[:400]), t)
 	}
 	return strings.Join(append([]string{line + ": " + t}, files...), "\n")
-}
-
-// CommentLeadS is how long a comment held for its reader's digest may go unread before its writer is told.
-const CommentLeadS = 3600
-
-// SweepHeldComments tells the comment's writer once, in its digest, of each comment held for the reader's digest that has gone CommentLeadS unread: the
-// writer is the one waiting on it. The comment stays held for the reader.
-func (e *Env) SweepHeldComments(now int64) (err error) {
-	defer Catch(&err)
-	q := db.Q(e.DB)
-	rows := must(db.UnreadCommentsBefore(q, now-CommentLeadS))
-	if len(rows) == 0 {
-		return nil
-	}
-	for _, r := range rows {
-		key := fmt.Sprintf("comment_lead:%d", r.ID)
-		if must(db.Cursor(q, key)) != 0 {
-			continue
-		}
-		check(db.SetCursor(q, key, 1))
-		if writer := must(db.CommentWriter(q, r.ID)); writer != r.Target && !actor.IsPerson(writer) && e.registered(writer) {
-			must(e.Notice(q, writer, fmt.Sprintf("%s has not read this comment in an hour, held for its next digest (%s): %s", addr.Ref(r.Target), db.MsgName(q, r.ID), r.Body), "comment unread 1h"))
-		}
-	}
-	return nil
 }

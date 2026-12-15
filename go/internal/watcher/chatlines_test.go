@@ -194,7 +194,7 @@ func (r *lineRig) step(agent string, rows ...transcript.Row) {
 
 func (r *lineRig) stepAt(agent string, at int64, rows ...transcript.Row) {
 	r.t.Helper()
-	if err := transcript.Write(r.d, agent, bashTestSession, at, rows); err != nil {
+	if err := transcript.Write(r.d, agent, at, rows); err != nil {
 		r.t.Fatal(err)
 	}
 }

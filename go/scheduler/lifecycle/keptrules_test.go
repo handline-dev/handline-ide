@@ -61,7 +61,7 @@ func TestTheAccountsRuleLeavesItsWorkspacesAgentsOnlyTheAccountsItNames(t *testi
 		t.Fatalf("a session on an account the rule leaves out starts on one it names: %q", got)
 	}
 	const why = "is left out by its workspace's rule accounts b (set by "
-	for name, got := range map[string]string{"CanTake": r.l.CanTake(shop, "a", ForAPerson).Why, "CanChoose": r.l.CanChoose(shop, "a").Why} {
+	for name, got := range map[string]string{"CanTake": r.l.mayTake(shop, "a", ForAPerson).Why, "CanChoose": r.l.CanChoose(shop, "a").Why} {
 		if !strings.HasPrefix(got, why) {
 			t.Errorf("%s: %q", name, got)
 		}
@@ -154,7 +154,7 @@ func TestAWakeAtItsWorkspacesCapWaitsEvenForAPersonAndMovesNowhere(t *testing.T)
 	m.Launch = capLaunch{}
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
-	ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true, Person: true})
+	ok, said, err := m.wake("a", WakeOpts{Force: true, Person: true})
 	if err != nil || ok || !strings.HasPrefix(said, "waiting for a slot in workspace shop") || len(tm.relaunched) != 0 {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -163,7 +163,7 @@ func TestAWakeAtItsWorkspacesCapWaitsEvenForAPersonAndMovesNowhere(t *testing.T)
 	}
 	db.SetTerminal(m.Q, "a", "", "")
 	m.Agents = fakeAgents{repo: "/repo"}
-	db.AddPending(m.Q, "a", "x", 1)
+	sayTo(t, m.Q, "a", "x")
 	if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: not started - waiting for a slot in workspace shop") {
 		t.Fatalf("nor does a start for waiting work: %q %v", said, err)
 	}
@@ -182,7 +182,7 @@ func TestAResumeWithNowhereToGoTypesNothing(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
-	ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true})
+	ok, said, err := m.wake("a", WakeOpts{Force: true})
 	if err != nil || ok || said != "it is pinned to a, which is left out" || len(tm.relaunched) != 0 {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}

@@ -94,8 +94,15 @@ func TestEveryReaderOfTheTurnGivesOneAnswer(t *testing.T) {
 				t.Errorf("%s: row workspace %v, counts %s", name, turn[0]["workspace"], c.spaces)
 			}
 		}
-		if _, asked, err := e.personAsked(1, e.person()); err != nil || asked != c.asked {
+		if _, asked, err := personAsked(e, 1); err != nil || asked != c.asked {
 			t.Errorf("%s: needs you %v (%v), want %v", name, asked, err, c.asked)
 		}
 	}
+}
+
+// personAsked is whether task tid asks the person something.
+func personAsked(e *Env, tid int64) (int64, bool, error) {
+	asked, err := e.askedIn([]int64{tid}, e.person())
+	since, ok := asked[tid]
+	return since, ok, err
 }

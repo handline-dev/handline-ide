@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/testfiles"
@@ -242,7 +243,7 @@ func TestCreateChecksTheNameBeforeEffortAndAccount(t *testing.T) {
 func TestCreateInAWorkspaceWorksInTheFolderAskedFor(t *testing.T) {
 	r, _, c := createRig(t)
 	web, api := testfiles.GitCheckout(t), testfiles.GitCheckout(t)
-	ws := paths.WorkspaceKey(r.e.Home, "ann")
+	ws := teamtest.WorkspaceKey(t, r.e.Home, "ann")
 	r.e.DB.Exec("UPDATE workspaces SET folder = ? WHERE id = ?", web, ws[1:])
 	if err := r.e.Roster.AddFolder(ws, api); err != nil {
 		t.Fatal(err)

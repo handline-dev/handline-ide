@@ -11,10 +11,8 @@ func TestAdmitGivesEachTierAndEveryReasonAgainstTheAccount(t *testing.T) {
 		in   Account
 		want Admission
 	}{
-		{"being removed refuses before anything else", Account{Removing: true, Excluded: true, ExcludeWhy: "busy", Assignable: true},
+		{"being removed refuses before anything else", Account{Removing: true, NotFor: "busy", Assignable: true},
 			Admission{Reasons: []string{"being removed"}}},
-		{"set aside by the caller, with its why", Account{Excluded: true, ExcludeWhy: "the account it leaves", Assignable: true},
-			Admission{Reasons: []string{"the account it leaves"}}},
 		{"another vendor's", Account{NotFor: "an opencode account", Assignable: true, NoReading: true},
 			Admission{Reasons: []string{"an opencode account"}}},
 		{"a fresh reading is the best and fits", Account{Assignable: true},
@@ -30,11 +28,8 @@ func TestAdmitGivesEachTierAndEveryReasonAgainstTheAccount(t *testing.T) {
 		if got := Admit(c.in); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
-		if got := Admit(c.in).OK(); got != (c.want.Best || c.want.NeverRun || c.want.Fits) {
-			t.Errorf("%s: OK = %v", c.name, got)
-		}
 	}
-	if !(Account{NotFor: "x"}).Outright() || !(Account{Excluded: true}).Outright() || (Account{AssignWhy: "stale"}).Outright() {
-		t.Error("Outright is removing, set aside or another vendor's, nothing about a reading")
+	if !(Account{NotFor: "x"}).Outright() || (Account{AssignWhy: "stale"}).Outright() {
+		t.Error("Outright is removing or another vendor's, nothing about a reading")
 	}
 }

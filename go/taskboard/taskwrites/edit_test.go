@@ -133,7 +133,7 @@ func TestADoneTaskKeepsItsBriefAndResultEditable(t *testing.T) {
 	t.Parallel()
 	db, mk := discardEnv(t)
 	exec(t, db,
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at, done_via) VALUES(1, 'closed', 'worker', 'manager', 1, 'FAIL PR 7', 5, 'reason')",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES(1, 'closed', 'worker', 'manager', 1, 'FAIL PR 7', 5)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'open', 'worker', 'manager', 1)",
 		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'the brief', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)")

@@ -5,16 +5,9 @@ import "github.com/handline/handline/go/data/db"
 // Exported entry points over the readers that raise a failed statement internally (see Catch): each returns it as an error.
 
 // RaiseDecision is raiseDecision with a failed statement returned as the error.
-func (e *Env) RaiseDecision(q db.Q, agent, text, reason, files string, chainID string, depth int64, parentID int64, extra ...db.KV) (r0 int64, err error) {
+func (e *Env) RaiseDecision(q db.Q, agent, text, reason, chainID string, depth int64, parentID int64, extra ...db.KV) (r0 int64, err error) {
 	defer Catch(&err)
-	r0 = e.raiseDecision(q, agent, text, reason, files, chainID, depth, parentID, extra...)
-	return r0, nil
-}
-
-// Report is report with a failed statement returned as the error.
-func (e *Env) Report(q db.Q, agent, text, reason string) (r0 int64, err error) {
-	defer Catch(&err)
-	r0 = e.report(q, agent, text, reason)
+	r0 = e.raiseDecision(q, agent, text, reason, chainID, depth, parentID, extra...)
 	return r0, nil
 }
 
@@ -106,13 +99,6 @@ func (e *Env) HeadTaskBlocked(q db.Q, agent string, head *db.Request) (r0 bool, 
 func (e *Env) EffectiveHead(q db.Q, agent string) (r0 *db.Request, err error) {
 	defer Catch(&err)
 	r0 = e.effectiveHead(q, agent)
-	return r0, nil
-}
-
-// EffectiveTaskHead is effectiveTaskHead with a failed statement returned as the error.
-func (e *Env) EffectiveTaskHead(q db.Q, agent string) (r0 *db.Request, err error) {
-	defer Catch(&err)
-	r0 = e.effectiveTaskHead(q, agent)
 	return r0, nil
 }
 

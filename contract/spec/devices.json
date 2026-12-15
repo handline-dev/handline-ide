@@ -2565,7 +2565,7 @@
            "screen",
            "rest"
           ],
-          "description": "screen: the live screens (screen_frame, a screen's attach, detach, input, take, give_back, close, act and status, webtab.*, and their answers) and the agents' web pages (/port, counted on both legs when another machine serves the page), which never cross the relay; rest: everything else, screen shots and pictures included."
+          "description": "screen: the live screens (screen_frame, a screen's attach, detach, input, take, close, act and status, webtab.*, and their answers) and the agents' web pages (/port, counted on both legs when another machine serves the page), which never cross the relay; rest: everything else, screen shots and pictures included."
          },
          "msgs_in": {
           "type": "integer",

@@ -11,7 +11,7 @@ func TestSampleCacheReadsWhatAReadGives(t *testing.T) {
 	t.Parallel()
 	q := openDB(t)
 	add := func(acct string, ts int64) {
-		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, exists_, windows) VALUES(?,?,1,'[{"minutes":10080,"used_percent":5}]')`, acct, ts); err != nil {
+		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES(?,?,'[{"minutes":10080,"used_percent":5}]')`, acct, ts); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,7 +56,7 @@ func TestSampleCacheKeepsItsRowsThroughAPrune(t *testing.T) {
 	t.Parallel()
 	q := openDB(t)
 	add := func(ts int64) {
-		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('a',?,1,'[]')`, ts); err != nil {
+		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,'[]')`, ts); err != nil {
 			t.Fatal(err)
 		}
 	}

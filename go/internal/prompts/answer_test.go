@@ -13,11 +13,11 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// said is a row's answer_said and answered_at, as an answer wrote them.
+// said is a row's answer_label and answered_at, as an answer wrote them.
 func said(t *testing.T, e *Env, id int64) string {
 	t.Helper()
 	var s, at any
-	if err := e.DB.QueryRow("SELECT answer_said, answered_at FROM prompt_blocks WHERE id = ?", id).Scan(&s, &at); err != nil {
+	if err := e.DB.QueryRow("SELECT answer_label, answered_at FROM prompt_blocks WHERE id = ?", id).Scan(&s, &at); err != nil {
 		t.Fatal(err)
 	}
 	return fmt.Sprint(s, " ", at)

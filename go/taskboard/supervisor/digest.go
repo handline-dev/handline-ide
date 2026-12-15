@@ -265,8 +265,5 @@ func (e *Env) SweepNotices(now int64) error {
 	if err := e.SweepDigests(now); err != nil {
 		return err
 	}
-	if err := e.SweepHeldComments(now); err != nil {
-		return err
-	}
 	return e.SweepNoticeWatches(now)
 }

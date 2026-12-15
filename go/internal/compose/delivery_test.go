@@ -90,10 +90,6 @@ func TestAClosedAgentsQueuedLineSaysWhyThroughTheRealComposition(t *testing.T) {
 	if _, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = '" + alice + "'"); err != nil {
 		t.Fatal(err)
 	}
-	e := reads.Env{DB: d, Home: home, Delivery: p.Delivery()}
-	if got, err := e.QueueReason(alice, 1); err != nil || got != "closed, nothing to wake it" {
-		t.Fatalf("a closed agent with nothing to wake it: %q %v", got, err)
-	}
 	// the composition's answers are the lifecycle's own
 	row, _ := dbpkg.GetAgentState(d, alice)
 	if cause, err := p.Delivery().ClosedWakeCause(alice, row); err != nil || cause != "" {

@@ -16,7 +16,7 @@ import (
 
 // The one send path to a structured session, for a person's message, another agent's, the daemon's notices and a task. A message goes
 // out once under an operation id; a retry that finds it out writes nothing; one written and not confirmed when its session ended is
-// marked unknown, never written again, and each request's sender is told (a pending message or a batch of answers: delivery_unknown).
+// marked unknown, never written again, and each request's sender is told (a batch of answers: delivery_unknown).
 // The ledger is the cursors table, one row per operation: `send:<agent>:<op>` holds the state. An error from Send means nothing was
 // written; a message written and never echoed stays Written until the session layer ends it.
 
@@ -308,14 +308,6 @@ func (e *Env) deliveryUnknown(q db.Q, agent, op, outcome, advice string) {
 		told[row.Requester] = true
 		must(e.AskNotice(q, row.Requester, fmt.Sprintf("%s to %s %s. It is not sent again; %s.", row.Name(q), addr.Ref(agent), outcome, advice), "delivery unknown"))
 	}
-}
-
-// hasSession says whether the agent has a running session: a structured agent's is open, a terminal agent's is in its terminal.
-func (e *Env) hasSession(agent string) bool {
-	if e.structuredAgent(agent) {
-		return e.Agents.Live(agent)
-	}
-	return e.sessionPresent(agent)
 }
 
 // tellNowStructured tells a structured agent about request row at once, joining the running turn.

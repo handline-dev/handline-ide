@@ -360,7 +360,7 @@ func outlookByAccount(rows usage.Samples, now int64, hours int, ends, outSince, 
 		if a.WeekRunsOut != nil {
 			weekRunsOut = ts(*a.WeekRunsOut)
 		}
-		byAccount = append(byAccount, map[string]any{"account": a.Account, "past": headroomWindows(a.Past, true), "future": headroomWindows(a.Future, true),
+		byAccount = append(byAccount, map[string]any{"account": a.Account, "past": headroomWindows(a.Past), "future": headroomWindows(a.Future),
 			"resets": resets, "five_hour": a.HasFive, "forecast": forecast, "five_runs_out_at": runsOut, "week_runs_out_at": weekRunsOut,
 			"five_trace": traceOf(a.FiveTrace), "week_trace": traceOf(a.WeekTrace)})
 		for i, p := range a.Future {

@@ -30,11 +30,11 @@ func TestAPersonsCommandKeepsTheEndOfItsRows(t *testing.T) {
 	if err := Settle(q, answer(panes), 1002, Telling(tail)); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := Of(q, mine)
+	got, _ := OfBlocks(q, Block{Message: mine})
 	if out := []rune(got[0].Output); len(out) != maxOutput || !strings.HasSuffix(got[0].Output, "x\nlast row") {
 		t.Fatalf("kept %d characters", len(out))
 	}
-	other, _ := Of(q, theirs)
+	other, _ := OfBlocks(q, Block{Message: theirs})
 	var told int
 	if err := q.QueryRow("SELECT COUNT(*) FROM requests WHERE requester = ? AND target = 'bob'", db.NoticeRequester).Scan(&told); err != nil {
 		t.Fatal(err)

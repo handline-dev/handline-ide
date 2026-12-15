@@ -43,12 +43,6 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 		if t == nil || t.Acting != h.agent || !must(db.IsDoing(q, h.tid)) {
 			continue
 		}
-		var asking bool // the task already waits on a person in a comment: the say is part of that, nothing to hand over
-		check(q.QueryRow("SELECT EXISTS(SELECT 1 FROM requests r JOIN task_requests tr ON tr.request_id = r.id WHERE tr.task_id = ? AND r.requester = ? "+
-			"AND "+actor.PersonSQL("r.target")+" AND r.comment_id IS NOT NULL AND r.state = 'queued')", h.tid, h.agent).Scan(&asking))
-		if asking {
-			continue
-		}
 		if must(db.AddEventDeduped(q, h.agent, "said_stop_told", fmt.Sprintf("said_stop:%s:%d:%d", h.agent, stop, h.tid),
 			db.KV{K: "task_id", V: h.tid})) == 0 {
 			continue

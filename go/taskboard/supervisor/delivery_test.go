@@ -158,34 +158,6 @@ type noSession struct{ *fakeTerm }
 
 func (noSession) SessionOnScreen(string) (bool, bool) { return false, true }
 
-func TestEnforceEdgesDeniesWhatTheTableDoesNotAllow(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	rid := r.ask(r.k("alice"), r.k(("bob")), "x", "")
-	// queued before the edges' relation, response and kind stopped being read: those are not the table's to check
-	r.DB.Exec("UPDATE requests SET edge_ok = NULL, relation = 'supervisor', response = 'fire_and_forget', kind = 'verdict' WHERE id = ?", rid)
-	deep := r.ask(r.k("alice"), r.k(("bob")), "y", "")
-	r.DB.Exec("UPDATE requests SET edge_ok = NULL, chain_depth = 4 WHERE id = ?", deep)
-	ok, err := r.EnforceEdges(r.DB, r.k(("bob")))
-	r.must(err)
-	if !ok {
-		t.Fatal("untrusted")
-	}
-	if row, _ := db.GetRequest(r.DB, rid); row.State != "queued" || row.EdgeOK.Int64 != 1 {
-		t.Fatalf("%+v", row)
-	}
-	if row, _ := db.GetRequest(r.DB, deep); row.State != "denied" || row.Reason.String != "refused at delivery: chain depth 4 reached the limit 4 (loop guard)" {
-		t.Fatalf("%+v", row)
-	}
-	// a system name is not an agent's edge
-	sys, _ := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "s", Kind: "say"})
-	r.DB.Exec("UPDATE requests SET edge_ok = NULL WHERE id = ?", sys)
-	r.EnforceEdges(r.DB, r.k(("bob")))
-	if row, _ := db.GetRequest(r.DB, sys); !row.EdgeOK.Valid || row.State != "queued" {
-		t.Fatalf("%+v", row)
-	}
-}
-
 func TestResolvingAnAskTypesNothingAtItsAsker(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("alice"))
@@ -242,16 +214,6 @@ func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	r.must(told.Told("", SayLeftForSweep)) // a fresh start: recorded as told to the session now live, so it is not told again
 	if s, _ := db.NotifiedSession(r.DB, r.k(("bob"))); s != "s1" {
 		t.Fatal(s)
-	}
-	r.must(db.MarkLanded(r.DB, rid))
-	db.AddPending(r.DB, r.k(("bob")), "a bare line", 5)
-	text, told, ok, _ = r.WaitingPrompt(r.DB, r.k(("bob")))
-	if !ok || text != "a bare line" {
-		t.Fatal(text)
-	}
-	r.must(told.Told("s7", SayLeftForSweep))
-	if rows, _ := db.ListPending(r.DB, r.k(("bob"))); len(rows) != 0 {
-		t.Fatal("pending row kept")
 	}
 }
 

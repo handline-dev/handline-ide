@@ -261,7 +261,7 @@ func TestAWakeWaitsForASessionTheSweepTookForClosed(t *testing.T) {
 		t.Fatal("not settled once it ended")
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if owed, _ := m.RestartOwed("a", row); owed["fresh"] != true {
+	if owed, _ := m.owed("a", row); owed["fresh"] != true {
 		t.Fatalf("the restart asked for meanwhile is lost: %v", owed)
 	}
 	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); !ok || len(sp.startedIn) != 1 {
@@ -336,17 +336,17 @@ func TestAColdSessionIsClosedBeforeWorkOnlyWhenItsWakeWouldStartFresh(t *testing
 func TestACacheIsExpiredWhenNothingHasHappenedForTheWarmWindow(t *testing.T) {
 	m, _, _ := newManager(t)
 	now := m.now()
-	if yes, _ := m.CacheExpired("a", "", now); yes {
+	if yes, _ := m.cacheExpired("", now); yes {
 		t.Fatal("no session: nothing to expire")
 	}
-	if yes, _ := m.CacheExpired("a", "s", now); !yes {
+	if yes, _ := m.cacheExpired("s", now); !yes {
 		t.Fatal("no clock at all counts as cold")
 	}
 	db.AddEventAt(m.Q, now-10, "a", "Stop")
-	if yes, _ := m.CacheExpired("a", "s", now); yes {
+	if yes, _ := m.cacheExpired("s", now); yes {
 		t.Fatal("it answered ten seconds ago")
 	}
-	if yes, _ := m.CacheExpired("a", "s", now+states.ResumeWarmS+10); !yes {
+	if yes, _ := m.cacheExpired("s", now+states.ResumeWarmS+10); !yes {
 		t.Fatal("warm past the window")
 	}
 }
@@ -366,19 +366,21 @@ func TestWhatIsOwedAClosedAgentWakesIt(t *testing.T) {
 	if wake, _ := m.WouldWake(row); wake {
 		t.Fatal("nothing tries to wake it")
 	}
-	pid, _ := db.AddPending(m.Q, "a", "hello", 1)
+	rid := sayTo(t, m.Q, "a", "hello")
 	kind, what, err := m.StartOrWakeNeeded("a", row)
-	if err != nil || kind != "wake" || !strings.Contains(what, "1 pending message") {
+	if err != nil || kind != "wake" || !strings.Contains(what, "1 waiting request") {
 		t.Fatalf("%q %q %v", kind, what, err)
 	}
 	if w, _ := m.WaitingFor("a"); !w {
-		t.Fatal("a pending message is waited on")
+		t.Fatal("a say is waited on")
 	}
 	if wake, _ := m.WouldWake(row); !wake {
 		t.Fatal("a cause wakes it")
 	}
 	// A due deadline wakes a parked one with no cause; an open session never wakes.
-	db.DeletePending(m.Q, pid)
+	if _, err := db.CloseIfQueued(m.Q, rid, "withdrawn", ""); err != nil {
+		t.Fatal(err)
+	}
 	row.State, row.WakeAt.Valid, row.WakeAt.Int64 = states.Parked, true, 1
 	if wake, _ := m.WouldWake(row); !wake {
 		t.Fatal("due while parked")
@@ -391,7 +393,7 @@ func TestWhatIsOwedAClosedAgentWakesIt(t *testing.T) {
 	if kind, what, _ := m.StartOrWakeNeeded("c", nil); kind != "" || what != "" {
 		t.Fatal("a stranger with nothing waiting")
 	}
-	db.AddPending(m.Q, "c", "hi", 1)
+	sayTo(t, m.Q, "c", "hi")
 	if kind, what, _ := m.StartOrWakeNeeded("c", nil); kind != "start" || what != "work waiting" {
 		t.Fatalf("%q %q", kind, what)
 	}
@@ -664,7 +666,9 @@ func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
 	}
 
 	check(db.SetTerminal(m.Q, "c", "t3", "/wt3"))
-	check(db.SetResumeSession(m.Q, "c", "no-transcript"))
+	if _, err := m.Q.Exec("UPDATE agent_state SET resume_session = 'no-transcript' WHERE agent = 'c'"); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, err := m.CacheUntil("c"); err != nil || ok {
 		t.Fatalf("no transcript and no activity: nothing to go by, %v %v", ok, err)
 	}

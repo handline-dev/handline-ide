@@ -92,7 +92,6 @@ func (t *Tick) superviseable(a *agentTurn) bool {
 	// Whatever a message could not type at once gets one more try every tick, RUNNING included.
 	t.Messaging.LandingSweep(q, agent)
 	t.Messaging.TellUndelivered(q, agent)
-	t.Messaging.DeliverPending(q, agent)
 	return true
 }
 
@@ -119,10 +118,6 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 	}
 	// The streak is NOT cleared here: waking is the normal end of every park. It ends only when a turn of the agent's own ends with Stop.
 	restored := closedAt(row)
-	if restored {
-		// A closed agent's edges are enforced by nothing else.
-		check(t.Delivery.EnforceEdges(q, agent))
-	}
 	var woke bool
 	var why string
 	if restored && !t.wakeWanted(q, agent, row) {

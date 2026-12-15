@@ -153,12 +153,3 @@ func (s *Store) Touch(agent, name string) error {
 	_, err := s.DB.Exec("UPDATE input_holders SET last_typed = ? WHERE agent = ? AND name = ?", s.now(), agent, name)
 	return err
 }
-
-// HeldByOther is the name of whoever holds the input against the daemon's own typing, "" when nobody does.
-func (s *Store) HeldByOther(agent string) (string, error) {
-	r, err := s.Holder(agent)
-	if r == nil || err != nil {
-		return "", err
-	}
-	return r.Name, nil
-}

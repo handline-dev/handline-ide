@@ -22,9 +22,6 @@ func TestAMessageBetweenTheHandoffDecisionAndTheCloseGoesToTheNewSession(t *test
 	if got, _ := r.TellNow(r.DB, rid); !strings.Contains(r.named(got), "held while it restarts") {
 		t.Fatalf("told at once: %q", got)
 	}
-	if ok, msg, _ := r.SendMessage(r.DB, r.k(("bob")), "a bare line"); !ok || strings.Contains(r.named(msg), "typed") {
-		t.Fatalf("a pending line: %v %q", ok, msg)
-	}
 	if last := r.term.last(); last != "" {
 		t.Fatalf("typed at the old session: %q", last)
 	}
@@ -48,7 +45,7 @@ func TestAMessageBetweenTheHandoffDecisionAndTheCloseGoesToTheNewSession(t *test
 	}
 }
 
-func TestAHeldBatchAndAPendingLineAreToldWithTheArrivalLine(t *testing.T) {
+func TestAHeldBatchIsToldWithTheArrivalLine(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	r.decideHandoff(r.k("bob"))
@@ -62,15 +59,6 @@ func TestAHeldBatchAndAPendingLineAreToldWithTheArrivalLine(t *testing.T) {
 	}
 	if last := r.term.last(); !strings.HasPrefix(last, arrivedDuringRestart) {
 		t.Fatalf("a task: %q", last)
-	}
-	r.decideHandoff(r.k("bob"))
-	r.SendMessage(r.DB, r.k(("bob")), "a bare line")
-	r.must(db.AdvanceHandoff(r.DB, "h-"+r.k("bob"), "released", "done", ""))
-	if sent, err := r.DeliverPending(r.DB, r.k(("bob"))); err != nil || !sent {
-		t.Fatalf("%v %v", sent, err)
-	}
-	if last := r.term.last(); last != arrivedDuringRestart+"a bare line" {
-		t.Fatalf("a pending line: %q", last)
 	}
 }
 

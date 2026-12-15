@@ -781,33 +781,6 @@ func remoteHost(addr string) string {
 
 func (d *Daemon) trackWS(c net.Conn) bool { return d.track(c) }
 
-// NetworkAddr is where the door a pairing names by default is bound; "" with no door open.
-func (d *Daemon) NetworkAddr() string {
-	if l := d.defaultDoor(); l != nil {
-		return l.ln.Addr().String()
-	}
-	return ""
-}
-
-func (d *Daemon) NetworkFingerprint() string {
-	if l := d.defaultDoor(); l != nil {
-		return l.Fingerprint()
-	}
-	return ""
-}
-
-func (d *Daemon) defaultDoor() *networkListener {
-	if d.net == nil {
-		return nil
-	}
-	d.net.mu.Lock()
-	defer d.net.mu.Unlock()
-	if len(d.net.served) == 0 {
-		return nil
-	}
-	return d.net.open[d.net.served[0].IPs[0].String()]
-}
-
 // checkBind refuses an address the listener must never take: only an IP literal of this machine's own LAN,
 // Tailscale or loopback (never a wildcard, and never a public address), because a phone's door is not the internet's.
 func checkBind(addr string) error {

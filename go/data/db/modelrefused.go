@@ -20,24 +20,8 @@ func RefuseModel(q Q, acct, model string, at int64) error {
 	return SetMeta(q, refusedKey(model, acct), strconv.FormatInt(at, 10))
 }
 
-// ClearRefusals drops what acct refused: of model only, or of every model for "".
-func ClearRefusals(q Q, acct, model string) error {
-	if model != "" {
-		return ClearMeta(q, refusedKey(model, acct))
-	}
-	names, err := MetaNames(q, refusedPrefix)
-	if err != nil {
-		return err
-	}
-	for _, n := range names {
-		if strings.HasSuffix(n, "/"+acct) {
-			if err := ClearMeta(q, n); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
+// ClearRefusals drops that acct refused model.
+func ClearRefusals(q Q, acct, model string) error { return ClearMeta(q, refusedKey(model, acct)) }
 
 // AnyRefusals is whether any account refused any model: one indexed read before a pick reads the agent's model.
 func AnyRefusals(q Q) (bool, error) {

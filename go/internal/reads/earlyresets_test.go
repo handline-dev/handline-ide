@@ -15,7 +15,7 @@ func TestEarlyResetsAreFoundAsSamplesCome(t *testing.T) {
 	reset := now + 86400
 	add := func(ts int64, used, resets int64) {
 		t.Helper()
-		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('a',?,1,
+		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,
 			json_array(json_object('minutes',10080,'used_percent',?,'resets_at',?)))`, ts, used, resets); err != nil {
 			t.Fatal(err)
 		}

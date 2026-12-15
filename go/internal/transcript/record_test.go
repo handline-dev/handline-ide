@@ -21,7 +21,7 @@ func TestATranscriptsRepliesToolCallsAndResultsAreStoredAsChatReadsThem(t *testi
 		`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"..."},{"type":"text","text":"  "}]}}`,
 		`{"type":"summary"}`, `not json`,
 	} {
-		if err := Record(r.DB, "bob", "s1", []byte(l)); err != nil {
+		if err := RecordUnder(r.DB, "bob", "", []byte(l)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -37,7 +37,9 @@ func TestATranscriptsRepliesToolCallsAndResultsAreStoredAsChatReadsThem(t *testi
 		t.Fatalf("the thinking block, after the call: %+v", tools[1])
 	}
 	var n int
-	r.DB.QueryRow("SELECT count(*) FROM transcript_events WHERE agent = 'bob' AND session = 's1'").Scan(&n)
+	if err := r.DB.QueryRow("SELECT count(*) FROM transcript_events WHERE agent = 'bob'").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
 	if n != 4 {
 		t.Fatalf("one row each for the text, the thinking, the call and the result: %d", n)
 	}
@@ -46,10 +48,10 @@ func TestATranscriptsRepliesToolCallsAndResultsAreStoredAsChatReadsThem(t *testi
 func TestASubagentsLinesAreStoredUnderTheCallThatStartedItAndItsTextIsNoReply(t *testing.T) {
 	r := newRows(t)
 	sub := `{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"found it"},{"type":"tool_use","id":"tu9","name":"Grep","input":{}}]}}`
-	if err := RecordUnder(r.DB, "bob", "s1", "tuTask", []byte(sub)); err != nil {
+	if err := RecordUnder(r.DB, "bob", "tuTask", []byte(sub)); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordUnder(r.DB, "bob", "s1", "tuTask", []byte(replyLine)); err != nil { // the session's own line is not the subagent's
+	if err := RecordUnder(r.DB, "bob", "tuTask", []byte(replyLine)); err != nil { // the session's own line is not the subagent's
 		t.Fatal(err)
 	}
 	if replies, _ := Replies(r.DB, "bob", 10); len(replies) != 0 {
@@ -66,8 +68,12 @@ func TestAStoredToolOutputIsCutAndSaysHowManyLinesWentAndOldRowsArePruned(t *tes
 	r := newRows(t)
 	big := strings.Repeat("x\n", ResultMax) // twice ResultMax bytes
 	line := `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"` + strings.ReplaceAll(big, "\n", `\n`) + `","is_error":true}]}}`
-	Record(r.DB, "bob", "s", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"Read","input":{}}]}}`))
-	Record(r.DB, "bob", "s", []byte(line))
+	if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"Read","input":{}}]}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordUnder(r.DB, "bob", "", []byte(line)); err != nil {
+		t.Fatal(err)
+	}
 	tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
 	if len(tools) != 1 || tools[0].Output == nil || len(*tools[0].Output) != ResultMax || tools[0].Dropped != int64(ResultMax/2) {
 		t.Fatalf("cut to ResultMax, the rest counted: %d %d", len(*tools[0].Output), tools[0].Dropped)
@@ -78,7 +84,9 @@ func TestAStoredToolOutputIsCutAndSaysHowManyLinesWentAndOldRowsArePruned(t *tes
 		t.Fatal("an is_error result is stored as not ok")
 	}
 	for i := 0; i < Keep+500; i++ {
-		Record(r.DB, "bob", "s", []byte(`{"type":"assistant","message":{"content":[{"type":"text","text":"t"}]}}`))
+		if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"assistant","message":{"content":[{"type":"text","text":"t"}]}}`)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var n, low int
 	r.DB.QueryRow("SELECT count(*), MIN(seq) FROM transcript_events WHERE agent = 'bob'").Scan(&n, &low)
@@ -90,9 +98,13 @@ func TestAStoredToolOutputIsCutAndSaysHowManyLinesWentAndOldRowsArePruned(t *tes
 // A subagent's call and thinking name the item of the call that started it; the subagent's text stays out.
 func TestASubagentsStepsNameTheItemOfTheCallThatRanIt(t *testing.T) {
 	r := newRows(t)
-	Record(r.DB, "bob", "s1", []byte(`{"type":"assistant","timestamp":"2026-11-05T01:00:00Z","message":{"content":[{"type":"tool_use","id":"tuTask","name":"Agent","input":{}}]}}`))
+	if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"assistant","timestamp":"2026-11-05T01:00:00Z","message":{"content":[{"type":"tool_use","id":"tuTask","name":"Agent","input":{}}]}}`)); err != nil {
+		t.Fatal(err)
+	}
 	sub := `{"type":"assistant","isSidechain":true,"timestamp":"2026-11-05T01:00:05Z","message":{"content":[{"type":"thinking","thinking":"look"},{"type":"text","text":"found it"},{"type":"tool_use","id":"tu9","name":"Grep","input":{}}]}}`
-	RecordUnder(r.DB, "bob", "s1", "tuTask", []byte(sub))
+	if err := RecordUnder(r.DB, "bob", "tuTask", []byte(sub)); err != nil {
+		t.Fatal(err)
+	}
 	tools, err := Tools(r.DB, "bob", ToolWindow{Limit: 10})
 	if err != nil || len(tools) != 3 {
 		t.Fatalf("the call, the subagent's thinking and its call, not its text: %+v %v", tools, err)
@@ -105,11 +117,15 @@ func TestASubagentsStepsNameTheItemOfTheCallThatRanIt(t *testing.T) {
 // An edit's result line carries its change: the hunks as stored, cut at the start past ResultMax, and the lines it adds and removes.
 func TestAnEditsResultCarriesItsDiff(t *testing.T) {
 	r := newRows(t)
-	Record(r.DB, "bob", "s", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"Edit","input":{}}]}}`))
+	if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"Edit","input":{}}]}}`)); err != nil {
+		t.Fatal(err)
+	}
 	result := `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"updated"}]},` +
 		`"toolUseResult":{"filePath":"a.go","structuredPatch":[{"oldStart":3,"oldLines":2,"newStart":3,"newLines":2,"lines":[" a","-b","+c"]},` +
 		`{"oldStart":9,"oldLines":1,"newStart":9,"newLines":2,"lines":["+` + strings.Repeat("x", ResultMax) + `","+e"]}]}}`
-	Record(r.DB, "bob", "s", []byte(result))
+	if err := RecordUnder(r.DB, "bob", "", []byte(result)); err != nil {
+		t.Fatal(err)
+	}
 	tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
 	if len(tools) != 1 || tools[0].Added != 3 || tools[0].Removed != 1 {
 		t.Fatalf("counted over the whole change: %+v", tools)
@@ -118,8 +134,12 @@ func TestAnEditsResultCarriesItsDiff(t *testing.T) {
 	if want := `{"dropped_lines":2,"hunks":[{"lines":[" a","-b","+c"],"new_start":3,"old_start":3}]}`; string(b) != want {
 		t.Fatalf("diff %s, want %s", b, want)
 	}
-	Record(r.DB, "bob", "s", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu2","name":"Write","input":{}}]}}`))
-	Record(r.DB, "bob", "s", []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu2","content":"created"}]},"toolUseResult":{"type":"create","structuredPatch":[]}}`))
+	if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu2","name":"Write","input":{}}]}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu2","content":"created"}]},"toolUseResult":{"type":"create","structuredPatch":[]}}`)); err != nil {
+		t.Fatal(err)
+	}
 	if tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10}); tools[1].Diff != nil {
 		t.Fatalf("a new file has no diff: %+v", tools[1])
 	}
@@ -130,8 +150,12 @@ func TestAResultWhoseToolUseResultIsNoObjectIsKept(t *testing.T) {
 	r := newRows(t)
 	for i, extra := range []string{`"Error: boom"`, `[{"type":"text","text":"x"}]`} {
 		id := string(rune('a' + i))
-		Record(r.DB, "bob", "s", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"`+id+`","name":"Bash","input":{}}]}}`))
-		Record(r.DB, "bob", "s", []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"`+id+`","content":"failed","is_error":true}]},"toolUseResult":`+extra+`}`))
+		if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"`+id+`","name":"Bash","input":{}}]}}`)); err != nil {
+			t.Fatal(err)
+		}
+		if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"`+id+`","content":"failed","is_error":true}]},"toolUseResult":`+extra+`}`)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tools, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
 	if len(tools) != 2 {
@@ -147,8 +171,12 @@ func TestAResultWhoseToolUseResultIsNoObjectIsKept(t *testing.T) {
 // A subagent step whose Agent call is older than the page still names that call's item.
 func TestASubagentStepNamesItsCallFromBeforeThePage(t *testing.T) {
 	r := newRows(t)
-	Record(r.DB, "bob", "s1", []byte(`{"type":"assistant","timestamp":"2026-11-05T01:00:00Z","message":{"content":[{"type":"tool_use","id":"tuTask","name":"Agent","input":{}}]}}`))
-	RecordUnder(r.DB, "bob", "s1", "tuTask", []byte(`{"type":"assistant","isSidechain":true,"timestamp":"2026-11-05T01:00:09Z","message":{"content":[{"type":"tool_use","id":"tu9","name":"Grep","input":{}}]}}`))
+	if err := RecordUnder(r.DB, "bob", "", []byte(`{"type":"assistant","timestamp":"2026-11-05T01:00:00Z","message":{"content":[{"type":"tool_use","id":"tuTask","name":"Agent","input":{}}]}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordUnder(r.DB, "bob", "tuTask", []byte(`{"type":"assistant","isSidechain":true,"timestamp":"2026-11-05T01:00:09Z","message":{"content":[{"type":"tool_use","id":"tu9","name":"Grep","input":{}}]}}`)); err != nil {
+		t.Fatal(err)
+	}
 	all, _ := Tools(r.DB, "bob", ToolWindow{Limit: 10})
 	page, _ := Tools(r.DB, "bob", ToolWindow{Limit: 1})
 	if len(page) != 1 || page[0].Name != "Grep" || page[0].Parent != all[0].ID {

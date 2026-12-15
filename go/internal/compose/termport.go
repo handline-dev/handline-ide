@@ -67,9 +67,3 @@ func (h termHost) Missing() string { return h.t.Missing() }
 func (h termHost) OpenTerminal(cmd, cwd, title, agent string) (string, string) {
 	return h.t.CreateTerminal(cmd, cwd, title, agent)
 }
-
-func (h termHost) WaitIdle(handle string, ms int) bool { return h.t.WaitIdle(handle, ms) }
-
-// Submit would type the first prompt at the new session; it goes in through the session inbox, so none is typed here and the spawn reports
-// that the prompt did not land.
-func (termHost) Submit(string, string, int) {}

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -259,12 +258,6 @@ func Names(subject string, tid int64) bool {
 	return false
 }
 
-// TaskFile is one file the commits naming a task changed, and whether each of them that touched it deleted it.
-type TaskFile struct {
-	Path    string
-	Deleted bool
-}
-
 // FilesNamed are the text files called name anywhere in commit rev of repo, by path, read in one git call; none is an empty map.
 func FilesNamed(repo, rev, name string) (map[string]string, error) {
 	r := Run(repo, "--no-optional-locks", "-c", "core.quotePath=false", "grep", "-z", "--full-name", "--no-line-number", "--no-column", "-I", "-e", "", rev, "--",
@@ -285,40 +278,5 @@ func FilesNamed(repo, rev, name string) (map[string]string, error) {
 		p := strings.TrimPrefix(where, rev+":")
 		out[p] += line
 	}
-	return out, nil
-}
-
-// TaskFiles are the files changed by repo's commits that name task tid (Names), landed on its default branch or on any local branch,
-// sorted by path.
-func TaskFiles(repo string, tid int64) ([]TaskFile, error) {
-	revs := []string{"--branches"}
-	if b := BaseOf(repo); b.Ref() != "" && b.Ref() != b.Branch {
-		revs = append(revs, b.Ref())
-	}
-	r := RunTimeout(repo, 20*time.Second, append([]string{"--no-optional-locks", "-c", "core.quotePath=false", "log", "--no-merges", "-F", "--grep=T" + strconv.FormatInt(tid, 10),
-		"--format=%x1e%s", "--name-status", "--no-renames"}, revs...)...)
-	if r.RC != 0 {
-		return nil, fmt.Errorf("git log in %s: %s", repo, strings.TrimSpace(r.Stderr))
-	}
-	deleted := map[string]bool{}
-	for _, c := range strings.Split(r.Stdout, "\x1e")[1:] {
-		subject, files, _ := strings.Cut(c, "\n")
-		if !Names(subject, tid) {
-			continue
-		}
-		for _, l := range strings.Split(files, "\n") {
-			status, p, ok := strings.Cut(l, "\t")
-			if !ok {
-				continue
-			}
-			d, seen := deleted[p]
-			deleted[p] = (d || !seen) && status == "D"
-		}
-	}
-	out := make([]TaskFile, 0, len(deleted))
-	for p, d := range deleted {
-		out = append(out, TaskFile{p, d})
-	}
-	slices.SortFunc(out, func(a, b TaskFile) int { return strings.Compare(a.Path, b.Path) })
 	return out, nil
 }

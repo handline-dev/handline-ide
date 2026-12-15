@@ -393,7 +393,7 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 	}
 	if actor.IsPerson(me) && actor.IsPerson(owner) {
 		// A task one person gives a person is not routed or told: its brief is written as the request any task to a person carries,
-		// queued on their screen for a decision the daemon asks them (AskFounder); any other asks them nothing, so its brief is kept
+		// queued on their screen for one that asks them a decision; any other asks them nothing, so its brief is kept
 		// settled, as a draft's is.
 		state := ""
 		if expects != "decision" {

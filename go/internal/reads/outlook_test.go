@@ -31,7 +31,7 @@ func TestOutlookStatesTheRunwayTheCostAndKeepsTheFutureApart(t *testing.T) {
 		for i := 0; i < 3; i++ {
 			ts := now - int64(3-i)*1800
 			w := fmt.Sprintf(`[{"minutes":300,"used_percent":5,"resets_at":%d},{"minutes":10080,"used_percent":%d,"resets_at":%d}]`, ts+3600, 30+i*5, now+86400)
-			if _, err := e.DB.Exec("INSERT INTO usage_samples(account, ts, exists_, windows) VALUES(?,?,1,?)", acct, ts, w); err != nil {
+			if _, err := e.DB.Exec("INSERT INTO usage_samples(account, ts, windows) VALUES(?,?,?)", acct, ts, w); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -112,7 +112,7 @@ func flatWeeks(t *testing.T, e *Env, clock time.Time) []byte {
 		for i := 0; i < 3; i++ {
 			ts := now - int64(3-i)*1800
 			w := fmt.Sprintf(`[{"minutes":300,"used_percent":5,"resets_at":%d},{"minutes":10080,"used_percent":%d,"resets_at":%d}]`, now+3600, used, now+3*86400)
-			if _, err := e.DB.Exec("INSERT INTO usage_samples(account, ts, exists_, windows) VALUES(?,?,1,?)", acct, ts, w); err != nil {
+			if _, err := e.DB.Exec("INSERT INTO usage_samples(account, ts, windows) VALUES(?,?,?)", acct, ts, w); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -245,7 +245,7 @@ func outlookWithUse(t *testing.T) (*Env, time.Time) {
 		for i := 0; i < 3; i++ {
 			ts := now - int64(3-i)*1800
 			w := fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d}]`, 10+rise*i/2, now+86400)
-			run(t, e, "INSERT INTO usage_samples(account, ts, exists_, windows) VALUES(?,?,1,?)", acct, ts, w)
+			run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES(?,?,?)", acct, ts, w)
 		}
 	}
 	run(t, e, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES('grp.one', 'IDLE', 0, '/w/one'), ('grp.two', 'IDLE', 0, '/w/two')")
@@ -402,7 +402,7 @@ func TestOutlookOverlayValuesByNumber(t *testing.T) {
 		used int
 	}{{25*3600 + 1800, 2}, {25 * 3600, 4}} {
 		w := fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d}]`, s.used, now+86400)
-		run(t, e, "INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('a',?,1,?)", now-s.ago, w)
+		run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,?)", now-s.ago, w)
 	}
 	for pick, tail := range map[string][4]float64{"grp.one": {2.25, 8.5, 14.75, 14.75}} {
 		got, err := e.outlookAt("24h", 24, clock, &pick)
@@ -520,7 +520,7 @@ func TestOutlookByAccountOfTwelveHoursReadsTheDayBefore(t *testing.T) {
 	listAccount(t, e, "a")
 	ts := now - 18*3600
 	w := fmt.Sprintf(`[{"minutes":300,"used_percent":5,"resets_at":%d},{"minutes":10080,"used_percent":30,"resets_at":%d}]`, ts+3600, now+3*86400)
-	if _, err := e.DB.Exec("INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('a',?,1,?)", ts, w); err != nil {
+	if _, err := e.DB.Exec("INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,?)", ts, w); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.outlookAt("12h", 12, clock, nil)
@@ -552,7 +552,7 @@ func TestOutlookDrawsOnlyTheAccountsListedNow(t *testing.T) {
 			teamtest.Account(t, e.Home, "gone")
 			for ts := now - 7*86400; ts < now; ts += 1800 {
 				w := fmt.Sprintf(`[{"minutes":10080,"used_percent":100,"resets_at":%d}]`, now+3*86400)
-				run(t, e, "INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('gone',?,1,?), ('old',?,1,?)", ts, w, ts, w)
+				run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('gone',?,?), ('old',?,?)", ts, w, ts, w)
 			}
 		}
 		var out line
@@ -611,10 +611,10 @@ func TestTheOutlookOfAWeekThatResetEarlyBeforeTheRange(t *testing.T) {
 		acct     string
 		ts, used int64
 	}{{"a", fell - 60, 96}, {"gone", fell, 10}, {"a", fell, 0}, {"a", now - 60, 75}, {"a", now, 75}} {
-		run(t, e, "INSERT INTO usage_samples(account, ts, exists_, windows) VALUES(?,?,1,?)", s.acct, s.ts,
+		run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES(?,?,?)", s.acct, s.ts,
 			fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d}]`, s.used, reset))
 	}
-	run(t, e, "INSERT INTO usage_samples(account, ts, exists_, windows) VALUES('gone',?,1,?)", now,
+	run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('gone',?,?)", now,
 		fmt.Sprintf(`[{"minutes":10080,"used_percent":10,"resets_at":%d,"observed_at":%d}]`, reset, fell)) // a carried reading
 	got, err := e.outlookAt("12h", 12, clock, nil)
 	if err != nil {

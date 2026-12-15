@@ -67,14 +67,14 @@ func firstLineTitle(q db.Q, text string) string {
 // RaiseDecision puts something only a human can act on in front of them: a decision task of agent's owner's, opened by agent, with the
 // request that shows it as its card. agent is who it is about. Fire and forget, so nothing is typed back at agent when the human reads it.
 // Once per shape: exactly the same text still waiting from the same agent is that decision, not a second one.
-func (e *Env) raiseDecision(q db.Q, agent, text, reason, files string, chainID string, depth int64, parentID int64, extra ...db.KV) int64 {
+func (e *Env) raiseDecision(q db.Q, agent, text, reason, chainID string, depth int64, parentID int64, extra ...db.KV) int64 {
 	title := firstLineTitle(q, text)
 	body := text
 	if same := must(db.OpenDecisionCardIDs(q, agent, "", &body)); len(same) > 0 {
 		return same[0]
 	}
 	owner := must(addr.OwnerOf(q, agent))
-	rid := must(db.AddRequest(q, db.NewRequest{Requester: agent, Target: owner, Body: text, Files: files, Kind: "task",
+	rid := must(db.AddRequest(q, db.NewRequest{Requester: agent, Target: owner, Body: text, Kind: "task",
 		ChainDepth: depth, ParentID: parentID, ChainID: chainID}))
 	tid := must(db.NewTask(q, title, owner, agent, 0, db.DefaultPriority, "decision", 0, ""))
 	must(db.SetTaskQueued(q, tid, owner))
@@ -84,16 +84,9 @@ func (e *Env) raiseDecision(q db.Q, agent, text, reason, files string, chainID s
 	return rid
 }
 
-// Report tells agent's owner something that asks nothing: a say, so nothing is typed back at agent and nothing waits on the human.
-func (e *Env) report(q db.Q, agent, text, reason string) int64 {
-	rid := must(db.AddRequest(q, db.NewRequest{Requester: agent, Target: must(addr.OwnerOf(q, agent)), Body: text, Kind: "say"}))
-	must(db.AddEvent(q, agent, "report", db.KV{K: "request_id", V: rid}, db.KV{K: "reason", V: reason}))
-	return rid
-}
-
-func (e *Env) stopRunaway(q db.Q, requester, target, body, files, chainID string, depth, parentID int64, reason string) int64 {
+func (e *Env) stopRunaway(q db.Q, requester, target, body, chainID string, depth, parentID int64, reason string) int64 {
 	text := fmt.Sprintf("[stopped] %s -> %s was stopped: %s\n\nOriginal request:\n%s", addr.Ref(requester), addr.Ref(target), reason, body)
-	return e.raiseDecision(q, requester, text, reason, files, chainID, depth, parentID, db.KV{K: "blocked_target", V: target})
+	return e.raiseDecision(q, requester, text, reason, chainID, depth, parentID, db.KV{K: "blocked_target", V: target})
 }
 
 // cycleInChain detects A->B->A inside one chain (team model section 6). A chain with the human at one end is exempt, and so is a say.
@@ -114,10 +107,10 @@ func cycleInChain(q db.Q, chainID, requester, target, kind string) string {
 // AskIn is ask's arguments. Speaker is who is really typing the command: the daemon has no environment of its own and takes the caller's
 // (nil: nobody the daemon can name). Notify false leaves telling the target to the caller. NoCard is `task new`'s own task.
 type AskIn struct {
-	Target, Body, Files, Requester string
-	ParentID                       int64
-	Kind                           string
-	SendNow, OnBehalfOf            bool
+	Target, Body, Requester string
+	ParentID                int64
+	Kind                    string
+	OnBehalfOf              bool
 	// Forward is what a request sent OnBehalfOf forwards for its Task (db.RecordForward), which it must name.
 	Forward Forward
 	System  bool // the daemon's own step (taskwrites.AskReq.System): no team edge is checked
@@ -206,7 +199,7 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	}
 	// A loop is stopped and raised to the founder, never silently dropped.
 	if detect := cycleInChain(q, chainID, requester, in.Target, in.Kind); detect != "" {
-		eid := e.stopRunaway(q, requester, in.Target, in.Body, in.Files, chainID, depth, in.ParentID, detect)
+		eid := e.stopRunaway(q, requester, in.Target, in.Body, chainID, depth, in.ParentID, detect)
 		o := refuse(fmt.Sprintf("%s\nRaised to the owner as %s.", detect, db.MsgName(q, eid)))
 		o.After = after
 		return o, nil
@@ -220,17 +213,17 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	}
 	now := e.now()
 	if !d.Allowed {
-		if must(db.StandingDenial(q, requester, in.Target, in.Body, in.Files, now-team.AskWindowS)) == 0 {
+		if must(db.StandingDenial(q, requester, in.Target, in.Body, now-team.AskWindowS)) == 0 {
 			kind := in.Kind
 			if kind == "" {
 				kind = sayKind
 			}
-			must(db.AddRequest(q, db.NewRequest{Requester: requester, Target: in.Target, Body: in.Body, Files: in.Files, Kind: kind, ChainDepth: depth,
+			must(db.AddRequest(q, db.NewRequest{Requester: requester, Target: in.Target, Body: in.Body, Kind: kind, ChainDepth: depth,
 				ParentID: in.ParentID, State: "denied", Verdict: d.Reason, ChainID: chainID}))
 		}
 		// Hitting the depth limit is a runaway, not an ordinary refusal.
 		if strings.Contains(d.Reason, "chain depth") && !actor.IsPerson(in.Target) {
-			eid := e.stopRunaway(q, requester, in.Target, in.Body, in.Files, chainID, depth, in.ParentID, d.Reason)
+			eid := e.stopRunaway(q, requester, in.Target, in.Body, chainID, depth, in.ParentID, d.Reason)
 			o := refuse(fmt.Sprintf("%s\nRaised to the owner as %s.", d.Reason, db.MsgName(q, eid)))
 			o.After = after
 			return o, nil
@@ -243,10 +236,7 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	if kind == "" && actor.IsPerson(in.Target) {
 		kind = "task" // what is asked of the founder is a task of theirs, whatever the edge says
 	}
-	rid := must(db.AddRequest(q, db.NewRequest{Requester: requester, Target: in.Target, Body: in.Body, Files: in.Files, Kind: kind, ChainDepth: depth, ParentID: in.ParentID, ChainID: chainID}))
-	if in.SendNow {
-		must(db.MarkSendNow(q, rid))
-	}
+	rid := must(db.AddRequest(q, db.NewRequest{Requester: requester, Target: in.Target, Body: in.Body, Kind: kind, ChainDepth: depth, ParentID: in.ParentID, ChainID: chainID}))
 	if !in.NoCard && actor.IsPerson(in.Target) && in.Kind == "" {
 		// What is asked of the founder is a decision task, and this row its card; `task new` opens its own task and says NoCard.
 		tid := must(db.NewTask(q, firstLineTitle(q, in.Body), in.Target, requester, 0, db.DefaultPriority, "decision", 0, ""))
@@ -275,7 +265,6 @@ type SayIn struct {
 	Target, Body, Requester string
 	ParentID                int64
 	Speaker                 *string
-	Notify                  bool
 	// Within(q, message, request id) is more to write in the transaction that writes the say.
 	Within func(q db.Q, message string, rid int64) error
 }
@@ -283,7 +272,7 @@ type SayIn struct {
 // Say is a message, not new work: always ahead of the queue, never a head, and the sender never parked on it. ParentID only links it
 // into the thread of the request it replies to; nothing is closed by it.
 func (e *Env) Say(q db.Q, in SayIn) (*AskOut, error) {
-	ask := AskIn{Target: in.Target, Body: in.Body, Requester: in.Requester, ParentID: in.ParentID, Kind: sayKind, Speaker: in.Speaker, Notify: in.Notify}
+	ask := AskIn{Target: in.Target, Body: in.Body, Requester: in.Requester, ParentID: in.ParentID, Kind: sayKind, Speaker: in.Speaker}
 	if in.Within != nil {
 		ask.Within = func(c db.Q, rid int64, note string) error { return in.Within(c, note, rid) }
 	}

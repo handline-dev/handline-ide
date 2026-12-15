@@ -503,7 +503,7 @@ func (r *Roster) ReadRepo(name string) (string, error) {
 
 // RegisterOpts is what Register is asked to set; a nil field is left as it is.
 type RegisterOpts struct {
-	Role, RoleFile, Repo string
+	Role, Repo string
 	// By and Approver are who asked for the agent and who OK'd it, kept on its first role and standing context; By "" is Handline.
 	By, Approver                           string
 	Model, Effort, Vendor, Mode, MCPConfig *string
@@ -716,13 +716,6 @@ func (r *Roster) folders(name string, o RegisterOpts) (string, error) {
 		role = "(describe the role)"
 	}
 	role = "# " + name + "\n\n" + role
-	if o.RoleFile != "" {
-		b, err := os.ReadFile(expandUser(o.RoleFile))
-		if err != nil {
-			return "", refuse("--role-file not found: %s", expandUser(o.RoleFile))
-		}
-		role = string(b)
-	}
 	by := o.By
 	if by == "" {
 		by = SeedActor
@@ -733,8 +726,8 @@ func (r *Roster) folders(name string, o RegisterOpts) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if was != nil && (p[0] == db.PartBase || o.RoleFile == "") {
-			continue // an agent made again keeps what it has, unless it is given a role
+		if was != nil {
+			continue // an agent made again keeps what it has
 		}
 		if _, err := db.SetInstruction(r.DB, key, p[0], p[1], by, o.Approver, now); err != nil {
 			return "", err

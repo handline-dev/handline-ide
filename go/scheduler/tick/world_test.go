@@ -50,7 +50,6 @@ type world struct {
 	bgWork      bool
 	subagents   string // SubagentWait's answer
 	delivered   bool
-	cfg         map[string]any
 	restartOK   bool
 	restartSaid string
 	present     bool
@@ -109,7 +108,6 @@ type wDelivery struct {
 	w *world
 }
 
-func (d wDelivery) EnforceEdges(db.Q, string) error                           { d.w.call("edges"); return nil }
 func (d wDelivery) NoteFailure(a, why string)                                 { d.w.call("failure %q", why) }
 func (d wDelivery) TrackBackgroundWork(db.Q, string, *db.AgentState)          {}
 func (d wDelivery) DeliverQueued(db.Q, string) bool                           { d.w.call("queued"); return d.w.delivered }
@@ -125,7 +123,6 @@ type wMessaging struct {
 
 func (m wMessaging) LandingSweep(db.Q, string)    {}
 func (m wMessaging) TellUndelivered(db.Q, string) {}
-func (m wMessaging) DeliverPending(db.Q, string)  {}
 
 type wLifecycle struct {
 	Lifecycle
@@ -192,19 +189,15 @@ func (h wHandoff) CompactWaits(db.Q, string) bool              { return h.w.comp
 func (h wHandoff) NoteHold(db.Q, string, int64) bool           { return h.w.hold }
 func (h wHandoff) NoteAtCacheEdge(db.Q, string, int64, Status) { h.w.call("cacheedge") }
 
-type wConfig struct{ w *world }
-
-func (c wConfig) AgentConfig(string) map[string]any { return c.w.cfg }
-
 // newWorld is a tick over scripted ports at time 10_000 with one open agent, "a", in IDLE.
 func newWorld(t *testing.T) (*Tick, *world) {
 	t.Helper()
-	w := &world{t: t, agents: []string{"a"}, alive: map[string]bool{"a": true}, movable: map[string]bool{}, ctxLimit: 200_000, cfg: map[string]any{},
+	w := &world{t: t, agents: []string{"a"}, alive: map[string]bool{"a": true}, movable: map[string]bool{}, ctxLimit: 200_000,
 		triggers: true, present: true}
 	q := openDB(t)
 	tk := &Tick{Q: q, Log: func(s string) { w.logs = append(w.logs, s) }, Now: func() int64 { return 10_000 },
 		Host: wHost{w: w, q: q}, Usage: wUsage{w: w}, Delivery: wDelivery{w: w}, Messaging: wMessaging{w: w}, Lifecycle: wLifecycle{w: w},
-		Handoff: wHandoff{w: w}, Config: wConfig{w}}
+		Handoff: wHandoff{w: w}}
 	return tk, w
 }
 

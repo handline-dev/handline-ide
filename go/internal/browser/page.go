@@ -248,15 +248,6 @@ func (p *Page) box(target string, scroll bool) (Box, error) {
 	return Box{v[0], v[1], v[2], v[3]}, nil
 }
 
-// Click clicks the middle of target.
-func (p *Page) Click(target string) error {
-	b, err := p.Box(target)
-	if err != nil {
-		return err
-	}
-	return p.ClickAt(b)
-}
-
 // ClickAt clicks the middle of box.
 func (p *Page) ClickAt(b Box) error {
 	x, y := b.centre()

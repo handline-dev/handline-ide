@@ -64,11 +64,6 @@ func TestStartupSettlesOnlyTheSaysNothingTracksAndTypesPendingRows(t *testing.T)
 	if row, _ := db.GetRequest(r.DB, asked); row.State != "queued" || !row.TypedAt.Valid {
 		t.Fatalf("an old told ask is treated as typed: %+v", row)
 	}
-	db.AddPending(r.DB, r.k(("bob")), "owed since the reboot", 5)
-	r.must(r.ReloadPending(r.DB))
-	if r.term.last() != "owed since the reboot" {
-		t.Fatalf("%q", r.term.last())
-	}
 }
 
 func TestSweepNoticesRunsTheStoppedAndDigestSweeps(t *testing.T) {

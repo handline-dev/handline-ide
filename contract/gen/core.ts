@@ -339,17 +339,10 @@ export type Cursor = {
 } | null;
 
 export type Capabilities = {
-  chat: boolean;
-  /** Worktree review beyond worktree.diff; false in v1, the UI hides the Review tab. */
-  review: boolean;
   /** Formats the daemon serves on at least one host. */
   terminal_format: ("text" | "bytes" | "styled")[];
   /** Each terminal host the daemon has and the formats it serves there, e.g. {tmux: [text, bytes]}. Absent: text on the one host it has. */
   terminal_hosts?: { [key: string]: string[] };
-  /** chat.send takes parent_item, a reply to one chat.transcript item. Absent means false. */
-  transcript?: boolean;
-  /** The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false. */
-  founder_typed?: boolean;
   /** agent.detail comes on the agents topic and the last for_you event of a change carries requests, so a client patches an open agent detail and requests.view from the stream. Absent means false: a client reads agent.get again on agent.changed, and requests.view on each for_you event. */
   patches?: boolean;
   /** This daemon is master: its node id and master number, raised by one each time the master moves (node.promote). Runners and apps obey only the highest number they have seen. Absent on a runner. */

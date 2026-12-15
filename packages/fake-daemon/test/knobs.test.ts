@@ -87,7 +87,6 @@ test('a daemon started without chat does not list or serve the chat methods', as
   const { client } = setup({ daemon: { chat: false } });
   const h = await client.start();
   assert.ok(!h.methods.some((m) => m.name.startsWith('chat.')));
-  assert.equal(h.capabilities.chat, false);
   await assert.rejects(client.call('chat.messages', { agent: ARCH }), (e: RpcError) => e.gate === 'unsupported');
   client.close();
 });

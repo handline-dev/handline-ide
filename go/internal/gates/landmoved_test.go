@@ -24,7 +24,7 @@ func TestATaskThatChangedWhileItsMergeWasCheckedIsNotClosedOnTheOldReading(t *te
 		{"it became another agent's turn", turn, func(r *landRig) []any { return []any{r.rev, r.bob} },
 			"", "sha", func(r *landRig) string { return r.rev }},
 		{"it was taken off the gate", "DELETE FROM task_blocks WHERE task_id = 2", nil, "", "", nil},
-		{"its holder closed it", "UPDATE tasks SET done_evidence = 'by hand', done_at = 1, done_via = 'words' WHERE id = 2", nil, "", "by hand", nil},
+		{"its holder closed it", "UPDATE tasks SET done_evidence = 'by hand', done_at = 1 WHERE id = 2", nil, "", "by hand", nil},
 	} {
 		r := newLandRig(t, "main")
 		sha := r.merge("main")
@@ -41,10 +41,10 @@ func TestATaskThatChangedWhileItsMergeWasCheckedIsNotClosedOnTheOldReading(t *te
 			return fetch(repo)
 		}
 		r.pass(1000)
-		if e, _, by, _ := r.task(2); by != "" || (e != "" && e != "by hand") {
+		if e, by, _ := r.task(2); by != "" || (e != "" && e != "by hand") {
 			t.Fatalf("%s: T2 closed on the old reading: %q by %q", c.name, e, by)
 		}
-		if e, _, _, _ := r.task(1); e != "" || len(r.tell.done) != 0 || r.comments() != "" {
+		if e, _, _ := r.task(1); e != "" || len(r.tell.done) != 0 || r.comments() != "" {
 			t.Fatalf("%s: the look that found it changed wrote something: the gate %q, told of %v, comments %q", c.name, e, r.tell.done, r.comments())
 		}
 		r.pass(1060)
@@ -52,10 +52,10 @@ func TestATaskThatChangedWhileItsMergeWasCheckedIsNotClosedOnTheOldReading(t *te
 		if want == "sha" {
 			want, by = sha, c.by(r)
 		}
-		if e, _, who, _ := r.task(2); e != want || who != by {
+		if e, who, _ := r.task(2); e != want || who != by {
 			t.Fatalf("%s: T2 after the next look: %q by %q, want %q by %q", c.name, e, who, want, by)
 		}
-		if e, _, _, _ := r.task(1); e != "merged "+sha+c.gate {
+		if e, _, _ := r.task(1); e != "merged "+sha+c.gate {
 			t.Fatalf("%s: the gate opened with %q", c.name, e)
 		}
 	}

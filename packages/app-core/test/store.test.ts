@@ -171,14 +171,6 @@ test('an agent that is removed while its page is open closes the page and says s
   client.close();
 });
 
-test('what happened to an agent while the page watched is kept as notes', async () => {
-  const { store, daemon, client } = await open();
-  daemon.emit('agents', 'agent.control', { agent: ARCH, data: { at: 't', kind: 'start', text: 'started', actor: { name: 'me' } } });
-  await until(() => (store.notes.get(ARCH) ?? []).length === 1, 'a note');
-  assert.deepEqual(store.notes.get(ARCH), [{ at: 't', kind: 'start', text: 'started', actor: 'me' }]);
-  client.close();
-});
-
 test('a failure shows the first sentence of the reason and drops a hint that is a command', async () => {
   const { store, client } = await open();
   store.reportError(

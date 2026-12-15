@@ -54,8 +54,6 @@ type Env struct {
 
 	mu        sync.Mutex
 	sendLocks map[string]*sync.Mutex // per agent: its send ledger is read and written under its lock, so two callers never write one operation twice
-	seen      map[string]Seen
-	seenAt    time.Time
 	drawn     map[string]drawnAt
 	typedAt   map[int64]int64 // request -> when this daemon last typed it (landing)
 	saying    map[int64]bool  // founder's messages being said through the inbox by the send in hand, not yet committed (TypedOp)
@@ -63,13 +61,6 @@ type Env struct {
 	noted     map[string]noted
 	failed    map[string]failure
 	bg        sync.WaitGroup // the tellings still running off the caller (background)
-}
-
-// Seen is what the sweep saw of one agent's session this tick (observe.Observed).
-type Seen struct {
-	SessionPID  int
-	HasPID      bool
-	SessionSeen bool // whether the process table could be read
 }
 
 type drawnAt struct {
@@ -119,8 +110,7 @@ func (e *Env) log(format string, args ...any) {
 func (e *Env) init() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.seen == nil {
-		e.seen = map[string]Seen{}
+	if e.drawn == nil {
 		e.drawn = map[string]drawnAt{}
 		e.typedAt = map[int64]int64{}
 		e.saying = map[int64]bool{}
@@ -128,14 +118,6 @@ func (e *Env) init() {
 		e.noted = map[string]noted{}
 		e.failed = map[string]failure{}
 	}
-}
-
-// NoteSeen records what the tick's sweep saw, for the sends that follow within SeenFreshS.
-func (e *Env) NoteSeen(seen map[string]Seen) {
-	e.init()
-	e.mu.Lock()
-	e.seen, e.seenAt = seen, e.nowT()
-	e.mu.Unlock()
 }
 
 // agents is the registered agents.

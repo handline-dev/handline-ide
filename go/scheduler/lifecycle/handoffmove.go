@@ -214,7 +214,7 @@ func (v *Mover) place(agent, kind string, exclude map[string]string) (string, st
 	return v.M.Launch.PlaceFit(agent, exclude)
 }
 
-// moveExclude is the accounts a move never goes to: the one it just left, until that resets. The one it is on is left to CanTake.
+// moveExclude is the accounts a move never goes to: the one it just left, until that resets. The one it is on is left to canTake.
 func (v *Mover) moveExclude(agent, here string) map[string]string {
 	m := v.M
 	exclude := map[string]string{}

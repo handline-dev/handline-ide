@@ -104,7 +104,7 @@ func TestALoadNobodyCanReadPicksNothing(t *testing.T) {
 	if got := u.PickAccount([]string{"a"}, ""); got != "" {
 		t.Fatalf("a pick on an unreadable load: %q", got)
 	}
-	if _, err := u.ActiveOn(q, "a", ""); err == nil {
+	if _, err := u.Env.ActiveAgents(q, ""); err == nil {
 		t.Fatal("an unreadable count read without an error")
 	}
 	if why := u.StartFit("a", ""); why == "" {
@@ -134,14 +134,14 @@ func TestTheUsageAdapterReadsWhichAccountIsPaused(t *testing.T) {
 	}
 }
 
-// activeOn is u.ActiveOn, failing the test on a count that cannot be read.
+// activeOn is how many agents are mid-turn on the account, failing the test on a count that cannot be read.
 func activeOn(t *testing.T, u *UsageAdapter, q db.Q, acct, agent string) int {
 	t.Helper()
-	n, err := u.ActiveOn(q, acct, agent)
+	by, err := u.Env.ActiveAgents(q, agent)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return n
+	return by[acct]
 }
 
 // A turn refused at the limit is newer than a reading with room: no wake, start or pick goes to the account until a newer reading or the

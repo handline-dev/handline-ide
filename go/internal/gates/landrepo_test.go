@@ -35,8 +35,8 @@ func TestAMergeInAnotherRepositoryDoesNotCloseTheTask(t *testing.T) {
 		"git@gitlab.com:o/r.git":         "repository here is gitlab.com/o/r: a merge in one is not looked for in the other",
 	} {
 		r, sha := rig(origin)
-		e, _, _, blockers := r.task(2)
-		gate, _, _, _ := r.task(1)
+		e, _, blockers := r.task(2)
+		gate, _, _ := r.task(1)
 		if e != "" || blockers != 0 || !strings.HasPrefix(gate, "merged "+sha+"; T2 not closed: its pull request is in o/r, and ") || !strings.HasSuffix(gate, why) {
 			t.Fatalf("origin %q: T2 %q (%d blockers), the gate %q", origin, e, blockers, gate)
 		}
@@ -46,8 +46,8 @@ func TestAMergeInAnotherRepositoryDoesNotCloseTheTask(t *testing.T) {
 	}
 	for _, origin := range []string{"https://github.com/o/r.git", "https://github.com/O/R.git"} {
 		r, sha := rig(origin)
-		if e, via, by, _ := r.task(2); e != sha || via != "sha" || by != r.bob {
-			t.Fatalf("origin %q: T2 done %q via %q by %q, want the merge commit by its holder", origin, e, via, by)
+		if e, by, _ := r.task(2); e != sha || by != r.bob {
+			t.Fatalf("origin %q: T2 done %q by %q, want the merge commit by its holder", origin, e, by)
 		}
 	}
 }

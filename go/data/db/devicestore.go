@@ -19,13 +19,6 @@ var (
 	_ devices.OwnStore = DeviceStore{}
 )
 
-// Add stores a paired device as d.Person's, the owner's when it names none. A device with a node makes that machine's node row, On,
-// in the same write; a node id the master already has is devices.ErrAlreadyJoined.
-func (s DeviceStore) Add(d devices.Device, tokenHash string) error {
-	_, err := s.AddReplacing(d, tokenHash, "")
-	return err
-}
-
 // AddReplacing is Add that also deletes replaces, in the same write, when it is a device of the new one's person that is no machine's:
 // the client paired again, so its old token dies as the new one is made, and its notice switches stay. Any other id is left as it is; replaced says whether it went.
 func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) (replaced bool, err error) {

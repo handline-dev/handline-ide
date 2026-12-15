@@ -12,8 +12,6 @@ import (
 // Seeing and typing at an agent's session.
 
 const (
-	// SeenFreshS is how old the sweep's reading may be before a send looks again. A tick is 2s, so anything older came from another tick.
-	SeenFreshS = 10
 	// DrawnFreshS is how long one screen read's answer holds.
 	DrawnFreshS = 5
 	// EndPollS is the pause between two looks at whether a session has ended, within EndWaitS.
@@ -22,17 +20,6 @@ const (
 
 // TableListsSession is what the process table says: yes if it lists a session for the agent, no if not; known false when it could not be read.
 func (e *Env) TableListsSession(agent string) (yes, known bool) {
-	e.init()
-	e.mu.Lock()
-	o, have := e.seen[agent]
-	fresh := have && e.nowT().Sub(e.seenAt) <= SeenFreshS*time.Second
-	e.mu.Unlock()
-	if fresh {
-		if !o.SessionSeen {
-			return false, false
-		}
-		return o.HasPID, true
-	}
 	sessions, ok := e.Observer.LiveSessions()
 	if !ok {
 		return false, false

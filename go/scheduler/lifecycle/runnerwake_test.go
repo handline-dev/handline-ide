@@ -36,7 +36,7 @@ func closedOnRunner(t *testing.T) (*Manager, *fakeRunners, *fakeTerm, *fakeSpawn
 	db.SetTerminal(m.Q, "a", "box:%3", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.SetAgentState(m.Q, "a", states.Queued, 0, "")
-	db.AddPending(m.Q, "a", "hello", 1)
+	sayTo(t, m.Q, "a", "hello")
 	row, _ := db.GetAgentState(m.Q, "a")
 	if kind, _, err := m.StartOrWakeNeeded("a", row); err != nil || kind != "wake" {
 		t.Fatalf("the waiting message wakes it: %q %v", kind, err)

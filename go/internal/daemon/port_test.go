@@ -102,7 +102,7 @@ func openPort(d *Daemon, token, node string, port int, origin string) (ws *webso
 	if origin != "" {
 		h.Set("Origin", origin)
 	}
-	ws, resp, err := dialer.Dial(fmt.Sprintf("wss://%s/port?node=%s&port=%d", d.NetworkAddr(), node, port), h)
+	ws, resp, err := dialer.Dial(fmt.Sprintf("wss://%s/port?node=%s&port=%d", networkAddr(d), node, port), h)
 	if resp != nil {
 		defer resp.Body.Close()
 	}

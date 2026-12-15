@@ -85,12 +85,9 @@ type UsagePort interface {
 	// Headroom is what the account's weekly bucket still holds as a share of the week's quota, ok false when the pace cannot be read. The
 	// larger, the slower-paced.
 	Headroom(acct string) (float64, bool)
-	// ActiveOn is how many agents are mid-turn on the account, agent itself left out: one counted
-	// from its wake_reserved event until its Stop counts too. The pick spreads similar accounts by it.
-	ActiveOn(q db.Q, acct, agent string) (int, error)
 	// StartFit is the pick's test of the account for agent's start: why it is not a first choice, "" when it is.
 	StartFit(acct, agent string) (unfit string)
-	// MidTurn is every agent mid-turn on any account, agent left out, as ActiveOn counts them; nil when it cannot be read.
+	// MidTurn is every agent mid-turn on any account, agent left out: one counts from its wake_reserved event until its Stop; nil when it cannot be read.
 	MidTurn(q db.Q, agent string) []string
 }
 
@@ -170,8 +167,7 @@ type Launcher struct {
 
 	// placeMu makes choosing an account and holding its slot (wake_reserved) one step: a launch's choice (Build), a wake's fresh or
 	// cold choice, and the slot of a move or a warm resume, asked again under it (wake.go). Taken after the agent's lock and the terminal lock, never before them; nothing under it makes a
-	// network call or waits (usage.Env.Refresh, the one live read a pick may make, is not set in the daemon), and the only locks it takes
-	// are the runners' (DevicesPort: placement's, then the registry's), which take none of the lifecycle's.
+	// network call or waits, and the only locks it takes are the runners' (DevicesPort: placement's, then the registry's), which take none of the lifecycle's.
 	placeMu sync.Mutex
 }
 
@@ -216,12 +212,6 @@ func (l *Launcher) now() time.Time {
 		return l.Now()
 	}
 	return time.Now()
-}
-
-// mayStartAccounts is the accounts agent may start on: logged in on its machine (`assignable` says nothing about credentials), and
-// named by its workspace's accounts rule when one is on.
-func (l *Launcher) mayStartAccounts(agent string) []string {
-	return l.mayStartOn(l.machineOf(agent), agent)
 }
 
 // StartsOn is whether the launch could choose an account for agent on node ("" is this machine), room aside: its pin or held account
@@ -475,7 +465,7 @@ func (l *Launcher) heldTo(m machine, agent string, by Asker) string {
 	return own
 }
 
-// Verdict is CanTake's answer: OK, or Why not, said of the account ("is paused"); HeldTo is the one account the agent may go on, "" for any.
+// Verdict is canTake's answer: OK, or Why not, said of the account ("is paused"); HeldTo is the one account the agent may go on, "" for any.
 type Verdict struct {
 	OK     bool
 	Why    string
@@ -489,14 +479,6 @@ const (
 	pickAdmits admission = iota // usage.Pick takes it: walled, stale or unknown use refused as the pick refuses them
 	notWalled                   // only no wall: what a person may choose past the pick
 )
-
-// CanTake is whether agent may run on acct now: the one check every start, wake, move, switch offer and handoff asks. Its vendor's, not
-// left out by its workspace's accounts rule, logged in and allowed to start on the agent's machine, not paused, and taken by usage.Pick
-// (an account that reports no usage takes it with no room test). A pin, or account_split manual with the agent on a usable account, is
-// one answer: held to that account.
-func (l *Launcher) CanTake(agent, acct string, by Asker) Verdict {
-	return l.canTake(l.machineOf(agent), agent, acct, pickAdmits, by)
-}
 
 func (l *Launcher) canTake(m machine, agent, acct string, adm admission, by Asker) Verdict {
 	held := l.heldTo(m, agent, by)
@@ -554,7 +536,7 @@ func (l *Launcher) pickWhy(agent, acct string) string {
 	return "the usage pick refuses it"
 }
 
-// Place is the account agent goes on, the one ranking: its held-to account when CanTake takes it there, else usage.Pick over the accounts
+// Place is the account agent goes on, the one ranking: its held-to account when canTake takes it there, else usage.Pick over the accounts
 // it may use, less exclude (account -> why: one this attempt found failing). "" and why when none can.
 func (l *Launcher) Place(agent string, exclude map[string]string, by Asker) (acct, why string) {
 	return l.placeOn(l.machineOf(agent), agent, exclude, by)
@@ -607,7 +589,7 @@ func (l *Launcher) PlaceFit(agent string, exclude map[string]string) (string, st
 	return acct, ""
 }
 
-// Closest is what a person is offered when no account has room: Place's ranking over the accounts CanTake passes with only the wall
+// Closest is what a person is offered when no account has room: Place's ranking over the accounts canTake passes with only the wall
 // tested, the most weekly headroom where the pick takes none of them. "" for a held agent, or when a wall or a pause rules them all out.
 func (l *Launcher) Closest(agent string, exclude map[string]string) string {
 	m := l.machineOf(agent)
@@ -636,7 +618,7 @@ func (l *Launcher) Closest(agent string, exclude map[string]string) string {
 	return best
 }
 
-// CanChoose is CanTake for an account a person chose past the pick: only its wall is tested.
+// CanChoose is canTake for an account a person chose past the pick: only its wall is tested.
 func (l *Launcher) CanChoose(agent, acct string) Verdict {
 	return l.canTake(l.machineOf(agent), agent, acct, notWalled, ForAPerson)
 }
@@ -1893,23 +1875,6 @@ func readable(v string) string {
 	return strings.TrimPrefix(v, "claude-")
 }
 
-// LaunchedAtOf is the stamp of the launch this agent_state row records, as written; "" when none.
-func LaunchedAtOf(row *db.AgentState) string {
-	var parts map[string]json.RawMessage
-	if json.Unmarshal([]byte(row.LaunchParts.String), &parts) != nil {
-		return ""
-	}
-	v, ok := parts[LaunchedAt]
-	if !ok || string(v) == "null" {
-		return ""
-	}
-	var s string
-	if json.Unmarshal(v, &s) == nil {
-		return s
-	}
-	return string(v)
-}
-
 // TakePrompt reads and removes a prompt file the daemon left for this launch. Taken only after Build has let the launch go ahead: a
 // launch that refuses leaves the file, which is how the daemon tells its own session from one somebody else started. Removed as it is
 // read, so no later launch picks it up: a prompt belongs to one launch.
@@ -1977,10 +1942,6 @@ func (p LaunchPort) WorthRepick(agent, own, to string) bool { return p.L.WorthRe
 
 func (p LaunchPort) Standing(agent, acct string) usage.Standing {
 	return p.L.Ports.Usage.Standing(acct, agent)
-}
-
-func (p LaunchPort) CanTake(agent, acct string, by Asker) Verdict {
-	return p.L.CanTake(agent, acct, by)
 }
 
 func (p LaunchPort) CanChoose(agent, acct string) Verdict { return p.L.CanChoose(agent, acct) }

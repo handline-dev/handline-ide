@@ -85,12 +85,12 @@ func TestACycleInAChainIsRaisedToTheFounderButASayBackIsNot(t *testing.T) {
 
 func TestTheDecisionRaisedForARunawayIsOneCardPerShape(t *testing.T) {
 	r := newRig(t)
-	a := r.raiseDecision(r.DB, r.k("alice"), "need a call\nmore", "why", "", "", 0, 0)
-	b := r.raiseDecision(r.DB, r.k("alice"), "need a call\nmore", "why", "", "", 0, 0)
+	a := r.raiseDecision(r.DB, r.k("alice"), "need a call\nmore", "why", "", 0, 0)
+	b := r.raiseDecision(r.DB, r.k("alice"), "need a call\nmore", "why", "", 0, 0)
 	if a != b {
 		t.Fatalf("the same text still waiting is a second card: %d %d", a, b)
 	}
-	c := r.raiseDecision(r.DB, r.k("alice"), "a different call", "why", "", "", 0, 0)
+	c := r.raiseDecision(r.DB, r.k("alice"), "a different call", "why", "", 0, 0)
 	if c == a {
 		t.Fatal("a different text shares a card")
 	}
@@ -98,7 +98,7 @@ func TestTheDecisionRaisedForARunawayIsOneCardPerShape(t *testing.T) {
 	if card.Target != r.k("human") || card.Kind.String != "task" {
 		t.Fatalf("%+v", card)
 	}
-	tid, _ := db.TaskOfCard(r.DB, a)
+	tid := r.taskOfCard(a)
 	task, _ := db.GetTask(r.DB, tid)
 	if task.Owner != r.k("human") || task.OpenedBy != r.k("alice") || task.Title != "need a call" || task.Expects.String != "decision" || task.QueuedBy.String != r.k("human") {
 		t.Fatalf("%+v", task)
@@ -109,21 +109,12 @@ func TestTheDecisionRaisedForARunawayIsOneCardPerShape(t *testing.T) {
 func TestADecisionTitleNamesTheAgentAndIsCutAtAWord(t *testing.T) {
 	r := newRig(t)
 	text := "T1 (" + addr.Ref(r.k("alice")) + ") waited on T2, which was discarded. That wait no longer holds it back, but what it waited for"
-	rid := r.raiseDecision(r.DB, r.k("alice"), text, "why", "", "", 0, 0)
-	tid, _ := db.TaskOfCard(r.DB, rid)
+	rid := r.raiseDecision(r.DB, r.k("alice"), text, "why", "", 0, 0)
+	tid := r.taskOfCard(rid)
 	task, _ := db.GetTask(r.DB, tid)
 	name := addr.Name(r.DB, addr.Who{}, r.k("alice"))
 	if want := "T1 (@" + name + ") waited on T2, which was discarded. That wait no longer holds it…"; name == r.k("alice") || task.Title != want {
 		t.Fatalf("%q", task.Title)
-	}
-}
-
-func TestReportToTheFounderIsBornLandedAndAsksNothing(t *testing.T) {
-	r := newRig(t)
-	rid := r.report(r.DB, r.k("alice"), "all quiet", "fyi")
-	row, _ := db.GetRequest(r.DB, rid)
-	if row.State != "landed" || row.Kind.String != "say" || row.ReadAt.Valid {
-		t.Fatalf("%+v", row)
 	}
 }
 
@@ -134,13 +125,13 @@ func TestAnAskToTheFounderOpensADecisionTask(t *testing.T) {
 	if !out.OK {
 		t.Fatal(r.named(out.Message))
 	}
-	tid, _ := db.TaskOfCard(r.DB, out.RID)
+	tid := r.taskOfCard(out.RID)
 	if tid == 0 {
 		t.Fatal("no decision task")
 	}
 	// task new says NoCard and opens its own
 	out2, _ := r.Ask(r.DB, AskIn{Target: r.k("human"), Body: "other", Requester: r.k("alice"), NoCard: true})
-	if tid, _ := db.TaskOfCard(r.DB, out2.RID); tid != 0 {
+	if tid := r.taskOfCard(out2.RID); tid != 0 {
 		t.Fatal("NoCard still opened a task")
 	}
 }

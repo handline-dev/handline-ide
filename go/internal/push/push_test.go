@@ -54,7 +54,7 @@ func (r *rig) phone(t *testing.T, id, person string) {
 	}
 	r.keys[id] = key
 	d := devices.Device{ID: id, Name: "phone " + id, Person: person, EncPub: b64.EncodeToString(key.PublicKey().Bytes())}
-	if err := r.store.Add(d, "hash-"+id); err != nil {
+	if _, err := r.store.AddReplacing(d, "hash-"+id, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.store.SetPush(id, devices.Push{Platform: APNs, Token: "token-" + id, Sandbox: true}); err != nil {

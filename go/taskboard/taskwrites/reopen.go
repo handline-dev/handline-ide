@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -89,7 +90,7 @@ func Reopen(tx *sql.Tx, home, by string, tid int64, note string) (string, []told
 	if err := refreshSent(tx, tid); err != nil { // done cleared it; a request still out on it sends it again
 		return "", nil, err
 	}
-	res, err := tx.Exec("UPDATE tasks SET done_evidence = NULL, done_at = NULL, done_via = NULL, timeout_at = NULL, timeout_left = NULL "+
+	res, err := tx.ExecContext(context.Background(), "UPDATE tasks SET done_evidence = NULL, done_at = NULL, timeout_at = NULL, timeout_left = NULL "+
 		"WHERE id = ? AND done_evidence IS NOT NULL", tid)
 	if err != nil {
 		return "", nil, err

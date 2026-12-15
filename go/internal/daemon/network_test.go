@@ -45,13 +45,14 @@ type wsClient struct {
 func dialNet(t *testing.T, d *Daemon) *wsClient {
 	t.Helper()
 	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} // the fingerprint is checked below
-	ws, resp, err := dialer.Dial("wss://"+d.NetworkAddr()+"/rpc", nil)
+	ws, resp, err := dialer.Dial("wss://"+networkAddr(d)+"/rpc", nil)
 	if err != nil {
 		t.Fatalf("%v %v", err, resp)
 	}
+	resp.Body.Close()
 	t.Cleanup(func() { ws.Close() })
-	if fp := sha256hex(ws.UnderlyingConn().(*tls.Conn).ConnectionState().PeerCertificates[0].Raw); fp != d.NetworkFingerprint() {
-		t.Fatalf("fingerprint %s != %s", fp, d.NetworkFingerprint())
+	if fp := sha256hex(ws.UnderlyingConn().(*tls.Conn).ConnectionState().PeerCertificates[0].Raw); fp != networkFingerprint(d) {
+		t.Fatalf("fingerprint %s != %s", fp, networkFingerprint(d))
 	}
 	return &wsClient{t: t, ws: ws}
 }
@@ -98,7 +99,7 @@ var unpaired = map[string]any{"code": float64(-32002), "message": "refused",
 // pair makes a code as the founder would and trades it for a token on a connection of its own.
 func pair(t *testing.T, d *Daemon, name string) (token, id string) {
 	t.Helper()
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	r := dialNet(t, d).ask(`{"jsonrpc":"2.0","id":1,"method":"device.redeem","params":{"code":"` + code + `","name":"` + name + `","request_id":"r-` + name + `"}}`)
 	res, ok := r["result"].(map[string]any)
 	if !ok {
@@ -213,7 +214,7 @@ func TestWrongCodesFromOneHostLockItOutWhateverPortItComesFrom(t *testing.T) {
 			t.Fatalf("%v", e)
 		}
 	}
-	code, _, _ := d.dev.Pair(time.Minute)
+	code, _ := pairCode(d.dev)
 	e := dialNet(t, d).ask(`{"jsonrpc":"2.0","id":1,"method":"device.redeem","params":{"code":"` + code + `","name":"p","request_id":"late"}}`)["error"].(map[string]any)
 	if e["data"].(map[string]any)["gate"] != "attempt_limit" {
 		t.Fatalf("%v", e)
@@ -253,7 +254,7 @@ func TestNothingListensByDefaultAndACertificateNeedsItsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer off.Close()
-	if off.NetworkAddr() != "" || off.dev != nil {
+	if networkAddr(off) != "" || off.dev != nil {
 		t.Fatal("a daemon with no listen address listens")
 	}
 	cfg := tlsConfig(t, t.TempDir())
@@ -286,13 +287,13 @@ func TestWrongCodesOverTheRelayLockOutOnlyTheRelayPeerThatSentThem(t *testing.T)
 		return e.Data["gate"]
 	}
 	for i := 0; i < 5; i++ {
-		if _, _, err := m.Redeem("WRONG", "p", "", "", guesser); gateOf(err) != "pairing_code" {
+		if _, _, err := redeem(m, "WRONG", "p", "", "", guesser); gateOf(err) != "pairing_code" {
 			t.Fatalf("wrong code %d: %v", i, err)
 		}
 	}
 	gate := func(remote string) any {
-		code, _, _ := m.Pair(time.Minute)
-		_, _, err := m.Redeem(code, "p", "", "", remote)
+		code, _ := pairCode(m)
+		_, _, err := redeem(m, code, "p", "", "", remote)
 		return gateOf(err)
 	}
 	if g := gate(other); g != nil {
@@ -362,7 +363,7 @@ func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
 	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
 	for origin, ok := range map[string]bool{
 		"":                              true,
-		"https://" + d.NetworkAddr():    true,
+		"https://" + networkAddr(d):     true,
 		"https://air.tail.ts.net:7443":  true,
 		"https://air.tail.ts.net:7444":  false,
 		"https://kim.tail.ts.net:7443":  false,
@@ -372,7 +373,7 @@ func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
 		if origin != "" {
 			h.Set("Origin", origin)
 		}
-		ws, resp, err := dialer.Dial("wss://"+d.NetworkAddr()+"/rpc", h)
+		ws, resp, err := dialer.Dial("wss://"+networkAddr(d)+"/rpc", h)
 		if (err == nil) != ok {
 			t.Errorf("origin %q: let in %v, want %v (%v)", origin, err == nil, ok, resp)
 		}
@@ -385,7 +386,7 @@ func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
 	}
 	for origin, want := range map[string]int{"https://Air.tail.ts.net:7443": http.StatusUnauthorized, "https://kim.tail.ts.net:7443": http.StatusForbidden} {
 		h := http.Header{"Origin": {origin}}
-		_, resp, _ := dialer.Dial("wss://"+d.NetworkAddr()+"/port?node=n-air&port=3000", h) // no token: past the origin, 401
+		_, resp, _ := dialer.Dial("wss://"+networkAddr(d)+"/port?node=n-air&port=3000", h) // no token: past the origin, 401
 		if resp == nil || resp.StatusCode != want {
 			t.Errorf("/port from %q: %v, want %d", origin, resp, want)
 		}
@@ -393,4 +394,31 @@ func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
 			resp.Body.Close()
 		}
 	}
+}
+
+// networkAddr is where the door a pairing names by default is bound; "" with no door open.
+func networkAddr(d *Daemon) string {
+	if l := defaultDoor(d); l != nil {
+		return l.ln.Addr().String()
+	}
+	return ""
+}
+
+func networkFingerprint(d *Daemon) string {
+	if l := defaultDoor(d); l != nil {
+		return l.Fingerprint()
+	}
+	return ""
+}
+
+func defaultDoor(d *Daemon) *networkListener {
+	if d.net == nil {
+		return nil
+	}
+	d.net.mu.Lock()
+	defer d.net.mu.Unlock()
+	if len(d.net.served) == 0 {
+		return nil
+	}
+	return d.net.open[d.net.served[0].IPs[0].String()]
 }

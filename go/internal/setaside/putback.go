@@ -22,18 +22,6 @@ type Result struct {
 // DoneText leads a done put back, which comes back as a comment on its task: the task's state stays the current board's own.
 const DoneText = "Done on the set-aside board: "
 
-// PutBack enters every item List finds on cur as new rows, each as written there by its writer at its time: a task as a draft for its
-// owner (nobody is asked until it is queued), a comment under its task, a done as a comment on its task, a person's message as a message
-// delivered and read. Tasks go first, so a comment goes under the task it became; a comment or a done whose task is not on this board is
-// refused. Each item is its own write, kept in put_back; a refused one is kept there with no row, so it is not tried again.
-func PutBack(cur *sql.DB, src Source, board string) (put, refused []Result, err error) {
-	l, err := List(cur, src, board)
-	if err != nil {
-		return nil, nil, err
-	}
-	return PutBackListed(cur, board, l)
-}
-
 // PutBackListed is PutBack of l, what List found on board: it writes only cur, so a caller can hold its writes for it alone.
 func PutBackListed(cur *sql.DB, board string, l Listing) (put, refused []Result, err error) {
 	became := map[int64]int64{} // a task put back by this call: its new id

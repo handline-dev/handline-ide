@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/wslock"
@@ -37,7 +38,7 @@ func TestWorkspaceSetRenamesOnlyAndItsAgentsFollow(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bob, kid := bobWithKid(t, r)
-	ws := paths.WorkspaceKey(r.home, "bob")
+	ws := teamtest.WorkspaceKey(t, r.home, "bob")
 	if m := r.call("workspace.set", `{"workspace":"`+ws+`","name":"shop","request_id":"s1"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
@@ -225,7 +226,7 @@ func TestWorkspaceDeleteAndAStartInItExcludeEachOther(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
-	ws := paths.WorkspaceKey(r.home, "bob")
+	ws := teamtest.WorkspaceKey(t, r.home, "bob")
 	release, ok := wslock.Use(r.home, ws)
 	if !ok {
 		t.Fatal("a fresh workspace is free")

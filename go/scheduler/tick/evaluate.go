@@ -36,7 +36,6 @@ type Tick struct {
 	Sweeps    Sweeps
 	Passes    []NamedSweep // the guarded passes after the per-agent turns, in order
 	Observe   Observe
-	Config    Config
 	// View stores an agent's view at once, after SuperviseNow; nil leaves it to the next agent-view pass.
 	View func(agent string)
 	// Hold keeps what the tick reads of the machine (its terminals, its process table) for one Run, so its phases share one read; nil
@@ -46,7 +45,6 @@ type Tick struct {
 	Load func() float64
 
 	said, saidClose map[string]string
-	closedIdle      bool   // this tick closed a session idle past its window
 	spans           []span // this tick's stages and what each took (timed)
 }
 
@@ -337,16 +335,6 @@ func (t *Tick) Run() (Result, error) {
 
 	// A handoff past its deadline must fail here, not only at startup.
 	actions = append(actions, t.Reconcile.ExpireHandoffs(q)...)
-
-	// A person is no agent, so no per-agent delivery checks the edges of what agents wrote to them.
-	for _, person := range must(db.People(q)) {
-		t.guarded(person, func() error {
-			if err := t.Delivery.EnforceEdges(q, person); err != nil {
-				return fmt.Errorf("edge check failed: %w", err)
-			}
-			return nil
-		})
-	}
 
 	for _, agent := range t.Host.Agents() {
 		var err error

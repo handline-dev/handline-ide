@@ -297,7 +297,7 @@ func TestDevicePairNamesTheChosenHostInItsLink(t *testing.T) {
 	if r := call(t, c, "device.pair", `{"ttl_s":120}`)["result"].(map[string]any); r["expires_in_s"] != float64(120) {
 		t.Fatalf("a code asked to live 120 s: %v", r["expires_in_s"])
 	}
-	if _, dev, err := d.dev.Redeem(res["code"].(string), "phone", "", "", "10.0.0.9"); err != nil || dev.Address != "mac.local" {
+	if _, dev, err := redeem(d.dev, res["code"].(string), "phone", "", "", "10.0.0.9"); err != nil || dev.Address != "mac.local" {
 		t.Fatalf("%v %v", dev, err)
 	}
 	// Choosing another host answers with the device that was paired on the one dropped.
@@ -432,7 +432,7 @@ func TestAPairingForThePlainTailscaleIPNamesTheMagicDNSNameEvenWhenOnlyTheIPIsCh
 	if res["fingerprint"] != "" || res["web_link"] != "http://mac.tail1.ts.net:"+port+"/#pair="+res["code"].(string) {
 		t.Fatalf("web link %v", res["web_link"])
 	}
-	if _, dev, err := d.dev.Redeem(res["code"].(string), "phone", "", "", "100.64.0.9"); err != nil || dev.Address != "mac.tail1.ts.net" {
+	if _, dev, err := redeem(d.dev, res["code"].(string), "phone", "", "", "100.64.0.9"); err != nil || dev.Address != "mac.tail1.ts.net" {
 		t.Fatalf("%v %v", dev, err)
 	}
 	if h := d.net.hosts(); !reflect.DeepEqual(h, []string{"127.0.0.1", "mac.tail1.ts.net"}) {

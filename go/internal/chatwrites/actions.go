@@ -261,9 +261,3 @@ func ForYouSeen(q db.Q, person, agent string, upto int64) error {
 	}
 	return db.MarkRead(q, person, ids)
 }
-
-// closeCommentAsk closes the ask a task comment raised, as answered: the founder read it by name, or replied.
-func closeCommentAsk(q db.Q, rid int64) error {
-	_, err := db.CloseCommentAsks(q, "landed", "id = ?", rid)
-	return err
-}
