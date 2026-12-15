@@ -5,7 +5,8 @@ import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { holdPlaced } from '#src/heldon.ts';
 import { newSession } from '#src/session.ts';
-import { RUNNER_NODE } from '#src/usage.ts';
+import { githubOf } from '#src/modules.ts';
+import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
 import { OWNER } from '#src/names.ts';
 
 type Seed = (d: FakeDaemon) => void;
@@ -28,6 +29,11 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   /** An account at its usage limit holds a start while the week, all accounts together, is on pace. */
   'account-hold': (d) => {
     d.admin.health = { level: 'held', text: '2 agents wait for an account: a usage limit', since: ago(2), kind: 'account', count: 2 };
+  },
+  /** The person's GitHub, connected on this Mac and on another device. */
+  github: (d) => {
+    const at = (machine: string) => ({ person: OWNER, login: 'octo-fake', name: 'Octo Fake', machine });
+    githubOf(d).connections = [at(SELF_NODE), at(RUNNER_NODE)];
   },
   devices: (d) => {
     d.admin.lend({
