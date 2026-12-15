@@ -374,7 +374,7 @@ func (e *commentRun) handTurn(tx *sql.Tx) (string, error) {
 	case e.asked.Reask:
 		return ": " + e.asked.Msg, nil
 	case relayed:
-		return fmt.Sprintf("; your question goes first to %s, the agent you stand in for: it answers or puts it to the founder, and the answer comes back to you", addr.Ref(e.to)), nil
+		return fmt.Sprintf("; your question goes first to %s, the agent you stand in for: it answers or puts it to the owner, and the answer comes back to you", addr.Ref(e.to)), nil
 	}
 	return fmt.Sprintf(", and T%d is %s's turn now: %s", e.tid, addr.Ref(e.to), e.asked.Msg), nil
 }

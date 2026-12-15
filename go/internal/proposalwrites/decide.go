@@ -429,7 +429,7 @@ func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, er
 	case state == "applied":
 		return false, fmt.Sprintf("proposal %s was already applied on %s", pid, stamp(prop.get("applied"))), nil
 	case state != "approved":
-		return false, fmt.Sprintf("proposal %s is %s, not approved - the founder decides it in the app's Proposals tab", pid, state), nil
+		return false, fmt.Sprintf("proposal %s is %s, not approved - the owner decides it in the app's Proposals tab", pid, state), nil
 	}
 	if why := e.unapproved(prop); why != "" {
 		return false, why, nil
@@ -470,10 +470,10 @@ func (e *Env) unapproved(prop *Prop) string {
 	pid := prop.id()
 	got := e.decisionOf(pid)
 	if got == nil || got["call"] != "approved" {
-		return fmt.Sprintf("no approval from the founder is on record for proposal %s - it was not decided by the founder; raise it again", pid)
+		return fmt.Sprintf("no approval from the owner is on record for proposal %s - it was not decided by the owner; raise it again", pid)
 	}
 	if got["subject"] != prop.subject() {
-		return fmt.Sprintf("proposal %s was changed after the founder approved it - what they approved is not what is in the draft now, so it waits for them to read it again", pid)
+		return fmt.Sprintf("proposal %s was changed after the owner approved it - what they approved is not what is in the draft now, so it waits for them to read it again", pid)
 	}
 	return ""
 }
@@ -502,7 +502,7 @@ func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string,
 			return false, "", err
 		}
 		if tell {
-			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the founder again: %s", pid, said))
+			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the owner again: %s", pid, said))
 		}
 		return false, said, nil
 	}

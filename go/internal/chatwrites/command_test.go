@@ -96,7 +96,7 @@ func TestABangRunsEndRidesOnTheNextMessageOnce(t *testing.T) {
 		t.Fatalf("told as a say: %d", n)
 	}
 	text, err := cmdruns.Carried(r.db, next)
-	if err != nil || !strings.HasPrefix(text, "Before this, the founder ran in your worktree: `make`, exit 2\n") || !strings.HasSuffix(text, "\n<bash-stdout>\nmake: *** [all] Error 2\n</bash-stdout>") {
+	if err != nil || !strings.HasPrefix(text, "Before this, <@p1> ran in your worktree: `make`, exit 2\n") || !strings.HasSuffix(text, "\n<bash-stdout>\nmake: *** [all] Error 2\n</bash-stdout>") {
 		t.Fatalf("%q %v", text, err)
 	}
 	if again, _ := cmdruns.Carried(r.db, after); again != "" {

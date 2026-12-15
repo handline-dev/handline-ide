@@ -83,7 +83,7 @@ func noteToAgent(tx *sql.Tx, tell Teller, store *attachments.Store, files []atta
 	said := fmt.Sprintf("kept off T%d: only %s, the agent you stand in for, speaks on it while you hold it. Your words went to it alone", tid, addr.Ref(origin))
 	switch {
 	case n.turned:
-		said += fmt.Sprintf(", with T%d's turn: it answers you, or asks the founder and their answer comes back to you", tid)
+		said += fmt.Sprintf(", with T%d's turn: it answers you, or asks the owner and their answer comes back to you", tid)
 	case to != "":
 		said += fmt.Sprintf("; no turn moved, as you do not act on T%d now or %s already has a turn on it", tid, addr.Ref(origin))
 	}
@@ -100,22 +100,19 @@ func (n *seatNote) after(tell Teller) string {
 	return tell.HandedOver(n.pushed)
 }
 
-const answerSelf = "Answer it yourself whenever the task, your own record and memory, the team rules or the founder's own words settle it"
+const answerSelf = "Answer it yourself whenever the task, your own record and memory, the team rules or the owner's own words settle it"
 
-const askFounder = "Put the founder on T%d only for a decision or a look only they can give: one comment, " +
+const askFounder = "Put the owner on T%d only for a decision or a look only they can give: one comment, " +
 	"`hl task comment T%d add \"<the decision and what you recommend>\" --turn human`, with `--attach <path>` for any of its files they must see; " +
 	"their answer goes to your temp."
 
 // SeatAskLine is what an agent is typed with the turn its seat on task tid hands it: the whole question, then how to answer it.
 func SeatAskLine(tid int64, origin, asked, question string) string {
 	who := "you"
-	switch {
-	case actor.IsPerson(asked):
-		who = "the founder"
-	case asked != origin:
+	if asked != origin {
 		who = addr.Ref(asked)
 	}
-	return fmt.Sprintf("Your temp on T%d asks %s; it reaches you only, and the founder sees none of it:\n\n%s\n\n"+answerSelf+
+	return fmt.Sprintf("Your temp on T%d asks %s; it reaches you only, and the owner sees none of it:\n\n%s\n\n"+answerSelf+
 		": `hl task pass T%d \"<answer>\"` gives the task back to your temp with your answer. "+askFounder,
 		tid, who, textsafe.Lines(question), tid, tid, tid)
 }
@@ -123,20 +120,20 @@ func SeatAskLine(tid int64, origin, asked, question string) string {
 // SeatNoteLine is what an agent is told of a note its seat on task tid wrote there with no turn it can take: the words, then what to do.
 func SeatNoteLine(tid int64, asked, words string) string {
 	return seatNoteText(tid, asked, words, fmt.Sprintf("If it asks something, answer your temp with a comment on T%d. "+
-		"Write on T%d yourself only what the founder must hear or decide.", tid, tid))
+		"Write on T%d yourself only what the owner must hear or decide.", tid, tid))
 }
 
 // SeatAnswerLine is SeatNoteLine while a comment of the founder's on task tid waits for the agent's answer.
 func SeatAnswerLine(tid int64, asked, words string) string {
-	return seatNoteText(tid, asked, words, fmt.Sprintf("Answer the founder on T%d in one comment: `hl task comment T%d add \"...\"`.", tid, tid))
+	return seatNoteText(tid, asked, words, fmt.Sprintf("Answer the owner on T%d in one comment: `hl task comment T%d add \"...\"`.", tid, tid))
 }
 
 func seatNoteText(tid int64, asked, words, then string) string {
 	to := ""
 	if actor.IsPerson(asked) {
-		to = " for the founder"
+		to = " for " + addr.Ref(asked)
 	}
-	return fmt.Sprintf("Your temp on T%d writes on it%s; it reaches you only, and the founder sees none of it:\n\n%s\n\n%s",
+	return fmt.Sprintf("Your temp on T%d writes on it%s; it reaches you only, and the owner sees none of it:\n\n%s\n\n%s",
 		tid, to, textsafe.Lines(words), then)
 }
 

@@ -147,7 +147,7 @@ func TestTheExportedReadersAnswerTheirValueWhenNothingFails(t *testing.T) {
 	// The founder's message: answered in chat, and a decision for them goes on its task, not in chat.
 	fromFounder := *head
 	fromFounder.Requester = r.k("human")
-	if v, err := states.AnswerVerb(r.DB, &fromFounder); err != nil || !strings.HasPrefix(v, "answer the founder now") ||
+	if v, err := states.AnswerVerb(r.DB, &fromFounder); err != nil || !strings.HasPrefix(v, "answer the owner now") ||
 		!strings.Contains(v, "goes on the task it is about with `--turn human`") {
 		t.Fatalf("%q %v", v, err)
 	}

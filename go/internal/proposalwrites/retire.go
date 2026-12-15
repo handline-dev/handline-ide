@@ -54,7 +54,7 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if live[agent] {
 		// Held as the founder's own approved proposal, so SweepHeld retires it when its turn ends.
-		prop, err := newProp("retire", agent, c.Caller.Actor(), "retired by the founder")
+		prop, err := newProp("retire", agent, c.Caller.Actor(), "retired by the owner")
 		if err == nil && choice != "" {
 			prop.set("worktree", choice)
 		}

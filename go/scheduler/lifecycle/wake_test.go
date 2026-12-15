@@ -614,7 +614,7 @@ func TestAColdWakeOwedAPersonsMoveStartsWhereThePersonPut(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetAccount(m.Q, "a", "own", "recorded")
 	db.SetClosed(m.Q, "a", "sess-1")
-	db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "picked"}, db.KV{K: "by", V: "the founder"})
+	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "picked"}, db.KV{K: "by", V: "the owner"})
 	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -680,12 +680,12 @@ func TestAClosedAgentMovedByHandResumesOnTheNewAccountOnce(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
-	db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "full"}, db.KV{K: "by", V: "the founder"})
+	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "full"}, db.KV{K: "by", V: "the owner"})
 	ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true})
-	if err != nil || ok || said != "full has no free slot - waiting to start a there (moved by the founder)" || len(tm.relaunched) != 0 {
+	if err != nil || ok || said != "full has no free slot - waiting to start a there (moved by the owner)" || len(tm.relaunched) != 0 {
 		t.Fatalf("a destination with no room waits: %v %q %v", ok, said, err)
 	}
-	db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "beta"}, db.KV{K: "by", V: "the founder"})
+	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "beta"}, db.KV{K: "by", V: "the owner"})
 	tm.launchOK = false
 	if ok, _, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || ok {
 		t.Fatalf("a launch that fails: %v %v", ok, err)
@@ -714,7 +714,7 @@ func TestAClosedAgentMovedByHandResumesOnTheNewAccountOnce(t *testing.T) {
 		t.Fatal("the wake used the move up: the next one picks as usual")
 	} // A session that comes up with no wake recorded (a trust screen, a hand relaunch) and is closed again: the move was for the close
 	// before.
-	db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "beta"}, db.KV{K: "by", V: "the founder"})
+	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "beta"}, db.KV{K: "by", V: "the owner"})
 	db.ClearClosed(m.Q, "a")
 	db.SetClosed(m.Q, "a", "sess-3")
 	m.Q.Exec("UPDATE agent_state SET closed_at = closed_at + 5 WHERE agent = 'a'")
@@ -1338,11 +1338,11 @@ func TestATaskSendNowLetGoStartsItsAgentWhilePaused(t *testing.T) {
 	}
 }
 
-// A restart opens with a separator line the person at the terminal sees: what changed, with its values, and who asked; the founder by name.
+// A restart opens with a separator line the person at the terminal sees: what changed, with its values, and who asked, by name.
 func TestARestartNoticeOpensWithASeparatorLineOfWhatChangedAndWho(t *testing.T) {
 	got := RestartNotice(actor.OwnerKey, true, []string{"model"}, "model changed (opus-5-5 -> sonnet-5-5)")
-	want := "---------- restarted: model changed (opus-5-5 -> sonnet-5-5), by the founder ----------\n" +
-		"Restarted by the founder (resumed) to apply changed settings: model. If something was going wrong before this, retry it."
+	want := "---------- restarted: model changed (opus-5-5 -> sonnet-5-5), by <@p1> ----------\n" +
+		"Restarted by <@p1> (resumed) to apply changed settings: model. If something was going wrong before this, retry it."
 	if got != want {
 		t.Fatalf("%q\nwant %q", got, want)
 	}

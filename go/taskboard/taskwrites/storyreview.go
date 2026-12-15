@@ -18,7 +18,7 @@ import (
 // Ready's own; any other person's turn open on it refuses.
 func replaceReady(tx *sql.Tx, t *task, r *db.Review, by, to string, s screenRead) (string, bool, error) {
 	tid := t.ID
-	waits := refusal(fmt.Sprintf("T%d is Ready for the founder: it waits for their Approve or Send back", tid))
+	waits := refusal(fmt.Sprintf("T%d is Ready for the owner: it waits for their Approve or Send back", tid))
 	if actor.IsPerson(to) || !goesToLandBy(tx, tid, to) || r.By != by {
 		return "", false, waits
 	}
@@ -39,10 +39,10 @@ func replaceReady(tx *sql.Tx, t *task, r *db.Review, by, to string, s screenRead
 		}
 	}
 	if s.unread {
-		return "", false, refusal(fmt.Sprintf("T%d is Ready for the founder, and this change could not be read to replace it: %s", tid, s.why))
+		return "", false, refusal(fmt.Sprintf("T%d is Ready for the owner, and this change could not be read to replace it: %s", tid, s.why))
 	}
 	if s.change.ID == "" {
-		return "", false, refusal(fmt.Sprintf("T%d is Ready for the founder and no commit naming it was read: only a newer change replaces the Ready", tid))
+		return "", false, refusal(fmt.Sprintf("T%d is Ready for the owner and no commit naming it was read: only a newer change replaces the Ready", tid))
 	}
 	if s.change.ID == r.Content {
 		return "", false, refusal(fmt.Sprintf("T%d: this result is already the one Ready", tid))
@@ -135,7 +135,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if err := db.AddVerdict(tx, tid, approver, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {
 				return nil, err
 			}
-			note := okNote(r, evidence) + result + r.Delivery
+			note := okNote(r, approver, evidence) + result + r.Delivery
 			if h, asked, err = confirmedHandOff(tx, tell, tid, me, r.LandBy, note, note, paths.ListAgents(home), teamRouted); err != nil {
 				return nil, err
 			}
@@ -300,9 +300,13 @@ type redoIn struct {
 // toFinisher sends the task back to the agent that finished it.
 func (in redoIn) toFinisher() (*sentBack, string, error) {
 	r, n := in.r, in.r.Redo+1
-	told := fmt.Sprintf("T%d sent back by the founder, %d× (comment %d): %s\n\nFirst keep one lesson from this note, what to do differently from "+
-		"now on: `hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to the "+
-		"founder first again.", in.tid, n, in.comment, in.note, in.tid, addr.Ref(r.LandBy))
+	next, err := addr.Decider(in.tx, in.tid)
+	if err != nil {
+		return nil, "", err
+	}
+	told := fmt.Sprintf("T%d sent back by %s, %d× (comment %d): %s\n\nFirst keep one lesson from this note, what to do differently from "+
+		"now on: `hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to "+
+		"%s first again.", in.tid, addr.Ref(in.me), n, in.comment, in.note, in.tid, addr.Ref(r.LandBy), addr.Ref(next))
 	if in.skipped {
 		h, asked, err := confirmedHandOff(in.tx, in.tell, in.tid, in.me, r.By, told, told, paths.ListAgents(in.home), teamRouted)
 		if err != nil {
@@ -341,8 +345,12 @@ func (in redoIn) toOther(pick, finisher string) (*sentBack, string, error) {
 	if work == "" && r.Tip != "" {
 		work = "\n\nThe change the daemon read: tip " + r.Tip
 	}
-	toNew := fmt.Sprintf("Sent back by the founder, %d× (comment %d), from %s's work: %s%s\n\nContinue on it or start over, as the note says, and hand it "+
-		"to %s as before: it comes to the founder first again.", n, in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy))
+	next, err := addr.Decider(tx, in.tid)
+	if err != nil {
+		return nil, "", err
+	}
+	toNew := fmt.Sprintf("Sent back by %s, %d× (comment %d), from %s's work: %s%s\n\nContinue on it or start over, as the note says, and hand it "+
+		"to %s as before: it comes to %s first again.", addr.Ref(in.me), n, in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy), addr.Ref(next))
 	h, asked, err := confirmedHandOff(tx, in.tell, in.tid, in.me, pick, in.note, toNew, paths.ListAgents(in.home), teamRouted)
 	if err != nil {
 		return nil, "", err
@@ -353,7 +361,7 @@ func (in redoIn) toOther(pick, finisher string) (*sentBack, string, error) {
 	if err := db.LinkCommentTell(tx, in.comment, h.To, h.RID); err != nil { // the delivery carries the note
 		return nil, "", err
 	}
-	say := fmt.Sprintf("T%d sent back by the founder, %d× (comment %d), and given to %s: %s", in.tid, n, in.comment, addr.Ref(h.To), in.note)
+	say := fmt.Sprintf("T%d sent back by %s, %d× (comment %d), and given to %s: %s", in.tid, addr.Ref(in.me), n, in.comment, addr.Ref(h.To), in.note)
 	rid, err := addSay(tx, finisher, say, notNotice)
 	if err != nil {
 		return nil, "", err

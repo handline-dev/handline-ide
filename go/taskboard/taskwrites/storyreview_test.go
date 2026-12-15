@@ -74,7 +74,7 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if errCode(as("", "task.ok", `"task":1,`)) != "refused" {
 		t.Fatal("OK on a task that is not Ready")
 	}
-	if got := said(hand(1, lander, "built it; before and after attached", "demo.png", "demo.mp4")); !strings.HasPrefix(got, "T1 is Ready for the founder (comment ") {
+	if got := said(hand(1, lander, "built it; before and after attached", "demo.png", "demo.mp4")); !strings.HasPrefix(got, "T1 is Ready for human (comment ") {
 		t.Fatalf("%q", got)
 	}
 	r := review()
@@ -156,11 +156,11 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if got := errText(as(k("gp"), "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"ship it",`, lander))); !strings.Contains(got, "who works it, finishes it") {
 		t.Fatal("the lead skipped the founder")
 	}
-	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/worker' AND body LIKE 'T1 sent back by the founder, 1× (comment %): the badge overlaps on the phone%First keep one lesson%hl lesson add \"<the lesson>\" --task T1%'") != 1 {
+	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/worker' AND body LIKE 'T1 sent back by <@p1>, 1× (comment %): the badge overlaps on the phone%First keep one lesson%hl lesson add \"<the lesson>\" --task T1%'") != 1 {
 		t.Fatal("the worker is not told the redo")
 	}
 
-	if got := said(hand(1, lander, "fixed the badge")); !strings.HasPrefix(got, "T1 is Ready for the founder") {
+	if got := said(hand(1, lander, "fixed the badge")); !strings.HasPrefix(got, "T1 is Ready for human") {
 		t.Fatalf("after a redo the finish is Ready again: %q", got)
 	}
 	if got := said(as("", "task.ok", `"task":1,`)); named(d, got) != "T1 is approved: handed to gp/lander to merge" {
@@ -170,7 +170,7 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	if count(t, d, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'gp/lander'") != 1 ||
-		count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/lander' AND body LIKE '%Approved (the founder). fixed the badge%'") != 1 {
+		count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/lander' AND body LIKE '%Approved (<@p1>). fixed the badge%'") != 1 {
 		t.Fatal("OK hands the task to the land_by agent with the result")
 	}
 	if count(t, d, "SELECT COUNT(*) FROM task_turns WHERE task_id = 1") != 0 {
@@ -181,7 +181,7 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if as(lander, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"rebase please",`, worker))["error"] != nil {
 		t.Fatal("the lander could not send it back")
 	}
-	if got := said(hand(1, lander, "rebased")); !strings.HasPrefix(named(d, got), "T1's change already has the founder's OK: it goes to gp/lander") {
+	if got := said(hand(1, lander, "rebased")); !strings.HasPrefix(named(d, got), "T1's change already has the owner's OK: it goes to gp/lander") {
 		t.Fatalf("%q", named(d, got))
 	}
 	if got := said(hand(2, lander, "plain work")); !strings.HasPrefix(named(d, got), "T2 handed to gp/lander") {

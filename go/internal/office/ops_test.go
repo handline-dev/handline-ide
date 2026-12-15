@@ -186,7 +186,7 @@ func TestDesksNeverFewerThanTheTeamAndSeatsCloseUp(t *testing.T) {
 		refusedWith(t, l, who, "state", "keeps 4 desks", Op{Op: "remove", Piece: id})
 		break
 	}
-	refusedWith(t, l, who, "state", "founder's desk", Op{Op: "remove", Piece: first(l, "founderDesk").ID})
+	refusedWith(t, l, who, "state", "owner's desk", Op{Op: "remove", Piece: first(l, "founderDesk").ID})
 }
 
 func TestTheRulesSayWhoArrangesHangsAndLocks(t *testing.T) {
@@ -195,7 +195,7 @@ func TestTheRulesSayWhoArrangesHangsAndLocks(t *testing.T) {
 	looker := Who{Key: "a2", Now: 1}
 	refusedWith(t, l, looker, "role", "arrange", move(sofa, 1, 0))
 	refusedWith(t, l, looker, "role", "hang", Op{Op: "hang", Piece: first(l, "teamBoard").ID, Pin: &PinIn{Kind: "link", Ref: "https://example.com"}})
-	refusedWith(t, l, agent("a2"), "role", "only the founder", Op{Op: "lock", Piece: sofa})
+	refusedWith(t, l, agent("a2"), "role", "only the owner", Op{Op: "lock", Piece: sofa})
 	mustApply(t, l, founder, Op{Op: "lock", Piece: sofa})
 	refusedWith(t, l, agent("a2"), "state", "locked", move(sofa, 0, 0))
 	mustApply(t, l, founder, move(sofa, 0, 0))

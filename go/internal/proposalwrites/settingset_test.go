@@ -417,10 +417,10 @@ func TestAnAccountsValuesAreSettingsAndResumingWidens(t *testing.T) {
 		}
 	}
 	accepted(t, r.settingSet("alice", `"key":"paused","account":"main","value":true`, "a4"))
-	if res := r.settingSet("alice", `"key":"paused","account":"main","value":false`, "a5"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
+	if res := r.settingSet("alice", `"key":"paused","account":"main","value":false`, "a5"); !strings.Contains(fmt.Sprint(res["error"]), "takes the owner's OK") {
 		t.Fatalf("an agent resumed an account: %v", res)
 	}
-	if res := r.settingSet("alice", `"key":"paused","account":"main","reset":true`, "a5b"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
+	if res := r.settingSet("alice", `"key":"paused","account":"main","reset":true`, "a5b"); !strings.Contains(fmt.Sprint(res["error"]), "takes the owner's OK") {
 		t.Fatalf("an agent resumed an account by a reset: %v", res)
 	}
 	accepted(t, r.settingSet("", `"key":"paused","account":"main","reset":true`, "a6"))

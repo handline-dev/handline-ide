@@ -193,7 +193,7 @@ func TestACommandEditedAfterTheApproveDoesNotRun(t *testing.T) {
 		t.Fatalf("no command to edit in:\n%s", b)
 	}
 	os.WriteFile(path, []byte(edited), 0o644)
-	if ok, said, _ := r.e.apply(pid, rpc.Caller{}, tellNobody); ok || !strings.Contains(said, "changed after the founder approved it") || len(f.started) != 0 {
+	if ok, said, _ := r.e.apply(pid, rpc.Caller{}, tellNobody); ok || !strings.Contains(said, "changed after the owner approved it") || len(f.started) != 0 {
 		t.Fatalf("an edited command ran: %v %s %q", ok, said, f.started)
 	}
 }

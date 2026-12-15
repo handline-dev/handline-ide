@@ -93,10 +93,10 @@ func TestALessonAboutTheFounderCitesTheirWordsAndHasItsOwnCap(t *testing.T) {
 	exec(t, d, fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(5, 1, %q, %q, 'short, please', 'landed', 'say', 'abcdef123456')",
 		founder, worker))
 	as := lessonCaller(t, d)
-	if got := errText(as(worker, "lesson.add", `"text":"write in Korean","task":1,"about":"founder",`)); !strings.Contains(got, "said names the founder's own words") {
+	if got := errText(as(worker, "lesson.add", `"text":"write in Korean","task":1,"about":"founder",`)); !strings.Contains(got, "said names the owner's own words") {
 		t.Errorf("no citation: %q", got)
 	}
-	if got := errText(as(worker, "lesson.add", `"text":"write in Korean","task":1,"about":"founder","said":8,`)); !strings.Contains(got, "comment 8 is not the founder's") {
+	if got := errText(as(worker, "lesson.add", `"text":"write in Korean","task":1,"about":"founder","said":8,`)); !strings.Contains(got, "comment 8 is not the owner's") {
 		t.Errorf("an agent's comment cited: %q", got)
 	}
 	for _, said := range []string{`7`, `"msg_abcdef1"`} {
@@ -109,8 +109,8 @@ func TestALessonAboutTheFounderCitesTheirWordsAndHasItsOwnCap(t *testing.T) {
 		return as(worker, "lessons.list", fmt.Sprintf(`"agent":%q,`, whose))["result"].(map[string]any)["items"].([]any)
 	}
 	items := list(founder)
-	if len(items) != 2 || items[0].(map[string]any)["text"] != "write in Korean (the founder, comment 7)" ||
-		items[1].(map[string]any)["text"] != "write in Korean (the founder, msg_abcdef1)" || items[0].(map[string]any)["created_by"] != worker {
+	if len(items) != 2 || items[0].(map[string]any)["text"] != "write in Korean (the owner, comment 7)" ||
+		items[1].(map[string]any)["text"] != "write in Korean (the owner, msg_abcdef1)" || items[0].(map[string]any)["created_by"] != worker { // local-ref-ok
 		t.Fatalf("the founder's lessons: %v", items)
 	}
 	if len(list(worker)) != 0 {

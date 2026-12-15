@@ -66,7 +66,7 @@ func (e *Env) draftRun(asker, agent string, args map[string]any, prop *Prop) str
 		}
 	}
 	if open >= maxOpenRuns {
-		return fmt.Sprintf("%s has %d run proposals waiting for the founder: wait for those or withdraw one", addr.Ref(agent), open)
+		return fmt.Sprintf("%s has %d run proposals waiting for the owner: wait for those or withdraw one", addr.Ref(agent), open)
 	}
 	prop.set("set.command", jsontext.Spaced(command, false, true)) // a proposal file holds no line break
 	prop.set("set.cwd", cwd)

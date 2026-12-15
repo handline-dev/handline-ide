@@ -18,7 +18,7 @@ import (
 func (e *Env) Push(q db.Q, target string, rid int64) (out string) {
 	defer e.guard("telling "+target, &out)
 	if actor.IsPerson(target) {
-		return "it is on the founder's screen (`hl`)"
+		return "it is on the owner's screen (`hl`)"
 	}
 	if !e.registered(target) {
 		return fmt.Sprintf("%s is not registered with Handline - nothing can be started for it", addr.Ref(target))

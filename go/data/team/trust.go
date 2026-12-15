@@ -111,7 +111,7 @@ func (t *Trust) Enact(root, why string) (bool, string) {
 	}
 	why = strings.TrimSpace(why)
 	if why == "" {
-		why = "added by the founder"
+		why = "added by the owner"
 	}
 	row := newJobj()
 	row.set("root", res)

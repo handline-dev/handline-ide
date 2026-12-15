@@ -35,7 +35,7 @@ func setRequest(tx *sql.Tx, tid int64, by string, serves int64) (string, string,
 		return "", "", err
 	}
 	if others > 0 && old.Int64 == tid {
-		return fmt.Sprintf("T%d is a founder request other tasks serve: it keeps it", tid), "", nil
+		return fmt.Sprintf("T%d is an owner request other tasks serve: it keeps it", tid), "", nil
 	}
 	if children > 0 {
 		return fmt.Sprintf("T%d has sub-tasks, which serve its request: set it on a task with none", tid), "", nil
@@ -48,7 +48,7 @@ func setRequest(tx *sql.Tx, tid int64, by string, serves int64) (string, string,
 			return "", "", err
 		}
 		if !req.Valid {
-			return fmt.Sprintf("T%d serves no founder request", serves), "", nil
+			return fmt.Sprintf("T%d serves no owner request", serves), "", nil
 		}
 	}
 	if old == req {
@@ -65,9 +65,9 @@ func setRequest(tx *sql.Tx, tid int64, by string, serves int64) (string, string,
 
 func requestWords(req sql.NullInt64) string {
 	if !req.Valid {
-		return "no founder request"
+		return "no owner request"
 	}
-	return fmt.Sprintf("the founder's request T%d", req.Int64)
+	return fmt.Sprintf("the owner's request T%d", req.Int64)
 }
 
 func nullable(n sql.NullInt64) any {

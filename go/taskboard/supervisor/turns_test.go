@@ -524,7 +524,7 @@ func TestANewCommentMovesTheFoundersTurnToIt(t *testing.T) {
 	out := r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"A, B or C? I recommend C","turn":"human","request_id":"p2"}`, held))
 	res := out["result"].(map[string]any)
 	mid, _ := res["comment"].(float64)
-	if said := res["said"]; said != fmt.Sprintf("comment %d added to T%d: the founder's turn now hangs on this comment", int64(mid), held) {
+	if said := res["said"]; said != fmt.Sprintf("comment %d added to T%d: <@human>'s turn now hangs on this comment", int64(mid), held) {
 		t.Fatalf("%q", said)
 	}
 	turns, _ := db.Turns(r.DB, held)

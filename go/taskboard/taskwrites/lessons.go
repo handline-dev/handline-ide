@@ -47,7 +47,7 @@ func lessonText(p map[string]any) (string, error) {
 func fullRefusal(founder bool) error {
 	whose, limit, merge, list := "your lessons are", db.LessonsCap, `hl lesson merge <ids> "<text>"`, "hl lesson list"
 	if founder {
-		whose, limit = "the founder's preferences are", db.PersonCap
+		whose, limit = "the owner's preferences are", db.PersonCap
 		merge, list = `hl lesson merge <ids> "<text>" --about founder --said <comment|msg>`, "hl lesson list founder"
 	}
 	return refusal(fmt.Sprintf("%s at their %d-byte limit: merge similar ones with `%s` (`%s` shows their ids), then add this one",
@@ -79,7 +79,7 @@ func whose(tx *sql.Tx, me string, founder bool) (string, error) {
 func cited(tx *sql.Tx, p map[string]any, text, me, founder string) (string, error) {
 	v, ok := p["said"]
 	if !ok || v == nil {
-		return "", badParam("said names the founder's own words this comes from: a comment number or a msg_<hash>", "said")
+		return "", badParam("said names the owner's own words this comes from: a comment number or a msg_<hash>", "said")
 	}
 	if n, ok := rpc.AsInt(v); ok {
 		m, err := db.GetComment(tx, n)
@@ -87,9 +87,9 @@ func cited(tx *sql.Tx, p map[string]any, text, me, founder string) (string, erro
 			return "", err
 		}
 		if m == nil || m.Author != founder {
-			return "", refusal(fmt.Sprintf("comment %d is not the founder's: cite a comment or message the founder wrote", n))
+			return "", refusal(fmt.Sprintf("comment %d is not the owner's: cite a comment or message the owner wrote", n))
 		}
-		return fmt.Sprintf("%s (the founder, comment %d)", text, n), nil
+		return fmt.Sprintf("%s (the owner, comment %d)", text, n), nil
 	}
 	rid, err := requestref.Resolve(tx, v, me, "said")
 	if err != nil {
@@ -100,9 +100,9 @@ func cited(tx *sql.Tx, p map[string]any, text, me, founder string) (string, erro
 		return "", err
 	}
 	if requester != founder {
-		return "", refusal(fmt.Sprintf("%v is not the founder's: cite a comment or message the founder wrote", v))
+		return "", refusal(fmt.Sprintf("%v is not the owner's: cite a comment or message the owner wrote", v))
 	}
-	return fmt.Sprintf("%s (the founder, %s)", text, db.MsgName(tx, rid)), nil
+	return fmt.Sprintf("%s (the owner, %s)", text, db.MsgName(tx, rid)), nil
 }
 
 func lessonAdd(c *rpc.Conn, p map[string]any) (any, error) {
@@ -191,7 +191,7 @@ func lessonMerge(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	if len(ids) < 2 {
-		return nil, badParam("ids are two or more different lessons (yours, or the founder's with about)", "ids")
+		return nil, badParam("ids are two or more different lessons (yours, or the owner's with about)", "ids")
 	}
 	me := c.Caller.Actor()
 	founder, err := aboutFounder(p)

@@ -90,7 +90,7 @@ func TestASeatAsksItsAgentAndTheFoundersAnswerGoesBackToTheSeat(t *testing.T) {
 	var body string
 	r.must(r.DB.QueryRow(`SELECT q.body FROM requests q JOIN task_requests l ON l.request_id = q.id WHERE q.target = ? AND l.task_id = ? ORDER BY q.id DESC LIMIT 1`,
 		alice, second).Scan(&body))
-	if !strings.Contains(body, fmt.Sprintf("Your temp on T%d asks the founder; it reaches you only", second)) || !strings.Contains(body, "\n\nBlue or red?\n\n") ||
+	if !strings.Contains(body, fmt.Sprintf("Your temp on T%d asks <@p1>; it reaches you only", second)) || !strings.Contains(body, "\n\nBlue or red?\n\n") ||
 		!strings.Contains(body, "--turn human") || !strings.Contains(body, fmt.Sprintf("`hl task pass T%d", second)) {
 		t.Fatalf("alice was asked %q", body)
 	}
@@ -107,7 +107,7 @@ func TestASeatAsksItsAgentAndTheFoundersAnswerGoesBackToTheSeat(t *testing.T) {
 	if turns, _ = db.Turns(r.DB, second); len(turns) != 1 || turns[0].Agent != actor.OwnerKey || strings.Contains(turns[0].Ask, "badge only") {
 		t.Fatalf("turns %+v: the seat asking again rewrote the founder's question", turns)
 	}
-	if said := r.says(alice); len(said) == 0 || !strings.Contains(said[len(said)-1], "for the founder; it reaches you only") ||
+	if said := r.says(alice); len(said) == 0 || !strings.Contains(said[len(said)-1], "for <@p1>; it reaches you only") ||
 		!strings.Contains(said[len(said)-1], "Blue or red, for the badge only?") {
 		t.Fatalf("alice was told %q", said)
 	}

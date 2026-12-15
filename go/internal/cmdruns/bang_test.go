@@ -67,7 +67,7 @@ func TestAStoppedPersonsCommandIsCarriedAsStopped(t *testing.T) {
 	if other, _ := Carried(q, 7); other != "" {
 		t.Fatalf("another agent's message carries it: %q", other)
 	}
-	if got, _ := Carried(q, 8); got != "Before this, the founder ran in your worktree: `sleep 9`, stopped" {
+	if got, _ := Carried(q, 8); got != "Before this, <@p1> ran in your worktree: `sleep 9`, stopped" {
 		t.Fatalf("%q", got)
 	}
 }

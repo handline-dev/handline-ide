@@ -60,10 +60,10 @@ func TestEachTaskIsTaggedWithTheFounderRequestItServes(t *testing.T) {
 	check("under audit", 3)
 
 	// a task that answers to the founder is its own request whoever opens it; one the founder opens for an agent to answer to is not.
-	ok(call(t, mk("manager", &fakeTeller{}), newTask(2, "for the founder", `,"reporter":"human","no_parent":true`)))
+	ok(call(t, mk("manager", &fakeTeller{}), newTask(2, "for the owner", `,"reporter":"human","no_parent":true`)))
 	exec(t, db, "INSERT INTO agent_state(agent, state, current_task, updated) VALUES('p1', 'idle', 3, 1)")
 	ok(call(t, mk("", &fakeTeller{}), newTask(2, "for manager", `,"reporter":"manager"`)))
-	check("for the founder", idOf("for the founder"))
+	check("for the owner", idOf("for the owner"))
 	check("for manager", nil)
 
 	// request names the task whose founder request the new one serves, instead of the held request's default parent; refused for a task
@@ -85,7 +85,7 @@ func TestEachTaskIsTaggedWithTheFounderRequestItServes(t *testing.T) {
 		t.Errorf("relayed's task_new serves %d, want %d", serves, idOf("serves 3"))
 	}
 	for extra, want := range map[string]string{
-		`,"request":` + fmt.Sprint(idOf("own work")): "serves no founder request",
+		`,"request":` + fmt.Sprint(idOf("own work")): "serves no owner request",
 		`,"request":3,"parent":3`:                    "request and parent together",
 		`,"request":99999`:                           "there is no T99999",
 	} {

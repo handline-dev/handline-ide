@@ -73,7 +73,7 @@ func TestAStreamAskIsAPermissionPromptAllowedDeniedOrKeptAsARule(t *testing.T) {
 	if _, err := e.answer(asRon(), map[string]any{"agent": agentKey, "prompt": b.Fingerprint, "choice": "deny", "note": "run the script"}); err != nil {
 		t.Fatal(err)
 	}
-	if s := got(t, call); !s.ok || s.a.Allow || s.a.Message != "The founder said no: run the script" {
+	if s := got(t, call); !s.ok || s.a.Allow || s.a.Message != "Your person said no: run the script" {
 		t.Fatalf("%+v", s)
 	}
 

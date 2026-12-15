@@ -24,7 +24,7 @@ import (
 // draftSettings is the settings proposal args ask for, or why there is none.
 func (e *Env) draftSettings(by string, args map[string]any, why string) (*Prop, string, error) {
 	if why = strings.TrimSpace(why); why == "" {
-		return nil, "say why: the founder is being asked to decide, not to rubber-stamp", nil
+		return nil, "say why: the owner is being asked to decide, not to rubber-stamp", nil
 	}
 	scope, name, err := settingsreg.ScopeParam(args)
 	if err != nil {

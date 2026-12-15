@@ -16,4 +16,4 @@ The same commands drive iOS and Android.
 
 With more than one device add `--device <name>` to each command. Only one agent drives a device: if the team has a shared run for simulators, take it first (`hl use <run> --hold`) and release it after (`hl use --release`).
 
-`hl sim` says what is missing and never installs it; you do, from the command line. iOS needs Xcode (`xcode-select -p` and `xcrun simctl list` work); ask the founder only for the Apple login it wants. Android needs the SDK's `adb`, `emulator` and an AVD (`sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;arm64-v8a"`, then `avdmanager create avd`).
+`hl sim` says what is missing and never installs it; you do, from the command line. iOS needs Xcode (`xcode-select -p` and `xcrun simctl list` work); ask the owner only for the Apple login it wants. Android needs the SDK's `adb`, `emulator` and an AVD (`sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;arm64-v8a"`, then `avdmanager create avd`).

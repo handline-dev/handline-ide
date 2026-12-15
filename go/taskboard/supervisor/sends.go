@@ -90,10 +90,10 @@ type SayVerbOut struct {
 // TaskSayRefusal is the answer to a say that names a task: a say is chat, and what is written about a task is a comment on it.
 func TaskSayRefusal(task string) string {
 	return "not sent: a say is chat and carries no task. On a task, write a comment:\n" +
-		"  news for the founder: hl task comment " + task + " add '@human <the news>'\n" +
-		"  the founder decides:  hl task comment " + task + " add '<the decision and what you recommend>' --turn human\n" +
-		"  to an agent:          hl task comment " + task + " add '@<agent> <text>'\n" +
-		"A reply to the founder's message needs no task: take the work with hl task begin '<title>' --chat <msg>, or give it with hl task request <msg>."
+		"  news for the owner: hl task comment " + task + " add '@human <the news>'\n" +
+		"  the owner decides:  hl task comment " + task + " add '<the decision and what you recommend>' --turn human\n" +
+		"  to an agent:        hl task comment " + task + " add '@<agent> <text>'\n" +
+		"A reply to the owner's message needs no task: take the work with hl task begin '<title>' --chat <msg>, or give it with hl task request <msg>."
 }
 
 // SayVerb is `hl say TARGET BODY`: a message that needs no answer, typed at once. It is chat only: what is written on a task is a comment.
@@ -109,7 +109,7 @@ func (e *Env) SayVerb(q *sql.Tx, in SayVerbIn) (out *SayVerbOut, err error) {
 	}
 	if actor.IsPerson(target) && !actor.IsPerson(me) {
 		if named := db.MessageNamedIn(q, body); named != "" {
-			return fail(fmt.Sprintf("not sent: this names a message (%s), and the founder sees no message ids - say in words what that message was about", named))
+			return fail(fmt.Sprintf("not sent: this names a message (%s), and the owner sees no message ids - say in words what that message was about", named))
 		}
 	}
 	within := in.Effect

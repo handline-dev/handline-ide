@@ -92,12 +92,12 @@ func TestAssigningATaskThatWaitsOnTheFounderSendsItBack(t *testing.T) {
 	}
 	var given string
 	_ = d.QueryRow("SELECT body FROM requests WHERE target = ? AND kind = 'task' ORDER BY id DESC LIMIT 1", other).Scan(&given)
-	if r := review(1); r.Delivery == "" || !strings.Contains(given, "Sent back by the founder, 1× (comment ") ||
+	if r := review(1); r.Delivery == "" || !strings.Contains(given, "Sent back by <@p1>, 1× (comment ") ||
 		!strings.Contains(given, "the badge overlaps"+r.Delivery+"\n\nContinue on it or start over") {
 		t.Errorf("the picked agent is not given the note and the finished change: %q", given)
 	}
 	if count(t, d, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE target = %q AND kind = 'say' AND body LIKE "+
-		"'T1 sent back by the founder, 1× (comment %%), and given to %%: the badge overlaps'", worker)) != 1 {
+		"'T1 sent back by <@p1>, 1× (comment %%), and given to %%: the badge overlaps'", worker)) != 1 {
 		t.Error("the finisher is not told once")
 	}
 

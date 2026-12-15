@@ -168,7 +168,7 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 		return nil, fmt.Sprintf("bad agent name: %q", name)
 	}
 	if why == "" {
-		return nil, "say why: the founder is being asked to decide, not to rubber-stamp"
+		return nil, "say why: the owner is being asked to decide, not to rubber-stamp"
 	}
 	to, teamName, repo := str("to"), str("team"), str("repo")
 	var full []string
@@ -426,7 +426,7 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		changes, _ := args["changes"].([]any)
 		return e.proposeBundle(c, changes, argStr(params, "why"))
 	}
-	raisedSaid := "proposal %s raised. Nothing changes until the founder decides it; an approve is applied then, and you are told how it went."
+	raisedSaid := "proposal %s raised. Nothing changes until the owner decides it; an approve is applied then, and you are told how it went."
 	if kind := argStr(params, "kind"); kind == "rules" || kind == "settings" {
 		draft := e.draftRules
 		if kind == "settings" {
@@ -452,7 +452,7 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 	why = strings.TrimSpace(why)
 	if why == "" {
-		return refuse("say why: the founder is being asked to decide, not to rubber-stamp")
+		return refuse("say why: the owner is being asked to decide, not to rubber-stamp")
 	}
 	if len(raw) == 0 {
 		return refuse("a team diff needs at least one change")
@@ -523,7 +523,7 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 	for _, kv := range flat {
 		out.set(kv.Key, kv.Val)
 	}
-	return e.raised(c, out, fmt.Sprintf("proposal %s raised: %d changes, decided once and applied together or not at all. Nothing changes until the founder decides it; you are told how it went.", out.id(), len(steps)))
+	return e.raised(c, out, fmt.Sprintf("proposal %s raised: %d changes, decided once and applied together or not at all. Nothing changes until the owner decides it; you are told how it went.", out.id(), len(steps)))
 }
 
 // rosterAfter is the roster once the step d has been applied.

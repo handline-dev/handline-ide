@@ -32,6 +32,7 @@ type handoffOut struct {
 	h       Handover
 	asked   *Asked
 	comment int64
+	person  string // who the turn it put on is, "" for none
 }
 
 // note is the handoff's note with what the land_by agent is told of the change.
@@ -73,7 +74,7 @@ func (in *handoffIn) toFounder(tx *sql.Tx, answers []db.LineAnswer) error {
 		if err := db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, kv...); err != nil {
 			return err
 		}
-		in.out.h, in.out.asked, err = handOff(tx, in.tell, tid, in.me, g.landBy, fmt.Sprintf("Approved without the founder (%s). %s",
+		in.out.h, in.out.asked, err = handOff(tx, in.tell, tid, in.me, g.landBy, fmt.Sprintf("Approved without the owner (%s). %s",
 			autoWhy(in.screen), in.note()), in.agents, notSystem)
 		return err
 	}
@@ -83,6 +84,7 @@ func (in *handoffIn) toFounder(tx *sql.Tx, answers []db.LineAnswer) error {
 			return err
 		}
 	}
+	in.out.person = person
 	in.out.h, in.out.asked, err = pushTurn(tx, in.tell, tid, in.me, person, body, comment, "", "")
 	if err != nil || g.kind != gateReady || !in.out.asked.OK || in.out.asked.Reask && !g.replace {
 		return err
@@ -172,11 +174,11 @@ func (in *handoffIn) answer() (map[string]any, error) {
 	}
 	switch g.kind {
 	case gateAuto:
-		return accepted(fmt.Sprintf("T%d goes to %s with an automatic approval (%s); the founder can still send it back", tid,
+		return accepted(fmt.Sprintf("T%d goes to %s with an automatic approval (%s); the owner can still send it back", tid,
 			addr.Ref(g.landBy), autoWhy(in.screen)), nil), nil
 	case gateReady:
-		msg = fmt.Sprintf("T%d is Ready for the founder (comment %d): \"Approve\" hands it to %s, \"Send back\" returns it to you", tid,
-			in.out.comment, addr.Ref(g.landBy))
+		msg = fmt.Sprintf("T%d is Ready for %s (comment %d): \"Approve\" hands it to %s, \"Send back\" returns it to you", tid,
+			addr.Ref(in.out.person), in.out.comment, addr.Ref(g.landBy))
 		if g.why != "" {
 			msg += "; it waits for them: " + g.why
 		}

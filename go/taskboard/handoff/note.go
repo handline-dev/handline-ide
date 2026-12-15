@@ -42,7 +42,7 @@ const PromptKey = "handoff_prompt"
 // NoteItems is what a handoff note holds, in order: the agent's own ask (AskTemplate) and the note Handline writes from a transcript
 // when the agent cannot be asked both list exactly these, so the two never drift.
 var NoteItems = []string{
-	"the founder's words typed to you in the terminal this session that are on no task or message: verbatim, each with its time",
+	"the owner's words typed to you in the terminal this session that are on no task or message: verbatim, each with its time",
 	"the exact state of the work in hand: the files you changed and what is half done in them, what is not committed, and the branch",
 	"what you were deciding and why",
 	"the next step, only when it follows from the most recent request; otherwise write 'next: none'. Do not invent work",

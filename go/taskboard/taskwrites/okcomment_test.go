@@ -32,13 +32,13 @@ func TestTheAssigneeRecordsTheFoundersOKFromTheirComment(t *testing.T) {
 	if got := ok(e.worker, early); !strings.Contains(got, "T1 is not Ready") {
 		t.Fatalf("a task not Ready: %q", got)
 	}
-	if got := e.finish(1, true); !strings.HasPrefix(got, "T1 is Ready for the founder") {
+	if got := e.finish(1, withRecord); !strings.HasPrefix(got, "T1 is Ready for human") {
 		t.Fatal(got)
 	}
 	if got := ok(e.worker, early); !strings.Contains(got, "came before T1 was Ready") {
 		t.Fatalf("a comment older than the Ready: %q", got)
 	}
-	mine := comment(e.worker, "the founder said OK in chat")
+	mine := comment(e.worker, "the owner said OK in chat")
 	if got := ok(e.worker, mine); !strings.Contains(got, "is not an approval") {
 		t.Fatalf("an agent's comment: %q", got)
 	}
@@ -71,7 +71,7 @@ func TestTheAssigneeRecordsTheFoundersOKFromTheirComment(t *testing.T) {
 		"json_extract(payload, '$.by') = %q AND json_extract(payload, '$.evidence') = %d", actor.OwnerKey, e.worker, yes)) != 1 {
 		t.Fatal("the verdict is not the founder's with the agent and the comment")
 	}
-	if count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE target = %q AND body LIKE '%%Approved (the founder''s comment %d), at %%'",
+	if count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE target = %q AND body LIKE '%%Approved (<@p1>''s comment %d), at %%'",
 		e.lander, yes)) != 1 {
 		t.Fatal("the lander is not told whose OK it is")
 	}

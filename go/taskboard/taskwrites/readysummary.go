@@ -83,7 +83,7 @@ func summaryRefusal(tx *sql.Tx, tid int64, by string, readies bool, s readySumma
 	if i < 0 {
 		return "", nil
 	}
-	return fmt.Sprintf("T%d's workspace keeps %s: hand it off with --summary \"<what changes for the founder, one line>\" "+
-		"--before \"<how it was>\" --why \"<for a fix the cause found, else when the founder meets it and what it is for>\" "+
-		"--now \"<how it is now>\", written for the founder, in their language", tid, rules[i].Words()), nil
+	return fmt.Sprintf("T%d's workspace keeps %s: hand it off with --summary \"<what changes for the owner, one line>\" "+
+		"--before \"<how it was>\" --why \"<for a fix the cause found, else when the owner meets it and what it is for>\" "+
+		"--now \"<how it is now>\", written for the owner, in their language", tid, rules[i].Words()), nil
 }

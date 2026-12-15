@@ -158,7 +158,7 @@ func (e *Env) SweepEndings() error {
 		if err := db.SetMeta(e.DB, told(acct), day); err != nil {
 			return err
 		}
-		e.log("  %s: subscription ends %s - founder told", acct, day)
+		e.log("  %s: subscription ends %s - owner told", acct, day)
 	}
 	return nil
 }

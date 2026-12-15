@@ -981,7 +981,7 @@ var githubRemote = regexp.MustCompile(`github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git
 func (l *Launcher) TrustedEnvironment(worktree string, readGranted []string) []string {
 	lines := []string{fmt.Sprintf("The team's state folder %s and everything under it is the team's own: reading and writing it, and running `hl`, is routine.", l.Home)}
 	if len(readGranted) > 0 {
-		lines = append(lines, "The founder granted this agent read access to "+strings.Join(readGranted, ", ")+
+		lines = append(lines, "The owner granted this agent read access to "+strings.Join(readGranted, ", ")+
 			", other agents' memories and transcripts included: reading them, with the Read tool or a shell command, is sanctioned.")
 	}
 	if worktree == "" {
@@ -1250,7 +1250,7 @@ func (l *Launcher) yourTeam(agent string) string {
 	}
 	talk := team.Protocol("terminal")
 	if f.founderTyped {
-		talk = "The founder may type straight into your terminal. When the person types to you directly, answer with `hl say` too; your own " +
+		talk = "The owner may type straight into your terminal. When the person types to you directly, answer with `hl say` too; your own " +
 			"text is not shown to them. A `... waiting for you:` delivery of a task comment is not typing: answer it on that task. " + talk
 	}
 	lines = append(lines, talk, team.Protocol("scope"), team.Protocol("claims"), team.Protocol("land"), team.Protocol("legacy"), team.Protocol("memory"), team.Protocol("progress"),
@@ -1753,7 +1753,7 @@ func (l *Launcher) personWords(who string) string {
 		if n := addr.For(l.Q, "", who); n != "human" {
 			return n
 		}
-		return "the founder"
+		return "the owner"
 	}
 	return who
 }

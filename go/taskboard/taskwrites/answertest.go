@@ -152,17 +152,43 @@ func renamedFrom(repo, base, tip, p string) string {
 	return ""
 }
 
-// changedTest is the test file of ch that holds test name, added by ch or with its body changed by it; "" and why when none does.
+// namesTest is whether src has name as words of their own: how a test is found in a language whose tests are not read.
+func namesTest(src, name string) bool {
+	return regexp.MustCompile(`(^|\W)` + regexp.QuoteMeta(name) + `(\W|$)`).MatchString(src)
+}
+
+// proseOrData are the files that may name a test and never hold one, in a language whose tests are not read.
+var proseOrData = []string{".md", ".txt", ".rst", ".json", ".yaml", ".yml", ".toml", ".xml", ".lock", ".cfg", ".ini", ".html", ".css", ".csv", ".log"}
+
+// mayHoldTest is whether the file at p may hold a test: a test file in a language read here, any source file outside testdata in another.
+func mayHoldTest(p string) bool {
+	if testLang(p) != "" {
+		return isTestFile(p)
+	}
+	return !slices.Contains(proseOrData, strings.ToLower(path.Ext(p))) && !slices.Contains(strings.Split(path.Dir(p), "/"), "testdata")
+}
+
+// changedTest is the test file of ch that holds test name, added by ch or with its body changed by it; "" and why when none does. In a
+// language whose tests are not read (testLang), a changed file that names it is taken: a test may stand beside the code it tests there.
 func changedTest(repo string, ch gitrun.Change, name string) (file, why string) {
-	unchanged := ""
+	unchanged, unread := "", ""
 	for _, f := range ch.Files {
 		lang := testLang(f.Path)
-		if f.Status == 'D' || f.Binary || lang == "" || !isTestFile(f.Path) {
+		if f.Status == 'D' || f.Binary || !mayHoldTest(f.Path) {
 			continue
 		}
 		src := gitrun.Run(repo, "show", ch.Tip+":"+f.Path)
+		if src.RC != 0 && lang == "" { // a submodule, say: no file to read a test in
+			continue
+		}
 		if src.RC != 0 {
 			return "", fmt.Sprintf("%s at %s could not be read: %s", f.Path, shortID(ch.Tip), strings.TrimSpace(src.Stderr))
+		}
+		if lang == "" {
+			if unread == "" && namesTest(src.Stdout, name) {
+				unread = f.Path
+			}
+			continue
 		}
 		bodies := testBodies(src.Stdout, lang, name)
 		if len(bodies) == 0 {
@@ -185,8 +211,11 @@ func changedTest(repo string, ch gitrun.Change, name string) (file, why string) 
 		}
 		unchanged = f.Path
 	}
+	if unread != "" && unchanged == "" {
+		return unread, ""
+	}
 	if unchanged != "" {
 		return "", fmt.Sprintf("test %s in %s is not changed by the change at %s: only a test it adds or whose body it changes answers a line", name, unchanged, shortID(ch.Tip))
 	}
-	return "", fmt.Sprintf("no test %s in a test file of the change at %s", name, shortID(ch.Tip))
+	return "", fmt.Sprintf("no test %s in a file of the change at %s", name, shortID(ch.Tip))
 }

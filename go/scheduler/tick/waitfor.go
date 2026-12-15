@@ -309,7 +309,7 @@ func (w *WaitFor) Sweep(q db.Q, now int64) error {
 		if err := db.SetCursor(q, waitforPrefix+fp, 1); err != nil {
 			return err
 		}
-		w.Log(fmt.Sprintf("  wait-for: %s raised to the founder", fp))
+		w.Log(fmt.Sprintf("  wait-for: %s raised to the owner", fp))
 	}
 	for _, name := range toldNames {
 		if !present[name[len(waitforPrefix):]] {

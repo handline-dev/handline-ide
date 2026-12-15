@@ -63,7 +63,7 @@ func TestWhereListsTheTasksTheLastWordsWithTheFounderAndTheLeadAndTheProgress(t 
 	for _, want := range []string{
 		"P1 - build the pace cap", "last comment, boss", ": start after the contract lands",
 		fmt.Sprintf("P2 - rebuild the daemon (waits on T%d)", first),
-		"last messages with the founder and boss", "@human -> you: do it right", "you -> boss: blocked on the contract",
+		"last messages with the owner and boss", "@human -> you: do it right", "you -> boss: blocked on the contract",
 		"done: slice 1; left: slice 2", "hl inbox --all",
 	} {
 		if !strings.Contains(got, want) {
@@ -101,7 +101,7 @@ func TestWhereForAnAgentTheFounderLeads(t *testing.T) {
 	if _, err := db.AddRequest(w.DB, db.NewRequest{Requester: actor.OwnerKey, Target: "ann", Body: "hello"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ = WhereText(w.DB, "ann", "", "", time.Unix(w.now, 0)); !strings.Contains(got, "last messages with the founder, newest first:\n  ") {
+	if got, _ = WhereText(w.DB, "ann", "", "", time.Unix(w.now, 0)); !strings.Contains(got, "last messages with the owner, newest first:\n  ") {
 		t.Errorf("%s", got)
 	}
 }

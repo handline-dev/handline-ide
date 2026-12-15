@@ -142,7 +142,7 @@ func TestAReadyTaskIsNotReleased(t *testing.T) {
 	e.draft(2)
 	e.edit("go/a.go", 0, 1, "daemon")
 	e.commit(2)
-	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	got := errText(e.as("", "task.release", `"task":2,`))

@@ -261,11 +261,7 @@ func (e *Env) tellAssigneeIdle(q db.Q, tid int64, by, assignee string, told []db
 			return
 		}
 	}
-	who := addr.Ref(by)
-	if actor.IsPerson(by) {
-		who = "the founder"
-	}
-	text := strings.TrimRight(fmt.Sprintf("T%d done by %s: %s", tid, who, oneSpace(t.DoneEvidence.String)), ": ") +
+	text := strings.TrimRight(fmt.Sprintf("T%d done by %s: %s", tid, addr.Ref(by), oneSpace(t.DoneEvidence.String)), ": ") +
 		fmt.Sprintf(" - %s has nothing it can start now.", addr.Ref(assignee))
 	e.tellNowSay(q, reporter, text, "assignee idle")
 }
@@ -550,8 +546,8 @@ func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to str
 		line := commentLine(tid, mid, what, who, text)
 		switch {
 		case what == "added" && actor.IsPerson(by) && must(db.TempAtWorkOn(q, r.Agent, tid)):
-			line += fmt.Sprintf("\nThe founder asks this on T%d, which your temp holds. Your temp is told too and its answer comes to you; "+
-				"answer the founder in one comment on T%d.", tid, tid)
+			line += fmt.Sprintf("\n%[2]s asks this on T%[1]d, which your temp holds. Your temp is told too and its answer comes to you; "+
+				"answer %[2]s in one comment on T%[1]d.", tid, addr.Ref(by))
 		case r.Agent == along:
 			line += fmt.Sprintf("\nYour temp holds T%d; it is for you to know.", tid)
 		}

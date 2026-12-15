@@ -240,7 +240,7 @@ func TestTheAskerOrTheFounderDiscardsATaskWhoseRequestLandedAndTheHolderIsTold(t
 			"(19, 'crew/asker', 'worker', 'do c', 'queued', 'task', 19, 1, NULL, NULL)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(7, 17), (8, 18), (9, 19)")
 	r := call(t, mk("other"), discardLine(2, 7, "x", "o1"))
-	if msg := errText(r[0]); msg != "task T7 is in its holder's hands ("+dbpkg.MsgName(db, 17)+" (with worker)) - only crew/asker, who it answers to, or the founder can discard it now" ||
+	if msg := errText(r[0]); msg != "task T7 is in its holder's hands ("+dbpkg.MsgName(db, 17)+" (with worker)) - only crew/asker, who it answers to, or the owner can discard it now" ||
 		count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 7 AND discarded_by IS NULL") != 1 {
 		t.Fatalf("neither its asker nor the founder: %v", r[0])
 	}

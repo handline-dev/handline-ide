@@ -16,6 +16,9 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
+// A turn put on someone is their delivery at once, not a place at the front of a queue.
+const typedNow = true
+
 // Turns (docs/design/turns.md): the agent acting on a task, or the founder, puts another on top of it with a comment (task.comment.add
 // with turn); the one on top, or the founder, takes its turn off with task.turn.pop, a pass or a send-back, and the task goes back to the one below.
 
@@ -62,9 +65,9 @@ func pushTurnPassing(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, com
 		// the founder's turn is their one question slot on the task: asking again rewrites it
 		changed, err := db.ReaskTopTurn(tx, tid, by, ask, comment)
 		if err != nil || !changed {
-			return Handover{}, &Asked{OK: true, Msg: "the founder's question is unchanged", Reask: true}, err
+			return Handover{}, &Asked{OK: true, Msg: addr.Ref(t.Acting) + "'s question is unchanged", Reask: true}, err
 		}
-		return Handover{}, &Asked{OK: true, Msg: "the founder's turn now hangs on this comment", Reask: true}, nil
+		return Handover{}, &Asked{OK: true, Msg: addr.Ref(t.Acting) + "'s turn now hangs on this comment", Reask: true}, nil
 	}
 	if why, err := turnRefusal(tx, t, tid, by); err != nil || why != "" {
 		if err != nil {
@@ -85,7 +88,7 @@ func pushTurnPassing(tx *sql.Tx, tell Teller, tid int64, by, to, ask string, com
 		return db.PushTurn(tx, tid, db.Turn{Agent: to, Ask: ask, By: by, Since: time.Now().Unix(), OnPass: onPass, Evidence: evidence, PassTo: passTo, Comment: comment})
 	}
 	if actor.IsPerson(to) {
-		return h, &Asked{OK: true, Msg: "it waits on the founder"}, shiftTask(tx, tell, &h, "the founder's turn", true, push)
+		return h, &Asked{OK: true, Msg: "it waits on " + addr.Ref(to)}, shiftTask(tx, tell, &h, "the owner's turn", typedNow, push)
 	}
 	if tell == nil {
 		return Handover{}, nil, fmt.Errorf("a turn to an agent needs the supervisor to route its ask")

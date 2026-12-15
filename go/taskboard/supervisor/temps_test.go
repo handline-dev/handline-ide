@@ -204,7 +204,7 @@ func TestTheAgentsCommentOnItsSeatsTaskReachesTheSeatAsTheFoundersDoes(t *testin
 	if len(r.term.typed) != 3 || len(r.term.modes) != 3 || r.term.modes[0] != r.term.modes[1] {
 		t.Fatalf("typed %q as %v: the agent's comment and the founder's go the same way", r.term.typed, r.term.modes)
 	}
-	if said := r.says(r.k("alice")); len(said) != 1 || !strings.Contains(said[0], "keep the old link") || !strings.Contains(said[0], "answer the founder in one comment on T") {
+	if said := r.says(r.k("alice")); len(said) != 1 || !strings.Contains(said[0], "keep the old link") || !strings.Contains(said[0], "answer <@p1> in one comment on T") {
 		t.Fatalf("alice was told %q: the founder's comment, to answer, and not her own", said)
 	}
 }

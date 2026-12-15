@@ -50,7 +50,7 @@ func (e *Env) renameMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.Refused("could not confirm whether "+addr.Ref(agent)+" has a session running just now - try again in a moment.", "state", "")
 	}
 	if live[agent] {
-		prop, err := newProp("rename", agent, c.Caller.Actor(), "renamed by the founder")
+		prop, err := newProp("rename", agent, c.Caller.Actor(), "renamed by the owner")
 		if err != nil {
 			return nil, err
 		}

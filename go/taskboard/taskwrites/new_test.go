@@ -103,7 +103,7 @@ func TestNewReturnsBeforeTheOwnerIsTold(t *testing.T) {
 		t.Fatalf("an agent's task does not say it is on the founder's screen: %q", said)
 	}
 	r = call(t, mk("", &fakeTeller{}), `{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":"human","title":"d","body":"b","time_box":"1h","request_id":"a2"}}`)
-	if said, _ := r[0]["result"].(map[string]any)["said"].(string); !strings.Contains(said, "it is on the founder's screen (`hl`)") {
+	if said, _ := r[0]["result"].(map[string]any)["said"].(string); !strings.Contains(said, "it is on human's screen (`hl`)") {
 		t.Fatalf("a founder's task says where it is: %v", r[0])
 	}
 	// the delivery is a task's whoever the owner is: no edge's kind decides it

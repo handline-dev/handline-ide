@@ -885,7 +885,7 @@ func TestAFreshStartListsMessagesWithItsTasksOpener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "last messages with the founder and cleo") || !strings.Contains(text, "take this") {
+	if !strings.Contains(text, "last messages with the owner and cleo") || !strings.Contains(text, "take this") {
 		t.Fatalf("%s", text)
 	}
 }
@@ -961,7 +961,7 @@ func TestWhatChangedSaysOldAndNewValues(t *testing.T) {
 	}
 	set("claude-sonnet-5-5", "low")
 	r.setPart(t, db.PartRole, "a new role")
-	if got, _, err := r.l.whatChanged("ann"); got != "model changed on disk (m1 -> sonnet-5-5), effort changed on disk (high -> low), role changed by the founder" || err != nil {
+	if got, _, err := r.l.whatChanged("ann"); got != "model changed on disk (m1 -> sonnet-5-5), effort changed on disk (high -> low), role changed by the owner" || err != nil {
 		t.Fatalf("%q %v", got, err)
 	}
 	// A session recorded before values were kept: the hash says it changed, not from what.
@@ -973,11 +973,11 @@ func TestWhatChangedSaysOldAndNewValues(t *testing.T) {
 	b, _ := json.Marshal(old)
 	record(string(b))
 	set("m1", "high")
-	if got, _, _ := r.l.whatChanged("ann"); got != "role changed by the founder" {
+	if got, _, _ := r.l.whatChanged("ann"); got != "role changed by the owner" {
 		t.Fatalf("back to the old model and effort, only the role differs: %q", got)
 	}
 	set("m2", "high")
-	if got, _, _ := r.l.whatChanged("ann"); got != "model changed on disk, role changed by the founder" {
+	if got, _, _ := r.l.whatChanged("ann"); got != "model changed on disk, role changed by the owner" {
 		t.Fatalf("%q", got)
 	}
 }
@@ -1080,7 +1080,7 @@ func TestWhatChangedSaysTheLinesOfTheTextParts(t *testing.T) {
 	if err := db.SetLaunchParts(r.l.Q, "ann", string(b)); err != nil {
 		t.Fatal(err)
 	}
-	if got, lines, _ := r.l.whatChanged("ann"); got != "role changed by the founder, standing context changed by the founder, team rules changed" || lines != nil {
+	if got, lines, _ := r.l.whatChanged("ann"); got != "role changed by the owner, standing context changed by the owner, team rules changed" || lines != nil {
 		t.Fatalf("no texts kept: %q %+v", got, lines)
 	}
 }
@@ -1104,7 +1104,7 @@ func TestAStartKeepsWhatItsSettingsChanged(t *testing.T) {
 	if err := r.l.Q.QueryRow("SELECT changed, changed_lines, resumed FROM session_starts WHERE agent = 'ann'").Scan(&changed, &lines, &resumed); err != nil {
 		t.Fatal(err)
 	}
-	if changed != "model changed on disk (m1 -> m2), standing context changed by the founder" || resumed != 1 ||
+	if changed != "model changed on disk (m1 -> m2), standing context changed by the owner" || resumed != 1 ||
 		lines != `[{"part":"standing context","added":["a new line"],"removed":[],"text":"a new line"}]` {
 		t.Fatalf("%q %q %d", changed, lines, resumed)
 	}
@@ -1391,7 +1391,7 @@ func TestTheTrustedLinesNameTheReadGrantOnlyWhenThereIsOne(t *testing.T) {
 		t.Fatalf("no grant, yet: %s", lines)
 	}
 	lines := strings.Join(r.l.TrustedEnvironment("", []string{"/agents/bob/memory"}), "\n")
-	if !strings.Contains(lines, "The founder granted this agent read access to /agents/bob/memory") {
+	if !strings.Contains(lines, "The owner granted this agent read access to /agents/bob/memory") {
 		t.Fatalf("%s", lines)
 	}
 }
@@ -1455,7 +1455,7 @@ func TestEveryAgentsLaunchPromptCarriesItsFoundersPreferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddLesson(r.l.Q, founder, "write to the founder in Korean (the founder, comment 7)", 0, "ann"); err != nil {
+	if _, err := db.AddLesson(r.l.Q, founder, "write to the owner in Korean (the owner, comment 7)", 0, "ann"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.AddLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann"); err != nil {
@@ -1466,8 +1466,8 @@ func TestEveryAgentsLaunchPromptCarriesItsFoundersPreferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		at := strings.Index(text, "# The founder's preferences\n")
-		if at < 0 || !strings.Contains(text[at:], "- write to the founder in Korean (the founder, comment 7)") {
+		at := strings.Index(text, "# The owner's preferences\n")
+		if at < 0 || !strings.Contains(text[at:], "- write to the owner in Korean (the owner, comment 7)") {
 			t.Fatalf("%s: no founder's preferences\n%s", agent, text)
 		}
 		if own := strings.Index(text, "# What you learned"); agent == "ann" && own < at {
@@ -1528,7 +1528,7 @@ func TestAStartNamesWhoChangedEachPart(t *testing.T) {
 	if err := r.l.Q.QueryRow("SELECT changed, changed_lines FROM session_starts WHERE agent = 'ann'").Scan(&changed, &lines); err != nil {
 		t.Fatal(err)
 	}
-	if changed != "role changed by bob/lead with the founder's OK" || !strings.Contains(lines, `"added":["reviews"]`) {
+	if changed != "role changed by bob/lead with the owner's OK" || !strings.Contains(lines, `"added":["reviews"]`) {
 		t.Fatalf("%q %q", changed, lines)
 	}
 	hist, err := db.InstructionsAfter(r.l.Q, ann, db.PartRole, 0)

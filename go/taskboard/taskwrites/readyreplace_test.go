@@ -16,12 +16,12 @@ func TestANewerFinishReplacesTheReady(t *testing.T) {
 	e.task(1)
 	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	first := e.review(1)
 
-	if got := e.finish(1, false); !strings.Contains(got, "this result is already the one Ready") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "this result is already the one Ready") {
 		t.Fatalf("the same change: %q", got)
 	}
 	got := errText(e.as(e.lander, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"mine now",`, e.lander)))
@@ -31,7 +31,7 @@ func TestANewerFinishReplacesTheReady(t *testing.T) {
 
 	e.edit("apps/web/src/a.tsx", 10, 12, "spacing") // a small fix with its record: no automatic approval while he looks
 	e.commit(1)
-	if got := e.finish(1, true); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "replaces the result") {
+	if got := e.finish(1, withRecord); !strings.Contains(got, "is Ready for human") || !strings.Contains(got, "replaces the result") {
 		t.Fatalf("the replace: %q", got)
 	}
 	r := e.review(1)
@@ -70,13 +70,13 @@ func TestANonScreenReadyIsReplacedAndMarked(t *testing.T) {
 	exec(t, e.d, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'gp', 'task_new', '{"task_id":2,"draft":true}')`)
 	e.edit("go/a.go", 0, 1, "daemon")
 	e.commit(2)
-	if got := e.finish(2, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	first := e.review(2)
 	e.edit("go/a.go", 2, 3, "more")
 	e.commit(2)
-	if got := e.finish(2, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(2, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("the replace: %q", got)
 	}
 	r := e.review(2)

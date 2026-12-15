@@ -999,10 +999,10 @@ func hello(c *Conn, params map[string]any) (any, error) {
 		case key == "":
 			c.helloKey = "no key"
 		case c.Caller.Role == "owner":
-			c.helloKey = "the founder key"
+			c.helloKey = "the owner key"
 			c.srv.noteFounderKey(c.Pid, c.helloClient)
 		default:
-			c.helloKey = "a key that is not the founder's"
+			c.helloKey = "a key that is not the owner's"
 		}
 	}
 	if note, ok := params["note"].(map[string]any); ok && c.srv.Note != nil && c.srv.Transport == "local" {

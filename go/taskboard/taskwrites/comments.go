@@ -19,7 +19,7 @@ import (
 )
 
 // CancelVerdict is what a request the founder cancels says it was closed under.
-const CancelVerdict = "withdrawn by the founder"
+const CancelVerdict = "withdrawn by the owner"
 
 // Teller is what follows a write once it has committed: the typed says and the deliveries after its commit
 // (the supervisor's telling layer). A nil Teller tells nothing.

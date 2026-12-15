@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/leases"
 )
@@ -163,7 +164,7 @@ func set(c *rpc.Conn, p map[string]any, book *Book) (any, error) {
 	r.Why, _ = p["why"].(string)
 	r.Why = strings.TrimSpace(r.Why)
 	if r.Why == "" && c.Caller.Kind == "agent" {
-		return nil, bad("why says what the run keeps from running at once, for the founder and the agents it makes wait", "why")
+		return nil, bad("why says what the run keeps from running at once, for the owner and the agents it makes wait", "why")
 	}
 	if v, ok := p["at_once"]; ok && v != nil {
 		n, ok := rpc.AsInt(v)
@@ -241,7 +242,7 @@ func theFounders(c *rpc.Conn, all []Run, ws int64, name string) error {
 	}
 	for _, o := range all {
 		if k, _, _ := actor.Parse(o.SetBy); o.Workspace == ws && o.Name == name && k == actor.Person {
-			return rpc.Refused("set by the founder; ask him on your task", "", "")
+			return rpc.Refused("set by "+addr.Ref(o.SetBy)+"; ask them on your task", "", "")
 		}
 	}
 	return nil

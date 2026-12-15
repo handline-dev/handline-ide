@@ -77,7 +77,7 @@ func TestTheFoundersOKTellsTheLanderTheChangeRead(t *testing.T) {
 	e.task(1)
 	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
 	e.commit(1)
-	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
 		t.Fatalf("%q", got)
 	}
 	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {

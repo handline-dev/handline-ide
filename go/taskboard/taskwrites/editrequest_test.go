@@ -34,11 +34,11 @@ func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 		params, want string
 		request      int
 	}{
-		{2, `"request":1,`, "serves the founder's request T1, not no founder request", 1},
-		{2, `"request":4,`, "already serves the founder's request T1", 1},
-		{2, `"no_request":true,`, "serves no founder request, not the founder's request T1", 0},
-		{2, `"no_request":true,`, "already serves no founder request", 0},
-		{2, `"request":5,`, "refused: T5 serves no founder request", 0},
+		{2, `"request":1,`, "serves the owner's request T1, not no owner request", 1},
+		{2, `"request":4,`, "already serves the owner's request T1", 1},
+		{2, `"no_request":true,`, "serves no owner request, not the owner's request T1", 0},
+		{2, `"no_request":true,`, "already serves no owner request", 0},
+		{2, `"request":5,`, "refused: T5 serves no owner request", 0},
 		{2, `"request":9,`, "refused: there is no T9", 0},
 		{2, `"request":1,"no_request":true,`, "bad_request: no_request and request together", 0},
 		{3, `"request":1,`, "only its opener, the task's person or an owner", 0},
@@ -58,7 +58,7 @@ func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 		r := call(t, srv, requestLine("task.new", id, fmt.Sprintf(`"owner":"worker","title":%q,"body":"b","no_parent":true,`, title), title))[0]
 		return fmt.Sprint(r["result"].(map[string]any)["said"])
 	}
-	if first := open(20, "first"); !strings.Contains(first, "it is a founder's request") || !strings.Contains(first, "--request T<n>|none") {
+	if first := open(20, "first"); !strings.Contains(first, "it is an owner's request") || !strings.Contains(first, "--request T<n>|none") {
 		t.Errorf("the first task after the message: %q", first)
 	}
 	if second := open(21, "second"); strings.Contains(second, "request") {

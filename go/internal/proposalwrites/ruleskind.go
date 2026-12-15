@@ -27,7 +27,7 @@ func ruleOf(key, text string) any {
 // draftRules is the rules proposal args ask for, or why there is none.
 func (e *Env) draftRules(by string, args map[string]any, why string) (*Prop, string, error) {
 	if why = strings.TrimSpace(why); why == "" {
-		return nil, "say why: the founder is being asked to decide, not to rubber-stamp", nil
+		return nil, "say why: the owner is being asked to decide, not to rubber-stamp", nil
 	}
 	ws, about := int64(team.MachineRules), team.MachineName
 	name := argStr(args, "name")

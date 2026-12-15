@@ -44,7 +44,7 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	e.draft(2)
 	e.edit("go/a.go", 0, 1, "daemon")
 	e.commit(2)
-	if got := e.handoff(2, e.lander, changed); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.handoff(2, e.lander, changed); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	if !e.review(2).Ready || summary(2) != want {
@@ -55,7 +55,7 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	}
 	e.edit("go/a.go", 1, 2, "more")
 	e.commit(2)
-	if got := e.handoff(2, e.lander, `"summary":"Cards lead with a line","before":"a note","why":"a cause","now":"a line",`); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.handoff(2, e.lander, `"summary":"Cards lead with a line","before":"a note","why":"a cause","now":"a line",`); !strings.Contains(got, "is Ready for human") {
 		t.Fatal(got)
 	}
 	if got := summary(2); got != [4]string{"Cards lead with a line", "a note", "a cause", "a line"} {
@@ -63,7 +63,7 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	}
 	e.edit("go/a.go", 2, 3, "again")
 	e.commit(2)
-	if got := e.handoff(2, e.lander, ""); !strings.Contains(got, "is Ready for the founder") || summary(2) != [4]string{} {
+	if got := e.handoff(2, e.lander, ""); !strings.Contains(got, "is Ready for human") || summary(2) != [4]string{} {
 		t.Fatalf("a replace with no summary keeps the old one: %q %v", got, summary(2))
 	}
 
@@ -136,7 +136,7 @@ func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 	e.edit("go/a.go", 2, 3, "draft")
 	e.commit(4)
 	got := e.handoff(4, e.lander, "")
-	for _, w := range []string{"summary_required", "--summary", "--before", "--why", "for a fix the cause found", "--now", "the founder, in their language"} {
+	for _, w := range []string{"summary_required", "--summary", "--before", "--why", "for a fix the cause found", "--now", "the owner, in their language"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("a finish with no summary under the rule: %q", got)
 		}
@@ -145,7 +145,7 @@ func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 		"(SELECT COUNT(*) FROM events WHERE kind IN ('task_ready', 'task_handoff') AND json_extract(payload, '$.task_id') = 4)"); n != 0 {
 		t.Errorf("the refusal wrote %d rows", n)
 	}
-	if got := e.handoff(4, e.lander, changed); !strings.Contains(got, "is Ready for the founder") {
+	if got := e.handoff(4, e.lander, changed); !strings.Contains(got, "is Ready for human") {
 		t.Errorf("with its summary: %q", got)
 	}
 	if r := e.review(4); !r.Ready || r.Summary != "Cards say what changed" {

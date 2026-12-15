@@ -11,7 +11,7 @@ import (
 // SaidStopText is the notice for an agent that wrote to the founder and stopped with tid in doing: a say is not a wait the board knows
 // about, the founder's turn on the task is.
 func SaidStopText(tid int64) string {
-	return fmt.Sprintf("You wrote to the founder and stopped with T%d in doing. If you cannot go on without their decision, put them on "+
+	return fmt.Sprintf("You wrote to the owner and stopped with T%d in doing. If you cannot go on without their decision, put them on "+
 		"the task: `hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`, and your next task starts. Otherwise go on.", tid, tid)
 }
 
@@ -54,7 +54,7 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 			continue
 		}
 		check(e.SystemSay(db.NoticeRequester, h.agent, SaidStopText(h.tid)))
-		e.log("  %s: wrote to the founder and stopped with T%d in doing - told", h.agent, h.tid)
+		e.log("  %s: wrote to the owner and stopped with T%d in doing - told", h.agent, h.tid)
 	}
 	return nil
 }

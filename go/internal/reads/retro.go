@@ -126,7 +126,7 @@ func (e *Env) retroAt(tid, now int64) (any, error) {
 		return nil, noTask(tid)
 	}
 	if !actor.IsPerson(t.AnswersTo()) {
-		return nil, badParam(fmt.Sprintf("T%d does not answer to the founder", tid), "task")
+		return nil, badParam(fmt.Sprintf("T%d does not answer to the owner", tid), "task")
 	}
 	subtree, err := query(e.DB, "WITH RECURSIVE sub(id) AS (SELECT ? UNION SELECT t.id FROM tasks t JOIN sub ON t.parent_task = sub.id) "+
 		"SELECT t.id, COALESCE(t.done_at, t.discarded_at, t.closed_at) AS ended FROM tasks t JOIN sub ON t.id = sub.id ORDER BY t.id", tid)
