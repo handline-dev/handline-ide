@@ -2,7 +2,7 @@ package daemon
 
 // A cluster update: an Update pressed anywhere takes every machine to the cluster's newest version, the master first and the others
 // after it. The master keeps it in meta, so it outlives the master's own restart, until each machine online at the press runs that
-// version, or fails the ones that do not within the wait.
+// version or cannot take it, or fails the ones that do not within the wait.
 
 import (
 	"context"
@@ -205,23 +205,47 @@ func (d *Daemon) nodeIDs() []string {
 	return out
 }
 
-// machineUpdating is whether node has yet to get to to: the master until it runs it or a newer one; another machine until the master
-// does, until it is heard since this master started, and while the master's build or release is one it has yet to take.
-func (d *Daemon) machineUpdating(node, to string) bool {
-	if nodes.Newer(to, d.nodes.Version) {
-		return true
+// place is where a machine is in a cluster update.
+type place int
+
+const (
+	onItsWay place = iota
+	gotThere
+	cannotGet // it cannot take the version at all
+)
+
+// placeOf is where node is in u, and why one that cannot get there cannot. The master is on its way until it runs the version or a newer one; another
+// machine until the master does, it is heard since this master started, and it runs the master's build and release, or
+// its Mac app is past the version, which no update takes back.
+func (d *Daemon) placeOf(node string, u *clusterUpdate) (place, string) {
+	if nodes.Newer(u.To, d.nodes.Version) {
+		return onItsWay, ""
 	}
 	if node == d.nodes.Self {
-		return false
+		return gotThere, ""
 	}
-	b, _, ok := d.nodes.Heard(node)
-	return !ok || d.nodes.UpdateTo(b) != ""
+	b, _, _ := d.nodes.Heard(node)
+	if b.Version == "" { // not heard, or it has only said hello
+		return onItsWay, ""
+	}
+	if d.nodes.UpdateTo(b) == "" && (b.Version == d.nodes.Version || b.App != nil && nodes.Newer(b.App.Version, u.To)) {
+		return gotThere, ""
+	}
+	// One that told a download has an app bringing the version, also while that app is gone to install it.
+	if why := d.nodes.CannotTake(b); why != "" && u.Shares[node] == 0 {
+		return cannotGet, why
+	}
+	return onItsWay, ""
 }
 
 // nodeUpdating is whether node is one a cluster update under way waits for.
 func (d *Daemon) nodeUpdating(node string) bool {
 	u := d.clusterUpdate()
-	return u != nil && u.Ended == 0 && slices.Contains(u.Machines, node) && d.machineUpdating(node, u.To)
+	if u == nil || u.Ended != 0 || !slices.Contains(u.Machines, node) {
+		return false
+	}
+	at, _ := d.placeOf(node, u)
+	return at == onItsWay
 }
 
 // noteShares raises the shares of the cluster update under way to what each machine it waits for tells now, and marks each one on its
@@ -231,11 +255,11 @@ func (d *Daemon) noteShares() (*clusterUpdate, bool) {
 	if u == nil || u.Ended != 0 {
 		return u, false
 	}
-	arrived := map[string]bool{}
+	there := map[string]bool{}
 	told := map[string]int{}
 	for _, n := range u.Machines {
-		if !d.machineUpdating(n, u.To) {
-			arrived[n] = true
+		if at, _ := d.placeOf(n, u); at == gotThere {
+			there[n] = true
 		} else if b, _, ok := d.nodes.Heard(n); ok && downloaded(b) != nil {
 			told[n] = *downloaded(b)
 		}
@@ -249,7 +273,7 @@ func (d *Daemon) noteShares() (*clusterUpdate, bool) {
 	v.Shares, v.Arrived = maps.Clone(v.Shares), slices.Clone(v.Arrived)
 	moved := false
 	for _, n := range v.Machines {
-		if arrived[n] && !slices.Contains(v.Arrived, n) {
+		if there[n] && !slices.Contains(v.Arrived, n) {
 			v.Arrived, moved = append(v.Arrived, n), true
 		}
 		if p, ok := told[n]; ok && p > v.Shares[n] {
@@ -329,8 +353,8 @@ func (d *Daemon) clusterUpdateLoop() {
 	}
 }
 
-// stepUpdate ends a cluster update every machine got through, gives up one past its wait naming the machines that did not, and tells
-// node.status of each change; with none under way, the master starts its own Auto update.
+// stepUpdate ends a cluster update once no machine is on its way, or past its wait, naming the machines that did not get there, and
+// tells node.status of each change; with none under way, the master starts its own Auto update.
 func (d *Daemon) stepUpdate(now time.Time) {
 	u, moved := d.noteShares()
 	if moved {
@@ -341,11 +365,15 @@ func (d *Daemon) stepUpdate(now time.Time) {
 		return
 	}
 	var pending []string
-	names := map[string]string{}
+	var failed []failedMachine
 	for _, n := range u.Machines {
-		if d.machineUpdating(n, u.To) {
+		switch at, why := d.placeOf(n, u); at {
+		case onItsWay:
 			pending = append(pending, n)
-			names[n] = d.nodes.NodeName(n)
+			failed = append(failed, failedMachine{Node: n, Name: d.nodes.NodeName(n),
+				Reason: fmt.Sprintf("it did not get to %s in %d minutes", u.To, int(clusterUpdateWait.Minutes()))})
+		case cannotGet:
+			failed = append(failed, failedMachine{Node: n, Name: d.nodes.NodeName(n), Reason: why})
 		}
 	}
 	d.upd.mu.Lock()
@@ -355,18 +383,16 @@ func (d *Daemon) stepUpdate(now time.Time) {
 	}
 	told := strings.Join(pending, ",")
 	switch {
-	case len(pending) == 0:
+	case len(failed) == 0:
 		d.keepUpdate(nil)
 		d.cfg.Log("update: every machine runs %s", u.To)
-	case now.Sub(time.Unix(u.Started, 0)) >= clusterUpdateWait:
+	case len(pending) == 0, now.Sub(time.Unix(u.Started, 0)) >= clusterUpdateWait:
 		u = new(*d.upd.cur) // with the shares told since
-		u.Ended = now.Unix()
-		for _, n := range pending {
-			u.Failed = append(u.Failed, failedMachine{Node: n, Name: names[n],
-				Reason: fmt.Sprintf("it did not get to %s in %d minutes", u.To, int(clusterUpdateWait.Minutes()))})
-		}
+		u.Ended, u.Failed = now.Unix(), failed
 		d.keepUpdate(u)
-		d.cfg.Log("update: %s gave up on %s", u.To, told)
+		for _, f := range failed {
+			d.cfg.Log("update: %s did not get to %s: %s", f.Node, u.To, f.Reason)
+		}
 	case told == d.upd.pending:
 		d.upd.mu.Unlock()
 		return

@@ -239,7 +239,7 @@
      },
      "updating": {
       "type": "boolean",
-      "description": "A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release."
+      "description": "A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release; not one that cannot take them."
      },
      "update_pct": {
       "oneOf": [
@@ -1539,17 +1539,17 @@
           },
           "ended": {
            "type": "boolean",
-           "description": "It gave up: failed names the machines that did not get there. An update every machine got through is gone."
+           "description": "It ended without every machine: failed names the ones that did not get there and why. An update every machine got through is gone."
           },
           "done": {
            "type": "integer",
            "minimum": 0,
-           "description": "How many of the machines it waits for got to it."
+           "description": "How many of its machines got to it."
           },
           "total": {
            "type": "integer",
            "minimum": 1,
-           "description": "The machines it waits for: the master and each one online at the press."
+           "description": "Its machines: the master and each one online at the press."
           },
           "pct": {
            "type": "integer",
@@ -1596,7 +1596,7 @@
          "type": "null"
         }
        ],
-       "description": "The cluster update an Update started (device.update, devices.update_all, from any machine): kept by the master, through its own restart, until every machine online at the press runs to, or for 15 minutes, when the ones that did not are failed; the last that gave up stays until the next press. null for none. nodes.changed is told at each change."
+       "description": "The cluster update an Update started (device.update, devices.update_all, from any machine): kept by the master, through its own restart, until every machine online at the press runs to. It ends with the ones that did not as failed: one that cannot take the build once the others are there, any other after 15 minutes; the last that gave up stays until the next press. null for none. nodes.changed is told at each change."
       }
      },
      "required": [

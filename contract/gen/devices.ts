@@ -66,7 +66,7 @@ export type Node = {
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
   cpu_limit_pct?: (25 | 50 | 75) | null;
-  /** A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release. */
+  /** A cluster update under way (update) waits for this machine: the master until it runs its version, another machine until the master does and it takes the master's build and release; not one that cannot take them. */
   updating?: boolean;
   /** While a cluster update waits for this machine (updating): how much of its update download is done, in percent, as its Mac app tells it (the master's own through app.state, a lent machine's through its heartbeat). It stays 100 once downloaded, through the install and restart, until the machine runs the new version. null when not updating, or when its app told no download (no Mac app, or not started yet). */
   update_pct?: number | null;
@@ -262,16 +262,16 @@ export interface DevicesMethods {
     cluster: Cluster;
     /** The newest Handline release in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and on Auto (node_build_auto) the master's app installs it by itself once no window is open there. */
     newest: string;
-    /** The cluster update an Update started (device.update, devices.update_all, from any machine): kept by the master, through its own restart, until every machine online at the press runs to, or for 15 minutes, when the ones that did not are failed; the last that gave up stays until the next press. null for none. nodes.changed is told at each change. */
+    /** The cluster update an Update started (device.update, devices.update_all, from any machine): kept by the master, through its own restart, until every machine online at the press runs to. It ends with the ones that did not as failed: one that cannot take the build once the others are there, any other after 15 minutes; the last that gave up stays until the next press. null for none. nodes.changed is told at each change. */
     update: {
       /** The release it takes every machine to: the cluster's newest at the press. */
       to: string;
       started: string;
-      /** It gave up: failed names the machines that did not get there. An update every machine got through is gone. */
+      /** It ended without every machine: failed names the ones that did not get there and why. An update every machine got through is gone. */
       ended: boolean;
-      /** How many of the machines it waits for got to it. */
+      /** How many of its machines got to it. */
       done: number;
-      /** The machines it waits for: the master and each one online at the press. */
+      /** Its machines: the master and each one online at the press. */
       total: number;
       /** How far it is, 0 to 100: each machine that got to it counts whole, each other by the most of its update download it told since the press. It never goes back: not when an app quits to install, a heartbeat tells none, or the master starts again. */
       pct: number;
