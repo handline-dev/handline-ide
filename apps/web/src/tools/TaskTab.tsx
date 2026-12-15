@@ -151,6 +151,8 @@ export function TaskTab({
     />
   );
   // The state said once, in the title's first line: its mark and its word on its colour; the title wraps after it.
+  // A verdict takes the line above the title, so the title keeps the full width.
+  const stack = Boolean(back) || Boolean(t.review);
   const stateMark = (
     <span className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium ${s.tone}`}>
       <s.icon size={12} strokeWidth={3} />
@@ -165,24 +167,24 @@ export function TaskTab({
           {/* Narrow (a way back, or a pane under 40rem): the state, back and buttons share one line and the title has the next to itself, two lines at most. */}
           <div className="@container shrink-0">
             <Page
-              className={`flex gap-3 pt-4 pb-2 text-base text-fg ${back ? 'flex-wrap items-center' : 'flex-wrap items-center @[40rem]:flex-nowrap @[40rem]:items-start'}`}
+              className={`flex gap-3 pt-4 pb-2 text-base text-fg ${stack ? 'flex-wrap items-center' : 'flex-wrap items-center @[40rem]:flex-nowrap @[40rem]:items-start'}`}
             >
-              <span className={`-ml-2 flex items-center gap-1 ${back ? '' : '@[40rem]:hidden'}`}>
+              <span className={`-ml-2 flex items-center gap-1 ${stack ? '' : '@[40rem]:hidden'}`}>
                 {back}
                 {stateMark}
               </span>
               <h1
                 title={t.title}
-                className={`min-w-0 text-lg font-semibold ${back ? 'order-last line-clamp-2 basis-full' : 'order-last line-clamp-2 basis-full @[40rem]:order-none @[40rem]:line-clamp-none @[40rem]:flex-1 @[40rem]:basis-auto'}`}
+                className={`min-w-0 text-lg font-semibold ${back ? 'order-last line-clamp-2 basis-full' : stack ? 'order-last line-clamp-2 basis-full @[40rem]:line-clamp-none' : 'order-last line-clamp-2 basis-full @[40rem]:order-none @[40rem]:line-clamp-none @[40rem]:flex-1 @[40rem]:basis-auto'}`}
               >
-                {!back && <span className="hidden @[40rem]:inline">{stateMark}</span>}
+                {!stack && <span className="hidden @[40rem]:inline">{stateMark}</span>}
                 <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
                 <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
               </h1>
-              <span className={`flex-1 ${back ? '' : '@[40rem]:hidden'}`} />
+              <span className={`flex-1 ${stack ? '' : '@[40rem]:hidden'}`} />
               {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
               {/* In the title line, so the answer is in view however long the result is. */}
-              {t.review && <Verdict t={t} bare />}
+              {t.review && <Verdict t={t} bare oneLine />}
               <Verbs id={t.id} open={open} state={t.state} />
             </Page>
           </div>

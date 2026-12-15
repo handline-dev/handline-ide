@@ -57,12 +57,14 @@ export function Verdict({
   bare,
   onSendBack,
   approveLook = 'primary',
+  oneLine,
 }: {
   t: TaskDetail;
   /** No "Finish this task?": the card it ends asks it. */ bare?: boolean;
   onSendBack?: () => void;
   /** 'secondary' where another Approve on the page is the blue one. */
   approveLook?: 'primary' | 'secondary';
+  /** Beside a title: never wraps, the title does. */ oneLine?: boolean;
 }) {
   const me = useMe();
   const owner = useHello()?.role !== 'member';
@@ -109,7 +111,9 @@ export function Verdict({
   // In a title line, small, so the title keeps its room.
   const size = bare ? 'sm' : 'md';
   return (
-    <span className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted">
+    <span
+      className={`flex ${oneLine ? 'shrink-0 flex-nowrap whitespace-nowrap' : 'flex-wrap'} items-center justify-end gap-2 text-sm text-muted`}
+    >
       {!bare && <span className="mr-1">Finish this task?</span>}
       {n > 0 && (
         <Button size={size} icon={<Undo2 />} onClick={redo}>
@@ -129,7 +133,7 @@ export function Verdict({
 function Given({ ok, at }: { ok: boolean; at: string }) {
   const Icon = ok ? Check : Undo2;
   return (
-    <span className="flex min-h-7 items-center justify-end gap-1 text-xs text-muted">
+    <span className="flex min-h-7 shrink-0 items-center justify-end gap-1 text-xs whitespace-nowrap text-muted">
       <Icon size={12} />
       {ok ? 'Approved' : 'Sent back'} ·{' '}
       <time dateTime={at} title={clock(at)}>
