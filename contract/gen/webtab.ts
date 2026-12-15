@@ -23,6 +23,8 @@ export interface WebtabMethods {
   "webtab.drop": { params: {
   /** The web tab's id in the app's layout. */
   tab: string;
+  /** True: the person closed the tab. The agent that used it is refused, gate web_tab_closed, in a webtab.open that readies that tab for its url and in webtab.mine, until it asks to open, take or let go of one, a person moves its page (webtab.here) or its session ends. Absent or false: the tab went another way, and that gate is not set off. */
+  closed?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "webtab.serve": { params: {
