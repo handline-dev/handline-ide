@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team"
@@ -40,6 +41,9 @@ func (l Logins) Start(node, account, vendor string) (weblogin.Login, error) {
 		if folder == "" {
 			return weblogin.Login{}, &weblogin.Refusal{Reason: "there is no account " + account}
 		}
+	}
+	if err := l.R.logOutFirst(node, folder); err != nil {
+		return weblogin.Login{}, &weblogin.Refusal{Reason: name + " still holds the login of a removed account there: " + err.Error()}
 	}
 	key := node + "/" + folder
 	l.R.mu.Lock()
@@ -92,7 +96,7 @@ func (l Logins) LogOut(acct string) error {
 	for node, folders := range there {
 		name := l.R.nodeName(node)
 		for _, folder := range folders {
-			if _, err := l.R.Call(node, "runner.login.logout", map[string]any{"account": folder}); err != nil {
+			if err := l.R.logOutFolder(node, folder); err != nil {
 				errs = append(errs, fmt.Errorf("%s did not log %s out: %w", name, acct, loginErr(name, err)))
 			}
 		}
@@ -109,25 +113,10 @@ func (r *Registry) logOutPlan(acct string) (map[string][]string, []error) {
 	there := map[string][]string{}
 	var errs []error
 	for _, node := range cluster {
-		own, err := team.LoginFolder(r.DB, node, acct)
+		folders, heard, err := r.foldersOf(node, acct)
 		if err != nil {
 			return nil, []error{err}
 		}
-		began := own != "" // kept on the board, so also a login begun before this master started
-		own = cmp.Or(own, acct)
-		r.mu.Lock()
-		h := r.beats[node]
-		heard := h.accounts != nil // a hello alone, before its first heartbeat, names none
-		var folders []string
-		for folder, board := range h.accounts {
-			if board == acct {
-				folders = append(folders, folder)
-			}
-		}
-		if (began || r.logins[node+"/"+own]) && !slices.Contains(folders, own) { // a login begun there holds a folder no heartbeat names (not ended)
-			folders = append(folders, own)
-		}
-		r.mu.Unlock()
 		switch name := r.nodeName(node); {
 		case !heard:
 			errs = append(errs, fmt.Errorf("%s has not been heard from since Handline started here, so %s may be logged in there", name, acct))
@@ -135,11 +124,144 @@ func (r *Registry) logOutPlan(acct string) (map[string][]string, []error) {
 		case !r.State(node).Up:
 			errs = append(errs, fmt.Errorf("%s is offline, so %s is still logged in there", name, acct))
 		default:
-			slices.Sort(folders)
 			there[node] = folders
 		}
 	}
 	return there, errs
+}
+
+// foldersOf is the folders of acct on node, as its newest heartbeat and the logins begun there tell; heard false when no heartbeat came
+// since this master started, and folders may then lack one.
+func (r *Registry) foldersOf(node, acct string) (folders []string, heard bool, err error) {
+	own, err := team.LoginFolder(r.DB, node, acct)
+	if err != nil {
+		return nil, false, err
+	}
+	began := own != "" // kept on the board, so also a login begun before this master started
+	own = cmp.Or(own, acct)
+	keys := r.accountKeys()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h := r.beats[node]
+	live := h.live(keys)
+	for folder, board := range live {
+		if board == acct {
+			folders = append(folders, folder)
+		}
+	}
+	// A login begun there holds a folder no heartbeat names (not ended); one that ended as another account's email is that account's.
+	if (began || r.logins[node+"/"+own]) && live[own] == "" {
+		folders = append(folders, own)
+	}
+	slices.Sort(folders)
+	return folders, h.accounts != nil, nil // a hello alone, before its first heartbeat, names none
+}
+
+// Of is, by runner of the cluster, the folders acct may be logged in to there, for its removal to leave for LogOutLeft. A runner not
+// heard from since this master started may hold it in the folder a login from here makes, the account's own name.
+func (l Logins) Of(acct string) (map[string][]string, error) {
+	cluster, err := team.MachinesInCluster(l.R.DB, l.R.Self)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, node := range cluster {
+		folders, heard, err := l.R.foldersOf(node, acct)
+		if err != nil {
+			return nil, err
+		}
+		if !heard && len(folders) == 0 {
+			folders = []string{acct}
+		}
+		if len(folders) > 0 {
+			out[node] = folders
+		}
+	}
+	return out, nil
+}
+
+// LogoutAgain is how long a login a removed account left on a runner that did not log it out waits for the next try.
+const LogoutAgain = 10 * time.Minute
+
+// When logOutLeft tries a runner it tried within LogoutAgain: a removal does, a heartbeat does not.
+const (
+	tryLogoutNow = true
+	retryLogout  = false
+)
+
+// LogOutLeft logs the logins removed accounts left out of the runners up now, in the background. One offline does it at the first
+// heartbeat once it is back.
+func (l Logins) LogOutLeft() {
+	for _, node := range l.R.Linked() {
+		l.R.mu.Lock()
+		heard := l.R.beats[node].accounts != nil // its first heartbeat says whose its folders are
+		l.R.mu.Unlock()
+		if heard {
+			l.R.logOutLeft(node, tryLogoutNow)
+		}
+	}
+}
+
+// logOutLeft logs the logins removed accounts left on node (team.LogoutsLeft) out there, in the background. One not logged out stays
+// left, for a heartbeat to try again.
+func (r *Registry) logOutLeft(node string, now bool) {
+	folders, err := team.LogoutsLeft(r.DB, node)
+	if err != nil {
+		r.log("nodes: %s: the logins left there cannot be read: %v", node, err)
+	}
+	if len(folders) == 0 {
+		return
+	}
+	at := r.Now()
+	r.mu.Lock()
+	last, tried := r.leftAt[node]
+	wait := !now && tried && at.Sub(last) < LogoutAgain
+	if !wait {
+		r.leftAt[node] = at
+	}
+	r.mu.Unlock()
+	if wait {
+		return
+	}
+	go func() {
+		for _, folder := range folders {
+			if err := r.logOutFirst(node, folder); err != nil {
+				r.log("nodes: %s: the login a removed account left in %s is still there: %v", node, folder, err)
+			}
+		}
+	}()
+}
+
+// logOutFirst logs folder out on node when a removed account left its login there, and returns once it is.
+func (r *Registry) logOutFirst(node, folder string) error {
+	if left, err := team.LogoutsLeft(r.DB, node); err != nil || !slices.Contains(left, folder) {
+		return err
+	}
+	r.leftMu.Lock()
+	defer r.leftMu.Unlock()
+	if left, err := team.LogoutsLeft(r.DB, node); err != nil || !slices.Contains(left, folder) { // another call did it meanwhile
+		return err
+	}
+	if err := r.logOutFolder(node, folder); err != nil {
+		return loginErr(r.nodeName(node), err)
+	}
+	leave, err := r.enter()
+	if err != nil {
+		return err
+	}
+	defer leave()
+	return team.LoggedOutThere(r.DB, node, folder)
+}
+
+// logOutFolder has node log account folder out with the vendor's own logout and delete it (runner.login.logout).
+func (r *Registry) logOutFolder(node, folder string) error {
+	if _, err := r.Call(node, "runner.login.logout", map[string]any{"account": folder}); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	delete(r.logins, node+"/"+folder)
+	r.mu.Unlock()
+	return nil
 }
 
 // loginErr is a runner's answer to a login call as weblogin takes it: its refusal as a plain reason, a login it does not know as

@@ -106,6 +106,8 @@ type Registry struct {
 	handed  map[string][]chan struct{} // by node, the Updates waiting for a heartbeat answer to hand them over
 	updMu   sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started time.Time
+	leftMu  sync.Mutex                       // one login left by a removed account is logged out at a time; taken before mu
+	leftAt  map[string]time.Time             // by node, when the logins left there were last tried (logOutLeft)
 	logins  map[string]bool                  // node + "/" + account folder, for each login Logins.Start began on a runner since this master started
 	lost    map[string]time.Time             // by node, when its link last ended
 	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
@@ -135,7 +137,7 @@ func (r *Registry) Now() time.Time {
 
 func New(db *sql.DB, home string) *Registry {
 	return &Registry{DB: db, Home: home, links: map[string]*rpc.Conn{}, homes: map[*rpc.Conn]string{}, shared: map[*rpc.Conn]bool{}, sending: map[string]*sync.Mutex{}, streams: map[string]*stream{},
-		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, lost: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now(), logins: map[string]bool{}}
+		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, lost: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now(), logins: map[string]bool{}, leftAt: map[string]time.Time{}}
 }
 
 // Link keeps c as node's link, in place of any before it, until c ends, which ends every stream on it.

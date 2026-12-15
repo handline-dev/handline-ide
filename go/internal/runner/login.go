@@ -17,7 +17,7 @@ var loginCalls = map[string]bool{"runner.login.start": true, "runner.login.code"
 	"runner.login.state": true, "runner.login.logout": true}
 
 // login serves a login call: the master's account.login, account.login_code and account.login_cancel for this machine, its asks of how
-// a login is, and the logout of an account whose person it removed. The code is handed to the login and nowhere else.
+// a login is, and the logout of an account removed there, or whose person was. The code is handed to the login and nowhere else.
 func (r *Runner) login(method string, p map[string]any) (any, error) {
 	str := func(k string) string { s, _ := p[k].(string); return s }
 	if method == "runner.login.logout" {
@@ -84,9 +84,7 @@ func (r *Runner) startLogin(m *weblogin.Manager, account string, f loginFor) (an
 	}
 	// The master starts one only when it has none for the account: one still running here is a login it lost (it restarted, or the
 	// answer to its start never came), which would refuse this one until it timed out.
-	if old := m.Of(account); old != nil && (old.State == weblogin.Waiting || old.State == weblogin.CodeSent) {
-		_ = m.Cancel(old.ID)
-	}
+	cancelRunning(m, account)
 	l, err := m.StartIn(account, vendor, dir)
 	if err != nil {
 		return loginAnswer(err)
@@ -98,11 +96,21 @@ func (r *Runner) startLogin(m *weblogin.Manager, account string, f loginFor) (an
 	return out, nil
 }
 
+// cancelRunning cancels account's login here when one still runs.
+func cancelRunning(m *weblogin.Manager, account string) {
+	if old := m.Of(account); old != nil && (old.State == weblogin.Waiting || old.State == weblogin.CodeSent) {
+		_ = m.Cancel(old.ID)
+	}
+}
+
 // logout logs out the account folder a login the master started made here, with the vendor's own logout, and deletes it; the heartbeat
 // it sends at once tells the master it is gone. A folder no login of the master's made is this machine's own, and left.
 func (r *Runner) logout(folder string) (any, error) {
 	if folder == "" || strings.Contains(folder, "/") || strings.HasPrefix(folder, ".") {
 		return nil, rpc.BadRequestError("account is a name", "account", rpc.InvalidParams)
+	}
+	if m := r.logins(); m != nil {
+		cancelRunning(m, folder) // it would log in again in the folder deleted
 	}
 	run := r.runLogout
 	if run == nil {

@@ -21,6 +21,25 @@ func AccountsOf(q db.Q, person string) (map[string]bool, error) {
 	return accountNames(q, "SELECT name FROM accounts WHERE owner = ?", person)
 }
 
+// AccountKeys is the key of each account, by name.
+func AccountKeys(q db.Q) (map[string]string, error) {
+	rows, err := q.Query("SELECT name, id FROM accounts")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var name string
+		var id int64
+		if err := rows.Scan(&name, &id); err != nil {
+			return nil, err
+		}
+		out[name] = actor.Key(actor.Account, id)
+	}
+	return out, rows.Err()
+}
+
 func accountNames(q db.Q, query string, args ...any) (map[string]bool, error) {
 	rows, err := q.Query(query, args...)
 	if err != nil {

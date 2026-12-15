@@ -2,6 +2,7 @@ package team
 
 import (
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -49,6 +50,28 @@ func AccountOfLoginFolder(q db.Q, node, folder string) (string, error) {
 		return "", err
 	}
 	return folder[:i], nil
+}
+
+// leftMark, with a node id, "/" and an account folder's name after it, is the cursor of a login a removed account left on that machine.
+const leftMark = "runner_logout:"
+
+// LogoutsLeft is the account folders on node whose login an account removed left there, to be logged out.
+func LogoutsLeft(q db.Q, node string) ([]string, error) {
+	marks, err := db.CursorsWithPrefix(q, leftMark+node+"/")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for mark := range marks {
+		out = append(out, strings.TrimPrefix(mark, leftMark+node+"/"))
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// LoggedOutThere takes folder on node out of LogoutsLeft.
+func LoggedOutThere(q db.Q, node, folder string) error {
+	return db.ClearCursor(q, leftMark+node+"/"+folder)
 }
 
 // HasCredential is whether the account's folder holds a credential, from its file alone: no CLI is run, so a caller may ask often. False

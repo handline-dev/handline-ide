@@ -292,7 +292,8 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
 	if d.nodes != nil {
 		env.Machine = d.nodes.Project
-		env.LogOutElsewhere = nodes.Logins{R: d.nodes}.LogOut
+		logins := nodes.Logins{R: d.nodes}
+		env.LogOutElsewhere, env.LoginsElsewhere, env.LogOutLeft = logins.LogOut, logins.Of, logins.LogOutLeft
 	}
 	return env
 }
