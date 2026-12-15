@@ -12,7 +12,7 @@ import (
 const unreadSQL = "SELECT m.id, m.task_id, m.author, m.body, m.created_at FROM task_comments m " +
 	"LEFT JOIN cursors c ON c.name = ?3 || m.task_id WHERE m.author != ?2 AND m.id > MAX(?1, COALESCE(c.row_id, 0)) "
 
-type unread struct{ n, first, last int64 }
+type unread struct{ n, first int64 }
 
 func (e *Env) seenFloor() int64 {
 	v, ok := queryMeta(e, db.SeenFloorMeta)
@@ -51,7 +51,6 @@ func (e *Env) unreadBy(where string, args ...any) (map[int64]unread, error) {
 			u.first = r.i("id")
 		}
 		u.n++
-		u.last = max(u.last, r.i("created_at"))
 		out[r.i("task_id")] = u
 	}
 	return out, nil

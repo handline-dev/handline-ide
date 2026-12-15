@@ -86,7 +86,7 @@
      },
      "acting": {
       "type": "string",
-      "description": "Who acts on the task now: the key of the agent or person of its top turn, else its owner (to). Every rule that asks who works the task now (delivery, the doing slot, the time box and whom it tells, my_turn, requests.pending, the board's holder, whom a comment tells) reads this. Absent from a daemon that does not send it."
+      "description": "Who acts on the task now: the key of the agent or person of its top turn, else its owner (to). Every rule that asks who works the task now (delivery, the doing slot, the time box and whom it tells, my_turn, requests.view, the board's holder, whom a comment tells) reads this. Absent from a daemon that does not send it."
      },
      "turns": {
       "type": "array",
@@ -2252,18 +2252,16 @@
        "allow",
        "decide",
        "ask",
-       "warning",
-       "comment",
-       "note"
+       "warning"
       ],
-      "description": "The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), warning (the daemon needs the founder to act: see warning), or comment (unread comments only). note: an `@human` comment the founder has not read, on a task no other row stands for (news, no turn): source comment, id the comment, ask its first line, agent its author; it leaves when the founder reads the task (task.seen)."
+      "description": "The strongest item the row holds: allow (a permission request), decide (a decision, or a turn on the task), ask (a question to the founder), or warning (the daemon needs the founder to act: see warning)."
      },
      "items": {
       "type": "array",
       "items": {
        "type": "integer"
       },
-      "description": "The inbox ids of the answer-needed items; empty for a comment row."
+      "description": "The inbox ids of the answer-needed items."
      },
      "unread": {
       "type": "integer",
@@ -2282,7 +2280,7 @@
      },
      "last_at": {
       "$ref": "#/components/schemas/Timestamp",
-      "description": "When the row's newest item began to wait on the founder (for a comment row, its newest unread comment): the row's age and its place, newest first."
+      "description": "When the row's newest item began to wait on the founder: the row's age and its place, newest first."
      },
      "source": {
       "type": "string",
@@ -2651,7 +2649,7 @@
       ]
      }
     ],
-    "description": "A row of requests.view: a requests.pending row with what its line, menu and Run draw."
+    "description": "A row of requests.view: a PendingRequest with what its line, menu and Run draw."
    },
    "RequestsDecision": {
     "type": "object",
@@ -2765,7 +2763,7 @@
     "properties": {
      "id": {
       "type": "string",
-      "description": "The warning's id as requests.pending gave it."
+      "description": "The warning's id as requests.view gave it."
      },
      "title": {
       "type": "string",
@@ -2798,14 +2796,14 @@
       "items": {
        "$ref": "#/components/schemas/RequestsViewRow"
       },
-      "description": "What waits on the founder, in display order: requests.pending answer without its notes and its alerts, newest first by last_at."
+      "description": "What waits on the founder, newest first by last_at: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), and an item with no task (a permission request, a proposal) as its own row. A row leaves when it is resolved (answered, passed, delivered, its time gone) or put off (NavPrefs.later), never by being read."
      },
      "alerts": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RequestsViewRow"
       },
-      "description": "The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
+      "description": "The rows about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
      },
      "later": {
       "type": "array",
@@ -2838,29 +2836,6 @@
      "counts"
     ],
     "description": "What requests.view answers at decided_limit 10."
-   },
-   "RequestsPending": {
-    "type": "object",
-    "properties": {
-     "answer": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/PendingRequest"
-      },
-      "description": "The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn."
-     },
-     "comments": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/PendingRequest"
-      },
-      "description": "Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row."
-     }
-    },
-    "required": [
-     "answer",
-     "comments"
-    ]
    },
    "RequestsCounts": {
     "type": "object",
@@ -4653,34 +4628,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "What it moves: the founder's read marker for the task (a named cursor, task_seen:<person>:<task>), which only goes forward. Task.unread and Task.first_unread count the comments above it, and requests.pending drops a task whose comments are all read. It never reads away something that is waiting for an answer (a question to the founder, a decision, a permission request): those end only by answering. A task with no marker counts from a floor set once when the daemon first ran this version, so comments from before it do not show as new. On a task that has ended it also marks the result seen, so it is no longer new in requests.view, whatever upto says; a task reopened and ended again is unseen again. A client calls it when the task page opens, and again when a new comment arrives while the page is open and in view. It sends the tasks feed event, so every device updates."
-  },
-  {
-   "name": "requests.pending",
-   "summary": "What waits on the founder to act, in one read.",
-   "paramStructure": "by-name",
-   "params": [],
-   "result": {
-    "name": "result",
-    "schema": {
-     "allOf": [
-      {
-       "$ref": "#/components/schemas/RequestsPending"
-      },
-      {
-       "$ref": "#/components/schemas/ReadCursor"
-      }
-     ]
-    }
-   },
-   "x-role": "member",
-   "x-write": false,
-   "x-app-cache": {
-    "resource": "requests-pending",
-    "feed": "for_you"
-   },
-   "x-since": 1,
-   "description": "Agents' chat replies and the task board's notices are in neither list. A task the founder has read (task.seen) leaves comments on the next read and stays in answer. A for_you event comes with every change of answer, not of comments."
+   "description": "What it moves: the founder's read marker for the task (a named cursor, task_seen:<person>:<task>), which only goes forward. Task.unread and Task.first_unread count the comments above it. It never reads away something that is waiting for an answer (a question to the founder, a decision, a permission request): those end only by answering. A task with no marker counts from a floor set once when the daemon first ran this version, so comments from before it do not show as new. On a task that has ended it also marks the result seen, so it is no longer new in requests.view, whatever upto says; a task reopened and ended again is unseen again. A client calls it when the task page opens, and again when a new comment arrives while the page is open and in view. It sends the tasks feed event, so every device updates."
   },
   {
    "name": "requests.view",
@@ -4723,8 +4671,8 @@
   },
   {
    "name": "task.comment.add",
-   "summary": "Add a comment; anyone may. It is told only to an agent that has to act on it: one that names agents as @name is told to those only; one that names no one is told to the task's assignee (its holder) and, when the founder wrote it on a task no agent holds, who the task answers to (its reporter, else its opener); with now every one of those readers, mid-turn too. The founder's comment that gives their turn back, or asks on a task Ready for them, reaches the agent below their turn unless it names only other agents. It is never told to its writer. task.comment.recipients says who will be told before posting. The founder is told by one inbox line per request (a task made from their message, task.request) while it stays unread, counting the agents' new comments. A reader at its prompt is told at once and a reader mid-turn at the end of its turn. comment.edit and comment.delete are told the same way. A temp at work on the task writes no comment: its words go to the agent it stands in for (with turn, as that agent's turn) and the result carries no comment. A comment asks the founder nothing unless it carries turn human: that is their turn on the task. One whose first word is `@human` is news for them: it moves no turn, and requests.pending lists it as a note until they read the task. An agent's comment that names a task (T<n>) that does not exist is refused, the refusal giving the newest task number.",
-   "description": "An ask an agent's `@human` comment opened before comments stopped asking (InboxItem kind ask, `task` and `comment` set) stays open until (1) the founder adds any comment to that task, (2) the founder marks it read (inbox.mark_read naming its id), (3) its comment is deleted or edited so it no longer names `@human`, or (4) the task is done or discarded. An edit that keeps `@human` first keeps that ask and updates its body. While human is the top turn (Task.acting), the founder's comment passes that turn, the comment its note (task.turn.pop), except one that names only other agents (it asks them and the turn stays), and except on a task Ready for them (TaskDetail.review.ready): there it is a question told to the agent below the turn, the task stays Ready, and a turn with it is refused. With turn, the comment also puts `turn` on top of the task in the same transaction and is that turn's message (Turn.comment): by the agent acting on the task or the founder (on an agent's draft with no turn, the agent that answers for its opener may put a person's turn on it), refused as a turn is when `turn` is the owner or already has a turn, the task carries 3 turns, or it is ended. An agent is delivered the task with the comment; human is not delivered to: the task waits on the founder (requests.pending, my_turn), no agent is alarmed and its time box starts again when the turn ends. While the founder's turn is on top, the agent below adding another comment with turn human moves that turn to the new comment. A person's turn on a draft leaves it a draft, and no request of theirs (for_you, requests.pending, requests.view) until it is queued; their comment passes it back to the draft's opener with a notice, nothing delivered, and Run (task.queue) clears it.",
+   "summary": "Add a comment; anyone may. It is told only to an agent that has to act on it: one that names agents as @name is told to those only; one that names no one is told to the task's assignee (its holder) and, when the founder wrote it on a task no agent holds, who the task answers to (its reporter, else its opener); with now every one of those readers, mid-turn too. The founder's comment that gives their turn back, or asks on a task Ready for them, reaches the agent below their turn unless it names only other agents. It is never told to its writer. task.comment.recipients says who will be told before posting. The founder is told by one inbox line per request (a task made from their message, task.request) while it stays unread, counting the agents' new comments. A reader at its prompt is told at once and a reader mid-turn at the end of its turn. comment.edit and comment.delete are told the same way. A temp at work on the task writes no comment: its words go to the agent it stands in for (with turn, as that agent's turn) and the result carries no comment. A comment asks the founder nothing unless it carries turn human: that is their turn on the task. One whose first word is `@human` is news for them: it moves no turn. An agent's comment that names a task (T<n>) that does not exist is refused, the refusal giving the newest task number.",
+   "description": "An ask an agent's `@human` comment opened before comments stopped asking (InboxItem kind ask, `task` and `comment` set) stays open until (1) the founder adds any comment to that task, (2) the founder marks it read (inbox.mark_read naming its id), (3) its comment is deleted or edited so it no longer names `@human`, or (4) the task is done or discarded. An edit that keeps `@human` first keeps that ask and updates its body. While human is the top turn (Task.acting), the founder's comment passes that turn, the comment its note (task.turn.pop), except one that names only other agents (it asks them and the turn stays), and except on a task Ready for them (TaskDetail.review.ready): there it is a question told to the agent below the turn, the task stays Ready, and a turn with it is refused. With turn, the comment also puts `turn` on top of the task in the same transaction and is that turn's message (Turn.comment): by the agent acting on the task or the founder (on an agent's draft with no turn, the agent that answers for its opener may put a person's turn on it), refused as a turn is when `turn` is the owner or already has a turn, the task carries 3 turns, or it is ended. An agent is delivered the task with the comment; human is not delivered to: the task waits on the founder (requests.view, my_turn), no agent is alarmed and its time box starts again when the turn ends. While the founder's turn is on top, the agent below adding another comment with turn human moves that turn to the new comment. A person's turn on a draft leaves it a draft, and no request of theirs (for_you, requests.view) until it is queued; their comment passes it back to the draft's opener with a notice, nothing delivered, and Run (task.queue) clears it.",
    "paramStructure": "by-name",
    "params": [
     {

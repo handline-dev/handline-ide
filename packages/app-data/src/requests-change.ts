@@ -1,4 +1,4 @@
-// A for_you event's RequestsChange patches the cached requests.view and requests.pending in place: each section is rebuilt from the
+// A for_you event's RequestsChange patches the cached requests.view in place: each section is rebuilt from the
 // daemon's order, a row taken from the change or else from the cached answer. One the cached answer does not hold is read again.
 import type { Query, QueryClient } from '@tanstack/react-query';
 import type { RequestsChange } from '@handline/client';
@@ -57,7 +57,7 @@ function patch({ qc, q, cursor, fn }: Patch) {
   });
 }
 
-/** Lays the RequestsChange of the event at `cursor` over every cached requests.view and requests.pending. A view of a longer decided page
+/** Lays the RequestsChange of the event at `cursor` over every cached requests.view. A view of a longer decided page
  * is read again: a decision past the tenth may have changed. */
 export function applyRequestsChange({ qc, d }: { qc: QueryClient; d: string }, change: RequestsChange, cursor: number | undefined): void {
   const v = change.view;
@@ -80,6 +80,4 @@ export function applyRequestsChange({ qc, d }: { qc: QueryClient; d: string }, c
       },
     });
   }
-  for (const q of qc.getQueryCache().findAll({ queryKey: qk.resource(d, 'requests.pending') }))
-    patch({ qc, q, cursor, fn: (old) => rebuilt(old, change.pending as unknown as Change) });
 }

@@ -154,12 +154,11 @@ const rules: Record<string, Rule> = {
   'for_you.changed': forYou,
 };
 
-/** A for_you event: the last of a change carries what changed in requests.view and requests.pending (a row, its new mark, a note), which
- * patches both; a prompt that opened or closed reads the prompts again (its agent's state and detail come as agents events). */
+/** A for_you event: the last of a change carries what changed in requests.view (a row, its new mark), which patches it; a prompt that opened or closed reads the prompts again (its agent's state and detail come as agents events). */
 function forYou({ qc, d, rereads }: BridgeCtx, e: WireEvent) {
   const x = (e.data ?? {}) as { kind?: unknown; item?: { kind?: unknown; agent?: unknown }; requests?: RequestsChange };
   if (x.requests) applyRequestsChange({ qc, d }, x.requests, e.cursor);
-  else if (rereads) for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
+  else if (rereads) reread(qc, { queryKey: qk.resource(d, 'requests.view') });
   if (x.item?.kind !== 'prompt' && x.kind !== 'prompt') return;
   // The event's own agent is the person it is for; the item names the agent that asks. A closing carries no item: every agent's are read.
   const agent = typeof x.item?.agent === 'string' ? x.item.agent : null;

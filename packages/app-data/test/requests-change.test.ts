@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, expect, it } from 'vitest';
 import type { Event as WireEvent } from '@handline/client';
-import { applyEvent, keyOf, qk } from '#src/index.ts';
+import { applyEvent, keyOf } from '#src/index.ts';
 import { holdReads } from '#src/reread.ts';
 
 const D = 'd1';
@@ -29,7 +29,6 @@ const change = (over: object = {}) => ({
     counts: counts(2),
     ...over,
   },
-  pending: { order: { answer: ['t3'], comments: [] }, rows: { answer: { t3: row(3, 'three') }, comments: {} } },
 });
 const event = (requests: object, cursor = 5): WireEvent => ({
   cursor,
@@ -49,18 +48,13 @@ const titles = (rows: { title: string }[]) => rows.map((r) => r.title);
 
 it('a change builds each section from its order, a row from the change or else the cached one, and takes the counts', () => {
   qc.setQueryData(viewKey(), view());
-  qc.setQueryData(qk.resource(D, 'requests.pending'), { answer: [row(2, 'two')], comments: [row(9, 'nine')], cursor: 1 });
   apply(change());
   const v = qc.getQueryData<ReturnType<typeof view>>(viewKey())!;
   expect(titles(v.turn)).toEqual(['two', 'three']);
   expect(titles(v.alerts)).toEqual(['disk full']);
   expect(v.counts).toEqual(counts(2));
   expect(v.decided).toEqual([{ at: 'x' }]);
-  const p = qc.getQueryData<{ answer: { title: string }[]; comments: { title: string }[] }>(qk.resource(D, 'requests.pending'))!;
-  expect(titles(p.answer)).toEqual(['three']);
-  expect(p.comments).toEqual([]);
   expect(stale(viewKey())).toBe(false);
-  expect(stale(qk.resource(D, 'requests.pending'))).toBe(false);
 });
 
 it('a row kept that the cached answer does not hold reads that answer again', async () => {

@@ -3,40 +3,18 @@ package reads
 import (
 	"slices"
 	"sort"
-	"strconv"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// pendingRows is what waits on the founder: answer (their turn and the notes, in display order), later (the rows put off, each with its
-// later, in the same order), comments, and the unread count per task.
+// pendingRows is what waits on the founder: answer (their turn and the task news, in display order) and later (the rows put off, each with
+// its later, in the same order).
 type pendingRows struct {
-	answer, later, comments []map[string]any
-	unread                  map[int64]unread
+	answer, later []map[string]any
 }
 
-// requests.pending: what waits on the founder to act, by task.
-func (e *Env) requestsPending(_ *rpc.Conn, _ map[string]any) (any, error) {
-	return e.pendingAnswer(nil)
-}
-
-// pendingAnswer is requests.pending's answer from the for_you items (nil: read them).
-func (e *Env) pendingAnswer(forYou []map[string]any) (map[string]any, error) {
-	const withComments = true
-	p, err := e.pending(withComments, forYou)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range p.answer {
-		delete(r, "need") // requests.view's word; requests.pending names a row by its kind
-	}
-	return map[string]any{"answer": p.answer, "comments": p.comments}, nil
-}
-
-// pending builds the rows from the for_you items (nil: read them); withComments builds the comments section too.
-func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows, error) {
+// pending builds the rows from the for_you items (nil: read them).
+func (e *Env) pending(forYou []map[string]any) (*pendingRows, error) {
 	all, err := e.unreadAll()
 	if err != nil {
 		return nil, err
@@ -66,89 +44,27 @@ func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows,
 	if err != nil {
 		return nil, err
 	}
-	inTurn := map[int64]bool{} // the tasks with a turn row, before the notes join
-	for tid := range byTask {
-		inTurn[tid] = true
-	}
-	// Notes (the bell's dot, not its count): comments that open with a person, unread on their task and in their author's chat, on a task no row above has.
-	notes, err := query(e.DB, "SELECT m.id, m.task_id, m.author, m.body, m.created_at, t.title FROM task_comments m JOIN tasks t ON t.id = m.task_id "+
-		"LEFT JOIN cursors c ON c.name = ?3 || m.task_id WHERE m.author != ?1 AND m.body LIKE '<@p%' AND m.id > MAX(?2, COALESCE(c.row_id, 0)) "+
-		"AND COALESCE(t.discarded_by, '') = '' AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.comment_id = m.id AND r.target = ?1 AND r.read_at IS NOT NULL) "+
-		"AND COALESCE((SELECT r.ts FROM requests r JOIN cursors s ON r.id = s.row_id WHERE s.name = ?4 || m.author), 0) < m.created_at "+
-		"ORDER BY m.id DESC", e.person(), e.seenFloor(), db.SeenPrefixOf(e.person()), db.ForYouSeenOf(e.person()))
-	if err != nil {
-		return nil, err
-	}
-	hide, err := e.tempTalk()
-	if err != nil {
-		return nil, err
-	}
-	b, err := e.loadBoard()
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range notes {
-		tid := m.i("task_id")
-		if byTask[tid] != nil || !db.ToPerson(m.str("body")) || hide.comment(m.i("id"), m.str("author"), m.str("body")) {
-			continue
-		}
-		if draft, err := e.isDraft(b, tid); err != nil {
-			return nil, err
-		} else if draft { // as in ForYou: news on a draft waits until it is queued
-			continue
-		}
-		if addr.Lead(m.str("body")) != e.person() { // the person the comment opens with
-			continue
-		}
-		out := pendingRow(tid, m.str("title"), "note", []int64{}, all[tid], ts(m["created_at"]))
-		out["source"], out["id"], out["agent"], out["ask"] = "comment", strconv.FormatInt(m.i("id"), 10), m.str("author"), firstLine(withoutLead(m.str("body")))
-		byTask[tid] = out
-		answer = append(answer, out)
-	}
 	later, _, err := e.turnRows(deferred, all, warningOf)
 	if err != nil {
 		return nil, err
 	}
 	kept := later[:0]
 	for _, r := range later { // a task with a row in the turn is there whole; a note is news, not a row to put off
-		if tid, ok := r["task"].(int64); r["kind"] != "note" && (!ok || !inTurn[tid]) {
+		if tid, ok := r["task"].(int64); r["kind"] != "note" && (!ok || byTask[tid] == nil) {
 			kept = append(kept, r)
 		}
 	}
 	later = kept
+	b, err := e.loadBoard()
+	if err != nil {
+		return nil, err
+	}
 	for _, rows := range [][]map[string]any{answer, later} {
 		if err := e.orderRows(rows, b); err != nil {
 			return nil, err
 		}
 	}
-
-	// Tasks the founder answers for that have comments they have not read, and are not already a question above.
-	comments := []map[string]any{}
-	for tid, u := range all {
-		if !withComments || byTask[tid] != nil {
-			continue
-		}
-		t, err := queryOne(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id = ? AND COALESCE(discarded_by, '') = ''", tid)
-		if err != nil || t == nil {
-			if err != nil {
-				return nil, err
-			}
-			continue
-		}
-		if who, err := e.askerOf(t); err != nil {
-			return nil, err
-		} else if who != e.person() && actingOf(t) != e.person() {
-			continue
-		}
-		comments = append(comments, pendingRow(tid, t.str("title"), "comment", []int64{}, u, ts(u.last)))
-	}
-	sort.SliceStable(comments, func(i, j int) bool {
-		if a, b := comments[i]["last_at"].(string), comments[j]["last_at"].(string); a != b {
-			return a > b
-		}
-		return comments[i]["task"].(int64) > comments[j]["task"].(int64)
-	})
-	return &pendingRows{answer: answer, later: later, comments: comments, unread: all}, nil
+	return &pendingRows{answer: answer, later: later}, nil
 }
 
 func pendingRow(task any, title, kind string, items []int64, u unread, at any) map[string]any {

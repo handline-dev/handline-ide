@@ -19,15 +19,15 @@ import (
 // ForYou is the for_you topic: an item that joins the count of what waits on the founder (opened, or back from Later) and one that leaves
 // it (answered anywhere, closed, withdrawn, deferred in the founder's prefs), each with the count after it; a rewritten question opens
 // again. An item that opens carries its notice, and one that closes withdraws its notice's id unless an open item still holds it. Any
-// other change to what requests.view or the answer of requests.pending shows is one for_you.changed. The last event of a change of
-// either carries what changed in both answers (requestsChange), so a client patches them instead of reading them again. The first
+// other change to what requests.view shows is one for_you.changed. The last event of a change of it carries what changed in its
+// answer (requestsChange), so a client patches it instead of reading it again. The first
 // look says nothing: the reads show what is there.
 type ForYou struct {
 	Reads *reads.Env
 	seen  map[string]map[string]map[string]any // by person
 	asked map[string]map[string]string         // by person: their question on each task item seen
 	view  map[string]string                    // by person: reads.Env.RequestsViewKey
-	sent  map[string]map[string]any            // by person: the answers the last RequestsChange led to
+	sent  map[string]map[string]any            // by person: the answer the last RequestsChange led to
 }
 
 // ForYouSignature says how many deferrals, of every person, have run out their time: the database does not change then, so the watch would not look.

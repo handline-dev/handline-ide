@@ -103,7 +103,7 @@ test('a draft’s opener asks the founder on it and it stays a draft: no decide 
   ).task;
   const ask = () => s.daemon.tasks.comment({ p: { task, text: 'Run it now?', turn: 'human' }, op: 'add', person: ARCH, agent: true });
   const row = async () =>
-    ((await s.client.call('requests.pending', {})).answer as { task: number | null; kind: string; ask: string; agent: string }[]).find(
+    ((await s.client.call('requests.view', {})).turn as { task: number | null; kind: string; ask: string; agent: string }[]).find(
       (r) => r.task === task,
     );
   const get = () => s.client.call('task.get', { task });

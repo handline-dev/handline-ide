@@ -2,7 +2,7 @@
 /* eslint-disable */
 import type { DocUpdate } from './repos.ts';
 import type { ScreenBox, ScreenHolder, ScreenInput, ScreenSource } from './screen.ts';
-import type { PendingRequest, RequestsCounts, RequestsDecision, RequestsViewRow } from './tasks.ts';
+import type { RequestsCounts, RequestsDecision, RequestsViewRow } from './tasks.ts';
 import type { Proposal } from './team.ts';
 import type { SettingKey } from '../settings.gen.ts';
 
@@ -15,7 +15,7 @@ export type Who = string;
 /** Ordered lowest to highest. A method's role is the lowest that may call it; every higher role may too. */
 export type Role = "anonymous" | "agent" | "member" | "owner";
 
-/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
+/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
 export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" | "nodes" | "inbox" | "tasks" | "notifications" | "operations" | "chat" | "devices" | "proposals" | "transcript" | "prefs" | "for_you" | "office";
 
 export type Caller = {
@@ -359,7 +359,7 @@ export type Capabilities = {
   transcript?: boolean;
   /** The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false. */
   founder_typed?: boolean;
-  /** agent.detail comes on the agents topic and the last for_you event of a change carries requests, so a client patches an open agent detail and requests.view and requests.pending from the stream. Absent means false: a client reads agent.get again on agent.changed, and requests.view and requests.pending on each for_you event. */
+  /** agent.detail comes on the agents topic and the last for_you event of a change carries requests, so a client patches an open agent detail and requests.view from the stream. Absent means false: a client reads agent.get again on agent.changed, and requests.view on each for_you event. */
   patches?: boolean;
   /** This daemon is master: its node id and master number, raised by one each time the master moves (node.promote). Runners and apps obey only the highest number they have seen. Absent on a runner. */
   master?: {
@@ -790,7 +790,7 @@ export type ForYouOpened = {
   agent_name?: string;
   /** The item's notice for the person; absent when its kind is switched off. */
   notice?: Notice;
-  /** What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others. */
+  /** What changed in requests.view with this event; on the last event of a change that moves what it answers, absent on the others. */
   requests?: RequestsChange;
 };
 
@@ -802,11 +802,11 @@ export type ForYouClosed = {
   count: number;
   /** The id of the notice to take down (Notice.id); absent while another open item still holds that id. */
   withdraw?: string;
-  /** What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others. */
+  /** What changed in requests.view with this event; on the last event of a change that moves what it answers, absent on the others. */
   requests?: RequestsChange;
 };
 
-/** The data of a for_you.changed event: something requests.view or requests.pending answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. */
+/** The data of a for_you.changed event: something requests.view answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. */
 export type ForYouChanged = {
   requests: RequestsChange;
 };
@@ -927,7 +927,7 @@ export type SettingsList = {
   settings: SettingItem[];
 };
 
-/** What changed in requests.view (at decided_limit 10) and requests.pending, carried by the for_you event that ends a change of either. A row's key is `t` and its task number, or for a row with no task its source, `:` and its id. A client builds each section from order, taking a row from rows or else from its own answer, and reads the answer again when one is in neither. */
+/** What changed in requests.view (at decided_limit 10), carried by the for_you event that ends a change of it. A row's key is `t` and its task number, or for a row with no task its source, `:` and its id. A client builds each section from order, taking a row from rows or else from its own answer, and reads the answer again when one is in neither. */
 export type RequestsChange = {
   view: {
     /** By section, the key of each of its rows, in order: a row not in rows is the one the section held before. */
@@ -946,18 +946,6 @@ export type RequestsChange = {
     /** The whole decided page, only when it changed; with decided_more. */
     decided?: RequestsDecision[];
     decided_more?: boolean;
-  };
-  pending: {
-    /** By section, the key of each of its rows, in order: a row not in rows is the one the section held before. */
-    order: {
-      answer: string[];
-      comments: string[];
-    };
-    /** By section, the rows new to it or changed since the change before, by row key. */
-    rows: {
-      answer: { [key: string]: PendingRequest };
-      comments: { [key: string]: PendingRequest };
-    };
   };
 };
 

@@ -38,7 +38,7 @@ export function useVerdict(task: number) {
   const again = () =>
     Promise.all([
       qc.refetchQueries({ queryKey: qk.task(daemon, task), type: 'all' }),
-      ...(['requests.view', 'requests.pending'] as const).map((r) => qc.refetchQueries({ queryKey: qk.resource(daemon, r) })),
+      qc.refetchQueries({ queryKey: qk.resource(daemon, 'requests.view') }),
     ]).catch(() => {});
   const { mutateAsync } = useMutation({
     mutationKey,

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from '#src/helpers.ts';
 
-test('warning.dismiss takes a warning out of requests.pending, a second time too, and one it does not have is not_found', async () => {
+test('warning.dismiss takes a warning out of requests.view, a second time too, and one it does not have is not_found', async () => {
   const s = setup({ client: 'boss' });
   await s.client.start();
   s.daemon.tasks.warnings.push({
@@ -19,7 +19,7 @@ test('warning.dismiss takes a warning out of requests.pending, a second time too
     first_unread: null,
     last_at: new Date().toISOString(),
   });
-  const ids = async () => (await s.client.call('requests.pending', {})).answer.map((r) => r.id).filter((id) => id === 'login:gamma');
+  const ids = async () => (await s.client.call('requests.view', {})).alerts.map((r) => r.id).filter((id) => id === 'login:gamma');
   assert.deepEqual(await ids(), ['login:gamma']);
   await s.client.call('warning.dismiss', { id: 'login:gamma', request_id: 'd1' });
   assert.deepEqual(await ids(), []);

@@ -12,13 +12,14 @@ import (
 
 var asAgentConn = &rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "bob", Info: map[string]any{"name": "bob"}}}
 
+// pending is the rows requests.view lays out, before its sections: answer holds the founder's turn, the alerts and the news.
 func pending(t *testing.T, e *Env) map[string]any {
 	t.Helper()
-	got, err := e.requestsPending(asFounderConn, nil)
+	p, err := e.pending(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return got.(map[string]any)
+	return map[string]any{"answer": p.answer, "later": p.later}
 }
 
 func taskIDs(rows any) string {
@@ -65,10 +66,9 @@ func TestATaskCountsTheCommentsAboveTheFoundersMarkerAndNamesTheFirst(t *testing
 	}
 }
 
-// Requests are grouped by task: a question is an answer row, unread comments on a task the founder answers for are a comment row, and a task
-// the founder read drops out of the comments but never out of the answers. Needs you counts the task waiting on their answer, not the one they
-// only hold.
-func TestRequestsPendingGroupsByTaskAndNeverReadsAQuestionAway(t *testing.T) {
+// Requests are grouped by task: a question is an answer row, unread comments alone are none, and reading the task never takes the question
+// away.
+func TestRequestsAreGroupedByTaskAndNeverReadsAQuestionAway(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES"+
@@ -79,24 +79,19 @@ func TestRequestsPendingGroupsByTaskAndNeverReadsAQuestionAway(t *testing.T) {
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES(20, 10, 'bob', 'p1', 'q @human?', 'queued', 'ask', 1, 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 20)")
 	got := pending(t, e)
-	answer, comments := got["answer"].([]map[string]any), got["comments"].([]map[string]any)
+	answer := got["answer"].([]map[string]any)
 	if taskIDs(got["answer"]) != "[1]" || answer[0]["kind"] != "ask" || answer[0]["unread"] != int64(2) || answer[0]["first_unread"] != int64(1) {
 		t.Fatalf("one row for the task with the question, with its unread comments: %v", answer)
-	}
-	if taskIDs(got["comments"]) != "[2]" || comments[0]["kind"] != "comment" {
-		t.Fatalf("comments on a task the founder answers for, and none on T3 or on T1 (already an answer): %v", comments)
 	}
 	deferNav(t, e, `{"comment:1":{"until":"`+stamp(time.Now().Unix()+3600)+`"}}`)
 	if got := pending(t, e); taskIDs(got["answer"]) != "[]" {
 		t.Fatalf("a question the founder put off with Later is not in the count: %v", got["answer"])
 	}
 	deferNav(t, e, `{}`)
-	for _, id := range []int64{1, 2} { // read both: the comment row goes, the question does not
-		run(t, e, fmt.Sprintf("INSERT INTO cursors(name, row_id, updated) VALUES('task_seen:p1:%d', 9, 1)", id))
-	}
+	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('task_seen:p1:1', 9, 1)")
 	got = pending(t, e)
-	if taskIDs(got["answer"]) != "[1]" || taskIDs(got["comments"]) != "[]" {
-		t.Fatalf("a read task drops out of the comments and a question stays: %v / %v", got["answer"], got["comments"])
+	if taskIDs(got["answer"]) != "[1]" {
+		t.Fatalf("a read task keeps its question: %v", got["answer"])
 	}
 	if a := got["answer"].([]map[string]any)[0]; a["unread"] != int64(0) || a["first_unread"] != nil {
 		t.Fatalf("the question row has no unread comments left: %v", a)
@@ -104,7 +99,7 @@ func TestRequestsPendingGroupsByTaskAndNeverReadsAQuestionAway(t *testing.T) {
 }
 
 // A task the founder handed to themself asks them nothing: it is the Tasks page's Needs you, not their turn.
-func TestRequestsPendingLeavesOutATaskTheFounderQueuedToThemself(t *testing.T) {
+func TestRequestsLeaveOutATaskTheFounderQueuedToThemself(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'my story', 'p1', 'p1', 1, 'p1'), "+
@@ -115,18 +110,6 @@ func TestRequestsPendingLeavesOutATaskTheFounderQueuedToThemself(t *testing.T) {
 	got := pending(t, e)
 	if taskIDs(got["answer"]) != "[2]" {
 		t.Fatalf("only the agent's handoff is the founder's turn: %v", got["answer"])
-	}
-}
-
-// Comment rows sort newest first, and the higher task id first when two tasks last heard at the same second.
-func TestRequestsPendingCommentsTieOnLastAtBreakByTaskIDDescending(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES"+
-		"(1, 'a', 'bob', 'p1', 1, 'p1'), (2, 'b', 'bob', 'p1', 1, 'p1'), (3, 'c', 'bob', 'p1', 1, 'p1')")
-	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'bob', 'x', 10), (2, 2, 'bob', 'y', 10), (3, 3, 'bob', 'z', 5)")
-	if got := taskIDs(pending(t, e)["comments"]); got != "[2 1 3]" {
-		t.Fatalf("newest first, equal times by task id descending: %s", got)
 	}
 }
 
@@ -172,7 +155,7 @@ func TestTasksListServesOpenAndDraftWholeAndClosedByCursorWithBothKinds(t *testi
 	}
 }
 
-// turnAndNotes is how many rows of requests.pending's answer are the founder's turn, and how many are notes.
+// turnAndNotes is how many rows of pending's answer are the founder's turn, and how many are notes.
 func turnAndNotes(p map[string]any) (turn, notes int) {
 	for _, r := range p["answer"].([]map[string]any) {
 		if r["kind"] == "note" {

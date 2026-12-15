@@ -211,7 +211,7 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	closer, err := optStr(params, "reporter") // who the task answers to: its reporter, else as askerOf
+	closer, err := optStr(params, "reporter") // who the task answers to: its reporter, else as askerFrom
 	if err != nil {
 		return nil, err
 	}
@@ -541,19 +541,10 @@ func (e *Env) firstRequest(tid int64) (row, error) {
 		"WHERE l.task_id = ? ORDER BY l.rowid LIMIT 1", tid)
 }
 
-// askerSQL is askerOf as a column of a tasks row. The + keeps the planner off requests_requester, which would read every request
+// askerSQL is askerFrom as a column of a tasks row. The + keeps the planner off requests_requester, which would read every request
 // of a person's for each task.
 const askerSQL = "COALESCE(NULLIF(reporter, ''), (SELECT r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id " +
 	"WHERE l.task_id = tasks.id AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid LIMIT 1), opened_by)"
-
-// askerOf is who a task answers to when it closes (askerFrom).
-func (e *Env) askerOf(t row) (string, error) {
-	if r := t.str("reporter"); r != "" {
-		return r, nil
-	}
-	fs, err := e.personsIn([]int64{t.i("id")})
-	return askerFrom(t, fs[t.i("id")]), err
-}
 
 // askerFrom is who task row t answers to when it closes. Its reporter when one was set; else person, the sender of the first request
 // linked to it that a person sent; else whoever opened it.

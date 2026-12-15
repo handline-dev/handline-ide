@@ -14,7 +14,7 @@ import (
 )
 
 // Two people: an agent's turn to human on a task lands on that task's person, the founder for theirs and Kim for hers. Each sees only
-// their own in requests.pending; Kim answering hers hands it back to the agent, and her comment on the founder's leaves their turn.
+// their own in requests.view; Kim answering hers hands it back to the agent, and her comment on the founder's leaves their turn.
 func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 	d, _ := tellDaemon(t, true)
 	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
@@ -55,7 +55,7 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 	pending := func(as rpc.Caller) []int64 {
 		t.Helper()
 		var out []int64
-		for _, r := range call(as, "requests.pending", nil)["answer"].([]map[string]any) {
+		for _, r := range call(as, "requests.view", nil)["turn"].([]map[string]any) {
 			if task, ok := r["task"].(int64); ok {
 				out = append(out, task)
 			}
@@ -71,7 +71,7 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 
 	unread := func(as rpc.Caller, tid int64) any {
 		t.Helper()
-		for _, r := range call(as, "requests.pending", nil)["answer"].([]map[string]any) {
+		for _, r := range call(as, "requests.view", nil)["turn"].([]map[string]any) {
 			if r["task"] == tid {
 				return r["unread"]
 			}
@@ -91,16 +91,6 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 	if acting, _ := db.Acting(d.db, hers); acting != bob {
 		t.Fatalf("Kim's answer left T%d with %s", hers, acting)
 	}
-	comments := func(as rpc.Caller) {
-		t.Helper()
-		got := call(as, "requests.pending", nil)
-		for _, c := range got["comments"].([]map[string]any) {
-			if c["task"] == mine && as.Key != "p1" {
-				t.Fatalf("%s's comments list the founder's T%d", as.Key, mine)
-			}
-		}
-	}
-	comments(kim)
 	if _, err := d.db.Exec("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(90, ?, ?, '@human pick one?', 1)", mine, bob); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +100,6 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 	if _, err := d.db.Exec("INSERT INTO task_requests(task_id, request_id) VALUES(?, 90)", mine); err != nil {
 		t.Fatal(err)
 	}
-	comments(kim) // the new comment is unread for Kim too, and still not hers
 	unreadOf := func(as rpc.Caller) any {
 		t.Helper()
 		return call(as, "task.get", map[string]any{"task": num(mine)})["unread"]
@@ -221,32 +210,6 @@ func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
 	var reporter string
 	if err := d.db.QueryRow("SELECT reporter FROM tasks WHERE id = ?", hers).Scan(&reporter); err != nil || reporter != "p1" {
 		t.Fatalf("--reporter human on Kim's task set %q (%v): it is the caller's owner there", reporter, err)
-	}
-	if _, err := d.db.Exec("UPDATE tasks SET reporter = 'p2' WHERE id = ?", hers); err != nil {
-		t.Fatal(err)
-	}
-	notes := func(as rpc.Caller) (out []any) {
-		t.Helper()
-		got, err := d.local.Dispatch(as, "t", "", "requests.pending", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, r := range got.(map[string]any)["answer"].([]map[string]any) {
-			if r["kind"] == "note" {
-				out = append(out, r["task"])
-				if r["ask"] != "which one?" {
-					t.Fatalf("the note reads %q", r["ask"])
-				}
-			}
-		}
-		return out
-	}
-	kim := rpc.Caller{Kind: "device", Key: "p2", Person: "p2", Role: "member", Info: map[string]any{"device": "kim-phone"}}
-	if got := notes(kim); len(got) != 1 || got[0] != hers {
-		t.Fatalf("Kim's notes: %v", got)
-	}
-	if got := notes(rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}); len(got) != 0 {
-		t.Fatalf("the founder's notes: %v", got)
 	}
 }
 

@@ -13,9 +13,7 @@ export const pickGroup = (x: Picked): 'proposal' | 'other' => (x.p?.source === '
 const NOUN: Record<PendingRequest['kind'], string> = {
   allow: 'permission',
   ask: 'question',
-  comment: 'comment',
   decide: 'decision',
-  note: 'note',
   warning: 'warning',
 };
 const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;

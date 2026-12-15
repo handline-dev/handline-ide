@@ -37,18 +37,6 @@ func TestTheAnswerRowsAreNewestFirst(t *testing.T) {
 	}
 }
 
-// Unread comments are a row for a task the founder owns, and for none that was discarded.
-func TestTheCommentRowsCoverATaskTheFounderOwnsAndSkipADiscardedOne(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'mine', 'p1', 'amy', 1, 'amy')",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, discarded_by, discarded_at) VALUES(2, 'gone', 'bob', 'p1', 1, 'p1', 'p1', 5)",
-		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'bob', 'fyi', 10), (2, 2, 'bob', 'late', 11)")
-	if got := taskIDs(pending(t, e)["comments"]); got != "[1]" {
-		t.Fatalf("the founder's own task is listed and the discarded one is not: %s", got)
-	}
-}
-
 // task.get gives an agent no unread, whatever the founder has not read.
 func TestTaskGetGivesAnAgentNoUnread(t *testing.T) {
 	t.Parallel()

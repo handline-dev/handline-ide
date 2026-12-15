@@ -3,7 +3,7 @@ import type { InboxItem, Timestamp } from '@handline/contract';
 import { Failure, refused } from '#src/errors.ts';
 import { seedInbox } from '#src/fixtures.ts';
 
-/** The item kinds requests.pending answers from. */
+/** The item kinds Requests answers from. */
 const PENDING = new Set(['ask', 'decision', 'prompt']);
 
 /** What the inbox needs of the daemon that hosts it: to emit on its topic, and on for_you when Requests may move. */

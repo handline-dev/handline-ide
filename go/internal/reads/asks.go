@@ -20,7 +20,7 @@ const (
 // needs are the needs a row of the turn counts by, in the order every count names them.
 var needs = []string{NeedApproval, NeedDecision, NeedQuestion, NeedPermission, NeedProposal}
 
-// needKind is a need as requests.pending's row kind.
+// needKind is a need as a Requests row's kind.
 var needKind = map[string]string{NeedApproval: "decide", NeedDecision: "decide", NeedQuestion: "ask", NeedPermission: "allow",
 	NeedProposal: "allow", NeedAlert: "warning", NeedNote: "note"}
 

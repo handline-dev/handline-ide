@@ -266,7 +266,7 @@
    }
   },
   "for_you": {
-   "snapshot": "requests.pending",
+   "snapshot": "requests.view",
    "data": {
     "for_you.opened": "ForYouOpened",
     "for_you.closed": "ForYouClosed",
@@ -1158,7 +1158,7 @@
      "for_you",
      "office"
     ],
-    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get."
+    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get."
    },
    "Caller": {
     "type": "object",
@@ -2391,7 +2391,7 @@
      },
      "patches": {
       "type": "boolean",
-      "description": "agent.detail comes on the agents topic and the last for_you event of a change carries requests, so a client patches an open agent detail and requests.view and requests.pending from the stream. Absent means false: a client reads agent.get again on agent.changed, and requests.view and requests.pending on each for_you event."
+      "description": "agent.detail comes on the agents topic and the last for_you event of a change carries requests, so a client patches an open agent detail and requests.view from the stream. Absent means false: a client reads agent.get again on agent.changed, and requests.view on each for_you event."
      },
      "master": {
       "type": "object",
@@ -4049,7 +4049,7 @@
         "$ref": "#/components/schemas/RequestsChange"
        }
       ],
-      "description": "What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others."
+      "description": "What changed in requests.view with this event; on the last event of a change that moves what it answers, absent on the others."
      }
     },
     "required": [
@@ -4088,7 +4088,7 @@
         "$ref": "#/components/schemas/RequestsChange"
        }
       ],
-      "description": "What changed in requests.view and requests.pending with this event; on the last event of a change that moves what either answers, absent on the others."
+      "description": "What changed in requests.view with this event; on the last event of a change that moves what it answers, absent on the others."
      }
     },
     "required": [
@@ -4099,7 +4099,7 @@
    },
    "ForYouChanged": {
     "type": "object",
-    "description": "The data of a for_you.changed event: something requests.view or requests.pending answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed.",
+    "description": "The data of a for_you.changed event: something requests.view answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed.",
     "properties": {
      "requests": {
       "$ref": "#/components/schemas/RequestsChange"
@@ -4451,7 +4451,7 @@
    },
    "RequestsChange": {
     "type": "object",
-    "description": "What changed in requests.view (at decided_limit 10) and requests.pending, carried by the for_you event that ends a change of either. A row's key is `t` and its task number, or for a row with no task its source, `:` and its id. A client builds each section from order, taking a row from rows or else from its own answer, and reads the answer again when one is in neither.",
+    "description": "What changed in requests.view (at decided_limit 10), carried by the for_you event that ends a change of it. A row's key is `t` and its task number, or for a row with no task its source, `:` and its id. A client builds each section from order, taking a row from rows or else from its own answer, and reads the answer again when one is in neither.",
     "properties": {
      "view": {
       "type": "object",
@@ -4533,64 +4533,10 @@
        "rows",
        "counts"
       ]
-     },
-     "pending": {
-      "type": "object",
-      "properties": {
-       "order": {
-        "type": "object",
-        "properties": {
-         "answer": {
-          "type": "array",
-          "items": {
-           "type": "string"
-          }
-         },
-         "comments": {
-          "type": "array",
-          "items": {
-           "type": "string"
-          }
-         }
-        },
-        "required": [
-         "answer",
-         "comments"
-        ],
-        "description": "By section, the key of each of its rows, in order: a row not in rows is the one the section held before."
-       },
-       "rows": {
-        "type": "object",
-        "properties": {
-         "answer": {
-          "type": "object",
-          "additionalProperties": {
-           "$ref": "#/components/schemas/PendingRequest"
-          }
-         },
-         "comments": {
-          "type": "object",
-          "additionalProperties": {
-           "$ref": "#/components/schemas/PendingRequest"
-          }
-         }
-        },
-        "required": [
-         "answer",
-         "comments"
-        ],
-        "description": "By section, the rows new to it or changed since the change before, by row key."
-       }
-      },
-      "required": [
-       "order",
-       "rows"
-      ]
      }
     },
     "required": [
-     "view",
-     "pending"
+     "view"
     ]
    }
   },
@@ -7213,7 +7159,7 @@
   },
   {
    "name": "warning.dismiss",
-   "summary": "Dismiss one of the daemon's warnings to the founder (a requests.pending row whose source is machine) for as long as its cause lasts.",
+   "summary": "Dismiss one of the daemon's warnings to the founder (a requests.view alert, a row whose source is machine) for as long as its cause lasts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -7253,7 +7199,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "requests.pending leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A warning the founder does not have now is not_found, data.what `warning`."
+   "description": "requests.view leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A warning the founder does not have now is not_found, data.what `warning`."
   },
   {
    "name": "screen.list",
