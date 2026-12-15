@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Refuse a commit with personal data, a local task/chat id or a bare @-mention in its message, or a personal
-# author/committer email (tools/localrefs.py). pnpm install turns the hooks on (package.json prepare).
+# Refuse a commit with personal data, a local task/chat id or a bare @-mention in its message, a personal author/committer
+# email (tools/localrefs.py), or no Release-note line (tools/release_notes.py; a merge needs none).
+# pnpm install turns the hooks on (package.json prepare).
 top="$(git rev-parse --show-toplevel)" || exit 0
 [ -f "$top/tools/localrefs.py" ] || exit 0
 status=0
 python3 "$top/tools/localrefs.py" message "$1" || status=1
 python3 "$top/tools/localrefs.py" ident || status=1
+git rev-parse -q --verify MERGE_HEAD >/dev/null || python3 "$top/tools/release_notes.py" --message "$1" || status=1
 exit $status

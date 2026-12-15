@@ -110,6 +110,8 @@ group_files() {
     python3 tools/pr_checks.py files "$base" || r=1
     # Before the push: a commit not by the account gh pushes as. CI reads its event's account instead (commit-identity.yml, pr-rules.yml).
     [ -n "${GITHUB_ACTIONS:-}" ] || python3 tools/localrefs.py authors "$base..HEAD" || r=1
+    # Nor one without its Release-note line; CI reads the pushed range instead (commit-identity.yml).
+    [ -n "${GITHUB_ACTIONS:-}" ] || python3 tools/release_notes.py --check "$base..HEAD" || r=1
     pretty="$(git diff --name-only --no-renames --diff-filter=AM "$base...HEAD" |
         grep -E '^((packages|apps|web)/.*\.(ts|tsx|js|mjs|json|css)|[^/]*\.json)$')"
     [ -z "$pretty" ] || xargs pnpm exec prettier --check <<< "$pretty" || r=1

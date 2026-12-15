@@ -140,7 +140,13 @@ agent from the daemon's database; this file does not repeat them.
   functions under 60; lint fails at 400 and 120 (tests 600, components 250), counted without blank or comment lines.
   A `max-lines` error means split the file by responsibility, not raise the limit or add a disable. The numbers are in
   `packages/config/eslint/limits.js`.
-- Landing: no pull requests. Keep your meaningful commits (no squash); fold review fixups into the commit they fix. The
+- Release notes: every commit message says what it changes for the person who uses the app, in a trailer beside Co-Authored-By:
+  `Release-note: <kind>: <sentence>` (kind: new, faster, improved or fixed; what they see now, in the words on the screen, at most
+  100 characters, no internal name), or `Release-note: none` when no user sees or feels it (tests, the fake daemon, contract
+  wording, a refactor). One line per thing they notice. A release's text on GitHub is these lines by kind
+  (`tools/release_notes.py`); the commit-msg hook, `check.sh --group files` and CI (commit-identity) refuse a commit without one.
+- Landing: no pull requests. Keep your meaningful commits (no squash); fold review fixups into the commit they fix,
+  and give a commit made before the release-note rule its line. The
   author has a review subagent read the diff before handing the branch on; where the workspace has a land_by agent, it
   runs no review: landing is serial. Just before pushing, `git fetch` and `git rebase origin/main` (no merge commits), get
   `tools/check.sh` green, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,

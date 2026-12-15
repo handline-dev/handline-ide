@@ -1,12 +1,13 @@
 # The Mac app on GitHub Releases: every build is its own release, tagged v0.1.N at its commit, with an Apple silicon and an Intel dmg and zip, the
 # update file each architecture's app reads under its channel's name (canary-mac.yml and canary-x64-mac.yml, nightly-..., latest-... for Stable), and
-# release-notes.json, what each build on the channel changed (tools/release_notes.py), which the release's text is made from and older installed apps read.
+# a text that says what changed since the channel's last build, by kind (tools/release_notes.py).
 # N is one above the highest v0.1.* tag, so it never goes back. Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
 #   a push to main builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
 #   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). A Canary younger than CANARY_GAP_SECONDS makes the
 #   push wait out the gap, then build the newest main. One run goes per channel and one waits, a newer push replacing the one waiting.
-#   stable  by hand: the newest Nightly's commit built again under the next N.
+#   stable  by hand: the newest Nightly's commit built again under the next N, with the highlights its text opens with:
+#           gh workflow run mac-release.yml -f channel=stable -f highlights="$(cat <file, one per line>)"
 name: mac-release
 
 on:
@@ -22,6 +23,8 @@ on:
       ref:
         description: Commit, branch or tag to build for canary or nightly (default main)
         default: main
+      highlights:
+        description: What a Stable is about, one highlight per line (required for stable)
 
 concurrency:
   group: mac-release-${{ inputs.channel || 'canary' }}
@@ -46,12 +49,12 @@ jobs:
       ref: ${{ steps.p.outputs.ref }}
       version: ${{ steps.p.outputs.version }}
       prev: ${{ steps.p.outputs.prev }}
-      from: ${{ steps.p.outputs.from }}
     steps:
       - id: p
         name: Pick the channel, and build only when the pushed commit is not the channel's last build (a manual run always builds)
         env:
           GH_TOKEN: ${{ github.token }}
+          HIGHLIGHTS: ${{ inputs.highlights }}
         run: |
           R="$GITHUB_REPOSITORY"
           # The newest published release of a channel, by its title: "Handline 0.1.N (Canary)", "(Nightly)", or "Handline 0.1.N" for Stable.
@@ -86,15 +89,14 @@ jobs:
           # The next version: one above the highest v0.1.* tag, 0.1.1 when there is none.
           top="$(git ls-remote --tags "https://github.com/$R" 'v0.1.*' | sed -n 's|.*refs/tags/v0\.1\.\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
           version="0.1.$(( ${top:-0} + 1 ))"
-          from=""
           if [ "$channel" = stable ]; then
-            from="$(newest nightly | cut -d' ' -f1)"
-            ref="$(commit_of "$from")"
+            [ -n "${HIGHLIGHTS//[[:space:]]/}" ] || { echo "a Stable needs its highlights: -f highlights=<one per line>"; exit 1; }
+            ref="$(commit_of "$(newest nightly | cut -d' ' -f1)")"
             [ -n "$ref" ] || { echo "there is no Nightly to make Stable from"; exit 1; }
           elif [ "${{ github.event_name }}" = push ]; then
             [ "$(commit_of "$(newest "$channel" | cut -d' ' -f1)")" != "$ref" ] || build=false
           fi
-          # The channel's previous release, whose notes this build's add to, none before its first.
+          # The channel's previous release, which this build's notes start after, none before its first.
           prev="$(newest "$channel" | cut -d' ' -f1)"
           # Take the version by making its tag at the commit: a tag that exists already (another channel's build took it) moves on to the next.
           if [ "$build" = true ]; then
@@ -104,7 +106,7 @@ jobs:
               version="0.1.$(( ${version##*.} + 1 ))"
             done
           fi
-          { echo "build=$build"; echo "channel=$channel"; echo "ref=$ref"; echo "version=$version"; echo "prev=$prev"; echo "from=$from"; } >> "$GITHUB_OUTPUT"
+          { echo "build=$build"; echo "channel=$channel"; echo "ref=$ref"; echo "version=$version"; echo "prev=$prev"; } >> "$GITHUB_OUTPUT"
   app:
     needs: plan
     if: needs.plan.outputs.build == 'true'
@@ -117,7 +119,6 @@ jobs:
       CHANNEL: ${{ needs.plan.outputs.channel }}
       VERSION: ${{ needs.plan.outputs.version }}
       PREV: ${{ needs.plan.outputs.prev }}
-      FROM: ${{ needs.plan.outputs.from }}
       HANDLINE_REPO: ${{ github.repository }}
       HANDLINE_CHANNEL: ${{ needs.plan.outputs.channel }}
     steps:
@@ -125,6 +126,28 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.ref }}
           fetch-depth: 0 # the release notes are the commits since the channel's last build
+      - name: Write the release's text
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HIGHLIGHTS: ${{ inputs.highlights }}
+        run: |
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          files="$repo/releases/download/v$VERSION/Handline-$VERSION"
+          links="[Apple silicon]($files-arm64.dmg) · [Intel]($files-x64.dmg)"
+          head="$(git rev-parse HEAD)"
+          prev=""
+          [ -z "$PREV" ] || prev="$(gh release view "$PREV" --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | sed -n 's/^Commit: //p' | head -1 || true)"
+          range=-1
+          if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" HEAD 2>/dev/null; then
+            range="$prev..HEAD"
+            # By commit: a tag goes with its release when that is pruned.
+            links="$links · [All commits]($repo/compare/$prev...$head)"
+          fi
+          if [ "$CHANNEL" = stable ]; then notes="$(tools/release_notes.py --stable "${PREV#v}" "$range" <<< "$HIGHLIGHTS")"
+          else notes="$(tools/release_notes.py "$range")"; fi
+          printf '%s\n\n%s\n\nCommit: %s\n' "$notes" "$links" "$head" > "$RUNNER_TEMP/release.md"
+          python3 tools/localrefs.py message --verbatim "$RUNNER_TEMP/release.md"
+          cat "$RUNNER_TEMP/release.md"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -156,18 +179,6 @@ jobs:
               [ -n "$want" ] && [ "$want" = "$got" ] || { echo "sha512 of $f is not the one in $yml"; exit 1; }
             done
           done
-      - name: Write the release notes, the channel's notes so far with this build's first
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          prev=""
-          [ -z "$PREV" ] || prev="$(gh release view "$PREV" --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | sed -n 's/^Commit: //p' | head -1 || true)"
-          if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" HEAD 2>/dev/null; then range="$prev..HEAD"; else range=-1; fi
-          mkdir -p "$RUNNER_TEMP/notes"
-          [ -z "$PREV" ] || gh release download "$PREV" --repo "$GITHUB_REPOSITORY" --pattern release-notes.json --dir "$RUNNER_TEMP/notes" 2>/dev/null || true
-          python3 tools/release_notes.py "$VERSION" "$RUNNER_TEMP/notes/release-notes.json" "$range" > apps/electron/release/release-notes.json
-          python3 tools/localrefs.py message --verbatim apps/electron/release/release-notes.json
-          head -c 2000 apps/electron/release/release-notes.json
       - name: Make the release, then prune the channel's oldest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -175,25 +186,13 @@ jobs:
           cd apps/electron/release
           R="$GITHUB_REPOSITORY"
           tag="v$VERSION"
-          base="https://github.com/$R/releases/download/$tag"
           case "$CHANNEL" in
             canary) title="Handline $VERSION (Canary)"; kind=(--prerelease --latest=false); keep="$KEEP_CANARY" ;;
             nightly) title="Handline $VERSION (Nightly)"; kind=(--prerelease --latest=false); keep="$KEEP_NIGHTLY" ;;
             *) title="Handline $VERSION"; kind=(--latest); keep="" ;;
           esac
-          changes="$(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))["builds"]; print("\n".join("- "+n for n in (b[0]["notes"] if b else [])))' release-notes.json)"
-          made=""
-          [ -z "$FROM" ] || made="The Nightly $FROM, built again as Stable.
-          "
-          notes="$made
-          Apple silicon (M1 and later): $base/Handline-$VERSION-arm64.dmg
-          Intel: $base/Handline-$VERSION-x64.dmg
-
-          $changes
-
-          Commit: $(git rev-parse HEAD)"
-          gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap release-notes.json ./*-mac.yml \
-            --repo "$R" --verify-tag --title "$title" --notes "$notes" "${kind[@]}"
+          gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap ./*-mac.yml \
+            --repo "$R" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/release.md" "${kind[@]}"
           [ -n "$keep" ] || exit 0
           label=" ${title##* }"
           gh release list --repo "$R" --limit 500 --json tagName,name -q '.[]|[.tagName,.name]|@tsv' |
