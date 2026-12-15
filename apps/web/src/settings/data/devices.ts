@@ -334,14 +334,17 @@ export function useUpdateFailures(u: { started: string; ended: boolean; failed: 
   }, [u]);
 }
 
-/** How far the cluster update under way is: the machines it has waited for at most, and how many of them it no longer waits for. undefined
- * with none under way. The Cluster page's Update all and the status bar's update read it, so both count alike. */
-export function useClusterUpdateStep(): { done: number; total: number } | undefined {
+/** How far the cluster update under way is: the machines it has waited for at most, how many of them it no longer waits for, and the
+ * fill (0-1) that also counts each waited-for machine's own download percent. undefined with none under way. The Cluster page's Update
+ * all and the status bar's update read it, so both count alike. */
+export function useClusterUpdateStep(): { done: number; total: number; fraction: number } | undefined {
   const q = useDevices();
   const started = q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.started : '';
-  const waiting = q.rows.filter((r) => r.node?.updating).length;
+  const waited = q.rows.filter((r) => r.node?.updating);
+  const waiting = waited.length;
+  const partial = waited.reduce((sum, r) => sum + (r.node?.update_pct ?? 0) / 100, 0);
   const [most, setMost] = useState({ started: '', total: 0 });
   const total = most.started === started ? Math.max(most.total, waiting) : waiting;
   if (started && (most.started !== started || most.total !== total)) setMost({ started, total });
-  return started && total > 0 ? { done: total - waiting, total } : undefined;
+  return started && total > 0 ? { done: total - waiting, total, fraction: (total - waiting + partial) / total } : undefined;
 }
