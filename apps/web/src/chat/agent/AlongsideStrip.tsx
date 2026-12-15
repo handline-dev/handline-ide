@@ -3,8 +3,7 @@
 import { effortLabel, listedModel, modelWord, saysTool, toolOfModel, type ToolModel } from '@handline/app-core/shared';
 import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { runningAlongside } from '@handline/app-core/agents';
-import { useChat, useRead, useTask } from '@handline/app-data';
+import { useRead, useTask } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { ago, useNow } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
@@ -75,11 +74,14 @@ export function runsOf(agents: readonly AgentView[], { models, tools }: { models
   };
 }
 
-/** The task the agent holds, then the ones it runs beside it, oldest first. */
+/** The task the agent holds, then the ones its seats hold, as the sidebar's hover card lists them. */
 export function useAlongside(agent: string): Running[] {
   // Helpers too: a helper's own chat shows the task it holds.
-  const own = ownRunning(useRead('agents.list', {}).data?.agents.find((a) => a.key === agent));
-  const beside = runningAlongside(useChat(agent).items).filter((r) => r.task !== own[0]?.task);
+  const agents = useRead('agents.list', {}).data?.agents ?? [];
+  const own = ownRunning(agents.find((a) => a.key === agent));
+  const beside = agents
+    .filter((a) => a.hired_from === agent)
+    .flatMap((a) => (a.task && a.task.id !== own[0]?.task ? [{ task: a.task.id, at: a.state_since }] : []));
   return [...own, ...beside];
 }
 

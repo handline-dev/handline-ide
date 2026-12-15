@@ -1,5 +1,5 @@
 // The fake daemon's chat messages and transcripts: what chat.messages, chat.transcript and the finders answer, and the one place a message changes.
-import type { ChatMessage, ImagePart, Task, TextPart, TranscriptItem, Working } from '@handline/contract';
+import type { ChatLine, ChatLineRemoved, ChatMessage, ImagePart, Task, TextPart, TranscriptItem, Working } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { aroundOf, pageOf, partsOf, tasksNamed } from '#src/chat-page.ts';
 import { searchHits } from '#src/chat-search.ts';
@@ -22,9 +22,9 @@ function chatPerson(m: ChatMessage): string {
 }
 
 export type Emit = (
-  type: 'chat.message' | 'chat.message_removed' | 'chat.transcript' | 'chat.working',
+  type: 'chat.message' | 'chat.message_removed' | 'chat.transcript' | 'chat.working' | 'chat.line' | 'chat.line_removed',
   agent: string,
-  data: ChatMessage | TranscriptItem | Working | { id: number },
+  data: ChatMessage | TranscriptItem | Working | { id: number } | ChatLine | ChatLineRemoved,
 ) => void;
 
 /** The rows of tasks by number, as tasks.list gives them. */
@@ -59,7 +59,14 @@ export class ChatStore {
   protected sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>;
 
   constructor(emit: Emit, now: () => string, sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>) {
-    this.emit = (type, agent, data) => emit(type, agent, type === 'chat.transcript' ? lean(data as TranscriptItem) : data);
+    // Each line is told twice, as the daemon tells it: by the older event and as chat.page's line.
+    this.emit = (type, agent, data) => {
+      const sent = type === 'chat.transcript' ? lean(data as TranscriptItem) : data;
+      emit(type, agent, sent);
+      if (type === 'chat.message') emit('chat.line', agent, { message: data as ChatMessage });
+      else if (type === 'chat.transcript') emit('chat.line', agent, { item: sent as TranscriptItem });
+      else if (type === 'chat.message_removed') emit('chat.line_removed', agent, { message: (data as { id: number }).id });
+    };
     this.now = now;
     this.sessions = sessions;
   }

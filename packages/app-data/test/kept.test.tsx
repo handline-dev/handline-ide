@@ -24,13 +24,13 @@ const event = (type: string, topic: string, over: { data: object; agent?: string
 const msg = (id: number, body = `m${id}`) => ({ id, body, from: 'me', to: 'a', state: 'queued', tasks: [] });
 const rows = (messages: (object | number)[]) => messages.map((m) => (typeof m === 'number' ? msg(m) : m));
 const chat = (...messages: (object | number)[]) => ({
-  pages: [{ messages: rows(messages), more: false, cursor: 1 }],
+  pages: [{ messages: rows(messages), items: [], tasks: [], more: false, cursor: 1 }],
   pageParams: [undefined],
 });
-const CHAT = qk.chatMessages(D, 'a');
+const CHAT = qk.chatPage(D, 'a');
 const bodies = (qc: QueryClient, key: Key = CHAT) =>
   qc.getQueryData<{ pages: { messages: { body: string }[] }[] }>(key)!.pages.flatMap((p) => p.messages.map((m) => m.body));
-const said = (m: object | number, cursor: number) => event('chat.message', 'chat', { agent: 'a', data: rows([m])[0], cursor });
+const said = (m: object | number, cursor: number) => event('chat.line', 'chat', { agent: 'a', data: { message: rows([m])[0] }, cursor });
 const TASK = { id: 7, title: 't', state: 'queued', from: 'me', to: 'a', parent: null };
 const changed = event('task.changed', 'tasks', { data: TASK, cursor: 5 });
 
@@ -56,7 +56,13 @@ describe('an event', () => {
     const off = obs.subscribe(() => {});
     return { obs, off, out: reads.out };
   }
-  const page = (cursor: number, ...messages: (object | number)[]) => ({ messages: rows(messages), more: true, cursor });
+  const page = (cursor: number, ...messages: (object | number)[]) => ({
+    messages: rows(messages),
+    items: [],
+    tasks: [],
+    more: true,
+    cursor,
+  });
 
   it('leaves a stale entry stale, so opening it reads what the gap held', () => {
     qc.setQueryData(CHAT, chat(1));
@@ -67,7 +73,7 @@ describe('an event', () => {
     say(3, 9);
     apply(event('status.changed', 'status', { data: { alive: true } }));
     apply(changed);
-    expect(bodies(qc)).toEqual(['m3', 'm1']);
+    expect(bodies(qc)).toEqual(['m1', 'm3']);
     expect(qc.getQueryData<{ items: unknown[] }>(list)!.items).toHaveLength(1);
     for (const k of [CHAT, qk.status(D), list]) expect(qc.getQueryState(k)!.isInvalidated, JSON.stringify(k)).toBe(true);
   });
@@ -79,10 +85,10 @@ describe('an event', () => {
     resync(qc, D);
     say(msg(2, 'old words'), 2);
     say(3, 4);
-    const older = page(3, msg(2, 'new words'), 1);
+    const older = page(3, 1, msg(2, 'new words'));
     out[1].resolve(older);
     await sleep(0);
-    expect(bodies(qc)).toEqual(['m3', 'new words', 'm1']);
+    expect(bodies(qc)).toEqual(['m1', 'new words', 'm3']);
     off();
   });
 
@@ -91,12 +97,12 @@ describe('an event', () => {
     say(5, 2);
     out[0].resolve(page(1, 4));
     await sleep(0);
-    expect(bodies(qc)).toEqual(['m5', 'm4']);
+    expect(bodies(qc)).toEqual(['m4', 'm5']);
     void obs.fetchNextPage();
     say(6, 3);
     out[1].resolve(page(3, 1));
     await sleep(0);
-    expect(bodies(qc)).toEqual(['m6', 'm5', 'm4', 'm1']);
+    expect(bodies(qc)).toEqual(['m4', 'm5', 'm6', 'm1']);
     off();
   });
 
@@ -191,7 +197,7 @@ describe('writes', () => {
     t.calls[1].resolve({ request: 12 });
     await sleep(10);
     const rows = t.data<{ pages: { messages: { id: number; state: string }[] }[] }>().pages[0].messages;
-    expect(rows.map((m) => (m.state === 'failed' ? 'failed' : m.id))).toEqual([12, 'failed']);
+    expect(rows.map((m) => (m.state === 'failed' ? 'failed' : m.id))).toEqual(['failed', 12]);
     t.off();
   });
 
@@ -205,21 +211,21 @@ describe('writes', () => {
     await sleep(10);
     const ids = t.data<{ pages: { messages: { id: number }[] }[] }>().pages[0].messages.map((m) => m.id);
     expect(ids).toHaveLength(2);
-    expect(ids[0]).toBeLessThan(0);
-    expect(ids[1]).toBe(11);
+    expect(ids[0]).toBe(11);
+    expect(ids[1]).toBeLessThan(0);
     t.off();
   });
 
   it("a message to one agent leaves another chat's first load going", async () => {
     const t = await writing('chat.send', CHAT, chat());
     const other = answers();
-    const obs = new QueryObserver(t.qc, { queryKey: qk.chatMessages(D, 'b'), queryFn: () => other.ask() });
+    const obs = new QueryObserver(t.qc, { queryKey: qk.chatPage(D, 'b'), queryFn: () => other.ask() });
     const off = obs.subscribe(() => {});
     t.write({ agent: 'a', body: 'hi' });
     await until(() => t.calls.length === 1, 'the call');
     other.out[0].resolve(chat(4));
     await sleep(10);
-    expect(bodies(t.qc, qk.chatMessages(D, 'b'))).toEqual(['m4']);
+    expect(bodies(t.qc, qk.chatPage(D, 'b'))).toEqual(['m4']);
     off();
     t.off();
   });

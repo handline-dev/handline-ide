@@ -72,7 +72,9 @@ function alongside(d: FakeDaemon, { waiting }: { waiting: boolean }): void {
         acting: 'p1',
       }),
     } as never);
-    const hired = newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, task: { id, title }, view: { hired_from: ARCH } }, ago(10));
+    // A seat whose task is over stays, with none.
+    const held = id === 9460 || waits ? { id, title } : null;
+    const hired = newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, task: held, view: { hired_from: ARCH } }, ago(10));
     d.sessions.set(seat, hired);
   }
   d.chat.seedItem(ARCH, { kind: 'reply', text: 'Checking each settings page in dark…', at: ago(9) });

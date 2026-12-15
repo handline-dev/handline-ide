@@ -92,8 +92,6 @@ export function upsert<T>({ list, item, same, at = 'end' }: { list: T[]; item: T
   return list.some(same) ? list.map((x) => (same(x) ? item : x)) : at === 'end' ? [...list, item] : [item, ...list];
 }
 
-export const mapPages = <P>(data: Pages<P>, f: (page: P, index: number) => P): Pages<P> => ({ ...data, pages: data.pages.map(f) });
-
 /** A negative id for a row the daemon has not numbered yet; each call gives a new one. */
 let provisional = 0;
 export const provisionalId = () => -(Date.now() * 1000 + (provisional++ % 1000));

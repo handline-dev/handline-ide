@@ -16,7 +16,7 @@ export {
   taskRuns,
 } from '#src/chat-runs.ts';
 export { type ChatEntry, type Geometry, START, type ScrollEvent, type ScrollState, chatScroll } from '#src/chatScroll.ts';
-export { type ChatSource, chatView, coverage, holdTopRecord } from '#src/chatView.ts';
+export { type ChatSource, chatView, holdTopRecord } from '#src/chatView.ts';
 export { byCreated, groupSameChange } from '#src/proposal-groups.ts';
 export { screenToOpen } from '#src/screen-open.ts';
 export { VERBS, type Verb, callOf } from '#src/verbs.ts';
