@@ -180,7 +180,14 @@ func listenNetwork(cfg Config, d *Daemon) (*netDoors, error) {
 	d.dev.DoorFor = n.openDoor
 	// After the reply: a revoke can close the door the revoking call came through.
 	d.dev.Changed = func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.closing {
+			return
+		}
+		d.wg.Add(1) // Close waits for it: it reads the board
 		go func() {
+			defer d.wg.Done()
 			if err := n.relisten(); err != nil {
 				cfg.Log("network listener: %v", err)
 			}
