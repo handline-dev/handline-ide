@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Event, type RpcError } from '@handline/client';
 import { applySeeds } from '#src/seeds.ts';
+import { githubOf } from '#src/modules.ts';
 import { setup, until } from '#src/helpers.ts';
 
 const AUD = 'handline.auditor';
@@ -59,6 +60,23 @@ test("device.update has a Mac on another build take the master's: its blocker go
   await until(() => changes() >= before + 2, 'nodes.changed at the press and the end');
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-3' }), (e: RpcError) => e.data?.gate === 'build');
   await assert.rejects(client.call('device.update', { device: 'd-mini', request_id: 'du-4' }), (e: RpcError) => e.data?.gate === 'build');
+  client.close();
+});
+
+test('a push GitHub refused the key for names who connects GitHub to clear it, and its row goes once they have', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'cluster3');
+  githubOf(daemon).loginMs = 5;
+  await client.start();
+  const seen: Event[] = [];
+  client.onEvent((e) => seen.push(e));
+  await client.subscribe(['nodes']);
+  const push = async () =>
+    (await client.call('node.status', {})).nodes.find((n) => n.id === 'n-d-air')?.blockers.find((b) => b.kind === 'push');
+  assert.equal((await push())?.connect_github, daemon.admin.lentNodes(daemon.iso())[0]?.person);
+  await client.call('github.connect', { machine: 'n-d-air', request_id: 'gp-1' });
+  await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
+  assert.equal(await push(), undefined);
   client.close();
 });
 

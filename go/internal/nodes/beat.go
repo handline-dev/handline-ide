@@ -552,6 +552,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
 		r.GitHubChanged()
 	}
+	if r.PushesChanged != nil && !slices.Equal(before.beat.PushFailed, b.PushFailed) {
+		r.PushesChanged()
+	}
 	if r.AppProgressed != nil && appProgress(before.beat) != appProgress(b) {
 		r.AppProgressed()
 	}

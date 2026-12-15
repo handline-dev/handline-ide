@@ -257,6 +257,9 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 			t.Fatalf("the launched session did not show %s", want)
 		}
 	}
+	if b, _ := os.ReadFile(runner.StateFile(rhome)); !strings.Contains(string(b), `"person":"p1"`) {
+		t.Fatalf("the runner was not told who bob works for: %s", b)
+	}
 	if cwd, _ := asked["cwd"].(string); cwd != rhome && !strings.HasSuffix(cwd, rhome) {
 		t.Fatalf("the launch was asked for %q, not the runner's folder", cwd)
 	}

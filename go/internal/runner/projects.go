@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,7 +111,7 @@ func (r *Runner) committed(c *rpc.Conn, p map[string]any) (any, error) {
 	if !ok || s.Folder == "" || !sameFolder(folder, s.Folder) {
 		return nil, rpc.Refused(folder+" is not the folder of "+c.Caller.Key+"'s session here", "folder", "")
 	}
-	r.push(s.Folder)
+	r.push(s.Folder, s.as(), overOwn)
 	return map[string]any{"accepted": true}, nil
 }
 
@@ -128,27 +130,45 @@ const (
 	pushGiveUp = 30 * time.Minute
 )
 
-// pusher is one worktree's pushes: one runs at a time, and a commit made while it runs makes it push again once it is done.
-type pusher struct{ again bool }
+// pusher is one worktree's pushes, as whom its newest ran: one runs at a time, and a commit made while it runs makes it push again once
+// it is done.
+type pusher struct {
+	again bool
+	as    seatRef
+	over  overwrite
+}
+
+// overwrite is what a push may replace on the remote, as git push's option.
+type overwrite string
+
+const (
+	overOwn overwrite = "--force-with-lease"    // what the agent pushed before
+	onTop   overwrite = "--no-force-with-lease" // nothing: the branch may have gone on elsewhere since
+)
+
+// seatRef is whose GitHub a session's work is pushed as: the GitHub folder its launch named (session.GitHub) and the person it works
+// for (session.Person).
+type seatRef struct{ dir, person string }
+
+func (s session) as() seatRef { return seatRef{dir: s.GitHub, person: s.Person} }
 
 // push pushes folder's branch to origin, at once or after the push running there: the newest commit, again after a wait that grows to
 // pushWait while the remote fails, for up to pushGiveUp. The agent's own rewrite (an amend, a rebase) goes over what it pushed before,
 // never over a branch someone else moved (--force-with-lease against the last one fetched or pushed); a rejection is not tried again.
 // A commit on no branch (a rebase under way) is not pushed: the next commit on the branch is. A repo with no origin is never pushed.
-// The push runs as the GitHub of the session working in folder (pushEnv): its branch waits in the worktree while its person has not
-// connected GitHub here.
-func (r *Runner) push(folder string) {
+// The push runs as the GitHub of as (pushEnv): its branch waits in the worktree while its person has not connected GitHub here.
+func (r *Runner) push(folder string, as seatRef, over overwrite) {
 	r.mu.Lock()
 	if r.stopped {
 		r.mu.Unlock()
 		return
 	}
 	if p := r.pushers[folder]; p != nil {
-		p.again = true
+		p.again, p.as, p.over = true, as, over
 		r.mu.Unlock()
 		return
 	}
-	r.pushers[folder] = &pusher{}
+	r.pushers[folder] = &pusher{as: as, over: over}
 	r.wg.Add(1)
 	r.mu.Unlock()
 	go func() {
@@ -163,23 +183,26 @@ func (r *Runner) push(folder string) {
 			if r.git("-C", folder, "symbolic-ref", "-q", "HEAD") != nil || r.origin(folder) == "" {
 				return
 			}
-			env, ok := r.pushEnv(r.githubOf(folder))
-			if !ok {
+			r.mu.Lock()
+			as, over := r.pushers[folder].as, r.pushers[folder].over
+			r.mu.Unlock()
+			env, ran := r.pushEnv(as)
+			if ran == asNoOne {
 				r.cfg.Log("runner: %s is not pushed, as the person its session works for has not connected GitHub here", folder)
-				r.pushed(folder, github.NotConnectedLine)
+				r.pushFailed(folder, as, ran, github.NotConnectedLine)
 				return
 			}
-			out, err := r.gitIn(env, "-C", folder, "push", "--porcelain", "--force-with-lease", "-u", "origin", "HEAD")
+			out, err := r.gitIn(env, "-C", folder, "push", "--porcelain", string(over), "-u", "origin", "HEAD")
 			switch {
 			case err == nil:
 				wait, end = time.Second, time.Now().Add(pushGiveUp)
-				r.pushed(folder, "")
+				r.pushWent(folder, as)
 			case rejected(out):
 				r.cfg.Log("runner: the push of %s was rejected, so it is left: %s", folder, out)
-				r.pushed(folder, pushReason(out))
+				r.pushFailed(folder, as, ran, out)
 			case time.Now().After(end):
 				r.cfg.Log("runner: the push of %s failed for %s, so it is left until the next commit: %v: %s", folder, pushGiveUp, err, out)
-				r.pushed(folder, pushReason(out))
+				r.pushFailed(folder, as, ran, out)
 				return
 			default:
 				r.cfg.Log("runner: the push of %s failed, again in %s: %v: %s", folder, wait, err, out)
@@ -203,51 +226,149 @@ func (r *Runner) push(folder string) {
 	}()
 }
 
-// githubOf is the GitHub folder the launch of the session working in folder named (session.GitHub).
-func (r *Runner) githubOf(folder string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, s := range r.sessions {
-		if s.Folder == folder {
-			return s.GitHub
+// ranAs is whose git a push runs as.
+type ranAs int
+
+const (
+	asMachine ranAs = iota // this machine's own git
+	asPerson               // the session's person, connected to GitHub here
+	asNoOne                // no push is made: its person has not connected GitHub here
+)
+
+// pushEnv is the environment a push of as's work runs in: its person's (github.PushSeat) once they have connected GitHub here, after
+// the launch too; else this machine's own (gitBase) when the launch named no GitHub folder, and asNoOne when it named one, so the work
+// never goes up as this machine's own git.
+func (r *Runner) pushEnv(as seatRef) ([]string, ranAs) {
+	for _, dir := range []string{github.Dir(r.cfg.Home, as.person), as.dir} {
+		if dir == "" {
+			continue
+		}
+		if seat, ok := github.PushSeat(r.cfg.Home, dir); ok {
+			return seat.Environ(gitBase()), asPerson
 		}
 	}
-	return ""
+	if as.dir != "" {
+		return nil, asNoOne
+	}
+	return gitBase(), asMachine
 }
 
-// pushEnv is the environment a push of a session's work runs in, gh being the GitHub folder its launch named: as its person
-// (github.PushSeat), false while they have not connected GitHub here, so it never goes up as this machine's own git; with none, this
-// machine's own (gitBase).
-func (r *Runner) pushEnv(gh string) ([]string, bool) {
-	if gh == "" {
-		return gitBase(), true
-	}
-	seat, ok := github.PushSeat(r.cfg.Home, gh)
-	if !ok {
-		return nil, false
-	}
-	return seat.Environ(gitBase()), true
+// pushFailure is a worktree's push that failed, until one of its repo goes through.
+type pushFailure struct {
+	PushFailure
+	as seatRef
+	at time.Time
 }
 
-// pushed keeps how the last push of folder's repo ended for the heartbeat: why it failed, or "" for a push that went through. A change
-// is sent up at once.
-func (r *Runner) pushed(folder, why string) {
+// pushFailed keeps why the last push of folder, as's work run as ran, failed for the heartbeat, out being what git said. A change is
+// sent up at once.
+func (r *Runner) pushFailed(folder string, as seatRef, ran ranAs, out string) {
 	url := r.origin(folder)
 	if url == "" {
 		return
 	}
-	repo := repoName(url)
+	f := pushFailure{PushFailure{Repo: repoName(url), Reason: pushReason(out), ConnectGitHub: r.connectClears(folder, as, ran, out)}, as, time.Now()}
 	r.mu.Lock()
-	was := r.pushFail[repo]
-	if why == "" {
-		delete(r.pushFail, repo)
-	} else {
-		r.pushFail[repo] = why
-	}
+	was := r.pushFail[folder]
+	r.pushFail[folder] = f
 	r.mu.Unlock()
-	if was != why {
+	if was.PushFailure != f.PushFailure {
 		r.beatSoon()
 	}
+}
+
+// pushWent forgets the failed pushes of folder's repo, as one of as's work to it went through: not those that wait for another person's
+// GitHub, which are still to be made.
+func (r *Runner) pushWent(folder string, as seatRef) {
+	repo := repoName(r.origin(folder))
+	r.mu.Lock()
+	had := len(r.pushFail)
+	maps.DeleteFunc(r.pushFail, func(at string, f pushFailure) bool {
+		return at == folder || f.Repo == repo && (f.ConnectGitHub == "" || f.as == as)
+	})
+	went := len(r.pushFail) != had
+	r.mu.Unlock()
+	if went {
+		r.beatSoon()
+	}
+}
+
+// connectClears is the person whose GitHub, once connected here, a push of folder that failed with out would go through as: one not
+// made as they had not connected it, or one GitHub refused this machine's ssh key for, where a connected seat reaches every remote it
+// pushes to over https. "" when connecting changes nothing for it.
+func (r *Runner) connectClears(folder string, as seatRef, ran ranAs, out string) string {
+	if ran == asNoOne {
+		return as.person
+	}
+	if ran == asPerson || as.person == "" || !strings.Contains(out, "Permission denied (publickey") {
+		return ""
+	}
+	urls, err := r.gitIn(github.OverHTTPS(gitBase()), "-C", folder, "remote", "get-url", "--push", "--all", "origin")
+	if err != nil {
+		return ""
+	}
+	for _, url := range strings.Split(urls, "\n") {
+		if !strings.HasPrefix(url, "https://github.com/") {
+			return ""
+		}
+	}
+	return as.person
+}
+
+// pushConnected pushes again each worktree whose push waited for a person's GitHub that is connected here now, its failure forgotten:
+// one that fails again is kept anew. A worktree no session works in now is pushed only on top of what the remote has, and one whose
+// session is not launched yet, or whose push is under way, is left for a later heartbeat.
+func (r *Runner) pushConnected() {
+	type retry struct {
+		as   seatRef
+		over overwrite
+	}
+	again := map[string]retry{}
+	r.mu.Lock()
+	open := map[string]session{}
+	for _, s := range r.sessions {
+		open[s.Folder] = s
+	}
+	for folder, f := range r.pushFail {
+		if f.ConnectGitHub == "" || r.pushers[folder] != nil {
+			continue
+		}
+		if _, ok := github.Connected(r.cfg.Home, f.ConnectGitHub); !ok {
+			continue
+		}
+		to := retry{f.as, onTop}
+		if s, ok := open[folder]; ok {
+			if s.Agent == "" {
+				continue
+			}
+			to = retry{s.as(), overOwn}
+		}
+		again[folder] = to
+		delete(r.pushFail, folder)
+	}
+	r.mu.Unlock()
+	for folder, to := range again {
+		r.push(folder, to.as, to.over)
+	}
+}
+
+// failedPushes is the failed push of each repo, by its name: the newest, one that a person's GitHub would clear before any other.
+func (r *Runner) failedPushes() []PushFailure {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	told := map[string]pushFailure{}
+	for _, f := range r.pushFail {
+		was, ok := told[f.Repo]
+		waits, waited := f.ConnectGitHub != "", was.ConnectGitHub != ""
+		if !ok || waits && !waited || waits == waited && f.at.After(was.at) {
+			told[f.Repo] = f
+		}
+	}
+	var out []PushFailure
+	for _, repo := range slices.Sorted(maps.Keys(told)) {
+		out = append(out, told[repo].PushFailure)
+	}
+	return out
 }
 
 // origin is the URL of folder's repo's origin, "" when it has none: a project needs no remote.
@@ -271,8 +392,11 @@ func repoName(url string) string {
 // credentials is the user and password part of a URL, which a reason never carries up.
 var credentials = regexp.MustCompile(`://[^/@\s]+@`)
 
+// unread is git's last word when ssh gave it no repo: the cause is the line ssh or the remote said before it.
+const unread = "fatal: Could not read from remote repository."
+
 // pushReason is git's one-line reason a push failed: a refused ref's (the "!" line's last field), else its last fatal or error line,
-// else its last line.
+// the line before it when that is unread, else its last line.
 func pushReason(out string) string {
 	var why, last string
 	for _, l := range strings.Split(out, "\n") {
@@ -283,6 +407,8 @@ func pushReason(out string) string {
 		case strings.HasPrefix(l, "!\t"):
 			f := strings.Split(l, "\t")
 			return clip(credentials.ReplaceAllString(f[len(f)-1], "://"))
+		case l == unread && last != "":
+			return clip(credentials.ReplaceAllString(last, "://"))
 		case strings.HasPrefix(l, "fatal: "), strings.HasPrefix(l, "error: "):
 			why = strings.SplitN(l, ": ", 2)[1]
 		}

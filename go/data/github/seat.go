@@ -106,6 +106,11 @@ func overGitHub(helper string) []GitConfig {
 	}
 }
 
+// OverHTTPS is base (KEY=value entries) with GitHub's ssh remotes sent over https, as a connected person's seat has them.
+func OverHTTPS(base []string) []string {
+	return Seat{Unset: overrides, Git: overGitHub("")}.Environ(base)
+}
+
 func notConnected(home string) string { return filepath.Join(Root(home), notConnectedDir) }
 
 // NotConnected is the folder every seat whose person has not connected GitHub shares: read by their gh, written by no session.

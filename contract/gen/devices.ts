@@ -59,6 +59,8 @@ export type Node = {
     vendor?: string;
     /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there. */
     account?: string;
+    /** The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing. */
+    connect_github?: string;
     /** The keys of the agents it stops; empty for push, which is told by repo. */
     agents?: string[];
     /** No agent of the team can start there. At most one row has it, the first. */
