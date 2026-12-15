@@ -30,6 +30,7 @@ export function ClusterRow({
   update,
   busy,
   updating,
+  share,
   lit,
 }: {
   r: DeviceRow;
@@ -38,6 +39,8 @@ export function ClusterRow({
   busy: boolean;
   /** Its Update is on its way to the daemon. */
   updating: boolean;
+  /** How much of the cluster update under way it has done (0-1); undefined when none waits for it. */
+  share: number | undefined;
   /** Lit for a moment: it just joined. */
   lit: boolean;
 }) {
@@ -59,6 +62,9 @@ export function ClusterRow({
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
   const downloading = r.here && shellUpdate?.phase === 'preparing' && shellUpdate.step === 'Downloading' ? shellUpdate.fraction : undefined;
+  // The shell's own count is ahead of what it has told the daemon.
+  const progress = share === undefined || downloading === undefined ? (share ?? downloading) : Math.max(share, downloading);
+  const percent = moving && progress !== undefined ? `${Math.round(progress * 100)}%` : null;
   return (
     <div
       data-device={r.id}
@@ -91,13 +97,13 @@ export function ClusterRow({
       <span className="flex w-28 shrink-0 items-center justify-end gap-2">
         {behind || restart || moving ? (
           <Button
-            icon={restart ? <RefreshCw /> : <Download />}
+            icon={restart && !percent ? <RefreshCw /> : <Download />}
             disabled={busy}
             busy={updating || restarting || moving}
-            progress={downloading}
+            progress={progress}
             onClick={press}
           >
-            {restart ? 'Restart' : 'Update'}
+            {percent ? <span className="min-w-11 text-center tabular-nums">{percent}</span> : restart ? 'Restart' : 'Update'}
           </Button>
         ) : null}
         <ChevronRight size={14} className="shrink-0 text-muted" />

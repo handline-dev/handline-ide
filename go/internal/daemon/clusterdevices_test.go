@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -464,7 +465,8 @@ func TestAMasterRefusingItsUpdateKeepsTheClusterUpdateOnItsRelease(t *testing.T)
 }
 
 // A cluster update's pct never goes back: a machine's share is the most it told since the press, kept through its app quitting to
-// install, a heartbeat that tells none and the master starting again, and a machine that got there counts whole.
+// install, a heartbeat that tells none and the master starting again, and a machine that got there counts whole. machines says each
+// one's own.
 func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
 	d, _, _, app := clusterOf(t)
 	state := func(progress string) {
@@ -481,11 +483,18 @@ func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
 	hear("0.42.0", nil)
 	d.pressUpdate()
 	last := -1
-	step := func(what string, wantDone, wantPct int) {
+	step := func(what string, wantDone, wantPct, wantMaster, wantBox int) {
 		t.Helper()
 		u, _ := founderOn(t, d).raw(t, `{"jsonrpc":"2.0","id":6,"method":"node.status","params":{}}`)["result"].(map[string]any)["update"].(map[string]any)
 		if u == nil || u["done"] != float64(wantDone) || u["total"] != float64(2) || u["pct"] != float64(wantPct) {
 			t.Fatalf("%s: %v, want %d of 2 done at %d%%", what, u, wantDone, wantPct)
+		}
+		each := map[string]any{}
+		for _, m := range u["machines"].([]any) {
+			each[m.(map[string]any)["node"].(string)] = m.(map[string]any)["pct"]
+		}
+		if want := map[string]any{d.nodes.Self: float64(wantMaster), "n-box": float64(wantBox)}; !maps.Equal(each, want) {
+			t.Fatalf("%s: each machine's share %v, want %v", what, each, want)
 		}
 		if p := int(u["pct"].(float64)); p < last {
 			t.Fatalf("%s: pct went back from %d to %d", what, last, p)
@@ -493,26 +502,26 @@ func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
 			last = p
 		}
 	}
-	step("pressed", 0, 0)
+	step("pressed", 0, 0, 0, 0)
 	state(`,"progress":10`)
 	var kept string
 	if err := d.db.QueryRow("SELECT value FROM meta WHERE name = ?", clusterUpdateKey).Scan(&kept); err != nil ||
 		!strings.Contains(kept, `"shares":{"`+d.nodes.Self+`":10}`) {
 		t.Fatalf("app.state's percent kept with the update at once: %q %v", kept, err)
 	}
-	step("the master's download at 10", 0, 5)
+	step("the master's download at 10", 0, 5, 10, 0)
 	state(`,"progress":100`)
-	step("the master's download done", 0, 50)
+	step("the master's download done", 0, 50, 100, 0)
 	hear("0.42.0", new(20))
-	step("the box's download at 20", 0, 60)
+	step("the box's download at 20", 0, 60, 100, 20)
 	hear("0.42.0", new(5))
-	step("the box's download begun again", 0, 60)
+	step("the box's download begun again", 0, 60, 100, 20)
 	app.c.Close() // the master's app quits to install
 	deadline := time.Now().Add(hangWait)
 	for d.app.beat() != nil && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	step("the master's app gone", 0, 60)
+	step("the master's app gone", 0, 60, 100, 20)
 
 	cfg := d.cfg
 	d.Close()
@@ -522,13 +531,13 @@ func TestAClusterUpdatesPctNeverGoesBack(t *testing.T) {
 	}
 	t.Cleanup(d.Close)
 	d.nodes.Version = "0.43.0+5d6e7f8" // the master started again on it, the box not heard since
-	step("the master replaced", 1, 60)
+	step("the master replaced", 1, 60, 100, 20)
 	hear("0.42.0", nil)
-	step("a heartbeat that tells no download", 1, 60)
+	step("a heartbeat that tells no download", 1, 60, 100, 20)
 	hear("0.42.0", new(80))
-	step("the box's download at 80", 1, 90)
+	step("the box's download at 80", 1, 90, 100, 80)
 	d.nodes.Hear("n-box", runner.Beat{Version: d.nodes.Version, App: &runner.App{Version: "0.43.0", Channel: "stable"}}, time.Now())
-	step("the box on it", 2, 100)
+	step("the box on it", 2, 100, 100, 100)
 }
 
 // A machine that cannot take the build is not waited for, nor counted as there: once the others are through, the update ends with it

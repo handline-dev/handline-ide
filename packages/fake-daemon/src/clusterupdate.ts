@@ -59,21 +59,23 @@ export class FakeClusterUpdate {
   }
 
   /** node.status update, with how far it is: a machine on the master's build counts whole, each other by the most of its download it
-   * told. */
-  status = (): (Update & { done: number; total: number; pct: number }) | null => {
+   * told, and machines says each one's. */
+  status = (): (Update & { done: number; total: number; pct: number; machines: { node: string; pct: number }[] }) | null => {
     if (!this.update) return null;
     const current = new Set(this.online().flatMap((n) => (n.current ? [n.node] : [])));
     let done = 0;
     let sum = 0;
+    const machines: { node: string; pct: number }[] = [];
     for (const n of this.machines) {
       if (n === MASTER_NODE || (!this.updating(n) && current.has(n))) this.arrived.add(n);
       const share = this.arrived.has(n) ? 100 : Math.max(this.shares.get(n) ?? 0, this.toldPct(n) ?? 0);
       this.shares.set(n, share);
       if (this.arrived.has(n)) done++;
       sum += share;
+      machines.push({ node: n, pct: share });
     }
     const total = this.machines.length;
-    return { ...structuredClone(this.update), done, total, pct: Math.floor(sum / total) };
+    return { ...structuredClone(this.update), done, total, pct: Math.floor(sum / total), machines };
   };
   /** A node row's updating. */
   updating = (node: string): boolean => this.waits.has(node);

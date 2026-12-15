@@ -71,9 +71,18 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
 function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   const lit = useLitDevice({ id: r.id, here: r.here });
   const busy = [`on:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
+  const pct = r.node?.updating ? q.clusterUpdate?.machines?.find((m) => m.node === r.node?.id)?.pct : undefined;
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
-      <ClusterRow r={r} open={open} busy={busy} updating={q.pending === `update:${r.id}`} lit={lit} update={() => q.update(r)} />
+      <ClusterRow
+        r={r}
+        open={open}
+        busy={busy}
+        updating={q.pending === `update:${r.id}`}
+        share={pct === undefined ? undefined : pct / 100}
+        lit={lit}
+        update={() => q.update(r)}
+      />
     </ContextMenu>
   );
 }

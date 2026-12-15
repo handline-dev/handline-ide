@@ -299,8 +299,15 @@ func (d *Daemon) updateMoved() {
 	}
 }
 
-// progress is how far u is: the machines it waits for, those arrived, and pct, 0 to 100, which counts an arrived one whole and each
-// other by its share.
+// share is how far machine n is on its way to u, 0 to 100: one that arrived is there whole.
+func (u *clusterUpdate) share(n string) int {
+	if slices.Contains(u.Arrived, n) {
+		return 100
+	}
+	return u.Shares[n]
+}
+
+// progress is how far u is: the machines it waits for, those arrived, and pct, 0 to 100, the mean of their shares.
 func (u *clusterUpdate) progress() (done, total, pct int) {
 	total = len(u.Machines)
 	if total == 0 {
@@ -310,10 +317,8 @@ func (u *clusterUpdate) progress() (done, total, pct int) {
 	for _, n := range u.Machines {
 		if slices.Contains(u.Arrived, n) {
 			done++
-			sum += 100
-		} else {
-			sum += u.Shares[n]
 		}
+		sum += u.share(n)
 	}
 	return done, total, sum / total
 }
@@ -328,9 +333,13 @@ func (d *Daemon) updateView() any {
 	for _, f := range u.Failed {
 		failed = append(failed, map[string]any{"node": f.Node, "name": f.Name, "reason": f.Reason})
 	}
+	machines := make([]any, len(u.Machines))
+	for i, n := range u.Machines {
+		machines[i] = map[string]any{"node": n, "pct": u.share(n)}
+	}
 	done, total, pct := u.progress()
 	return map[string]any{"to": u.To, "started": time.Unix(u.Started, 0).UTC().Format(time.RFC3339), "ended": u.Ended != 0, "failed": failed,
-		"done": done, "total": total, "pct": pct}
+		"done": done, "total": total, "pct": pct, "machines": machines}
 }
 
 // clusterUpdateLoop steps the cluster update, and tells a lent machine's Up turning (checkUp), every clusterUpdateEvery until stop.

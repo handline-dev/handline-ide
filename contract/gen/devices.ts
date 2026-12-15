@@ -275,6 +275,11 @@ export interface DevicesMethods {
       total: number;
       /** How far it is, 0 to 100: each machine that got to it counts whole, each other by the most of its update download it told since the press. It never goes back: not when an app quits to install, a heartbeat tells none, or the master starts again. */
       pct: number;
+      /** Each of its machines with its own share of pct: 0 until it tells a download, 100 once it has all of it or got there. Absent from a daemon that does not send it. */
+      machines?: {
+        node: string;
+        pct: number;
+      }[];
       failed: {
         node: string;
         name: string;

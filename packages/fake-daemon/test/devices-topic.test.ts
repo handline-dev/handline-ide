@@ -41,8 +41,10 @@ test("device.update has a Mac on another build take the master's: its blocker go
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
   const before = changes();
   await client.call('device.update', { device: 'd-laptop', request_id: 'du-2' });
-  const pressed = (await client.call('node.status', {})) as { update: { to: string; ended: boolean; failed: unknown[] } | null };
-  assert.deepEqual(pressed.update && { ...pressed.update, started: undefined }, {
+  const pressed = (await client.call('node.status', {})) as {
+    update: { to: string; ended: boolean; failed: unknown[]; machines: { node: string; pct: number }[] } | null;
+  };
+  assert.deepEqual(pressed.update && { ...pressed.update, started: undefined, machines: undefined }, {
     to: '0.44.0',
     ended: false,
     failed: [],
@@ -50,7 +52,12 @@ test("device.update has a Mac on another build take the master's: its blocker go
     done: 4,
     total: 5,
     pct: 88,
+    machines: undefined,
   });
+  assert.deepEqual(
+    pressed.update?.machines.filter((m) => m.pct < 100),
+    [{ node: 'n-d-laptop', pct: 40 }],
+  );
   assert.equal((await laptop()).updating, true);
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
   daemon.admin.clusterUpdate.back('n-d-laptop');
