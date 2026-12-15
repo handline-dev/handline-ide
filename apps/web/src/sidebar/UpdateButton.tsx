@@ -129,7 +129,7 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
           variant="primary"
           className="flex-1"
           busy={busy || acting === 'restart' || acting === 'retry'}
-          progress={step ? step.done / step.total : undefined}
+          progress={step?.fraction}
           icon={<RefreshCw />}
           onClick={() => act(failed ? 'retry' : 'restart')}
         >
@@ -141,8 +141,9 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
 }
 
 /** An update through the master counts its two machines: the master, then this Mac. */
-function chainStep(at: ShellUpdate['chain']): { done: number; total: number } | undefined {
-  return at ? { done: at === 'mac' ? 1 : 0, total: 2 } : undefined;
+function chainStep(at: ShellUpdate['chain']): { done: number; total: number; fraction: number } | undefined {
+  const done = at === 'mac' ? 1 : 0;
+  return at ? { done, total: 2, fraction: done / 2 } : undefined;
 }
 
 /** The two steps of an update through the master, in order, the finished one checked. */

@@ -150,13 +150,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-xs font-medium text-muted">Devices</h2>
         {q.newest || behind || moving ? (
-          <Button
-            variant="primary"
-            icon={<Download />}
-            busy={all.isPending || !!moving}
-            progress={step ? step.done / step.total : undefined}
-            onClick={updateAll}
-          >
+          <Button variant="primary" icon={<Download />} busy={all.isPending || !!moving} progress={step?.fraction} onClick={updateAll}>
             {step ? (
               <span className="tabular-nums">{`Updating ${step.done}/${step.total}`}</span>
             ) : moving || q.newest ? (
