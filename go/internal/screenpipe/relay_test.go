@@ -93,7 +93,6 @@ func TestARunnersAgentIsWatchedAndDrivenThroughTheMaster(t *testing.T) {
 	if len(in) != 1 || in[0].Kind != "text" || in[0].Text != "hi" {
 		t.Errorf("the runner's source got %+v", in)
 	}
-	result(t, c.call("screen.give_back", page+req()))
 	result(t, c.call("screen.detach", page))
 	if started, stopped, released := onRunner.counts(); started != 1 || stopped < 1 || released != 1 {
 		t.Errorf("on the runner: %d starts, %d stops, %d releases", started, stopped, released)

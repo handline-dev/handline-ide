@@ -15,8 +15,8 @@ export type Who = string;
 /** Ordered lowest to highest. A method's role is the lowest that may call it; every higher role may too. */
 export type Role = "anonymous" | "agent" | "member" | "owner";
 
-/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
-export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" | "nodes" | "inbox" | "tasks" | "notifications" | "operations" | "chat" | "devices" | "proposals" | "transcript" | "prefs" | "for_you" | "office";
+/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
+export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" | "nodes" | "inbox" | "tasks" | "operations" | "chat" | "devices" | "proposals" | "prefs" | "for_you" | "office";
 
 export type Caller = {
   kind: "person" | "device" | "agent" | "anonymous";
@@ -1171,16 +1171,6 @@ export interface CoreMethods {
       processes_max: number;
     }[] };
   } | null };
-  "events.feed": { params: {
-  since?: number;
-  topics?: Topic[];
-  limit?: number;
-}; result: {
-    events: Event[];
-    cursor: number;
-    /** True when `since` is older than retention; refetch snapshots. */
-    gap: boolean;
-  } };
   "search": { params: {
   /** The text to find, 1 to 200 characters once trimmed. Letters match whatever their case (ASCII); % and _ are plain characters. */
   query: string;
@@ -1378,7 +1368,6 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "run.set": { role: "agent", callers: null, write: true, since: 1 },
   "run.remove": { role: "agent", callers: null, write: true, since: 1 },
   "load.get": { role: "agent", callers: null, write: false, since: 1 },
-  "events.feed": { role: "agent", callers: null, write: false, since: 1 },
   "search": { role: "member", callers: null, write: false, since: 1 },
   "operation.get": { role: "member", callers: null, write: false, since: 1 },
   "prefs.get": { role: "member", callers: ["member", "owner"], write: false, since: 1 },
@@ -1402,7 +1391,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "events.feed" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1414,7 +1403,6 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "lease.get": {"resource": "leases", "feed": null},
   "run.list": {"resource": "runs", "feed": null},
   "load.get": {"resource": "load", "feed": null},
-  "events.feed": false,
   "search": {"resource": "search", "feed": null},
   "operation.get": {"resource": "operation", "id": "operation", "feed": "operations"},
   "prefs.get": {"resource": "prefs", "feed": "prefs"},

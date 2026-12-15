@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -35,14 +34,14 @@ func hire(t *testing.T, d *sql.DB, names ...string) {
 
 func view(state string) string { return `{"name":"bob","state":"` + state + `"}` }
 
-func TestAnAgentViewThatChangesTurnsStalledOrGoesIsToldOnceEach(t *testing.T) {
+func TestAnAgentViewThatChangesOrGoesIsToldOnceEach(t *testing.T) {
 	d, l := rig(t)
 	hire(t, d, "bob", "amy")
 	exec(t, d, "INSERT INTO agent_view(agent, view, updated) VALUES('a1', ?, 0), ('a2', ?, 0)", view("idle"), `{"name":"amy","state":"idle"}`)
 	a := agentsOn(t, d)
 	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
 	all := func() []*stream.Event {
-		got, err := l.Since(0, []string{"agents", "notifications"}, "", 100)
+		got, err := l.Since(0, []string{"agents"}, "", 100)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,26 +61,26 @@ func TestAnAgentViewThatChangesTurnsStalledOrGoesIsToldOnceEach(t *testing.T) {
 	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", view("stalled"))
 	a.Scan(d, emit)
 	got := all()
-	if len(got) != 3 || got[1].Type != "agent.changed" || got[2].Type != "stall" || got[2].Topic != "notifications" || *got[2].Title != "bob stalled" || string(got[2].Data) != `{"agent":"a1","agent_name":"bob"}` {
+	if len(got) != 2 || got[1].Type != "agent.changed" {
 		t.Fatalf("%+v", got)
 	}
 	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", `{"name":"bob","state":"stalled","detail":"more"}`)
 	a.Scan(d, emit)
-	if got := all(); len(got) != 4 {
-		t.Fatalf("a view that stays stalled is not a new stall: %d rows", len(got))
+	if got := all(); len(got) != 3 {
+		t.Fatalf("a new detail is one more row: %d rows", len(got))
 	}
 	// An agent leaves the list when it leaves the roster, as agents.list no longer lists it.
 	exec(t, d, "DELETE FROM agents WHERE id = 2")
 	a.Scan(d, emit)
 	got = all()
-	if last := got[len(got)-1]; len(got) != 5 || last.Type != "agent.removed" || *last.Agent != "a2" || string(last.Data) != `{"key":"a2"}` {
+	if last := got[len(got)-1]; len(got) != 4 || last.Type != "agent.removed" || *last.Agent != "a2" || string(last.Data) != `{"key":"a2"}` {
 		t.Fatalf("%+v", got)
 	}
-	// One hired stalled is new to the list: changed, and a stall.
+	// One hired stalled is new to the list: changed.
 	exec(t, d, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(3, 1, 'dan', 'p1', 0)")
 	exec(t, d, "INSERT INTO agent_view(agent, view, updated) VALUES('a3', ?, 0)", view("stalled"))
 	a.Scan(d, emit)
-	if got = all()[5:]; len(got) != 2 || got[0].Type != "agent.changed" || *got[0].Agent != "a3" || got[1].Type != "stall" {
+	if got = all()[4:]; len(got) != 1 || got[0].Type != "agent.changed" || *got[0].Agent != "a3" {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -154,53 +153,8 @@ func TestAReadThatFailsAfterTheFirstRowSaysNothing(t *testing.T) {
 	if err := a.Scan(d, emit); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := l.Since(0, []string{"agents", "notifications"}, "", 100); len(got) != 0 {
+	if got, _ := l.Since(0, []string{"agents"}, "", 100); len(got) != 0 {
 		t.Fatalf("a failed read said %d things: %+v", len(got), got[0])
-	}
-}
-
-// A card the daemon raised is a stall although the view says waiting: the notice is titled by the card and carries its title and text.
-// A card from the agent's own session is no stall, and a card that stays is told once.
-func TestAStallNoticeIsTitledByTheDaemonsCard(t *testing.T) {
-	d, l := rig(t)
-	card := func(source string) string {
-		return `{"name":"bob","state":"waiting","needs_you":{"kind":"dialog","since":"x","title":"Stuck at a dialog","text":"it came back","source":"` + source + `"}}`
-	}
-	hire(t, d, "bob")
-	exec(t, d, "INSERT INTO agent_view(agent, view, updated) VALUES('a1', ?, 0)", view("running"))
-	a := agentsOn(t, d)
-	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
-	stalls := func() []*stream.Event {
-		got, err := l.Since(0, []string{"notifications"}, "", 100)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	a.Scan(d, emit)
-	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", card("session"))
-	if a.Scan(d, emit); len(stalls()) != 0 {
-		t.Fatalf("a session's own card is no stall: %+v", stalls())
-	}
-	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", card("daemon"))
-	a.Scan(d, emit)
-	got := stalls()
-	if len(got) != 1 || *got[0].Title != "bob: Stuck at a dialog" || string(got[0].Data) != `{"agent":"a1","agent_name":"bob","text":"it came back","title":"Stuck at a dialog"}` {
-		t.Fatalf("%+v", got)
-	}
-	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", strings.Replace(card("daemon"), "it came back", "again", 1))
-	if a.Scan(d, emit); len(stalls()) != 1 {
-		t.Fatal("a card that stays is told once")
-	}
-}
-
-func TestAnOfferToSwitchAccountIsNoStall(t *testing.T) {
-	offer := `{"name":"bob","state":"parked","needs_you":{"kind":"switch_offer","title":"No account has room to spare","source":"daemon"}}`
-	if stuck(offer) {
-		t.Fatal("nothing waits on the offer, so it tells no stall")
-	}
-	if !stuck(`{"name":"bob","state":"waiting","needs_you":{"kind":"dialog","title":"Stuck at a dialog","source":"daemon"}}`) {
-		t.Fatal("a daemon's own card still does")
 	}
 }
 

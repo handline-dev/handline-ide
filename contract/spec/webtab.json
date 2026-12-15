@@ -789,7 +789,7 @@
     "role",
     "state"
    ],
-   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. The password fields the person typed into and did not submit are emptied first, then the agent may act again and, if it was refused meanwhile, is told so in one line, as with screen.give_back. Refused, gate state, when the fields could not be emptied: the page stays the person's. A tab no agent uses is accepted. The hold also ends with the agent's session, or when the tab or its app goes: the fields are then emptied before an agent is next given the page (webtab.use)."
+   "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. The password fields the person typed into and did not submit are emptied first, then the agent may act again and, if it was refused meanwhile, is told so in one line. Refused, gate state, when the fields could not be emptied: the page stays the person's. A tab no agent uses is accepted. The hold also ends with the agent's session, or when the tab or its app goes: the fields are then emptied before an agent is next given the page (webtab.use)."
   },
   {
    "name": "webtab.here",

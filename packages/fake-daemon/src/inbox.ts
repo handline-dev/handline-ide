@@ -41,8 +41,6 @@ export class FakeInbox {
     switch (method) {
       case 'inbox.list':
         return this.list(p);
-      case 'inbox.get':
-        return this.get(p.id);
       case 'inbox.mark_read':
         this.markRead(p);
         return accepted('Marked read.');
@@ -85,10 +83,6 @@ export class FakeInbox {
       return (p.unread !== true || !i.read) && kind && (typeof p.before !== 'number' || i.id < p.before);
     });
     return { items: rows.slice(0, limit).map((i) => ({ ...i })), more: rows.length > limit };
-  }
-
-  get(id: unknown): InboxItem {
-    return { ...this.find(id) };
   }
 
   markRead(p: Record<string, unknown>): void {

@@ -26,6 +26,14 @@ export function second(
   });
 }
 
+/** Types into an agent's terminal as a person does: takes the input, types, gives the input back. */
+export async function typeAt(client: DaemonClient, agent: string, text: string) {
+  await client.takeInput(agent);
+  const { terminal } = await client.call('terminal.open', { agent });
+  await client.call('terminal.input', client.typedBytes(terminal, text, { enter: false }));
+  await client.releaseInput(agent);
+}
+
 export const until = async (cond: () => boolean, what = 'condition') => {
   for (let i = 0; i < 400; i++) {
     if (cond()) return;

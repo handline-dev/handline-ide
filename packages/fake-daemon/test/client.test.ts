@@ -4,7 +4,7 @@ import type { RpcError } from '@handline/client';
 import { DaemonClient, memoryPair, type Event, type ScreenNotice } from '@handline/client';
 import { FakeDaemon } from '#src/daemon.ts';
 import { refused } from '#src/errors.ts';
-import { second, setup, until } from '#src/helpers.ts';
+import { second, setup, typeAt, until } from '#src/helpers.ts';
 
 const A = 'handline.term-build';
 const W = 'handline.auditor'; // its account is at the wall
@@ -15,16 +15,16 @@ test('hello reports protocol, role, caller and the methods the role may call', a
   assert.equal(h.protocol, 1);
   assert.equal(h.role, 'owner');
   assert.equal(h.caller.name, 'web-test');
-  assert.equal(h.methods.find((m) => m.name === 'session.keys')?.allowed, true);
+  assert.equal(h.methods.find((m) => m.name === 'input.take')?.allowed, true);
   client.close();
 });
 
 test('an agent role is refused the person-at-the-terminal methods at the role gate', async () => {
   const { client } = setup({ role: 'agent' });
   const h = await client.start();
-  assert.equal(h.methods.find((m) => m.name === 'session.input')?.allowed, false);
+  assert.equal(h.methods.find((m) => m.name === 'input.take')?.allowed, false);
   assert.equal(h.methods.find((m) => m.name === 'session.start')?.allowed, true);
-  await assert.rejects(client.sendInput(A, 'x'), (e: RpcError) => e.code === 'refused' && e.gate === 'role');
+  await assert.rejects(client.takeInput(A), (e: RpcError) => e.code === 'refused' && e.gate === 'role');
   client.close();
 });
 
@@ -33,10 +33,13 @@ test('errors carry a stable code, a readable sentence and the gate', async () =>
   await client.start();
   await assert.rejects(client.call('agent.get', { agent: 'nobody' }), (e: RpcError) => e.code === 'not_found' && /nobody/.test(e.message));
   await assert.rejects(
-    client.sendInput(A, 'x'),
+    client.interrupt(A),
     (e: RpcError) => e.code === 'refused' && e.gate === 'state' && /no open session/.test(e.message),
   );
-  await assert.rejects(client.sendKeys('handline.architect', 'f13'), (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'keys');
+  await assert.rejects(
+    client.call('prompt.answer', { agent: W, prompt: 'p', choice: '1', request_id: 7 as unknown as string }),
+    (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'request_id',
+  );
   await assert.rejects(client.call('task.board', {}), (e: RpcError) => e.code === 'refused' && e.gate === 'unsupported');
   client.close();
 });
@@ -66,19 +69,19 @@ test('session started, text streamed, input sent, Esc sent, prompt answered', as
   assert.equal(detail.terminal, view.terminal);
 
   // input, then Esc while the turn runs
-  await client.sendInput(A, 'push the branch');
+  await typeAt(client, A, 'push the branch\r');
   await until(() => view.text().includes('> push the branch'), 'echo');
   daemon.tick(); // "Thinking…"
   await until(() => view.text().includes('● Thinking…'), 'streamed text');
-  await client.sendKeys(A, 'esc');
+  await typeAt(client, A, '\x1b');
   await until(() => view.text().some((l) => l.includes('Interrupted')), 'interrupt');
   assert.deepEqual(
     daemon.sessions.get(A)!.received.map((r) => `${r.kind}:${r.value}`),
-    ['text:push the branch', 'key:esc'],
+    ['text:push the branch', 'key:enter', 'key:esc'],
   );
 
   // second turn runs to the permission prompt
-  await client.sendInput(A, 'push again');
+  await typeAt(client, A, 'push again\r');
   daemon.settle();
   await until(() => events.some((e) => e.type === 'for_you.opened'), 'prompt event');
   const [prompt] = await client.openPrompts(A);
@@ -86,8 +89,6 @@ test('session started, text streamed, input sent, Esc sent, prompt answered', as
   assert.match(prompt.command!, /git push/);
   assert.ok(view.text().includes('Do you want to proceed?'));
 
-  // typing while the dialog is open is refused; answering is not
-  await assert.rejects(client.sendInput(A, 'yes'), (e: RpcError) => e.code === 'refused' && e.gate === 'screen_blocker');
   await client.answerPrompt(A, prompt.id, '1');
   daemon.settle();
   await until(() => view.text().includes('● Pushed. Done.'), 'finish');
@@ -164,11 +165,11 @@ test('an answer to a prompt that ended sends nothing and says how it ended', asy
   const { client, daemon } = setup();
   await client.start();
   await client.startSession(A);
-  await client.sendInput(A, 'go');
+  await typeAt(client, A, 'go\r');
   daemon.settle();
   const [p1] = await client.openPrompts(A);
-  await client.sendKeys(A, 'esc'); // the prompt closes
-  await client.sendInput(A, 'again');
+  await typeAt(client, A, '\x1b'); // the prompt closes
+  await typeAt(client, A, 'again\r');
   daemon.settle();
   const before = daemon.sessions.get(A)!.received.length;
   await assert.rejects(
@@ -212,20 +213,6 @@ test('an answered prompt ends with the label the daemon gives that answer', asyn
   client.close();
 });
 
-test('at the wall keys pass and typed input is refused', async () => {
-  const { client, daemon } = setup();
-  Object.assign(daemon.sessions.get(W)!, { structured: false, hasTerminal: true }); // seeded as a structured session; this one types at a terminal
-  await client.start();
-  await assert.rejects(client.sendInput(W, 'x'), (e: RpcError) => e.code === 'refused' && e.gate === 'wall');
-  await client.sendKeys(W, 'esc');
-  assert.deepEqual(
-    daemon.sessions.get(W)!.received.map((r) => r.value),
-    ['esc'],
-  );
-  assert.equal((await client.call('agents.list', {})).agents.find((a) => a.key === W)!.status?.reason, 'wall');
-  client.close();
-});
-
 test('the input holder: others are refused, release hands back to the daemon', async () => {
   const { client: a, daemon, net } = setup({ client: 'web-a' });
   await a.start();
@@ -238,10 +225,10 @@ test('the input holder: others are refused, release hands back to the daemon', a
     (await b.call('agent.get', { agent: A })).input_holders!.map((h) => h.name),
     ['web-a'],
   );
-  await assert.rejects(b.sendInput(A, 'hi'), (e: RpcError) => e.gate === 'input_holder' && /web-a holds/.test(e.message));
+  await assert.rejects(b.interrupt(A), (e: RpcError) => e.gate === 'input_holder' && /web-a holds/.test(e.message));
   assert.throws(() => daemon.daemonTypes(A, 'task'), /holds the input/);
   await a.releaseInput(A);
-  await b.sendInput(A, 'hi');
+  await typeAt(b, A, 'hi\r');
   a.close();
   b.close();
 });
@@ -257,7 +244,7 @@ test('force takes the input from another holder, who is told', async () => {
   await assert.rejects(b.call('input.take', { agent: A, force: 'yes' as unknown as boolean }), (e: RpcError) => e.data?.field === 'force');
   const taken = await b.call('input.take', { agent: A, force: true });
   assert.equal(taken.holder.name, 'phone-b');
-  await assert.rejects(a.sendInput(A, 'hi'), (e: RpcError) => e.gate === 'input_holder' && /phone-b holds/.test(e.message));
+  await assert.rejects(a.interrupt(A), (e: RpcError) => e.gate === 'input_holder' && /phone-b holds/.test(e.message));
   a.close();
   b.close();
 });
@@ -296,13 +283,13 @@ test('a retried write with the same request_id is not repeated and says so', asy
   const { client, daemon } = setup();
   await client.start();
   await client.startSession(A);
-  const first = await client.call('session.input', { agent: A, text: 'once', enter: true, request_id: 'r-1' });
-  const retry = await client.call('session.input', { agent: A, text: 'once', enter: true, request_id: 'r-1' });
+  const first = await client.call('session.interrupt', { agent: A, request_id: 'r-1' });
+  const retry = await client.call('session.interrupt', { agent: A, request_id: 'r-1' });
   assert.equal(first.replayed, undefined);
   assert.equal(retry.replayed, true);
   assert.equal(daemon.sessions.get(A)!.received.length, 1);
   await assert.rejects(
-    client.call('session.input', { agent: A, text: 'other', enter: true, request_id: 'r-1' }),
+    client.call('session.interrupt', { agent: W, request_id: 'r-1' }),
     (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'request_id',
   );
   client.close();
@@ -320,7 +307,7 @@ test('a remounted terminal keeps the shared view until its last holder lets go',
   assert.equal(v1, v2);
   await client.detachTerminal(A); // the cancelled mount lets go
   assert.equal(attached(), 1);
-  await client.sendInput(A, 'still live');
+  await typeAt(client, A, 'still live\r');
   await until(() => v2.text().some((l) => l.includes('still live')), 'frames reach the remaining holder');
   await client.detachTerminal(A);
   assert.equal(attached(), 0);
@@ -332,7 +319,7 @@ test('a restart appends to the screen an attached client already shows', async (
   await client.start();
   await client.startSession(A);
   const view = await client.attachTerminal(A);
-  await client.sendInput(A, 'before');
+  await typeAt(client, A, 'before\r');
   await client.restartSession(A, { fresh: true });
   await until(() => view.text().filter((l) => l.startsWith('Claude Code')).length === 2, 'second banner');
   assert.deepEqual(view.text(), daemon.sessions.get(A)!.lines.slice(0, -1)); // the view drops the trailing blank row
@@ -350,7 +337,7 @@ test('reconnect replays what the outage missed, each event once and in order, an
   const states: string[] = [];
   client.onState((s) => states.push(s));
 
-  await client.sendInput(A, 'one');
+  await typeAt(client, A, 'one\r');
   daemon.settle();
   await until(() => view.text().includes('Do you want to proceed?'), 'prompt');
   const first = seen.length;
@@ -386,10 +373,10 @@ test('a write in flight when the connection drops is resent and done once', asyn
   const { client, daemon } = setup();
   await client.start();
   await client.startSession(A);
-  const done = client.sendInput(A, 'survive');
+  const done = client.interrupt(A);
   daemon.dropConnections();
   await done;
-  assert.equal(daemon.sessions.get(A)!.received.filter((r) => r.value === 'survive').length, 1);
+  assert.equal(daemon.sessions.get(A)!.received.filter((r) => r.value === 'esc').length, 1);
   client.close();
 });
 

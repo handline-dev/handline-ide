@@ -24,8 +24,7 @@ export class FakeScreens {
     this.iso = iso;
   }
 
-  owns = (method: string) =>
-    ['screen.attach', 'screen.detach', 'screen.take', 'screen.give_back', 'screen.close', 'screen.input'].includes(method);
+  owns = (method: string) => ['screen.attach', 'screen.detach', 'screen.take', 'screen.close', 'screen.input'].includes(method);
 
   call({
     method,
@@ -54,17 +53,16 @@ export class FakeScreens {
     }
     if (method === 'screen.detach') {
       this.watchers.get(key)?.delete(c);
+      if (holder().name === who) {
+        this.holders.delete(key); // who leaves gives back what they took
+        tell();
+      }
       return {};
     }
     if (method === 'screen.take') {
       this.holders.set(key, { kind: 'person', name: who, since: this.iso() });
       tell();
       return ok(`you have ${agent}'s ${source}`, { holder: holder() });
-    }
-    if (method === 'screen.give_back') {
-      this.holders.delete(key);
-      tell();
-      return ok(`${agent} has its ${source} back`, { holder: holder() });
     }
     if (method === 'screen.close') return this.close({ agent, source, who, ok });
     const kind = (p.event as { kind?: unknown } | undefined)?.kind;

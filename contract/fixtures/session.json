@@ -77,82 +77,6 @@
    ]
   },
   {
-   "name": "session.wake.unknown_agent_is_not_found",
-   "spec": "session.wake",
-   "about": "An agent the team does not have is not_found; nothing is started, woken or closed.",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "session.wake",
-      "params": {
-       "agent": "a999",
-       "request_id": "conf-s-1"
-      }
-     },
-     "error": {
-      "code": -32001,
-      "data": {
-       "code": "not_found"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "session.wake.needs_a_request_id",
-   "spec": "session.wake",
-   "about": "A write without a request_id is bad_request naming it.",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "session.wake",
-      "params": {
-       "agent": "a999"
-      }
-     },
-     "error": {
-      "code": -32600,
-      "data": {
-       "code": "bad_request",
-       "field": "request_id"
-      }
-     }
-    }
-   ]
-  },
-  {
    "name": "session.stop.unknown_agent_is_not_found",
    "spec": "session.stop",
    "about": "An agent the team does not have is not_found; nothing is started, woken or closed.",
@@ -614,45 +538,6 @@
       "data": {
        "code": "refused",
        "gate": "state"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "session.wake.terminal_lock_gate",
-   "spec": "session.wake",
-   "about": "A wake while the agent's terminal lock is held is refused at once with gate terminal_lock. Needs --var locked_agent: an agent whose terminal lock the harness holds.",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "session.wake",
-      "params": {
-       "agent": "{{locked_agent}}",
-       "request_id": "conf-s-8"
-      }
-     },
-     "error": {
-      "code": -32002,
-      "data": {
-       "code": "refused",
-       "gate": "terminal_lock"
       }
      }
     }

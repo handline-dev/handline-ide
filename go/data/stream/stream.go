@@ -25,7 +25,7 @@ const (
 )
 
 var topics = map[string]bool{"status": true, "accounts": true, "agents": true, "inbox": true, "tasks": true,
-	"notifications": true, "operations": true, "chat": true, devicesTopic: true, "proposals": true, "prefs": true,
+	"operations": true, "chat": true, devicesTopic: true, "proposals": true, "prefs": true,
 	"for_you": true, "people": true, "workspaces": true, "nodes": true, "office": true}
 
 // Hub fans events out to the connections subscribed to them.
@@ -278,8 +278,8 @@ type queued struct {
 	live bool
 }
 
-func newSub(c *rpc.Conn, names map[string]bool, agent string) *sub {
-	s := &sub{send: c.SendRaw, hangUp: c.HangUp, topics: map[string]bool{}, agent: agent}
+func newSub(c *rpc.Conn, names map[string]bool, agent string, visible func(*Event) bool) *sub {
+	s := &sub{send: c.SendRaw, hangUp: c.HangUp, topics: map[string]bool{}, agent: agent, visible: visible}
 	for n := range names {
 		s.topics[n] = true
 		s.logged = s.logged || Daemon(n)
@@ -307,51 +307,6 @@ func (s *sub) loggedTopics() []string {
 		}
 	}
 	return out
-}
-
-// readAs makes s read the log as c's caller: an agent only what its own reads return (AgentMay); a person not what hides keeps from them,
-// a personal topic's event only when it is theirs, each event as render makes it for them and an agent's events under the name shown
-// gives them. render, hides and shown are the Hub's, each nil for none.
-func (s *sub) readAs(c *rpc.Conn, render func(string, *Event) *Event, hides func(string, *Event) bool, shown func(string, string) string) {
-	if c.Caller.Role == "agent" {
-		s.visible = agentView(c.Caller.Key)
-	}
-	if !actor.IsPerson(c.Caller.Key) {
-		return
-	}
-	person := c.Caller.Key
-	s.person = person
-	if render != nil {
-		s.render = func(ev *Event) *Event { return render(person, ev) }
-	}
-	if hides != nil {
-		s.hides = func(ev *Event) bool { return hides(person, ev) }
-	}
-	if shown != nil {
-		s.shown = func(agent string) string { return shown(person, agent) }
-	}
-}
-
-// Reader is how c's caller reads the log's events of topics without subscribing (events.feed): each event as a subscription of theirs
-// would send it, nil for one it would not. render, hides and shown are what the Hub is given as Render, Hides and Shown.
-func Reader(c *rpc.Conn, topics []string, render func(string, *Event) *Event, hides func(string, *Event) bool,
-	shown func(string, string) string) func(*Event) *Event {
-	s := &sub{topics: map[string]bool{}}
-	for _, t := range topics {
-		s.topics[t] = true
-	}
-	s.readAs(c, render, hides, shown)
-	return func(ev *Event) *Event {
-		if !s.wants(ev) {
-			return nil
-		}
-		if s.render != nil {
-			if mine := s.render(ev); mine != nil {
-				return mine
-			}
-		}
-		return ev
-	}
 }
 
 // personal are the topics whose events are each one person's: what waits on them.
@@ -539,14 +494,26 @@ func Register(srv *rpc.Server, h *Hub) {
 			}
 			agent = name
 		}
+		var visible func(*Event) bool
+		if c.Caller.Role == "agent" {
+			visible = agentView(c.Caller.Key)
+		}
 		mu.Lock()
 		defer mu.Unlock()
-		s := newSub(c, names, agent)
-		var render func(string, *Event) *Event
-		if h.Render != nil {
-			render = h.renderFor
+		s := newSub(c, names, agent, visible)
+		if actor.IsPerson(c.Caller.Key) {
+			s.person = c.Caller.Key
+			person := s.person
+			if h.Render != nil {
+				s.render = func(ev *Event) *Event { return h.renderFor(person, ev) }
+			}
+			if h.Hides != nil {
+				s.hides = func(ev *Event) bool { return h.Hides(person, ev) }
+			}
+			if h.Shown != nil {
+				s.shown = func(agent string) string { return h.Shown(person, agent) }
+			}
 		}
-		s.readAs(c, render, h.Hides, h.Shown)
 		top, err := h.add(s, since)
 		if err != nil {
 			return nil, err
@@ -598,8 +565,8 @@ func Register(srv *rpc.Server, h *Hub) {
 }
 
 // Stamped are the reads that the events of a stream_log topic keep current (app-data's reads with a feed).
-var Stamped = []string{"accounts.list", "agent.get", "agent.strip", "agent.timeline", "agents.list", "chat.messages", "chat.page", "chat.transcript",
-	"daemon.status", "proposal.list", "inbox.get", "inbox.list", "operation.get", "prefs.get", "prompt.list", "requests.view", "task.get",
+var Stamped = []string{"accounts.list", "agent.get", "agent.strip", "agents.list", "chat.messages", "chat.page", "chat.transcript",
+	"daemon.status", "proposal.list", "inbox.list", "operation.get", "prefs.get", "prompt.list", "requests.view", "task.get",
 	"task.time", "tasks.list"}
 
 // StampCursor gives each Stamped read of s a cursor: the newest when the read began, so an event after it may be in the answer already
@@ -702,8 +669,6 @@ func AgentMay(name, topic, typ, who string) bool {
 		return who == name
 	case "tasks":
 		return who == name
-	case "notifications":
-		return typ == "stall" && who == name
 	}
 	return false
 }
