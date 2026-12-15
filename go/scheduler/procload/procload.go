@@ -129,9 +129,9 @@ type Tracker struct {
 	// DB receives the per-minute rows; nil keeps none.
 	DB  *sql.DB
 	Log func(string)
-	// Devices, when set, receives the whole machine's CPU of each sample as device Node's.
-	Devices *Devices
-	Node    string
+	// Measured, when set, receives the whole machine's CPU (percent of the whole machine) and cores at each sample from the second on,
+	// under the Tracker's lock.
+	Measured func(at int64, pct float64, cores int)
 
 	mu        sync.Mutex
 	marks     map[key]cpuMark
@@ -148,7 +148,6 @@ type Tracker struct {
 	relisten  chan struct{} // closed when a read begun after it is taken in, made by Relisten
 	ended     map[key]Proc
 	ring      []sample
-	hour      Hour // the whole machine's busy share, for BusyHour
 	machine   sysres.Machine
 	at        int64
 	acc       map[string]*minuteAcc
@@ -290,13 +289,12 @@ func (t *Tracker) Sample(now int64) error {
 		by[p.Agent] = u
 	}
 	t.ring = append(t.ring, sample{At: now, Machine: m, Agents: by})
-	if len(t.ring) >= 2 && m.Cores > 0 { // the first sample has no CPU yet
+	if len(t.ring) >= 2 && m.Cores > 0 && t.Measured != nil { // the first sample has no CPU yet
 		var all float64
 		for _, u := range by {
 			all += u.CPU
 		}
-		t.hour.Add(now, all/float64(m.Cores))
-		t.Devices.Add(t.Node, now, all/float64(m.Cores), m.Cores)
+		t.Measured(now, all/float64(m.Cores), m.Cores)
 	}
 	if over := len(t.ring) - int(Keep/Every); over > 0 {
 		t.ring = append(t.ring[:0:0], t.ring[over:]...)

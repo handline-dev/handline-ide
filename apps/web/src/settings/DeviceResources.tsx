@@ -3,7 +3,7 @@ import { pct } from '#src/format/count.ts';
 import { bytesText, LOW_DISK_BYTES } from '@handline/app-core/devices';
 import { TriangleAlert } from 'lucide-react';
 import { hotTone } from '#src/settings/ClusterList.tsx';
-import type { Load } from '#src/settings/data/devices.ts';
+import type { Node } from '@handline/client';
 import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
 
 type Disk = { disk_free_bytes: number; disk_total_bytes: number };
@@ -46,9 +46,9 @@ function Column({
 }
 
 /** `disk`: only the master's is read. */
-export function DeviceResources({ load, disk }: { load: Load | null; disk?: Disk }) {
-  const cpu = load?.cpu ?? null;
-  const mem = load?.mem ?? null;
+export function DeviceResources({ node, disk }: { node: Node | null; disk?: Disk }) {
+  const cpu = node?.cpu_pct ?? null;
+  const mem = node?.mem_pct ?? null;
   if (cpu === null && mem === null && !disk) return <p className="text-sm text-muted">No reading</p>;
   const used = disk ? disk.disk_total_bytes - disk.disk_free_bytes : 0;
   const diskShare = disk ? pct(used, disk.disk_total_bytes) : 0;
@@ -59,13 +59,13 @@ export function DeviceResources({ load, disk }: { load: Load | null; disk?: Disk
         <Column
           label="CPU"
           value={`${cpu}%`}
-          of={load?.cores ? `${load.cores} cores` : null}
+          of={node?.cores ? `${node.cores} cores` : null}
           share={Math.min(100, cpu)}
           tone={hotTone(cpu)}
         />
       )}
       {mem !== null && (
-        <Column label="Memory" value={`${mem}%`} of={load?.ramTotal ? bytesText(load.ramTotal) : null} share={mem} tone={hotTone(mem)} />
+        <Column label="Memory" value={`${mem}%`} of={node?.ram_total ? bytesText(node.ram_total) : null} share={mem} tone={hotTone(mem)} />
       )}
       {disk && (
         <Column

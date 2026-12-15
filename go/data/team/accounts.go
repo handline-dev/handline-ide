@@ -99,6 +99,11 @@ func StallWord(errType string) string {
 	return errType
 }
 
+// LoginExpired is whether a new login is what ends s; false for none.
+func (s *Stall) LoginExpired() bool {
+	return s != nil && (s.Error == "" || s.Error == "authentication_failed")
+}
+
 // unusable are the errors a turn ends on that say the account itself cannot be used: one stalls it.
 var unusable = map[string]bool{"authentication_failed": true, "oauth_org_not_allowed": true, "account_on_hold": true,
 	"verification_required": true, "billing_error": true, "cloud_credential_error": true}

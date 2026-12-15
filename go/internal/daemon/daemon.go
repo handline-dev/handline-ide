@@ -215,6 +215,7 @@ type Daemon struct {
 	backs     portBacks        // the /port relays waiting for their runner's back-dial
 	app       appShell         // the Mac app around this daemon, as its shell tells it
 	upd       updates          // the cluster update
+	looks     ownLooks         // what the master's own heartbeat looks up on this machine
 	up        upWatch          // each lent machine's Up as nodes.changed last told it
 	nodes     *nodes.Registry  // the runners linked to this master
 	unplace   func()           // stops git reads going to a runner's project folders
@@ -522,54 +523,19 @@ func (d *Daemon) readsEnv() reads.Env {
 		Views: &d.views, Early: &d.early, MacApps: d.macApp, Tools: d.cfg.Tools}
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
-		renv.NodeOnline = func(node string) bool { return d.nodes.State(node).Up }
+		renv.Node = d.nodeFacts
 		renv.NodeLoggedIn = d.nodes.LoggedIn
-		renv.NodeHeard = func(node string) (bool, string, bool) {
-			b, _, ok := d.nodes.Heard(node)
-			return b.Battery, b.Version, ok
-		}
-		renv.NodeMem = func(node string) *int {
-			if !d.nodes.State(node).Up {
-				return nil
-			}
-			return d.nodeMem(node)
-		}
-		renv.NodeBusy = func(node string) (float64, bool) {
-			if node == d.nodes.Self {
-				if d.load == nil {
-					return 0, false
-				}
-				return d.load.BusyHour(time.Now().Unix())
-			}
-			return d.nodes.BusyHour(node, d.nodes.Now())
-		}
-		renv.NodeFullMinutes = func(node string, pct float64) int {
-			if node == d.nodes.Self {
-				if d.load == nil {
-					return 0
-				}
-				return d.load.MinutesAtOrOver(time.Now().Unix(), pct)
-			}
-			return d.nodes.MinutesAtOrOver(node, d.nodes.Now(), pct)
-		}
 		renv.MoveOffer = func() bool {
 			return (&settings.Settings{Home: d.cfg.Home}).Flag(nodes.MoveOfferKey, nodes.MoveOfferDefault)
 		}
 		renv.NodeNewest = d.newestVersion
-		renv.NodeUpdating, renv.ClusterUpdate = d.nodeUpdating, d.updateView
-		renv.NodeBlockers = func(node string, clis []string) any { return d.nodes.Blockers(node, clis) }
-		renv.NodeApp = func(node string) any {
-			if b, _, ok := d.nodes.Heard(node); ok && b.App != nil {
-				return map[string]any{"version": b.App.Version, "ready": b.App.Ready}
-			}
-			return nil
-		}
+		renv.ClusterUpdate = d.updateView
 	}
 	if d.nodes != nil && d.nodes.Copy != nil {
 		renv.NodeCopy = d.nodes.CopyOf
 	}
 	if d.placer != nil {
-		renv.NodeLacks = d.placer.Lacks
+		renv.NodeBlockers = func(node string, team []string) any { return d.placer.Blockers(node, team) }
 		renv.MachineBusy = func() string { return d.placer.Busy(d.nodes.Self) }
 		renv.AgentMachine = d.placer.Machine
 	}
@@ -938,25 +904,4 @@ func boardID(db *sql.DB) (string, error) {
 	}
 	var id string
 	return id, db.QueryRow("SELECT value FROM meta WHERE name = 'board_id'").Scan(&id)
-}
-
-// room is this machine's load for placement (placement.Placer.Here): its agents' sessions here, the CPU every process and they use, their
-// memory and its free and total memory.
-func (d *Daemon) room() (placement.Room, error) {
-	var r placement.Room
-	if err := d.db.QueryRow("SELECT COUNT(*) FROM agent_state WHERE terminal IS NOT NULL AND terminal != '' AND instr(terminal, ':') = 0").
-		Scan(&r.Sessions); err != nil {
-		return r, err
-	}
-	if d.load != nil {
-		_, rss := d.load.AgentsMemory()
-		for _, n := range rss {
-			r.AgentsRSS += n
-		}
-		if m := d.load.LatestMachine(); m != nil {
-			r.RAMFree, r.RAMTotal, r.Cores = m.RAMFree, m.RAMTotal, m.Cores
-		}
-		r.CPU, r.AgentsCPU, _ = d.load.Busy()
-	}
-	return r, nil
 }

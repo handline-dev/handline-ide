@@ -43,7 +43,8 @@
       ]
      },
      "connected": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "The device has a connection to the master open now."
      },
      "push": {
       "type": "boolean",
@@ -83,41 +84,6 @@
       ],
       "description": "The client its last hello named (hello's client); null before one. Absent on a daemon that does not serve it."
      },
-     "on": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A mac's or a server's switch (the on setting): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it."
-     },
-     "copy": {
-      "oneOf": [
-       {
-        "type": "object",
-        "properties": {
-         "matched_at": {
-          "$ref": "#/components/schemas/Timestamp"
-         },
-         "behind_s": {
-          "type": "integer",
-          "description": "Seconds since its copy last held all of the master's."
-         }
-        },
-        "required": [
-         "matched_at",
-         "behind_s"
-        ]
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The runner's copy of the board: when it last held all of the master's; null for a runner that keeps none (another person's, or one that has not pulled). Not on the master's own row."
-     },
      "pairing": {
       "type": "string",
       "description": "On device.paired only: the pairing device.pair answered for the code this device redeemed, so the screen that made the code shows who joined."
@@ -125,114 +91,6 @@
      "master": {
       "type": "boolean",
       "description": "The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it."
-     },
-     "online": {
-      "type": "boolean",
-      "description": "A machine the master hears from now (the master's own always); any other device while it is connected. Absent on a daemon that does not serve it."
-     },
-     "agents": {
-      "oneOf": [
-       {
-        "type": "object",
-        "properties": {
-         "working": {
-          "type": "integer",
-          "description": "Its agents mid-turn."
-         },
-         "total": {
-          "type": "integer",
-          "description": "Its agents with a session there."
-         },
-         "keys": {
-          "type": "array",
-          "items": {
-           "type": "string"
-          },
-          "description": "The keys of the agents total counts, in key order."
-         }
-        },
-        "required": [
-         "working",
-         "total"
-        ],
-        "additionalProperties": false
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The agents on a machine while it is online; null for an offline one, a phone or a browser."
-     },
-     "cpu_pct": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The share of a machine busy in percent, the figure its CPU limit compares: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured, and for a phone or a browser."
-     },
-     "mem_pct": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 100
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A machine's memory in use in percent, from where cpu_pct is. null as cpu_pct is."
-     },
-     "cores": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A machine's logical cores, from where cpu_pct is: the master's from its first sample, a lent machine's from a heartbeat that read its load. null while offline or not measured, and for a phone or a browser."
-     },
-     "ram_total": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "minimum": 1
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A machine's memory in bytes, from where cores is. null as cores is."
-     },
-     "version": {
-      "oneOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "A machine's Handline version: the master's own, a lent machine's from its newest heartbeat (null before its first since the master started). null for a phone or a browser."
-     },
-     "update_to": {
-      "oneOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The version the device's Update (device.update) installs: for a lent machine on another build the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the cluster's newest (node.status newest), else the version its Mac app has ready. null when it runs the newest it can take, for a lent machine on the master's build (its engine follows the master), and for a phone or a browser."
      }
     },
     "required": [
@@ -313,13 +171,35 @@
           "login",
           "cli",
           "version",
-          "push"
+          "push",
+          "account",
+          "load",
+          "moving"
          ],
-         "description": "What stops it, which the app pairs with its fix: login, no Claude login there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed (rejected, or given up), until a push there goes through."
+         "description": "What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed, until one there goes through; account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine."
         },
         "text": {
          "type": "string",
-         "description": "The words shown under the machine's row."
+         "description": "The reason in a few words."
+        },
+        "detail": {
+         "type": "string",
+         "description": "More of the reason when there is any: git's words of a failed push, the versions of another build."
+        },
+        "vendor": {
+         "type": "string",
+         "description": "The vendor whose login is missing or refused; on a login row only."
+        },
+        "agents": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "The keys of the agents it stops; empty for push, which is told by repo."
+        },
+        "all": {
+         "type": "boolean",
+         "description": "No agent of the team can start there. At most one row has it, the first."
         }
        },
        "required": [
@@ -328,26 +208,7 @@
        ],
        "additionalProperties": false
       },
-      "description": "What stops it taking work beyond its switch and its link, from its newest heartbeat; empty for the master's own machine and for one not heard from yet."
-     },
-     "lacks": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "properties": {
-        "agent": {
-         "type": "string"
-        },
-        "why": {
-         "type": "string"
-        }
-       },
-       "required": [
-        "agent",
-        "why"
-       ]
-      },
-      "description": "Each agent whose workspace runs there and that cannot start there now, and why (\"MacBook Air: codex not installed\", \"MacBook Air is set to Off\"); a runner's row only."
+      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason, with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from."
      },
      "device": {
       "oneOf": [
@@ -358,7 +219,7 @@
         "type": "null"
        }
       ],
-      "description": "The paired device (devices.list id) a lent machine joined as; null on the master's own row."
+      "description": "The paired device (devices.list id) it is; null before it has one."
      },
      "cpu_limit_pct": {
       "oneOf": [
@@ -406,7 +267,7 @@
         "type": "null"
        }
       ],
-      "description": "The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured."
+      "description": "Its memory in use now, in percent. null while offline or not measured."
      },
      "battery": {
       "oneOf": [
@@ -417,7 +278,7 @@
         "type": "null"
        }
       ],
-      "description": "A lent machine runs on its battery now, from its newest heartbeat; null on the master's own row and before its first heartbeat since the master started."
+      "description": "It runs on its battery now; null before its first heartbeat since the master started."
      },
      "version": {
       "oneOf": [
@@ -476,7 +337,112 @@
         "type": "null"
        }
       ],
-      "description": "The Mac app around a lent machine's engine, as its heartbeat says: its version, and ready, the newer one its update channel has downloaded ('' for none); null for none (a server, a phone, an older app)."
+      "description": "The Mac app around its engine: its version, and ready, the newer one its update channel has downloaded ('' for none); null for none (a server, or no app open)."
+     },
+     "cpu_pct": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How busy it is now, in percent of the whole machine, the figure its CPU limit compares. null while offline or not measured. null to a caller who is neither the owner nor the person whose machine it is."
+     },
+     "cores": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its logical cores. null while offline or not measured. null to a caller who is neither the owner nor the person whose machine it is."
+     },
+     "ram_total": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its memory in bytes. null as cores is."
+     },
+     "agents": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "working": {
+          "type": "integer",
+          "description": "Its agents mid-turn."
+         },
+         "total": {
+          "type": "integer",
+          "description": "Its agents with a session there."
+         },
+         "keys": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "The keys of the agents total counts, in key order."
+         }
+        },
+        "required": [
+         "working",
+         "total",
+         "keys"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The agents on it while it is online; null for an offline one. null to a caller who is neither the owner nor the person whose machine it is."
+     },
+     "update_to": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take."
+     },
+     "copy": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "matched_at": {
+          "$ref": "#/components/schemas/Timestamp"
+         },
+         "behind_s": {
+          "type": "integer",
+          "description": "Seconds since its copy last held all of the master's."
+         }
+        },
+        "required": [
+         "matched_at",
+         "behind_s"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its copy of the board: when it last held all of the master's; null for a machine that keeps none (another person's, or one that has not pulled). Not on the master's own row."
      }
     },
     "required": [
@@ -499,7 +465,7 @@
  "methods": [
   {
    "name": "devices.list",
-   "summary": "Paired devices with last seen and whether each is connected, and each machine's agents, load and version.",
+   "summary": "Paired devices with last seen and whether each is connected. What a machine runs, its load and its version are node.status's.",
    "paramStructure": "by-name",
    "params": [],
    "result": {
@@ -1508,7 +1474,7 @@
   },
   {
    "name": "node.status",
-   "summary": "The machines of this master, its own first. Read only.",
+   "summary": "The machines of this master, its own first: each one's switch, link, version, load, agents and what stops work there. Read only.",
    "paramStructure": "by-name",
    "params": [],
    "result": {

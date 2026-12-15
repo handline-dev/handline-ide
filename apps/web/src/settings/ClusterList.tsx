@@ -2,7 +2,7 @@
 // percent (amber with a warning mark over 80%), and Update when it is behind. A row opens its page.
 import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
-import type { DeviceRow, Load } from '#src/settings/data/devices.ts';
+import { hasUpdate, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { MachineMarks } from '#src/settings/MachineItem.tsx';
@@ -34,7 +34,7 @@ export function ClusterRow({
 }: {
   r: DeviceRow;
   open: () => void;
-  update: (l: Load) => Promise<void>;
+  update: () => Promise<void>;
   busy: boolean;
   /** Its Update is on its way to the daemon. */
   updating: boolean;
@@ -42,19 +42,19 @@ export function ClusterRow({
   lit: boolean;
 }) {
   const Icon = KIND_ICON[r.kind ?? 'desktop'];
-  const l = r.load;
-  const on = l?.online ?? false;
+  const n = r.node;
+  const on = r.online;
   const dash = <span className="text-muted">—</span>;
   const [restarting, setRestarting] = useState(false);
   const press = (e: MouseEvent) => {
     e.stopPropagation();
-    if (!l || updating || restarting) return;
-    if (!restart) return void update(l).catch(refused);
+    if (updating || restarting) return;
+    if (!restart) return void update().catch(refused);
     setRestarting(true);
     void (shell()?.updateAct?.('restart') ?? Promise.resolve()).catch(refused).finally(() => setRestarting(false));
   };
-  const behind = !!l?.updateTo && l.updateTo !== l.version;
-  const moving = r.node?.updating === true; // a cluster update waits for it: loading until it gets there
+  const behind = hasUpdate(r);
+  const moving = n?.updating === true; // a cluster update waits for it: loading until it gets there
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
@@ -70,11 +70,11 @@ export function ClusterRow({
     >
       <span className="min-w-0 flex-1 flex min-w-0 items-center gap-2">
         <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'desktop']} className="shrink-0 text-muted" />
-        <span className="truncate text-fg" title={l?.version ? `${r.name} · ${l.version.split('+')[0]}` : r.name}>
+        <span className="truncate text-fg" title={n?.version ? `${r.name} · ${n.version.split('+')[0]}` : r.name}>
           {r.name}
         </span>
         <MachineMarks r={r} />
-        {l && !on && (
+        {!on && (
           <span className="flex shrink-0 items-center gap-1 text-warning">
             <TriangleAlert size={12} />
             offline
@@ -84,10 +84,10 @@ export function ClusterRow({
         {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
-        {on && l?.agents ? `${l.agents.working} working / ${l.agents.total}` : dash}
+        {on && n?.agents ? `${n.agents.working} working / ${n.agents.total}` : dash}
       </span>
-      <span className="w-20 shrink-0">{on && l?.cpu != null ? <Bar pct={l.cpu} label="CPU" /> : dash}</span>
-      <span className="w-20 shrink-0">{on && l?.mem != null ? <Bar pct={l.mem} label="Memory" /> : dash}</span>
+      <span className="w-20 shrink-0">{on && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
+      <span className="w-20 shrink-0">{on && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
       <span className="flex w-28 shrink-0 items-center justify-end gap-2">
         {behind || restart || moving ? (
           <Button

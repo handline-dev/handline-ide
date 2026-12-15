@@ -129,6 +129,9 @@ type LaunchPorts struct {
 	// PaneAgent is the agent the daemon stamped the pane with ("" for a pane it did not open for an agent); nil: no pane is stamped.
 	PaneAgent func(handle string) string
 	Warn      func(string)
+	// OwnLogins is whether each account may start on this machine by its login, as last looked at: StartsOn is asked of every agent at
+	// once, and a login is a program run to read. nil, or a nil answer, asks each now, as a launch does.
+	OwnLogins func() map[string]bool
 	// Devices is the runners agents run on; nil is this machine alone.
 	Devices DevicesPort
 }
@@ -172,10 +175,11 @@ type Launcher struct {
 }
 
 // machine is the machine an account is chosen on: a runner (node) with the config dir of each board account logged in there, or this
-// machine (node "").
+// machine (node ""). logins, when set, is which accounts may start on this machine, read before; else each is asked now.
 type machine struct {
-	node string
-	dirs map[string]string
+	node   string
+	dirs   map[string]string
+	logins map[string]bool
 }
 
 // machineOf is the machine agent's session runs on or opens on next.
@@ -191,7 +195,7 @@ func (l *Launcher) machineAt(node string) machine {
 	if node == "" || l.Ports.Devices == nil {
 		return machine{node: node}
 	}
-	return machine{node, l.Ports.Devices.Accounts(node)}
+	return machine{node: node, dirs: l.Ports.Devices.Accounts(node)}
 }
 
 // Placing takes placeMu; the returned func lets it go.
@@ -220,17 +224,22 @@ func (l *Launcher) mayStartAccounts(agent string) []string {
 }
 
 // StartsOn is whether the launch could choose an account for agent on node ("" is this machine), room aside: its pin or held account
-// when it has one, else any it may start on there (its vendor's, allowed, logged in there, not paused). Placement and a wake read it.
+// when it has one, else any it may start on there (its vendor's, allowed, logged in there, not paused). A runner's starts and what
+// node.status says stops agents on a machine read it.
 func (l *Launcher) StartsOn(agent, node string) bool {
 	if node != "" && l.Ports.Devices == nil {
 		return false
 	}
 	m := l.machineAt(node)
+	if node == "" && l.Ports.OwnLogins != nil {
+		m.logins = l.Ports.OwnLogins()
+	}
 	if pin := l.heldTo(m, agent, ForTheDaemon); pin != "" {
 		return l.usableWhy(m, agent, pin) == ""
 	}
-	for _, a := range l.mayStartOn(m, agent) {
-		if l.usableWhy(m, agent, a) == "" {
+	vendor := l.Ports.Vendors.AgentVendor(agent)
+	for _, a := range l.mayStartOn(m, agent) { // usableWhy of each would ask mayStartOn again
+		if l.Ports.Vendors.AccountVendor(a) == vendor && !l.Ports.Usage.Read(a).Paused {
 			return true
 		}
 	}
@@ -240,10 +249,13 @@ func (l *Launcher) StartsOn(agent, node string) bool {
 // loggedInOn is whether acct is logged in on m, the one machine of team.Logins a start asks: on a runner, its heartbeat names the login
 // good; here, nothing says it is not (Accounts.MayStart).
 func (l *Launcher) loggedInOn(m machine, acct string) bool {
-	if m.node == "" {
-		return l.Ports.Accounts.MayStart(acct)
+	switch {
+	case m.node != "":
+		return m.dirs[acct] != ""
+	case m.logins != nil:
+		return m.logins[acct]
 	}
-	return m.dirs[acct] != ""
+	return l.Ports.Accounts.MayStart(acct)
 }
 
 func (l *Launcher) mayStartOn(m machine, agent string) []string {

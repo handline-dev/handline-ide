@@ -20,7 +20,7 @@ test('a devices event reaches a client that follows devices with other topics, a
   client.close();
 });
 
-test("device.update has a Mac on another build take the master's: its lack goes, nodes changes, and a second Update is refused", async () => {
+test("device.update has a Mac on another build take the master's: its blocker goes, nodes changes, and a second Update is refused", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
   daemon.spaces.putOn('handline', 'n-d-laptop');
@@ -30,13 +30,13 @@ test("device.update has a Mac on another build take the master's: its lack goes,
   await client.subscribe(['nodes']);
   const laptop = async () => {
     const r = (await client.call('node.status', {})) as {
-      nodes: { device?: string | null; version?: string; updating?: boolean; lacks?: { why: string }[] }[];
+      nodes: { device?: string | null; version?: string; updating?: boolean; blockers: { detail?: string }[] }[];
     };
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
-  assert.match((await laptop()).lacks![0].why, /^MacBook runs Handline .*: it is starting again on the master's build$/);
+  assert.match((await laptop()).blockers[0]?.detail ?? '', /^Runs Handline .*: it is starting again on the master's build$/);
   await client.call('setting.set', { key: 'node_build_auto', value: false, request_id: 'du-1' });
-  assert.match((await laptop()).lacks![0].why, /update to take work/);
+  assert.match((await laptop()).blockers[0]?.detail ?? '', /update to take work/);
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
   const before = changes();
@@ -55,7 +55,7 @@ test("device.update has a Mac on another build take the master's: its lack goes,
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
   daemon.admin.clusterUpdate.back('n-d-laptop');
   assert.equal((await laptop()).updating, false);
-  assert.deepEqual((await laptop()).lacks, []);
+  assert.deepEqual((await laptop()).blockers, []);
   assert.equal(((await client.call('node.status', {})) as { update: unknown }).update, null);
   await until(() => changes() >= before + 2, 'nodes.changed at the press and the end');
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-3' }), (e: RpcError) => e.data?.gate === 'build');
@@ -85,19 +85,19 @@ test("the cluster's newest is a lent Mac app's release newer than the master's, 
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
   await client.start();
-  assert.equal(((await client.call('node.status', {})) as { newest: string }).newest, '0.44.0');
-  const { devices } = (await client.call('devices.list', {})) as { devices: { master?: boolean; update_to: string | null }[] };
-  assert.equal(devices.find((d) => d.master)!.update_to, '0.44.0');
+  const { newest, nodes } = await client.call('node.status', {});
+  assert.equal(newest, '0.44.0');
+  assert.equal(nodes.find((n) => n.master)?.update_to, '0.44.0');
   client.close();
 });
 
-test('an offline machine has no agents and no load on its devices.list row, and keeps its version', async () => {
+test('an offline machine has no agents and no load on its node.status row, and keeps its version', async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
   await client.start();
-  const { devices } = (await client.call('devices.list', {})) as { devices: Record<string, unknown>[] };
+  const { nodes } = await client.call('node.status', {});
   const row = (id: string) => {
-    const { online, agents, cpu_pct, mem_pct, cores, ram_total, version } = devices.find((d) => d.id === id)!;
+    const { online, agents, cpu_pct, mem_pct, cores, ram_total, version } = nodes.find((n) => n.device === id)!;
     return { online, load: [agents, cpu_pct, mem_pct, cores, ram_total], version };
   };
   const mini = row('d-mini');

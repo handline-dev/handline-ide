@@ -227,7 +227,7 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	r.links = map[string]*rpc.Conn{"n1": nil}
 	r.mu.Unlock()
 	r.StartsOn = func(agent, node string) bool { return false }
-	if why := r.WaitFor("bob", "n1"); why != "no Claude login on box" {
+	if why := r.WaitFor("bob", "n1"); why != "no Claude login" {
 		t.Fatalf("no login there at all: %q", why)
 	}
 	r.Hear("n1", runner.Beat{Version: "v1", Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}, now)

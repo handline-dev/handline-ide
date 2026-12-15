@@ -2,11 +2,13 @@ package reads
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/version"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnOrOff(t *testing.T) {
@@ -31,9 +33,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"app":null,"updating":false,"move_offer":false`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false,"move_offer":false`
 	}
-	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":"` + version.Sha + `","app":null,"updating":false,"move_offer":false`
+	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"app":null,"updating":false,"move_offer":false`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","update":null,"master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none("dev_a") + `},` +
@@ -42,7 +44,13 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	if !sameJSON(string(b), want) {
 		t.Fatalf("%s", b)
 	}
-	e.NodeHeard = func(node string) (bool, string, bool) { return false, "older1", node == "bbbb" }
+	mem := 93
+	e.Node = func(node string) NodeFacts {
+		if node != "bbbb" {
+			return NodeFacts{Online: node == id, Version: version.Sha}
+		}
+		return NodeFacts{Version: "older1", App: &NodeApp{Version: "0.1.16", Ready: "0.1.17"}, Mem: &mem, Updating: true}
+	}
 	v, err = e.nodeStatus(nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -53,31 +61,53 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 			Version *string `json:"version"`
 		} `json:"nodes"`
 	}
-	if json.Unmarshal(b, &got) != nil || len(got.Nodes) != 4 || got.Nodes[1].Version != nil || got.Nodes[2].Version == nil || *got.Nodes[2].Version != "older1" {
+	if json.Unmarshal(b, &got) != nil || len(got.Nodes) != 4 || got.Nodes[1].Version == nil || *got.Nodes[1].Version != version.Sha || got.Nodes[2].Version == nil || *got.Nodes[2].Version != "older1" {
 		t.Fatalf("a runner's version is its heartbeat's: %s", b)
 	}
-	e.NodeApp = func(node string) any {
-		if node != "bbbb" {
-			return nil
+	for _, want := range []string{`"app":{"version":"0.1.16","ready":"0.1.17"}`, `"mem_pct":93`, `"updating":true`} {
+		if strings.Count(string(b), want) != 1 {
+			t.Fatalf("a machine's facts are its own row's, want one %s: %s", want, b)
 		}
-		return map[string]any{"version": "0.1.16", "ready": "0.1.17"}
 	}
-	v, _ = e.nodeStatus(nil, nil)
-	b, _ = json.Marshal(v)
-	if !strings.Contains(string(b), `"app":{"ready":"0.1.17","version":"0.1.16"}`) {
-		t.Fatalf("a runner's Mac app is its heartbeat's: %s", b)
+}
+
+// What runs on a machine and how hard is told to the owner and to the machine's own person; another member reads the rest of its row.
+func TestAMembersNodeStatusHidesTheLoadOfAnothersMachine(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 1), ('cccc', 2, 70, 1)")
+	cpu := 12
+	e.Node = func(string) NodeFacts {
+		return NodeFacts{Online: true, Version: "v1", CPU: &cpu, Cores: 8, RAMTotal: 1 << 30, UpdateTo: "v2",
+			Agents: &NodeAgents{Working: 1, Total: 1, Keys: []string{"amy"}}}
 	}
-	e.NodeMem = func(node string) *int {
-		if node != "bbbb" {
-			return nil
+	for _, c := range []struct {
+		name  string
+		conn  *rpc.Conn
+		sees  []string
+		blind []string
+	}{
+		{"the owner", asFounder, []string{"bbbb", "cccc"}, nil},
+		{"a member", asPerson("p2", "member"), []string{"cccc"}, []string{"bbbb"}},
+		{"an agent", &rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "a-1"}}, nil, []string{"bbbb", "cccc"}},
+	} {
+		v, err := e.nodeStatus(c.conn, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-		pct := 93
-		return &pct
-	}
-	v, _ = e.nodeStatus(nil, nil)
-	b, _ = json.Marshal(v)
-	if strings.Count(string(b), `"mem_pct":93`) != 1 || strings.Count(string(b), `"mem_pct":null`) != 3 {
-		t.Fatalf("a machine's memory in use is its own row's: %s", b)
+		for _, n := range v.(map[string]any)["nodes"].([]any) {
+			row := n.(map[string]any)
+			if row["version"] != "v1" || row["update_to"] != "v2" {
+				t.Errorf("%s reads every machine's version: %v", c.name, row)
+			}
+			for _, fact := range []string{"cpu_pct", "cores", "ram_total", "agents"} {
+				id := row["id"].(string)
+				if slices.Contains(c.sees, id) && row[fact] == nil || slices.Contains(c.blind, id) && row[fact] != nil {
+					t.Errorf("%s reads %s of %s as %v", c.name, fact, id, row[fact])
+				}
+			}
+		}
 	}
 }
 
@@ -137,14 +167,15 @@ func TestNodeStatusMarksTheMoveOfferOnlyWhenOn(t *testing.T) {
 	}
 	run(t, e, "UPDATE nodes SET cpu_limit_pct = 50 WHERE id = ?", id)
 	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 1)")
-	e.NodeOnline = func(string) bool { return true }
 	var asked float64
-	e.NodeFullMinutes = func(node string, pct float64) int {
-		if node == id {
-			asked = pct
-			return 30
-		}
-		return 60
+	e.Node = func(node string) NodeFacts {
+		return NodeFacts{Online: true, MinutesOver: func(pct float64) int {
+			if node == id {
+				asked = pct
+				return 30
+			}
+			return 60
+		}}
 	}
 	offered := func() string {
 		v, err := e.nodeStatus(nil, nil)

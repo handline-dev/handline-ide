@@ -66,6 +66,11 @@ type Registry struct {
 	GitHubChanged func()
 	// AppProgressed, when set, is told a runner's heartbeat named another download percent of its Mac app than its last.
 	AppProgressed func()
+	// Own, when set, is the master's own heartbeat, made when asked (Heard) and never among the runners' kept ones. It is asked with no
+	// lock of the registry held.
+	Own func() runner.Beat
+	// OwnLoad, when set, is Own's load and sessions alone, which runs no program: placement asks it under its lock. nil reads Own.
+	OwnLoad func() runner.Beat
 	// Self is the master's own node id; Version the master's Handline version, which a runner's must be to take work ("" takes any).
 	Self, Version string
 	// Build, when set, is the master's own build, which a runner of its platform on another version is offered (node.build.read).
@@ -92,9 +97,13 @@ type Registry struct {
 		Next(agent string) string
 	}
 	// StartsOn, when set, is whether agent has an account it may start on that is logged in on node: the launch's own answer, which
-	// placement and a wake read too.
+	// placement and a wake read too. node is "" for this machine.
 	StartsOn func(agent, node string) bool
-	// Devices, when set, keeps each runner's CPU per minute from its heartbeats.
+	// OwnLogins, when set, is whether each account may start on this machine by its login, as last looked at with Own.
+	OwnLogins func() map[string]bool
+	// VendorOf, when set, is the vendor of agent's tool, whose login it starts on; nil takes each as the default one's.
+	VendorOf func(agent string) string
+	// Devices, when set, keeps each machine's CPU per minute (Measured).
 	Devices *procload.Devices
 	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts
 	// it while it runs, so the handover's drain waits for it as for the servers' writes.
@@ -108,7 +117,7 @@ type Registry struct {
 	streams map[string]*stream     // by id
 	next    int
 	beats   map[string]heard           // each runner's newest heartbeat since this master started
-	busy    map[string]*procload.Hour  // each runner's busy share over the last hour, from its heartbeats
+	busy    map[string]*procload.Hour  // each machine's busy share over the last hour (Measured)
 	opening map[string]map[string]bool // by node, the agents whose session Open is opening there now
 	updates map[string]bool            // the nodes whose Update was asked (AskUpdate), until one runs the master's build
 	appAsks map[string]string          // the master's release each node's Update asked its app to install, until it runs it or its app is closed

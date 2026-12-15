@@ -137,7 +137,7 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: qk.resource(d, 'github.list') });
   },
   'workspaces.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'workspaces.list') }),
-  // A machine's load, version and the version its Update installs are in devices.list too, and change with the machines, not the devices.
+  // A device that connects or goes has no event of its own: the paired devices are read again with the machines.
   'nodes.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'node.status') });
     reread(qc, { queryKey: qk.resource(d, 'devices.list') });

@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
@@ -194,7 +195,7 @@ func (r *Runner) Beat() map[string]any {
 	b.App = appOf(r.cfg.Home)
 	b.Jobs = r.cfg.Jobs.JobAgents()
 	if m, err := sysres.Read(); err == nil {
-		b.Load = Load{Cores: m.Cores, RAMTotal: m.RAMTotal, RAMFree: m.RAMFree}
+		b.Load = LoadOf(m, r.procs)
 	}
 	r.mu.Lock()
 	b.BuildRefused = r.refusedBuild[r.cfg.Master.Version]
@@ -209,17 +210,23 @@ func (r *Runner) Beat() map[string]any {
 	folders := r.folders
 	r.mu.Unlock()
 	b.Origins = r.originsNow(folders)
-	_, rss := r.procs.AgentsMemory()
-	for _, n := range rss {
-		b.Load.AgentsRSS += n
-	}
-	if cpu, agents, ok := r.procs.Busy(); ok {
-		b.Load.CPU, b.Load.AgentsCPU = &cpu, &agents
-	}
 	for a, s := range sessions {
 		b.Sessions = append(b.Sessions, BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)})
 	}
 	return toParams(b)
+}
+
+// LoadOf is the machine m with the CPU and the agents' memory of procs' newest sample.
+func LoadOf(m sysres.Machine, procs *procload.Tracker) Load {
+	l := Load{Cores: m.Cores, RAMTotal: m.RAMTotal, RAMFree: m.RAMFree}
+	_, rss := procs.AgentsMemory()
+	for _, n := range rss {
+		l.AgentsRSS += n
+	}
+	if cpu, agents, ok := procs.Busy(); ok {
+		l.CPU, l.AgentsCPU = &cpu, &agents
+	}
+	return l
 }
 
 // endGone puts the work of each session whose terminal is gone (the machine restarted) on a rescue branch and forgets it.
@@ -430,14 +437,15 @@ func (r *Runner) snapshot(folder string) (string, error) {
 // reading: a runner keeps no accounts table, so a folder under accounts/ or accounts/.unregistered/ (a name) is an account when its
 // .claude.json names one, or, another vendor's, when it holds a credential.
 func (r *Runner) accounts() []BeatAccount {
-	out := loggedInAccounts(r.cfg.AccountsHome)
+	out := LoggedInAccounts(r.cfg.AccountsHome)
 	for i := range out {
 		out[i].Reading, out[i].LoginFailed = r.reading(out[i].Name, out[i].Email)
 	}
 	return out
 }
 
-func loggedInAccounts(home string) []BeatAccount {
+// LoggedInAccounts is each account folder of home that holds a login.
+func LoggedInAccounts(home string) []BeatAccount {
 	out := []BeatAccount{}
 	for _, name := range AccountFolders(home) {
 		if a, ok := loggedInAccount(home, name); ok {
@@ -484,7 +492,7 @@ func AccountFolders(home string) []string {
 // loggedIn is the account folders its heartbeat names: what the runner counts the usage of (node.tokens).
 func loggedIn(home string) []string {
 	var out []string
-	for _, a := range loggedInAccounts(home) {
+	for _, a := range LoggedInAccounts(home) {
 		out = append(out, a.Name)
 	}
 	return out
@@ -504,6 +512,17 @@ type hasKept struct {
 	has Has
 }
 
+// InstalledCLIs is the agent CLIs on this machine's PATH.
+func InstalledCLIs() []string {
+	out := []string{}
+	for _, v := range team.KnownVendors() {
+		if _, err := exec.LookPath(v); err == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // has is what this machine has for an agent's work.
 func (r *Runner) has() Has {
 	r.hasKept.Lock()
@@ -511,12 +530,7 @@ func (r *Runner) has() Has {
 	if !r.hasKept.at.IsZero() && time.Since(r.hasKept.at) < hasEvery {
 		return r.hasKept.has
 	}
-	h := Has{CLIs: []string{}, Simulators: []string{}}
-	for _, v := range team.KnownVendors() {
-		if _, err := exec.LookPath(v); err == nil {
-			h.CLIs = append(h.CLIs, v)
-		}
-	}
+	h := Has{CLIs: InstalledCLIs(), Simulators: []string{}}
 	h.MCP = mcpPrograms(r.cfg.AccountsHome)
 	if out, err := r.probe("xcode-select", "-p"); err == nil && strings.TrimSpace(string(out)) != "" {
 		h.Xcode = true

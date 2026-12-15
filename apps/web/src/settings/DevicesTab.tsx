@@ -21,7 +21,15 @@ import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { toast } from '#src/ui/toast.tsx';
-import { MASTER, updateSaid, useClusterUpdateStep, useDevices, useUpdateFailures, type DeviceRow } from '#src/settings/data/devices.ts';
+import {
+  hasUpdate,
+  MASTER,
+  updateSaid,
+  useClusterUpdateStep,
+  useDevices,
+  useUpdateFailures,
+  type DeviceRow,
+} from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -120,7 +128,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
       (r) => updateSaid(r).forEach((s) => toast(s.text, { tone: s.tone })),
       () => {},
     );
-  const behind = q.rows.some((r) => r.load?.online && r.load.updateTo && r.load.updateTo !== r.load.version);
+  const behind = q.rows.some((r) => r.online && hasUpdate(r));
   const moving = q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.to : ''; // loading until every machine gets there
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">

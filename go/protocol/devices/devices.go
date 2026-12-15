@@ -146,8 +146,8 @@ type Manager struct {
 	Switched func(node string)
 	// Renamed, when set, is told that a device's name changed: node.status names each machine by its device.
 	Renamed func()
-	// Machine, when set, is the load and version of the machine a device lends (its node id), nil when it has no node row.
-	Machine func(node string) *Machine
+	// UpdateTo, when set, is the version an Update of the machine node installs, "" when it runs the newest it can take.
+	UpdateTo func(node string) string
 	// Press, when set, starts the cluster update an Update asks for (every machine to the cluster's newest version); undo drops it when
 	// the Update updated nothing, and present takes it to the master's present release when the master refused its own.
 	Press func() (undo, present func())
@@ -633,7 +633,6 @@ func (m *Manager) List(self, person string) ([]map[string]any, error) {
 	}
 	m.mu.Lock()
 	out := make([]map[string]any, 0, len(ds))
-	var kept []Device
 	for _, d := range ds {
 		if person != "" && d.Person != person {
 			continue
@@ -641,12 +640,8 @@ func (m *Manager) List(self, person string) ([]map[string]any, error) {
 		r := m.row(d)
 		r["current"] = d.ID == self
 		out = append(out, r)
-		kept = append(kept, d)
 	}
 	m.mu.Unlock()
-	for i, d := range kept { // outside the lock: the machine's view reads the nodes and the board
-		m.addMachine(out[i], d)
-	}
 	return out, nil
 }
 
@@ -656,10 +651,8 @@ func (m *Manager) Devices() ([]Device, error) { return m.store.List() }
 // Row is a device as the Device schema shows it, for an event.
 func (m *Manager) Row(d Device) map[string]any {
 	m.mu.Lock()
-	r := m.row(d)
-	m.mu.Unlock()
-	m.addMachine(r, d)
-	return r
+	defer m.mu.Unlock()
+	return m.row(d)
 }
 
 func (m *Manager) row(d Device) map[string]any {
@@ -673,15 +666,7 @@ func (m *Manager) row(d Device) map[string]any {
 	}
 	return map[string]any{"id": d.ID, "name": d.Name, "role": role, "person": orNil(d.Person),
 		"created": time.Unix(d.Created, 0).UTC().Format("2006-01-02T15:04:05Z"), "last_seen": seen, "connected": len(m.conns[d.ID]) > 0,
-		"push": d.Push != nil, "kind": orNil(d.Kind), "client": orNil(d.Client), "current": false, "on": d.onOrNil()}
-}
-
-// onOrNil is the device's switch, nil for a phone or a browser, which has none.
-func (d Device) onOrNil() any {
-	if d.Node == "" {
-		return nil
-	}
-	return d.On
+		"push": d.Push != nil, "kind": orNil(d.Kind), "client": orNil(d.Client), "current": false, "master": m.Self != "" && d.Node == m.Self}
 }
 
 func orNil(s string) any {

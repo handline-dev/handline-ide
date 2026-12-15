@@ -4,7 +4,7 @@ import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import { weekShort } from '#src/pace-outlook.ts';
 import { budget } from '#src/usage-budget.ts';
-import { MASTER_NODE, MASTER_VERSION } from '#src/nodelacks.ts';
+import { MASTER_NODE, MASTER_VERSION } from '#src/lentnode.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
@@ -13,7 +13,7 @@ import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
 import type { FakePeople } from '#src/people.ts';
 import { assignLooks } from '#src/looks.ts';
-import { newestOf } from '#src/deviceload.ts';
+import { loadOf, newestOf } from '#src/deviceload.ts';
 import { OWNER } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
 import { detail, loadReply, newSession, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
@@ -92,21 +92,23 @@ function nodeStatus(d: CoreHost) {
     online: true,
     on: d.admin.masterOn,
     blockers: [],
-    device: null,
+    device: 'd-master',
     cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
     cpu_hour_pct: 34,
-    mem_pct: 58,
+    ...loadOf(0, { online: true }),
     battery: null,
     version: MASTER_VERSION,
     updating: false,
     move_offer: false,
   };
-  const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
+  const lent = d.admin.lentNodes(at);
+  const newest = newestOf(lent);
+  const nodes = [{ ...mine, update_to: newest || null }, ...lent];
   return {
     master: { id: own.id, number: 1 },
     nodes,
     cluster: d.admin.cluster(at),
-    newest: newestOf(nodes),
+    newest,
     update: d.admin.clusterUpdate.status(),
   };
 }
