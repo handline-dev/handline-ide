@@ -57,8 +57,9 @@ test('a login on a runner names it and a done there adds it to the machines; an 
   const row = () => daemon.accounts.list().accounts.find((a) => a.name === 'gamma')!;
   assert.equal(row().login?.machine, RUNNER_NODE);
   await client.call('account.login_code', { login_id: r.login_id, code: GOOD_LOGIN_CODE, request_id: 'r2' });
-  assert.deepEqual([row().login?.state, row().login?.machine, row().login_state], ['done', RUNNER_NODE, 'needs_login']);
-  assert.ok(row().machines.includes(RUNNER_NODE));
+  assert.deepEqual([row().login?.state, row().login?.machine, row().login_state], ['done', RUNNER_NODE, 'ok']);
+  assert.deepEqual(row().machines, [RUNNER_NODE]);
+  assert.equal((await client.call('account.read_usage', { account: 'gamma', request_id: 'r4' })).accepted, true);
   const gone = await client.call('account.login', { account: 'gamma', machine: 'n-gone', request_id: 'r3' }).catch((e: RpcError) => e);
   assert.equal((gone as RpcError).data?.gate, 'state');
   client.close();

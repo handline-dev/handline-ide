@@ -439,10 +439,10 @@ func decodeObject(s string) map[string]any {
 	return m
 }
 
-// loginState is an account's login as the daemon's login check answers it.
-func (e *Env) loginState(account string) (loggedIn, known bool) {
-	if e.LoginState != nil {
-		return e.LoginState(account)
-	}
-	return team.Accounts{Home: e.Home}.LoginState(account)
+// logins is whether an account is logged in, and where: LoginState here, NodeLoggedIn on the runners.
+func (e *Env) logins() team.Logins {
+	return team.Logins{Home: e.Home, Master: e.LoginState, Runners: e.NodeLoggedIn}
 }
+
+// loginState is whether the account is logged in on any machine.
+func (e *Env) loginState(account string) (loggedIn, known bool) { return e.logins().State(account) }

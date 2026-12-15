@@ -101,6 +101,8 @@ type AccountStatus struct {
 	AsOf *float64
 	// Clock is the wall clock behind a nil AsOf, in unix seconds.
 	Clock func() float64
+	// RefusedAt is when the vendor refused a turn on the account at a usage limit since the reading, 0 for none: newer than any figure here.
+	RefusedAt int64
 	// SubEnd is when a one-month subscription stops being usable, 0 when none; LastWeekFirst spends the account first while its last
 	// week is short.
 	SubEnd        float64
@@ -375,7 +377,88 @@ func (s *AccountStatus) takesWork(active int) (bool, string, string) {
 	if ok && week != nil && *week >= LongBlock {
 		return false, s.weekWall(*week), KindWeekCap
 	}
+	if w := s.AtWall(); ok && w != nil {
+		if w.IsLong {
+			return false, w.Words(), KindWeekCap
+		}
+		return false, w.Words(), KindFiveHourCap
+	}
 	return ok, why, kind
+}
+
+// Wall is the limit an account is at: the window's length in words, how full it is, when it resets (0 unknown), and whether it is the
+// longest window.
+type Wall struct {
+	Window string
+	Pct    int
+	Reset  int64
+	IsLong bool
+	// Refused: the vendor refused a turn at the limit, and no reading has come since.
+	Refused bool
+}
+
+// Words is the wall as the reason an account is not started on.
+func (w *Wall) Words() string {
+	switch {
+	case w.Refused:
+		return "a turn was refused there at its usage limit since the last reading"
+	case w.IsLong:
+		return fmt.Sprintf("%s usage %d%% at the wall", w.Window, w.Pct)
+	}
+	return fmt.Sprintf("%s usage at the wall (%d%%)", w.Window, w.Pct)
+}
+
+// AtWall is the limit the account is at, nil when nothing known says it is at one: the one answer every start, wake, move and screen
+// asks. The shortest window comes first, so an account at both reports the rollover that comes first. A missing or stale reading with
+// room is no wall: it is the account nobody has run on lately, and the session about to start writes a fresh one.
+func (s *AccountStatus) AtWall() *Wall {
+	pct := s.ShortTrusted()
+	full := pct != nil && *pct >= ShortBlock
+	// A stale reading at the wall is still a floor until its window has rolled over, but one older than the window cannot describe it.
+	if !full && s.Short.Pct != nil && *s.Short.Pct >= ShortBlock {
+		if s.Short.Reset != 0 {
+			full = float64(s.Short.Reset) > s.now()
+		} else {
+			age := s.AgeS()
+			full = age != nil && *age < float64(s.Short.Minutes*60)
+		}
+	}
+	if full {
+		return &Wall{Window: s.Short.Label(), Pct: *s.Short.Pct, Reset: s.Short.Reset}
+	}
+	if week := s.LongTrusted(); week != nil && *week >= LongBlock {
+		return &Wall{Window: s.Long.Label(), Pct: *week, Reset: s.Long.Reset, IsLong: true}
+	}
+	return s.refusedWall()
+}
+
+// refusedLongPct is how full the longest window must have read for a refusal to be put down to it: a session fills the shortest window
+// many times faster, and a wrong guess at the longest would hold the account for days.
+const refusedLongPct = 90
+
+// refusedWall is the wall a turn refused since the reading stands for (RefusedAt), nil without one. The vendor does not say which window
+// refused it: it is the shortest, or the longest when that read fuller and near its end, until that one resets. When the shortest is not
+// known to have been open then (a local reading also drops one that has reset since), the refusal stands for StaleAfterS, and the next
+// one starts that again.
+func (s *AccountStatus) refusedWall() *Wall {
+	if s.RefusedAt == 0 {
+		return nil
+	}
+	wall := &Wall{Window: "usage", Pct: WallPct, Refused: true}
+	if short := s.Short; short.Pct != nil && short.Reset > s.RefusedAt {
+		wall.Window, wall.Reset = short.Label(), short.Reset
+		if long := s.Long; long.Pct != nil && long.Reset > s.RefusedAt && *long.Pct >= refusedLongPct && *long.Pct > *short.Pct {
+			wall.Window, wall.Reset, wall.IsLong = long.Label(), long.Reset, true
+		}
+	}
+	until := wall.Reset
+	if until == 0 {
+		until = s.RefusedAt + StaleAfterS
+	}
+	if float64(until) <= s.now() {
+		return nil
+	}
+	return wall
 }
 
 // RolledOver: an account whose shortest window has passed since its reading (a stale one, or a fresh one past its reset) can take

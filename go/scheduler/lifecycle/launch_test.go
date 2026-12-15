@@ -125,20 +125,33 @@ func (u fakeUsage) StartFit(acct, _ string) string {
 }
 
 func (u fakeUsage) Read(acct string) AccountStatus {
-	if st, ok := u.by[acct]; ok {
-		return st
+	st, ok := u.by[acct]
+	if !ok {
+		st = u.st
 	}
-	return u.st
+	switch { // the wall its trusted figures stand for
+	case st.Wall != nil:
+	case st.ShortTrusted != nil && *st.ShortTrusted >= fakeShortBlock:
+		st.Wall = &usage.Wall{Window: st.ShortLabel, Pct: *st.ShortTrusted, Reset: st.ShortReset}
+	case st.LongTrusted != nil && *st.LongTrusted >= fakeLongBlock:
+		st.Wall = &usage.Wall{Window: st.LongLabel, Pct: *st.LongTrusted, Reset: st.LongReset, IsLong: true}
+	}
+	return st
 }
+
+// The fills the fixtures' walls stand at.
+const (
+	fakeShortBlock = 95
+	fakeLongBlock  = 98
+)
+
 func (u fakeUsage) ReadAs(acct, _ string) AccountStatus { return u.Read(acct) }
-func (fakeUsage) ShortBlock() int                       { return 95 }
 func (u fakeUsage) Label(acct string) string {
 	if n, ok := u.names[acct]; ok {
 		return n
 	}
 	return acct
 }
-func (fakeUsage) LongBlock() int { return 98 }
 
 // PickAccount takes pick when it is a candidate, else the first candidate under its wall that fits a start.
 func (u fakeUsage) PickAccount(c []string, a string) string {
@@ -171,7 +184,7 @@ func (u fakeUsage) OverPace(accts []string) string {
 // Admit hands verdict.Admit the facts the fixtures stand for: a trusted fill at the block is the wall.
 func (u fakeUsage) Admit(acct, _, _ string) verdict.Admission {
 	in := verdict.Account{Assignable: true}
-	if st := u.Read(acct); st.ShortTrusted != nil && *st.ShortTrusted >= u.ShortBlock() {
+	if st := u.Read(acct); st.ShortTrusted != nil && *st.ShortTrusted >= fakeShortBlock {
 		in.Wall = fmt.Sprintf("5h usage at the wall (%d%%)", *st.ShortTrusted)
 	}
 	return verdict.Admit(in)
@@ -253,7 +266,7 @@ func TestBuildRefusesWhatMustNotGoAhead(t *testing.T) {
 		{"short window at the wall", func() {
 			pct := 96
 			r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, ShortTrusted: &pct, ShortLabel: "5h", ShortReset: 1700000000}}
-		}, "is at 96% of the 5h limit (>= 95%) - refusing to start.\nresets at 1700000000; use --force to override"},
+		}, "is at its limit: 5h usage at the wall (96%) - refusing to start.\nresets at 1700000000; use --force to override"},
 	}
 	for _, c := range cases {
 		r.l.Ports.Vendors, r.l.Ports.Accounts = fakeVendors{"claude"}, fakeAccounts{true}

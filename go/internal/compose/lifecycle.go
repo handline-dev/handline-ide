@@ -73,7 +73,14 @@ type LifecycleConfig struct {
 func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	q, home := p.db, cfg.Home
 	roster := team.NewRoster(home)
-	uenv := &usage.Env{Home: home, Now: func() float64 { return float64(nowOf(cfg.Now)().UnixNano()) / 1e9 }}
+	uenv := &usage.Env{Home: home, Now: func() float64 { return float64(nowOf(cfg.Now)().UnixNano()) / 1e9 },
+		LoginState: cfg.logins().State, Refused: func(acct string, since int64) int64 {
+			at, err := db.LimitRefusedSince(q, acct, since)
+			if err != nil {
+				cfg.Log("  usage: %s: whether a turn was refused there at its limit was not read: %v", acct, err)
+			}
+			return at
+		}}
 	accounts := team.Accounts{Home: home}
 	routing := func() *team.Team { t, _ := team.LoadTeam(home); return t }
 	keptRules := &team.KeptBlocks{Q: q}

@@ -1989,6 +1989,13 @@
        },
        "description": "The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins)."
       },
+      "read_now": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The account folders there whose usage the runner reads now, past its cadence: each was asked for (account.read_usage)."
+      },
       "forget_jobs": {
        "type": "array",
        "items": {

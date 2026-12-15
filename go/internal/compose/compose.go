@@ -64,6 +64,15 @@ type Config struct {
 	FounderTyped bool
 }
 
+// logins is whether an account is logged in, on this machine or on a runner.
+func (cfg Config) logins() team.Logins {
+	l := team.Logins{Home: cfg.Home}
+	if cfg.Nodes != nil {
+		l.Runners = cfg.Nodes.LoggedIn
+	}
+	return l
+}
+
 // Parts is what New builds. Locks goes to lifecycle.Manager.Locks and Spawns.Locks alike.
 type Parts struct {
 	chatOnce  sync.Once

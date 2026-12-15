@@ -467,7 +467,7 @@ func (b *Timebox) SweepForgottenResolveCapped(t *Tick, now int64) {
 const heldAskPrefix = "held_ask_rid:"
 
 // settleHeldAsks follows each held ask until it leaves the queue; held_asked then moves to its landing, or to when it left unlanded
-// (withdrawn, closed). Queued and not yet typed, it waits while the task is the agent's doing task and is taken back once it is not, the
+// (withdrawn, closed), and one whose turn ended at a usage limit was not given: the next close asks again. Queued and not yet typed, it waits while the task is the agent's doing task and is taken back once it is not, the
 // task then counting as never asked (notices folded into it stay queued).
 func (b *Timebox) settleHeldAsks(t *Tick) {
 	for name, rid := range must(db.CursorsWithPrefix(t.Q, heldAskPrefix)) {
@@ -478,6 +478,8 @@ func (b *Timebox) settleHeldAsks(t *Tick) {
 		case err != nil: // not a task id: dropped
 		case req == nil:
 			check(db.ClearCursor(t.Q, asked))
+		case req.LandedAt.Valid && must(db.LimitStopSince(t.Q, req.Target, req.TS)):
+			check(db.ClearCursor(t.Q, asked)) // its turn was refused at the account's limit: it was not given
 		case req.LandedAt.Valid:
 			check(db.SetCursor(t.Q, asked, max(must(db.Cursor(t.Q, asked)), req.LandedAt.Int64)))
 		case req.State != "queued":
@@ -502,7 +504,7 @@ func (b *Timebox) settleHeldAsks(t *Tick) {
 // nothing would ever tell it to act. It is woken once per task with a say that asks it to do the task, hand it on, mark what blocks it or put
 // the founder on it, and carries the notices waiting for it. If the session given the ask closes with nothing done on the task (no comment, no
 // turn or command of its own beyond the ask's), the task goes to whom it answers to, so the tasks queued behind it move; until the ask is
-// given (settleHeldAsks) the task stays. An agent that did work is asked anew at a later close.
+// given (settleHeldAsks) the task stays, and an ask whose turn ended at a usage limit was not given. An agent that did work is asked anew at a later close.
 func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 	b.settleHeldAsks(t)
 	for _, agent := range t.Host.Agents() {

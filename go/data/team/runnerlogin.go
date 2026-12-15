@@ -1,6 +1,7 @@
 package team
 
 import (
+	"database/sql"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -79,4 +80,38 @@ func LoggedOutThere(q db.Q, node, folder string) error {
 func (a Accounts) HasCredential(acct string) bool {
 	dir, err := AccountConfigDir(a.Home, acct)
 	return err == nil && readCredentialModified(AccountVendor(a.Home, acct), dir) != nil
+}
+
+// keptLogins, with a node id after it, is the meta name of the keys of the accounts logged in on that machine, as its last heartbeat told.
+const keptLogins = "runner_logins:"
+
+// KeepRunnerLogins keeps accts, account keys, as the ones logged in on node, writing only when they changed.
+func KeepRunnerLogins(q db.Q, node string, accts []string) error {
+	slices.Sort(accts)
+	now := strings.Join(accts, " ")
+	if was, _, err := db.Meta(q, keptLogins+node); err != nil || was == now {
+		return err
+	}
+	return db.SetMeta(q, keptLogins+node, now)
+}
+
+// RunnerLogins is, by machine of the cluster but self, the keys of the accounts KeepRunnerLogins kept for it, nil for none. One whose
+// device was revoked, or whose person was removed, is not in it.
+func RunnerLogins(q db.Q, self string) (map[string][]string, error) {
+	rows, err := q.Query("SELECT n.id, m.value FROM nodes n JOIN devices d ON d.id = n.device LEFT JOIN people p ON p.id = n.person "+
+		"LEFT JOIN meta m ON m.name = ? || n.id WHERE n.id != ? AND p.removed_at IS NULL", keptLogins, self)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var node string
+		var accts sql.NullString
+		if err := rows.Scan(&node, &accts); err != nil {
+			return nil, err
+		}
+		out[node] = strings.Fields(accts.String)
+	}
+	return out, rows.Err()
 }

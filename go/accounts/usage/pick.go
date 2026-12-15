@@ -299,36 +299,18 @@ func ShortFit(st *AccountStatus, ld *Load, pct *int, agent string, line int) (st
 	return "", &lasts
 }
 
-// wallFact is what Fit asks of what is known: a reading at the wall (a stale one too, while its window lasts). A missing or stale reading
-// is the account nobody has run on lately, and the session about to start writes a fresh one.
-func wallFact(st *AccountStatus) string {
-	pct, week := st.ShortTrusted(), st.LongTrusted()
-	full := pct != nil && *pct >= ShortBlock
-	// A stale reading at the wall is still a floor until its window has rolled over, but one older than the window cannot describe it.
-	if !full && st.Short.Pct != nil && *st.Short.Pct >= ShortBlock {
-		if st.Short.Reset != 0 {
-			full = float64(st.Short.Reset) > st.NowS()
-		} else {
-			age := st.AgeS()
-			full = age != nil && *age < float64(st.Short.Minutes*60)
-		}
-	}
-	if full {
-		return fmt.Sprintf("%s usage at the wall (%d%%)", st.Short.Label(), *st.Short.Pct)
-	}
-	if week != nil && *week >= LongBlock {
-		return fmt.Sprintf("%s usage %d%% at the wall", st.Long.Label(), *week)
+// Unfit is why a session should not be started here, when what is known says so ("" otherwise): its wall.
+func Unfit(st *AccountStatus) string {
+	if w := st.AtWall(); w != nil {
+		return w.Words()
 	}
 	return ""
 }
 
-// Unfit is why a session should not be started here, when what is known says so ("" otherwise): its wall.
-func Unfit(st *AccountStatus) string { return wallFact(st) }
-
 // FitAdmission is verdict.Admit's Fits tier for one account and agent: not this vendor's, then what is known of its reading as it
 // applies to the agent's model. The pick's own tiers are left to Pick.
 func (e *Env) FitAdmission(acct, agent, vendor string) verdict.Admission {
-	return verdict.Admit(verdict.Account{NotFor: e.NotFor(acct, vendor), Assignable: true, Wall: wallFact(e.ReadAs(acct, agent))})
+	return verdict.Admit(verdict.Account{NotFor: e.NotFor(acct, vendor), Assignable: true, Wall: Unfit(e.ReadAs(acct, agent))})
 }
 
 // Reason is one account's line in a pick: why it was refused, or where it ranks. Kind is what refused it, "" for a candidate.

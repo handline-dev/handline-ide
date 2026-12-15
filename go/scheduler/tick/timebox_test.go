@@ -1237,3 +1237,37 @@ func TestAHeldAskStillQueuedWhenItsTaskEndsIsTakenBack(t *testing.T) {
 		t.Fatal("an ask still standing keeps its cursors")
 	}
 }
+
+// An ask whose turn was refused at the usage limit, here before the daemon saw it land, was not given: the task stays with its agent and
+// the ask is made again; given then, with nothing done, the task is handed on, the older refusal being of no ask it answers.
+func TestAHeldTaskStaysThroughALimitStop(t *testing.T) {
+	tk, _, b, p := timebox(t)
+	tid := newTask(t, tk, "a", "boss", 100)
+	p.doing[tid] = true
+	const set = true
+	check(db.SetCurrentTask(tk.Q, "a", tid, set))
+	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	closed := func(at int64) { must(tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", at)) }
+	made := func(at int64) {
+		rid := must(db.Cursor(tk.Q, heldAskPrefix+strconv.FormatInt(tid, 10)))
+		must(tk.Q.Exec("UPDATE requests SET ts = ? WHERE id = ?", at, rid))
+	}
+	closed(500)
+	check(b.Sweep(tk, 1000))
+	made(1000)
+	must(tk.Q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(1007, 'a', 'StopFailure', '{"limit":"rate_limit"}')`))
+	landHeldAsk(tk, tid, 1040)
+	closed(1500)
+	check(b.Sweep(tk, 2000))
+	made(2000)
+	check(b.Sweep(tk, 2100))
+	if len(p.handed) != 0 || len(p.said) != 2 {
+		t.Fatalf("handed %v said %v", p.handed, p.said)
+	}
+	landHeldAsk(tk, tid, 3000)
+	closed(3500)
+	check(b.Sweep(tk, 4000))
+	if len(p.handed) != 1 || len(p.said) != 2 {
+		t.Fatalf("given and not acted on: handed %v said %v", p.handed, p.said)
+	}
+}

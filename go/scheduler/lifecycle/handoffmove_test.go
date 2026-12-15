@@ -5,10 +5,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/staymove"
@@ -241,11 +243,15 @@ func (g *moveRig) account(t *testing.T, name string, loggedIn bool) {
 func TestAForcedMoveIsRefusedForAnAccountThatCannotTakeItAndNothingIsEnded(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.account(t, "beta", true)
-	g.account(t, "out", false)
 	g.account(t, "acct", true)
+	const loggedIn = true
+	g.account(t, "stuck", loggedIn)
+	if _, err := (team.Accounts{Home: g.m.Home}).StallAccount("stuck", "billing_error", "x", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct{ dest, want string }{
-		{"nowhere", "account 'nowhere' does not exist or is not logged in"},
-		{"out", "account 'out' does not exist or is not logged in"},
+		{"nowhere", "account 'nowhere' does not exist"},
+		{"stuck", "account 'stuck' is STALLED (account.wake)"},
 		{"acct", "a is already on acct"},
 	} {
 		if ok, said, err := g.v.ForceMove("a", c.dest, "human"); ok || err != nil || said != c.want {

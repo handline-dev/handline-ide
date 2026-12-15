@@ -140,7 +140,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			PollUsage:       pollUsage,
 			RelinkAccounts:  func() (map[string][]string, error) { return team.RelinkAll(home, logLine), nil },
 		},
-		Observe: tickObserve{u: uenv, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
+		Observe: tickObserve{u: uenv, home: home, now: nowOf(cfg.Now), out: newLoginMemo(team.Accounts{Home: home, Login: cfg.logins().State})},
 		Config:  tickConfig{roster: lc.roster, set: lc.Manager.Settings},
 	}
 	if cfg.Machine != nil {
@@ -176,7 +176,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		{Name: "worktree locks", Run: func(q db.Q, _ int64) error { return releaseWorktreeLocks(q, home, lc.Desks.Disk) }},
 		{Name: "disk watch", Run: (&housekeeping.DiskWatch{Home: home, Log: logLine, Free: cfg.DiskFree,
 			Floor: func() int64 { return housekeeping.DiskLow }}).Check},
-		{Name: "login watch", Run: (&housekeeping.LoginWatch{Home: home}).Check},
+		{Name: "login watch", Run: (&housekeeping.LoginWatch{Home: home, Logins: cfg.logins()}).Check},
 		{Name: "worktree sizes", Run: (&housekeeping.WorktreeSizes{Log: logLine}).Check},
 		{Name: "orphans", Run: (&housekeeping.Orphans{Log: logLine, Scratch: paths.ScratchRoot(),
 			Mode: func() string { return housekeeping.OrphansModeOf(usage.LoadConfig(home)) }}).Check},
@@ -644,9 +644,9 @@ type loginMemo struct {
 	at  map[string]loginAnswer
 }
 
-func newLoginMemo(home string) *loginMemo {
+func newLoginMemo(accounts team.Accounts) *loginMemo {
 	ask := func(acct string, now int64) bool {
-		_, out := team.Accounts{Home: home}.GoneSince(acct, float64(now))
+		_, out := accounts.GoneSince(acct, float64(now))
 		return out
 	}
 	return &loginMemo{ask: ask, at: map[string]loginAnswer{}}

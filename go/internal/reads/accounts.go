@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
@@ -184,7 +185,7 @@ func (e *Env) machines() func(account string) []string {
 	}
 	return func(a string) []string {
 		out := []string{}
-		if in, known := e.loginState(a); in && known && self != "" {
+		if in, known := e.logins().Here(a); in && known && self != "" {
 			out = append(out, self)
 		}
 		for _, n := range runners[a] {
@@ -259,7 +260,10 @@ type accountView struct {
 // usageEnv is the usage package over this daemon's home and its config as it reads now.
 func (e *Env) usageEnv() *usage.Env {
 	cfg := usage.LoadConfig(e.Home)
-	return &usage.Env{Home: e.Home, LoginState: e.LoginState, Config: func() usage.Config { return cfg }}
+	return &usage.Env{Home: e.Home, LoginState: e.loginState, Config: func() usage.Config { return cfg }, Refused: func(acct string, since int64) int64 {
+		at, _ := db.LimitRefusedSince(e.DB, acct, since) // one not read shows the reading alone
+		return at
+	}}
 }
 
 func (e *Env) accountView() *accountView {

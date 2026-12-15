@@ -34,6 +34,8 @@ type Env struct {
 	LogOutElsewhere func(account string) error
 	// LoginsElsewhere is, by node id, the folders an account may be logged in to on the other machines; nil knows none.
 	LoginsElsewhere func(account string) (map[string][]string, error)
+	// ReadOnRunner asks the runner that reads the account's usage to read it now; false when no runner up now reads it. nil: none does.
+	ReadOnRunner func(account string) bool
 	// LogOutLeft begins logging out the logins removed accounts left on the other machines (team.LogoutsLeft); nil begins nothing.
 	LogOutLeft func()
 	// Changed tells the accounts topic that an account was added; nil tells no one.

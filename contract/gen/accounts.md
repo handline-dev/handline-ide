@@ -32,7 +32,7 @@ Wake a STALLED account: its stall ends, agents may be placed on it again and the
 
 ### `account.read_usage`
 
-Read the account's usage again now: Accepted at once, and the usage poll reads the account first at its next tick, past its cadence. accounts.list shows the reading once it lands. Asking again before that read ends is the same ask. A failed read is backed off as a polled one is, and spends no real turn while backed off. Refused (gate state) when the account is not logged in or STALLED, or its vendor has no limits to read.
+Read the account's usage again now: Accepted at once, and the usage poll reads the account first at its next tick, past its cadence. accounts.list shows the reading once it lands. Asking again before that read ends is the same ask. A failed read is backed off as a polled one is, and spends no real turn while backed off. An account logged in on a runner only is read there, with that runner's next heartbeat. Refused (gate state) when the account is logged in neither here nor on a machine online now, or STALLED, or its vendor has no limits to read.
 
 ### `account.add`
 

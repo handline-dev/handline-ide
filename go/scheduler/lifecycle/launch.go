@@ -48,6 +48,8 @@ type AccountStatus struct {
 	ShortTrusted, LongTrusted *int
 	ShortLabel, LongLabel     string
 	ShortReset, LongReset     int64 // 0: none
+	// Wall is the limit it is at (usage.AccountStatus.AtWall), nil for none.
+	Wall *usage.Wall
 	// Unmetered: its vendor reports no usage, so no room can be read; it takes only the agents pinned to it.
 	Unmetered bool
 	// Paused: the founder paused it; it takes no agent, pinned or not.
@@ -59,8 +61,6 @@ type UsagePort interface {
 	Read(acct string) AccountStatus
 	// ReadAs is Read as it applies to agent: a weekly window the account keeps for agent's model family, when fuller, as its longest.
 	ReadAs(acct, agent string) AccountStatus
-	ShortBlock() int
-	LongBlock() int
 	// PickAccount is the best of the candidates for agent (bootstrap: a never-run account is a real place to go; live refresh: this is
 	// the one caller about to place an agent, so a carried or idle-floored candidate is asked fresh); "" when none.
 	PickAccount(candidates []string, agent string) string
@@ -180,6 +180,15 @@ type machine struct {
 	dirs map[string]string
 }
 
+// loggedIn is whether acct is logged in on m, the one answer every choice of an account on a machine asks: on a runner its newest
+// heartbeat's, here one not known to be missing.
+func (l *Launcher) loggedIn(m machine, acct string) bool {
+	if m.node != "" {
+		return m.dirs[acct] != ""
+	}
+	return l.Ports.Accounts.MayStart(acct)
+}
+
 // machineOf is the machine agent's session runs on or opens on next.
 func (l *Launcher) machineOf(agent string) machine {
 	if l.Ports.Devices == nil {
@@ -245,11 +254,7 @@ func (l *Launcher) mayStartOn(m machine, agent string) []string {
 	others := l.othersAccounts(agent)
 	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
-		loggedIn := m.dirs[a] != ""
-		if m.node == "" {
-			loggedIn = l.Ports.Accounts.MayStart(a)
-		}
-		if loggedIn && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] && !others[a] {
+		if l.loggedIn(m, a) && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] && !others[a] {
 			out = append(out, a)
 		}
 	}
@@ -266,12 +271,8 @@ func (l *Launcher) UsableTools(agent string) []string {
 	own := l.Ports.Vendors.AgentVendor(agent)
 	out := []string{}
 	for _, a := range paths.ListAccounts(l.Home) {
-		loggedIn := m.dirs[a] != ""
-		if m.node == "" {
-			loggedIn = l.Ports.Accounts.MayStart(a)
-		}
 		v := l.Ports.Vendors.AccountVendor(a)
-		if !loggedIn || others[a] || allowed != nil && !slices.Contains(allowed, a) || l.Ports.Usage.Read(a).Paused || slices.Contains(out, v) {
+		if !l.loggedIn(m, a) || others[a] || allowed != nil && !slices.Contains(allowed, a) || l.Ports.Usage.Read(a).Paused || slices.Contains(out, v) {
 			continue
 		}
 		out = append(out, v)
@@ -507,16 +508,22 @@ func (l *Launcher) placeOn(m machine, agent string, exclude map[string]string, b
 		}
 		return held, ""
 	}
-	var candidates []string
-	for _, a := range l.mayStartOn(m, agent) {
-		if _, out := exclude[a]; !out && l.usableWhy(m, agent, a) == "" && !l.Ports.Usage.Read(a).Unmetered {
-			candidates = append(candidates, a)
-		}
-	}
-	if picked := l.Ports.Usage.PickAccount(candidates, agent); picked != "" {
+	if picked := l.Ports.Usage.PickAccount(l.candidates(m, agent, exclude), agent); picked != "" {
 		return picked, ""
 	}
 	return "", l.noRoom(m, agent)
+}
+
+// candidates is the accounts the pick may weigh for an agent held to none: those it can run on there, less exclude and those whose use
+// cannot be read.
+func (l *Launcher) candidates(m machine, agent string, exclude map[string]string) []string {
+	var out []string
+	for _, a := range l.mayStartOn(m, agent) {
+		if _, left := exclude[a]; !left && l.usableWhy(m, agent, a) == "" && !l.Ports.Usage.Read(a).Unmetered {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // heldWhy is why the account agent is held to cannot take it, said of the agent.
@@ -642,14 +649,11 @@ const measured = false
 
 // wallOf is wall with no name looked up, for a caller that keeps only one of many.
 func (l *Launcher) wallOf(acct, agent string, assumed bool) *WakeWait {
-	st := l.Ports.Usage.ReadAs(acct, agent)
-	if st.ShortTrusted != nil && *st.ShortTrusted >= l.Ports.Usage.ShortBlock() {
-		return &WakeWait{Account: acct, Pct: *st.ShortTrusted, Reset: st.ShortReset, Assumed: assumed, Window: st.ShortLabel}
+	w := l.Ports.Usage.ReadAs(acct, agent).Wall
+	if w == nil {
+		return nil
 	}
-	if st.LongTrusted != nil && *st.LongTrusted >= l.Ports.Usage.LongBlock() {
-		return &WakeWait{Account: acct, Pct: *st.LongTrusted, Reset: st.LongReset, Assumed: assumed, Window: st.LongLabel, IsLong: true}
-	}
-	return nil
+	return &WakeWait{Account: acct, Pct: w.Pct, Reset: w.Reset, Assumed: assumed, Window: w.Window, IsLong: w.IsLong}
 }
 
 // paused is the wait of a start on acct while it is paused, nil when it is not.
@@ -795,9 +799,12 @@ func (l *Launcher) RoomBeside(q db.Q, agent string) string {
 		return DescribeWakeWait(w)
 	}
 	m := l.machineAt("")
-	candidates := l.mayStartOn(m, agent)
+	candidates := l.candidates(m, agent, nil)
 	if pin := l.heldTo(m, agent, ForTheDaemon); pin != "" {
-		candidates = []string{pin}
+		candidates = nil
+		if l.usableWhy(m, agent, pin) == "" {
+			candidates = []string{pin}
+		}
 	}
 	if l.Ports.Usage.PickBeside(candidates, agent) == "" {
 		return l.noRoom(m, agent)

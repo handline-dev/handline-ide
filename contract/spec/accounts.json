@@ -49,7 +49,8 @@
        "ok",
        "needs_login",
        "unknown"
-      ]
+      ],
+      "description": "Whether it is logged in on any machine (machines says where): ok here or on a runner, the runner as its last heartbeat named it, also while it is away. needs_login when on none, or stalled."
      },
      "five_hour": {
       "oneOf": [
@@ -1844,7 +1845,7 @@
   },
   {
    "name": "account.read_usage",
-   "summary": "Read the account's usage again now: Accepted at once, and the usage poll reads the account first at its next tick, past its cadence. accounts.list shows the reading once it lands. Asking again before that read ends is the same ask. A failed read is backed off as a polled one is, and spends no real turn while backed off. Refused (gate state) when the account is not logged in or STALLED, or its vendor has no limits to read.",
+   "summary": "Read the account's usage again now: Accepted at once, and the usage poll reads the account first at its next tick, past its cadence. accounts.list shows the reading once it lands. Asking again before that read ends is the same ask. A failed read is backed off as a polled one is, and spends no real turn while backed off. An account logged in on a runner only is read there, with that runner's next heartbeat. Refused (gate state) when the account is logged in neither here nor on a machine online now, or STALLED, or its vendor has no limits to read.",
    "paramStructure": "by-name",
    "params": [
     {

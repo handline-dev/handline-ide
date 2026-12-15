@@ -23,6 +23,8 @@ type Env struct {
 	Metered func(acct string) bool
 	// LoginState is whether the account has credentials; known false is a process that cannot tell. nil: team.Accounts{Home}.
 	LoginState func(acct string) (loggedIn, known bool)
+	// Refused is when the vendor last refused a turn on the account at a usage limit, after since; 0 for none. nil: never asks.
+	Refused func(acct string, since int64) int64
 	// AgentConfig is an agent's settings. nil: the roster of Home.
 	AgentConfig func(agent string) (team.Config, error)
 	// Refresh asks the account fresh and records the answer, reporting whether it did. nil: never asks.
@@ -181,9 +183,21 @@ func (e *Env) modelOf(agent string) string {
 	return model
 }
 
-// Read is the reading of an account's own status file.
+// Read is the reading of an account's own status file, with the turn refused at a limit since (AccountStatus.RefusedAt).
 func (e *Env) Read(acct string) *AccountStatus {
-	return e.ReadFile(acct, paths.StatusFile(e.Home, acct))
+	st := e.ReadFile(acct, paths.StatusFile(e.Home, acct))
+	if e.Refused != nil && !st.Unmetered {
+		since := int64(e.now()) - StaleAfterS
+		if st.Short.At != nil {
+			since = *st.Short.At
+		}
+		// Figures a vendor's own file keeps are as old as when it wrote them, however lately they were read.
+		if said := asInt64(st.Raw["said_at"]); said != nil {
+			since = min(since, *said)
+		}
+		st.RefusedAt = e.Refused(acct, since)
+	}
+	return st
 }
 
 // ReadFile is the account's reading from a given status file.

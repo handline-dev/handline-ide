@@ -44,6 +44,8 @@ type meters struct {
 	// only is the folders the master's last heartbeat answer named for this machine to read (nodes.Registry.meterFolders); nil when
 	// it named none (an older master): every folder.
 	only []string
+	// asked is the folders the person asked to read now (readNow), until each one's read ends.
+	asked map[string]bool
 }
 
 var _ usagepoll.State = (*meters)(nil)
@@ -97,6 +99,21 @@ func (r *Runner) keepMeter(raw any) {
 	r.meters.Lock()
 	r.meters.only = only
 	r.meters.Unlock()
+}
+
+// readNow keeps the account folders a heartbeat's answer asks to read now: the next tick of the meter reads them first.
+func (r *Runner) readNow(raw any) {
+	list, _ := raw.([]any)
+	r.meters.Lock()
+	defer r.meters.Unlock()
+	for _, v := range list {
+		if f, _ := v.(string); f != "" {
+			if r.meters.asked == nil {
+				r.meters.asked = map[string]bool{}
+			}
+			r.meters.asked[f] = true
+		}
+	}
 }
 
 // held is the folder's entry; the caller holds the lock.
@@ -155,9 +172,17 @@ func (m *meters) Status(acct string) *usage.AccountStatus {
 // TurnSince is always true: a runner keeps no record of the turns taken, so each cadence may have had one.
 func (m *meters) TurnSince(string, int64) bool { return true }
 
-// Asked is false: an ask to read from the app reaches the master's poller only.
-func (m *meters) Asked(string) bool { return false }
-func (m *meters) Answered(string)   {}
+func (m *meters) Asked(acct string) bool {
+	m.Lock()
+	defer m.Unlock()
+	return m.asked[acct]
+}
+
+func (m *meters) Answered(acct string) {
+	m.Lock()
+	defer m.Unlock()
+	delete(m.asked, acct)
+}
 
 func (m *meters) Next(acct string) (int64, error) {
 	m.Lock()

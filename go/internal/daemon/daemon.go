@@ -291,7 +291,7 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
 		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
 	if d.nodes != nil {
-		env.Machine, env.GitHubOn = d.nodes.Project, d.nodes.GitHub
+		env.Machine, env.GitHubOn, env.ReadOnRunner = d.nodes.Project, d.nodes.GitHub, d.nodes.AskRead
 		logins := nodes.Logins{R: d.nodes}
 		env.LogOutElsewhere, env.LoginsElsewhere, env.LogOutLeft = logins.LogOut, logins.Of, logins.LogOutLeft
 	}
@@ -351,6 +351,14 @@ func (d *Daemon) loginMoved(account string, login weblogin.Login) {
 	d.seatsFollow(account)
 }
 
+// runnerLogins is nodes.Registry.LoggedIn, nil with no registry.
+func (d *Daemon) runnerLogins() func() map[string][]string {
+	if d.nodes == nil {
+		return nil
+	}
+	return d.nodes.LoggedIn
+}
+
 // accountChanged says an account changed (its web login moved) on the accounts topic, as accounts.list shows the account with the login in
 // the state the move made, not the one it has by now. Announcements arrive in any order; one numbered before the last published for the
 // account is dropped, so the topic never says an earlier state after a later one.
@@ -360,7 +368,7 @@ func (d *Daemon) accountChanged(name string, login weblogin.Login) {
 	if login.Seq <= d.acctSeq[name] {
 		return
 	}
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return &login }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, NodeLoggedIn: d.runnerLogins(), Login: func(string) *weblogin.Login { return &login }}).Account(name)
 	if !ok {
 		return
 	}
@@ -387,7 +395,7 @@ func newLogins(cfg Config) *weblogin.Manager { return &weblogin.Manager{Home: cf
 // accountAdded says an account was added on the accounts topic, as accounts.list shows it: registered, not logged in.
 func (d *Daemon) accountAdded(name string) {
 	defer d.seatsFollow(name)
-	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, Login: func(string) *weblogin.Login { return nil }}).Account(name)
+	acct, ok := (&reads.Env{DB: d.db, Home: d.cfg.Home, Early: &d.early, NodeLoggedIn: d.runnerLogins(), Login: func(string) *weblogin.Login { return nil }}).Account(name)
 	if !ok {
 		return
 	}
@@ -523,7 +531,7 @@ func (d *Daemon) readsEnv() reads.Env {
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
 		renv.NodeOnline = func(node string) bool { return d.nodes.State(node).Up }
-		renv.NodeLoggedIn = d.nodes.LoggedIn
+		renv.NodeLoggedIn = d.runnerLogins()
 		renv.NodeHeard = func(node string) (bool, string, bool) {
 			b, _, ok := d.nodes.Heard(node)
 			return b.Battery, b.Version, ok

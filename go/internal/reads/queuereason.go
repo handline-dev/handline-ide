@@ -13,7 +13,7 @@ type Delivery interface {
 	WallReason(q db.Q, agent string, row *db.AgentState) (string, error)
 	// ClosedWakeCause is what the next tick wakes a closed agent for, "" for nothing.
 	ClosedWakeCause(agent string, row *db.AgentState) (string, error)
-	// AccountFull is the agent's account and its short-window percent, when that is at the block.
+	// AccountFull is the agent's account and how full its limit is, when it is at one.
 	AccountFull(agent string) (acct string, pct int, full bool)
 	// Wall is what holds back a wake that is due, nil when no wake is due or nothing holds it back.
 	Wall(q db.Q, agent string, row *db.AgentState) (*Wall, error)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -24,7 +25,7 @@ func TestTheLoginWatchHoldsANeedUntilTheLoginOrTheLastDay(t *testing.T) {
 	}
 	defer q.Close()
 	in, known, asked := false, true, 0
-	w := &LoginWatch{Home: home, State: func(string) (bool, bool) { asked++; return in, known }}
+	w := &LoginWatch{Home: home, Logins: team.Logins{Home: home, Master: func(string) (bool, bool) { asked++; return in, known }}}
 	now := time.Now().Unix()
 	need := func() string {
 		v, _, err := db.Meta(q, db.LoginNeedPrefix+"alpha")
@@ -116,7 +117,7 @@ func TestTheLoginWatchKeepsWhyAStalledAccountCannotBeUsed(t *testing.T) {
 		}
 		return n
 	}
-	w := &LoginWatch{Home: home, State: func(string) (bool, bool) { return false, true }}
+	w := &LoginWatch{Home: home, Logins: team.Logins{Home: home, Master: func(string) (bool, bool) { return false, true }}}
 	now := time.Now().Unix()
 	stall("authentication_failed")
 	if err := w.Check(q, now); err != nil {
@@ -131,5 +132,39 @@ func TestTheLoginWatchKeepsWhyAStalledAccountCannotBeUsed(t *testing.T) {
 	}
 	if n := need(); n != (db.LoginNeed{Since: at, Unusable: "billing_error"}) {
 		t.Fatalf("a stall on another error: %+v", n)
+	}
+}
+
+// An account logged in on a runner only wants no login; a stall, which no machine's login answers, is still told.
+func TestTheLoginWatchAsksForNoLoginOfAnAccountLoggedInOnARunner(t *testing.T) {
+	home := t.TempDir()
+	dir := teamtest.AccountDir(t, home, "alpha")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	q, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	out := func(string) (bool, bool) { return false, true }
+	w := &LoginWatch{Home: home, Logins: team.Logins{Home: home, Master: out, Runners: func() map[string][]string { return map[string][]string{"alpha": {"n1"}} }}}
+	now := time.Now().Unix()
+	needs := func() int {
+		t.Helper()
+		names, err := db.MetaNames(q, db.LoginNeedPrefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(names)
+	}
+	if err := w.Check(q, now); err != nil || needs() != 0 {
+		t.Fatalf("logged in on a runner: %d needs, %v", needs(), err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "login_expired.json"), []byte(fmt.Sprintf(`{"why":"x","error":"billing_error","at":%d}`, now)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Check(q, now+LoginCheckEveryS); err != nil || needs() != 1 {
+		t.Fatalf("stalled: %d needs, %v", needs(), err)
 	}
 }

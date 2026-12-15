@@ -382,6 +382,20 @@ func TestAccountReadUsageAsksThePollAndNeedsALogin(t *testing.T) {
 	if r.e.DB.QueryRow("SELECT COUNT(*) FROM meta WHERE name = 'usage-read-now:main'").Scan(&n); n != 1 {
 		t.Fatal("no ask for the poll")
 	}
+	asked := ""
+	r.e.ReadOnRunner = func(acct string) bool { asked = acct; return true }
+	if err := os.MkdirAll(teamtest.AccountDir(t, r.home, "away"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res := r.result(r.one("account.read_usage", `{"account":"away","request_id":"r4"}`)); res["accepted"] != true || asked != "away" {
+		t.Fatalf("an account logged in on a runner only: %v, asked %q", res, asked)
+	}
+	if _, err := (team.Accounts{Home: r.home}).StallAccount("away", "billing_error", "x", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r.code(r.one("account.read_usage", `{"account":"away","request_id":"r5"}`)) != "refused" {
+		t.Fatal("a stalled account is read nowhere")
+	}
 	if r.code(r.one("account.read_usage", `{"account":"nope","request_id":"r3"}`)) != "not_found" {
 		t.Fatal("an unknown account is not_found")
 	}

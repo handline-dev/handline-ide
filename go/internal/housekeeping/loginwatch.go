@@ -13,11 +13,10 @@ import (
 // LoginCheckEveryS is how often the logins are looked at: asking takes the machine's keychain, which what reads the warning must not.
 const LoginCheckEveryS = 60
 
-// LoginWatch keeps a db.LoginNeed for each account that wants a login or stands stalled, but one past its last day, which is over.
+// LoginWatch keeps a db.LoginNeed for each account that is logged in on no machine or stands stalled, but one past its last day, which is over.
 type LoginWatch struct {
-	Home string
-	// State is the login check; nil asks the account's vendor.
-	State   func(acct string) (loggedIn, known bool)
+	Home    string
+	Logins  team.Logins
 	checked int64
 }
 
@@ -28,15 +27,11 @@ func (w *LoginWatch) Check(q db.Q, now int64) error {
 	}
 	w.checked = now
 	accounts := team.Accounts{Home: w.Home}
-	state := w.State
-	if state == nil {
-		state = accounts.LoginState
-	}
 	cfg := usage.LoadConfig(w.Home)
 	today := time.Unix(now, 0).Format("2006-01-02")
 	wanted := map[string]bool{}
 	for _, a := range paths.ListAccounts(w.Home) {
-		if in, known := state(a); !known || in {
+		if in, known := w.Logins.State(a); !known || in {
 			continue
 		}
 		if end := cfg.EndDate(a); end != "" && end < today {

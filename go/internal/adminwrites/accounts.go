@@ -208,7 +208,8 @@ func (e *Env) accountWake(c *rpc.Conn, p map[string]any) (any, error) {
 	return wrote(c, acct+": STALLED -> usable", nil)
 }
 
-// account.read_usage asks the poller to read the account at its next tick (usagepoll.AskRead), so the one read per tick holds.
+// account.read_usage asks whoever reads the account's usage to read it now: the runner it is logged in on, or the poller here at its next
+// tick (usagepoll.AskRead), so the one read per tick holds.
 func (e *Env) accountReadUsage(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
 	if err != nil {
@@ -217,8 +218,12 @@ func (e *Env) accountReadUsage(c *rpc.Conn, p map[string]any) (any, error) {
 	if !usage.Metered(e.Home, acct) {
 		return nil, refused(acct+": its vendor has no limits to read", "state")
 	}
-	if !(team.Accounts{Home: e.Home}).LoggedIn(acct) {
-		return nil, refused(acct+": not logged in, or STALLED (account.wake)", "state")
+	accounts := team.Accounts{Home: e.Home}
+	if e.ReadOnRunner != nil && accounts.Stalled(acct) == nil && e.ReadOnRunner(acct) {
+		return wrote(c, acct+": usage is read at the next heartbeats of the machine it is logged in on", nil)
+	}
+	if !accounts.LoggedIn(acct) {
+		return nil, refused(acct+": not logged in here or on a machine online now, or STALLED (account.wake)", "state")
 	}
 	if err := usagepoll.AskRead(e.DB, acct, time.Now().Unix()); err != nil {
 		return nil, refused(err.Error(), "")

@@ -114,6 +114,7 @@ type Registry struct {
 	started time.Time
 	leftMu  sync.Mutex                       // one login left by a removed account is logged out at a time; taken before mu
 	leftAt  map[string]time.Time             // by node, when the logins left there were last tried (logOutLeft)
+	asks    map[string]bool                  // the board accounts AskRead asked to read, until a heartbeat answer hands the ask to its runner
 	logins  map[string]bool                  // node + "/" + account folder, for each login Logins.Start began on a runner since this master started
 	lost    map[string]time.Time             // by node, when its link last ended
 	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next

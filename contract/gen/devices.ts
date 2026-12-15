@@ -350,6 +350,8 @@ export interface DevicesMethods {
     build?: { [key: string]: unknown };
     /** The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins). */
     folders?: string[];
+    /** The account folders there whose usage the runner reads now, past its cadence: each was asked for (account.read_usage). */
+    read_now?: string[];
     /** Of the agents its heartbeat named with jobs, those that are no longer agents on the board (removed): the runner forgets their jobs, which then stop proving to be them. */
     forget_jobs?: string[];
     /** The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */

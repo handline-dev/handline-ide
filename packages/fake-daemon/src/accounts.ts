@@ -394,7 +394,7 @@ export class FakeAccounts {
   /** The fake has no reading to refresh: it refuses as the daemon does, an account not logged in or STALLED. */
   private readUsage(p: Record<string, unknown>): void {
     const r = this.find(p.account);
-    if (r.login_state !== 'ok' || r.stalled)
+    if (!this.loggedInSomewhere(r) || r.stalled)
       throw new Failure('refused', `${r.name}: not logged in, or STALLED (account.wake)`, { reason: 'not_usable', gate: 'state' });
   }
 
@@ -418,7 +418,8 @@ export class FakeAccounts {
       five_hour: withOutlook(r.five_hour, FIVE_S, Date.parse(this.now())),
       weekly: withOutlook(r.weekly, WEEK_S, Date.parse(this.now())),
       agents,
-      // The runners it is logged in on are kept; this machine's own login is its login_state.
+      login_state: this.loggedInSomewhere(r) ? 'ok' : r.login_state,
+      // The runners it is logged in on are kept; a row's own login_state is this machine's login.
       machines: [...(r.login_state === 'ok' ? [SELF_NODE] : []), ...r.machines],
       // A paused account takes no new agent.
       ...(r.paused
@@ -432,6 +433,9 @@ export class FakeAccounts {
       agents_background: r.agents_background ?? 0,
       cycle: { ...r.cycle },
     };
+  }
+  private loggedInSomewhere(r: Account): boolean {
+    return r.login_state === 'ok' || (r.machines.length > 0 && !r.stalled);
   }
   private find(name: unknown): Account {
     const r = this.rows.find((x) => x.name === name);

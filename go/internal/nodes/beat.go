@@ -241,11 +241,21 @@ func (r *Registry) Accounts(node string) map[string]string {
 	if h.accounts == nil { // its hello alone, or nothing yet
 		return nil
 	}
-	accounts := h.live(r.accountKeys())
+	out := h.loggedIn(r.accountKeys())
+	for board, dir := range out {
+		out[board] = filepath.Join(r.Home, dir)
+	}
+	return out
+}
+
+// loggedIn is, by board account, the config dir (as the heartbeat names it) of the first folder h has logged in as it, its login not
+// refused; keys are the board's account keys now.
+func (h heard) loggedIn(keys map[string]string) map[string]string {
+	accounts := h.live(keys)
 	out := map[string]string{}
 	for _, a := range h.beat.Accounts {
 		if board := accounts[a.Name]; board != "" && !a.LoginFailed && a.Dir != "" && filepath.IsLocal(a.Dir) && out[board] == "" {
-			out[board] = filepath.Join(r.Home, a.Dir)
+			out[board] = a.Dir
 		}
 	}
 	return out
@@ -285,22 +295,90 @@ func (r *Registry) AccountsWhy(agent, node string) string {
 	return "none of its accounts can start there"
 }
 
-// LoggedIn is, by board account, the runners whose newest heartbeat names it logged in (its login not refused), by node id.
+// LoggedIn is, by board account, the runners it is logged in on (its login not refused), by node id: as each one's newest heartbeat
+// names it, or, not heard from since this master started, as the last one before did (keepLogins).
 func (r *Registry) LoggedIn() map[string][]string {
 	keys := r.accountKeys()
+	kept, err := team.RunnerLogins(r.DB, r.Self)
+	if err != nil {
+		r.log("nodes: the logins of the runners not heard from yet cannot be read: %v", err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := map[string][]string{}
 	for node, h := range r.beats {
-		accounts := h.live(keys)
-		for _, a := range h.beat.Accounts {
-			if board := accounts[a.Name]; board != "" && !a.LoginFailed && !slices.Contains(out[board], node) {
+		if h.accounts == nil { // its hello alone
+			continue
+		}
+		if _, member := kept[node]; !member && err == nil {
+			continue
+		}
+		delete(kept, node)
+		for board := range h.loggedIn(keys) {
+			out[board] = append(out[board], node)
+		}
+	}
+	for node, accts := range kept {
+		for board, key := range keys {
+			if slices.Contains(accts, key) {
 				out[board] = append(out[board], node)
 			}
 		}
 	}
 	for _, nodes := range out {
 		slices.Sort(nodes)
+	}
+	return out
+}
+
+// keepLogins keeps which accounts are logged in on node, for a master started later, while node is asleep (LoggedIn).
+func (r *Registry) keepLogins(node string) {
+	keys := r.accountKeys()
+	if keys == nil {
+		return // not read
+	}
+	r.mu.Lock()
+	h := r.beats[node]
+	r.mu.Unlock()
+	var accts []string
+	for board := range h.loggedIn(keys) {
+		accts = append(accts, keys[board])
+	}
+	if err := team.KeepRunnerLogins(r.DB, node, accts); err != nil {
+		r.log("nodes: %s: its logins not kept: %v", node, err)
+	}
+}
+
+// AskRead asks the runner that reads acct's usage (meterFolders) to read it now, with the answer to its next heartbeat; false when the
+// master reads it, or no runner up now has it logged in.
+func (r *Registry) AskRead(acct string) bool {
+	if r.Polled != nil && r.Polled(acct) {
+		return false
+	}
+	for _, node := range r.LoggedIn()[acct] {
+		if r.State(node).Up {
+			r.mu.Lock()
+			if r.asks == nil {
+				r.asks = map[string]bool{}
+			}
+			r.asks[acct] = true
+			r.mu.Unlock()
+			return true
+		}
+	}
+	return false
+}
+
+// readNow takes the asks for the accounts whose folders node reads (meter, of its beat b): the folders to read now.
+func (r *Registry) readNow(b runner.Beat, accounts map[string]string, meter []string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, a := range b.Accounts {
+		if board := accounts[a.Name]; r.asks[board] && !a.LoginFailed && slices.Contains(meter, a.Name) {
+			delete(r.asks, board)
+			out = append(out, a.Name)
+		}
 	}
 	return out
 }
@@ -495,6 +573,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	r.loginsMoved(loggedIn, r.Accounts(node))
+	r.keepLogins(node)
 	r.dropRemoved(node, b)
 	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
 		r.GitHubChanged()
@@ -528,7 +607,11 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			stop = append(stop, s.Agent)
 		}
 	}
-	reply := map[string]any{"stop": stop, "meter": r.meterFolders(node, b, accounts)}
+	meter := r.meterFolders(node, b, accounts)
+	reply := map[string]any{"stop": stop, "meter": meter}
+	if now := r.readNow(b, accounts, meter); len(now) > 0 {
+		reply["read_now"] = now
+	}
 	if name, _, err := db.Meta(r.DB, settings.ClusterNameKey); err == nil && name != "" {
 		reply["cluster"] = name
 	}

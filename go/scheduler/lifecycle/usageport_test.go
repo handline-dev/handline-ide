@@ -143,3 +143,53 @@ func activeOn(t *testing.T, u *UsageAdapter, q db.Q, acct, agent string) int {
 	}
 	return n
 }
+
+// A turn refused at the limit is newer than a reading with room: no wake, start or pick goes to the account until a newer reading or the
+// window's reset says otherwise.
+func TestAnAccountThatRefusedATurnSinceItsReadingIsAtItsLimit(t *testing.T) {
+	kept := liveAccount(84, 10, 90000)
+	kept["said_at"] = usageNow - 600 // what a vendor's own file kept since, read again now
+	env := usageHome(t, map[string]map[string]any{"a": liveAccount(84, 10, 90000), "old": liveAccount(100, 10, 90000), "kept": kept})
+	q := openDB(t)
+	env.Refused = func(acct string, since int64) int64 {
+		at, err := db.LimitRefusedSince(q, acct, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	u := &UsageAdapter{Env: env, Q: q}
+	l := &Launcher{Q: q, Home: env.Home, Ports: LaunchPorts{Usage: u}}
+	limit := func(acct, payload string, at int64) {
+		t.Helper()
+		if _, err := q.Exec("INSERT INTO events(ts, agent, account, kind, payload) VALUES(?, 'w', ?, 'StopFailure', ?)", at, acct, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	limit("a", `{"error": "rate_limit", "limit": "rate_limit"}`, usageNow-60) // before the reading
+	limit("a", `{"error": "rate_limit", "error_code": "credits_required"}`, usageNow-1)
+	if got := u.PickAccount([]string{"a"}, ""); got != "a" || l.wallOf("a", "w", measured) != nil {
+		t.Fatalf("a refusal before the reading, or for credits, is no wall: %q %+v", got, l.wallOf("a", "w", measured))
+	}
+	limit("kept", `{"error": "rate_limit", "limit": "rate_limit"}`, usageNow-60)
+	if l.wallOf("kept", "w", measured) == nil {
+		t.Fatal("figures older than the refusal, read again after it, are no newer reading")
+	}
+	limit("a", `{"error": "rate_limit", "limit": "rate_limit"}`, usageNow-2)
+	w := l.wallOf("a", "w", measured)
+	if w == nil || w.Window != "5h" || w.Pct != 100 || w.Reset != usageNow+3600 || w.IsLong {
+		t.Fatalf("the wall: %+v", w)
+	}
+	if got := u.PickAccount([]string{"a"}, ""); got != "" || u.Admit("a", "w", "claude").Fits {
+		t.Fatalf("picked %q", got)
+	}
+	env.Now = func() float64 { return float64(usageNow + 3600) }
+	if w := l.wallOf("a", "w", measured); w != nil {
+		t.Fatalf("after the reset: %+v", w)
+	}
+	// A reading at 100% that went stale is still the wall until its reset, for the wait as for the pick.
+	env.Now = func() float64 { return float64(usageNow + 1800) }
+	if w := l.wallOf("old", "w", measured); w == nil || w.Reset != usageNow+3600 || u.Admit("old", "w", "claude").Fits {
+		t.Fatalf("a stale reading at the wall: %+v", w)
+	}
+}

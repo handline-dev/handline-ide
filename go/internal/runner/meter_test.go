@@ -214,3 +214,21 @@ func TestARunnerSpendsNoTurnOnAnotherVendorsAccount(t *testing.T) {
 		t.Fatalf("turns %v", turns)
 	}
 }
+
+// A folder a heartbeat's answer asks to read now is read first and within its cadence, once.
+func TestAFolderAskedToReadNowIsReadOnce(t *testing.T) {
+	r, m, _ := meteredRunner(t, map[string]string{"a": "a@example.com", "b": "b@example.com"})
+	m.readings["a"], m.readings["b"] = fiveHour("a", 5, time.Now().Unix()+3600), fiveHour("b", 5, time.Now().Unix()+3600)
+	r.MeterOne(context.Background())
+	r.MeterOne(context.Background())
+	m.took()
+	r.readNow([]any{"b"})
+	r.MeterOne(context.Background())
+	if asked, _ := m.took(); !slices.Equal(asked, []string{"b"}) {
+		t.Fatalf("read %v", asked)
+	}
+	r.MeterOne(context.Background())
+	if asked, _ := m.took(); len(asked) != 0 {
+		t.Fatalf("read again: %v", asked)
+	}
+}

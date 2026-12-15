@@ -194,14 +194,15 @@ func (v *Mover) livePhase(row *db.AgentState) string {
 	return fmt.Sprintf("%s is already switching accounts (%s %s -> %s)", addr.Ref(row.Agent), s.Phase, m.name(s.From), m.name(s.To))
 }
 
-// moveRefused is why a person's move of the agent to dest cannot happen now, "" when it can: an account that is not there or not logged
-// in, the one it is on, a pin, another vendor or no room (forcedPlan), no session, a handoff under way or a stall.
+// moveRefused is why a person's move of the agent to dest cannot happen now, "" when it can: an account that is not there, the one
+// it is on, a login its machine lacks, a pin, another vendor or no room (forcedPlan), no session, a handoff under way or a stall.
 func (v *Mover) moveRefused(agent, dest string, row *db.AgentState) string {
 	m := v.M
-	accts := team.Accounts{Home: m.Home}
 	switch {
-	case !slices.Contains(paths.ListAccounts(m.Home), dest) || !accts.LoggedIn(dest):
-		return fmt.Sprintf("account '%s' does not exist or is not logged in", dest)
+	case !slices.Contains(paths.ListAccounts(m.Home), dest):
+		return fmt.Sprintf("account '%s' does not exist", dest)
+	case team.Accounts{Home: m.Home}.Stalled(dest) != nil:
+		return fmt.Sprintf("account '%s' is STALLED (account.wake)", dest)
 	case m.Agents.CurrentAccount(m.Q, agent) == dest:
 		return fmt.Sprintf("%s is already on %s", addr.Ref(agent), m.name(dest))
 	case row == nil || !(isClosed(row) || m.sessionAlive(agent)):

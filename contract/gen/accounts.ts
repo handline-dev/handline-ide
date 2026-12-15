@@ -13,6 +13,7 @@ export type Window = {
 
 export type Account = {
   name: string;
+  /** Whether it is logged in on any machine (machines says where): ok here or on a runner, the runner as its last heartbeat named it, also while it is away. needs_login when on none, or stalled. */
   login_state: "ok" | "needs_login" | "unknown";
   five_hour: Window | null;
   weekly: Window | null;
