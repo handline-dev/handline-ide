@@ -2333,32 +2333,6 @@
    "x-app-cache": false
   },
   {
-   "name": "node.outranked",
-   "summary": "A machine of the owner says it is master with a higher number.",
-   "paramStructure": "by-name",
-   "params": [],
-   "result": {
-    "name": "result",
-    "schema": {
-     "type": "object"
-    }
-   },
-   "x-role": "member",
-   "x-write": false,
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    }
-   ],
-   "x-gates": [
-    "node",
-    "door"
-   ],
-   "description": "From the master made so while this one was gone, each 15 s until it answers. Its word moves nothing: this master asks that machine at the door its own board has for it, pinned to its fingerprint, and joins it as a runner, its board set aside, only when the number there is the higher. A master also asks the owner's machines so at its start, before it fires a timer.",
-   "x-app-cache": false
-  },
-  {
    "name": "node.launch",
    "summary": "hl launch on a runner: the launch built on the master for that machine's home, and the files it starts with.",
    "paramStructure": "by-name",

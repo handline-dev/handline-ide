@@ -147,7 +147,6 @@ var specMethods = []SpecMethod{
 	{Name: "node.build.read", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "name", Type: "string", Required: true}, {Name: "offset", Type: "json.Number", Required: true}}, Result: ""},
 	{Name: "node.promote", Role: "owner", Write: false, Since: 1, Callers: nil, Params: []SpecParam{}, Result: ""},
 	{Name: "node.handover", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{}, Result: ""},
-	{Name: "node.outranked", Role: "member", Write: false, Since: 1, Callers: nil, Params: []SpecParam{}, Result: ""},
 	{Name: "node.launch", Role: "owner", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true}, {Name: "params", Type: "map[string]any", Required: false}}, Result: ""},
 	{Name: "node.agent_files", Role: "owner", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "agent", Type: "string", Required: true}, {Name: "files", Type: "[]any", Required: false}, {Name: "deleted", Type: "[]any", Required: false}}, Result: "Accepted"},
 	{Name: "traffic.get", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{{Name: "days", Type: "json.Number", Required: false}}, Result: ""},

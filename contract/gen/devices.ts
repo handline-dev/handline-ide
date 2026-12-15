@@ -401,7 +401,6 @@ export interface DevicesMethods {
     /** The master number the runner takes. */
     number: number;
   } };
-  "node.outranked": { params: { [key: string]: unknown }; result: { [key: string]: unknown } };
   "node.launch": { params: {
   /** The agent whose session asks, as the runner proved it. */
   agent: string;
@@ -473,14 +472,13 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.build.read": { role: "member", callers: null, write: false, since: 1 },
   "node.promote": { role: "owner", callers: null, write: false, since: 1 },
   "node.handover": { role: "member", callers: null, write: false, since: 1 },
-  "node.outranked": { role: "member", callers: null, write: false, since: 1 },
   "node.launch": { role: "owner", callers: null, write: false, since: 1 },
   "node.agent_files": { role: "owner", callers: null, write: false, since: 1 },
   "traffic.get": { role: "agent", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
   "app.state": false,
@@ -494,7 +492,6 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "signin.status" | "app.
   "node.build.read": false,
   "node.promote": false,
   "node.handover": false,
-  "node.outranked": false,
   "node.launch": false,
   "node.agent_files": false,
   "traffic.get": false,

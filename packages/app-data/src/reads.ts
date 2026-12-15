@@ -32,7 +32,6 @@ export const NOT_QUERIES = [
   'app.state',
   'node.heartbeat',
   'node.handover',
-  'node.outranked',
   // A runner's own: the founder at its terminal makes it the master (hl node promote).
   'node.promote',
   // The people's GitHub connections, which no screen reads yet.

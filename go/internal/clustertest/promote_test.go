@@ -209,7 +209,8 @@ func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
 	joinedAsRunner(t, r1, c.Master, 1)
 }
 
-// A master paused through the move (a laptop asleep) is made a runner once it runs again: the new master dials it until it answers.
+// A master paused through the move (a laptop asleep) is made a runner once it runs again: its pass comes late, so it asks every
+// machine of the owner and finds the new master.
 func TestAMasterPausedThroughTheMoveBecomesARunnerOnceItRuns(t *testing.T) {
 	t.Parallel()
 	c := Start(t, Opts{Runners: 2})

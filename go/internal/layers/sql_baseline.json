@@ -26,7 +26,7 @@
   "internal/daemon/clusterupdate.go": {"reads": 2, "writes": 0},
   "internal/daemon/daemon.go": {"reads": 4, "writes": 0},
   "internal/daemon/devices.go": {"reads": 2, "writes": 0},
-  "internal/daemon/master.go": {"reads": 5, "writes": 4},
+  "internal/daemon/master.go": {"reads": 3, "writes": 4},
   "internal/daemon/pause.go": {"reads": 1, "writes": 0},
   "internal/daemon/screens.go": {"reads": 1, "writes": 0},
   "internal/daemon/setaside.go": {"reads": 1, "writes": 0},
