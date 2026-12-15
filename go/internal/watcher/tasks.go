@@ -12,7 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/reads"
 )
 
-// recentS: a task that ended longer ago than this is no longer looked at for change.
+// recentS: a task that ended longer ago than this is no longer looked at for change, its comments apart.
 const recentS = 86400
 
 // taskLooked are the tasks looked at for change: open, or ended since ?.
@@ -21,13 +21,15 @@ const taskLooked = "((t.done_evidence IS NULL AND t.discarded_by IS NULL) OR COA
 const taskPrint = "SELECT t.id, t.title, t.owner, t.opened_by, t.priority, t.sent_at, t.queued_by, t.done_evidence, t.done_at, t.discarded_by, t.discarded_at, " +
 	"t.timeout_s, t.parent_task, t.edited_at, t.delivered_at FROM tasks t WHERE " + taskLooked + " ORDER BY t.id"
 
+// commentPrint is every task's comments: one on a task that ended long ago is a change too.
+const commentPrint = "SELECT task_id, COUNT(*), MAX(id), MAX(edited_at) FROM task_comments GROUP BY task_id"
+
 // What else makes a task change, each in one grouped read of its own table rather than a subquery per task. The linked requests are read
 // for the looked-at tasks only: every task's, joined to requests each look, were most of an idle daemon's time.
 var taskExtras = []struct {
 	query string
 	since bool // takes the cutoff of taskLooked
 }{
-	{"SELECT task_id, COUNT(*), MAX(id), MAX(edited_at) FROM task_comments GROUP BY task_id", false},
 	{"SELECT l.task_id, COUNT(*), MAX(r.state_at) FROM tasks t JOIN task_requests l ON l.task_id = t.id JOIN requests r ON r.id = l.request_id " +
 		"WHERE " + taskLooked + " GROUP BY l.task_id", true},
 	{"SELECT task_id, COUNT(*) FROM task_blocks GROUP BY task_id", false},
@@ -41,9 +43,10 @@ var taskExtras = []struct {
 // Tasks is the tasks topic: a task that appeared or changed (its fields, a comment, a request linked to it), as the spec's Task. Its
 // first look says nothing.
 type Tasks struct {
-	Reads *reads.Env
-	Now   func() time.Time // nil is time.Now
-	seen  map[int64]string
+	Reads     *reads.Env
+	Now       func() time.Time // nil is time.Now
+	seen      map[int64]string
+	commented map[int64]string // every task's comments as last seen
 }
 
 func (*Tasks) Name() string { return "tasks" }
@@ -107,17 +110,32 @@ func (t *Tasks) Scan(q *sql.DB, emit Emit) error {
 			print[id] += "#" + extra[id]
 		}
 	}
-	before := t.seen
-	t.seen = print
+	comments, err := rowsPrint(q, commentPrint)
+	if err != nil {
+		return err
+	}
+	before, commented := t.seen, t.commented
+	t.seen, t.commented = print, comments
 	if before == nil {
 		return nil
 	}
 	var changed []int64
-	for _, id := range sortedIDs(print) {
-		if before[id] != print[id] {
+	for id := range print {
+		if before[id] != print[id] || commented[id] != comments[id] {
 			changed = append(changed, id)
 		}
 	}
+	for id := range comments {
+		if _, looked := print[id]; !looked && commented[id] != comments[id] {
+			changed = append(changed, id)
+		}
+	}
+	for id := range commented { // its last comment deleted
+		if _, looked := print[id]; !looked && comments[id] == "" {
+			changed = append(changed, id)
+		}
+	}
+	slices.Sort(changed)
 	tasks, err := t.Reads.Tasks(changed)
 	if err != nil {
 		return err
@@ -135,13 +153,4 @@ func (t *Tasks) Scan(q *sql.DB, emit Emit) error {
 		}
 	}
 	return nil
-}
-
-func sortedIDs(m map[int64]string) []int64 {
-	ids := make([]int64, 0, len(m))
-	for id := range m {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	return ids
 }
