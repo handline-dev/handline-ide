@@ -2,6 +2,7 @@ package reads
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -13,7 +14,13 @@ func TestAgentViewSaysWhatItsHeldTasksWaitOn(t *testing.T) {
 	t.Parallel()
 	waits := func(t *testing.T, e *Env, agent string) string {
 		t.Helper()
-		return fmt.Sprint(viewOfAgent(t, e, agent)["waits_on"])
+		w, _ := viewOfAgent(t, e, agent)["waits_on"].(map[string]any)
+		if w == nil {
+			return "<nil>"
+		}
+		delete(w, "tasks") // TestAgentViewListsEveryTaskItWaitsOn
+		delete(w, "founder")
+		return fmt.Sprint(w)
 	}
 	setup := func(t *testing.T) (*Env, string, string) {
 		e := testEnv(t)
@@ -98,4 +105,50 @@ func TestAgentViewSaysWhatItsHeldTasksWaitOn(t *testing.T) {
 	if got := waits(t, e, bob); got != "<nil>" {
 		t.Fatalf("nothing held: %s", got)
 	}
+}
+
+// waits_on lists every waited task once with the state its row draws, who acts on it and the agent's own task it holds up, and says
+// whether a person must act on any: here a lead's story waits on three drafts and its other task on one queued at the lander.
+func TestAgentViewListsEveryTaskItWaitsOn(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	for _, name := range []string{"lead", "lander", "town"} {
+		addAgent(t, e, name, "")
+	}
+	lead, lander, town := teamtest.Key(t, e.Home, "lead"), teamtest.Key(t, e.Home, "lander"), teamtest.Key(t, e.Home, "town")
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(?, json_object('name', ?, 'state', 'idle'), 0)`, lead, lead)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, parent_task) VALUES(19, 'story', ?, 'p1', 1, 'p1', NULL), "+
+		"(62, 'film', ?, ?, 1, NULL, 19), (63, 'numbers', ?, ?, 1, NULL, 19), (64, 'people', ?, ?, 1, NULL, 19), "+
+		"(61, 'limit', ?, 'p1', 1, 'p1', NULL), (70, 'reads', ?, 'p1', 1, 'p1', NULL)",
+		lead, town, lead, town, lead, town, lead, lander, lead)
+	// 62 blocks both of the lead's tasks: it is listed once, for the first.
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(19, 62, 1), (19, 63, 1), (19, 64, 1), (70, 61, 1), (70, 62, 1)")
+	const onPerson, onAgents = true, false
+	check := func(when string, founder bool, want ...string) {
+		t.Helper()
+		w := viewOfAgent(t, e, lead)["waits_on"].(map[string]any)
+		var got []string
+		for _, x := range w["tasks"].([]any) {
+			m := x.(map[string]any)
+			got = append(got, fmt.Sprint(m["task"], " ", m["state"], " ", m["acting"], " for ", m["for"]))
+		}
+		if !slices.Equal(got, want) || w["founder"] != founder {
+			t.Fatalf("%s: %q, founder %v; want %q, founder %v", when, got, w["founder"], want, founder)
+		}
+	}
+	check("three drafts and a queued task", onPerson, "62 draft p1 for 19", "63 draft p1 for 19", "64 draft p1 for 19", "61 queued "+lander+" for 70")
+
+	run(t, e, "UPDATE tasks SET queued_by = 'p1', sent_at = 1 WHERE id IN (62, 63, 64)")
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'WORKING', 0, 62), (?, 'WORKING', 0, 61)", town, lander)
+	run(t, e, "INSERT INTO events(ts, kind, agent, payload) VALUES(1, 'task_begin', ?, '{\"task_id\": 62}'), (1, 'task_begin', ?, '{\"task_id\": 61}')", town, lander)
+	run(t, e, `INSERT INTO meta(name, value, updated) VALUES('taskhold:61', '{"on": "owner", "why": "its agent is off", "since": 1}', 1)`)
+	check("only agents act", onAgents, "62 doing "+town+" for 19", "63 queued "+town+" for 19", "64 queued "+town+" for 19", "61 blocked "+lander+" for 70")
+
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(63, 1, 'p2', 'look', ?, 1), (64, 1, ?, 'look', ?, 1)", town, lander, town)
+	check("another person's turn on one", onPerson, "62 doing "+town+" for 19", "63 waiting p2 for 19", "64 queued "+lander+" for 19", "61 blocked "+lander+" for 70")
+
+	run(t, e, "DELETE FROM task_turns")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, kind, body, state) VALUES(900, 1, ?, 'p1', 'ask', 'which?', 'queued')", town)
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(62, 900)")
+	check("an ask to the owner on one", onPerson, "62 waiting "+town+" for 19", "63 queued "+town+" for 19", "64 queued "+town+" for 19", "61 blocked "+lander+" for 70")
 }

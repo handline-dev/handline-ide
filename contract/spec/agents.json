@@ -319,6 +319,55 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many other tasks they wait on."
+         },
+         "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "object",
+           "properties": {
+            "task": {
+             "type": "integer"
+            },
+            "state": {
+             "type": "string",
+             "enum": [
+              "draft",
+              "queued",
+              "doing",
+              "waiting",
+              "blocked"
+             ],
+             "description": "The state a task's row draws: draft; waiting when any person's turn is on top, or an ask to the cluster's owner is open on it and no open blocker holds it; blocked when it was begun and something else holds it; else queued (behind its own blockers too) or doing."
+            },
+            "acting": {
+             "oneOf": [
+              {
+               "type": "string"
+              },
+              {
+               "type": "null"
+              }
+             ],
+             "description": "Who acts on it now, as holder says it."
+            },
+            "for": {
+             "type": "integer",
+             "description": "The agent's held task it holds up, the first when it holds up several; a held task on another's turn holds up itself."
+            }
+           },
+           "required": [
+            "task",
+            "state",
+            "acting",
+            "for"
+           ]
+          },
+          "description": "Every task they wait on, each once; the first is task. Absent from a daemon that does not send it."
+         },
+         "founder": {
+          "type": "boolean",
+          "description": "Whether any of tasks waits on a person: its state is waiting, or a person is its acting (a draft with no turn on it, a person's turn, a person's own task). Absent from a daemon that does not send it."
          }
         },
         "required": [
@@ -331,7 +380,7 @@
         "type": "null"
        }
       ],
-      "description": "What the agent waits on when it is not working and every task it holds waits: its open tasks that are not drafts, its current task, and those it acts on as a turn. A blocker the agent holds itself is not named: what that one waits on is. null when it is working, holds nothing, or holds a task that does not wait. agent.changed sends it again when a blocker ends, a new one starts, or the agent starts working. Absent from a daemon that does not serve it."
+      "description": "What the agent waits on when it is not working and every task it holds waits: its open tasks that are not drafts, its current task, and those it acts on as a turn. A blocker the agent holds itself is not named: what that one waits on is. null when it is working, holds nothing, or holds a task that does not wait. agent.changed sends it again when a blocker ends, a new one starts, one of tasks changes its state or who acts on it, or the agent starts working. Absent from a daemon that does not serve it."
      },
      "steps": {
       "oneOf": [

@@ -1,27 +1,39 @@
 package reads
 
 import (
+	"slices"
+
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/actor"
 )
 
-// waitsOn is AgentView.waits_on: the first task an agent's held tasks all wait on, who holds it, and how many others they wait on.
-type waitsOn struct {
-	task   int64
-	holder string // "" when no one holds it
-	more   int
+// waitsOn is AgentView.waits_on: every task an agent's held tasks all wait on, each once, in the order found.
+type waitsOn struct{ tasks []waitedTask }
+
+// waitedTask is one of them: its state word (lookWord), who acts on it ("" when no one does) and the agent's own task it holds up.
+type waitedTask struct {
+	id     int64
+	state  string
+	acting string
+	holds  int64
 }
 
 func (w *waitsOn) wire() any {
 	if w == nil {
 		return nil
 	}
-	var holder any
-	if w.holder != "" {
-		holder = w.holder
+	tasks, founder := make([]any, len(w.tasks)), false
+	for i, t := range w.tasks {
+		var acting any
+		if t.acting != "" {
+			acting = t.acting
+		}
+		tasks[i] = map[string]any{"task": t.id, "state": t.state, "acting": acting, "for": t.holds}
+		founder = founder || t.state == "waiting" || actor.IsPerson(t.acting)
 	}
-	return map[string]any{"task": w.task, "holder": holder, "more": w.more}
+	first := tasks[0].(map[string]any)
+	return map[string]any{"task": first["task"], "holder": first["acting"], "more": len(tasks) - 1, "tasks": tasks, "founder": founder}
 }
 
 // agentWaits is waits_on for every agent with a held task, all waiting: its open tasks that are not drafts, its current task, and the
@@ -59,27 +71,68 @@ func (e *Env) agentWaits(open []row, b *board) (map[string]*waitsOn, error) {
 			out[agent] = w
 		}
 	}
-	return out, nil
+	return out, e.For("").lookWaited(out, byID, b) // the stream logs a view once, as the owner reads it
+}
+
+// lookWaited sets the state of each waited task.
+func (e *Env) lookWaited(waits map[string]*waitsOn, byID map[int64]row, b *board) error {
+	var ids []int64
+	for _, w := range waits {
+		for _, t := range w.tasks {
+			ids = append(ids, t.id)
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	f, err := &taskFacts{}, error(nil)
+	if f.waits, err = e.waitsIn(ids); err != nil {
+		return err
+	}
+	if f.holds, err = e.holdsIn(ids); err != nil {
+		return err
+	}
+	if f.turns, err = db.TurnsOf(e.DB, ids); err != nil {
+		return err
+	}
+	if f.asked, err = e.askedIn(ids, e.person()); err != nil {
+		return err
+	}
+	for _, w := range waits {
+		for i := range w.tasks {
+			t := byID[w.tasks[i].id]
+			w.tasks[i].state = lookWord(t, b.state(t), f)
+		}
+	}
+	return nil
+}
+
+// lookWord is the state the web's look() draws open task t in when it is given no viewer: a draft whatever turn it carries, waiting on any
+// person's turn or an ask in f, blocked when it was begun and something else holds it, else its state on the board.
+func lookWord(t row, state string, f *taskFacts) string {
+	id := t.i("id")
+	waiting, _ := waitingOf(t, state, f.waits[id], f.holds[id], f)
+	switch {
+	case state == "draft":
+		return state
+	case waiting["on"] == "founder" || len(f.turns[id]) > 0 && actor.IsPerson(actingOf(t)):
+		return "waiting"
+	case state != "queued" && waiting != nil:
+		return "blocked"
+	}
+	return state
 }
 
 // heldWaits is agent's waits_on over its held tasks, nil when one of them does not wait or nothing past the agent itself is waited on.
 func (e *Env) heldWaits(agent string, tasks []row, on map[int64][]int64, byID map[int64]row, b *board) *waitsOn {
-	var first *waitsOn
-	seen := map[int64]bool{}
-	add := func(id int64, holder string) {
-		if seen[id] {
-			return
-		}
-		seen[id] = true
-		if first == nil {
-			first = &waitsOn{task: id, holder: holder}
-		} else {
-			first.more++
+	w := &waitsOn{}
+	add := func(id int64, acting string, holds int64) {
+		if !slices.ContainsFunc(w.tasks, func(t waitedTask) bool { return t.id == id }) {
+			w.tasks = append(w.tasks, waitedTask{id: id, acting: holderOf(acting), holds: holds})
 		}
 	}
 	for _, t := range tasks {
 		if acting := actingOf(t); acting != agent {
-			add(t.i("id"), holderOf(acting))
+			add(t.i("id"), acting, t.i("id"))
 			continue
 		}
 		if len(on[t.i("id")]) == 0 {
@@ -87,11 +140,14 @@ func (e *Env) heldWaits(agent string, tasks []row, on map[int64][]int64, byID ma
 		}
 		for _, x := range on[t.i("id")] {
 			if h := e.blockerHolder(byID[x], b); h != agent {
-				add(x, holderOf(h))
+				add(x, h, t.i("id"))
 			}
 		}
 	}
-	return first
+	if len(w.tasks) == 0 {
+		return nil
+	}
+	return w
 }
 
 // blockerHolder is who a blocker waits on: a draft with no turn on it waits for the founder to run it, any other task on who acts on it.

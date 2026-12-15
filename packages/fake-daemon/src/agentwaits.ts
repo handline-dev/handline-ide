@@ -4,8 +4,9 @@ import type { Row } from '#src/taskstore.ts';
 import { FOUNDER } from '#src/founder.ts';
 
 type WaitsOn = NonNullable<AgentView['waits_on']>;
+type Waited = NonNullable<WaitsOn['tasks']>[number];
 
-/** The first task an agent's held tasks all wait on, its holder and how many more; null when one held task waits on nothing. */
+/** Every task an agent's held tasks all wait on, the first with its holder and how many more; null when one held task waits on nothing. */
 export function waitsOn({
   rows,
   agent,
@@ -20,13 +21,20 @@ export function waitsOn({
   const live = rows.filter((t) => open(t.id));
   const acting = (t: Row) => t.acting ?? t.to;
   const held = live.filter((t) => (t.to === agent && (t.id === current || t.state !== 'draft')) || (acting(t) === agent && t.to !== agent));
-  const found: { task: number; holder: string | null }[] = [];
-  const add = (task: number, holder: string) => {
-    if (!found.some((f) => f.task === task)) found.push({ task, holder: holder === 'gate' ? null : holder });
+  const stateOf = (t: Row): Waited['state'] => {
+    if (t.state === 'draft') return 'draft';
+    if (acting(t) === FOUNDER && t.to !== FOUNDER) return 'waiting';
+    if (t.state === 'doing') return t.blockers.some((b) => open(b.task)) ? 'blocked' : 'doing';
+    return 'queued';
+  };
+  const found: Waited[] = [];
+  const add = (t: Row, holder: string, held: number) => {
+    if (!found.some((f) => f.task === t.id))
+      found.push({ task: t.id, state: stateOf(t), acting: holder === 'gate' ? null : holder, for: held });
   };
   for (const t of held) {
     if (acting(t) !== agent) {
-      add(t.id, acting(t));
+      add(t, acting(t), t.id);
       continue;
     }
     const kids = live.filter((r) => r.parent === t.id).sort((a, b) => (a.priority ?? 2) - (b.priority ?? 2) || a.id - b.id);
@@ -41,8 +49,10 @@ export function waitsOn({
     for (const id of on) {
       const b = live.find((r) => r.id === id)!;
       const holder = b.state === 'draft' && acting(b) === b.to ? FOUNDER : acting(b);
-      if (holder !== agent) add(id, holder);
+      if (holder !== agent) add(b, holder, t.id);
     }
   }
-  return found.length ? { ...found[0], more: found.length - 1 } : null;
+  if (!found.length) return null;
+  const founder = found.some((f) => f.state === 'waiting' || f.acting === FOUNDER);
+  return { task: found[0].task, holder: found[0].acting, more: found.length - 1, tasks: found, founder };
 }

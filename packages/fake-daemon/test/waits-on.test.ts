@@ -21,14 +21,40 @@ test('waits_on names the first task an idle agent’s held tasks all wait on, as
     { task: 9102, reason: 'x' },
     { task: 9103, reason: 'x' },
   ];
-  assert.deepEqual(await waits(), { task: 9102, holder: 'other', more: 1 });
+  assert.deepEqual(await waits(), {
+    task: 9102,
+    holder: 'other',
+    more: 1,
+    tasks: [
+      { task: 9102, state: 'queued', acting: 'other', for: 9101 },
+      { task: 9103, state: 'queued', acting: 'other', for: 9101 },
+    ],
+    founder: false,
+  });
   daemon.tasks.find(9102).state = 'draft';
   daemon.tasks.find(9102).acting = 'other';
-  assert.deepEqual(await waits(), { task: 9102, holder: FOUNDER, more: 1 }, 'a draft with no turn waits for the founder to run it');
+  assert.deepEqual(
+    await waits(),
+    {
+      task: 9102,
+      holder: FOUNDER,
+      more: 1,
+      tasks: [
+        { task: 9102, state: 'draft', acting: FOUNDER, for: 9101 },
+        { task: 9103, state: 'queued', acting: 'other', for: 9101 },
+      ],
+      founder: true,
+    },
+    'a draft with no turn waits for the founder to run it',
+  );
   daemon.tasks.find(9102).state = 'done';
   daemon.tasks.find(9103).state = 'done';
   daemon.tasks.find(9101).acting = FOUNDER;
-  assert.deepEqual(await waits(), { task: 9101, holder: FOUNDER, more: 0 }, "the founder's turn");
+  assert.deepEqual(
+    await waits(),
+    { task: 9101, holder: FOUNDER, more: 0, tasks: [{ task: 9101, state: 'waiting', acting: FOUNDER, for: 9101 }], founder: true },
+    "the founder's turn",
+  );
   daemon.sessions.get('wt.agent')!.state = 'running';
   assert.equal(await waits(), null, 'working');
 });

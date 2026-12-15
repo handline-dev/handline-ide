@@ -85,7 +85,7 @@ export type AgentView = {
   task_count?: number;
   /** The agent is idle (the screen word IDLE), has a current task, that task is queued, and no open blocker holds it: it can be given work now. Absent means false. */
   ready?: boolean;
-  /** What the agent waits on when it is not working and every task it holds waits: its open tasks that are not drafts, its current task, and those it acts on as a turn. A blocker the agent holds itself is not named: what that one waits on is. null when it is working, holds nothing, or holds a task that does not wait. agent.changed sends it again when a blocker ends, a new one starts, or the agent starts working. Absent from a daemon that does not serve it. */
+  /** What the agent waits on when it is not working and every task it holds waits: its open tasks that are not drafts, its current task, and those it acts on as a turn. A blocker the agent holds itself is not named: what that one waits on is. null when it is working, holds nothing, or holds a task that does not wait. agent.changed sends it again when a blocker ends, a new one starts, one of tasks changes its state or who acts on it, or the agent starts working. Absent from a daemon that does not serve it. */
   waits_on?: {
     /** The first task the agent's held tasks wait on: a task one of them is blocked by or is the parent of, or a held task on another's turn. */
     task: number;
@@ -93,6 +93,18 @@ export type AgentView = {
     holder: string | null;
     /** How many other tasks they wait on. */
     more: number;
+    /** Every task they wait on, each once; the first is task. Absent from a daemon that does not send it. */
+    tasks?: {
+      task: number;
+      /** The state a task's row draws: draft; waiting when any person's turn is on top, or an ask to the cluster's owner is open on it and no open blocker holds it; blocked when it was begun and something else holds it; else queued (behind its own blockers too) or doing. */
+      state: "draft" | "queued" | "doing" | "waiting" | "blocked";
+      /** Who acts on it now, as holder says it. */
+      acting: string | null;
+      /** The agent's held task it holds up, the first when it holds up several; a held task on another's turn holds up itself. */
+      for: number;
+    }[];
+    /** Whether any of tasks waits on a person: its state is waiting, or a person is its acting (a draft with no turn on it, a person's turn, a person's own task). Absent from a daemon that does not send it. */
+    founder?: boolean;
   } | null;
   /** The steps done and in all of `task`, as its holder last gave them with a progress note (Task.todo); null without a task or a count. agent.changed sends it again when the count moves. Absent from a daemon that does not serve it. */
   steps?: {
