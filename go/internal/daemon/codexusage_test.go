@@ -62,9 +62,11 @@ func TestACodexAccountsNewestFiguresStandWhicheverMachineHasThem(t *testing.T) {
 	codexSaid(t, mdir, now.Add(-time.Hour), 20)
 	codexSaid(t, filepath.Join(there, ".codex"), now.Add(-time.Minute), 100)
 
+	var ahead time.Duration // how far the master's clock is ahead of the runner's
+	meter := &usagepoll.Meter{Home: mhome, Now: func() time.Time { return time.Now().Add(ahead) }}
 	masterReads := func() {
 		t.Helper()
-		rd, _ := (&usagepoll.Meter{Home: mhome}).Read(t.Context(), "cx")
+		rd, _ := meter.Read(t.Context(), "cx")
 		if rd == nil || !usage.Record(mhome, *rd) {
 			t.Fatalf("the master's own reading %+v was not recorded", rd)
 		}
@@ -87,7 +89,7 @@ func TestACodexAccountsNewestFiguresStandWhicheverMachineHasThem(t *testing.T) {
 	r.MeterOne(t.Context())
 	beat()
 	stands("used up on the runner", 100)
-	time.Sleep(1100 * time.Millisecond) // the master reads its older figures in a later second
+	ahead = 2 * time.Second // the master reads its older figures in a later second
 	masterReads()
 	stands("the master read its own again", 100)
 	codexSaid(t, mdir, now, 30)
