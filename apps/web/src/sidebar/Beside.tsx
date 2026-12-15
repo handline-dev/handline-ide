@@ -1,11 +1,11 @@
 // An agent's row with its seats: its own mark (a seat's when that seat waits on the person), and the tasks they run beside its own.
 import { withSeats } from '@handline/app-core/shared';
-import { useRead } from '@handline/app-data';
+import { useAgentOptions, useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Globe, Layers, Monitor } from 'lucide-react';
 import { useMemo, useSyncExternalStore } from 'react';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
-import { AlongsideStrip, ownRunning, type Running } from '#src/chat/agent/AlongsideStrip.tsx';
+import { AlongsideStrip, ownRunning, runsOf } from '#src/chat/agent/AlongsideStrip.tsx';
 
 export type Merged = AgentView & { beside?: AgentView[] };
 
@@ -63,8 +63,10 @@ export function ScreenMark({ agent }: { agent: AgentView }) {
 
 /** The hover card's list of the agent's own task and its sub-agents', a sub-agent's marked Sub, as the chat's Working alongside strip draws them. */
 export function BesideList({ agent }: { agent: Merged }) {
-  const seats = agent.beside ?? [];
-  const running: Running[] = [...ownRunning(agent, 'main'), ...seats.flatMap((s) => ownRunning(s, 'sub'))];
+  const all = [agent, ...(agent.beside ?? [])];
+  const options = useAgentOptions(agent.key).data;
+  const runs = runsOf(all, { models: options?.tool_models ?? [], tools: options?.tools ?? [] });
+  const running = all.flatMap((a) => ownRunning(a).map((r) => ({ ...r, runs: runs(a), doing: a.status?.text })));
   return (
     <div className="w-75">
       <AlongsideStrip running={running} ruled={false} />

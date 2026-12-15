@@ -1,15 +1,17 @@
 // The work an agent runs beside its own right now, held at the top of its chat box while it runs: one row per task, which opens the
 // task's page. It leaves when the work ends; the chat keeps the task's card as the record.
-import { effortWord } from '@handline/app-core/shared';
+import { effortLabel, listedModel, modelWord, saysTool, toolOfModel, type ToolModel } from '@handline/app-core/shared';
 import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { runningAlongside } from '@handline/app-core/agents';
-import { useAgents, useChat, useTask } from '@handline/app-data';
+import { useChat, useRead, useTask } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { ago, useNow } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { SubTag } from '#src/ui/SubTag.tsx';
+import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { look, STATE, type Lookable } from '#src/ui/taskLook.tsx';
 
 /** A row's mark by the one rule every task card uses (look): the turning mark and its clock only while the task is doing; a task
@@ -19,7 +21,7 @@ export const alongsideMark = (t: Lookable | undefined) => {
   return { working: s === STATE.doing, s };
 };
 
-function Row({ task, at, who, kind, doing, now, onWorking }: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
+function Row({ task, at, who, runs, doing, now, onWorking }: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
   const t = useTask(task).data;
   const title = t?.title;
   const open = useOpenable(taskOf(task));
@@ -36,15 +38,20 @@ function Row({ task, at, who, kind, doing, now, onWorking }: Running & { now: nu
         <span className="grid size-4 shrink-0 place-items-center">
           {working ? <ActivityIcon act="working" /> : <s.icon size={14} className="text-muted" aria-label={s.word} />}
         </span>
-        {who === 'sub' && <span className="shrink-0 rounded-sm border border-border px-1 text-xs text-muted">Sub</span>}
+        {who === 'sub' && <SubTag />}
         <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
         <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
         {working && <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>}
         <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
       </span>
-      {(kind || (working && doing)) && (
+      {(runs || (working && doing)) && (
         <span className="flex w-full min-w-0 items-center gap-2 pl-6 text-xs text-muted">
-          {kind && <span className="shrink-0 font-mono">{kind}</span>}
+          {runs && (
+            <span className="flex shrink-0 items-center gap-1">
+              {runs.tool && <ToolLogo tool={runs.tool} size={12} />}
+              {runs.words}
+            </span>
+          )}
           {working && doing && <span className="min-w-0 flex-1 truncate">{doing}</span>}
         </span>
       )}
@@ -52,31 +59,32 @@ function Row({ task, at, who, kind, doing, now, onWorking }: Running & { now: nu
   );
 }
 
-/** The model and effort an agent or a helper runs on: the daemon's word, else built from the two. */
-export const kindOf = (a: Pick<AgentView, 'kind' | 'model' | 'effort'>): string =>
-  effortWord(a.kind || [a.model, a.effort].filter(Boolean).join(' '));
+/** The task an agent or a helper holds now, as a row: the chat box's strip and the sidebar hover card both draw it first. */
+export const ownRunning = (a: AgentView | undefined): Running[] =>
+  a?.task ? [{ task: a.task.id, at: a.state_since, ...(a.hired_from ? { who: 'sub' } : {}) }] : [];
 
-/** The task an agent holds now, as a row: the chat box's strip and the sidebar hover card both draw it first. */
-export const ownRunning = (a: AgentView | undefined, who?: Running['who']): Running[] =>
-  a?.task
-    ? [
-        {
-          task: a.task.id,
-          at: a.state_since,
-          ...(who ? { who, kind: kindOf(a) || undefined, doing: a.status?.text } : {}),
-        },
-      ]
-    : [];
+/** What each of `agents` runs on, for their rows: the model and effort, and the tool's mark when more than one tool is in use. */
+export function runsOf(agents: readonly AgentView[], { models, tools }: { models: readonly ToolModel[]; tools: readonly string[] }) {
+  const toolOf = (a: AgentView) => (a.model ? toolOfModel(models, a.model) : undefined);
+  const marked = saysTool(tools, agents.map(toolOf));
+  return (a: AgentView): Running['runs'] => {
+    const words = [a.model && modelWord(a.model, listedModel(models, a.model)), a.effort && effortLabel(a.effort)]
+      .filter(Boolean)
+      .join(' · ');
+    return words ? { words, ...(marked ? { tool: toolOf(a) } : {}) } : undefined;
+  };
+}
 
 /** The task the agent holds, then the ones it runs beside it, oldest first. */
 export function useAlongside(agent: string): Running[] {
-  const own = ownRunning(useAgents().data?.agents.find((a) => a.key === agent));
+  // Helpers too: a helper's own chat shows the task it holds.
+  const own = ownRunning(useRead('agents.list', {}).data?.agents.find((a) => a.key === agent));
   const beside = runningAlongside(useChat(agent).items).filter((r) => r.task !== own[0]?.task);
   return [...own, ...beside];
 }
 
-/** `who` marks whether the agent itself or one of its sub-agents works it, where both show. */
-export type Running = { task: number; at: string; who?: 'main' | 'sub'; kind?: string; doing?: string };
+/** `who` marks a helper's row; `runs` and `doing`, what works it and its step now, show under the title. */
+export type Running = { task: number; at: string; who?: 'sub'; runs?: { words: string; tool?: string }; doing?: string };
 
 /** `ruled`: a line under the list, where the chat box's own rows follow it; there the list shows one row, the task being worked (else
  *  the first), and the rest behind "N more". */

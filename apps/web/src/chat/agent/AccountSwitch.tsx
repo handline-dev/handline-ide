@@ -254,7 +254,7 @@ export function MoveLine({
         </div>
       </ModalFrame>
     ));
-  return <SessionLine at={at} why={`Moved to ${label(m.to)}${moveNote(m)}`} onOpen={open} />;
+  return <SessionLine at={at} icon={<ArrowLeftRight size={12} />} why={`Moved to ${label(m.to)}${moveNote(m)}`} onOpen={open} />;
 }
 
 /** What the move line adds: a resumed session kept the conversation; a fresh one without the agent's note started from the daemon's record. */

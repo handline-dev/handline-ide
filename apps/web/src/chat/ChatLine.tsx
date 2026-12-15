@@ -9,6 +9,7 @@ import { BangCard } from '#src/chat/BangCard.tsx';
 import { AgentNote } from '#src/chat/AgentNote.tsx';
 import { CompactionLine } from '#src/chat/CompactionLine.tsx';
 import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
+import { ToolMoveLine } from '#src/chat/agent/ToolMoveLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
@@ -71,6 +72,12 @@ export function ChatLine({
     return (
       <motion.div data-id={key} {...fade}>
         <MoveLine agent={agent} at={e.at} moved={e.item.account_moved} failed={e.item.move_failed} note={moveNote} />
+      </motion.div>
+    );
+  if (e.kind === 'item' && e.item.tool_moved)
+    return (
+      <motion.div data-id={key} {...fade}>
+        <ToolMoveLine at={e.at} moved={e.item.tool_moved} />
       </motion.div>
     );
   if (e.kind === 'item' && answeredQuestion(e.item))
