@@ -300,12 +300,13 @@ func TestAFailedAskedReadIsBackedOffAndAnswered(t *testing.T) {
 	}
 }
 
-func TestAnAskedAccountNotLoggedInIsNotRead(t *testing.T) {
+// An ask for an account not logged in here is not read here and is kept, for the runner that reads it (AskedAt).
+func TestAnAskedAccountNotLoggedInHereIsNotReadAndTheAskIsKept(t *testing.T) {
 	r := newRig(t, "a")
 	r.b.Login = func(string) bool { return false }
 	_ = AskRead(r.db, "a", now)
 	r.p.Tick(context.Background())
-	if len(r.m.asked) != 0 || askedNow(t, r, "a") {
+	if len(r.m.asked) != 0 || !askedNow(t, r, "a") {
 		t.Errorf("asked %v, ask kept %v", r.m.asked, askedNow(t, r, "a"))
 	}
 }

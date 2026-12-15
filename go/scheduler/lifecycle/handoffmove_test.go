@@ -241,11 +241,9 @@ func (g *moveRig) account(t *testing.T, name string, loggedIn bool) {
 func TestAForcedMoveIsRefusedForAnAccountThatCannotTakeItAndNothingIsEnded(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.account(t, "beta", true)
-	g.account(t, "out", false)
 	g.account(t, "acct", true)
 	for _, c := range []struct{ dest, want string }{
-		{"nowhere", "account 'nowhere' does not exist or is not logged in"},
-		{"out", "account 'out' does not exist or is not logged in"},
+		{"nowhere", "account 'nowhere' does not exist"},
 		{"acct", "a is already on acct"},
 	} {
 		if ok, said, err := g.v.ForceMove("a", c.dest, "human"); ok || err != nil || said != c.want {

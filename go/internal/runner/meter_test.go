@@ -214,3 +214,22 @@ func TestARunnerSpendsNoTurnOnAnotherVendorsAccount(t *testing.T) {
 		t.Fatalf("turns %v", turns)
 	}
 }
+
+// A folder the master names asked to read is read at once, inside its cadence, and once per ask.
+func TestARunnerReadsAFolderTheMasterSaysWasAskedOncePerAsk(t *testing.T) {
+	r, m, _ := meteredRunner(t, map[string]string{"a": "a@example.com"})
+	m.readings["a"] = fiveHour("a", 1, time.Now().Unix()+3600)
+	r.MeterOne(t.Context())
+	m.took()
+	r.keepAsks(map[string]any{"a": float64(100)})
+	r.MeterOne(t.Context())
+	r.MeterOne(t.Context())
+	if asked, _ := m.took(); !slices.Equal(asked, []string{"a"}) {
+		t.Fatalf("asked %v, want one read for the ask", asked)
+	}
+	r.keepAsks(map[string]any{"a": float64(200)})
+	r.MeterOne(t.Context())
+	if asked, _ := m.took(); !slices.Equal(asked, []string{"a"}) {
+		t.Fatalf("asked %v, want one read for the second ask", asked)
+	}
+}

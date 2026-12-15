@@ -59,9 +59,29 @@ func AskRead(q db.Q, acct string, at int64) error {
 	return db.SetMeta(q, readAskKey(acct), strconv.FormatInt(at, 10))
 }
 
+// AskedAt is when the account was asked to be read (AskRead), 0 when it is not: a runner that reads it is told so with its heartbeat.
+func AskedAt(q db.Q, acct string) int64 {
+	v, ok, err := db.Meta(q, readAskKey(acct))
+	if err != nil || !ok {
+		return 0
+	}
+	at, _ := strconv.ParseInt(v, 10, 64)
+	return at
+}
+
+// AnsweredBy drops the ask to read the account when a reading taken at at, by another machine, answers it: one taken after the ask's
+// second, as at is told in whole seconds of age.
+func AnsweredBy(q db.Q, acct string, at int64) error {
+	if asked := AskedAt(q, acct); asked == 0 || at <= asked {
+		return nil
+	}
+	return db.ClearMeta(q, readAskKey(acct))
+}
+
+// Asked is an ask this machine can answer: one for an account not logged in here is left for the runner that reads it (AskedAt).
 func (b *Board) Asked(acct string) bool {
 	_, ok, err := db.Meta(b.DB, readAskKey(acct))
-	return err == nil && ok
+	return err == nil && ok && b.Login(acct)
 }
 
 func (b *Board) Answered(acct string) {

@@ -32,6 +32,8 @@ type Env struct {
 	Run func(argv []string, env map[string]string) int
 	// LogOutElsewhere logs an account out of every other machine it is logged in on, or says where it could not; nil logs out nowhere else.
 	LogOutElsewhere func(account string) error
+	// NodeLoggedIn is, by account, the runners it is logged in on (nodes.Registry.LoggedIn); nil is none.
+	NodeLoggedIn func() map[string][]string
 	// LoginsElsewhere is, by node id, the folders an account may be logged in to on the other machines; nil knows none.
 	LoginsElsewhere func(account string) (map[string][]string, error)
 	// LogOutLeft begins logging out the logins removed accounts left on the other machines (team.LogoutsLeft); nil begins nothing.

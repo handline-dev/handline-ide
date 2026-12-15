@@ -528,7 +528,11 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			stop = append(stop, s.Agent)
 		}
 	}
-	reply := map[string]any{"stop": stop, "meter": r.meterFolders(node, b, accounts)}
+	meter := r.meterFolders(node, b, accounts)
+	reply := map[string]any{"stop": stop, "meter": meter}
+	if asks := r.readAsks(meter, accounts); len(asks) > 0 {
+		reply["read"] = asks
+	}
 	if name, _, err := db.Meta(r.DB, settings.ClusterNameKey); err == nil && name != "" {
 		reply["cluster"] = name
 	}
@@ -636,6 +640,23 @@ func (r *Registry) meterFolders(node string, b runner.Beat, accounts map[string]
 		case reader[board] == node && !taken[board]:
 			taken[board] = true
 			out = append(out, a.Name)
+		}
+	}
+	return out
+}
+
+// readAsks is, by account folder, when a person asked to read the board account of each folder the runner reads (meter): its poller
+// reads that folder first, and the reading reaches the board with a later heartbeat. nil reads all, which the asks then are not of.
+func (r *Registry) readAsks(meter []string, accounts map[string]string) map[string]int64 {
+	if r.AskedAt == nil || meter == nil {
+		return nil
+	}
+	out := map[string]int64{}
+	for _, f := range meter {
+		if board := accounts[f]; board != "" {
+			if at := r.AskedAt(board); at != 0 {
+				out[f] = at
+			}
 		}
 	}
 	return out

@@ -22,6 +22,7 @@ func TestOnlyAWallKeepsAStartOffAnAccount(t *testing.T) {
 		{"a week nearly spent", usedAt(0, 99, 5), false, ""},
 		{"the 5-hour wall", usedAt(100, 0, 5), false, "5h usage at the wall (100%)"},
 		{"the weekly wall", usedAt(0, 100, 5), false, "7d usage 100% at the wall"},
+		{"a stale 5-hour wall before its reset", usedAt(100, 0, StaleAfterS+1), true, "5h usage at the wall (100%)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

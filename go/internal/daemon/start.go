@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/accounts/usagepoll"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
@@ -233,7 +234,11 @@ func (d *Daemon) wireNodeReports() {
 			r.Extra = &usage.Extra{On: x.On, Cap: x.Cap, Spent: x.Spent, Currency: x.Currency}
 		}
 		usage.RecordNewer(cfg.Home, r)
+		if err := usagepoll.AnsweredBy(db, acct, r.At); err != nil {
+			cfg.Log("  nodes: %s: the ask to read it not cleared: %v", acct, err)
+		}
 	}
+	d.nodes.AskedAt = func(acct string) int64 { return usagepoll.AskedAt(db, acct) }
 	// a login here that a real turn could not earn back leaves the account to a runner's
 	recoverer := &lifecycle.Recoverer{Home: cfg.Home}
 	d.nodes.Polled = func(acct string) bool {

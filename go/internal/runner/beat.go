@@ -89,6 +89,7 @@ func (r *Runner) SendBeat() error {
 	}
 	r.keepFolders(got["folders"])
 	r.keepMeter(got["meter"])
+	r.keepAsks(got["read"])
 	r.forgetJobs(got["forget_jobs"])
 	stop, _ := got["stop"].([]any)
 	for _, v := range stop {

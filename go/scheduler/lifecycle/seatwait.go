@@ -59,7 +59,7 @@ func (l *Launcher) SeatWait(agent, held string) (string, *SeatLogin) {
 		return "", nil
 	}
 	for _, a := range named {
-		if m.node == "" && l.Ports.Accounts.MayStart(a) || m.dirs[a] != "" {
+		if l.loggedInOn(m, a) {
 			return "", nil
 		}
 	}

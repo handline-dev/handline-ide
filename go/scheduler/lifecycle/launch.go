@@ -59,8 +59,8 @@ type UsagePort interface {
 	Read(acct string) AccountStatus
 	// ReadAs is Read as it applies to agent: a weekly window the account keeps for agent's model family, when fuller, as its longest.
 	ReadAs(acct, agent string) AccountStatus
-	ShortBlock() int
-	LongBlock() int
+	// Wall is the window the account is at its limit in for agent (usage.AccountStatus.AtWall), nil when it is not.
+	Wall(acct, agent string) *usage.Wall
 	// PickAccount is the best of the candidates for agent (bootstrap: a never-run account is a real place to go; live refresh: this is
 	// the one caller about to place an agent, so a carried or idle-floored candidate is asked fresh); "" when none.
 	PickAccount(candidates []string, agent string) string
@@ -239,17 +239,22 @@ func (l *Launcher) StartsOn(agent, node string) bool {
 	return false
 }
 
+// loggedInOn is whether acct is logged in on m, the one machine of team.Logins a start asks: on a runner, its heartbeat names the login
+// good; here, nothing says it is not (Accounts.MayStart).
+func (l *Launcher) loggedInOn(m machine, acct string) bool {
+	if m.node == "" {
+		return l.Ports.Accounts.MayStart(acct)
+	}
+	return m.dirs[acct] != ""
+}
+
 func (l *Launcher) mayStartOn(m machine, agent string) []string {
 	allowed, _ := l.accountsRule(agent)
 	refused, _ := l.modelRefused(agent)
 	others := l.othersAccounts(agent)
 	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
-		loggedIn := m.dirs[a] != ""
-		if m.node == "" {
-			loggedIn = l.Ports.Accounts.MayStart(a)
-		}
-		if loggedIn && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] && !others[a] {
+		if l.loggedInOn(m, a) && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] && !others[a] {
 			out = append(out, a)
 		}
 	}
@@ -266,12 +271,8 @@ func (l *Launcher) UsableTools(agent string) []string {
 	own := l.Ports.Vendors.AgentVendor(agent)
 	out := []string{}
 	for _, a := range paths.ListAccounts(l.Home) {
-		loggedIn := m.dirs[a] != ""
-		if m.node == "" {
-			loggedIn = l.Ports.Accounts.MayStart(a)
-		}
 		v := l.Ports.Vendors.AccountVendor(a)
-		if !loggedIn || others[a] || allowed != nil && !slices.Contains(allowed, a) || l.Ports.Usage.Read(a).Paused || slices.Contains(out, v) {
+		if !l.loggedInOn(m, a) || others[a] || allowed != nil && !slices.Contains(allowed, a) || l.Ports.Usage.Read(a).Paused || slices.Contains(out, v) {
 			continue
 		}
 		out = append(out, v)
@@ -642,14 +643,11 @@ const measured = false
 
 // wallOf is wall with no name looked up, for a caller that keeps only one of many.
 func (l *Launcher) wallOf(acct, agent string, assumed bool) *WakeWait {
-	st := l.Ports.Usage.ReadAs(acct, agent)
-	if st.ShortTrusted != nil && *st.ShortTrusted >= l.Ports.Usage.ShortBlock() {
-		return &WakeWait{Account: acct, Pct: *st.ShortTrusted, Reset: st.ShortReset, Assumed: assumed, Window: st.ShortLabel}
+	w := l.Ports.Usage.Wall(acct, agent)
+	if w == nil {
+		return nil
 	}
-	if st.LongTrusted != nil && *st.LongTrusted >= l.Ports.Usage.LongBlock() {
-		return &WakeWait{Account: acct, Pct: *st.LongTrusted, Reset: st.LongReset, Assumed: assumed, Window: st.LongLabel, IsLong: true}
-	}
-	return nil
+	return &WakeWait{Account: acct, Pct: w.Pct, Reset: w.Reset, Assumed: assumed, Window: w.Label, IsLong: w.Long}
 }
 
 // paused is the wait of a start on acct while it is paused, nil when it is not.

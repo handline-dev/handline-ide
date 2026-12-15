@@ -140,6 +140,18 @@ func (u fakeUsage) Label(acct string) string {
 }
 func (fakeUsage) LongBlock() int { return 98 }
 
+// Wall: a trusted fill at the block is the wall, the shortest window first.
+func (u fakeUsage) Wall(acct, _ string) *usage.Wall {
+	st := u.Read(acct)
+	if st.ShortTrusted != nil && *st.ShortTrusted >= u.ShortBlock() {
+		return &usage.Wall{Pct: *st.ShortTrusted, Label: st.ShortLabel, Reset: st.ShortReset}
+	}
+	if st.LongTrusted != nil && *st.LongTrusted >= u.LongBlock() {
+		return &usage.Wall{Pct: *st.LongTrusted, Label: st.LongLabel, Reset: st.LongReset, Long: true}
+	}
+	return nil
+}
+
 // PickAccount takes pick when it is a candidate, else the first candidate under its wall that fits a start.
 func (u fakeUsage) PickAccount(c []string, a string) string {
 	if u.asked != nil {
@@ -253,7 +265,7 @@ func TestBuildRefusesWhatMustNotGoAhead(t *testing.T) {
 		{"short window at the wall", func() {
 			pct := 96
 			r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, ShortTrusted: &pct, ShortLabel: "5h", ShortReset: 1700000000}}
-		}, "is at 96% of the 5h limit (>= 95%) - refusing to start.\nresets at 1700000000; use --force to override"},
+		}, "is at 96% of the 5h limit - refusing to start.\nresets at 1700000000; use --force to override"},
 	}
 	for _, c := range cases {
 		r.l.Ports.Vendors, r.l.Ports.Accounts = fakeVendors{"claude"}, fakeAccounts{true}
