@@ -9,6 +9,7 @@ import {
   closedIn,
   focusIn,
   holdsOpen,
+  paneAt,
   paneShowing,
   reduceWindows,
   sheetOf,
@@ -50,6 +51,16 @@ describe('town windows', () => {
     const p = first(w.right!.root);
     expect(opens(run(w, { type: 'show', opens: 'task:7', title: 'T7', pane: p.id }).right?.root)).toEqual([['chat:api', 'task:7']]);
     expect(opens(run(w, { type: 'show', opens: 'task:7', title: 'T7', pane: 'gone', side: 'right' }).left?.root)).toEqual([['task:7']]);
+  });
+
+  it('opens into the place it names: joining the window there, else a new one there, leaving the other place as it was', () => {
+    const into = (w: Windows, side: 'left' | 'right') =>
+      run(w, { type: 'show', opens: 'task:7', title: 'T7', pane: paneAt(w, side), side });
+    const right = run(NONE, show('chat:api', 'right'));
+    expect(opens(into(right, 'right').right?.root)).toEqual([['chat:api', 'task:7']]);
+    expect(into(right, 'right').left).toBeNull();
+    expect(opens(into(NONE, 'left').left?.root)).toEqual([['task:7']]);
+    expect(into(NONE, 'left').right).toBeNull();
   });
 
   it('moves a whole window to the free place keeping its pane and width, and tabs into a taken place join its window', () => {

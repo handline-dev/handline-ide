@@ -29,6 +29,7 @@ import {
   freeOf,
   holdsOpen,
   other,
+  paneAt,
   paneShowing,
   reduceWindows,
   sheetOf,
@@ -47,7 +48,7 @@ const NEAR_KEYS = 'near';
 /** The least width of town in view, in px, that toasts centre over; with less they centre over the whole window. */
 const TOAST_ROOM = 400;
 
-/** `show` opens something, a new window going to `side` when given, else away from the press; `pin` keeps something in a window, at
+/** `show` opens something, into the place at `side` when given, else away from the press; `pin` keeps something in a window, at
  *  the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at all; `narrow`: the town
  *  is as narrow as a phone. */
 type Shown = {
@@ -169,10 +170,12 @@ export function TownWindows({
     const wide = w[side] ? wides[side] : Math.min(WIN_W, mostOf(side));
     return { left: side === 'left' ? r.left + GAP : r.right - GAP - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
   };
-  /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place away
-   *  from the press. */
-  const open = (opens: string, title: string, side?: Side) =>
-    act({ type: 'show', opens, title, pane: nearKeys ? undefined : panesFocus, side: narrow ? 'right' : (side ?? other(pressed.current)) });
+  /** Opens a tab: into the place at `side` when given, joining the window there; else in the tab bar with the keys, else (the nearby
+   *  window holding them) in a new window in the place away from the press. */
+  const open = (opens: string, title: string, side?: Side) => {
+    const pane = side ? paneAt(w, narrow ? 'right' : side) : nearKeys ? undefined : panesFocus;
+    act({ type: 'show', opens, title, pane, side: narrow ? 'right' : (side ?? other(pressed.current)) });
+  };
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
   useOpensOver((opens) => open(opens, labelOf(opens)));
   // Gone to the IDE, the windows' tabs open there as its own.

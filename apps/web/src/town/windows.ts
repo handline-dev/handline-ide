@@ -118,6 +118,9 @@ function into(w: Windows, { pane, side, wide = WIN_W }: { pane: Pane; side: Side
   return { ...w, [side]: { ...there, root } };
 }
 
+/** The pane tabs joining the window at `side` go to, if a window is there. */
+export const paneAt = (w: Windows, side: Side): string | undefined => (w[side] ? last(w[side].root).id : undefined);
+
 /** The free place, `side` first; none when both are taken. */
 export const freeOf = (w: Windows, side: Side): Side | undefined => [side, other(side)].find((s) => !w[s]);
 export const other = (s: Side): Side => (s === 'left' ? 'right' : 'left');
