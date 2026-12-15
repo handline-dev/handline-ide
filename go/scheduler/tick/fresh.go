@@ -90,10 +90,12 @@ func restarts(q db.Q, agent string, prev, next *db.Task, from int64, cacheGone b
 	return !ours && (cacheGone || !talked)
 }
 
-// sessionBegan is the later of agent's last handoff and its last session start, a resume included.
+// sessionBegan is the later of agent's last handoff and its last session start, a resume included. A compaction's SessionStart is not
+// one: it is the same conversation, whose summary is of the old work.
 func sessionBegan(q db.Q, agent string) (began sql.NullInt64) {
 	check(q.QueryRow("SELECT MAX(at) FROM (SELECT MAX(updated) AS at FROM handoff WHERE agent = ? "+
-		"UNION ALL SELECT MAX(ts) FROM events WHERE agent = ? AND kind = 'SessionStart')", agent, agent).Scan(&began))
+		"UNION ALL SELECT MAX(ts) FROM events WHERE agent = ? AND kind = 'SessionStart' "+
+		"AND COALESCE(json_extract(payload, '$.source'), '') != 'compact')", agent, agent).Scan(&began))
 	return began
 }
 
