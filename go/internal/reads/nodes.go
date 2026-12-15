@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"sort"
 
-	"github.com/handline/handline/go/data/asideboard"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
@@ -56,16 +55,13 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self || e.NodeOnline != nil && e.NodeOnline(id),
 			"on": on, "blockers": []any{}, "device": nil, "cpu_limit_pct": nil, "battery": nil, "version": nil, "door": nil,
-			"set_aside": nil, "put_back": nil, "app": nil, "cpu_hour_pct": nil, "mem_pct": nil, "updating": e.NodeUpdating != nil && e.NodeUpdating(id), "update_pct": nil}
+			"app": nil, "cpu_hour_pct": nil, "mem_pct": nil, "updating": e.NodeUpdating != nil && e.NodeUpdating(id), "update_pct": nil}
 		e.setUpdatePct(row, id)
 		if id == self {
 			row["version"] = version.Sha
 		}
 		if door.String != "" {
 			row["door"] = map[string]any{"addr": door.String, "fp": fp}
-		}
-		if id != self && e.NodeSetAside != nil {
-			row["set_aside"] = e.NodeSetAside(id)
 		}
 		if id != self && e.NodeApp != nil {
 			row["app"] = e.NodeApp(id)
@@ -121,12 +117,6 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		row := n.(map[string]any)
 		id := row["id"].(string)
 		row["move_offer"] = offered[id]
-		if id == self {
-			continue
-		}
-		if row["put_back"], err = e.putBackOf(id); err != nil {
-			return nil, err
-		}
 	}
 	newest := ""
 	if e.NodeNewest != nil {
@@ -201,19 +191,6 @@ func moveOffers(ms []offerMachine) map[string]bool {
 		}
 	}
 	return out
-}
-
-// putBackOf is node's row's put_back: what went back from its newest board put back (asideboard.RecordOf), nil when nothing did.
-func (e *Env) putBackOf(node string) (any, error) {
-	r, ok, err := asideboard.RecordOf(e.DB, node)
-	if err != nil || !ok {
-		return nil, err
-	}
-	ids := r.TaskIDs
-	if ids == nil {
-		ids = []int64{}
-	}
-	return map[string]any{"at": ts(r.At), "tasks": r.Tasks, "comments": r.Comments, "dones": r.Dones, "messages": r.Says, "task_ids": ids}, nil
 }
 
 // setUpdatePct gives a row its update download progress, only while a cluster update waits for that machine.

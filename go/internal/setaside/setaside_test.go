@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/asideboard"
@@ -172,10 +173,8 @@ func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 	if put, refused, err = PutBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 || count() != before {
 		t.Fatalf("a second run put %+v, refused %+v (%v): want nothing", put, refused, err)
 	}
-	r, ok, err := asideboard.RecordOf(f.cur, "n1")
-	if err != nil || !ok || r.Tasks != 2 || r.Comments != 2 || r.Dones != 1 || r.Says != 1 ||
-		fmt.Sprint(r.TaskIDs) != fmt.Sprint([]int64{newID[Key{Kind: KindTask, ID: f.later}], newID[Key{Kind: KindTask, ID: f.later + 1}]}) || r.At == 0 {
-		t.Fatalf("the record is %+v (%v, %v)", r, ok, err)
+	if got := wentBack(t, f.cur); got != "comment:2 done:1 say:1 task:2" {
+		t.Fatalf("put back from the board: %s", got)
 	}
 }
 
@@ -196,7 +195,30 @@ func TestACommentWithNoTaskIsRefusedOnce(t *testing.T) {
 	if put, refused, err = PutBack(f.cur, src, board); err != nil || len(put) != 0 || len(refused) != 0 {
 		t.Fatalf("a second run put %+v, refused %+v (%v): want the refused comment not asked again", put, refused, err)
 	}
-	if r, _, _ := asideboard.RecordOf(f.cur, "n1"); r.Tasks != 1 || r.Comments != 1 {
-		t.Fatalf("a refused item is not counted: %+v", r)
+	if got := wentBack(t, f.cur); got != "comment:1 done:1 say:1 task:1" {
+		t.Fatalf("a refused item is not counted: %s", got)
 	}
+}
+
+// wentBack is the count of each kind put back here (a refused item, kept with new id 0, is none), as "kind:n" in kind order.
+func wentBack(t *testing.T, q *sql.DB) string {
+	t.Helper()
+	rs, err := q.Query("SELECT kind, COUNT(*) FROM put_back WHERE new_id > 0 GROUP BY kind ORDER BY kind")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rs.Close()
+	var out []string
+	for rs.Next() {
+		var kind string
+		var n int
+		if err := rs.Scan(&kind, &n); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, fmt.Sprintf("%s:%d", kind, n))
+	}
+	if err := rs.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(out, " ")
 }
