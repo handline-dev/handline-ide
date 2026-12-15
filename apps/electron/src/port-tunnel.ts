@@ -4,7 +4,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import type { Duplex } from 'node:stream';
 import { createWebSocketStream, WebSocket } from 'ws';
-import { isTailscaleHost } from '@handline/client';
+import { isPrivateLinkHost } from '@handline/client';
 
 /** A master's door: host:port, the certificate's fingerprint ('' for a plain loopback or Tailscale door), and the device token it takes. */
 export interface PortDoor {
@@ -14,7 +14,6 @@ export interface PortDoor {
 }
 
 const OPEN_MS = 10_000;
-const loopback = (host: string) => ['127.0.0.1', '[::1]', 'localhost'].includes(new URL(`http://${host}`).hostname);
 const normalize = (fp: string) => fp.replace(/[^0-9a-f]/gi, '').toLowerCase();
 
 /** A TLS socket whose certificate is the pinned one, before a byte of the request (the token) is sent. */
@@ -48,7 +47,7 @@ function pinned(host: string, fp: string): Promise<tls.TLSSocket> {
  * it refuses. It comes paused: a message the door sends with its handshake answer, as a master on another Mac does, would otherwise
  * be emitted before the caller listens, so the caller resumes it once it does. */
 export async function openDoor(door: PortDoor, path: string): Promise<WebSocket> {
-  if (!door.fp && !loopback(door.host) && !isTailscaleHost(door.host)) throw new Error(`${door.host} has no pinned certificate`);
+  if (!door.fp && !isPrivateLinkHost(door.host)) throw new Error(`${door.host} has no pinned certificate`);
   const url = `${door.fp ? 'wss' : 'ws'}://${door.host}${path}`;
   const sock = door.fp ? await pinned(door.host, door.fp) : null;
   const ws = new WebSocket(url, {

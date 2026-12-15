@@ -1,7 +1,5 @@
 import type { KV } from '@handline/app-core/shared';
-import { isTailscaleHost } from '@handline/client';
-
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+import { isLoopbackHost, isPrivateLinkHost } from '@handline/client';
 
 /** The daemon's WebSocket: `?daemon=`, else `/rpc` on the page's own origin - the daemon that served a built page, or in development the
  * vite server's tunnel to the daemon (HANDLINE_LISTEN_WS). Plain ws is for loopback, the page's own origin, this machine's own address and
@@ -18,7 +16,7 @@ export function daemonUrl(
   let insecure = true;
   try {
     const u = new URL(given);
-    const plainDoor = LOOPBACK.has(u.hostname) || u.hostname === ownHost || isTailscaleHost(u.hostname);
+    const plainDoor = u.hostname === ownHost || isPrivateLinkHost(u.hostname);
     insecure = u.protocol !== 'wss:' && u.host !== loc.host && !plainDoor;
   } catch {
     /* not a URL */
@@ -37,7 +35,7 @@ export function browserStorage(): KV | null {
 /** Whether the daemon this page talks to runs on this machine: a page it served itself on loopback, or a `?daemon=` on loopback or on
  *  this machine's own address (shell:own-host). */
 export function daemonOnThisMachine(search: string, loc: { hostname: string }, ownHost: string | null): boolean {
-  const here = (h: string) => LOOPBACK.has(h) || (!!ownHost && h === ownHost);
+  const here = (h: string) => isLoopbackHost(h) || (!!ownHost && h === ownHost);
   const given = new URLSearchParams(search).get('daemon');
   if (given === null) return here(loc.hostname);
   try {

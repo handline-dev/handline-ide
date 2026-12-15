@@ -17,6 +17,22 @@ export function isTailscaleHost(host: string): boolean {
   return host.replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase().endsWith('.ts.net');
 }
 
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+/** This machine's own loopback name or address, `host` with or without its port. A bare IPv6 address (several colons, no brackets) has
+ * no port to take off: `::1:7462` is another address, not `::1` on a port. */
+export function isLoopbackHost(host: string): boolean {
+  const bare = !host.startsWith('[') && host.split(':').length > 2;
+  return LOOPBACK.has(bare ? host : host.replace(/:\d+$/, ''));
+}
+
+/** Whether a door on `host` (with or without its port) may be reached without a pinned certificate: a loopback link stays on this
+ * machine, and Tailscale encrypts its own link and knows the machine at its other end. Anywhere else a plain link would carry the
+ * device token in clear text. */
+export function isPrivateLinkHost(host: string): boolean {
+  return isLoopbackHost(host) || isTailscaleHost(host);
+}
+
 export function parsePairingUri(uri: string): PairingOffer {
   const u = new URL(uri);
   const host = u.searchParams.get('host'),

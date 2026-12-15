@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mismatch } from '@handline/app-core/shared';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
-import { isTailscaleHost, listenerUrl, parsePairingUri, type PairingOffer } from '@handline/client';
+import { isLoopbackHost, isPrivateLinkHost, listenerUrl, parsePairingUri, type PairingOffer } from '@handline/client';
 
 /** The master a runner Mac obeys: where it is, which certificate to trust (null: a plain door), this machine's device token there. */
 export interface Master {
@@ -23,7 +23,6 @@ export interface Door {
 
 const MAX_DOORS = 64;
 const HEX64 = /^[0-9a-f]{64}$/;
-const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]'];
 /** The doors the page handed over, when they are that: at most 64, each a host:port and a fingerprint. */
 export const doorsOf = (v: unknown): Door[] | null =>
   Array.isArray(v) && v.length <= MAX_DOORS && v.every(isDoor) ? v.map((d: Door) => ({ addr: d.addr, fp: d.fp })) : null;
@@ -32,8 +31,7 @@ export const doorsOf = (v: unknown): Door[] | null =>
 const isDoor = (d: Partial<Door> | null): d is Door => {
   if (!d || typeof d.addr !== 'string' || typeof d.fp !== 'string') return false;
   if (d.addr.length > 256 || !/:\d+$/.test(d.addr)) return false;
-  const host = d.addr.replace(/:\d+$/, '');
-  return HEX64.test(d.fp) || (d.fp === '' && (LOOPBACK.includes(host) || isTailscaleHost(host)));
+  return HEX64.test(d.fp) || (d.fp === '' && isPrivateLinkHost(d.addr));
 };
 
 export interface Settings {
@@ -157,7 +155,7 @@ function offerOf(uri: string): PairingOffer {
   const q = URL.canParse(uri) ? new URL(uri).searchParams : null;
   const host = q?.get('host') ?? '';
   const code = q?.get('code');
-  if (code && !q?.get('fp') && LOOPBACK.includes(host.replace(/:\d+$/, ''))) return { host, fingerprint: null, code };
+  if (code && !q?.get('fp') && isLoopbackHost(host)) return { host, fingerprint: null, code };
   return parsePairingUri(uri);
 }
 

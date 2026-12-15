@@ -2,7 +2,7 @@
 // node.status, the master last joined and the highest master number seen. The device token stays the one this browser paired with:
 // the board's copy carries it to the new master.
 import type { KV } from '@handline/app-core/shared';
-import { above, DIRECT_MS, highestMaster, isTailscaleHost, type MasterSays, type Node, type Transport } from '@handline/client';
+import { above, DIRECT_MS, highestMaster, isPrivateLinkHost, type MasterSays, type Node, type Transport } from '@handline/client';
 
 export type Kept = {
   /** Each machine's door, as a WebSocket url. */
@@ -16,7 +16,6 @@ export type Kept = {
 };
 
 const KEY = 'machines';
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** What is kept for the machines the page's url belongs to; one browser may know more than one owner's machines. */
 export function keptFor(store: KV | null, url: string): Kept {
@@ -51,8 +50,7 @@ const isKept = (v: unknown): v is Kept => {
 /** A door's url: wss with a certificate, plain ws only where the link is already private (loopback, Tailscale); null otherwise. */
 export function doorUrl(door: { addr: string; fp: string }): string | null {
   if (door.fp) return `wss://${door.addr}/rpc`;
-  const host = door.addr.replace(/:\d+$/, '');
-  return LOOPBACK.has(host) || isTailscaleHost(host) ? `ws://${door.addr}/rpc` : null;
+  return isPrivateLinkHost(door.addr) ? `ws://${door.addr}/rpc` : null;
 }
 
 /** The kept machines after a node.status: every door it lists, the page's own url first. */

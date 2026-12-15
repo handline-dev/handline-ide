@@ -40,6 +40,8 @@ describe('the kept machines', () => {
   it('turn a door into a url: wss with a certificate, plain ws only on loopback or Tailscale', () => {
     expect(doorUrl({ addr: '10.0.0.2:7443', fp: 'ab' })).toBe('wss://10.0.0.2:7443/rpc');
     expect(doorUrl({ addr: '127.0.0.1:7462', fp: '' })).toBe('ws://127.0.0.1:7462/rpc');
+    expect(doorUrl({ addr: '[::1]:7462', fp: '' })).toBe('ws://[::1]:7462/rpc');
+    expect(doorUrl({ addr: '::1:7462', fp: '' })).toBeNull(); // a bare IPv6 address, not ::1 on a port
     expect(doorUrl({ addr: 'mini.tail1.ts.net:7443', fp: '' })).toBe('ws://mini.tail1.ts.net:7443/rpc');
     expect(doorUrl({ addr: '10.0.0.2:7443', fp: '' })).toBeNull();
   });
