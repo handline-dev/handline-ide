@@ -28,7 +28,7 @@ import { HANDLERS } from '#src/handlers.ts';
 import { Script } from '#src/script.ts';
 import { scriptHost } from '#src/scripthost.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
-import { refuseMember } from '#src/owners.ts';
+import { refuseMember, wireFor } from '#src/owners.ts';
 import { Knobs } from '#src/knobs.ts';
 import { Later, UNKEPT, failBody, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
@@ -267,10 +267,10 @@ export class FakeDaemon {
   // ---- wire ----
 
   notify(c: Conn, method: string, params: unknown) {
-    c.transport.send(JSON.stringify({ jsonrpc: '2.0', method, params }));
+    c.transport.send(wireFor(c.role, { jsonrpc: '2.0', method, params }));
   }
   private reply(c: Conn, id: unknown, body: Body) {
-    c.transport.send(JSON.stringify({ jsonrpc: '2.0', id, ...body }));
+    c.transport.send(wireFor(c.role, { jsonrpc: '2.0', id, ...body }));
   }
 
   private onMessage(c: Conn, line: string) {

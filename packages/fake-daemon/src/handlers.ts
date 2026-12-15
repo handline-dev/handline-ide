@@ -11,7 +11,7 @@ import { PROPOSAL_HANDLERS, teamOf } from '#src/proposals.ts';
 import { STRIP_HANDLERS } from '#src/strip.ts';
 import { DAEMON_HOLDER, newSession, row, scrolledOff, styledRow, tid, visible, type Attach, type Session } from '#src/session.ts';
 import type { AgentFixture } from '#src/fixtures.ts';
-import { refuseTyping } from '#src/owners.ts';
+import { refuseAlways, refuseTyping } from '#src/owners.ts';
 
 /** The fixture a shell opened beside no agent stands on: it has no session, only its window. */
 const HOME_SHELL: AgentFixture = {
@@ -246,6 +246,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
       if (open.kind !== 'question') throw badRequest('typed text answers only a question', 'choice');
       given = [text]; // typed text answers a question or dialog that asks for it
     } else throw badRequest('this prompt takes one of its option keys', 'choice');
+    refuseAlways(c.role, p.choice);
     for (const k of given) script.record({ s, kind: 'key', value: k, actor: actor.name });
     script.control({ s, actor, kind: 'prompt.answer', text: `${actor.name} answered ${given.join(', ')}` });
     script.answer(s, typeof text === 'string' ? null : given[0], actor);
