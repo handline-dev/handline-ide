@@ -128,9 +128,7 @@ type LaunchPorts struct {
 	Routing func() *team.Team
 	// PaneAgent is the agent the daemon stamped the pane with ("" for a pane it did not open for an agent); nil: no pane is stamped.
 	PaneAgent func(handle string) string
-	// RegisterWorker joins the agent's terminal to the team's Run.
-	RegisterWorker func(agent, handle string) error
-	Warn           func(string)
+	Warn      func(string)
 	// Devices is the runners agents run on; nil is this machine alone.
 	Devices DevicesPort
 }

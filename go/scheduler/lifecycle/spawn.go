@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -26,14 +25,12 @@ const (
 	// StartedTimeoutS is how long to wait for a launched agent to show up in the process table before saying it did not: `hl launch`
 	// execs claude, which takes a few seconds to be visible.
 	StartedTimeoutS = 20
-	// RunKey is the meta name of the orchestration Run this team's work hangs under: one per installation.
-	RunKey = "ide_a:run"
 )
 
 // gitTimeout is how long a git command may run; a var so a test can shorten it.
 var gitTimeout = 120 * time.Second
 
-// Host is the terminal host's worktree, terminal and Run calls that the daemon's terminal channel does not carry.
+// Host is the terminal host's worktree and terminal calls that the daemon's terminal channel does not carry.
 type Host interface {
 	Available() bool
 	Missing() string
@@ -41,13 +38,6 @@ type Host interface {
 	OpenTerminal(cmd, cwd, title, agent string) (handle, why string)
 	WaitIdle(handle string, timeoutMs int) bool
 	Submit(handle, prompt string, timeoutS int)
-	HasRuns() bool
-	RunCurrent() string
-	RunExists(run string) bool
-	RunUse(run string)
-	RunCreate(title string) string
-	TaskCreate(spec, title, displayName, run string) string
-	Dispatch(task, handle, run string) string
 }
 
 // Spawns starts an agent in a desk it takes from its project's worktree pool (Desks). A new desk and a new branch
@@ -103,9 +93,6 @@ func (s *Spawns) took(agent, handle, dir string) error {
 		return nil
 	}
 	if err := db.SetTerminal(s.Q, agent, handle, dir); err != nil {
-		return err
-	}
-	if _, err := s.RegisterWorker(agent, handle); err != nil {
 		return err
 	}
 	return NoteLaunch(s.Q, s.OnLaunch, agent)
@@ -412,67 +399,4 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 		lines = append(lines, "  first task submitted")
 	}
 	return true, strings.Join(lines, "\n"), nil
-}
-
-// EnsureRun is the Run to register workers in, making one the first time. The host draws a Run as a card with its workers under it, so
-// this is what turns a pile of terminals into a team anyone can see. It is remembered rather than recreated: a second Run splits the same
-// team across two cards, and `--parent` then refuses because the two tasks are in different Runs. A terminal that is already bound to a
-// Run wins, because that binding is what a task lands in whatever `--run` says.
-func (s *Spawns) EnsureRun() (string, error) {
-	run, _, err := db.Meta(s.Q, RunKey)
-	if err != nil {
-		return "", err
-	}
-	if bound := s.Host.RunCurrent(); bound != "" {
-		if bound != run {
-			if err := db.SetMeta(s.Q, RunKey, bound); err != nil {
-				return "", err
-			}
-		}
-		return bound, nil
-	}
-	if run != "" && s.Host.RunExists(run) {
-		s.Host.RunUse(run)
-		return run, nil
-	}
-	if run = s.Host.RunCreate("Handline team"); run != "" {
-		return run, db.SetMeta(s.Q, RunKey, run)
-	}
-	return "", nil
-}
-
-// RegisterWorker makes this agent's terminal a worker in the Run, on a card of its own. Without it an agent is one more tab: the host
-// has no idea it belongs to a team, which is why an agent asked to get work done reached for a subagent - the only child it knew how to
-// make. "" when nothing was registered.
-func (s *Spawns) RegisterWorker(agent, handle string) (string, error) {
-	if !s.Host.HasRuns() {
-		return "", nil
-	}
-	run, err := s.EnsureRun()
-	if err != nil || run == "" {
-		return "", err
-	}
-	row, err := db.GetAgentState(s.Q, agent)
-	if err != nil {
-		return "", err
-	}
-	if row != nil && row.Task.String != "" {
-		// Already a worker; the dispatch binds the (possibly new) terminal.
-		return s.Host.Dispatch(row.Task.String, handle, run), nil
-	}
-	name := agent // hl takes workspace/name, never the key
-	if ws, n, err := paths.AgentNamed(s.Q, agent); err != nil {
-		return "", err
-	} else if n != "" {
-		name = ws + "/" + n
-	}
-	spec := fmt.Sprintf("%s: a Handline agent. Work reaches it as a task (`hl task new --assign %s`); this task is the card it appears in.", name, name)
-	task := s.Host.TaskCreate(spec, agent, agent, run)
-	if task == "" {
-		return "", nil
-	}
-	if err := db.SetTask(s.Q, agent, task); err != nil {
-		return "", err
-	}
-	return s.Host.Dispatch(task, handle, run), nil
 }

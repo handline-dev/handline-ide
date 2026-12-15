@@ -15,7 +15,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -81,10 +80,11 @@ type fakeHost struct {
 	opened  []string
 	handle  string
 	refused string // why OpenTerminal opens none
+	missing string // why there is no host
 }
 
-func (*fakeHost) Available() bool { return true }
-func (*fakeHost) HasRuns() bool   { return false }
+func (h *fakeHost) Available() bool { return h.missing == "" }
+func (h *fakeHost) Missing() string { return h.missing }
 func (h *fakeHost) OpenTerminal(cmd, cwd, title, agent string) (string, string) {
 	h.opened = append(h.opened, cmd+"|"+cwd+"|"+title)
 	if h.refused != "" {
@@ -188,33 +188,10 @@ func TestPromptLandedWaitsForTheAgentsOwnHook(t *testing.T) {
 	}
 }
 
-type runHost struct {
-	fakeHost
-	missing    string
-	current    string
-	exists     bool
-	created    string
-	used, runs []string
-	spec       string // the last card's text
-}
-
-func (h *runHost) Available() bool         { return h.missing == "" }
-func (h *runHost) Missing() string         { return h.missing }
-func (h *runHost) HasRuns() bool           { return true }
-func (h *runHost) RunCurrent() string      { return h.current }
-func (h *runHost) RunExists(string) bool   { return h.exists }
-func (h *runHost) RunUse(run string)       { h.used = append(h.used, run) }
-func (h *runHost) RunCreate(string) string { h.runs = append(h.runs, h.created); return h.created }
-func (h *runHost) TaskCreate(spec, title, _, run string) string {
-	h.spec = spec
-	return "task-" + title
-}
-func (h *runHost) Dispatch(task, handle, run string) string { return task + "@" + handle }
-
-func spawnRig(t *testing.T) (*Spawns, *runHost, string) {
+func spawnRig(t *testing.T) (*Spawns, *fakeHost, string) {
 	t.Helper()
 	repo, _ := repoWithOrigin(t)
-	h := &runHost{fakeHost: fakeHost{handle: "t7"}, created: "run-1"}
+	h := &fakeHost{handle: "t7"}
 	q := teamtest.Seed(t, t.TempDir(), "a")
 	s := &Spawns{Q: q, Host: h, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}, Sleep: func(time.Duration) {}}
 	s.Desks = &worktreepool.Pool{DB: q, Setup: s.Prepare,
@@ -293,33 +270,6 @@ func TestSpawnWithNoBaseBranchesFromTheRepositorysDefault(t *testing.T) {
 	ok, said, err := s.SpawnWith("a", repo, SpawnOpts{})
 	if err != nil || !ok || !strings.Contains(said, "from origin/master (fetched)") {
 		t.Fatalf("%v %q %v", ok, said, err)
-	}
-}
-
-func TestEnsureRunRemembersTheRunAndPrefersTheOneTheTerminalIsBoundTo(t *testing.T) {
-	s, h, _ := spawnRig(t)
-	run, err := s.EnsureRun()
-	if err != nil || run != "run-1" || len(h.runs) != 1 {
-		t.Fatalf("%q %v", run, err)
-	}
-	h.exists = true
-	if run, _ := s.EnsureRun(); run != "run-1" || len(h.runs) != 1 || len(h.used) != 1 {
-		t.Fatalf("a remembered run is reused, not recreated: %q %v %v", run, h.runs, h.used)
-	}
-	h.current = "bound"
-	if run, _ := s.EnsureRun(); run != "bound" {
-		t.Fatalf("%q", run)
-	}
-	if v, _, _ := db.Meta(s.Q, RunKey); v != "bound" {
-		t.Fatalf("%q", v)
-	}
-	if task, err := s.RegisterWorker("a", "t1"); err != nil || task != "task-a@t1" {
-		t.Fatalf("%q %v", task, err)
-	}
-	// a card tells how to give the agent work by the name hl takes, not by its key
-	key, _ := paths.AgentKeyIn(s.Q, "a")
-	if _, err := s.RegisterWorker(key, "t1"); err != nil || !strings.Contains(h.spec, "--assign a/lead`") || strings.Contains(h.spec, key+":") {
-		t.Fatalf("%q %v", h.spec, err)
 	}
 }
 

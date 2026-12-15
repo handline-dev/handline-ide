@@ -225,7 +225,6 @@ func newLaunchRig(t *testing.T) *launchRig {
 		CurrentAccount: func(db.Q, string) string { return "" },
 		TeamRules:      func(string) []string { return nil },
 		Routing:        func() *team.Team { return nil },
-		RegisterWorker: func(string, string) error { return nil },
 	}}
 	return r
 }

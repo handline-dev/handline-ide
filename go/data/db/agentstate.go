@@ -9,22 +9,22 @@ import (
 
 // AgentState is one agent_state row.
 type AgentState struct {
-	Agent, State                                             string
-	WakeAt, ClosedAt, CurrentTask                            sql.NullInt64
-	Detail, Terminal, Worktree, Account, ResumeSession, Task sql.NullString
-	Handoff, AccountSource, LaunchParts                      sql.NullString
-	NotifiedSession, StallKind, ParkReason, StallArgs        sql.NullString
-	Updated, Failures                                        int64
+	Agent, State                                       string
+	WakeAt, ClosedAt, CurrentTask                      sql.NullInt64
+	Detail, Terminal, Worktree, Account, ResumeSession sql.NullString
+	Handoff, AccountSource, LaunchParts                sql.NullString
+	NotifiedSession, StallKind, ParkReason, StallArgs  sql.NullString
+	Updated, Failures                                  int64
 }
 
 const stateCols = "agent, state, wake_at, detail, updated, failures, terminal, worktree, " +
-	"account, closed_at, resume_session, task, handoff, account_source, launch_parts, notified_session, current_task, stall_kind, park_reason, stall_args"
+	"account, closed_at, resume_session, handoff, account_source, launch_parts, notified_session, current_task, stall_kind, park_reason, stall_args"
 
 type scanner interface{ Scan(...any) error }
 
 func scanState(r scanner) (*AgentState, error) {
 	s := &AgentState{}
-	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.Failures, &s.Terminal, &s.Worktree, &s.Account, &s.ClosedAt, &s.ResumeSession, &s.Task, &s.Handoff, &s.AccountSource, &s.LaunchParts,
+	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.Failures, &s.Terminal, &s.Worktree, &s.Account, &s.ClosedAt, &s.ResumeSession, &s.Handoff, &s.AccountSource, &s.LaunchParts,
 		&s.NotifiedSession, &s.CurrentTask, &s.StallKind, &s.ParkReason, &s.StallArgs)
 	return s, err
 }
@@ -77,13 +77,6 @@ func nullInt(n int64, set bool) any {
 		return nil
 	}
 	return n
-}
-
-// SetTask records the free-text prompt a spawned terminal starts on.
-func SetTask(q Q, agent, task string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, task) VALUES(?,?,?,?) ON CONFLICT(agent) DO UPDATE SET task=excluded.task, updated=excluded.updated",
-		agent, "IDLE", Now(), nullStr(task))
-	return err
 }
 
 // SetCurrentTask records the one board task the agent holds now. Giving it a task ends the idle spell its

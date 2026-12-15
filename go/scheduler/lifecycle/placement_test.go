@@ -49,7 +49,7 @@ func newPlaceRig(t *testing.T, accounts ...string) *placeRig {
 	l := &Launcher{Q: q, Home: env.Home, Roster: team.NewRoster(env.Home), Tokens: sessiontoken.New(env.Home), Ports: LaunchPorts{
 		Usage: u, Accounts: fakeAccounts{true}, Vendors: fakeVendors{"claude"},
 		CurrentAccount: func(db.Q, string) string { return "" }, TeamRules: func(string) []string { return nil },
-		Routing: func() *team.Team { return nil }, RegisterWorker: func(string, string) error { return nil },
+		Routing: func() *team.Team { return nil },
 	}}
 	return &placeRig{l: l, u: u, q: q}
 }

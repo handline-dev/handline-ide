@@ -653,12 +653,6 @@ func (l *Launcher) recordTerminal(site *Site, agent, acct, rec string, recErr er
 			if err := db.SetTerminal(l.Q, agent, handle, wt); err != nil {
 				return err
 			}
-			// However this terminal was made, the agent joins the team's Run here.
-			if l.Ports.RegisterWorker != nil {
-				if err := l.Ports.RegisterWorker(agent, handle); err != nil {
-					return err
-				}
-			}
 			if recErr != nil {
 				return recErr
 			}

@@ -163,9 +163,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	spawns := &lifecycle.Spawns{Q: q, Host: termHost{tm}, Launch: launchPort, Delivery: lc.Env, Roster: roster, Now: cfg.Now,
 		Locks: p.Locks, OnLaunch: onLaunch, TrustFolder: trustFolder(home, vendors{home: home, roster: roster}, cfg.Log)}
-	// A launch a terminal's own `hl launch` asks for is built and recorded here (session.launch_prepare), so it joins the team's Run and
+	// A launch a terminal's own `hl launch` asks for is built and recorded here (session.launch_prepare), so it
 	// is refused from a pane stamped for another agent the way the daemon's own starts are.
-	launcher.Ports.RegisterWorker = func(agent, handle string) error { _, err := spawns.RegisterWorker(agent, handle); return err }
 	launcher.Ports.PaneAgent = func(handle string) string {
 		if h, ok := agenthost.Tmux(home).(term.PaneAgenter); ok {
 			a, _ := h.PaneAgent(handle)
