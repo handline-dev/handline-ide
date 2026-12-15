@@ -169,6 +169,7 @@ export function coreCall({
       return d.people.list();
     case 'person.invite':
     case 'person.rename':
+    case 'person.set_look':
     case 'person.set_role':
     case 'person.remove': {
       const r = d.people.call(method, p, c.caller.key);
