@@ -158,7 +158,7 @@ func (d *Daemon) catchUp() {
 // wirePush makes the push sender, when config.yaml has its credentials.
 func (d *Daemon) wirePush() {
 	cfg := d.cfg
-	sender, err := push.FromConfig(usage.LoadConfig(cfg.Home), devices.SQLStore{DB: d.db})
+	sender, err := push.FromConfig(usage.LoadConfig(cfg.Home), dbpkg.DeviceStore{DB: d.db})
 	if err != nil {
 		cfg.Log("push: %v - push is off", err)
 	}
@@ -175,8 +175,7 @@ func (d *Daemon) wireDevices() {
 	if cfg.Listen == "" {
 		return
 	}
-	rename := func(id, name string) (bool, bool, error) { return dbpkg.RenameDevice(db, id, name) }
-	d.dev = devices.New(devices.SQLStore{DB: db, RenameDevice: rename})
+	d.dev = devices.New(dbpkg.DeviceStore{DB: db})
 	d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
 	d.dev.BeforeRevoke = func(device string) {
 		if node, err := d.nodeOfDevice(device); err == nil {

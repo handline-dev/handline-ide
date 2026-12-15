@@ -1,7 +1,6 @@
 package db
 
 import (
-	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -13,12 +12,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// newManager is the devices manager over db, renaming with RenameDevice as the daemon wires it.
-func newManager(db *sql.DB) *devices.Manager {
-	rename := func(id, name string) (bool, bool, error) { return RenameDevice(db, id, name) }
-	return devices.New(devices.SQLStore{DB: db, RenameDevice: rename})
-}
-
 // The owner renames a device by its id or its name; the name is trimmed, one line of 1 to 40 characters, no other device's, and a
 // rejoin of the machine keeps it.
 func TestADeviceIsRenamedAndARejoinKeepsTheName(t *testing.T) {
@@ -27,7 +20,7 @@ func TestADeviceIsRenamedAndARejoinKeepsTheName(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	m := newManager(db)
+	m := devices.New(DeviceStore{DB: db})
 	join := func(name, node string) devices.Device {
 		t.Helper()
 		code, _, _ := m.Pair(devices.DefaultTTL)
@@ -89,14 +82,14 @@ func TestTheMastersOwnDeviceKeepsItsNameOnANewToken(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO nodes(id, person, joined_at) VALUES('self', (SELECT MIN(id) FROM people WHERE role = 'owner'), 1)"); err != nil {
 		t.Fatal(err)
 	}
-	_, first, err := devices.EnsureOwn(db, "self", "Computer", "mac", "", time.Now())
+	_, first, err := devices.EnsureOwn(DeviceStore{DB: db}, "self", "Computer", "mac", "", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := newManager(db).Rename(first, "Studio", nil, nil); err != nil {
+	if err := devices.New(DeviceStore{DB: db}).Rename(first, "Studio", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, again, err := devices.EnsureOwn(db, "self", "Computer", "mac", "", time.Now())
+	_, again, err := devices.EnsureOwn(DeviceStore{DB: db}, "self", "Computer", "mac", "", time.Now())
 	var name string
 	if err != nil || again == first || db.QueryRow("SELECT name FROM devices WHERE id = ?", again).Scan(&name) != nil || name != "Studio" {
 		t.Fatalf("%s %s %q %v", first, again, name, err)

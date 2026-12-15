@@ -7,17 +7,17 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 )
 
-// MachineIDKey is the meta row the machine's id was kept in before it had its own file; NodeID seeds the file from it.
-const MachineIDKey = "machine_id"
+// machineIDKey is the meta row the machine's id was kept in before it had its own file; NodeID seeds the file from it.
+const machineIDKey = "machine_id"
 
 // NodeID is this machine's id (joined.NodeID), made at the daemon's start. A home that had one in meta keeps it, and the meta row
 // goes, so a copy of the board made later seeds no other machine with it.
 func NodeID(home string, q Q) (string, error) {
-	id, err := joined.NodeID(home, func() (string, error) { v, _, err := Meta(q, MachineIDKey); return v, err })
+	id, err := joined.NodeID(home, func() (string, error) { v, _, err := Meta(q, machineIDKey); return v, err })
 	if err != nil {
 		return "", err
 	}
-	_, err = q.Exec("DELETE FROM meta WHERE name = ?", MachineIDKey)
+	_, err = q.Exec("DELETE FROM meta WHERE name = ?", machineIDKey)
 	return id, err
 }
 
@@ -29,6 +29,48 @@ func KeepOwnNode(q Q, id string, now int64) error {
 		ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen`,
 		id, now, now)
 	return err
+}
+
+// SetNodeDoor keeps the door node serves at (its address and its certificate's fingerprint).
+func SetNodeDoor(q Q, node, addr, fp string) error {
+	_, err := q.Exec("UPDATE nodes SET door = ?, door_fp = ? WHERE id = ?", addr, fp, node)
+	return err
+}
+
+// KeepNodeBeat keeps what a heartbeat of node says of its row: seen now, and the door it would serve at as the master, nil for none.
+func KeepNodeBeat(q Q, node string, now int64, addr, fp *string) error {
+	_, err := q.Exec("UPDATE nodes SET last_seen = ?, door = ?, door_fp = ? WHERE id = ?", now, addr, fp, node)
+	return err
+}
+
+// RaiseMasterNumber gives node the master number n, unless it has a higher one.
+func RaiseMasterNumber(q Q, node string, n int64) error {
+	_, err := q.Exec("UPDATE nodes SET master_number = MAX(master_number, ?) WHERE id = ?", n, node)
+	return err
+}
+
+// TurnNode switches node, a machine with a device, to on (its On switch) from the other side; false when it was there already.
+func TurnNode(q Q, node string, on bool) (bool, error) {
+	from, to := 1, 0
+	if on {
+		from, to = 0, 1
+	}
+	r, err := q.Exec("UPDATE nodes SET working = ? WHERE id = ? AND working = ? AND device IS NOT NULL", to, node, from)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}
+
+// TurnNodeOnIfNone switches node On when no machine is On; false when one was.
+func TurnNodeOnIfNone(q Q, node string) (bool, error) {
+	r, err := q.Exec("UPDATE nodes SET working = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM nodes WHERE working = 1)", node)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
 }
 
 // NodeName is a machine's one name, its device's. A node row with no device is only ever the master's own before it has one: it is
@@ -47,9 +89,9 @@ func NodeName(q Q, node, own string) (string, error) {
 	return name.String, nil
 }
 
-// RenameDevice gives device id name unless another device has it, as letters go regardless of case: found is false when there is no
+// renameDevice gives device id name unless another device has it, as letters go regardless of case: found is false when there is no
 // such device, taken when another one has the name.
-func RenameDevice(q Q, id, name string) (found, taken bool, err error) {
+func renameDevice(q Q, id, name string) (found, taken bool, err error) {
 	r, err := q.Exec(`UPDATE devices SET name = ? WHERE id = ?
 		AND NOT EXISTS (SELECT 1 FROM devices o WHERE o.name = ? COLLATE NOCASE AND o.id <> ?)`, name, id, name, id)
 	if err != nil {

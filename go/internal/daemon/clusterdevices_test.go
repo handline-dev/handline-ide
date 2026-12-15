@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -43,7 +44,7 @@ func clusterOf(t *testing.T) (d *Daemon, own, box string, app *client) {
 	if _, err := d.db.Exec("INSERT OR IGNORE INTO nodes(id, joined_at, working, person) VALUES(?, 1, 1, 1)", d.nodes.Self); err != nil {
 		t.Fatal(err)
 	}
-	if _, own, err = devices.EnsureOwn(d.db, d.nodes.Self, "this mac", "mac", "", time.Now()); err != nil {
+	if _, own, err = devices.EnsureOwn(dbpkg.DeviceStore{DB: d.db}, d.nodes.Self, "this mac", "mac", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	code, _, _ := d.dev.Pair(time.Minute)

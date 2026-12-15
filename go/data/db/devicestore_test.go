@@ -1,15 +1,13 @@
-package devices
+package db
 
 import (
-	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
-	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/protocol/devices"
 )
 
 // A push token is kept on the device's row and listed as push; a new one replaces it; revoking the device drops it with the row.
@@ -19,8 +17,8 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	m := New(SQLStore{DB: db})
-	code, _, _ := m.Pair(DefaultTTL)
+	m := devices.New(DeviceStore{DB: db})
+	code, _, _ := m.Pair(devices.DefaultTTL)
 	token, d, err := m.Redeem(code, "phone", "", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -36,23 +34,23 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 	if push() != false {
 		t.Fatal("a device that gave no token has push")
 	}
-	if found, err := m.SetPush(d.ID, Push{Platform: "fcm", Token: "old"}); !found || err != nil {
+	if found, err := m.SetPush(d.ID, devices.Push{Platform: "fcm", Token: "old"}); !found || err != nil {
 		t.Fatal(found, err)
 	}
-	if got, _, _ := (SQLStore{DB: db}).ByTokenHash(hashOf(token)); got.Push == nil || *got.Push != (Push{Platform: "fcm", Token: "old"}) {
+	if got, _ := m.ByToken(token); got.Push == nil || *got.Push != (devices.Push{Platform: "fcm", Token: "old"}) {
 		t.Fatalf("the token is read back with its platform: %+v", got.Push)
 	}
-	if found, err := m.SetPush(d.ID, Push{Platform: "apns", Token: "new", Sandbox: true}); !found || err != nil {
+	if found, err := m.SetPush(d.ID, devices.Push{Platform: "apns", Token: "new", Sandbox: true}); !found || err != nil {
 		t.Fatal(found, err)
 	}
 	if push() != true {
 		t.Fatal("a device that gave a token has no push")
 	}
-	got, _, _ := SQLStore{DB: db}.ByTokenHash(hashOf(token))
-	if got.Push == nil || *got.Push != (Push{Platform: "apns", Token: "new", Sandbox: true}) {
+	got, _ := m.ByToken(token)
+	if got.Push == nil || *got.Push != (devices.Push{Platform: "apns", Token: "new", Sandbox: true}) {
 		t.Fatalf("the newest token replaces the one before: %+v", got.Push)
 	}
-	if found, err := m.SetPush("dev_gone", Push{Platform: "fcm", Token: "x"}); found || err != nil {
+	if found, err := m.SetPush("dev_gone", devices.Push{Platform: "fcm", Token: "x"}); found || err != nil {
 		t.Fatal("a device that is not paired keeps no token", found, err)
 	}
 	if _, err := m.Revoke(d.ID); err != nil {
@@ -64,43 +62,6 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 	}
 }
 
-// The memory store keeps a push token as the database does: on a paired device, replaced by the next, and refused for one not paired.
-func TestTheMemStoreKeepsAPushTokenOnAPairedDeviceOnly(t *testing.T) {
-	s := NewMemStore()
-	m := New(s)
-	code, _, _ := m.Pair(DefaultTTL)
-	token, d, err := m.Redeem(code, "phone", "", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.SetPush(d.ID, Push{Platform: "apns", Token: "old", Sandbox: true})
-	if found, err := m.SetPush(d.ID, Push{Platform: "fcm", Token: "new"}); !found || err != nil {
-		t.Fatal(found, err)
-	}
-	if got, _, _ := s.ByTokenHash(hashOf(token)); got.Push == nil || *got.Push != (Push{Platform: "fcm", Token: "new"}) {
-		t.Fatalf("the newest token replaces the one before: %+v", got.Push)
-	}
-	if found, err := m.SetPush("dev_gone", Push{Platform: "fcm", Token: "x"}); found || err != nil {
-		t.Fatal("a device that is not paired keeps no token", found, err)
-	}
-}
-
-// A device revoked while its connection is open has no row: its push token is not_found, not accepted.
-func TestAPushTokenFromADeviceNotPairedIsNotFound(t *testing.T) {
-	s := rpc.NewServer(nil, "x", store.LatestVersion(), "local", func(string, ...any) {})
-	Register(s, New(NewMemStore()), nil)
-	var call func(*rpc.Conn, map[string]any) (any, error)
-	s.Wrap("device.push_token", func(next func(*rpc.Conn, map[string]any) (any, error)) func(*rpc.Conn, map[string]any) (any, error) {
-		call = next
-		return next
-	})
-	c := &rpc.Conn{Caller: rpc.Caller{Role: "owner", Kind: "device", Info: map[string]any{"kind": "device", "device": "dev_gone"}}}
-	_, err := call(c, map[string]any{"platform": "fcm", "token": "x"})
-	if e, ok := err.(*rpc.Error); !ok || e.Code != "not_found" {
-		t.Fatalf("got %v", err)
-	}
-}
-
 // A token Apple or Google no longer takes is dropped, but only while it is still the device's: one the device gave since stays.
 func TestDroppingAPushTokenSparesANewerOne(t *testing.T) {
 	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
@@ -108,26 +69,25 @@ func TestDroppingAPushTokenSparesANewerOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for name, s := range map[string]Store{"sql": SQLStore{DB: db}, "mem": NewMemStore()} {
-		t.Run(name, func(t *testing.T) {
-			m := New(s)
-			code, _, _ := m.Pair(DefaultTTL)
-			token, d, err := m.Redeem(code, "phone", "", "", "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			pushOf := func() *Push {
-				got, _, _ := s.ByTokenHash(hashOf(token))
-				return got.Push
-			}
-			m.SetPush(d.ID, Push{Platform: "apns", Token: "new", Sandbox: true})
-			if err := s.DropPush(d.ID, "old"); err != nil || pushOf() == nil {
-				t.Fatalf("a stale token's drop took the newer one: %v %+v", err, pushOf())
-			}
-			if err := s.DropPush(d.ID, "new"); err != nil || pushOf() != nil {
-				t.Fatalf("the token is still kept: %v %+v", err, pushOf())
-			}
-		})
+	s := DeviceStore{DB: db}
+	m := devices.New(s)
+	code, _, _ := m.Pair(devices.DefaultTTL)
+	token, d, err := m.Redeem(code, "phone", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushOf := func() *devices.Push {
+		got, _ := m.ByToken(token)
+		return got.Push
+	}
+	if found, err := m.SetPush(d.ID, devices.Push{Platform: "apns", Token: "new", Sandbox: true}); !found || err != nil {
+		t.Fatal(found, err)
+	}
+	if err := s.DropPush(d.ID, "old"); err != nil || pushOf() == nil {
+		t.Fatalf("a stale token's drop took the newer one: %v %+v", err, pushOf())
+	}
+	if err := s.DropPush(d.ID, "new"); err != nil || pushOf() != nil {
+		t.Fatalf("the token is still kept: %v %+v", err, pushOf())
 	}
 }
 
@@ -139,13 +99,13 @@ func TestADeviceKeepsItsKindClientAndNewName(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	m := New(SQLStore{DB: db})
-	code, _, _ := m.Pair(DefaultTTL)
+	m := devices.New(DeviceStore{DB: db})
+	code, _, _ := m.Pair(devices.DefaultTTL)
 	token, d, err := m.Redeem(code, "phone", "ios", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, _, _ = m.Pair(DefaultTTL)
+	code, _, _ = m.Pair(devices.DefaultTTL)
 	_, other, _ := m.Redeem(code, "laptop", "", "", "")
 	row := func(id string) map[string]any {
 		t.Helper()
@@ -189,8 +149,8 @@ func TestALoginNamesTheDevicesPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	m := New(SQLStore{DB: db})
-	code, _, _ := m.Pair(DefaultTTL)
+	m := devices.New(DeviceStore{DB: db})
+	code, _, _ := m.Pair(devices.DefaultTTL)
 	token, _, err := m.Redeem(code, "phone", "", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -214,11 +174,11 @@ func TestARedeemReplacesOnlyItsOwnPersonsEarlierDevice(t *testing.T) {
 	}
 	var mia int64
 	db.QueryRow("SELECT id FROM people WHERE display_name = 'Mia'").Scan(&mia)
-	m := New(SQLStore{DB: db})
-	redeem := func(person, kind, node, replaces string) (string, Device, bool) {
+	m := devices.New(DeviceStore{DB: db})
+	redeem := func(person, kind, node, replaces string) (string, devices.Device, bool) {
 		t.Helper()
-		code, _, _ := m.PairAt(DefaultTTL, Door{}, person)
-		token, d, _, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: "chrome", Kind: kind, Node: node, Replaces: replaces})
+		code, _, _ := m.PairAt(devices.DefaultTTL, devices.Door{}, person)
+		token, d, _, replaced, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: "chrome", Kind: kind, Node: node, Replaces: replaces})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -226,14 +186,16 @@ func TestARedeemReplacesOnlyItsOwnPersonsEarlierDevice(t *testing.T) {
 	}
 	oldToken, old, _ := redeem("", "web", "", "")
 	closed := false
-	m.mu.Lock()
-	m.conns[old.ID] = map[int]func(){1: func() { closed = true }}
-	m.mu.Unlock()
+	if _, _, _, _, ok, err := m.Login(oldToken, "", func() { closed = true }); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
 	_, theirs, _ := redeem(actor.Key(actor.Person, mia), "web", "", "")
 	_, machine, _ := redeem("", "mac", "n0123456789abcdef", "")
 	newToken, _, replaced := redeem("", "web", "", old.ID)
-	if !replaced || knows(t, m, oldToken) || !knows(t, m, newToken) || !closed {
-		t.Fatalf("the old device stays: replaced %v, old token known %v, closed %v", replaced, knows(t, m, oldToken), closed)
+	_, oldKnown := m.ByToken(oldToken)
+	_, newKnown := m.ByToken(newToken)
+	if !replaced || oldKnown || !newKnown || !closed {
+		t.Fatalf("the old device stays: replaced %v, old token known %v, closed %v", replaced, oldKnown, closed)
 	}
 	for _, other := range []string{theirs.ID, machine.ID, "dev_never"} {
 		if _, _, replaced := redeem("", "web", "", other); replaced {
@@ -255,11 +217,11 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	m := New(SQLStore{DB: db})
-	join := func(name, node, machine string) (string, Device) {
+	m := devices.New(DeviceStore{DB: db})
+	join := func(name, node, machine string) (string, devices.Device) {
 		t.Helper()
-		code, _, _ := m.Pair(DefaultTTL)
-		token, d, _, _, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: "mac", Node: node, Machine: machine})
+		code, _, _ := m.Pair(devices.DefaultTTL)
+		token, d, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: name, Kind: "mac", Node: node, Machine: machine})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -283,10 +245,10 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 	if devs != 1 || nodes != 1 {
 		t.Fatalf("%d devices, %d nodes of the machine", devs, nodes)
 	}
-	if _, ok, _ := (SQLStore{DB: db}).ByTokenHash(hashOf(oldToken)); ok {
+	if _, ok := m.ByToken(oldToken); ok {
 		t.Fatal("the old token still works")
 	}
-	if got, ok, _ := (SQLStore{DB: db}).ByTokenHash(hashOf(newToken)); !ok || got.ID != first.ID {
+	if got, ok := m.ByToken(newToken); !ok || got.ID != first.ID {
 		t.Fatal("the new token is not the device's", got)
 	}
 	if _, same := join("Air", "n1", ""); same.ID != first.ID {
@@ -295,22 +257,12 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 	if _, other := join("Mini", "n3", "hw2"); other.ID == first.ID || other.Node != "n3" {
 		t.Fatal("another machine took the first one's device", other)
 	}
-	code, _, _ := m.Pair(DefaultTTL)
-	if _, _, _, _, err := m.RedeemReplacing(Redeeming{Code: code, Name: "copy", Kind: "mac", Node: "n1", Machine: "hw9"}); err == nil {
+	code, _, _ := m.Pair(devices.DefaultTTL)
+	if _, _, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: "copy", Kind: "mac", Node: "n1", Machine: "hw9"}); err == nil {
 		t.Fatal("another machine with a copied node id took the node")
 	}
 	m.Self = "n3"
 	if _, own := join("Mini again", "n4", "hw2"); own.Node == "n3" {
 		t.Fatal("a join took the master's own node by its machine", own)
-	}
-}
-
-// A code the daemon does not hold is refused in words a person reads.
-func TestADeadCodeSaysSo(t *testing.T) {
-	m := New(NewMemStore())
-	_, _, err := m.Redeem("NOT-A-CODE", "p", "", "", "h")
-	var e *rpc.Error
-	if !errors.As(err, &e) || e.Message != NoLongerValid {
-		t.Fatal(err)
 	}
 }

@@ -1,4 +1,4 @@
-package devices
+package db
 
 import (
 	"context"
@@ -7,32 +7,34 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/devices"
 )
 
-// SQLStore keeps devices in the daemon's database, in the devices table. Revoking a device deletes its row, and its push token with it.
-type SQLStore struct {
-	DB *sql.DB
-	// RenameDevice is the rename's write, which lives in go/data (db.RenameDevice): found is false for no such device, taken when
-	// another device has the name. nil renames nothing.
-	RenameDevice func(id, name string) (found, taken bool, err error)
-}
+// DeviceStore is devices.Store in the daemon's database: the devices table and, with it, the nodes rows of the machines they lend.
+// Revoking a device deletes its row, and its push token with it.
+type DeviceStore struct{ DB *sql.DB }
+
+var (
+	_ devices.Store    = DeviceStore{}
+	_ devices.OwnStore = DeviceStore{}
+)
 
 // Add stores a paired device as d.Person's, the owner's when it names none. A device with a node makes that machine's node row, On,
-// in the same write; a node id the master already has is ErrAlreadyJoined.
-func (s SQLStore) Add(d Device, tokenHash string) error {
+// in the same write; a node id the master already has is devices.ErrAlreadyJoined.
+func (s DeviceStore) Add(d devices.Device, tokenHash string) error {
 	_, err := s.AddReplacing(d, tokenHash, "")
 	return err
 }
 
 // AddReplacing is Add that also deletes replaces, in the same write, when it is a device of the new one's person that is no machine's:
 // the client paired again, so its old token dies as the new one is made. Any other id is left as it is; replaced says whether it went.
-func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced bool, err error) {
+func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) (replaced bool, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	person, err := personFor(tx, d.Person)
+	person, err := devicePerson(tx, d.Person)
 	if err != nil {
 		return false, err
 	}
@@ -46,7 +48,7 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 			return false, err
 		}
 		if has > 0 {
-			return false, ErrAlreadyJoined
+			return false, devices.ErrAlreadyJoined
 		}
 		k, pid, _ := actor.Parse(person)
 		if k != actor.Person {
@@ -71,9 +73,9 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 	return replaced, tx.Commit()
 }
 
-// personFor is the person key a device redeemed with that person's code is stored under: the owner's for "", ErrNoPerson for a person
+// devicePerson is the person key a device redeemed with that person's code is stored under: the owner's for "", devices.ErrNoPerson for a person
 // removed since the code was made.
-func personFor(tx *sql.Tx, person string) (string, error) {
+func devicePerson(tx *sql.Tx, person string) (string, error) {
 	if person == "" {
 		return actor.Owner(tx)
 	}
@@ -83,7 +85,7 @@ func personFor(tx *sql.Tx, person string) (string, error) {
 			return "", err
 		}
 		if here == 0 {
-			return "", ErrNoPerson
+			return "", devices.ErrNoPerson
 		}
 	}
 	return person, nil
@@ -93,16 +95,16 @@ func personFor(tx *sql.Tx, person string) (string, error) {
 // d.Machine names, keeps its id and its device, which takes tokenHash, d's kind and address, and is On. The master's own node,
 // self, is never one. Its name stays the one it has: the computer's name is taken at the first join only. found is false when d.Person
 // has no such machine.
-func (s SQLStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
+func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.Device, bool, error) {
 	ctx := context.Background()
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return Device{}, false, err
+		return devices.Device{}, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	person, err := personFor(tx, d.Person)
+	person, err := devicePerson(tx, d.Person)
 	if err != nil {
-		return Device{}, false, err
+		return devices.Device{}, false, err
 	}
 	var node, device string
 	err = tx.QueryRowContext(ctx, `SELECT n.id, n.device FROM nodes n JOIN devices d ON d.id = n.device
@@ -110,59 +112,57 @@ func (s SQLStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error)
 		AND (n.id = ? AND (n.machine IS NULL OR ? = '' OR n.machine = ?) OR n.machine = NULLIF(?, '')) ORDER BY n.id = ? DESC LIMIT 1`,
 		person, self, d.Node, d.Machine, d.Machine, d.Machine, d.Node).Scan(&node, &device)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Device{}, false, nil
+		return devices.Device{}, false, nil
 	} else if err != nil {
-		return Device{}, false, err
+		return devices.Device{}, false, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE devices SET token_hash = ?, kind = NULLIF(?, ''), address = NULLIF(?, '') WHERE id = ?",
 		tokenHash, d.Kind, d.Address, device); err != nil {
-		return Device{}, false, err
+		return devices.Device{}, false, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET working = 1, machine = COALESCE(NULLIF(?, ''), machine) WHERE id = ?",
 		d.Machine, node); err != nil {
-		return Device{}, false, err
+		return devices.Device{}, false, err
 	}
-	got, err := scan(tx.QueryRowContext(ctx, "SELECT "+columns+from+" WHERE d.id = ?", device))
+	got, err := scanDevice(tx.QueryRowContext(ctx, "SELECT "+deviceColumns+deviceFrom+" WHERE d.id = ?", device))
 	if err != nil {
-		return Device{}, false, err
+		return devices.Device{}, false, err
 	}
 	return got, true, tx.Commit()
 }
 
-// columns is a device with its node's id and switch, from devices LEFT JOIN nodes.
-const columns = "d.id, d.name, d.created, d.last_seen, d.push_platform, d.push_token, d.push_sandbox, COALESCE(d.address, ''), " +
+// deviceColumns is a device with its node's id and switch, from devices LEFT JOIN nodes.
+const deviceColumns = "d.id, d.name, d.created, d.last_seen, d.push_platform, d.push_token, d.push_sandbox, COALESCE(d.address, ''), " +
 	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), COALESCE(n.working, 0), " +
 	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), '')"
 
-const from = " FROM devices d LEFT JOIN nodes n ON n.device = d.id"
+const deviceFrom = " FROM devices d LEFT JOIN nodes n ON n.device = d.id"
 
-type scanner interface{ Scan(dest ...any) error }
-
-func scan(r scanner) (Device, error) {
-	var d Device
+func scanDevice(r scanner) (devices.Device, error) {
+	var d devices.Device
 	var seen, sandbox sql.NullInt64
 	var platform, token sql.NullString
 	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.On, &d.Role); err != nil {
-		return Device{}, err
+		return devices.Device{}, err
 	}
 	if seen.Valid {
 		d.LastSeen = &seen.Int64
 	}
 	if token.String != "" {
-		d.Push = &Push{Platform: platform.String, Token: token.String, Sandbox: sandbox.Int64 != 0}
+		d.Push = &devices.Push{Platform: platform.String, Token: token.String, Sandbox: sandbox.Int64 != 0}
 	}
 	return d, nil
 }
 
-func (s SQLStore) ByTokenHash(hash string) (Device, bool, error) {
-	d, err := scan(s.DB.QueryRow("SELECT "+columns+from+" WHERE d.token_hash = ?", hash))
+func (s DeviceStore) ByTokenHash(hash string) (devices.Device, bool, error) {
+	d, err := scanDevice(s.DB.QueryRowContext(context.Background(), "SELECT "+deviceColumns+deviceFrom+" WHERE d.token_hash = ?", hash))
 	if err == sql.ErrNoRows {
-		return Device{}, false, nil
+		return devices.Device{}, false, nil
 	}
 	return d, err == nil, err
 }
 
-func (s SQLStore) Delete(id string) (bool, error) {
+func (s DeviceStore) Delete(id string) (bool, error) {
 	r, err := s.DB.Exec("DELETE FROM devices WHERE id = ?", id)
 	if err != nil {
 		return false, err
@@ -171,15 +171,15 @@ func (s SQLStore) Delete(id string) (bool, error) {
 	return n > 0, err
 }
 
-func (s SQLStore) List() ([]Device, error) {
-	rows, err := s.DB.Query("SELECT " + columns + from + " ORDER BY d.created, d.id")
+func (s DeviceStore) List() ([]devices.Device, error) {
+	rows, err := s.DB.QueryContext(context.Background(), "SELECT "+deviceColumns+deviceFrom+" ORDER BY d.created, d.id")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []Device{}
+	out := []devices.Device{}
 	for rows.Next() {
-		d, err := scan(rows)
+		d, err := scanDevice(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -188,18 +188,18 @@ func (s SQLStore) List() ([]Device, error) {
 	return out, rows.Err()
 }
 
-func (s SQLStore) Touch(id string, ts int64) error {
+func (s DeviceStore) Touch(id string, ts int64) error {
 	_, err := s.DB.Exec("UPDATE devices SET last_seen = ? WHERE id = ?", ts, id)
 	return err
 }
 
-func (s SQLStore) SetClient(id, client string) error {
+func (s DeviceStore) SetClient(id, client string) error {
 	_, err := s.DB.Exec("UPDATE devices SET client = ? WHERE id = ?", client, id)
 	return err
 }
 
 // SetNode changes the device's node row while the device is person's; false when it is not, or has none.
-func (s SQLStore) SetNode(id, person string, n NodeSet) (bool, error) {
+func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error) {
 	var on, cpuSet, cpu any = nil, 0, nil
 	if n.On != nil {
 		on = *n.On
@@ -219,20 +219,58 @@ func (s SQLStore) SetNode(id, person string, n NodeSet) (bool, error) {
 	return k > 0, err
 }
 
-// Rename gives device id name with s.RenameDevice; ErrNameTaken when another device has it, as letters go regardless of case. false
-// when there is no such device.
-func (s SQLStore) Rename(id, name string) (bool, error) {
-	if s.RenameDevice == nil {
-		return false, errors.New("this store renames no device")
-	}
-	found, taken, err := s.RenameDevice(id, name)
+// Rename gives device id name; devices.ErrNameTaken when another device has it, as letters go regardless of case. false when there is no
+// such device.
+func (s DeviceStore) Rename(id, name string) (bool, error) {
+	found, taken, err := renameDevice(s.DB, id, name)
 	if taken {
-		return false, ErrNameTaken
+		return false, devices.ErrNameTaken
 	}
 	return found, err
 }
 
-func (s SQLStore) SetPush(id string, p Push) (bool, error) {
+// KeepOwn is devices.OwnStore's: the node row of d.Node names its device.
+func (s DeviceStore) KeepOwn(d devices.Device, keptHash, tokenHash string) (device string, kept bool, err error) {
+	ctx := context.Background()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var dev sql.NullString
+	var person sql.NullInt64
+	if err := tx.QueryRowContext(ctx, "SELECT device, person FROM nodes WHERE id = ?", d.Node).Scan(&dev, &person); err != nil {
+		return "", false, err
+	}
+	if !person.Valid {
+		return "", false, errors.New("the master's node row names no person")
+	}
+	if dev.Valid && keptHash != "" {
+		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices WHERE id = ? AND token_hash = ?", dev.String, keptHash).Scan(&n); err != nil {
+			return "", false, err
+		}
+		if n > 0 {
+			return dev.String, true, nil
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO devices(id, person, name, token_hash, created, kind)
+		VALUES(?, 'p' || ?, COALESCE((SELECT name FROM devices WHERE id = ?), ?), ?, ?, ?)`, // a new token keeps the name it had
+		d.ID, person.Int64, dev.String, d.Name, tokenHash, d.Created, d.Kind); err != nil {
+		return "", false, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET device = ? WHERE id = ?", d.ID, d.Node); err != nil {
+		return "", false, err
+	}
+	if dev.Valid { // the old one's token is lost: nothing can use it
+		if _, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE id = ?", dev.String); err != nil {
+			return "", false, err
+		}
+	}
+	return d.ID, false, tx.Commit()
+}
+
+func (s DeviceStore) SetPush(id string, p devices.Push) (bool, error) {
 	r, err := s.DB.Exec("UPDATE devices SET push_platform = ?, push_token = ?, push_sandbox = ? WHERE id = ?", p.Platform, p.Token, p.Sandbox, id)
 	if err != nil {
 		return false, err
@@ -241,7 +279,7 @@ func (s SQLStore) SetPush(id string, p Push) (bool, error) {
 	return n > 0, err
 }
 
-func (s SQLStore) DropPush(id, token string) error {
+func (s DeviceStore) DropPush(id, token string) error {
 	_, err := s.DB.Exec("UPDATE devices SET push_platform = NULL, push_token = NULL, push_sandbox = NULL WHERE id = ? AND push_token = ?", id, token)
 	return err
 }
