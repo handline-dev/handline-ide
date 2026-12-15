@@ -63,7 +63,8 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             backTo="Devices"
             end={
               <>
-                {canUpdate(row) && (
+                {/* A reason of its version has the Update on its own row below. */}
+                {canUpdate(row) && !row.blockers.some((b) => b.kind === 'version') && (
                   <Button
                     busy={q.pending === `update:${row.id}`}
                     disabled={q.pending !== null}
@@ -122,7 +123,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
               )}
             </span>
           </div>
-          <Blockers row={row} />
+          <Blockers row={row} q={q} />
           {row.master && <MachineSections row={row} />}
           {!row.master && row.runner && <LentSections row={row} />}
         </div>
