@@ -119,6 +119,21 @@ func TestASidechainReplyAfterTheMainOneIsPassedOver(t *testing.T) {
 	}
 }
 
+func TestAUsageLimitReplyClaudeCodeWroteItselfIsPassedOverForTheModelsLast(t *testing.T) {
+	limit := `{"type":"assistant","isApiErrorMessage":true,"message":{"model":"<synthetic>","usage":{"input_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}`
+	if used, model, ok := lastContext(writeTranscript(t, reply("real", 285_000), limit)); !ok || used != 285_000 || model != "real" {
+		t.Fatalf("%d %q %v", used, model, ok)
+	}
+	errorOnly := `{"type":"assistant","isApiErrorMessage":true,"message":{"model":"m","usage":{"input_tokens":0}}}`
+	if used, _, ok := lastContext(writeTranscript(t, reply("real", 9), errorOnly)); !ok || used != 9 {
+		t.Fatalf("an api error reply was read: %d %v", used, ok)
+	}
+	notice := `{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0}}}`
+	if used, _, ok := lastContext(writeTranscript(t, reply("real", 8), notice)); !ok || used != 8 {
+		t.Fatalf("an interrupt notice was read: %d %v", used, ok)
+	}
+}
+
 func TestAnAssistantLineWithoutUsageIsNotAReading(t *testing.T) {
 	bare := `{"type":"assistant","message":{"model":"bare"}}`
 	if used, model, ok := lastContext(writeTranscript(t, reply("used", 3), bare)); !ok || used != 3 || model != "used" {

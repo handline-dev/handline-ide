@@ -654,18 +654,24 @@ func (h *handoffPort) CacheClock(_ db.Q, agent, session string) (int64, int64, b
 
 func (h *handoffPort) CacheMargin(ttl int64) int64 { return int64(handoff.Margin(int(ttl))) }
 
-func (h *handoffPort) ContextUsed(_ db.Q, _, session string) (int64, bool) {
-	used, _, ok := lastContext(h.env.FindTranscript(session, ""))
+func (h *handoffPort) ContextUsed(q db.Q, agent, session string) (int64, bool) {
+	used, _, ok := lastContext(h.transcript(q, agent, session))
 	return used, ok
 }
 
-func (h *handoffPort) ContextFull(_ db.Q, agent, session string) bool {
-	used, model, ok := lastContext(h.env.FindTranscript(session, ""))
+func (h *handoffPort) ContextFull(q db.Q, agent, session string) bool {
+	used, model, ok := lastContext(h.transcript(q, agent, session))
 	if !ok || h.limit == nil {
 		return false
 	}
 	limit := h.limit(agent, model)
 	return limit > 0 && used >= int64(limit)
+}
+
+// transcript is the session's copy under the account the agent runs on, the one it is writing; else its newest copy.
+func (h *handoffPort) transcript(q db.Q, agent, session string) string {
+	acct, _ := team.CurrentAccount(q, agent)
+	return h.env.FindTranscript(session, acct)
 }
 
 func (h *handoffPort) ClearNote(_ db.Q, agent string) { _ = h.env.ClearNote(agent) }

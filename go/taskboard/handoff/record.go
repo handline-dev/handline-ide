@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -173,37 +174,47 @@ func (e *Env) progressLines(agent string) ([]string, error) {
 var sessionIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 // FindTranscript is where a session's transcript is, found by its id rather than by a status snapshot: nothing refreshes a closed
-// agent's snapshot, so by the time a closed session is looked at the snapshot no longer names it. The account it ran under is
-// searched first. "" when there is none.
+// agent's snapshot, so by the time a closed session is looked at the snapshot no longer names it. The copy under the account it ran
+// under wins; without one, the newest copy: a moved session has a copy under each account it ran on, and an older one is stale. ""
+// when there is none.
 func (e *Env) FindTranscript(session, account string) string {
 	if session == "" || !sessionIDRE.MatchString(session) {
 		return ""
 	}
-	var accts []string
 	if account != "" {
-		accts = append(accts, account)
-	}
-	for _, a := range paths.ListAccounts(e.Home) {
-		if a != account {
-			accts = append(accts, a)
-		}
-	}
-	// Each vendor's driver says where under the account its session's file is (claude's projects/<project>/<id>.jsonl, codex's rollout).
-	for _, acct := range accts {
-		v := team.AccountVendor(e.Home, acct)
-		drv, ok := agent.New(v, agent.Host{Home: e.Home})
-		if team.CheckVendor(v) != nil || !ok {
-			continue // an unknown vendor, or one with no launchable driver
-		}
-		dir, err := team.AccountConfigDir(e.Home, acct)
-		if err != nil {
-			continue
-		}
-		if found := drv.ResumeFile(dir, session); found != "" {
+		if found := e.transcriptUnder(account, session); found != "" {
 			return found
 		}
 	}
-	return ""
+	newest, newestAt := "", time.Time{}
+	for _, acct := range paths.ListAccounts(e.Home) {
+		if acct == account {
+			continue
+		}
+		found := e.transcriptUnder(acct, session)
+		if found == "" {
+			continue
+		}
+		if st, err := os.Stat(found); err == nil && (newest == "" || st.ModTime().After(newestAt)) {
+			newest, newestAt = found, st.ModTime()
+		}
+	}
+	return newest
+}
+
+// transcriptUnder is the session's file under acct, as that account's vendor's driver places it (claude's projects/<project>/<id>.jsonl,
+// codex's rollout); "" for an unknown vendor, one with no launchable driver, or no file.
+func (e *Env) transcriptUnder(acct, session string) string {
+	v := team.AccountVendor(e.Home, acct)
+	drv, ok := agent.New(v, agent.Host{Home: e.Home})
+	if team.CheckVendor(v) != nil || !ok {
+		return ""
+	}
+	dir, err := team.AccountConfigDir(e.Home, acct)
+	if err != nil {
+		return ""
+	}
+	return drv.ResumeFile(dir, session)
 }
 
 // talkedEvents are the events a session that has actually been talked to leaves behind. A fresh or just-cleared session has only
