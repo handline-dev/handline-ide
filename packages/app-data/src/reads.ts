@@ -34,8 +34,6 @@ export const NOT_QUERIES = [
   'node.handover',
   // A runner's own: the founder at its terminal makes it the master (hl node promote).
   'node.promote',
-  // The people's GitHub connections, which no screen reads yet.
-  'github.list',
   'subscribe',
   'unsubscribe',
   'events.feed',

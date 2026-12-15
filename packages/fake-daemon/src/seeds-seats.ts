@@ -7,7 +7,27 @@ import { newSession } from '#src/session.ts';
 const ME = 'human';
 const AUD = 'handline.auditor'; // local-ref-ok, a fake agent's key
 
+/** The reader's own seat of the auditor cannot start, for the reason given: its chat shows that in the message box's place. */
+const seatWait = (wait: 'no_account' | 'machine_off' | 'not_allowed') => (d: FakeDaemon) => {
+  const own = d.sessions.get(AUD)!;
+  // At rest: a seat that cannot start is not being woken.
+  const view = {
+    ...own.fx.view,
+    seat_wait: wait,
+    seat_login: wait === 'no_account' ? { vendor: 'claude', account: null } : null,
+    status: undefined,
+    background: [],
+  };
+  d.sessions.set(AUD, newSession({ ...own.fx, state: 'idle', wall: undefined, task: null, view }, new Date().toISOString()));
+};
+
+/** Each changes the auditor for everyone, so `all` leaves them out. */
+export const SEAT_BY_NAME = ['seat-no-account', 'seat-machine-off', 'seat-not-allowed'];
+
 export const SEAT_SEEDS: Record<string, (d: FakeDaemon) => void> = {
+  'seat-no-account': seatWait('no_account'),
+  'seat-machine-off': seatWait('machine_off'),
+  'seat-not-allowed': seatWait('not_allowed'),
   /** Usage on the live board's shape: seats-busy's temps spent on two accounts, a removed agent's use, accounts labelled apart from their
    * keys, and alpha's week reset an hour ago. */
   'usage-real': (d) => {

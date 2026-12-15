@@ -7,6 +7,7 @@ import { task } from '#src/seedkit.ts';
 import { newSession } from '#src/session.ts';
 import { STEP_SEEDS } from '#src/seeds-steps.ts';
 import { SEAT_SEEDS } from '#src/seeds-seats.ts';
+export { SEAT_BY_NAME } from '#src/seeds-seats.ts';
 
 type Seed = (d: FakeDaemon) => void;
 

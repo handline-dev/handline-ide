@@ -97,6 +97,7 @@ export const useAgentDetail = (agent: string) => useRead('agent.get', { agent })
 export const useAgentOptions = () => useRead('agent.options', {});
 export const useStatus = () => useRead('daemon.status', {});
 export const useAccounts = () => useRead('accounts.list', {});
+export const useGithub = () => useRead('github.list', {});
 /** The accounts with what `hl account list` adds (plan, windows, can it take work and why): a read of its own, fetched again every 30 s because the accounts topic does not carry those fields. */
 export const useAccountUsage = () => useRead('accounts.list', { usage: true, roster: true }, { refetchMs: SNAPSHOT_STALE_MS });
 export const useInbox = (filter: CallParams<'inbox.list'> = {}) => useRead('inbox.list', filter);

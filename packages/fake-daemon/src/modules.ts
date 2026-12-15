@@ -32,6 +32,7 @@ import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeOffices } from '#src/office.ts';
+import { FakeGithub } from '#src/github.ts';
 
 /** What the areas need of the daemon that hosts them. */
 export interface ModuleHost {
@@ -127,7 +128,16 @@ function settingOrLook({ d, method, p }: Call): { value: unknown } | null {
   return said;
 }
 
+const githubs = new WeakMap<ModuleHost, FakeGithub>();
+function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (!method.startsWith('github.')) return null;
+  let g = githubs.get(d);
+  if (!g) githubs.set(d, (g = new FakeGithub(d)));
+  return { value: g.call(method, p, { caller: c.caller.key, ok }) };
+}
+
 const AREAS: Area[] = [
+  github,
   nodeSetting,
   rowSetting,
   fieldOrConfig,

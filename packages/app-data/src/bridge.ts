@@ -132,7 +132,10 @@ const rules: Record<string, Rule> = {
   'device.paired': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.revoked': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
-  'people.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'people.list') }),
+  'people.changed': ({ qc, d }) => {
+    reread(qc, { queryKey: qk.resource(d, 'people.list') });
+    reread(qc, { queryKey: qk.resource(d, 'github.list') });
+  },
   'workspaces.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'workspaces.list') }),
   // A machine's load, version and the version its Update installs are in devices.list too, and change with the machines, not the devices.
   'nodes.changed': ({ qc, d }) => {
