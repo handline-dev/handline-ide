@@ -15,7 +15,7 @@ import { WakeLine } from '#src/chat/agent/HoldBar.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { AssignPicker } from '#src/tools/TaskFields.tsx';
 import { openAsks } from '#src/tools/TaskWaiting.tsx';
-import { turnReply } from '#src/tools/TaskTurn.ts';
+import { othersTurn, turnReply } from '#src/tools/TaskTurn.ts';
 import { confirm } from '#src/ui/modal.tsx';
 import { useMe } from '@handline/app-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -107,6 +107,8 @@ export function CommentBox({
   // On the founder's turn the box answers it, unless a comment was picked to reply to.
   // A Ready task is answered by OK or Redo; the box sends a plain comment.
   const turn = foundersTurn(t, me) && !t.review?.ready ? t.turns?.at(-1) : undefined;
+  // Another person's turn can be given back from the empty box, never answered for them.
+  const other = t.review?.ready ? null : othersTurn(t, me);
   const picked = asked?.turn ? null : asked;
   const reply = picked ?? (turn ? turnReply(t) : null);
   const back = useGiveBack();
@@ -114,8 +116,8 @@ export function CommentBox({
   const backing = useSendBackOpen(t.id) && !!t.review?.ready;
   const giveBack = () =>
     confirm({
-      title: 'Give it back with no answer?',
-      message: `${nameOf(turn?.by ?? '')} goes on without one`,
+      title: other ? `Give back ${nameOf(other)}'s turn?` : 'Give it back with no answer?',
+      message: `${nameOf(t.turns?.at(-1)?.by ?? '')} goes on without ${other ? `an answer from ${nameOf(other)}` : 'one'}`,
       confirmText: 'Give back',
       run: () => back.giveAsync(t.id),
     });
@@ -214,6 +216,7 @@ export function CommentBox({
   };
   // Answering the founder's turn, not handing the task on: the box ends the turn, and empty it gives the turn back with no words.
   const answering = !!turn && !picked && !to;
+  const passable = answering || (!!other && !picked && !to);
   const backingRow = (
     <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
       <Undo2 size={14} className="ml-1 shrink-0" />
@@ -230,7 +233,7 @@ export function CommentBox({
         commands={commands}
         mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
         sendLabel={backing ? 'Send back' : answering ? 'Answer' : undefined}
-        onEmpty={answering && !backing ? { label: 'Give back', run: () => void giveBack() } : undefined}
+        onEmpty={passable && !backing ? { label: 'Give back', run: () => void giveBack() } : undefined}
         locked={back.pending}
         focusOn={picked || typing || quoted || backing ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${backing}` : undefined}
         above={

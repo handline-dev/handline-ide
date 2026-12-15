@@ -1,4 +1,4 @@
-import { isPerson } from '@handline/app-core/shared';
+import { isPerson, isPersonKey } from '@handline/app-core/shared';
 import type { ActivityItem } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import type { Reply } from '#src/tools/TaskComment.tsx';
@@ -44,6 +44,12 @@ export function turnReply(t: TaskDetail): Reply | null {
   const turn = t.turns?.at(-1);
   if (!turn?.ask) return null;
   return { author: turn.by, text: turn.ask, turn: true };
+}
+
+/** The key of another person whose turn an open task is on, or null: anyone on the board may give that turn back. */
+export function othersTurn(t: Pick<TaskDetail, 'state' | 'turns'>, me: string): string | null {
+  const top = t.state === 'done' || t.state === 'discarded' ? undefined : t.turns?.at(-1)?.agent;
+  return top && isPersonKey(top) && !isPerson(top, me) ? top : null;
 }
 
 /** The Activity with the founder's open turn found in it, from `turns` alone: the row it was passed with (its comment, or for a turn
