@@ -2,13 +2,18 @@ package setaside
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/asideboard"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/internal/watcher"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -175,6 +180,57 @@ func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 	}
 	if got := wentBack(t, f.cur); got != "comment:2 done:1 say:1 task:2" {
 		t.Fatalf("put back from the board: %s", got)
+	}
+}
+
+// A person's message put back is told to the chat and the inbox that are open, though it is older than the newest message they were told.
+// It keeps the time it was written and shows as read.
+func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
+	f := newFork(t)
+	written := int64(db.Now()) - 7200
+	if _, err := f.aside.Exec("UPDATE requests SET ts = ?, state_at = ? WHERE id = ?", written, written, f.say); err != nil {
+		t.Fatal(err)
+	}
+	log := &stream.Log{DB: f.cur}
+	env := &reads.Env{DB: f.cur}
+	chat, inbox := &watcher.Chat{Reads: env}, &watcher.Inbox{Reads: env}
+	look := func() {
+		t.Helper()
+		for _, scan := range []func(*sql.DB, watcher.Emit) error{chat.Scan, inbox.Scan} {
+			if err := scan(f.cur, func(e stream.Entry) (*stream.Event, error) { return log.Append(e) }); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	look()
+	must[int64](t)(db.AddRequest(f.cur, db.NewRequest{Requester: "p1", Target: "a2", Body: "said here just now", Kind: "say"}))
+	look()
+	before := must[[]*stream.Event](t)(log.Since(0, []string{"chat", "inbox"}, "", 100))
+	if _, _, err := PutBack(f.cur, Local{DB: f.aside}, board); err != nil {
+		t.Fatal(err)
+	}
+	look()
+	at := time.Unix(written, 0).UTC()
+	told := map[string]int{}
+	for _, e := range must[[]*stream.Event](t)(log.Since(0, []string{"chat", "inbox"}, "", 100))[len(before):] {
+		var m struct {
+			Body        string
+			At, Created time.Time
+			Read        bool
+		}
+		if err := json.Unmarshal(e.Data, &m); err != nil {
+			t.Fatal(err)
+		}
+		if m.Body != "said after" {
+			continue
+		}
+		told[e.Topic]++
+		if e.Topic == "chat" && (*e.Agent != "a2" || !m.At.Equal(at)) || e.Topic == "inbox" && (!m.Read || !m.Created.Equal(at)) {
+			t.Errorf("%s told %s, want it in a2's chat and read, written at %s", e.Type, e.Data, at)
+		}
+	}
+	if told["chat"] != 1 || told["inbox"] != 1 {
+		t.Fatalf("the message put back was told %v, want once to the chat and once to the inbox", told)
 	}
 }
 
