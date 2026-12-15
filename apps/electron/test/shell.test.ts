@@ -11,8 +11,8 @@ import { serveDir } from '#src/serve.ts';
 
 const ev = (over: Partial<Event>): Event => ({
   cursor: 1,
-  topic: 'notifications',
-  type: 'stall',
+  topic: 'agents',
+  type: 'agent.changed',
   at: '2026-01-01T00:00:00Z',
   actor: null,
   agent: 'handline.architect',
@@ -63,7 +63,7 @@ test('a notice opens its item: a task, a proposal, a prompt at its agent, an acc
   assert.deepEqual(at('machine', 'login:account2'), { screen: 'usage', id: '' });
   assert.deepEqual(at('machine', 'disk'), { screen: 'devices', id: '' });
   assert.equal(noticeOf(ev({ topic: 'for_you', type: 'for_you.opened', data: { item: {}, count: 1 } })), null);
-  assert.equal(noticeOf(ev({ type: 'stall' })), null);
+  assert.equal(noticeOf(ev({})), null);
 });
 
 test("the desk shows each of the daemon's notices as written, from its own board and a master, once per id, replaces, withdraws, and holds them while a window is in front", async () => {

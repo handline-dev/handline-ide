@@ -14,6 +14,8 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
+
+	"github.com/handline/handline/go/kit/lock"
 )
 
 // pidHost is the test terminal whose pane runs this test's process, so the shells a test starts are in its tree.
@@ -238,5 +240,54 @@ func TestStopAllOnAChatSessionStopsEachPieceOnItsStreamAndTypesNothing(t *testin
 	chat.listed = 0
 	if g := refused(c.call("agent.jobs.stop", map[string]any{"agent": "ann", "request_id": rid("chat2")})); g == "" {
 		t.Fatal("a stream that lists nothing stopped something")
+	}
+}
+
+// ended is hooks that saw the session end: they know nothing else.
+type ended struct{}
+
+func (ended) WaitIdle(string, time.Duration) (bool, bool) { return false, false }
+func (ended) Background(string) (string, bool)            { return "", false }
+func (ended) Settled(string) bool                         { return false }
+func (ended) Session(string) (bool, bool)                 { return false, true }
+
+func TestStopAllIsRefusedAtAShellADialogTheWallTheTerminalLockAndByAnotherHolder(t *testing.T) {
+	r, h, c := jobsRig(t, []RunningJob{{ID: "a1", Type: "agent", Name: "agent: review"}})
+	n := 0
+	gate := func() string {
+		n++
+		return refused(c.call("agent.jobs.stop", map[string]any{"agent": "ann", "request_id": rid(fmt.Sprint("g", n))}))
+	}
+	h.rows = []string{"user@host ~ $"} // no composer box: not a session screen
+	if g := gate(); g != "screen_blocker" {
+		t.Fatalf("a shell: gate %q", g)
+	}
+	h.rows = []string{"Do you want to proceed?", "Enter to confirm · Esc to cancel"}
+	if g := gate(); g != "screen_blocker" {
+		t.Fatalf("a dialog: gate %q", g)
+	}
+	h.rows = []string{"", "────────────────────────────────", "❯ ", "────────────────────────────────", "  ? for shortcuts"}
+	r.e.Wall = func(string) string { return r.ann + " is at its usage limit" }
+	if g := gate(); g != "wall" {
+		t.Fatalf("the wall: gate %q", g)
+	}
+	r.e.Wall = nil
+	busy := lock.TakeTerminal(r.e.Home, r.ann) // the tick, mid-turn
+	if g := gate(); g != "terminal_lock" {
+		t.Fatalf("the tick holds the terminal: gate %q", g)
+	}
+	busy.Release()
+	r.e.Term.Turns = ended{}
+	if g := gate(); g != "state" {
+		t.Fatalf("the hooks saw the session end, its composer still drawn: gate %q", g)
+	}
+	if _, err := r.e.Holds.Take(r.ann, "person", "sam"); err != nil {
+		t.Fatal(err)
+	}
+	if g := gate(); g != "input_holder" {
+		t.Fatalf("another holds it: gate %q", g)
+	}
+	if len(h.sent) != 0 {
+		t.Fatalf("nothing was typed: %q", h.sent)
 	}
 }

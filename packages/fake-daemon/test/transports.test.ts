@@ -4,7 +4,7 @@ import { DaemonClient, webSocketTransport } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { FakeDaemon } from '#src/daemon.ts';
 import { serveSocket, serveWs } from '#src/serve.ts';
-import { until } from '#src/helpers.ts';
+import { typeAt, until } from '#src/helpers.ts';
 
 const A = 'handline.term-build';
 
@@ -13,7 +13,7 @@ async function drive(client: DaemonClient, daemon: FakeDaemon) {
   await client.subscribe(['agents']);
   const view = await client.attachTerminal(A);
   await client.startSession(A);
-  await client.sendInput(A, 'hello');
+  await typeAt(client, A, 'hello\r');
   await until(() => view.text().includes('> hello'), 'echo over the wire');
   daemon.settle();
   await until(() => view.text().includes('Do you want to proceed?'), 'prompt over the wire');

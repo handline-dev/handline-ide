@@ -15,7 +15,7 @@ import (
 
 // Notifications tells the person a task finished for (a for_you.notice), from the mark_task_done rows of the events table. The place
 // reached is a cursor in the database, so a task done while the daemon was down is said when it is back, and one set before the stream
-// existed starts at the newest row: history is not news. The stall notification is the agents detector's.
+// existed starts at the newest row: history is not news.
 type Notifications struct {
 	Reads *reads.Env
 }

@@ -25,7 +25,7 @@ const (
 )
 
 var topics = map[string]bool{"status": true, "accounts": true, "agents": true, "inbox": true, "tasks": true,
-	"notifications": true, "operations": true, "chat": true, devicesTopic: true, "proposals": true, "prefs": true,
+	"operations": true, "chat": true, devicesTopic: true, "proposals": true, "prefs": true,
 	"for_you": true, "people": true, "workspaces": true, "nodes": true, "office": true}
 
 // Hub fans events out to the connections subscribed to them.
@@ -565,8 +565,8 @@ func Register(srv *rpc.Server, h *Hub) {
 }
 
 // Stamped are the reads that the events of a stream_log topic keep current (app-data's reads with a feed).
-var Stamped = []string{"accounts.list", "agent.get", "agent.strip", "agent.timeline", "agents.list", "chat.messages", "chat.transcript",
-	"daemon.status", "proposal.list", "inbox.get", "inbox.list", "operation.get", "prefs.get", "prompt.list", "requests.pending", "requests.view", "task.get",
+var Stamped = []string{"accounts.list", "agent.get", "agent.strip", "agents.list", "chat.messages", "chat.transcript",
+	"daemon.status", "proposal.list", "inbox.list", "operation.get", "prefs.get", "prompt.list", "requests.pending", "requests.view", "task.get",
 	"task.time", "tasks.list"}
 
 // StampCursor gives each Stamped read of s a cursor: the newest when the read began, so an event after it may be in the answer already
@@ -669,8 +669,6 @@ func AgentMay(name, topic, typ, who string) bool {
 		return who == name
 	case "tasks":
 		return who == name
-	case "notifications":
-		return typ == "stall" && who == name
 	}
 	return false
 }

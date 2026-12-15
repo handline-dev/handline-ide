@@ -20,4 +20,3 @@ files.list.best_matches_first
 files.list.every_file_in_path_order
 files.list.limit_and_more
 files.list.nothing_matches
-stats.retro.only_calls_inside_a_doing_window_count

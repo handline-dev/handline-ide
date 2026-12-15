@@ -1,7 +1,7 @@
 // Lists of write methods kept beside the writes table, each for its own reason.
 
 /** What a structured agent has no terminal for: a write of these to one is a bug in the view, not a refusal to wait for. */
-export const NOT_FOR_STRUCTURED = ['session.input', 'session.keys', 'input.take', 'input.release'] as const;
+export const NOT_FOR_STRUCTURED = ['input.take', 'input.release'] as const;
 
 /** What goes at once, outside its agent's queue of writes: a Stop does not wait for the wake or message still out. */
 export const AT_ONCE: ReadonlySet<string> = new Set(['session.interrupt']);
@@ -11,7 +11,6 @@ export const PAIRING = ['device.redeem', 'person.join', 'device.push_token'] as 
 
 /** Agent commands: an agent sends these, the UI never does. Guard test 2 reads this list. */
 export const NOT_FROM_UI = [
-  'session.wake', // a message to a closed agent starts it; no screen wakes one by hand
   'say',
   'hook.record',
   'subagent.start', // the PreToolUse hook asks before an Agent call

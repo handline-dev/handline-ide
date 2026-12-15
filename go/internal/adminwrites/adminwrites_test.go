@@ -327,45 +327,6 @@ func TestAccountSetWritesConfigAndRefusesWhatNeedsTheProfile(t *testing.T) {
 
 func (auth) SessionsReadable() error { return nil }
 
-func TestAccountWakeEndsTheStallAndSaysTheFailuresBeforeItAreOld(t *testing.T) {
-	r := newRig(t)
-	dir := filepath.Join(teamtest.AccountDir(t, r.home, "main"), ".claude")
-	os.MkdirAll(dir, 0o755)
-	cred := filepath.Join(dir, ".credentials.json")
-	os.WriteFile(cred, []byte("c"), 0o600)
-	old := time.Now().Add(-time.Hour)
-	os.Chtimes(cred, old, old)
-	accounts := team.Accounts{Home: r.home}
-	if r.code(r.one("account.wake", `{"account":"main","request_id":"u1"}`)) != "refused" {
-		t.Fatal("an account that is not stalled has nothing to wake")
-	}
-	if _, err := accounts.StallAccount("main", "oauth_org_not_allowed", "refused", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if res := r.result(r.one("account.wake", `{"account":"main","request_id":"u2"}`)); res["said"] != "main: STALLED -> usable" {
-		t.Fatalf("%v", res)
-	}
-	var n int
-	r.e.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'account_woken' AND account = 'main'").Scan(&n)
-	if accounts.Stalled("main") != nil || n != 1 {
-		t.Fatalf("still stalled, or %d account_woken events", n)
-	}
-}
-
-func TestAccountWakeForgetsTheModelsItRefused(t *testing.T) {
-	r := newRig(t)
-	os.MkdirAll(filepath.Join(teamtest.AccountDir(t, r.home, "main"), ".claude"), 0o755)
-	if err := db.RefuseModel(r.e.DB, "main", "m1", 1); err != nil {
-		t.Fatal(err)
-	}
-	if res := r.result(r.one("account.wake", `{"account":"main","request_id":"u1"}`)); res["said"] != "main: STALLED -> usable" {
-		t.Fatalf("%v", res)
-	}
-	if got, _ := db.RefusedBy(r.e.DB, "m1"); got["main"] {
-		t.Fatalf("still refused: %v", got)
-	}
-}
-
 func TestAccountReadUsageAsksThePollAndNeedsALogin(t *testing.T) {
 	r := newRig(t)
 	dir := filepath.Join(teamtest.AccountDir(t, r.home, "main"), ".claude")

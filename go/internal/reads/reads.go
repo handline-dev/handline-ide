@@ -1,5 +1,5 @@
 // Package reads serves the daemon's read methods from the daemon's sqlite database:
-// daemon.status, agents.list, agent.get, agent.timeline, tasks.list, task.get and inbox.list. Nothing here writes.
+// daemon.status, agents.list, agent.get, tasks.list, task.get and inbox.list. Nothing here writes.
 // A test builds a database with the migrations' schema and holds the answers to it.
 package reads
 
@@ -186,7 +186,6 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("agents.list", rpc.Method{Handler: e.asCaller((*Env).agentsList), Read: true})
 	s.Register("agent.get", rpc.Method{Handler: e.asCaller((*Env).agentGet), Read: true})
 	s.Register("agent.strip", rpc.Method{Handler: e.agentStrip, Read: true})
-	s.Register("agent.timeline", rpc.Method{Handler: e.agentTimeline, Read: true})
 	s.Register("tasks.list", rpc.Method{Handler: e.asCaller((*Env).tasksList), Read: true})
 	s.Register("requests.pending", rpc.Method{Handler: e.asCaller((*Env).requestsPending), Read: true})
 	s.Register("requests.view", rpc.Method{Handler: e.asCaller((*Env).requestsView), Read: true})
@@ -196,14 +195,12 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("task.time", rpc.Method{Handler: e.taskTime, Read: true})
 	s.Register("task.changes", rpc.Method{Handler: e.taskChanges, Read: true})
 	s.Register("task.pr", rpc.Method{Handler: e.taskPR, Read: true})
-	s.Register("events.feed", rpc.Method{Handler: e.eventsFeed, Read: true})
 	s.Register("prompt.list", rpc.Method{Handler: e.promptList, Read: true, Session: true})
 	s.Register("settings.get", rpc.Method{Verbatim: true, Handler: e.settingsGet, Read: true})
 	s.Register("settings.list", rpc.Method{Handler: e.settingsList, Read: true})
 	s.Register("spend.week", rpc.Method{Handler: e.spendWeek, Read: true})
 	s.Register("report.day", rpc.Method{Handler: e.reportDay, Read: true})
 	s.Register("report.numbers", rpc.Method{Handler: e.reportNumbers, Read: true})
-	s.Register("inbox.get", rpc.Method{Handler: e.inboxGet, Waits: true})
 	s.Register("request.read", rpc.Method{Handler: e.requestRead, Waits: true})
 	s.Register("chat.messages", rpc.Method{Handler: e.chatMessages, Read: true})
 	s.Register("chat.transcript", rpc.Method{Verbatim: true, Handler: e.chatTranscript, Read: true})
@@ -222,7 +219,6 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("accounts.list", rpc.Method{Handler: e.accountsList, Read: true})
 	s.Register("stats.get", rpc.Method{Handler: e.statsGet, Read: true})
 	s.Register("stats.outlook", rpc.Method{Handler: e.statsOutlook, Read: true})
-	s.Register("stats.retro", rpc.Method{Handler: e.statsRetro, Read: true})
 	s.Register("team.get", rpc.Method{Handler: e.teamGet, Read: true})
 	s.Register("people.list", rpc.Method{Handler: e.peopleList, Read: true})
 	s.Register("workspaces.list", rpc.Method{Handler: e.workspacesList, Read: true})

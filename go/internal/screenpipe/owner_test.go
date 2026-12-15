@@ -37,7 +37,6 @@ func TestAMemberUsesOnlyTheScreensOfTheirOwnSeats(t *testing.T) {
 		{"screen.attach", `"agent":"a1","source":"browser"`},
 		{"screen.take", `"agent":"a1","source":"browser","request_id":"k1-%d"`},
 		{"screen.input", `"agent":"a1","source":"browser","event":{"type":"key","key":"a"},"request_id":"k2-%d"`},
-		{"screen.give_back", `"agent":"a1","source":"browser","request_id":"k3-%d"`},
 		{"screen.close", `"agent":"a1","source":"browser","request_id":"k4-%d"`},
 	}
 	params := func(p string, round int) string {

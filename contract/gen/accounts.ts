@@ -93,7 +93,7 @@ export type Account = {
     /** The daemon's reason in words, as `hl status` prints it. An ended account that is logged in with a fresh reading adds that its end day may be out of date. */
     text: string;
   } | null;
-  /** Set while the account is STALLED: a turn on it ended on an error that says the account itself cannot be used (a refused login, an org that disallows it, a hold or billing problem), or on one error the daemon does not name four times with no good turn between. No agent is placed on it; account.wake, a login or a good turn there ends it. null while it is usable. Absent from a daemon that does not send it. */
+  /** Set while the account is STALLED: a turn on it ended on an error that says the account itself cannot be used (a refused login, an org that disallows it, a hold or billing problem), or on one error the daemon does not name four times with no good turn between. No agent is placed on it; a login or a good turn there ends it. null while it is usable. Absent from a daemon that does not send it. */
   stalled?: {
     /** The line a row shows beside STALLED, as an agent's stall does: `login expired` for authentication_failed, else the error itself. */
     reason: string;
@@ -303,27 +303,6 @@ export type Outlook = {
   }[];
 };
 
-/** The cost of one founder's task: its wall time, and the tokens spent inside the doing windows of every task in its subtree, per agent. */
-export type Retro = {
-  task: number;
-  /** From the task's creation to its done or discard time; to now while it is open. */
-  wall_seconds: number;
-  /** All agents together: inp, cc, cr and out (thinking is a part of out). */
-  tokens: number;
-  /** USD at list price, all agents together. */
-  cost: number;
-  /** One row per agent that was doing a task of the subtree, most tokens first, ties by agent. */
-  agents: {
-    agent: string;
-    /** Time it held tasks of the subtree in doing, waits on a blocker included. */
-    doing_seconds: number;
-    tokens: number;
-    cost: number;
-    /** The subtree tasks it did, by id. */
-    tasks: number[];
-  }[];
-};
-
 /** What the agents cost per local calendar day, oldest first; a day with no calls is absent. */
 export type DayCosts = {
   /** Local calendar day, YYYY-MM-DD. */
@@ -435,10 +414,6 @@ export interface AccountsMethods {
 }; result: {
     accounts: Account[];
   } & ReadCursor };
-  "account.wake": { params: {
-  account: string;
-  request_id: RequestId;
-}; result: Accepted };
   "account.read_usage": { params: {
   account: string;
   request_id: RequestId;
@@ -531,14 +506,10 @@ export interface AccountsMethods {
   /** Also give `overlay` for this pick: an agent, the key of a row of the agents table a client draws. It rides on this call and not on a method of its own because the curve is read against `past` and must be sampled at the same moment as it; one pick costs one array, not one per agent. */
   agent?: Who;
 }; result: Outlook };
-  "stats.retro": { params: {
-  task: number;
-}; result: Retro };
 }
 
 export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "accounts.list": { role: "agent", callers: null, write: false, since: 1 },
-  "account.wake": { role: "owner", callers: null, write: true, since: 1 },
   "account.read_usage": { role: "owner", callers: null, write: true, since: 1 },
   "account.add": { role: "member", callers: null, write: true, since: 1 },
   "account.login": { role: "member", callers: null, write: true, since: 1 },
@@ -552,11 +523,10 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "report.day": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "report.numbers": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "stats.outlook": { role: "member", callers: null, write: false, since: 1 },
-  "stats.retro": { role: "member", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "stats.get" | "spend.week" | "report.day" | "report.numbers" | "stats.outlook" | "stats.retro"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "stats.get" | "spend.week" | "report.day" | "report.numbers" | "stats.outlook"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "accounts.list": {"resource": "accounts", "feed": "accounts"},
   "accounts.discover": false,
   "stats.get": {"resource": "stats", "feed": null},
@@ -564,12 +534,10 @@ export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" |
   "report.day": {"resource": "report_day", "feed": null},
   "report.numbers": {"resource": "report_numbers", "feed": null},
   "stats.outlook": {"resource": "outlook", "feed": null},
-  "stats.retro": {"resource": "retro", "feed": null},
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const ACCOUNTS_APP_WRITES: { [K in "account.wake" | "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
-  "account.wake": {"kind": "decided", "label": "wake"},
+export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
   "account.read_usage": {"kind": "decided", "label": "read usage"},
   "account.add": {"kind": "decided", "label": "add account"},
   "account.login": {"kind": "decided", "label": "log in"},

@@ -3,7 +3,6 @@ import type { Actor, Caller, Notifications, Role, Timestamp } from '@handline/co
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
-import { Timeline } from '#src/timeline.ts';
 import { withStructured } from '#src/structured-controls.ts';
 import type { FakeChat } from '#src/chat.ts';
 import { replyOf, runParams, startRun, stopRun } from '#src/runs.ts';
@@ -68,10 +67,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { actor, script, agent } = h;
     return script.startSession(agent(), actor, { wake: false });
   },
-  'session.wake': (h) => {
-    const { actor, script, agent } = h;
-    return script.startSession(agent(), actor, { wake: true });
-  },
   'session.restart': (h) => {
     const { p, actor, script, agent } = h;
     return script.restartSession(agent(), actor, { fresh: p.fresh === true });
@@ -96,7 +91,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
       return script.accepted('Kept until the turn ends.');
     }
     s.fx.account = p.account;
-    script.control({ s, actor, kind: 'agent.move', text: `${actor.name} moved the agent to ${p.account}` });
     script.setState(s, s.state, actor);
     return script.accepted('Moved.');
   },
@@ -129,7 +123,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
     // The wall was the old account's: it holds the agent no longer.
     const { needs_you: _offer, status: _wall, ...view } = s.fx.view ?? {};
     s.fx.view = { ...view, account_switch: { ...sw, phase: 'switching', to, until: null, since: new Date().toISOString() } };
-    script.control({ s, actor, kind: 'agent.switch_now', text: `${actor.name} switched the agent to ${to}` });
     script.setState(s, s.state, actor);
     return script.accepted('Switched.');
   },
@@ -157,14 +150,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'session.stop': (h) => {
     const { p, actor, script, agent } = h;
     return script.stopSession(agent(), p.mode, actor);
-  },
-  'session.input': (h) => {
-    const { c, p, actor, script, agent } = h;
-    return script.input({ s: agent(), p, c, actor });
-  },
-  'session.keys': (h) => {
-    const { c, p, actor, script, agent } = h;
-    return script.keys({ s: agent(), keys: p.keys, c, actor });
   },
   'agent.jobs': ({ agent }) => {
     const s = agent();
@@ -194,7 +179,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const s = agent();
     script.gate(s, c);
     script.record({ s, kind: 'key', value: 'esc', actor: actor.name });
-    script.control({ s, actor, kind: 'interrupt', text: `${actor.name} interrupted` });
     script.interruptTurn(s, actor);
     return script.accepted('Interrupted.');
   },
@@ -247,29 +231,26 @@ const BASE: Record<string, (h: Call) => unknown> = {
       given = [text]; // typed text answers a question or dialog that asks for it
     } else throw badRequest('this prompt takes one of its option keys', 'choice');
     for (const k of given) script.record({ s, kind: 'key', value: k, actor: actor.name });
-    script.control({ s, actor, kind: 'prompt.answer', text: `${actor.name} answered ${given.join(', ')}` });
     script.answer(s, typeof text === 'string' ? null : given[0], actor);
     return script.accepted('Answered.');
   },
   'input.take': (h) => {
-    const { c, p, actor, script, agent, iso } = h;
+    const { c, p, script, agent, iso } = h;
     const s = agent();
     if (p.force !== undefined && typeof p.force !== 'boolean') throw badRequest('force is true or false', 'force');
     const other = s.holder.kind !== 'daemon' && s.holder.name !== c.caller.name;
     if (other && !p.force) throw refused({ gate: 'input_holder', reason: `${s.holder.name} holds the input` });
     if (s.holder.kind === 'daemon' || other)
       s.holder = { kind: c.caller.kind === 'device' ? 'device' : 'person', name: c.caller.name, since: iso() };
-    script.control({ s, actor, kind: 'input.take', text: `${actor.name} took the input` });
     script.holderChanged(s);
     return script.accepted('You hold the input.', { holder: s.holder });
   },
   'input.release': (h) => {
-    const { c, actor, script, agent } = h;
+    const { c, script, agent } = h;
     const s = agent();
     if (s.holder.name !== c.caller.name || s.holder.kind === 'daemon')
       throw refused({ gate: 'input_holder', reason: 'you do not hold the input' });
     s.holder = DAEMON_HOLDER;
-    script.control({ s, actor, kind: 'input.release', text: `${actor.name} released the input` });
     script.holderChanged(s);
     script.lastLeft(s);
     return script.accepted('The daemon holds the input again.');
@@ -301,10 +282,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
       history: { first, lines: s.lines.slice(first, off).map(rowOf), more: first > 0 },
       holder: s.holder,
     };
-  },
-  'agent.timeline': ({ p, script, agent }) => {
-    Timeline.check(p);
-    return script.timeline.page(agent().fx.name, p);
   },
   'terminal.open': ({ p, agent }) => {
     if (typeof p.agent !== 'string') throw invalidParams('agent is required', 'agent');

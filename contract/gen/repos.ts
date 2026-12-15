@@ -89,13 +89,6 @@ export interface ReposMethods {
   copy?: string[] | null;
   request_id: RequestId;
 }; result: Accepted };
-  "folder.init": { params: {
-  path: string;
-  request_id: RequestId;
-}; result: Accepted & {
-    /** The folder, as given. */
-    path: string;
-  } };
   "folder.clone": { params: {
   url: string;
   path?: string;
@@ -288,7 +281,6 @@ export const REPOS_METHODS: { [K in keyof ReposMethods]: { role: Role; callers: 
   "repos.recent": { role: "member", callers: null, write: false, since: 1 },
   "repo.facts": { role: "member", callers: null, write: false, since: 1 },
   "repo.set": { role: "owner", callers: null, write: true, since: 1 },
-  "folder.init": { role: "owner", callers: null, write: true, since: 1 },
   "folder.clone": { role: "owner", callers: null, write: true, since: 1 },
   "worktrees.list": { role: "member", callers: null, write: false, since: 1 },
   "worktree.diff": { role: "member", callers: null, write: false, since: 1 },
@@ -321,9 +313,8 @@ export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "repo.fact
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const REPOS_APP_WRITES: { [K in "repo.set" | "folder.init" | "folder.clone" | "desk.pin" | "file.write" | "doc.push"]: { kind: WriteKind; label: string } | false } = {
+export const REPOS_APP_WRITES: { [K in "repo.set" | "folder.clone" | "desk.pin" | "file.write" | "doc.push"]: { kind: WriteKind; label: string } | false } = {
   "repo.set": {"kind": "decided", "label": "save project setup"},
-  "folder.init": {"kind": "decided", "label": "start git"},
   "folder.clone": {"kind": "decided", "label": "clone"},
   "desk.pin": {"kind": "authored", "label": "pin a desk"},
   "file.write": {"kind": "decided", "label": "save file"},

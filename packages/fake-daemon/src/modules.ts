@@ -111,7 +111,7 @@ function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null
   const s = typeof p.agent === 'string' ? d.sessions.get(p.agent) : undefined; // the registry's own sample agents have no session
   if (s && isAgentField(key)) {
     const tools = toolsOf(d.accounts.list().accounts, s.settings.vendor ?? 'claude');
-    setAgentField({ s, caller: c.caller, actor: d.actor(c), script: d.script, key, value, tools });
+    setAgentField({ s, caller: c.caller, key, value, tools });
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
     if (!d.admin.overrides.set(p.agent, { [key]: value })) d.admin.set({ [key]: value }); // at an agent, its own

@@ -1,9 +1,7 @@
 package sessionrpc
 
 import (
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
@@ -12,23 +10,9 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// input.take and release, and session.input, keys and type: what a person at a terminal does.
-// Every typing call takes the agent's terminal lock for as long as it types, so the tick types nothing beside it, and passes the gates in
-// order: terminal lock, input holder, and for input the usage wall and an open dialog. keys and type pass neither of the last two, as a
-// person pressing a key has looked at the screen. The one who types counts as typing for the idle hold.
+// input.take and release, and Esc: what a person at a terminal does beside typing (terminal.input).
 
-const (
-	maxText = 8000
-	maxKeys = 64
-)
-
-// keyBytes is what a person's named key is, as the bytes a terminal sends for it; "enter" is the host's own Enter.
-var keyBytes = map[string]string{"esc": term.Escape, "enter": "", "up": "\x1b[A", "down": "\x1b[B", "tab": "\t", "shift-tab": "\x1b[Z", "ctrl-c": "\x03",
-	"0": "0", "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6", "7": "7", "8": "8", "9": "9"}
-
-const keyNames = "esc, enter, up, down, tab, shift-tab, ctrl-c, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9"
-
-// RegisterTyping adds input.take and release, and session.input and keys and the agent.jobs calls when the Env has the terminal
+// RegisterTyping adds input.take and release, and the agent.jobs calls when the Env has the terminal
 // to type at. They stand on their own: the daemon that serves them needs no structured sessions.
 func RegisterTyping(s *rpc.Server, e *Env) {
 	if e.Holds == nil {
@@ -37,8 +21,6 @@ func RegisterTyping(s *rpc.Server, e *Env) {
 	s.Register("input.take", rpc.Method{Session: true, Handler: e.take})
 	s.Register("input.release", rpc.Method{Session: true, Handler: e.release})
 	if e.Term != nil {
-		s.Register("session.input", rpc.Method{Session: true, Handler: e.sessionInput})
-		s.Register("session.keys", rpc.Method{Session: true, Handler: e.sessionKeys})
 		registerJobs(s, e)
 	}
 }
@@ -130,20 +112,6 @@ func (e *Env) release(c *rpc.Conn, params map[string]any) (any, error) {
 	return map[string]any{"accepted": true, "said": agent + ": its input is the daemon's again"}, nil
 }
 
-// text is the text of a call, refused when it holds a control character outside allowed: Esc and the rest are keys.
-func text(params map[string]any, allowed string) (string, error) {
-	t, ok := params["text"].(string)
-	if !ok || t == "" || len([]rune(t)) > maxText {
-		return "", bad("text is 1 to 8000 characters", "text")
-	}
-	for _, r := range t {
-		if !unicode.IsPrint(r) && !strings.ContainsRune(allowed, r) {
-			return "", bad("text holds a control character: those are session.keys", "text")
-		}
-	}
-	return t, nil
-}
-
 // act takes the lock, passes the gates, sends with send(handle), and leaves the marker of a control call.
 func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, send func(handle string) (bool, string)) (any, error) {
 	agent, err := e.agent(params)
@@ -172,7 +140,7 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 			}
 		}
 		if b := e.Term.ScreenBlocker(handle); b != nil {
-			return nil, rpc.Refused(b.Reason()+"; use session.keys or prompt.answer", "screen_blocker", "")
+			return nil, rpc.Refused(b.Reason()+"; answer it first", "screen_blocker", "")
 		}
 	}
 	if ok, why := send(handle); !ok {
@@ -188,58 +156,6 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 		return nil, err
 	}
 	return map[string]any{"accepted": true, "said": agent + ": " + name + " sent"}, nil
-}
-
-func (e *Env) sessionInput(c *rpc.Conn, params map[string]any) (any, error) {
-	t, err := text(params, "\n\t")
-	if err != nil {
-		return nil, err
-	}
-	enter := true
-	if v, present := params["enter"]; present && v != nil {
-		if enter, _ = v.(bool); !isBool(v) {
-			return nil, bad("enter is true or false", "enter")
-		}
-	}
-	return e.act(c, "session.input", params, true, func(handle string) (bool, string) {
-		// a prompt line is for a session, never for a shell
-		if why := e.Term.ShellLeft(handle); why != "" {
-			return false, why + "; nothing typed"
-		}
-		return e.Term.Send(handle, t, enter)
-	})
-}
-
-func isBool(v any) bool { _, ok := v.(bool); return ok }
-
-func (e *Env) sessionKeys(c *rpc.Conn, params map[string]any) (any, error) {
-	list, _ := params["keys"].([]any)
-	keys := make([]string, 0, len(list))
-	for _, k := range list {
-		name, _ := k.(string)
-		if _, known := keyBytes[name]; !known {
-			return nil, bad("keys is 1 to 64 of "+keyNames, "keys")
-		}
-		keys = append(keys, name)
-	}
-	if len(keys) < 1 || len(keys) > maxKeys {
-		return nil, bad("keys is 1 to 64 of "+keyNames, "keys")
-	}
-	return e.act(c, "session.keys", params, false, func(handle string) (bool, string) {
-		for _, k := range keys {
-			var ok bool
-			var out string
-			if k == "enter" {
-				ok, out = e.Term.Send(handle, "", true)
-			} else {
-				ok, out = e.Term.Send(handle, keyBytes[k], false)
-			}
-			if !ok {
-				return false, k + ": " + truncate(out, 200)
-			}
-		}
-		return true, ""
-	})
 }
 
 func truncate(s string, n int) string {

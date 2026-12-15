@@ -21,7 +21,7 @@ test('screen.close is refused while another person holds it; else its watchers a
     client.call('screen.close', { agent: ARCH, source: 'browser', request_id: 'sc-2' }),
     (e: RpcError) => e.code === 'refused' && (e.data as { gate?: string }).gate === 'input_holder',
   );
-  await other.call('screen.give_back', { agent: ARCH, source: 'browser', request_id: 'sc-3' });
+  await other.call('screen.detach', { agent: ARCH, source: 'browser' });
   const r = (await client.call('screen.close', { agent: ARCH, source: 'browser', request_id: 'sc-4' })) as {
     accepted: boolean;
     said: string;

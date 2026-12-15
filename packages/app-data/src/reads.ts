@@ -36,7 +36,6 @@ export const NOT_QUERIES = [
   'node.promote',
   'subscribe',
   'unsubscribe',
-  'events.feed',
   'progress.get',
   // An agent's window capture (hl screen) and the hook's question about shell screenshots: no screen draws them.
   'screen.list',

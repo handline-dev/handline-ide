@@ -88,13 +88,6 @@ export interface ScreenMethods {
 }; result: Accepted & {
     holder: ScreenHolder;
   } };
-  "screen.give_back": { params: {
-  agent: Who;
-  source: ScreenSource;
-  request_id: RequestId;
-}; result: Accepted & {
-    holder: ScreenHolder;
-  } };
   "screen.close": { params: {
   agent: Who;
   source: ScreenSource;
@@ -128,7 +121,6 @@ export const SCREEN_METHODS: { [K in keyof ScreenMethods]: { role: Role; callers
   "screen.attach": { role: "member", callers: null, write: false, since: 1 },
   "screen.detach": { role: "member", callers: null, write: false, since: 1 },
   "screen.take": { role: "member", callers: null, write: true, since: 1 },
-  "screen.give_back": { role: "member", callers: null, write: true, since: 1 },
   "screen.close": { role: "member", callers: null, write: true, since: 1 },
   "screen.input": { role: "member", callers: null, write: true, since: 1 },
   "screen.act": { role: "agent", callers: null, write: false, since: 1 },
@@ -144,9 +136,8 @@ export const SCREEN_APP_CACHE: { [K in "screen.attach" | "screen.detach" | "scre
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const SCREEN_APP_WRITES: { [K in "screen.take" | "screen.give_back" | "screen.close" | "screen.input"]: { kind: WriteKind; label: string } | false } = {
+export const SCREEN_APP_WRITES: { [K in "screen.take" | "screen.close" | "screen.input"]: { kind: WriteKind; label: string } | false } = {
   "screen.take": {"kind": "decided", "label": "take over"},
-  "screen.give_back": {"kind": "decided", "label": "return control"},
   "screen.close": {"kind": "decided", "label": "close"},
   "screen.input": {"kind": "uncached", "label": "key"},
 };

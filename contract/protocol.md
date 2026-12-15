@@ -9,7 +9,7 @@ OpenRPC-shaped. Source of contract/protocol.md and contract/protocol.ts: regener
 - **Reach:** The daemon is reached from this machine, the LAN or Tailscale only: the network listener binds the address the config names (default loopback; a LAN or Tailscale address is opt-in), always speaks an encrypted WebSocket whose certificate fingerprint is in the pairing QR, and has no relay or public endpoint.
 - **Lines:** UTF-8 JSON, terminated by \n, at most 1 MiB. No batches (bad_request). A connection may carry many calls; a one-shot call works.
 - **Ids:** Request id is the client's integer or string; replies may arrive in any order. Notifications (no id) flow from the daemon after subscribe or terminal.attach, interleaved with replies.
-- **Concurrency:** Calls on one connection are served concurrently: a call that waits (inbox.list or inbox.get with wait_s, up to 600 s) does not hold up the calls after it, and replies come in the order they finish, matched by id. Calls on one connection that touch the same thing are not ordered by the connection: a client that needs the order waits for the first reply. Stream notifications are never held behind a waiting call.
+- **Concurrency:** Calls on one connection are served concurrently: a call that waits (inbox.list or request.read with wait_s, up to 600 s) does not hold up the calls after it, and replies come in the order they finish, matched by id. Calls on one connection that touch the same thing are not ordered by the connection: a client that needs the order waits for the first reply. Stream notifications are never held behind a waiting call.
 - **Network:** The network listener is the only way in for a phone, a browser or another machine, and only a paired device may use it. A connection on it is unpaired until its hello carries a valid device `token`. An unpaired connection may call device.redeem and nothing else: every other call, hello and an unknown method name included, is refused before any handler runs with the one reply `{code: -32002, message: "refused", data: {code: "refused", gate: "unpaired", reason: "not paired"}}`, the same words every time: no method list, no state, no version, no hint, nothing that says why. A token that is revoked or was never issued is the same refusal, so a reply does not say which. A daemon that cannot read its devices does not give this refusal, which a client takes as final: it closes the connection, with no reply or after an internal error to the hello, and the client dials again. The Unix socket is not the network: its roles are proven as below. Conformance: the network transport is the WebSocket over TLS the listener speaks, and a client pins the certificate fingerprint from the pairing uri; fixtures with `as: unpaired` or `as: member` over the network are run against it with `--as unpaired=...` and `--as member=...` sockets that are already past TLS and the pinned check (a socket the harness is given, or a connector function); contract/README.md says what that does and does not show.
 - **Params:** By name only.
 - **Request id:** Every write takes request_id. The daemon keeps each successful reply for 24 hours; a retry with the same id and the same params returns it with replayed:true and repeats nothing. The same id with other params is bad_request. Refusals and errors are not stored: a retry is judged again. Exceptions: chat.send to a structured agent returns the receipt as it is now (see x-delivery); doc.push, account.remove, account.login_code, team.seal, attachment.remove, device.pair and device.redeem keep no reply, so a retry is judged again; account.login keeps its reply without device_code.
@@ -20,7 +20,7 @@ The first call is hello. Compatibility: adding a method or field never changes p
 
 ## Roles
 
-Order: anonymous < agent < member < owner. x-role on a method is the lowest role that may call it. Roles are proven, not assumed. owner: the connection said hello with the founder key and it matches (a Unix-socket peer being the same user proves nothing, because agents run as that user). agent: the peer pid verifies against a recorded session. member: a paired device of a person with role member (person.invite, person.join, person.set_role). A paired device acts with its person's role, so the owner's local callers and devices are owner. Anything else is anonymous: on the Unix socket it may call only hello and device.redeem; on the network listener it is unpaired and may call only device.redeem, and person.join through the relay (see Framing, network). A call below its role is refused, gate `role`. session.keys acts at a shell prompt as they do anywhere in the pane: only a paired device can connect to the network listener and an unpaired caller gets no data, so a shell is within what a paired device may reach.
+Order: anonymous < agent < member < owner. x-role on a method is the lowest role that may call it. Roles are proven, not assumed. owner: the connection said hello with the founder key and it matches (a Unix-socket peer being the same user proves nothing, because agents run as that user). agent: the peer pid verifies against a recorded session. member: a paired device of a person with role member (person.invite, person.join, person.set_role). A paired device acts with its person's role, so the owner's local callers and devices are owner. Anything else is anonymous: on the Unix socket it may call only hello and device.redeem; on the network listener it is unpaired and may call only device.redeem, and person.join through the relay (see Framing, network). A call below its role is refused, gate `role`. terminal.input acts at a shell prompt as it does anywhere in the pane: only a paired device can connect to the network listener and an unpaired caller gets no data, so a shell is within what a paired device may reach.
 
 ## Errors
 
@@ -43,7 +43,7 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 | `terminal_lock` | The agent's terminal lock, the one the tick holds. |
 | `input_holder` | Someone else holds the input. A daemon holder is a short hold, not a refusal. terminal.resize: under 80 by 24, whoever asks; with no holder, from a caller that has not attached the terminal. |
 | `wall` | The usage limit (wall_reason): typing would only spend quota. |
-| `screen_blocker` | A dialog is open, so a typed line would answer it. Use keys or prompt.answer. |
+| `screen_blocker` | A dialog is open, so the keys sent would answer it. Use prompt.answer. |
 | `state` | The thing the call acts on is not in a state that allows it, for example interrupt when no turn runs. |
 | `unsupported` | The host or the format cannot do it: a resize on a host that cannot, bytes on a terminal whose host serves only text. The typing and terminal methods for an agent it runs as a structured session. |
 | `not_self` | The agent named is not the caller's own session. |
@@ -71,7 +71,7 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 | `lease_ceiling` | lease.take: no lease came free in 30 minutes for a call held open (a shell with no current task); nothing ran. |
 | `lease_order` | lease.take: no lease is free, and the agent holds a hold, or the calling process runs under a lease of a kind after the asked one in the order port, then the shared runs by name; nothing waits and nothing ran. |
 | `lease_wait` | lease.take: no lease is free, so the agent's current task now waits on a gate task for one and comes back by itself when a lease is reserved for it; hl use exits 75 and nothing ran. |
-| `not_git` | The folder is in no git checkout: a workspace's folder is one. The owner makes it one (folder.init) or chooses another folder. |
+| `not_git` | The folder is in no git checkout: a workspace's folder is one. The owner makes it one (git init) or chooses another folder. |
 | `founder` | A change that widens an agent's power (a setting's `widens` direction), asked by an agent with no comment of the founder's that orders it. |
 
 ## App cache and writes
@@ -88,14 +88,14 @@ Every read has x-app-cache and every write x-app-write; false: the app does not 
 
 One file per group, generated from `spec/<group>.json`; field types are in `protocol.ts`.
 
-- [core](gen/core.md): 36 methods
-- [accounts](gen/accounts.md): 16 methods
-- [agents](gen/agents.md): 45 methods
-- [chat](gen/chat.md): 22 methods
+- [core](gen/core.md): 35 methods
+- [accounts](gen/accounts.md): 14 methods
+- [agents](gen/agents.md): 41 methods
+- [chat](gen/chat.md): 21 methods
 - [devices](gen/devices.md): 27 methods
 - [office](gen/office.md): 6 methods
-- [repos](gen/repos.md): 18 methods
-- [screen](gen/screen.md): 8 methods
+- [repos](gen/repos.md): 17 methods
+- [screen](gen/screen.md): 7 methods
 - [tasks](gen/tasks.md): 39 methods
 - [team](gen/team.md): 25 methods
 - [terminal](gen/terminal.md): 9 methods
@@ -145,8 +145,6 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl detach` | `session.adopt` |
 | `hl close` | `session.stop` |
 | `hl restart` | `session.restart` |
-| `hl resume` | `session.wake` |
-| `hl wake` | `session.wake` |
 | `hl propose add|retire|rename|team|context` | `proposal.propose` |
 | `hl propose diff` | `proposal.propose` |
 | `hl propose run` | `proposal.propose` |
@@ -157,7 +155,6 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl propose list` | `proposal.list` |
 | `hl team` | `team.get` |
 | `hl ps` | `agents.list` |
-| `hl events` | `events.feed` |
 | `hl account list` | `accounts.list` |
 | `hl task request` | `task.request` |
 | `hl screen` | `screen.shot` |
@@ -184,7 +181,6 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 | `nodes` | `nodes.changed` ({}) | `node.status` |
 | `inbox` | `inbox.added` (InboxItem), `inbox.changed` (InboxItem) | `inbox.list` |
 | `tasks` | `task.changed` (Task), `attachment.removed` (AttachmentRemoved) | `tasks.list` |
-| `notifications` | `stall` ({agent, title?, text?, agent_name?}) | `events.feed` |
 | `chat` | `chat.message` (ChatMessage), `chat.message_removed` ({id}), `chat.transcript` (TranscriptItem), `chat.working` (Working), `attachment.removed` (AttachmentRemoved) | `chat.transcript` |
 | `operations` | `operation.progress` (Operation) | `operation.get` |
 | `devices` | `device.paired` (Device), `device.changed` (Device), `device.revoked` ({device}) | `devices.list` |
@@ -254,7 +250,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 | `owner` | Waits on its owner, busy with something text names. |
 | `clock` | Waits for a time: until says when. |
 | `move` | An account move is settling. |
-| `load` | The agent's machine is at its CPU limit (the machine's cpu_limit_pct) while an agent on it is mid-turn: the daemon opens no new session for the agent until it is under, by itself; text names the machine. A turn delivered to a session already open is not held. agent.force_start lets it past for its next start. A message the person sends (the founder's or a paired device's) is never held by it: its agent wakes at once, and load_limit_passed is recorded in agent.timeline within 10 s of the send. A message held by the load is not a stuck delivery: no heal step or stuck card is made for it. |
+| `load` | The agent's machine is at its CPU limit (the machine's cpu_limit_pct) while an agent on it is mid-turn: the daemon opens no new session for the agent until it is under, by itself; text names the machine. A turn delivered to a session already open is not held. agent.force_start lets it past for its next start. A message the person sends (the founder's or a paired device's) is never held by it: its agent wakes at once, and load_limit_passed is recorded as an event of the agent within 10 s of the send. A message held by the load is not a stuck delivery: no heal step or stuck card is made for it. |
 | `paused` | Paused (daemon.pause): the daemon starts none of an agent's work and none of its own; a turn already running goes to its end. A turn a person starts (a message a person sends, a person's own start or wake) and a restart are never held. A message an agent or the daemon sends waits too, unless its agent is mid-turn. Clocks keep running: a task's timeout and a gate's watch go on while paused, and only the turns they would start wait. It goes on at daemon.resume, or by itself at the pause's until; until is that time, null when there is none. agent.force_start does not pass it. A task is held the same way, mid-turn too, unless the founder sent it. When the pause is what keeps queued tasks from their agent, the agent's status is waiting, reason paused, with those tasks in tasks, oldest first, whether its session is up or not: task.send_now lets one of them go while the pause stays, daemon.resume lets everything go. |
 | `wall` | The account it would run on is at a usage limit; until is when the window rolls over, null when not known. |
 | `full` | Nothing may start where it would run: its workspace has its agent_cap mid-turn, or its account is paused; it starts when a turn there ends or the account is resumed. |
@@ -277,7 +273,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 - `doc_closed`: The doc was let go for every connection, when the daemon found it so before a write or while watching the file: gone, the file was deleted or moved away; unreadable, it is no longer UTF-8 text of at most 1 MiB. Open it again to see what is there. Params: `{   agent: string;   path: string;   doc: string;   reason: "gone" | "unreadable"; }`
 - `screen_frame`: A screen.attach's new frame, as ScreenFrame, numbered one past the last. Params: `{   agent: string;   source: ScreenSource;   seq: number;   data: string;   width: number;   height: number; }`
 - `screen_action`: What the agent does on a watched source (act: screen.act's kind, the acting ones), with its target's box when it has one, so a watcher can show it. Never what it types. Params: `{   agent: string;   source: ScreenSource;   act: string;   box: ScreenBox | null;   at: Timestamp; }`
-- `screen_holder`: Who drives a watched source changed (screen.take, give_back, or its holder stopped watching). Params: `{   agent: string;   source: ScreenSource;   holder: ScreenHolder; }`
+- `screen_holder`: Who drives a watched source changed (screen.take, or its holder stopped watching). Params: `{   agent: string;   source: ScreenSource;   holder: ScreenHolder; }`
 - `screen_ended`: The source went away (the agent closed its browser): the attach is over. Params: `{   agent: string;   source: ScreenSource; }`
 - `webtab_open`: To the connection that serves web tabs (webtab.serve): open a web tab for agent beside its chat, its page blank and in the session url loads in (a loopback one in that of the agent's machine), and tell it with webtab.set carrying open. The agent goes to url itself. Params: `{   open: string;   agent: string;   url: string;   /** The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master. */   node?: string; }`
 - `webtab_go`: To the app that told the tab: the agent using it goes to url next. Where url loads in another session than the page's (a loopback one in that of the agent's machine, any other in the app's own), make the tab's page anew there, blank; else leave it. Either way tell the tab with webtab.set carrying open, and no webtab.drop between. The agent goes to url itself. Params: `{   open: string;   tab: string;   url: string;   /** The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master. */   node?: string; }`
@@ -312,7 +308,7 @@ Format `text` sends plain text rows (frame notices). Format `styled` sends the s
 - **Spans.** A run is `[from, to)` over the row's characters counted in Unicode code points of `text` (not UTF-16 units, not bytes; a client in JavaScript converts with `Array.from`), and may extend past the end of `text` for blank cells that have a background: past the end, each blank cell counts as one, so `to` is at most len(`text`) + (`cols` minus the display width of `text`), where a wide character (CJK) is one code point and two cells. A run boundary never falls inside a cell: a base character stays with its combining code points, and a wide character is one unit. Runs are sorted, never overlap, are never empty and are sent only for cells whose style is not the default; a cell no run covers is drawn default. Two neighbouring cells with the same style are one run. Style is `SpanStyle`: `fg`, `bg` (a palette index 0-255 or `#rrggbb`) and the flags `bold`, `dim`, `italic`, `underline`, `inverse`, `strike`, each left out when off. Palette indexes 0-15 are the client's theme colours, so a dark and a light client each draw them in their own tokens; the daemon does not resolve a colour it was given as an index.
 - **Cursor.** A frame's `cursor` (text and styled attaches; a bytes attach's is in cells) is `{x, y}` or null: null when the cursor is hidden or above the frame. `x` counts code points of the row's `text`, as spans do (a host that reads cells converts; a wide character is one), and may run past the end of `text` when the cursor sits in blank cells, each counting one. `y` is a row of the frame's `lines`, from 0, and may be len(lines) or more when the cursor is on a blank row the frame drops. A frame may carry `changed: []` for a cursor move alone.
 - **Size.** A row's spans are what its colours need and no more; `terminal.history` pages and the 1 MiB trim of a text page apply to the JSON as sent, spans included, and `more` says when it was trimmed. A frame for a screen of a few hundred runs is a few KiB; the slow-client rule of text is unchanged (`full: true`).
-- **Input.** `styled` is read-only like text: keys go by `terminal.input` where the host supports bytes in, and by `session.keys` as before.
+- **Input.** `styled` is read-only like text: keys go by `terminal.input` where the host supports bytes in.
 - **Not in it.** No hyperlink, image, blink or font-weight beyond bold, no wide-character marker beyond what `text` has, no mouse or screen-mode state: a client that needs the real terminal asks for `bytes`.
 
 ## Delivery to a structured agent
@@ -333,5 +329,5 @@ Format `text` sends plain text rows (frame notices). Format `styled` sends the s
 - **What.** How the apps drive and watch an agent that AgentView.structured marks. It has no terminal: everything below is a chat, session or prompt call.
 - **Watch.** chat.transcript and chat.messages draw the conversation and each message's receipt. Both stay readable while its session is closed.
 - **Detail.** agent.get: terminal null, session_open true while its session is live, input_holders [].
-- **Controls.** session.start, wake, restart, park, stop (exit and close are the same; kill is for a person) and interrupt (refused, gate state, when no turn runs); prompt.answer takes allow or deny (or always, where offered); chat.send, chat.send_now and chat.cancel as in Delivery.
-- **Never.** A client does not send session.input, session.keys, input.take, input.release or terminal.attach for a structured agent, and shows no terminal tab, holder, key strip or Take control. The Go daemon does not serve the first four at all; a daemon that does refuses a structured agent (gate unsupported). terminal.attach with agent is not_found (terminal): it has no terminal.
+- **Controls.** session.start, restart, park, stop (exit and close are the same; kill is for a person) and interrupt (refused, gate state, when no turn runs); prompt.answer takes allow or deny (or always, where offered); chat.send, chat.send_now and chat.cancel as in Delivery.
+- **Never.** A client does not send input.take, input.release or terminal.attach for a structured agent, and shows no terminal tab, holder, key strip or Take control. terminal.attach with agent is not_found (terminal): it has no terminal.

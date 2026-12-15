@@ -10,7 +10,6 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/usagepoll"
 	"github.com/handline/handline/go/accounts/weblogin"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
@@ -18,8 +17,8 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// An account's alias, usage recovery, month cycle, plan fee and pause (AccountWrite, for setting.set at the account scope); account.wake
-// ends its stall. account.add and account.remove are in accountadmin.go.
+// An account's alias, usage recovery, month cycle, plan fee and pause (AccountWrite, for setting.set at the account scope).
+// account.add and account.remove are in accountadmin.go.
 
 const labelMax = settingsreg.LabelMax
 
@@ -181,33 +180,6 @@ func (ch accountChange) apply(cfg *accountRow, acct string) ([]string, error) {
 	return said, nil
 }
 
-// accountWake is account.wake: a STALLED account's stall ends, and what models it refused for want of usage credits is forgotten, so
-// agents may be placed on it again and the agents stalled with it are released (compose liftLogin), as session.wake clears a stalled
-// agent. One with neither is refused.
-func (e *Env) accountWake(c *rpc.Conn, p map[string]any) (any, error) {
-	acct, err := e.accountNamed(p)
-	if err != nil {
-		return nil, err
-	}
-	accounts := team.Accounts{Home: e.Home}
-	refusals, err := db.HasRefusals(e.DB, acct)
-	if err != nil {
-		return nil, refused(err.Error(), "")
-	}
-	if accounts.Stalled(acct) == nil && !refusals {
-		return nil, refused(acct+": not STALLED", "state")
-	}
-	accounts.ClearStall(acct)
-	if err := db.ClearRefusals(e.DB, acct, ""); err != nil {
-		return nil, refused(err.Error(), "")
-	}
-	// The failures before it say nothing of the account now (handoff.LastFailure).
-	if _, err := db.AddEventFor(e.DB, c.Caller.Actor(), acct, "account_woken", db.KV{K: "account", V: acct}); err != nil {
-		return nil, refused(err.Error(), "")
-	}
-	return wrote(c, acct+": STALLED -> usable", nil)
-}
-
 // account.read_usage asks the poller to read the account at its next tick (usagepoll.AskRead), so the one read per tick holds.
 func (e *Env) accountReadUsage(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
@@ -218,7 +190,7 @@ func (e *Env) accountReadUsage(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, refused(acct+": its vendor has no limits to read", "state")
 	}
 	if !(team.Accounts{Home: e.Home}).LoggedIn(acct) {
-		return nil, refused(acct+": not logged in, or STALLED (account.wake)", "state")
+		return nil, refused(acct+": not logged in, or STALLED", "state")
 	}
 	if err := usagepoll.AskRead(e.DB, acct, time.Now().Unix()); err != nil {
 		return nil, refused(err.Error(), "")
