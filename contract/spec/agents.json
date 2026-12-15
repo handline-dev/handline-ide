@@ -819,47 +819,6 @@
      }
     ]
    },
-   "TimelineEntry": {
-    "type": "object",
-    "properties": {
-     "id": {
-      "type": "integer"
-     },
-     "at": {
-      "$ref": "#/components/schemas/Timestamp"
-     },
-     "kind": {
-      "type": "string",
-      "description": "The recorded event kind; open set. state, task_delivered, handoff, key, input, interrupt, start and stop are expected once those are recorded."
-     },
-     "actor": {
-      "oneOf": [
-       {
-        "$ref": "#/components/schemas/Actor"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "text": {
-      "type": "string",
-      "description": "One line to show; falls back to the kind."
-     },
-     "data": {
-      "type": "object",
-      "additionalProperties": true,
-      "description": "The event's whole payload."
-     }
-    },
-    "required": [
-     "id",
-     "at",
-     "kind",
-     "actor",
-     "text"
-    ]
-   },
    "AgentOptions": {
     "type": "object",
     "properties": {
@@ -1953,77 +1912,6 @@
    ]
   },
   {
-   "name": "agent.timeline",
-   "summary": "The agent's recorded events, newest first.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "before",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "description": "Return rows older than this id."
-     }
-    },
-    {
-     "name": "limit",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "description": "Default 50, at most 200."
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "allOf": [
-      {
-       "type": "object",
-       "properties": {
-        "items": {
-         "type": "array",
-         "items": {
-          "$ref": "#/components/schemas/TimelineEntry"
-         }
-        },
-        "more": {
-         "type": "boolean"
-        }
-       },
-       "required": [
-        "items",
-        "more"
-       ]
-      },
-      {
-       "$ref": "#/components/schemas/ReadCursor"
-      }
-     ]
-    }
-   },
-   "x-role": "member",
-   "x-write": false,
-   "x-app-cache": {
-    "resource": "timeline",
-    "feed": "agents"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ],
-   "description": "Today this is the agent's generic recorded events (the daemon's events table, rows of that agent): id is the event's id and `before` an event id; kind is the recorded kind; actor is the payload's `actor` when it is an object, else null; text is the payload's `text`, else `detail`, else `method`, else the kind; data is the whole payload ({} when it has none). State changes, deliveries and key presses appear only once they are recorded as events, which a later task does; clients must not expect them, and must treat kind as an open set."
-  },
-  {
    "name": "agent.options",
    "summary": "What the new-agent form and a model menu offer. tool_models is each tool's models, as each tool's own CLI lists them in the config dir of an account of it (Claude Code's model catalog, Codex's models_cache.json, its hidden models left out); Claude Code with no account holding its list is its model families. With `agent`, tools is the tools that agent may move to: each with an account it may run on (logged in, added by its owner, allowed by its workspace, not paused), its own first. A menu offers another tool's models only when the tool is in tools; picking one is setting.set model, which moves the agent to that tool.",
    "paramStructure": "by-name",
@@ -2289,7 +2177,7 @@
   },
   {
    "name": "agent.force_start",
-   "summary": "Let work that its machine's CPU limit or an account's pace holds for an agent (status reason load or pace) go past them once, and agent.timeline records it (load_limit_passed, or pace_passed). The call answers once the start has begun at the next tick (a launch or a wake), or is refused with why it failed; other calls on the connection are answered meanwhile. Past 10 minutes what let it past is taken back, nothing is started and the call is refused (gate state). Refused (gate state) when neither holds anything of the agent's.",
+   "summary": "Let work that its machine's CPU limit or an account's pace holds for an agent (status reason load or pace) go past them once, and an event of the agent records it (load_limit_passed, or pace_passed). The call answers once the start has begun at the next tick (a launch or a wake), or is refused with why it failed; other calls on the connection are answered meanwhile. Past 10 minutes what let it past is taken back, nothing is started and the call is refused (gate state). Refused (gate state) when neither holds anything of the agent's.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2630,49 +2518,6 @@
    ]
   },
   {
-   "name": "session.wake",
-   "summary": "Resume a closed session. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "agent",
-   "x-write": true,
-   "x-app-write": false,
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ],
-   "x-gates": [
-    "terminal_lock",
-    "state"
-   ]
-  },
-  {
    "name": "session.stop",
    "summary": "exit asks Claude to quit; close ends the session and keeps the terminal; kill ends the process. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "description": "An agent may call it for mode exit and close; mode kill is refused to the agent role (`refused`, gate `role`) before the agent is looked up, because it ends another session mid-turn with no handoff record. Kill is for a person. For a structured agent exit and close are the same: the daemon ends the CLI's input and waits for it to exit, and kill ends its process group. Close mid-turn is refused (gate state): interrupt first.",
@@ -2893,135 +2738,6 @@
    ]
   },
   {
-   "name": "session.input",
-   "summary": "Type text at the prompt; Enter optional. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "text",
-     "required": true,
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "enter",
-     "required": false,
-     "schema": {
-      "type": "boolean",
-      "description": "Default true."
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "member",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "uncached",
-    "label": "type"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ],
-   "x-gates": [
-    "role",
-    "terminal_lock",
-    "input_holder",
-    "wall",
-    "screen_blocker",
-    "unsupported"
-   ],
-   "description": "Refused at a shell prompt (gate state, reason 'nothing sent - a shell prompt is showing'): the daemon types nothing when the pane shows a shell, since a line there would run as a command. session.keys is not checked this way. Refused with gate screen_blocker while the screen shows a dialog or one the daemon does not recognise, which includes the moments right after a wake, before the screen has been read: nothing is typed; session.keys and terminal.input are the way through (they pass an open dialog), or call again once the screen reads. Each call is recorded as an event of the agent (kind type, key or input) whose actor is the caller: for a paired device, kind device with its id. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript."
-  },
-  {
-   "name": "session.keys",
-   "summary": "Named keys for menus and dialogs. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "keys",
-     "required": true,
-     "schema": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      },
-      "description": "esc, enter, up, down, tab, shift-tab, ctrl-c, 0-9."
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "member",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "uncached",
-    "label": "key"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "x-gates": [
-    "role",
-    "terminal_lock",
-    "input_holder",
-    "unsupported"
-   ],
-   "description": "Each call is recorded as an event of the agent (kind type, key or input) whose actor is the caller: for a paired device, kind device with its id. A daemon that runs structured agents need not serve this method (the Go daemon does not: it is absent from hello, so a client never calls it for one). One that serves it refuses an agent run as a structured session, gate unsupported: it has no terminal to type at, so a client sends chat.send and watches the transcript."
-  },
-  {
    "name": "agent.jobs",
    "summary": "The work behind the agent's prompt that its view lists, with a shell's last output lines. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
@@ -3131,7 +2847,7 @@
     "terminal_lock",
     "input_holder"
    ],
-   "description": "Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.input."
+   "description": "Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.interrupt."
   },
   {
    "name": "agent.jobs.stop",
@@ -3185,7 +2901,7 @@
     "terminal_lock",
     "input_holder"
    ],
-   "description": "Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.input."
+   "description": "Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.interrupt."
   },
   {
    "name": "agent.open_terminal",

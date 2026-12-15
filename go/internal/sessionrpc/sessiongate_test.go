@@ -23,7 +23,6 @@ func TestAMemberRunsOnlyTheirOwnSeatsSession(t *testing.T) {
 		params map[string]any
 	}{
 		{"session.start", map[string]any{}},
-		{"session.wake", map[string]any{}},
 		{"session.restart", map[string]any{}},
 		{"session.compact", map[string]any{}},
 		{"session.park", map[string]any{}},

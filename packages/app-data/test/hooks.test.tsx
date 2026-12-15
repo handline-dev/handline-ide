@@ -71,7 +71,7 @@ describe('a read', () => {
     const p = probe(() => ({ agents: useAgents(), tasks: useTasks() }));
     await mount(store, p.node);
     await until(() => p.get().agents.data && p.get().tasks.data, 'both reads');
-    const reads = () => spy.mock.calls.filter((c) => !['hello', 'subscribe', 'events.feed'].includes(c[0])).length;
+    const reads = () => spy.mock.calls.filter((c) => !['hello', 'subscribe'].includes(c[0])).length;
     const before = reads();
     net.down = true;
     daemon.dropConnections();
@@ -80,7 +80,7 @@ describe('a read', () => {
     net.down = false;
     await until(() => store.conn === 'open', 'the connection back');
     await until(() => reads() - before === 2, 'both screens read again');
-    await client.call('events.feed', {});
+    await sleep(50);
     expect(reads() - before).toBe(2);
     expect(applied).not.toHaveBeenCalled();
   });

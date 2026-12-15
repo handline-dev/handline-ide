@@ -7,7 +7,6 @@
   "accounts/usage/load.go": {"reads": 1, "writes": 0},
   "accounts/usage/measure.go": {"reads": 2, "writes": 0},
   "accounts/usage/outlook.go": {"reads": 1, "writes": 0},
-  "accounts/usage/retro.go": {"reads": 1, "writes": 0},
   "accounts/usage/rows.go": {"reads": 1, "writes": 2},
   "accounts/usage/samplecache.go": {"reads": 3, "writes": 0},
   "accounts/usage/subagent.go": {"reads": 1, "writes": 0},

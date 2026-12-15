@@ -622,11 +622,6 @@ export interface ChatMethods {
       line: string;
     }[];
   } };
-  "inbox.get": { params: {
-  id: RequestName;
-  /** Hold the call up to this many seconds until the request settles. Default 0, at most 600. */
-  wait_s?: number;
-}; result: InboxItem & ReadCursor };
   "request.read": { params: {
   id: RequestName;
   /** Hold the call up to this many seconds while the request is queued. Default 0, at most 600. */
@@ -705,7 +700,6 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
   "attachment.remove": { role: "owner", callers: null, write: true, since: 1 },
   "inbox.list": { role: "agent", callers: null, write: false, since: 1 },
   "inbox.queue": { role: "agent", callers: null, write: false, since: 1 },
-  "inbox.get": { role: "agent", callers: null, write: false, since: 1 },
   "request.read": { role: "agent", callers: null, write: false, since: 1 },
   "request.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "inbox.mark_read": { role: "agent", callers: null, write: true, since: 1 },
@@ -713,7 +707,7 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.page" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "attachment.files" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.page" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "attachment.files" | "inbox.list" | "inbox.queue" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "chat.messages": {"resource": "chat-messages", "feed": "chat"},
   "chat.transcript": {"resource": "chat-transcript", "id": "agent", "feed": "chat"},
   "chat.page": {"resource": "chat-page", "id": "agent", "feed": "chat"},
@@ -724,7 +718,6 @@ export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat
   "attachment.files": {"resource": "attachment-files", "id": "id", "feed": null},
   "inbox.list": {"resource": "inbox", "feed": "inbox"},
   "inbox.queue": false,
-  "inbox.get": {"resource": "inbox-item", "id": "id", "feed": "inbox"},
   "request.read": false,
 };
 

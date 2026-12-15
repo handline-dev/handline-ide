@@ -95,7 +95,7 @@ func parity(t *testing.T, detector func(*sql.DB) Detector, setup, change func(ru
 	if err := det.Scan(d, emit); err != nil {
 		t.Fatal(err)
 	}
-	goRows, err = log.Since(0, []string{"agents", "tasks", "notifications", "inbox", "proposals", "chat"}, "", 100)
+	goRows, err = log.Since(0, []string{"agents", "tasks", "inbox", "proposals", "chat"}, "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}

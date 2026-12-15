@@ -9,7 +9,6 @@ import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChange
 import { Failure, badRequest } from '#src/errors.ts';
 import { moveSideIn, reachIn } from '#src/reach.ts';
 import { deviceCall } from '#src/devicecalls.ts';
-import { retroOf } from '#src/retro.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
@@ -20,7 +19,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename)|daemon\.(pause|resume)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -209,8 +208,6 @@ export class FakeAdmin {
     switch (method) {
       case 'stats.get':
         return statsOf(this.now(), p.window === '7d' ? '7d' : '24h');
-      case 'stats.retro':
-        return retroOf(Number(p.task));
       case 'connection.addresses':
         return this.addresses();
       case 'settings.get':
@@ -247,33 +244,6 @@ export class FakeAdmin {
         this.runs = this.runs.filter((r) => !(r.name === p.name && r.scope === scope));
         return accepted('Removed.');
       }
-      case 'events.feed':
-        return {
-          events: [
-            {
-              cursor: 2,
-              topic: 'tasks',
-              type: 'task.changed',
-              at: this.now(),
-              actor: null,
-              agent: AGENTS[1],
-              title: 'Task T7 done',
-              target: null,
-            },
-            {
-              cursor: 1,
-              topic: 'agents',
-              type: 'agent.state',
-              at: this.now(),
-              actor: null,
-              agent: AGENTS[0],
-              title: 'Started',
-              target: null,
-            },
-          ],
-          cursor: 2,
-          gap: false,
-        };
       case 'devices.list':
         return { devices: [masterDevice(this.now()), ...this.devices] };
       case 'answer.add':

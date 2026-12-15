@@ -71,7 +71,7 @@ func TestAHoldOfTheOwnBrowserOutlivesATabLetGoOf(t *testing.T) {
 	if why := read(); !strings.Contains(why, "has the page") {
 		t.Fatalf("letting go of the tab ended the hold of the own browser: %q", why)
 	}
-	result(t, p.call("screen.give_back", on+`,"request_id":"g"`))
+	result(t, p.call("screen.detach", on))
 	if why := read(); why != "" {
 		t.Fatalf("given back: %q", why)
 	}

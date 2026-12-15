@@ -1,5 +1,5 @@
-// Package sessionrpc is the methods that drive an agent's session: session.start, wake, stop, restart, park and interrupt (Esc on the
-// pane), and session.input, keys and the input holder (typing.go) for a terminal agent. Each is validation, the verb's own state checks
+// Package sessionrpc is the methods that drive an agent's session: session.start, stop, restart, park and interrupt (Esc on the
+// pane), and the input holder (typing.go) for a terminal agent. Each is validation, the verb's own state checks
 // and the request_id effect over the lifecycle's Controls: a success is recorded the moment the action returns, so a retry replays it. A
 // refusal names its gate: terminal_lock while the tick holds the agent's lock, state for any other reason. A method whose port is nil is
 // not registered, so hello never lists what cannot be served.
@@ -71,7 +71,7 @@ type Env struct {
 	Marker func(agent, kind string, actor map[string]any, text string)
 	Now    func() time.Time
 	// Typing at a terminal: who holds each terminal's input, the host to type at, and why the usage wall stands in the way ("" for none).
-	// Without Holds none of input.take, release, session.input, keys and type is served; without Term the three session ones are not.
+	// Without Holds neither input.take nor input.release is served.
 	Holds *inputhold.Store
 	Term  *term.Term
 	// State is the one reading of what the agent's session is doing (compose's agentState); nil reads every session as busy.
@@ -116,7 +116,6 @@ type Env struct {
 func Register(s *rpc.Server, e *Env) {
 	if e.Controls != nil {
 		s.Register("session.start", rpc.Method{Session: true, Waits: true, Handler: e.start})
-		s.Register("session.wake", rpc.Method{Session: true, Waits: true, Handler: e.wake})
 		s.Register("session.restart", rpc.Method{Session: true, Waits: true, Handler: e.restart})
 		s.Register("session.compact", rpc.Method{Session: true, Waits: true, Handler: e.compact})
 		s.Register("session.park", rpc.Method{Session: true, Handler: e.verb("session.park", e.Controls.Park)})
@@ -266,27 +265,6 @@ func (e *Env) start(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	return e.run(c, "session.start", params, func(call Call, agent string) (map[string]any, error) {
 		return done(e.Controls.Start(call, agent, repo, base))
-	})
-}
-
-func (e *Env) wake(c *rpc.Conn, params map[string]any) (any, error) {
-	return e.run(c, "session.wake", params, func(call Call, agent string) (map[string]any, error) {
-		row, err := db.GetAgentState(e.DB, agent)
-		if err != nil {
-			return nil, err
-		}
-		if row != nil && row.State == states.Stalled { // a wake of a stalled agent clears the stall, as the verb does
-			cleared, said, err := e.Unstall(agent)
-			return done(err == nil && cleared, said, err)
-		}
-		ok, why, err := e.Controls.Wake(call, agent)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			return done(true, agent+": "+why, nil)
-		}
-		return done(false, agent+": not woken - "+why, nil)
 	})
 }
 

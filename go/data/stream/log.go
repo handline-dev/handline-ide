@@ -165,16 +165,6 @@ func (l *Log) Since(cursor int64, topics []string, agent string, limit int) ([]*
 	return l.events(q+" ORDER BY id LIMIT ?", append(args, limit)...)
 }
 
-// Latest is the newest limit events of the topics, oldest first.
-func (l *Log) Latest(topics []string, limit int) ([]*Event, error) {
-	args := make([]any, 0, len(topics)+1)
-	for _, t := range topics {
-		args = append(args, t)
-	}
-	return l.events("SELECT * FROM (SELECT "+cols+" FROM stream_log WHERE topic IN ("+marks(len(topics))+") ORDER BY id DESC LIMIT ?) ORDER BY id",
-		append(args, limit)...)
-}
-
 // Prune drops what is past retention and remembers how far, so a client resuming from before it is told.
 func (l *Log) Prune() error {
 	var old, over int64

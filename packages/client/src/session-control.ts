@@ -19,20 +19,9 @@ export abstract class SessionControl {
   stopSession(agent: string, mode: 'exit' | 'close' | 'kill') {
     return this.call('session.stop', { agent, mode });
   }
-  /** `enter: false` types without pressing Enter; Enter is its own keystroke. */
-  sendInput(agent: string, text: string, enter = true) {
-    return this.call('session.input', { agent, text, enter });
-  }
-  /** True when the daemon serves the bytes format: typing then goes through `terminal.input`, which `screen_blocker` does not refuse. */
-  get typesBytes(): boolean {
-    return !!this.hello?.capabilities.terminal_format?.includes('bytes');
-  }
   /** The `terminal.input` params for typed text; Enter is a carriage return. */
   typedBytes(terminal: string, text: string, { enter }: { enter: boolean }) {
     return { terminal, data: toBase64(new TextEncoder().encode(enter ? `${text}\r` : text)) };
-  }
-  sendKeys(agent: string, ...keys: string[]) {
-    return this.call('session.keys', { agent, keys });
   }
   interrupt(agent: string) {
     return this.call('session.interrupt', { agent });

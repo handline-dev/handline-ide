@@ -2,7 +2,6 @@
 // the connections and the event log; this class reaches them through `Host`.
 import type { Actor, Caller, Notifications, Prompt, Timestamp, Topic } from '@handline/contract';
 import { FakeProposals } from '#src/proposals.ts';
-import { Timeline } from '#src/timeline.ts';
 import { BANNER, PROMPT_LINES } from '#src/fixtures.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { outputFor, snapshotOf } from '#src/bytes.ts';
@@ -32,7 +31,6 @@ const answerLabel = (prompt: Prompt, key: string | null): string => {
 };
 
 export class ScriptCore {
-  readonly timeline = new Timeline();
   /** The shells shell.open started and shell.close has not ended, by handle. */
   readonly shells = new Map<string, Session>();
   shellCount = 0;
@@ -108,10 +106,6 @@ export class ScriptCore {
   /** Tells the terminal's watchers who holds the input now; the holder notice is the truth a pane follows. */
   holderChanged(s: Session): void {
     this.pushTerminal(s, 'holder', (seq) => ({ terminal: tid(s), seq, holders: [s.holder] }));
-  }
-  control({ s, actor, kind, text }: { s: Session; actor: Actor; kind: string; text: string }) {
-    const entry = this.timeline.record(s.fx.name, { at: this.host.iso(), kind, actor, text });
-    this.host.emit('agents', 'agent.control', { agent: s.fx.name, actor, data: { ...entry } });
   }
 
   write(s: Session, line: string) {

@@ -1,5 +1,5 @@
 // Package screenpipe is the screen pipeline: a source an agent has open on its machine (its browser first) sends frames to every client
-// that watches it and takes a person's input back, from the one who took it (screen.attach, input, take, give_back, detach). The
+// that watches it and takes a person's input back, from the one who took it (screen.attach, input, take, detach). The
 // agent's own use of the source (screen.act) is refused while a person holds it, and shown to watchers as it happens.
 package screenpipe
 

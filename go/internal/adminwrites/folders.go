@@ -3,46 +3,21 @@ package adminwrites
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
-	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// folder.init and folder.clone: the two ways the first-run folder pick turns a folder that is not a repository into one. Both wait for git
-// (Waits), and the caller hanging up stops it.
+// folder.clone waits for git (Waits), and the caller hanging up stops it.
 
 // optionalText marks a param that may be left out.
 const optionalText = false
-
-func (e *Env) folderInit(c *rpc.Conn, p map[string]any) (any, error) {
-	path, _ := p["path"].(string)
-	if fi, err := os.Stat(path); !filepath.IsAbs(path) || err != nil || !fi.IsDir() {
-		nf := rpc.NotFoundError(path + " is not a folder")
-		nf.Data = map[string]any{"what": "path", "path": path}
-		return nil, nf
-	}
-	path = filepath.Clean(path)
-	if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
-		return nil, refused(path+" is already a git repository", "state")
-	}
-	if r := gitrun.Run(path, "rev-parse", "--show-toplevel"); r.RC == 0 {
-		return nil, refused(fmt.Sprintf("%s is inside the git repository %s", path, strings.TrimSpace(r.Stdout)), "state")
-	}
-	branch, why := Init(c, path)
-	if why != "" {
-		return nil, refused(path+": "+why, "state")
-	}
-	return wrote(c, fmt.Sprintf("%s is a git repository on %s with a first commit", path, branch), map[string]any{"path": path})
-}
 
 // Init is projectdir.Init until the caller hangs up.
 func Init(c *rpc.Conn, path string) (branch, why string) {

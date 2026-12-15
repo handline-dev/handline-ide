@@ -113,7 +113,7 @@ function fieldOrConfig({ d, c, method, p, ok }: Call): { value: unknown } | null
   if (s && isAgentField(key)) {
     const tools = toolsOf(d.accounts.list().accounts, s.settings.vendor ?? 'claude');
     const keeper = d.sessions.get(keeperOf(d.sessions, s.fx.name, key)) ?? s;
-    setAgentField({ s, keeper, caller: c.caller, actor: d.actor(c), script: d.script, key, value, tools });
+    setAgentField({ s, keeper, caller: c.caller, key, value, tools });
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
     if (p.reset !== true) checkConfig(key, value);

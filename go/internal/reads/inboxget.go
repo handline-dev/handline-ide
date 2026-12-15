@@ -14,16 +14,6 @@ import (
 	"github.com/handline/handline/go/taskboard/requestref"
 )
 
-// inboxGet is inbox.get: one request read whole, seen from the caller, held up to wait_s until it settles (landed, or a state
-// that never reached its target).
-func (e *Env) inboxGet(c *rpc.Conn, params map[string]any) (any, error) {
-	r, viewer, err := e.settledRequest(c, params)
-	if err != nil {
-		return nil, err
-	}
-	return e.itemOf(r, viewer)
-}
-
 func (e *Env) mayRead(viewer string, r row) bool {
 	return requestref.MayRead(e.DB, viewer, r.i("id"), r.str("requester"), r.str("target"))
 }
@@ -134,17 +124,4 @@ func parentLine(body string) string {
 		return strings.TrimRightFunc(string(first[:states.AskedShown]), unicode.IsSpace) + "…"
 	}
 	return string(first)
-}
-
-// itemOf is the request as inbox.list gives it, the other end named for the viewer.
-func (e *Env) itemOf(r row, viewer string) (any, error) {
-	other := r.str("target")
-	if r.str("target") == viewer {
-		other = r.str("requester")
-	}
-	kind := r.str("kind")
-	if kind == "" {
-		kind = "ask"
-	}
-	return e.item(r.i("id"), r.str("ref"), kind, other, r.str("body"), r.i("ts"), r.set("read_at") || r.str("state") != "queued")
 }
