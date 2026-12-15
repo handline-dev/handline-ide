@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The release notes a Mac release publishes beside its yml (release-notes.json), which the app reads to say what an update changes.
+"""The release notes a Mac release publishes beside its yml (release-notes.json), which the release's text is made from and older installed apps read.
 
   tools/release_notes.py VERSION OLD_FILE RANGE > release-notes.json
 
