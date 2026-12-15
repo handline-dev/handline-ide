@@ -11,7 +11,6 @@ import (
 const (
 	feedDefault = 50
 	feedMax     = 200
-	prunedName  = "stream:pruned"
 )
 
 // jsonValue is a stored JSON text as a value, numbers kept as written; nil for none or garbage.
@@ -28,10 +27,16 @@ func jsonValue(s string) any {
 	return v
 }
 
-func eventOf(r row) map[string]any {
-	return map[string]any{"cursor": r.i("id"), "topic": r.str("topic"), "type": r.str("type"), "at": ts(r["ts"]),
-		"actor": jsonValue(r.str("actor")), "agent": r.strOrNil("agent"), "title": r.strOrNil("title"),
-		"target": jsonValue(r.str("target")), "data": jsonValue(r.str("data"))}
+func eventOf(ev *stream.Event) map[string]any {
+	return map[string]any{"cursor": ev.Cursor, "topic": ev.Topic, "type": ev.Type, "at": ev.At, "actor": jsonValue(string(ev.Actor)),
+		"agent": textOrNil(ev.Agent), "title": textOrNil(ev.Title), "target": jsonValue(string(ev.Target)), "data": jsonValue(string(ev.Data))}
+}
+
+func textOrNil(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
 }
 
 // eventsFeed is events.feed: the newest events of the topics, or the ones after a cursor, with the cursor to resume from
@@ -76,54 +81,40 @@ func (e *Env) eventsFeed(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		limit = min(n, feedMax)
 	}
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(topics)), ",")
-	args := make([]any, len(topics))
-	for i, t := range topics {
-		args[i] = t
-	}
-	newest, err := queryOne(e.DB, "SELECT COALESCE(MAX(id), 0) AS n FROM stream_log")
+	log := &stream.Log{DB: e.DB}
+	newest, err := log.Newest()
 	if err != nil {
 		return nil, err
 	}
-	var rows []row
+	var rows []*stream.Event
 	gap := false
 	if since == nil {
-		rows, err = query(e.DB, "SELECT * FROM (SELECT * FROM stream_log WHERE topic IN ("+marks+") ORDER BY id DESC LIMIT ?) ORDER BY id",
-			append(args, limit)...)
+		rows, err = log.Latest(topics, int(limit))
 	} else {
-		pr, perr := queryOne(e.DB, "SELECT row_id FROM cursors WHERE name = ?", prunedName)
+		pruned, perr := log.PrunedThrough()
 		if perr != nil {
 			return nil, perr
 		}
-		pruned := pr.i("row_id")
 		gap = *since < pruned
-		rows, err = query(e.DB, "SELECT * FROM stream_log WHERE id > ? AND topic IN ("+marks+") ORDER BY id LIMIT ?",
-			append(append([]any{max(*since, pruned)}, args...), limit)...)
+		rows, err = log.Since(max(*since, pruned), topics, "", int(limit))
 	}
 	if err != nil {
 		return nil, err
 	}
-	agent := c != nil && c.Caller.Role == "agent"
-	name := ""
-	if agent {
-		name = c.Caller.Key
-	}
+	// the cursor below is where the log was read to, not the last event this caller may see
+	read := stream.Reader(c, topics, e.EventFor, e.EventHidden, e.ShownAs)
 	events := make([]any, 0, len(rows))
 	for _, r := range rows {
-		if agent { // the cursor below is where the log was read to, not the last event this caller may see
-			who, _ := r.strOrNil("agent").(string)
-			if !stream.AgentMay(name, r.str("topic"), r.str("type"), who) {
-				continue
-			}
+		if mine := read(r); mine != nil {
+			events = append(events, eventOf(mine))
 		}
-		events = append(events, eventOf(r))
 	}
-	cursor := newest.i("n")
+	cursor := newest
 	if since != nil {
 		cursor = max(*since, cursor)
 	}
 	if len(rows) > 0 {
-		cursor = rows[len(rows)-1].i("id")
+		cursor = rows[len(rows)-1].Cursor
 	}
 	return map[string]any{"events": events, "cursor": cursor, "gap": gap}, nil
 }

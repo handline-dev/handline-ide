@@ -104,7 +104,7 @@ What every process on this machine uses and whose it is: per agent, then Handlin
 
 ### `events.feed`
 
-Resumable feed of events with their deep-link targets; the polling twin of subscribe. topics defaults to [notifications]; limit defaults to 50, at most 200. Without `since`: the newest events, oldest first. With `since`: the events after it; if `since` is older than retention the feed starts at the oldest kept event and `gap` is true. cursor is the newest cursor in the reply, or the current newest when there are no events.
+Resumable feed of events with their deep-link targets; the polling twin of subscribe. topics defaults to [notifications]; limit defaults to 50, at most 200. Without `since`: the newest events, oldest first. With `since`: the events after it; if `since` is older than retention the feed starts at the oldest kept event and `gap` is true. The events are those a subscription of the caller would be sent, each as it would send it. cursor is where the log was read to, past events kept from the caller, or the current newest when there are none.
 
 ### `search`
 
