@@ -1,35 +1,24 @@
-// What a chat draws. The messages and the agent's transcript are paged separately, so a page of one can reach back further than the other's;
-// only the stretch both have read is drawn, otherwise the head of the chat would show one kind of line alone.
+// What a chat draws: its messages and the agent's transcript, read together in whole parts, so both reach back to the same time.
 import type { ChatMessage, Proposal, TranscriptItem } from '@handline/client';
 import { timeline, type TimelineEntry } from '#src/chat.ts';
 
 export interface ChatSource {
   messages: readonly ChatMessage[];
   items: readonly TranscriptItem[];
-  /** The daemon has older lines of this kind than the oldest read. */
-  moreMessages: boolean;
-  moreItems: boolean;
+  /** When the oldest part read begins; null when the chat was read to its start. */
+  from: string | null;
+  /** The chat has parts older than those read. */
+  older: boolean;
 }
 
-/** The time before which a source has not been read: its oldest line, when it has older ones; null when it was read to the start. */
-const readFrom = (lines: readonly { at: string }[], more: boolean): string | null =>
-  more && lines.length ? lines.reduce((a, l) => (l.at < a ? l.at : a), lines[0].at) : null;
-
-/** The coverage watermark: the oldest time both sources have read, or null when both reached the start of the chat. */
-export function coverage(s: ChatSource): string | null {
-  const [a, b] = [readFrom(s.messages, s.moreMessages), readFrom(s.items, s.moreItems)];
-  if (a === null || b === null) return a ?? b;
-  return a > b ? a : b;
-}
-
-/** The entries to draw, oldest first, and whether older ones are still to be read above them. */
+/** The entries to draw, oldest first, and whether older ones are still to be read above them. Nothing older than `from` is drawn: a
+ * run request asked before it, or a line a late event told of that no page read holds. */
 export function chatView(
   s: ChatSource,
   agent: string,
   { asked = [], steps = false }: { asked?: readonly Proposal[]; steps?: boolean } = {},
-): { entries: TimelineEntry[]; floor: string | null; older: boolean } {
-  const floor = coverage(s);
-  const drawn = (at: string) => floor === null || at >= floor;
+): { entries: TimelineEntry[]; older: boolean } {
+  const drawn = (at: string) => s.from === null || at >= s.from;
   const entries = timeline({
     messages: s.messages.filter((m) => drawn(m.at)),
     items: s.items.filter((i) => drawn(i.at)),
@@ -37,7 +26,7 @@ export function chatView(
     asked: asked.filter((p) => drawn(p.created)),
     steps,
   });
-  return { entries, floor, older: s.moreMessages || s.moreItems };
+  return { entries, older: s.older };
 }
 
 /** While older lines remain, the topmost record may be cut by the page edge, so its count would climb as pages land: it is held back

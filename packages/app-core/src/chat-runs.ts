@@ -1,7 +1,8 @@
-// How the chat's lines become what is drawn: task notices and task changes heard live gathered into task cards, each task in one card
+// How the chat's lines become what is drawn: task notices and the agent's own task changes gathered into task cards, each task in one card
 // only; and which lines draw nothing at all. A task comment is a row of its task's card, never talk: it is read and answered in the task.
 import type { TranscriptItem } from '@handline/client';
 import { isPerson, unblockedStart, type TimelineEntry, type TurnRecord } from '#src/chat.ts';
+import { taskEventOf } from '#src/task-event-item.ts';
 
 /** `start`: a task this agent was given, by its maker or handed on by its holder; `comment`: a comment on it, its detail "Who: first line";
  * `alongside`: work on it beside the agent's own (a seat of it), its detail `started`, or how it ended (`done`, `handed_off`, `discarded`). */
@@ -18,10 +19,6 @@ export type TaskEvent = {
   line?: string;
   /** When it happened: shown under the card on hover. */
   at?: string;
-  /** Who the task was given or handed to, for a made or handed task: matches a live change with its notice. */
-  to?: string;
-  /** The task comment it is, by id: the same comment heard live and read from the chat is one row. */
-  comment?: number | null;
   /** The agent's own words to the person about the task (task.new say), drawn apart from the card's change line. */
   said?: string;
 };
@@ -37,7 +34,7 @@ export const SCHEDULE_SENDER = 'schedule';
 export const scheduledText = (body: string): string => body.replace(/^\[schedule [^\]]*\]\s*/, '');
 
 /** Whether a line draws nothing (a session a move started, an empty item or message): the chat line's own rules, so a run of task cards
- * is not cut by a line nobody sees. Which messages are in the chat at all is the daemon's (chat.messages). */
+ * is not cut by a line nobody sees. Which messages are in the chat at all is the daemon's (chat.page). */
 const moved = (i: Pick<TranscriptItem, 'account_moved' | 'move_failed' | 'tool_moved'>) =>
   !!(i.account_moved || i.move_failed || i.tool_moved);
 /** A question the agent asked and got its answer to: one quiet line where it was asked. */
@@ -46,6 +43,7 @@ export const answeredQuestion = (i: { kind: string; open?: boolean; prompt?: { k
 const said = (i: TranscriptItem) => i.kind === 'bash' || moved(i) || answeredQuestion(i);
 
 export function drawsNothing(e: TimelineEntry): boolean {
+  if (e.kind === 'item' && (e.item.task_event || e.item.task_batch)) return false; // rows of a task card
   if (e.kind === 'item')
     return (
       e.item.session?.cause === 'move' || // the move's own line says it
@@ -84,30 +82,15 @@ export function taskRuns({
   agent,
   me,
   nameOf,
-  live = [],
 }: {
   entries: (TimelineEntry | TurnRecord)[];
   agent: string;
   me: string;
   nameOf: (key: string) => string;
-  live?: TaskEvent[];
 }): ChatRow[] {
   const out: ChatRow[] = [];
-  // Task changes heard while the chat is open go in by their time, joining a card next to them, so they scroll up as talk goes on.
-  // A task made and given, or handed on, arrives twice, live and as the notice message: the notice's row is the one kept.
-  const noticed = new Set(
-    entries.flatMap((e) =>
-      e.kind === 'message' && taskNotice(e, agent, me)
-        ? e.message.tasks.map((t) => `${noticeKind(e.message.body)}:T${t.id}:${e.message.to}`)
-        : [],
-    ),
-  );
-  const commented = new Set(
-    entries.flatMap((e) => (e.kind === 'item' && e.item.task_comment?.comment != null ? [e.item.task_comment.comment] : [])),
-  );
-  const heard = live
-    .filter((ev) => !noticed.has(`${ev.kind}:${ev.id}:${ev.to}`) && !(ev.comment != null && commented.has(ev.comment)))
-    .sort((a, b) => Date.parse(a.at ?? '') - Date.parse(b.at ?? ''));
+  // A task the agent opened and gave is its notice message and its own change too, the change naming the message: the message draws it.
+  const messages = new Set(entries.flatMap((e) => (e.kind === 'message' ? [e.message.id] : [])));
   const add = (rows: TaskEvent[], key: string) => {
     const last = out.at(-1);
     if (last && 'events' in last) {
@@ -115,14 +98,29 @@ export function taskRuns({
       last.key = key;
     } else out.push({ id: last ? `tasks:after:${last.kind}:${last.id}` : `tasks:from:${rows[0].key}`, key, events: rows });
   };
-  const until = (at: string) => {
-    while (heard.length && Date.parse(heard[0].at ?? '') <= Date.parse(at)) {
-      const ev = heard.shift()!;
-      add([ev], `tasks:${ev.key}`);
-    }
-  };
   for (const e of entries) {
-    until(e.at);
+    const change = e.kind === 'item' ? taskEventOf(e.item, nameOf) : null;
+    if (change) {
+      const request = e.kind === 'item' ? e.item.task_event?.request : null;
+      if (request == null || !messages.has(request)) add([change], `tasks:${change.key}`);
+      continue;
+    }
+    const batch = e.kind === 'item' ? e.item.task_batch : undefined;
+    if (batch?.tasks.length) {
+      add(
+        batch.tasks.map((t) => ({
+          key: `b${e.id}:${t.task}`,
+          kind: 'discard',
+          id: `T${t.task}`,
+          title: t.title,
+          detail: 'Discarded',
+          at: e.at,
+          line: `item:${e.id}`,
+        })),
+        `tasks:b${e.id}`,
+      );
+      continue;
+    }
     const freed = e.kind === 'item' ? unblockedStart(e.item) : null;
     if (freed) {
       // The title is read with the task's state (TaskActivity).
@@ -142,7 +140,6 @@ export function taskRuns({
             id: `T${c.task}`,
             title: '',
             detail: commentLine(c.text),
-            comment: c.comment,
             at: e.at,
             line: `item:${e.id}`,
           },
@@ -196,7 +193,6 @@ export function taskRuns({
     }));
     add(rows, `tasks:${m.id}`);
   }
-  until(new Date(8.64e15).toISOString());
   return out;
 }
 

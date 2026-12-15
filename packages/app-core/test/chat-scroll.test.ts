@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
-import { chatScroll, chatView, coverage, START, type Geometry } from '@handline/app-core/chat';
+import { chatScroll, chatView, START, type Geometry } from '@handline/app-core/chat';
 
 const g = (o: Partial<Geometry> = {}): Geometry => ({ lines: 1000, view: 300, sent: 900, ...o });
 const msg = (id: number, at: string, from = 'a'): ChatMessage => ({
@@ -77,28 +77,23 @@ test('after the person scrolls nothing moves until they are back at the bottom',
   assert.equal(chatScroll({ state: up.state, event: { type: 'scrolled', atBottom: true }, g: g(), entry: 'bottom' }).state.mode, 'follow');
 });
 
-test('chatView draws only what both sources have read, and no head of system lines alone', () => {
-  // messages reach back to day 1, the transcript only to day 2 with more behind it
+test('chatView draws nothing older than the oldest part read', () => {
   const messages = [msg(1, '2026-01-01T10:00:00Z'), msg(2, '2026-01-02T10:00:00Z'), msg(3, '2026-01-03T10:00:00Z')];
   const items = [item(10, '2026-01-02T12:00:00Z'), item(11, '2026-01-03T12:00:00Z')];
-  const s = { messages, items, moreMessages: false, moreItems: true };
-  assert.equal(coverage(s), '2026-01-02T12:00:00Z');
-  const v = chatView(s, 'b');
+  const v = chatView({ messages, items, from: '2026-01-02T10:00:00Z', older: true }, 'b');
   assert.deepEqual(
     v.entries.map((e) => e.id),
-    [10, 3, 11],
+    [2, 10, 3, 11],
   );
-  assert.ok(v.entries.every((e) => e.at >= '2026-01-02T12:00:00Z'));
   assert.equal(v.older, true);
 });
 
-test('chatView draws everything when both sources reached the start', () => {
+test('chatView draws everything when the chat was read to its start', () => {
   const v = chatView(
-    { messages: [msg(1, '2026-01-01T10:00:00Z')], items: [item(2, '2026-01-02T10:00:00Z')], moreMessages: false, moreItems: false },
+    { messages: [msg(1, '2026-01-01T10:00:00Z')], items: [item(2, '2026-01-02T10:00:00Z')], from: null, older: false },
     'b',
   );
   assert.equal(v.entries.length, 2);
-  assert.equal(v.floor, null);
 });
 
 test('on the phone the room under the lines follows the geometry in every mode, so the last send can always reach the top', () => {

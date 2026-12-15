@@ -70,16 +70,14 @@ test('task notices in a row are one card, and a line that draws nothing between 
   );
 });
 
-test('a task comment is a row of its task card, once even when also heard live; a deleted one draws nothing', () => {
+test('a task comment is a row of its task card; a deleted one draws nothing', () => {
   const comment = (id: number, text: string) =>
     item(id, { text: '', task_comment: { task: 10, comment: id, who: 'human', kind: 'answer', text } });
-  const live: TaskEvent[] = [{ key: 'l', kind: 'comment', id: 'T10', title: '', detail: 'Commented: yes', comment: 2, at: at(2) }]; // local-ref-ok
   const rows = taskRuns({
     entries: [notice(1, 10), comment(2, 'yes\nmore'), msg(3, { body: 'next' }), comment(4, 'and')],
     agent: A,
     me: 'human',
     nameOf,
-    live,
   });
   assert.deepEqual(
     rows.map((r) => ('events' in r ? r.events.map((e) => e.detail || e.key) : `${r.kind}:${r.id}`)),
@@ -89,15 +87,30 @@ test('a task comment is a row of its task card, once even when also heard live; 
   assert.equal(drawsNothing(comment(6, ' ')), true);
 });
 
-test('a task change heard live goes in by its time, and one its notice already says is dropped', () => {
-  const live: TaskEvent[] = [
-    { key: 'l1', kind: 'handoff', id: 'T10', title: '', detail: '', at: at(2), to: 'handline.lander' },
-    { key: 'l2', kind: 'done', id: 'T12', title: '', detail: '', at: at(4) },
-  ];
-  const rows = taskRuns({ entries: [notice(1, 10), msg(3, { body: 'next' })], agent: A, me: 'human', nameOf, live });
+test("the agent's own task change is a row of its card where it happened, and one its notice message says is drawn once", () => {
+  const change = (id: number, task_event: TranscriptItem['task_event']) => item(id, { kind: 'task_event', text: '', task_event });
+  const rows = taskRuns({
+    entries: [
+      notice(1, 10),
+      change(2, {
+        event: 'changed',
+        task: 10,
+        request: 1,
+        evidence: null,
+        who: A,
+        fields: [{ field: 'assignee', was: A, now: 'handline.lander' }], // local-ref-ok: a fixture
+      }),
+      msg(3, { body: 'next' }),
+      change(4, { event: 'done', task: 12, request: null, evidence: 'abc', who: A, title: 't12' }),
+      change(5, { event: 'changed', task: 12, request: null, evidence: null, who: A, fields: [{ field: 'title', was: 'a', now: 'b' }] }),
+    ],
+    agent: A,
+    me: 'human',
+    nameOf,
+  });
   assert.deepEqual(
-    rows.map((r) => ('events' in r ? r.events.map((e) => e.key) : r.kind)),
-    [['1:10'], 'message', ['l2']],
+    rows.map((r) => ('events' in r ? r.events.map((e) => e.detail) : r.kind)),
+    [['Handed to lander'], 'message', ['Done', 'Renamed']],
   );
 });
 
@@ -264,4 +277,18 @@ test('a first start draws no session line; a later one, or one under unread line
   assert.equal(noMessageYet([s(1)]), true);
   assert.equal(noMessageYet([s(1), msg(2, {})]), false);
   assert.equal(noMessageYet([s(1), item(2, {})]), false);
+});
+
+test('tasks discarded in one go are a row each, and a chat of task changes alone is not empty', () => {
+  const batch = item(1, {
+    kind: 'task_batch',
+    text: '',
+    task_batch: { batch: 'x', who: A, tasks: [5, 6].map((task) => ({ task, title: `t${task}`, reason: 'old' })) },
+  });
+  const rows = taskRuns({ entries: [batch], agent: A, me: 'human', nameOf });
+  assert.deepEqual(
+    rows.map((r) => 'events' in r && r.events.map((e) => `${e.title} ${e.detail}`)),
+    [['t5 Discarded', 't6 Discarded']],
+  );
+  assert.equal(noMessageYet([batch]), false);
 });

@@ -4,7 +4,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useFeed } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
-import type { ChatMessage, TranscriptItem } from '@handline/client';
+import type { ChatLine } from '@handline/client';
 import { cutTo } from '#src/town/marks.ts';
 
 /** How long a bubble shows. */
@@ -23,13 +23,10 @@ export type Said = { id: string; key: string; text: string; at: number };
 
 /** What a chat event says, if it is speech: a message's sender and words, or an agent's reply in its chat. */
 export function saidOf(e: { type: string; agent?: string | null; data?: unknown }): Said | null {
-  if (e.type === 'chat.message') {
-    const m = e.data as ChatMessage;
-    return { id: `m${m.id}`, key: m.from, text: m.body, at: Date.parse(m.at) };
-  }
-  if (e.type !== 'chat.transcript' || !e.agent) return null;
-  const item = e.data as TranscriptItem;
-  return item.kind === 'reply' && item.text ? { id: `r${item.id}`, key: e.agent, text: item.text, at: Date.parse(item.at) } : null;
+  if (e.type !== 'chat.line' || !e.agent) return null;
+  const { message: m, item } = e.data as ChatLine;
+  if (m) return { id: `m${m.id}`, key: m.from, text: m.body, at: Date.parse(m.at) };
+  return item?.kind === 'reply' && item.text ? { id: `r${item.id}`, key: e.agent, text: item.text, at: Date.parse(item.at) } : null;
 }
 
 /** Words as a bubble says them: the first line with words, mentions as @name, no Markdown marks, cut short. */

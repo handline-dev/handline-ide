@@ -13,11 +13,12 @@ const inPage = (p: Page, rows: Rows, f: (r: Row) => Row): Page => (p[rows] ? { .
 
 /** Edits every cached chat message (`messages`) or reply (`items`), in a paged chat or one task's own conversation. */
 function editRows(c: Ctx, rows: Rows, f: (r: Row) => Row) {
-  edit<Page & { pages?: Page[] }>({
-    qc: c.qc,
-    key: qk.resource(c.d, rows === 'messages' ? 'chat.messages' : 'chat.transcript'),
-    fn: (x) => (x.pages ? { ...x, pages: x.pages.map((p) => inPage(p, rows, f)) } : inPage(x, rows, f)),
-  });
+  for (const method of rows === 'messages' ? (['chat.page'] as const) : (['chat.page', 'chat.transcript'] as const))
+    edit<Page & { pages?: Page[] }>({
+      qc: c.qc,
+      key: qk.resource(c.d, method),
+      fn: (x) => (x.pages ? { ...x, pages: x.pages.map((p) => inPage(p, rows, f)) } : inPage(x, rows, f)),
+    });
 }
 
 export const runWrites: Record<string, Patch> = {
