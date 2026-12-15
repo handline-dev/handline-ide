@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Handline",
+    "slug": "handline-phone-trial",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "bundleIdentifier": "dev.handline.phonetrial", "supportsTablet": false },
+    "newArchEnabled": true
+  }
+}

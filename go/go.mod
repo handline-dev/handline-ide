@@ -15,7 +15,7 @@ require (
 	github.com/handline/handline/go/taskboard v0.0.0
 	github.com/quasilyte/go-ruleguard/dsl v0.3.23
 	github.com/superfly/ltx v0.5.2
-	golang.org/x/sys v0.48.0
+	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.54.0
 )
 
@@ -45,8 +45,11 @@ require (
 	github.com/tetratelabs/wazero v1.2.1 // indirect
 	github.com/wasilibs/go-re2 v1.3.0 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/sync v0.23.0 // indirect
+	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca // indirect
+	golang.org/x/mod v0.44.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/tools v0.54.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	modernc.org/libc v1.74.1 // indirect
